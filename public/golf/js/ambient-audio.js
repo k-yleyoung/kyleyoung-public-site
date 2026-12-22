@@ -1,9 +1,11 @@
 // The town's own soundscape, under the traffic: birds by day (a dawn chorus, sparrows and crows downtown),
 // dog-day cicadas swelling through summer afternoons, crickets and katydids after dark, an owl, frogs by the
-// water, wind in the trees, the low hum of distant traffic, dogs that bark as you pass their yard, a lawnmower
-// a few houses over and church bells at nine, noon and six. Nothing is downloaded: every sound is synthesised
-// once, in idle time, into a small buffer at 22 kHz, then replayed through a fixed pool of voices. The
-// per-frame cost is one clock check; the mix is re-aimed ten times a second.
+// water, wind in the trees, wires and flags, the low hum of distant traffic and of US 36 to the south, dogs that
+// bark as you pass their yard, a lawnmower a few houses over, air conditioners, a ball game across Simpson Park
+// on summer evenings, church bells at nine, noon and six and the courthouse clock on the hour. Nothing is
+// downloaded: every sound is synthesised in idle time into a small buffer at 22 kHz, then replayed through a fixed
+// pool of voices; birds are made afresh as they are used up, so no two songs are the same. The per-frame cost is
+// one clock check; the mix is re-aimed ten times a second.
 import { SURFACE } from './config.js';
 import { DAY_CYCLE } from './street-weather.js';
 import { inDowntown } from './street-rhythm.js';
@@ -18,6 +20,12 @@ const HOUR = DAY_CYCLE / 24; // 40 s of game time; noon is t = 0
 const BELL_HOURS = new Map([[9, 9], [12, 12], [18, 6]]); // hour -> strokes
 const BELL_GAP = 2.1;
 const BELL_REACH = 1100;
+const COURTHOUSE_ID = 204437145; // courthouse-landmark.js: the building with the clock
+const CLOCK_HOURS = [7, 21]; // the town clock keeps quiet through the night
+const CLOCK_GAP = 1.7;
+const CLOCK_REACH = 900;
+const BALLPARK = { x: 12, z: 640 }; // the lit softball diamond in Simpson Park (simpson-softball.js)
+const BALLPARK_NEAR = 120, BALLPARK_FAR = 750;
 const clamp01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
 const smooth = (v, a, b) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
@@ -356,6 +364,149 @@ function flutter(rng) {
   return normalise(out, 0.8);
 }
 
+/** A condenser unit behind a house: compressor hum at twice mains frequency under the fan's rush. */
+function condenser(rng) {
+  const n = SR * 3, out = new Float32Array(n);
+  let slow = 0, low = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SR, seam = Math.min(1, i / 400, (n - i) / 400);
+    low += 0.35 * (rng() * 2 - 1 - low);
+    slow += 0.0008 * (rng() * 2 - 1 - slow);
+    out[i] = 0.42 * Math.sin(TAU * 120 * t) + 0.2 * Math.sin(TAU * 60 * t) + 0.16 * Math.sin(TAU * 240 * t + 1) + 0.07 * Math.sin(TAU * 360 * t)
+      + (0.55 * seam) * low * (1 + 0.25 * Math.sin(TAU * 19 * t)) + slow;
+  }
+  return normalise(out, 0.8);
+}
+
+/** A flag cracking in the wind: a few soft snaps of heavy cloth. */
+function flag(rng) {
+  const out = mono(1.5), band = resonator(700);
+  band.tune(420);
+  for (let k = 0; k < 7; k++) {
+    const i0 = Math.floor((0.02 + k * 0.19 + rng() * 0.07) * SR), size = 0.35 + 0.65 * rng();
+    for (let i = 0; i < 0.16 * SR && i0 + i < out.length; i++) out[i0 + i] += size * Math.min(1, i / 40) * Math.exp(-i / (0.035 * SR)) * band.step(rng() * 2 - 1);
+  }
+  return normalise(out, 0.8);
+}
+
+/** The halyard's snap hook tapping a hollow aluminium pole. */
+function halyard(rng) {
+  const out = mono(1.6);
+  let t = 0.01;
+  for (let k = 0; k < 3; k++) {
+    const amp = 0.5 + 0.5 * rng();
+    for (const [f, a, tau] of [[1240, 1, 0.16], [2130, 0.6, 0.1], [3480, 0.45, 0.06], [620, 0.4, 0.22]]) {
+      const i0 = Math.floor(t * SR);
+      for (let i = 0; i < 0.5 * SR && i0 + i < out.length; i++) out[i0 + i] += amp * a * Math.min(1, i / 12) * Math.exp(-i / SR / tau) * Math.sin(TAU * f * i / SR);
+    }
+    t += 0.28 + 0.25 * rng();
+  }
+  return normalise(out, 0.8);
+}
+
+/** An aluminium bat meeting a softball. */
+function bat() {
+  const out = mono(0.5);
+  for (const [f, a, tau] of [[1720, 0.55, 0.07], [2310, 1, 0.12], [4420, 0.4, 0.05], [190, 0.9, 0.018]]) {
+    for (let i = 0; i < out.length; i++) out[i] += a * Math.min(1, i / 6) * Math.exp(-i / SR / tau) * Math.sin(TAU * f * i / SR);
+  }
+  return normalise(out, 0.85);
+}
+
+/** A small crowd in the stand: twenty grown-up voices rising and falling together, and clapping. */
+function* cheer(rng) {
+  const out = mono(2.8);
+  for (let k = 0; k < 20; k++) {
+    const f = (k % 2 ? 210 : 125) * (0.85 + 0.35 * rng()), start = 0.05 + rng() * 0.5, dur = 1 + rng() * 1.1;
+    voiced(out, start, dur, arch(f, f * (1.35 + 0.25 * rng()), f * 0.95, 0.35), [[750, 260, 1], [1250, 300, 0.6], [2600, 500, 0.25]],
+      { harmonics: 12, amp: 0.4 + 0.6 * rng(), attack: 0.12, noise: 0.05, rng });
+    if (k % 4 === 3) yield;
+  }
+  for (let k = 0; k < 70; k++) {
+    const i0 = Math.floor((0.35 + 2.2 * rng()) * SR), size = 0.25 + 0.5 * rng();
+    for (let i = 0; i < 0.02 * SR && i0 + i < out.length; i++) out[i0 + i] += size * (rng() * 2 - 1) * Math.exp(-i / (0.004 * SR));
+  }
+  for (let i = 0; i < out.length; i++) out[i] *= Math.min(1, (out.length - i) / (0.5 * SR));
+  return normalise(out, 0.85);
+}
+
+// ---- heard indoors (indoor-audio.js) ----
+
+/** People talking at other tables: eight grown-up voices in unhurried phrases, never a word to make out. */
+function* murmur(rng) {
+  const out = stereo(7), length = out[0].length, line = mono(1.7);
+  for (let k = 0; k < 8; k++) {
+    const base = (k % 2 ? 195 : 112) * (0.88 + 0.3 * rng()), gains = panGains(rng() * 1.5 - 0.75), near = 0.35 + 0.65 * rng();
+    for (let t = rng() * 2; t < 7; t += 1.9 + rng() * 1.8) {
+      line.fill(0);
+      let at = 0.02;
+      const words = 3 + Math.floor(rng() * 4), fall = 1.12 - 0.2 * rng();
+      for (let w = 0; w < words && at < 1.4; w++) {
+        const dur = 0.09 + 0.12 * rng(), f = base * (fall - 0.05 * w) * (0.95 + 0.12 * rng()), open = 330 + 420 * rng(), front = 900 + 1100 * rng();
+        voiced(line, at, dur, slide(f * 1.04, f * 0.95), [[open, 130, 1], [front, 220, 0.5], [2500, 400, 0.16]],
+          { harmonics: 11, attack: 0.025, amp: 0.7 + 0.3 * rng(), noise: 0.03, rng });
+        at += dur + 0.02 + 0.06 * rng();
+      }
+      const i0 = Math.floor(t * SR);
+      for (let i = 0; i < line.length; i++) {
+        const j = (i0 + i) % length, v = line[i] * near;
+        out[0][j] += v * gains[0];
+        out[1][j] += v * gains[1];
+      }
+      yield;
+    }
+  }
+  return normalise(out, 0.8);
+}
+
+/** Forks, cups and plates. */
+function dishes(rng) {
+  const out = mono(1.4);
+  let t = 0.01;
+  for (let k = 0, n = 2 + Math.floor(rng() * 4); k < n && t < 1.1; k++) {
+    const f = 2300 + 1900 * rng(), amp = 0.4 + 0.6 * rng(), i0 = Math.floor(t * SR);
+    for (const [ratio, a, tau] of [[1, 1, 0.05], [1.52, 0.6, 0.035], [2.31, 0.4, 0.02], [0.31, 0.5, 0.012]]) {
+      const w = TAU * f * ratio / SR;
+      if (f * ratio < SR * 0.47) for (let i = 0; i < 0.25 * SR && i0 + i < out.length; i++) out[i0 + i] += amp * a * Math.exp(-i / SR / tau) * Math.sin(w * i);
+    }
+    t += 0.05 + 0.3 * rng() ** 2;
+  }
+  return normalise(out, 0.8);
+}
+
+/** A wall clock: tick, tock. */
+function clockTick() {
+  const out = mono(2);
+  for (const [at, f] of [[0.005, 2050], [1.005, 1720]]) {
+    const i0 = Math.floor(at * SR);
+    for (let i = 0; i < 0.05 * SR; i++) out[i0 + i] += Math.exp(-i / (0.0045 * SR)) * (Math.sin(TAU * f * i / SR) + 0.5 * Math.sin(TAU * f * 1.9 * i / SR));
+  }
+  return normalise(out, 0.8);
+}
+
+/** A page turned, or a bag folded. */
+function paper(rng) {
+  const out = mono(0.7), band = resonator(2600);
+  band.tune(3400);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SR, crease = rng() < 0.012 ? 2.5 : 0.5;
+    out[i] = crease * Math.sin(Math.PI * Math.min(1, t / 0.7)) ** 2 * band.step(rng() * 2 - 1);
+  }
+  return normalise(out, 0.7);
+}
+
+/** A ball running down a lane into the pins. */
+function pins(rng) {
+  const out = mono(2.6), rumble = resonator(120), hit = Math.floor(1.5 * SR);
+  rumble.tune(150);
+  for (let i = 0; i < hit; i++) out[i] = 0.9 * (i / hit) ** 0.7 * rumble.step(rng() * 2 - 1) * 8;
+  for (let k = 0; k < 16; k++) {
+    const i0 = hit + Math.floor(0.45 * rng() ** 2 * SR), f = 620 + 700 * rng(), amp = 0.4 + 0.6 * rng();
+    for (let i = 0; i < 0.14 * SR && i0 + i < out.length; i++) out[i0 + i] += amp * Math.exp(-i / (0.022 * SR)) * (Math.sin(TAU * f * i / SR) + 0.4 * (rng() * 2 - 1));
+  }
+  return normalise(out, 0.85);
+}
+
 const LOW = 11025;
 /** Every sound, by name: [synthesiser, sample rate]. Built lazily, a slice per idle slot. Generators yield between parts. */
 export const SYNTH = {
@@ -364,7 +515,11 @@ export const SYNTH = {
   dove: [dove, LOW], sparrow: [sparrow, AMBIENT_RATE], sparrow2: [sparrow, AMBIENT_RATE], chickadee: [chickadee, AMBIENT_RATE],
   jay: [jay, AMBIENT_RATE], crow: [crow, LOW], owl: [owl, LOW], bullfrog: [bullfrog, LOW], greenFrog: [greenFrog, LOW],
   bigBark: [(r) => bark(r, false), LOW], smallBark: [(r) => bark(r, true), AMBIENT_RATE], mower: [mower, LOW], bell: [bell, LOW], flutter: [flutter, AMBIENT_RATE],
+  condenser: [condenser, LOW], flag: [flag, LOW], halyard: [halyard, LOW], bat: [bat, LOW], cheer: [cheer, LOW],
+  murmur: [murmur, LOW], dishes: [dishes, LOW], clockTick: [clockTick, LOW], paper: [paper, LOW], pins: [pins, LOW],
 };
+/** Songs made again with a new seed once they have been heard twice. */
+const FRESH = new Set(['robin', 'robin2', 'cardinal', 'cardinal2', 'dove', 'sparrow', 'sparrow2', 'chickadee', 'jay', 'crow', 'cheer']);
 
 /** Make one sound synchronously (tests, tools): { rate, channels: Float32Array[] }. */
 export function synthesise(name, seed = name.length * 7919 + name.charCodeAt(0) * 104729) {
@@ -427,6 +582,10 @@ export function soundscape(w, place, out = {}) {
   out.wind = clamp01(0.12 + (wind - 1.4) / 5);
   out.leaves = clamp01(out.wind * (0.25 + 0.75 * green) * (0.3 + 0.7 * summer));
   out.hum = clamp01((0.25 + 0.75 * clamp01(place?.traffic)) * (0.35 + 0.65 * Math.max(city, homes * 0.6)) * (1 - 0.45 * night));
+  // Telephone wires sing and flags crack once the wind gets up.
+  out.wires = clamp01(smooth(out.wind, 0.28, 0.8) * (0.3 + 0.7 * homes));
+  // Air conditioners: hot afternoons run them most, and they carry on into a warm night.
+  out.cooling = clamp01(summer * (0.3 + 0.55 * day * (1 - 0.5 * cloud) + 0.25 * dusk) * (1 - 0.5 * rain) * (w?.morning ? 0.55 : 1));
   out.dogs = clamp01(homes * (1 - city) * (day + 0.3 * night) * (1 - 0.6 * rain));
   out.mowers = clamp01(homes * (1 - city) * summer * (1 - smooth(rain, 0, 0.1)) * (1 - smooth(w?.wetness ?? 0, 0.2, 0.5)) * day * (1 - twilight) * (w?.morning ? 0.4 : 1));
   return out;
@@ -440,9 +599,35 @@ export function bellsAt(seconds) {
   return { hour, strokes: BELL_HOURS.get(hour) ?? 0 };
 }
 
+/** The courthouse clock: the hour in strokes, from seven in the morning to nine at night. */
+export function clockAt(seconds) {
+  const { hour } = bellsAt(seconds);
+  return { hour, strokes: hour >= CLOCK_HOURS[0] && hour <= CLOCK_HOURS[1] ? (hour + 11) % 12 + 1 : 0 };
+}
+
+/**
+ * How loud US 36 is at a distance in metres. A road is a line of sources, so it fades slowly: about 4 dB for each
+ * doubling, then the air and the ground take the rest.
+ */
+export const highwayLevel = (d) => (Number.isFinite(d) ? (40 / Math.max(40, d)) ** 0.5 * Math.exp(-d / 2600) : 0);
+
+/** Is a softball game on? Dry summer evenings from half past five to a quarter to nine. */
+export function ballGame(w) {
+  if (!Number.isFinite(w?.time)) return false;
+  const hour = ((w.time / HOUR + 12) % 24 + 24) % 24;
+  return hour >= 17.5 && hour < 20.75 && clamp01(w.rain) < 0.05 && clamp01(w.wetness) < 0.4 && clamp01(w.snow) < 0.02;
+}
+
+/** Whether a condenser is running: each has its own cycle, and warmer air lengthens it. */
+export function condenserOn(x, z, seconds, cooling) {
+  const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
+  return ((seconds / (55 + 40 * h) + h) % 1 + 1) % 1 < cooling;
+}
+
 /** Coarse 64 m cells of homes and churches, built once from the course. */
 export function townIndex(course) {
-  const cells = new Map(), churches = [];
+  const cells = new Map(), churches = [], units = new Map(), poles = [], highway = [];
+  let courthouse = null;
   const key = (x, z) => (Math.floor(x / 64) + 32768) * 65536 + (Math.floor(z / 64) + 32768);
   for (const b of course?.buildings ?? []) {
     const poly = b?.poly;
@@ -451,6 +636,20 @@ export function townIndex(course) {
     for (const p of poly) { x += p[0]; z += p[1]; }
     x /= poly.length; z /= poly.length;
     if (b.kind === 'church') churches.push([x, z]);
+    if (b.id === COURTHOUSE_ID) courthouse = [x, z];
+    // Flags stand where houses.js draws them: out in front of the door.
+    const flag = b.style?.planting?.find?.((p) => p.kind === 'flagpole');
+    if (flag || b.style?.details?.includes?.('flagpole')) {
+      const [u, v] = Array.isArray(b.door) ? b.door : [x, z], d = Math.hypot(u - x, v - z) || 1, out = Number.isFinite(flag?.out) ? flag.out : 5;
+      poles.push([u + (u - x) / d * out, v + (v - z) / d * out]);
+    }
+    if (b.kind === 'house' || b.kind === 'apartments' || b.kind === 'commercial' || b.kind === 'civic') {
+      // The unit stands by a back corner: the one farthest from the door.
+      let corner = poly[0], far = -1;
+      if (Array.isArray(b.door)) for (const p of poly) { const d = Math.hypot(p[0] - b.door[0], p[1] - b.door[1]); if (d > far) { far = d; corner = p; } }
+      const k = key(corner[0], corner[1]), list = units.get(k);
+      if (list) list.push(corner); else units.set(k, [corner]);
+    }
     if (b.kind !== 'house' && b.kind !== 'apartments') continue;
     const k = key(x, z);
     let cell = cells.get(k);
@@ -464,8 +663,38 @@ export function townIndex(course) {
     for (const p of zone.poly) { x += p[0]; z += p[1]; }
     churches.push([x / zone.poly.length, z / zone.poly.length]);
   }
+  for (const road of course?.roads ?? []) {
+    if (road?.kind !== 'trunk') continue;
+    for (let i = 1; i < (road.pts?.length ?? 0); i++) highway.push([...road.pts[i - 1], ...road.pts[i]]);
+  }
   return {
-    churches,
+    churches, courthouse, poles,
+    /** Metres to US 36. */
+    highwayAt(x, z) {
+      let best = Infinity;
+      for (const [ax, az, bx, bz] of highway) {
+        const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+      }
+      return best;
+    },
+    /** The nearest air conditioner within `reach` metres that is running, as [x, z], or null. */
+    unitNear(x, z, running, reach = 34) {
+      let best = null, bestD = reach;
+      const i = Math.floor(x / 64), j = Math.floor(z / 64);
+      for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+        for (const u of units.get((a + 32768) * 65536 + (b + 32768)) ?? []) {
+          const d = Math.hypot(u[0] - x, u[1] - z);
+          if (d < bestD && running(u[0], u[1])) { best = u; bestD = d; }
+        }
+      }
+      return best;
+    },
+    poleNear(x, z, reach = 60) {
+      let best = null, bestD = reach;
+      for (const p of poles) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < bestD) { best = p; bestD = d; } }
+      return best;
+    },
     /** Homes in the 3x3 cells round a point, and up to `limit` home centroids from them. */
     homesNear(x, z, list = null) {
       let count = 0;
@@ -554,7 +783,12 @@ export class TownAmbience {
     this.mowers = [];
     this.sources = [];
     this.cues = [];
-    this.timers = { birds: 2, dogs: 20, owls: 25, frogs: 3, mower: 50 };
+    this.timers = { birds: 2, dogs: 20, owls: 25, frogs: 3, mower: 50, flags: 4, game: 5 };
+    this.heard = new Map(); // plays of each song since it was last made
+    this.seeds = new Map();
+    this.freshAt = 0;
+    this.highway = Infinity;
+    this.unit = null;
     this.bellHour = -1;
     this.quiet = 0; // seconds of hush after gunfire or a crash
     this.passBark = 0;
@@ -581,7 +815,7 @@ export class TownAmbience {
       this.building = false;
       const name = this.wanted[0];
       if (!name) return;
-      this.job ??= synthJob(name);
+      this.job ??= synthJob(name, this.seeds.get(name));
       // Slices of a sound until the idle time runs out (one slice when the browser gives no deadline).
       let made = null;
       do made = this.job(); while (!made && deadline?.timeRemaining?.() > 4);
@@ -627,7 +861,8 @@ export class TownAmbience {
       source.connect(filter).connect(level).connect(this.bus);
       return { filter, level };
     };
-    const beds = { source, wind: layer('lowpass', 420, 0.6), leaves: layer('bandpass', 2600, 0.55), hum: layer('lowpass', 150, 0.7) };
+    const beds = { source, wind: layer('lowpass', 420, 0.6), leaves: layer('bandpass', 2600, 0.55), hum: layer('lowpass', 150, 0.7),
+      highway: layer('lowpass', 500, 0.4), wires: layer('bandpass', 520, 18) };
     source.start();
     return beds;
   }
@@ -685,7 +920,20 @@ export class TownAmbience {
       end = Math.max(end, start + delay + buffer.duration / (rate * pitch));
     }
     voice.busyUntil = end + 0.05;
+    if (FRESH.has(name)) this.#freshen(name, now);
     return true;
+  }
+
+  /** Have a song sung differently next time. The old one stays until the new one is ready. */
+  #freshen(name, now) {
+    const n = (this.heard.get(name) ?? 0) + 1;
+    this.heard.set(name, n);
+    if (n < 2 || now < this.freshAt || this.wanted.includes(name)) return;
+    this.freshAt = now + 6;
+    this.heard.set(name, 0);
+    this.seeds.set(name, Math.floor(this.rng() * 4294967296));
+    this.wanted.push(name);
+    this.#build();
   }
 
   /** A sound made by something in the world (a flock taking off, a dog in its yard). */
@@ -729,12 +977,17 @@ export class TownAmbience {
       this.nextPlace = now + PLACE_TICK;
       this.buffer('noise');
       this.buffer('flutter');
-      if (this.index?.nearestChurch(listener.x, listener.z) < BELL_REACH) this.buffer('bell');
+      const clock = this.index?.courthouse;
+      if (this.index?.nearestChurch(listener.x, listener.z) < BELL_REACH || (clock && Math.hypot(clock[0] - listener.x, clock[1] - listener.z) < CLOCK_REACH)) this.buffer('bell');
+      if (this.index?.poleNear(listener.x, listener.z)) { this.buffer('halyard'); this.buffer('flag'); }
       const fresh = surveyPlace(world, listener.x, listener.z, this.index, cars, {});
       const k = this.placeSeen ? 0.35 : 1;
       this.placeSeen = true;
       for (const key of ['green', 'built', 'water', 'homes', 'traffic']) this.place[key] += (fresh[key] - this.place[key]) * k;
       this.place.downtown = fresh.downtown;
+      this.highway = this.index?.highwayAt(listener.x, listener.z) ?? Infinity;
+      const cooling = this.levels.cooling ?? 0;
+      this.unit = this.index?.unitNear(listener.x, listener.z, (x, z) => condenserOn(x, z, listener.weather.time ?? 0, cooling)) ?? null;
     }
     const L = soundscape(listener.weather, this.place, this.levels);
     // Gunfire, a crash or a panicking crowd silences the birds and sets the dogs off.
@@ -751,21 +1004,65 @@ export class TownAmbience {
     if (this.beds) {
       const t = now;
       const gust = 0.65 + 0.25 * Math.sin(t * 0.31) + 0.1 * Math.sin(t * 1.13 + 1.7);
-      const { wind, leaves, hum } = this.beds;
+      const { wind, leaves, hum, highway, wires } = this.beds;
       wind.level.gain.setTargetAtTime(cabin * 0.25 * L.wind * gust, t, 0.5);
       wind.filter.frequency.setTargetAtTime(260 + 380 * L.wind * gust, t, 0.6);
       leaves.level.gain.setTargetAtTime(cabin * 0.06 * L.leaves * gust * gust, t, 0.45);
-      hum.level.gain.setTargetAtTime((listener.cabin ? 0.15 : 1) * 0.12 * L.hum, t, 1.5);
+      hum.level.gain.setTargetAtTime((listener.cabin ? 0.15 : 1) * 0.18 * L.hum, t, 1.5);
+      // US 36: lorries come and go in it; at night there is less traffic but still air carries it further.
+      const flow = (0.75 + 0.17 * Math.sin(t * 0.21) + 0.08 * Math.sin(t * 0.57 + 2)) * (1 - 0.3 * clamp01(listener.weather.night));
+      highway.level.gain.setTargetAtTime(cabin * 0.3 * highwayLevel(this.highway) * flow, t, 1.2);
+      highway.filter.frequency.setTargetAtTime(230 + 1300 * Math.exp(-this.highway / 260), t, 1.2);
+      wires.level.gain.setTargetAtTime(cabin * 0.34 * L.wires * gust * gust, t, 0.7);
+      wires.filter.frequency.setTargetAtTime(300 + 420 * L.wind * gust, t, 0.9);
     }
-    this.#loop('cicadaChorus', cabin * 0.08 * L.cicadas * hush);
-    this.#loop('crickets', cabin * 0.07 * L.crickets);
-    this.#loop('katydids', cabin * 0.1 * L.katydids);
+    this.#loop('cicadaChorus', cabin * 0.14 * L.cicadas * hush);
+    this.#loop('crickets', cabin * 0.19 * L.crickets);
+    this.#loop('katydids', cabin * 0.24 * L.katydids);
 
     // Cues from the world first: they are what the player just did.
     for (const c of this.cues.splice(0)) this.play(c.name, c, { gain: c.gain, rate: 0.92 + this.rng() * 0.16, reference: 12 });
     this.#mowers(listener, L, cabin);
+    this.#cooling(listener, cabin);
     this.#events(listener, L, dt, hush);
+    this.#game(listener, dt);
     this.#bells(listener);
+  }
+
+  /** The running air conditioner nearest to the listener. */
+  #cooling(listener, cabin) {
+    const { ctx, unit } = this, now = ctx.currentTime;
+    let voice = this.conditioner;
+    if (!unit) { voice?.level.gain.setTargetAtTime(0, now, 0.5); return; }
+    const buffer = this.buffer('condenser');
+    if (!buffer) return;
+    if (!voice) {
+      voice = this.conditioner = this.#channel(2600);
+      voice.source = ctx.createBufferSource();
+      voice.source.buffer = buffer;
+      voice.source.loop = true;
+      voice.source.connect(voice.filter);
+      voice.source.start(now, this.rng() * buffer.duration);
+    }
+    const place = placeSound(unit[0], unit[1], listener, 5);
+    voice.level.gain.setTargetAtTime(cabin * 0.055 * place.gain, now, 0.5);
+    voice.pan?.setTargetAtTime(place.pan * Math.min(1, place.d / 8), now, 0.3);
+    voice.source.playbackRate.setTargetAtTime(0.985 + 0.03 * (Math.abs(unit[0] * 7 + unit[1]) % 1), now, 0.3);
+  }
+
+  /** A game under the lights, heard from the streets round the park. It is over by the time anyone walks up. */
+  #game(listener, dt) {
+    const d = Math.hypot(BALLPARK.x - listener.x, BALLPARK.z - listener.z);
+    if (d < BALLPARK_NEAR) this.gameOver = 90;
+    this.gameOver = Math.max(0, (this.gameOver ?? 0) - dt);
+    if (this.gameOver > 0 || d > BALLPARK_FAR || !ballGame(listener.weather)) return;
+    this.buffer('bat');
+    this.buffer('cheer');
+    if ((this.timers.game -= dt) > 0) return;
+    const hit = this.rng() < 0.6, far = { gain: 0.5, reference: 60 };
+    if (hit) this.play('bat', BALLPARK, { ...far, rate: 0.96 + 0.08 * this.rng() });
+    if (!hit || this.rng() < 0.55) this.play('cheer', BALLPARK, { ...far, gain: hit ? 0.5 : 0.25, when: hit ? 0.9 : 0, rate: 0.95 + 0.1 * this.rng() });
+    this.timers.game = 5 + 9 * this.rng();
   }
 
   #around(listener, near, far) {
@@ -787,7 +1084,7 @@ export class TownAmbience {
       let pick = rng() * bank.reduce((s, b) => s + b[1], 0), name = bank[0][0];
       for (const [n, w] of bank) if ((pick -= w) <= 0) { name = n; break; }
       const loud = name === 'crow' || name === 'jay';
-      this.play(name, this.#around(listener, 12, loud ? 140 : 55), { gain: loud ? 0.18 : 0.11, rate: 0.94 + rng() * 0.12, reference: 18 });
+      this.play(name, this.#around(listener, 14, loud ? 140 : 60), { gain: loud ? 0.15 : 0.105, rate: 0.94 + rng() * 0.12, reference: 18 });
     }
     // Dogs: a resident barking somewhere on the block, and the one whose yard you just walked past.
     const moving = Math.hypot(listener.vx ?? 0, listener.vz ?? 0);
@@ -809,6 +1106,13 @@ export class TownAmbience {
     if (due('frogs', 0.8 * L.frogs)) {
       const big = rng() < 0.35;
       this.play(big ? 'bullfrog' : 'greenFrog', this.#around(listener, 15, 70), { gain: big ? 0.2 : 0.14, rate: 0.9 + rng() * 0.2, reference: 15 });
+    }
+    // A flag and its rope, where one is flying.
+    const pole = this.index?.poleNear(listener.x, listener.z);
+    if (pole && due('flags', 0.05 + 0.55 * L.wind ** 2)) {
+      const at = { x: pole[0], z: pole[1] };
+      if (rng() < 0.45 + 0.4 * (1 - L.wind)) this.play('halyard', at, { gain: 0.07, rate: 0.93 + rng() * 0.14, reference: 9 });
+      else this.play('flag', at, { gain: 0.05 + 0.16 * L.wind, rate: 0.9 + rng() * 0.2, reference: 9 });
     }
   }
 
@@ -863,25 +1167,40 @@ export class TownAmbience {
     if (hour === this.bellHour) return;
     const first = this.bellHour === -1;
     this.bellHour = hour;
-    if (first || !strokes || !this.index) return;
+    if (first || !this.index) return;
+    this.#clock(listener, clockAt(listener.weather.time).strokes);
+    if (!strokes) return;
     const d = this.index.nearestChurch(listener.x, listener.z);
     if (!(d < BELL_REACH)) return;
     const gain = 0.3 * Math.min(1, 120 / Math.max(120, d)) * (listener.cabin ? 0.4 : 1);
     const place = { pan: 0, d, gain, cutoff: Math.max(1600, 9000 * Math.exp(-d / 500)) };
-    for (let k = 0; k < strokes; k++) this.#toll(place, k * BELL_GAP);
+    // The clock has just begun to strike: the church answers a moment later.
+    for (let k = 0; k < strokes; k++) this.#toll(this.bell ??= this.#channel(), place, 0.9 + k * BELL_GAP);
   }
 
-  #toll(place, when) {
-    // Bells get their own channel so a long peal never starves the birds.
+  /** The courthouse clock, deeper than the church bells and heard from the square outwards. */
+  #clock(listener, strokes) {
+    const at = this.index.courthouse;
+    if (!at || !strokes) return;
+    const place = placeSound(at[0], at[1], listener);
+    if (place.d > CLOCK_REACH) return;
+    place.gain = 0.24 * (70 / Math.max(70, place.d)) ** 0.8 * (listener.cabin ? 0.4 : 1);
+    place.cutoff = Math.max(1300, 7000 * Math.exp(-place.d / 380));
+    for (let k = 0; k < strokes; k++) this.#toll(this.clock ??= this.#channel(), place, k * CLOCK_GAP, 0.74);
+  }
+
+  #toll(channel, place, when, rate = 1) {
+    // Bells get their own channels so a long peal never starves the birds.
     const buffer = this.buffer('bell');
     if (!buffer) return;
-    this.bell ??= this.#channel();
     const { ctx } = this, start = ctx.currentTime + when;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.connect(this.bell.filter);
-    this.bell.filter.frequency.setValueAtTime(place.cutoff, start);
-    this.bell.level.gain.setValueAtTime(place.gain, start);
+    source.playbackRate.value = rate;
+    source.connect(channel.filter);
+    channel.filter.frequency.setValueAtTime(place.cutoff, start);
+    channel.level.gain.setValueAtTime(place.gain, start);
+    channel.pan?.setValueAtTime(place.pan, start);
     source.start(start);
     source.onended = () => source.disconnect();
   }

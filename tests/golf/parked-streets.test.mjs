@@ -1,5 +1,5 @@
 // parked-streets.js: drive and lot cars at the 2026 captures' densities, clear of everything that must stay
-// open, the same for every player, and dormant (no per-frame work, drawn in three batches) until the player
+// open, the same for every player, and dormant (no per-frame work, drawn in four batches) until the player
 // comes near, when they become ordinary stealable, destructible vehicles.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,18 +8,20 @@ import * as THREE from 'three';
 import { worldEnv } from '../../public/golf/js/avatar.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { SURFACE } from '../../public/golf/js/config.js';
+import { buildWalkways } from '../../public/golf/js/peds.js';
 import { planStreets } from '../../public/golf/js/streetkit.js';
 import { buildLanes } from '../../public/golf/js/traffic.js';
 
 const LANE_W = 3.5; // traffic.js
 import { streetJobPlans } from '../../public/golf/js/street-job-plans.js';
-import { EMS } from '../../public/golf/js/ems-core.js';
-import { VEHICLES, vehicleStep } from '../../public/golf/js/vehicle.js';
+import { EMS, cumulative, drive, kerbOffset, offsetPath, pointAt, project, skirtKerb } from '../../public/golf/js/ems-core.js';
+import { CAB } from '../../public/golf/js/phone-taxi.js';
+import { VEHICLES, newVehicle, vehicleStep } from '../../public/golf/js/vehicle.js';
 import { parkedLock } from '../../public/golf/js/car-theft-rules.js';
 import { Roam } from '../../public/golf/js/roam.js';
 import {
-  ParkedFleet, sidewalkStrip, WAKE, WAKE_NOW, WAKE_BATCH, SLEEP, DRAW, LOT_ID, MARKED_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
-  bodyDistance, bodiesOverlap, lotParking, markedStalls, streetClearance,
+  ParkedFleet, sidewalkStrip, PLAIN, WAKE, WAKE_NOW, WAKE_BATCH, SLEEP, DRAW, LOT_ID, MARKED_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
+  bodyDistance, bodiesOverlap, lotParking, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
 } from '../../public/golf/js/parked-streets.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
@@ -47,6 +49,8 @@ const idNumber = (v) => Number(v.id.slice(5));
 /** As many frames at one place as the fleet needs to wake everything near. */
 const settle = (f, x, z) => { do f.update(x, z); while (f.waiting); };
 const isLot = (v) => idNumber(v) >= MARKED_ID && idNumber(v) < 1000000;
+const isKerb = (v) => idNumber(v) >= KERB_ID && idNumber(v) < HOME_KERB_ID;
+const isHomeKerb = (v) => idNumber(v) >= HOME_KERB_ID && idNumber(v) < MARKED_ID;
 
 // Body outline, 0.1 m out: corners and mid-sides.
 function outline(v, out = 0.1) {
@@ -64,13 +68,16 @@ const segDistance = ([x, z], [ax, az], [bx, bz]) => {
 
 test('drive and lot cars come at the captures\' densities, with stable unique ids, for every player alike', async () => {
   const lots = cars.filter(isLot), drives = cars.filter((v) => idNumber(v) >= 1000000);
-  assert.equal(lots.length + drives.length, cars.length);
+  const kerbs = cars.filter(isKerb), homes = cars.filter(isHomeKerb);
+  assert.equal(lots.length + drives.length + kerbs.length + homes.length, cars.length);
+  assert.ok(kerbs.length >= 140 && kerbs.length <= 200, `${kerbs.length} downtown kerb cars`);
+  assert.ok(homes.length >= 50 && homes.length <= 120, `${homes.length} cars at residential kerbs`);
   assert.ok(drives.length >= 300, `${drives.length} drive cars`);
   assert.ok(lots.length >= 400, `${lots.length} lot cars`);
   assert.ok(lots.some((v) => idNumber(v) < LOT_ID), 'cars in the surveyed marked lots');
   assert.ok(markedStalls(course).length >= 300);
   assert.equal(new Set([...cars, ...fixed].map((v) => v.id)).size, cars.length + fixed.length);
-  for (const v of lots) assert.ok(/^park:\d{6}$/.test(v.id), v.id);
+  for (const v of [...lots, ...kerbs, ...homes]) assert.ok(/^park:\d{6}$/.test(v.id), v.id);
   // A second player's city spawns exactly the same cars.
   const other = spawn(await load());
   assert.deepEqual(other.parkedFleet.all().map((v) => [v.id, v.kind, v.x, v.z, v.heading, v.colour]),
@@ -95,7 +102,9 @@ test('no parked car stands in a traffic lane, on a road or sidewalk, or on anoth
     for (const p of outline(v)) {
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
         for (const [a, b] of grid.get(`${Math.floor(p[0] / 50) + i},${Math.floor(p[1] / 50) + j}`) ?? []) {
-          assert.ok(segDistance(p, a, b) >= LANE_W / 2, `${v.id} in a lane`);
+          // Residential streets have no parking lane: a car at the kerb stands in the edge of the traffic lane, as in
+          // the photos, and drivers ease round it (its own test below).
+          if (!isHomeKerb(v)) assert.ok(segDistance(p, a, b) >= LANE_W / 2, `${v.id} in a lane`);
         }
       }
       assert.notEqual(world.streetSurfaceAt(...p), SURFACE.BUILDING, v.id);
@@ -106,6 +115,80 @@ test('no parked car stands in a traffic lane, on a road or sidewalk, or on anoth
   const all = [...cars, ...fixed];
   for (const v of cars) {
     for (const u of all) if (u !== v && Math.abs(u.x - v.x) < 8 && Math.abs(u.z - v.z) < 8) assert.equal(bodiesOverlap(u, v, 0.3), false, `${u.id} ${v.id}`);
+  }
+});
+
+test('a car at a residential kerb leaves the way past open: one side only, clear of corners, known to the drivers', () => {
+  const homes = cars.filter(isHomeKerb);
+  assert.deepEqual(fleet.inLane.map((o) => o.car), homes);
+  for (const v of homes) {
+    let best = null;
+    for (const r of course.roads) {
+      if (r.kind !== 'residential') continue;
+      for (let i = 0; i + 1 < r.pts.length; i++) {
+        const d = segDistance([v.x, v.z], r.pts[i], r.pts[i + 1]);
+        if (!best || d < best.d) best = { d, r };
+      }
+    }
+    const { d, r } = best, inner = d - VEHICLES[v.kind].width / 2;
+    assert.ok(r.width / 2 + inner >= 4.4, `${v.id} leaves ${(r.width / 2 + inner).toFixed(2)} m`);
+    assert.ok(!r.oneway && !(r.lanes > 2), v.id);
+    for (const u of homes) if (u !== v) assert.ok(Math.hypot(u.x - v.x, u.z - v.z) >= HOME_KERB_OPPOSITE, `${u.id} by ${v.id}`);
+    for (const j of course.junctions) {
+      if (Math.hypot(j[0] - v.x, j[1] - v.z) > HOME_KERB_CORNER - 1) continue;
+      assert.ok(course.roads.filter((q) => ['residential', 'tertiary', 'secondary', 'primary', 'unclassified'].includes(q.kind)
+        && (course.junctions[q.a] === j || course.junctions[q.b] === j)).length < 3, `${v.id} at a corner`);
+    }
+  }
+});
+
+// The ambulance drives as a pickup (ems-system.js) with a wider body.
+test('the ambulance and the cab drive past every car at a residential kerb without touching it or stopping', () => {
+  let passed = 0;
+  for (const c of fleet.inLane) {
+    // The street it stands on, in its own direction of travel.
+    let best = null;
+    for (const r of course.roads) {
+      if (r.kind !== 'residential') continue;
+      const at = project(r.pts, cumulative(r.pts), c.x, c.z);
+      if (at && (!best || at.d < best.d)) best = { d: at.d, s: at.s, pts: r.pts };
+    }
+    let raw = best.pts, s = best.s;
+    const cum = cumulative(raw), a = pointAt(raw, cum, s - 1, [0, 0]), b = pointAt(raw, cum, s + 1, [0, 0]);
+    if ((b[0] - a[0]) * Math.sin(c.heading) - (b[1] - a[1]) * Math.cos(c.heading) < 0) { raw = [...raw].reverse(); s = cum.at(-1) - s; }
+    if (s < 30 || cum.at(-1) - s < 30) continue;
+    for (const [kind, spec, lane] of [['pickup', EMS, EMS.lane], ['pickup', EMS, EMS.sirenLane], ['car', VEHICLES.car, CAB.lane]]) {
+      const path = skirtKerb(offsetPath(raw, kerbOffset(lane, lane)), fleet.inLane, spec.width), length = cumulative(path);
+      const route = { path, cum: length, progress: Math.max(0, s - 45) }, from = pointAt(path, length, route.progress, [0, 0]), to = pointAt(path, length, route.progress + 4, [0, 0]);
+      const v = newVehicle(kind, from, Math.atan2(to[0] - from[0], -(to[1] - from[1])), { id: 'x' });
+      v.y = world.heightAt(...from);
+      const obstacles = [{ x: c.x, z: c.z, r: c.length / 2, heading: c.heading, speed: 0, halfWidth: c.width / 2, person: false }];
+      const o = { cap: 9, obstacles, halfLength: spec.length / 2, halfWidth: spec.width / 2, ...(kind === 'car' ? { wheelbase: 2.7, maxSteer: 0.5 } : {}) };
+      let t = 0;
+      for (; t < 30 && (v.x - c.x) * Math.sin(c.heading) - (v.z - c.z) * Math.cos(c.heading) < 9; t += 1 / 30) {
+        vehicleStep(v, drive(route, v, o), world, 1 / 30);
+        assert.ok(!bodiesOverlap({ ...c, kind: c.car.kind }, { x: v.x, z: v.z, heading: v.heading, kind }, (spec.width - VEHICLES[kind].width) / 2), `${kind} touches ${c.car.id}`);
+      }
+      assert.ok(t < 30, `${kind} stuck behind ${c.car.id}`);
+      passed++;
+    }
+  }
+  assert.ok(passed > 150, `${passed} passes`);
+});
+
+test('no car at a kerb stands in the way of people on the walks and crossings', () => {
+  const kerbs = cars.filter((v) => isKerb(v) || isHomeKerb(v));
+  for (const { pts, kind } of buildWalkways(course, world)) {
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.3);
+      for (const v of kerbs) {
+        if (v.x < Math.min(ax, bx) - 4 || v.x > Math.max(ax, bx) + 4 || v.z < Math.min(az, bz) - 4 || v.z > Math.max(az, bz) + 4) continue;
+        for (let k = 0; k <= n; k++) {
+          const d = bodyDistance(v, ax + (bx - ax) * k / n, az + (bz - az) * k / n);
+          assert.ok(d > 0.34, `${v.id} leaves ${d.toFixed(2)} m on a ${kind}`); // SidewalkObstacles' margin
+        }
+      }
+    }
   }
 });
 
@@ -208,13 +291,13 @@ test('a full lot wakes a few cars per frame, the nearest at once', () => {
   assert.equal(f.awake.size, all);
 });
 
-test('dormant cars draw in three instanced batches, out to DRAW, rebuilt only after a move', () => {
+test('dormant cars draw in four instanced batches, a plain one far off, out to DRAW, rebuilt only after a move', () => {
   const h = spawn();
   const f = h.parkedFleet;
   const v = f.all()[0];
   settle(f, v.x, v.z);
   const batches = h.scene.children.filter((m) => m.isInstancedMesh && m.name.startsWith('parked-'));
-  assert.equal(batches.length, 3);
+  assert.equal(batches.length, 4);
   // A car woken after the batches were filled keeps its place there, shrunk to nothing.
   const matrix = new THREE.Matrix4(), p = new THREE.Vector3();
   const shown = (m, i) => { m.getMatrixAt(i, matrix); return matrix.elements[15] === 1 && matrix.elements[0] ** 2 + matrix.elements[2] ** 2 > 0; };
@@ -228,12 +311,19 @@ test('dormant cars draw in three instanced batches, out to DRAW, rebuilt only af
   for (const m of batches) for (let i = 0; i < m.count; i++) {
     if (!shown(m, i)) continue;
     p.setFromMatrixPosition(matrix);
-    assert.ok(Math.hypot(p.x - v.x, p.z - v.z) >= WAKE - 1);
+    const d = Math.hypot(p.x - v.x, p.z - v.z);
+    assert.ok(d >= WAKE - 1);
+    // The far ones share a plain shape that casts no shadow, as big as the car itself.
+    assert.equal(m.name === 'parked-plain', d > PLAIN, `${m.name} at ${d.toFixed(0)} m`);
   }
+  const plain = batches.find((m) => m.name === 'parked-plain'), size = new THREE.Box3().setFromBufferAttribute(plain.geometry.attributes.position).getSize(new THREE.Vector3());
+  assert.ok(plain.count > 0 && !plain.castShadow && batches.every((m) => m === plain || m.castShadow));
+  assert.ok(plain.geometry.attributes.position.count / 3 <= 60);
+  for (const k of ['x', 'y', 'z']) assert.ok(Math.abs(size[k] - 1) < 0.05, `${k} ${size[k].toFixed(2)}`);
   const version = batches[0].instanceMatrix.version;
   f.update(v.x + 3, v.z + 3);
   assert.equal(batches[0].instanceMatrix.version, version);
-  assert.ok(f.drawCalls <= 3);
+  assert.ok(f.drawCalls <= 4);
 });
 
 test('a fleet of hand-made cars wakes only its own ids', () => {

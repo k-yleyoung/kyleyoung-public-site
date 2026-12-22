@@ -26,7 +26,7 @@ export class PoliceAudio {
     this.cabin = ctx.createBiquadFilter();
     this.cabin.type = 'lowpass';
     this.cabin.frequency.value = 18000;
-    this.bus.connect(this.cabin).connect(sound.master ?? ctx.destination);
+    this.bus.connect(this.cabin).connect(sound.alert ?? sound.master ?? ctx.destination);
     for (let k = 0; k < VOICES; k++) {
       const a = ctx.createOscillator();
       const b = ctx.createOscillator();
@@ -107,7 +107,9 @@ export class PoliceAudio {
     const yaw = r.cam?.yaw ?? 0;
     const me = r.myVehicle?.();
     const inCar = !!me && me.kind !== 'cart';
-    this.cabin.frequency.setTargetAtTime(inCar ? 1700 : 18000, now, 0.15);
+    const indoors = r.player?.mode === 'interior';
+    this.cabin.frequency.setTargetAtTime(inCar ? 1700 : indoors ? 900 : 18000, now, 0.15);
+    this.bus.gain.setTargetAtTime(indoors ? 0.45 : 1, now, 0.15);
     const lvx = me ? Math.sin(me.heading) * me.speed : 0, lvz = me ? -Math.cos(me.heading) * me.speed : 0;
     // The nearest sirens.
     const list = this._list ??= [];
@@ -165,8 +167,9 @@ export class PoliceAudio {
   radio() {
     const s = this.roam.game?.sound;
     if (!s?.noise || !s?.tone || this.roam.player?.mode === 'golf') return;
-    s.noise(0.07, { type: 'highpass', freq: 2400, gain: 0.08 });
-    s.tone(1250, 0.045, { type: 'square', gain: 0.025 });
+    s.duck?.(0.25);
+    s.noise(0.07, { type: 'highpass', freq: 2400, gain: 0.08, bus: s.alert });
+    s.tone(1250, 0.045, { type: 'square', gain: 0.025, bus: s.alert });
   }
 
   /** A tyre going on a spike strip. */

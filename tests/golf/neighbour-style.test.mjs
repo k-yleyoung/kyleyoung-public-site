@@ -150,7 +150,8 @@ test('a neighbourhood keeps its own character', () => {
     pairs++;
     if (resolveStyle(homes[i]).wallColour === resolveStyle(homes[j]).wallColour) same++;
   }
-  assert.ok(pairs > 300 && same / pairs < .05, `${same} of ${pairs}`);
+  // Photos leave fewer unseen homes with each round, so the sample shrinks.
+  assert.ok(pairs > 100 && same / pairs < .05, `${same} of ${pairs}`);
 });
 
 test('garage doors stand on the ground, not in it', () => {

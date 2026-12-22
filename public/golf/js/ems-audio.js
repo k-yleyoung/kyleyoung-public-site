@@ -31,7 +31,7 @@ export class EmsAudio {
     this.cabin = ctx.createBiquadFilter();
     this.cabin.type = 'lowpass';
     this.cabin.frequency.value = 18000;
-    this.bus.connect(this.cabin).connect(sound.master ?? ctx.destination);
+    this.bus.connect(this.cabin).connect(sound.alert ?? sound.master ?? ctx.destination);
     for (let k = 0; k < VOICES; k++) {
       const a = ctx.createOscillator();
       const b = ctx.createOscillator();
@@ -85,7 +85,9 @@ export class EmsAudio {
     if (!cam) return;
     const yaw = r.cam?.yaw ?? 0;
     const me = r.myVehicle?.();
-    this.cabin.frequency.setTargetAtTime(me && me.kind !== 'cart' ? 1700 : 18000, now, 0.15);
+    const indoors = r.player?.mode === 'interior';
+    this.cabin.frequency.setTargetAtTime(me && me.kind !== 'cart' ? 1700 : indoors ? 900 : 18000, now, 0.15);
+    this.bus.gain.setTargetAtTime(indoors ? 0.45 : 1, now, 0.15);
     // The nearest sirens get the voices.
     const list = this._list ??= [];
     list.length = 0;

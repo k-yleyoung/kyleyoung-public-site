@@ -103,7 +103,7 @@ class Voices {
       cut.type = 'lowpass'; cut.frequency.value = 600; cut.Q.value = 0.5;
       gain.gain.value = 0; og.gain.value = 0;
       osc.type = 'sawtooth'; osc.frequency.value = 90;
-      src.connect(cut); osc.connect(og); og.connect(cut); cut.connect(gain); gain.connect(this.sound.master);
+      src.connect(cut); osc.connect(og); og.connect(cut); cut.connect(gain); gain.connect(this.sound.world ?? this.sound.master);
       src.start(0, Math.random() * 1.5); osc.start();
       this.voices.push({ src, cut, gain, osc, og, id: null });
     }

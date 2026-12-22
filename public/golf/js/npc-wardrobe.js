@@ -8,7 +8,7 @@
 /** Fabric codes read by person-material.js (aCloth.x). */
 export const FABRIC = Object.freeze({
   PLAIN: 0, FLANNEL: 1, DENIM: 2, CANVAS: 3, FLEECE: 4, NYLON: 5, JERSEY: 6, SCRUBS: 7, TWILL: 8, OXFORD: 9,
-  TRUCKER: 10, SEED_CAP: 11, HIVIS: 12, CAMO: 13,
+  TRUCKER: 10, SEED_CAP: 11, HIVIS: 12, CAMO: 13, PRINT: 14,
 });
 /** Flags added to a fabric code: sleeve ends above the elbow; sleeve runs to the wrist; bare skin. */
 export const SHORT_SLEEVE = 32, LONG_SLEEVE = 64, BARE = 96, CREW_SOCKS = 1;
@@ -33,6 +33,8 @@ const JEANS = [0x3c5578, 0x6683a6, 0x26344d, 0x4a6488, 0x232427];
 const WORK_PANTS = [0x9c8a67, 0x5e4a36, 0x5f6164, 0x4f5139];
 const SLACKS = [0xa8946c, 0x5d5f63, 0x2b3246, 0x3a3c40, 0x8e8068];
 const SHORTS = [0x222326, 0x9a8865, 0x24304a, 0x6b6e72, 0x4d6a92];
+const SUNDRESSES = [0x2a3a5e, 0xe9dfc8, 0xd9a441, 0xb4483f, 0x3f6f63, 0x8fb0cc, 0xc98a94];
+const SKIRTS = [0x4a6488, 0x9c8a67, 0x2b3246, 0x6b2f38, 0x5a6b4c];
 const LEGGINGS = [0x1c1d20, 0x2a2c33];
 const DUCK = [0x8a6438, 0x5d5c3a, 0x2a2826, 0x2a3346, 0x77736a, 0x7a5532];
 const HOODIES = [0x7f8287, 0x26272a, 0x24304a, 0x5b2430, 0x2f4a36, 0x2f7a44, 0x8a2a2a];
@@ -130,6 +132,7 @@ export function wardrobe(seed, zone, chill, body, out = {}) {
   out.shorts = false;
   out.socks = false;
   out.tucked = false; // shirt tucked in at a belt
+  out.skirt = 0; // 1 a knee-length skirt under a tucked top, 2 a sundress
   out.cap = -1;
   out.capHex = 0;
   out.pack = unit(g, 16) < (group === 'casual' ? .1 : .03);
@@ -152,6 +155,10 @@ export function wardrobe(seed, zone, chill, body, out = {}) {
     out.outer = wearsOuter ? (v < .7 ? OUTER.JACKET : OUTER.VEST) : OUTER.NONE;
     out.outerHex = pick(JACKETS, g, 4); out.outerFabric = FABRIC.NYLON;
     if (body.older && w < .2) { out.cap = FABRIC.PLAIN; out.capHex = pick(CAPS, g, 24); }
+    if (body.female && c < .22 && unit(g, 11) < .3) { // an office skirt
+      out.skirt = 1; out.shorts = true; out.bottom = pick([0x2b3246, 0x3a3c40, 0x5d5f63, 0x6b2f38], h, 20);
+      out.outer = OUTER.NONE;
+    }
   } else if (group === 'work') {
     const flannel = u < .35 || (c > .5 && u < .6), vis = !flannel && u > .9;
     out.top = flannel ? pick(FLANNELS, h, 12) : vis ? pick(HIVIS, h, 12) : pick(TEES, h, 12);
@@ -194,8 +201,22 @@ export function wardrobe(seed, zone, chill, body, out = {}) {
     }
     out.boots = !out.shorts && unit(g, 12) < .1;
     out.shoeHex = out.boots ? pick(BOOTS, g, 20) : pick(TRAINERS, g, 20);
+    const gown = unit(mix32(g ^ 0x51ed27), 9);
+    if (body.female && c < .22 && gown < .34) {
+      // Summer dresses and skirts, over bare legs and light shoes or cowboy boots.
+      out.skirt = gown < .22 ? 2 : 1;
+      out.shorts = true; out.socks = false; out.tucked = true; out.longSleeves = false;
+      out.crew = true;
+      if (out.skirt === 2) { out.top = out.bottom = pick(SUNDRESSES, h, 20); out.topFabric = out.bottomFabric = unit(g, 5) < .7 ? FABRIC.PRINT : FABRIC.TWILL; }
+      else {
+        out.bottom = pick(SKIRTS, h, 20); out.bottomFabric = out.bottom === SKIRTS[0] ? FABRIC.DENIM : FABRIC.TWILL;
+        if (out.topFabric === FABRIC.FLANNEL) { out.top = pick(TEES, h, 12); out.topFabric = FABRIC.JERSEY; }
+      }
+      out.boots = unit(g, 12) < .2;
+      out.shoeHex = out.boots ? pick(BOOTS, g, 20) : pick(TRAINERS, g, 20);
+    }
     const coat = unit(g, 24);
-    out.outer = !wearsOuter ? OUTER.NONE : coat < .55 ? OUTER.HOODIE : coat < .9 ? OUTER.JACKET : OUTER.CHORE;
+    out.outer = !wearsOuter || out.skirt ? OUTER.NONE : coat < .55 ? OUTER.HOODIE : coat < .9 ? OUTER.JACKET : OUTER.CHORE;
     out.outerHex = out.outer === OUTER.HOODIE ? pick(HOODIES, g, 4) : out.outer === OUTER.CHORE ? pick(DUCK, g, 4) : pick(JACKETS, g, 4);
     out.outerFabric = out.outer === OUTER.HOODIE ? FABRIC.FLEECE : out.outer === OUTER.CHORE ? FABRIC.CANVAS : FABRIC.NYLON;
     if (unit(g, 2) < (body.female ? .1 : body.older ? .4 : .28)) {
@@ -204,11 +225,12 @@ export function wardrobe(seed, zone, chill, body, out = {}) {
       out.capHex = out.cap === FABRIC.CAMO ? 0x5f5a3c : pick(CAPS, g, 14);
     }
   }
+  if (out.skirt) { out.cap = -1; out.pack = false; }
   // Caps sit on short hair only (appearance cuts Swept and Crop).
   if (body.cut > 1) out.cap = -1;
   // Keep the cut stable when the same shirt reappears after a change in weather.
   const trim = mix32(g);
-  out.shirtCut = out.outer !== OUTER.NONE ? SHIRT_CUT.PLAIN
+  out.shirtCut = out.outer !== OUTER.NONE || out.skirt === 2 ? SHIRT_CUT.PLAIN
     : out.topFabric === FABRIC.SCRUBS ? SHIRT_CUT.SCRUB
     : out.topFabric === FABRIC.FLANNEL || out.topFabric === FABRIC.OXFORD ? SHIRT_CUT.BUTTON
     : out.topFabric === FABRIC.JERSEY && out.crew && unit(trim, 0) < .38 ? SHIRT_CUT.SPORT

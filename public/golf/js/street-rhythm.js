@@ -1,9 +1,11 @@
 // Daily rhythm for the sidewalk crowd. Reads the host's street weather
 // (960 s day, noon at t = 0, dusk 245-324, dawn 573-665) and says how busy,
 // how lingering and how brisk people are at a spot. Evaluated once per step
-// and only at spawn/pause decisions, never per person per frame.
+// and only at spawn/pause decisions, never per person per frame. How many people are out at an hour is
+// town-clock.js, shared with the cars; this adds venues, rain, lingering and pace.
 
 import { DAY_CYCLE as DAY_SECONDS } from './street-weather.js';
+import { crowdLevel } from './town-clock.js';
 export { DAY_SECONDS };
 
 /** Phases of the 960 s day, in clock order starting at noon. */
@@ -40,8 +42,8 @@ export function phaseAt(seconds) {
   return t < 880 ? 'morning' : 'midday';
 }
 
-// Base street life away from any venue, and the factors at an active venue.
-const BASE = { midday: 1, evening: .72, night: .28, morning: .7 };
+// Middle of a phase (s), for weather given without a clock.
+const TYPICAL = { midday: 60, evening: 320, night: 520, morning: 740 };
 const LINGER = { midday: 1.15, evening: .9, night: .55, morning: .75 };
 const PACE = { midday: 1, evening: 1, night: 1.06, morning: 1.07 };
 
@@ -56,6 +58,7 @@ export function streetRhythm(weather, out = {}) {
   const night = has && Number.isFinite(weather.night) ? weather.night : 0;
   out.active = !!has;
   out.phase = time != null ? phaseAt(time) : night > .6 ? 'night' : 'midday';
+  out.time = time ?? TYPICAL[out.phase];
   out.rain = has && Number.isFinite(weather.rain) ? Math.min(1, Math.max(0, weather.rain)) : 0;
   return out;
 }
@@ -66,9 +69,7 @@ export function streetRhythm(weather, out = {}) {
  */
 export function densityAt(r, x, z, shop = false) {
   if (!r?.active) return 1;
-  let d = BASE[r.phase];
-  const downtown = shop || inDowntown(x, z);
-  if (downtown) d = r.phase === 'midday' ? 1.2 : r.phase === 'night' ? .32 : Math.max(d, .8);
+  let d = crowdLevel(r.time, x, z, shop || inDowntown(x, z));
   for (const v of VENUES) {
     if (v.phase !== r.phase && !(r.phase === 'night' && v.phase === 'evening')) continue;
     const dist = Math.hypot(v.x - x, v.z - z);
@@ -79,6 +80,14 @@ export function densityAt(r, x, z, shop = false) {
     }
   }
   return Math.min(1.25, d * (1 - .45 * r.rain));
+}
+
+/** How many of `max` people are out at this hour, where the busiest of the players is. */
+export function crowdCap(r, max, players) {
+  if (!r?.active) return max;
+  let level = 0;
+  for (const p of players ?? []) level = Math.max(level, densityAt(r, p?.x, p?.z));
+  return Math.max(2, Math.round(max * Math.min(1, level)));
 }
 
 /** Multiplier on pause length and pause chance. Rain keeps people moving. */
