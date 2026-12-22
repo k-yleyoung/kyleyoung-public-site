@@ -75,7 +75,7 @@ export const PLACE_KINDS = {
 
 /** Named places. The photographed ones carry their own words for the walls. */
 const NAMED = [
-  [/^El Toro/i, 'mexican'], [/China Garden/i, 'buffet'], [/Applebee|7th Heaven/i, 'grill'],
+  [/\bBank\b/i, 'office'], [/Pawn/i, 'antiques'], [/^El Toro/i, 'mexican'], [/China Garden/i, 'buffet'], [/Applebee|7th Heaven/i, 'grill'],
   [/Country Carpet|James Carpet/i, 'carpet'], [/Furniture/i, 'furniture'],
   [/Ford|Chrysler|Chevrolet|Auto Sales/i, 'dealer'], [/Tire|Muffler|Collision|Body Shop|Service Center/i, 'garage'],
   [/Animal|Veterinary/i, 'vet'], [/Surgical|Clinic|Medical|Dental|Chiropr|Eye/i, 'clinic'],
@@ -98,6 +98,13 @@ const BY_ID = new Map([
   [1011393046, 'hotel'], [564517815, 'hall'], [209164303, 'office'],
 ]);
 
+/** Shops opened from street photos: the inside matches the front, the finish varies along the row. */
+const BY_FRONT = new Map([
+  [47505043, 'gifts'], [903212549, 'office'], [315952429, 'clinic'], [634797243, 'office'], [896348714, 'grill'], [459755846, 'antiques'],
+  [86373853, 'garage'], [243711446, 'gifts'], [776226163, 'gifts'], [5138079, 'insurance'], [782667166, 'boutique'], [11333234, 'boutique'],
+  [934141412, 'gifts'], [701122951, 'clinic'], [517044497, 'office'], [1009731876, 'gym'], [506056956, 'grill'], [119710342, 'gym'], [691161548, 'depot'],
+]);
+
 const DOWNTOWN = ['gifts', 'antiques', 'office', 'boutique', 'barber', 'books', 'insurance', 'cafe', 'quilts', 'law', 'music', 'salon'];
 const CORRIDOR = ['office', 'parts', 'clinic', 'insurance', 'garage', 'salon', 'hardware', 'phones', 'farm', 'gifts', 'cafe', 'depot'];
 const WORKS = ['warehouse', 'machine', 'depot', 'garage', 'storage', 'warehouse'];
@@ -117,7 +124,7 @@ export function placeHash(id) {
 export function placeFor(building, { kind, store = null } = {}) {
   if (!['commercial', 'industrial', 'civic'].includes(kind)) return null;
   const seed = placeHash(building.id), name = building.venueName || building.name || '';
-  let key = Object.hasOwn(PLACE_KINDS, building.placeKind ?? '') ? building.placeKind : BY_ID.get(building.id);
+  let key = Object.hasOwn(PLACE_KINDS, building.placeKind ?? '') ? building.placeKind : BY_ID.get(building.id) ?? BY_FRONT.get(building.id);
   if (!key && store?.kind === 'fuel') key = 'fuel';
   if (!key && name) key = NAMED.find(([re]) => re.test(name))?.[1];
   if (!key) {
@@ -442,8 +449,8 @@ const ROOMS = {
   },
   buffet(f) {
     f.near('service counter', 'tile-counter', f.exitX > f.cx ? f.x0 + 1.6 : f.x1 - 1.6, f.z0 + 1.6, 2.2, 0.72, 1.08, 0, { colour: 0x5a2a22 });
-    const n = clamp(Math.floor((f.d - 3.4) / 2.5), 1, 3), L = Math.min(8, f.w * 0.34);
-    for (let i = 0; i < n; i++) f.near('steam-table', 'buffet', f.cx, f.z0 + 3.9 + i * 2.5, L, 1.25, 1.5, 0, { seed: i });
+    // Three islands side by side, running away from the door as in the photo.
+    const L = clamp(f.d - 4.6, 2.4, 6); for (let i = 0; i < 3; i++) f.near('steam-table', 'buffet', f.cx + (i - 1) * 3.1, f.z0 + 2.5 + L / 2, L, 1.25, 1.5, Math.PI / 2, { seed: i });
     for (const s of ['left', 'right']) f.run(s, 'booth', 'booth', 1.35, 1.85, 1.1, { from: 0.36, gap: 0.12, more: { colour: 0x5e1a20 } });
     f.run('back', 'booth', 'booth', 1.35, 1.85, 1.1, { from: 0.06, to: 0.94, gap: 0.14, more: { colour: 0x5e1a20 } });
     f.grid('dining-set', 'four-top', 1.15, 1.95, 0.76, { x: [0.1, 0.9], z: [0.3, 0.8], gapX: 1.0, gapZ: 0.8, max: 8, more: { colour: 0x2b1d18, dark: true } }); corners(f);

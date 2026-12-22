@@ -5,14 +5,18 @@ import * as THREE from 'three';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { canEnter, exitPoint, interiorEnv, layoutFor } from '../../public/golf/js/interiors.js';
 import { buildInterior, disposeInterior } from '../../public/golf/js/interior-view.js';
+import { buildInterior as enterRoom } from '../../public/golf/js/rooms.js';
 import { PLACE_KINDS, isMain, placeFor } from '../../public/golf/js/place-rooms.js';
 import { SQUARE_VENUES } from '../../public/golf/js/square-venues.js';
 import { serviceVenue } from '../../public/golf/js/service-venues.js';
 import { newLook } from '../../public/golf/js/service-venue-menu.js';
 import { townStations } from '../../public/golf/js/town-stations.js';
 import { validLook } from '../../public/golf/js/appearance.js';
-import { warmInteriors } from '../../public/golf/js/interior-warmup.js';
+import { RoomPrograms, interiorsReady, roomSet, warmInteriors } from '../../public/golf/js/interior-warmup.js';
+import { KINGDOM_ID } from '../../public/golf/js/kingdom-interior.js';
+import { Roam } from '../../public/golf/js/roam.js';
 import { LAMPS, evenLamps } from '../../public/golf/js/interior-lights.js';
+import { Print } from '../../public/golf/js/interior-stock.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(root.href, null, async (url) => new Response(await readFile(new URL(url))));
@@ -46,6 +50,18 @@ test('one room of each kind builds whole, on two or three meshes, with sound num
   }
 });
 
+test('every shop has room on its printed sheet for all its stock and signs', () => {
+  const cell = Print.prototype.cell, missing = [];
+  let at = '';
+  Print.prototype.cell = function (key, ...rest) { const uv = cell.call(this, key, ...rest); if (!this.cells.has(key)) missing.push(`${at} ${key}`); return uv; };
+  try {
+    const shops = rooms.filter(({ l }) => l.place.goods || l.props.some((p) => p.look === 'gondola' || p.look === 'cooler'));
+    assert.ok(shops.length > 50, `${shops.length} shops`);
+    for (const { b, l } of shops) { at = `${b.id} ${l.place.key}`; disposeInterior(buildInterior(l, { world, exit: exitPoint(b), night: 0 })); }
+  } finally { Print.prototype.cell = cell; }
+  assert.deepEqual(missing, [], 'a picture that does not fit is drawn as a blank white panel');
+});
+
 test('each new counter sells something that can be paid for and used', () => {
   let counters = 0;
   for (const [key, spec] of Object.entries(SQUARE_VENUES)) {
@@ -67,6 +83,16 @@ test('each new counter sells something that can be paid for and used', () => {
   assert.equal(newLook({ id: 'coffee', health: 5 }, [0, 0, 0, 0], {}), null);
 });
 
+test('a room entered through rooms.js has the street outside its windows, dark at night', () => {
+  const b = world.course.buildings.find((q) => q.id === 353727776), layout = layoutFor(b, 1), exit = exitPoint(b);
+  const points = (g) => { let n = 0; g.traverse((o) => { n += o.geometry?.attributes.position.count ?? 0; }); return n; };
+  const light = (g) => { let n = 0; g.traverse((o) => { for (const v of o.geometry?.attributes.color?.array ?? []) n += v; }); return n; };
+  const bare = enterRoom(layout), day = enterRoom(layout, { world, exit, night: 0 }), night = enterRoom(layout, { world, exit, night: 1 });
+  assert.ok(points(day) > points(bare) + 100, `the street adds ${points(day) - points(bare)} points`);
+  assert.ok(light(night) < light(day));
+  for (const g of [bare, day, night]) disposeInterior(g);
+});
+
 test('plain buildings of one trade do not all look alike', () => {
   const looks = (key) => new Set(rooms.filter((r) => r.l.place.key === key).map((r) => JSON.stringify([r.l.place.finish.wall, r.l.place.finish.floor])));
   for (const key of ['office', 'clinic', 'insurance', 'cafe']) if (rooms.filter((r) => r.l.place.key === key).length > 6) assert.ok(looks(key).size > 1, key);
@@ -83,20 +109,88 @@ test('rooms with lamps of their own count one of two numbers', () => {
   }
 });
 
-test('the warm-up compiles against the lit room scene and leaves nothing in it', async () => {
-  assert.equal(warmInteriors({}, new THREE.Scene(), null), null);
-  const scene = new THREE.Scene(), had = globalThis.document, seen = [], sets = [];
-  const pen = new Proxy({}, { set: () => true, get: (_, k) => /Gradient/.test(k) ? () => ({ addColorStop() {} }) : k === 'measureText' ? () => ({ width: 9 })
+/** A stand-in renderer: one program per material and lamp count, linked when the test says so. */
+function standIn({ parallel = true } = {}) {
+  const seen = new Map(), programs = [], lights = [];
+  const r = { linked: false, target: 'post', programs, lights, info: { programs }, properties: { get: (m) => ({ currentProgram: seen.get(m) }) }, extensions: { get: () => parallel ? {} : null },
+    getRenderTarget: () => r.target, setRenderTarget: (t) => { r.target = t; }, compile(object, camera, stage) {
+      assert.equal(r.target, null, 'rooms are drawn to the canvas, not into the post pipeline');
+      const lamps = [0, 0, 0], found = new Set(); stage.traverseVisible((o) => { if (o.isPointLight) lamps[0]++; if (o.isSpotLight) lamps[1]++; if (o.isHemisphereLight) lamps[2]++; });
+      if (`${lamps}` !== `${lights.at(-1)}`) lights.push(lamps);
+      object.traverse((o) => { if (!o.material) return; found.add(o.material); const key = `${o.material.uuid} ${lamps}`; let p = programs.find((q) => q.key === key); if (!p) programs.push(p = { key, asked: 0, used: 0, isReady: () => (p.asked++, r.linked), getUniforms: () => p.used++ }); seen.set(o.material, p); });
+      return found;
+    } };
+  return r;
+}
+async function withPen(run) {
+  const had = globalThis.document, pen = new Proxy({}, { set: () => true, get: (_, k) => /Gradient/.test(k) ? () => ({ addColorStop() {} }) : k === 'measureText' ? () => ({ width: 9 })
     : /ImageData/.test(k) ? (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) : () => {} });
   globalThis.document ??= { createElement: () => ({ getContext: () => pen, style: {} }) };
-  try {
-    const target = {}; let now = target;
-    const renderer = { getRenderTarget: () => now, setRenderTarget: (t) => { now = t; }, compileAsync: async (s) => { let lamps = 0; s.traverse((o) => { if (o.material) seen.push(o.material); if (o.isPointLight) lamps++; }); sets.push(lamps); assert.equal(now, null); } };
-    const warm = warmInteriors(renderer, scene, new THREE.PerspectiveCamera());
-    assert.equal(await warm.ready, true);
-    assert.equal(scene.children.length, 0);
-    assert.equal(now, target);
-    assert.deepEqual(sets, [1, LAMPS[0] + 1, LAMPS[1] + 1, 2], 'plain rooms, rooms with a few or a lot of lamps, the clubs');
-    assert.ok(seen.length > 60, `${seen.length} materials`);
-  } finally { if (had === undefined) delete globalThis.document; }
+  try { return await run(); } finally { if (had === undefined) delete globalThis.document; }
+}
+const roomScene = () => { const s = new THREE.Scene(); s.add(new THREE.HemisphereLight(0xffffff, 0xffffff, 1), new THREE.DirectionalLight(0xffffff, 1)); return s; };
+
+test('programs for the rooms are made between frames once the city shows, and again only for rooms with other lamps', () => withPen(async () => {
+  assert.equal(warmInteriors({}, new THREE.Scene(), null), null);
+  const r = standIn(), scene = roomScene(), rooms = warmInteriors(r, scene, new THREE.PerspectiveCamera());
+  assert.equal(r.programs.length, 0, 'nothing in the call itself');
+  while (!rooms.made('common')) await new Promise((done) => setTimeout(done, 5));
+  assert.equal(interiorsReady(), false, 'handed over, not linked');
+  assert.ok(r.programs.every((p) => !p.used), 'an unlinked program is never touched');
+  r.linked = true;
+  assert.equal(await rooms.ready, true);
+  assert.equal(interiorsReady(), true);
+  assert.ok(r.programs.every((p) => p.used === 1), 'their first use is behind us too');
+  assert.equal(r.target, 'post');
+  assert.equal(scene.children.length, 2);
+  assert.ok(r.programs.length > 25 && r.programs.length < 60, `${r.programs.length} materials`);
+  assert.deepEqual(r.lights, [[1, 0, 1]], 'the lamp is a gunfight\'s flash');
+  // Near a door with a set of its own, one slice a frame.
+  const cafe = [{ b: { id: KINGDOM_ID }, x: 0, z: 0 }], before = r.programs.length;
+  for (let i = 0; i < 60; i++) rooms.near(500, 0, cafe);
+  assert.equal(r.programs.length, before, 'too far to bother');
+  for (let i = 0; i < 400 && !interiorsReady('few'); i++) rooms.near(40, 0, cafe);
+  assert.equal(interiorsReady('few'), true);
+  assert.equal(interiorsReady('many'), false);
+  assert.deepEqual(r.lights.at(-1), [1 + LAMPS[0], 0, 1]);
+}));
+
+test('a room is drawn once its programs have linked; until then nothing waits and nothing hurts, for a second and a half at most', () => withPen(async () => {
+  const r = standIn(), scene = roomScene(), rooms = new RoomPrograms(r, scene, new THREE.PerspectiveCamera());
+  const room = new THREE.Group(); room.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())); scene.add(room);
+  assert.equal(rooms.holding, false);
+  assert.equal(rooms.show(room), false);
+  assert.equal(rooms.holding, true);
+  const me = { player: { health: 70 }, inside: { group: room }, interiorWarmup: rooms, arms: { absorb: () => assert.fail('nor does it wear out the armour') } };
+  assert.deepEqual(Roam.prototype.damage.call(me, 40, 'shot', null, { part: 'head' }), { health: 70, down: false });
+  assert.equal(r.programs[0].used, 0);
+  r.linked = true;
+  assert.equal(rooms.show(room), true);
+  assert.equal(rooms.holding, false);
+  const asked = r.programs[0].asked;
+  for (let i = 0; i < 5; i++) assert.equal(rooms.show(room), true);
+  assert.equal(r.programs[0].asked, asked, 'an open room asks nothing');
+  // Fire indoors brings two lamps, and every program is needed again.
+  r.linked = false; scene.add(new THREE.PointLight(), new THREE.PointLight());
+  assert.equal(rooms.show(room), false);
+  const now = performance.now; performance.now = () => now.call(performance) + 1600;
+  try { assert.equal(rooms.holding, false); assert.equal(rooms.show(room), true, 'a driver that never answers does not keep the door shut'); } finally { performance.now = now; }
+  // Without the extension asking would wait for the link, so nobody asks.
+  const old = standIn({ parallel: false }), plain = new RoomPrograms(old, scene, new THREE.PerspectiveCamera());
+  assert.equal(plain.show(room), true);
+  assert.ok(old.programs.every((p) => !p.asked));
+}));
+
+test('every room built by hand has the lamps its set of programs is made for', () => {
+  const want = { common: [0, 0], market: [0, 0], few: [LAMPS[0], 0], many: [LAMPS[1], 0], club: [1, 2] }, seen = new Set();
+  for (const b of world.course.buildings) {
+    if (!['commercial', 'industrial', 'civic'].includes(b.kind) || !canEnter(world, b)) continue;
+    const l = layoutFor(b, (b.id ?? 0) >>> 0);
+    if (l.place) continue;
+    const g = buildInterior(l), lamps = [0, 0], set = roomSet(b);
+    g.traverse((o) => { if (o.isPointLight) lamps[0]++; if (o.isSpotLight) lamps[1]++; });
+    assert.deepEqual(lamps, want[set], `${b.id} ${b.venueName ?? b.name}`);
+    seen.add(set); disposeInterior(g);
+  }
+  assert.equal(seen.size, 5);
 });

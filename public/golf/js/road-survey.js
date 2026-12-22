@@ -15,6 +15,7 @@
 //             (those surveys are more detailed, so they keep precedence otherwise)
 //   photos    reference photos that show the finish
 import { gravelLotPavement } from './gravel-lots.js';
+import { toneRoads } from './road-tones.js';
 
 export const ROAD_SURVEY = [
   // ----- State routes: the only centre lines in the photos -----
@@ -64,6 +65,9 @@ export const ROAD_SURVEY = [
   { street: 'Easton Street concrete', ids: [18568197],
     at: [[599, 1816], [599, 1765], [598.5, 1715], [598, 1665], [598, 1618], [597.5, 1570], [597, 1523]],
     surface: 'concrete', kerb: 'square', photos: [3203, 4487, 4367, 4359, 4358, 4407] },
+  // From Locust to Slack; east of Slack it was surveyed before (residential-street-survey.js). The aerial is older.
+  { street: '2nd Street concrete', ids: [18570686], at: [[272, 2243], [319, 2242.5], [365, 2242], [412, 2241.6], [482, 2241]],
+    surface: 'concrete', kerb: 'square', photos: [726, 727, 238, 240, 2136] },
   { street: 'Williams Street concrete', ids: [18570444], at: [[1.5, 3326], [0.5, 3210]], surface: 'concrete', kerb: 'square', photos: [1740, 1725] },
   { street: '15th Street concrete', ids: [18569529, 18569530], surface: 'concrete', kerb: 'square', photos: [4787, 4831] },
   { street: 'Hickory Drive concrete', ids: [18569869], at: [[627, 620]], surface: 'concrete', kerb: 'roll', photos: [4719] },
@@ -76,7 +80,77 @@ export const ROAD_SURVEY = [
   // White limestone gravel, no kerb.
   { street: 'Jackson Street gravel stub (north-south way)', ids: [18570565], surface: 'gravel', kerb: 'none', photos: [2738, 2746, 2744] },
   { street: 'Liberia Street', ids: [18569335], at: [[469, 2700]], surface: 'gravel', kerb: 'none', photos: [1978, 1977] },
+  { street: 'Slack Street south of 2nd', ids: [18569919], at: [[529, 2262]], surface: 'gravel', kerb: 'none', photos: [726, 5534] },
   { street: 'Church Street', ids: [18569246], at: [[298.5, 2715]], surface: 'gravel', kerb: 'none', photos: [2017, 2016] },
+  // ----- Every street with 2026 photos of its roadway, judged from several photos each (21 December 2026) -----
+  // Jointed concrete.
+  { street: 'Jansen Street concrete', ids: [18569808], surface: 'concrete', kerb: 'roll', override: ['surface', 'kerb'], photos: [4657, 4658, 4743] },
+  { street: 'Morningside Drive concrete', ids: [18570415], surface: 'concrete', kerb: 'square', override: ['surface', 'kerb'], photos: [4731, 4733, 4734, 5127, 5174] },
+  { street: 'Park Lane east concrete', ids: [18570342], surface: 'concrete', override: ['surface'], photos: [5253, 5174] },
+  { street: 'Broadway Street concrete', ids: [550186376], surface: 'concrete', kerb: 'square', override: ['surface', 'kerb'], photos: [4804, 5050, 5051] },
+  { street: 'Bryan Street concrete', ids: [845498169], at: [[-842.8, 1279.4]], surface: 'concrete', override: ['surface'], photos: [4978, 4979] },
+  { street: 'Dickinson Street concrete', ids: [550186372], surface: 'concrete', override: ['surface'], photos: [5521] },
+  { street: 'Dickinson Street concrete', ids: [550186373], at: [[-402.9, 1923.7], [-403.9, 1790.4], [-404.4, 1692.7]], surface: 'concrete', override: ['surface'], photos: [4760, 5013, 5223] },
+  { street: 'Fair Street concrete', ids: [18569895], surface: 'concrete', override: ['surface'], photos: [5259] },
+  { street: 'Fair Street concrete', ids: [845498168], at: [[-318.4, 1254]], surface: 'concrete', override: ['surface'], photos: [5259, 5371] },
+  { street: 'Frederick Street concrete', ids: [18569333], surface: 'concrete', override: ['surface'], photos: [4774] },
+  { street: 'Graves Street concrete', ids: [18569547], at: [[100, 3064.6], [100, 3047.1], [101.2, 3324.4], [100.7, 3208.2], [100.3, 3114.9]], surface: 'concrete', override: ['surface'], photos: [4771, 4774, 5091, 5187, 5189] },
+  { street: 'Smith Street concrete', ids: [18569211], surface: 'concrete', override: ['surface'], photos: [5189, 375] },
+  { street: 'Olive Street concrete', ids: [18570704], surface: 'concrete', kerb: 'roll', override: ['surface', 'kerb'], photos: [274, 276, 5091, 5093] },
+  { street: 'Lakeview Village concrete', ids: [1177680935], surface: 'concrete', override: ['surface'], photos: [3753] },
+  { street: 'Lakeview Village concrete', ids: [1177680937], surface: 'concrete', override: ['surface'], photos: [1022, 3753] },
+  { street: 'Slack Street concrete', ids: [18569919], at: [[528.9, 2172.2], [530.2, 2217.9]], surface: 'concrete', override: ['surface'], photos: [726] },
+  { street: 'South Brunswick Street concrete', ids: [845498158], surface: 'concrete', override: ['surface'], photos: [5190, 5429, 1896, 1905] },
+  { street: 'South Mitchell Avenue concrete', ids: [550185228], surface: 'concrete', override: ['surface'], photos: [5269, 5270, 5332, 5333, 5493, 5497] },
+  { street: 'Trenton Road concrete', ids: [18569317], surface: 'concrete', override: ['surface'], photos: [5458, 5459] },
+  { street: 'Wise Street concrete', ids: [18569173], at: [[469.5, 2063.1], [544.9, 2062.8], [629.2, 2062.4]], surface: 'concrete', override: ['surface'], photos: [668, 670, 3069] },
+  { street: 'Woodward Street concrete', ids: [18569267], surface: 'concrete', kerb: 'square', override: ['surface', 'kerb'], photos: [4268, 4272, 4289] },
+  { street: 'Central Street concrete', ids: [18570056], at: [[702.2, 901.8], [751.5, 859.1]], surface: 'concrete', kerb: 'square', override: ['surface', 'kerb'], photos: [5194] },
+  { street: 'West 3rd Street concrete', ids: [550185230], at: [[176.4, 2154.8], [225.1, 2153.6], [271.7, 2152.8], [318.9, 2152.2], [365.1, 2151.5], [411.7, 2150.8], [469.3, 2150], [515.8, 2149.4]], surface: 'concrete', override: ['surface'], photos: [2124, 4981, 4983] },
+  // Limestone chip seal worn pale and map-cracked: as bright as concrete, without joints.
+  { street: '10th Street chipseal', ids: [18568185], surface: 'chipseal', override: ['surface'], photos: [4903, 4904, 4906] },
+  { street: '1st Street chipseal', ids: [18569733], surface: 'chipseal', override: ['surface'], photos: [5533] },
+  { street: 'Alexander Street chipseal', ids: [18569774], surface: 'chipseal', override: ['surface'], photos: [5111] },
+  { street: 'Alexander Street chipseal', ids: [18569776], surface: 'chipseal', override: ['surface'], photos: [5067] },
+  { street: 'Ann Street chipseal', ids: [18569488], at: [[412.3, 2034.8], [364.9, 2035.1], [317.8, 2035.5], [271.4, 2035.8], [224.6, 2036.2], [175.4, 2036.5]], surface: 'chipseal', override: ['surface'], photos: [4853, 4854, 4855, 4856] },
+  { street: 'Atkins Drive chipseal', ids: [18570155], surface: 'chipseal', override: ['surface'], photos: [4899, 4902, 5587] },
+  { street: 'Bryan Street chipseal', ids: [845498169], at: [[-961.5, 1249.7], [-1030.3, 1242]], surface: 'chipseal', override: ['surface'], photos: [4653, 4654, 4655] },
+  { street: 'Dickinson Street chipseal', ids: [550186373], at: [[-404.9, 1597.4], [-404.8, 1505.1], [-405.6, 1408.8]], surface: 'chipseal', override: ['surface'], photos: [4950, 5025] },
+  { street: 'Dickinson Street chipseal', ids: [550186373], at: [[-401.9, 2043.5], [-401.3, 2122.4]], surface: 'chipseal', override: ['surface'], photos: [4747, 4748] },
+  { street: 'East Ryan Lane chipseal', ids: [315253669], surface: 'chipseal', override: ['surface'], photos: [5334] },
+  { street: 'Easton Street chipseal', ids: [18568197], at: [[592, 868.5]], surface: 'chipseal', override: ['surface'], photos: [4830, 4897] },
+  { street: 'Elm Street chipseal', ids: [18569729], at: [[339.7, 1237.2], [338.5, 1123], [338.8, 1292.8]], surface: 'chipseal', override: ['surface'], photos: [4581, 4583, 4584] },
+  { street: 'Grandview Street chipseal', ids: [550186384], surface: 'chipseal', override: ['surface'], photos: [4929, 5022] },
+  { street: 'Hawthorne Avenue chipseal', ids: [18569172], surface: 'chipseal', override: ['surface'], photos: [5203, 5204, 5558] },
+  { street: 'Hillcrest Street chipseal', ids: [18568160], at: [[-1077.9, 2122.7]], surface: 'chipseal', override: ['surface'], photos: [4642, 5394] },
+  { street: 'Hoyt Drive chipseal', ids: [18568150], surface: 'chipseal', override: ['surface'], photos: [4918, 4919] },
+  { street: 'Lily Street chipseal', ids: [18569532], at: [[673.9, 2845.8]], surface: 'chipseal', override: ['surface'], photos: [5463] },
+  { street: 'Litton Road chipseal', ids: [18569863], at: [[1305.6, 503.1], [1305, 405.4], [1304.5, 93.4]], surface: 'chipseal', override: ['surface'], photos: [4860, 5010, 5012] },
+  { street: 'Locust Street chipseal', ids: [18568646], at: [[248.1, 2058], [247.9, 2116.6]], surface: 'chipseal', override: ['surface'], photos: [5179] },
+  { street: 'Madison Street chipseal', ids: [18569285], surface: 'chipseal', override: ['surface'], photos: [5425, 5426] },
+  { street: 'Mansur Street chipseal', ids: [18570379], surface: 'chipseal', override: ['surface'], photos: [4877, 4879] },
+  { street: 'Monroe Street chipseal', ids: [18569999], at: [[-134.8, 1791.3], [-130.1, 1693.3]], surface: 'chipseal', override: ['surface'], photos: [5055, 5057, 5156, 5158] },
+  { street: 'Saint Louis Avenue chipseal', ids: [18570115], at: [[1532.4, 1660.8], [1531.6, 1797.7], [1533, 1867.3]], surface: 'chipseal', override: ['surface'], photos: [4824, 4825, 4826] },
+  { street: 'Rosewood Lane chipseal', ids: [18570371], surface: 'chipseal', override: ['surface'], photos: [4649, 4650, 4651, 4705, 5394] },
+  { street: 'Shagbark Drive chipseal', ids: [18570502], surface: 'chipseal', override: ['surface'], photos: [5079, 5082, 5341] },
+  { street: 'Sunset Avenue chipseal', ids: [18570058], surface: 'chipseal', override: ['surface'], photos: [4603, 4605, 4607, 4763, 4764] },
+  { street: 'Waterworks Road chipseal', ids: [18569513], surface: 'chipseal', override: ['surface'], photos: [5569] },
+  { street: 'West Sioux Drive chipseal', ids: [18568178], surface: 'chipseal', override: ['surface'], photos: [5546] },
+  { street: 'Williams Street chipseal', ids: [18570444], at: [[-5, 2645.2]], surface: 'chipseal', override: ['surface'], photos: [5306] },
+  { street: 'Wilson Street chipseal', ids: [18570191], at: [[-268.9, 1970.2], [-265.8, 2042.3], [-265, 2120.9]], surface: 'chipseal', override: ['surface'], photos: [5145, 5146, 5360] },
+  // Gravel.
+  { street: 'East 10th Street gravel', ids: [18569260], surface: 'gravel', kerb: 'none', override: ['surface', 'kerb'], photos: [5416, 5582] },
+  { street: 'Meyers Street gravel', ids: [18569906], surface: 'gravel', kerb: 'none', override: ['surface', 'kerb'], photos: [908] },
+  { street: 'Slack Street gravel', ids: [18569919], at: [[555.5, 2286.5]], surface: 'gravel', kerb: 'none', override: ['surface', 'kerb'], photos: [5534] },
+  // Asphalt that was drawn as concrete.
+  { street: 'Springhill Street', ids: [18569550], surface: 'asphalt', override: ['surface'], photos: [672, 4682, 4683, 4684, 4685, 5121] },
+  { street: 'Springhill Street', ids: [18569551], at: [[25.3, 1172.1], [4, 1172.2], [-23.4, 1172.2], [-71.1, 1172.2], [-117.2, 1172.2], [-183.6, 1172.2], [-273.3, 1172.2]], surface: 'asphalt', override: ['surface'], photos: [530, 532, 5370] },
+  { street: '16th Street', ids: [18569624], at: [[551.1, 527]], surface: 'asphalt', override: ['surface'], photos: [5108, 5109] },
+  { street: 'Miller Street', ids: [18570004], surface: 'asphalt', override: ['surface'], photos: [5121, 5122, 4617, 4618] },
+  { street: 'Miller Street', ids: [18570006], surface: 'asphalt', override: ['surface'], photos: [5247, 5249, 5542] },
+  { street: 'Hornet Road', ids: [18570684], at: [[-125.8, -1092.4]], surface: 'asphalt', override: ['surface'], photos: [3950, 3965, 3975] },
+  { street: 'Locust Street', ids: [18568646], at: [[244.4, 1203.8], [243.3, 1047.3], [242.1, 922.8], [242.1, 867]], surface: 'asphalt', override: ['surface'], photos: [2263, 2275] },
+  { street: 'Broken Arrow Road', ids: [18569608], at: [[-190.1, -608.1], [-133.1, -611.5]], surface: 'asphalt', override: ['surface'], photos: [3319] },
   // Checked: unmarked asphalt with grass to the edge, as already drawn.
   ...[
     ['Herriford Street', 18569635, [715.2, 2538], [1909, 1947]],
@@ -177,7 +251,7 @@ export function surveyRoads(roads, survey = ROAD_SURVEY) {
 /** World-build hook: surveyed street finishes and gravel lots. Mutates and returns the course. */
 export function withRoadSurvey(course) {
   if (!Array.isArray(course?.roads)) return course;
-  course.roads = surveyRoads(course.roads);
+  course.roads = toneRoads(surveyRoads(course.roads)); // road-tones.js: how worn each block is
   course.features = {
     ...course.features,
     surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...gravelLotPavement()],

@@ -72,7 +72,12 @@ test('photo details: porches, chimneys, dormers, metal roofs, fences and walks',
   assert.equal(kinds(170574167, 'porch')[0].face, 'right');
   assert.ok(kinds(170574167, 'porch')[0].postBase);
   for (const id of [177168893, 805308693, 170574167, 781201685, 792105957]) assert.equal(kinds(id, 'chimney').length, 1, String(id));
-  for (const id of [443716686, 781201685]) assert.equal(kinds(id, 'dormer').length, 1, String(id));
+  assert.equal(kinds(781201685, 'dormer').length, 1);
+  // 443716686: photo 1239 shows two gable ends of about the same height, each with a window, not a dormer.
+  const [front, side] = byId.get(443716686).fit.parts;
+  assert.equal(kinds(443716686, 'dormer').length, 0);
+  assert.ok(front.type === 'gable' && side.type === 'gable' && Math.abs(front.ridge - side.ridge) < .3);
+  assert.deepEqual(kinds(443716686, 'window').filter(f => f.gable).map(f => f.face), ['front', 'right']);
   for (const id of [559970876, 177168893, 329336637, 805308693, 767372713, 170574167, 362103438, 1031940500]) {
     assert.equal(byId.get(id).style.roofMaterial, 'metal', String(id));
   }

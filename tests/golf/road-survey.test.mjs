@@ -6,7 +6,7 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { GRAVEL_LOTS, gravelLotPavement } from '../../public/golf/js/gravel-lots.js';
 import { MAT_ROAD_GLSL } from '../../public/golf/js/mat-road.js';
 import { ROAD_SURVEY, surveyRoads, withRoadSurvey } from '../../public/golf/js/road-survey.js';
-import { drawnRoads, hasSewers, pavementSections, styleOf, surfaceOf } from '../../public/golf/js/roads.js';
+import { buildRoads, drawnRoads, hasSewers, pavementSections, styleOf, surfaceOf } from '../../public/golf/js/roads.js';
 import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -93,7 +93,17 @@ test('markings map to the painted styles; county roads have no sewers', () => {
   assert.equal(hasSewers({ kind: 'unclassified' }), false);
   assert.equal(hasSewers({ kind: 'residential' }), true);
   assert.equal(hasSewers({ kind: 'unclassified', sewers: true }), true);
-  assert.match(MAT_ROAD_GLSL, /matCovers > 0\.5/);
+  // What the road shader reads: no manholes or grates on a county road, whatever the tone packed into the same number.
+  for (const [kind, covers] of [['unclassified', false], ['residential', true]]) for (const tone of [undefined, 0, 1]) {
+    const road = { kind, tone, width: 7, surface: 'asphalt', pts: [[-40, 0], [40, 0]], a: -1, b: -1 };
+    const { group, material, dispose } = buildRoads({ heightAt: () => 0,
+      course: { bounds: { minX: -64, maxX: 64, minZ: -64, maxZ: 64 }, junctions: [], roads: [road] } }, {});
+    const limit = Number(/matCovers = surf < 4\.5 && vStyle\.w > ([\d.]+) \? 0\.0 : 1\.0;/.exec(material.fragmentShader)?.[1]);
+    const { aStyle } = group.children[0].geometry.attributes;
+    for (let i = 0; i < aStyle.count; i++) assert.equal(aStyle.getW(i) <= limit, covers, `${kind} ${tone}: ${aStyle.getW(i)}, limit ${limit}`);
+    dispose();
+  }
+  assert.match(MAT_ROAD_GLSL, /&& matCovers > 0\.5\) \{\s*float cellM[\s\S]*matManhole\([\s\S]*matGrate\(/);
 });
 
 test('photo-surveyed streets lose the centre line and take their paving in the city', () => {
@@ -110,7 +120,7 @@ test('photo-surveyed streets lose the centre line and take their paving in the c
   assert.equal(styleOf(nearest(18569633, -683, 711)), 3);
   assert.ok(segments(18569633).some(road => styleOf(road) === 9));
   // Concrete blocks with square kerbs (photos 3203, 4367, 1740, 1896, 2050).
-  for (const [id, x, z] of [[18568197, 599, 1765], [18568197, 597.5, 1570], [18570444, 1, 3300], [845498158, 810.5, 2799], [18569599, 49, 2965]]) {
+  for (const [id, x, z] of [[18568197, 599, 1765], [18568197, 597.5, 1570], [18570444, 1, 3300], [845498158, 810.5, 2799], [18569599, 49, 2965], [18570686, 482, 2241], [18570686, 272, 2243]]) {
     const road = nearest(id, x, z);
     assert.equal(road.surface, 'concrete', `${road.name} at ${x},${z}`);
     assert.equal(road.kerb, 'square', `${road.name} at ${x},${z}`);
@@ -119,6 +129,7 @@ test('photo-surveyed streets lose the centre line and take their paving in the c
   assert.equal(nearest(18569284, 722, 2966.5).surface, 'concrete');
   assert.equal(nearest(18569284, 722, 2966.5).kerb, 'none');
   assert.equal(nearest(18569335, 469, 2700).surface, 'gravel');
+  assert.equal(nearest(18569919, 529, 2262).surface, 'gravel'); // Slack Street below 2nd, photos 0726 and 5534
   assert.equal(nearest(18569246, 298.5, 2715).surface, 'gravel');
   // Pale slabs on 15th, Hickory, Southwest and Valley Vista (photos 4787, 4831, 4719, 4779, 4992), brick on Monroe (4590) and Vine; Hickory's
   // north end is a slab only at the junction (4850, 4723).

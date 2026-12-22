@@ -73,8 +73,8 @@ export class PhoneView {
     this.banner = h('button', { type: 'button', class: 'ph-banner', tabindex: -1, 'aria-live': 'polite', onclick: () => this.bannerAction?.() },
       this.bannerIcon, this.bannerTitle, this.bannerText);
     this.homebar = h('button', { type: 'button', class: 'ph-homebar', tabindex: -1, 'aria-label': 'Home', onclick: () => hooks.onHome() });
-    this.screen = h('div', { class: 'ph-screen' }, this.wall, this.view, this.status, this.island, this.banner, this.homebar);
-    this.device = h('div', { class: 'ph-device', role: 'dialog', 'aria-label': 'Phone', 'aria-hidden': 'true' }, this.screen);
+    this.screen = h('div', { class: 'ph-screen' }, this.wall, this.view, this.status, this.island, this.banner);
+    this.device = h('div', { class: 'ph-device', role: 'dialog', 'aria-label': 'Phone', 'aria-hidden': 'true' }, this.screen, this.homebar);
     this.fpBack = h('div', { class: 'ph-fp ph-fp-back', 'aria-hidden': 'true' });
     this.fpFront = h('div', { class: 'ph-fp ph-fp-front', 'aria-hidden': 'true' });
     this.holder = h('div', { class: 'ph-holder' }, this.fpBack, this.device, this.fpFront);
@@ -115,6 +115,7 @@ export class PhoneView {
     const deep = side ? Math.min(vw * 0.72, 660) / 0.9 : 300;
     const s = side ? 0.9 : Math.max(0.42, Math.min(1.12, (vh * (touch ? 0.86 : 0.8)) / 640, (vw * 0.92) / 300));
     this.scale = s;
+    this.el.style.setProperty('--ph-grow', Math.max(1, Math.min(1.25, 1.0125 / s)).toFixed(3)); // small print on a phone drawn small
     this.el.classList.toggle('ph-side', side);
     this.holder.style.width = side ? deep + 'px' : '';
     this.holder.style.height = side ? (vh - 14) / s + 'px' : '';
@@ -122,7 +123,21 @@ export class PhoneView {
     this.portrait = portrait;
     this.holder.style.right = touch && !portrait ? (vw * 0.5 - deep / 2 * s) + 'px' : this.firstPerson && !portrait ? (vw * 0.1) + 'px' : '';
     this.holder.style.bottom = side ? '7px' : this.firstPerson && !portrait ? (vh * 0.07) + 'px' : '';
+    this.makeRoom(vw, vh, s, touch, side, portrait);
     this.place();
+  }
+
+  /**
+   * Where the city's banner can stand while the phone is out (golf.css, gta-ui.css): on a computer it ends left of
+   * the phone, `--ph-beside` from the window's right side; on a touch screen it goes above, if it fits (`ph-above`).
+   */
+  makeRoom(vw, vh, s, touch, side, portrait) {
+    const css = globalThis.getComputedStyle?.(document.body), safe = (edge) => parseFloat(css?.getPropertyValue('--safe-' + edge)) || 0;
+    const held = this.firstPerson && !portrait, lean = held ? 0.1 : 0.03; // the phone leans: its top reaches further left
+    const right = held ? vw * 0.1 : 26 + safe('r'), bottom = held ? vh * 0.07 : 18 + safe('b');
+    document.body.style.setProperty('--ph-beside', Math.ceil(right + s * (300 + 640 * lean) + 16) + 'px');
+    const free = vh - bottom - s * (640 + (held ? 24 : 0)) - safe('t');
+    document.body.classList.toggle('ph-above', touch && !side && free >= (vw >= 700 ? 44 : vw >= 380 ? 62 : 80)); // one line, two or three
   }
 
   /** Hand-held sway while walking (pixels and degrees); cheap: only rewritten when it moves. */

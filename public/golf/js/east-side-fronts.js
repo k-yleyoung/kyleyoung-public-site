@@ -228,10 +228,11 @@ survey('3rd Street', [1262.36, 2136.63], [
 ]);
 survey('3rd Street', [1225.66, 2139.79], [
   [747518214, [2968, 2969, 2967], {
-    style: siding('#b4aa93', '#90806e'), fit: { ...base(.24), blankFaces: ['right'] },
-    add: [porch(.12, .918, 1.83, 'shed', 4, { roofRise: .35, colour: '#efe8d4', postWidth: .104, stepAt: .386 }),
+    style: siding('#a69e90', '#8f8070'), fit: { ...base(.24), blankFaces: ['right'] },
+    add: [
       sash(.223, 1.03), door(.429, white, .78), lamp(.483), picture(.752, 2.36, .81, 1.3),
-      drain(.017), drain(.974), ...side('left', .3, .75), ...side('back', .21, .46, .82)],
+      drain(.017), drain(.974), ...side('left', .3, .75), ...side('back', .21, .46, .82),
+      porch(.38,.5,1.2,'none',0,{colour:'#b9b2a4',deckColour:'#8e7f6c',stepAt:.5})],
     planting: [bed(.637, 7.8, 1.96, 6, '#d3a76e', 3.22), ...row([.53, .63, .718], 1.49, 1.27, '#48642f', 2.46)],
     driveway: pavement([[1227.36, 2168.71], [1216.23, 2168.8], [1207.37, 2168.94]], 3.43),
     entryWalk: pavement([[1221.23, 2168.71], [1221.21, 2160.02], [1217.91, 2160.02]]),
@@ -276,7 +277,8 @@ survey('South Mitchell Avenue', [1329.34, 2202.67], [
 ]);
 survey('2nd Street', [1329.95, 2232.4], [
   [934793923, [2981, 2983], {
-    style: siding('#b3b8ba', '#81796d'), fit: { ...base(.47), parts: [
+    outline: [[1308.41, 2259.95], [1308.32, 2247.25], [1316.87, 2247.19], [1316.96, 2259.89]],
+    style: siding('#93a1ae', '#8e8c88'), fit: { ...base(.47), parts: [
       { ...wing([1312.66, 2253.55], 12.76, 8.5, 3.14, 3.25, 4.67, 3.14, 233.1), continuous: true },
     ] },
     add: [porch(.044, .236, 1.6, 'none', 0, { stepRails: true, colour: '#987955', deckColour: '#a68a66' }),

@@ -297,6 +297,7 @@ export class NeighborGreeting {
     if (p && (input.greet || this.tapped)) {
       this.start = time;
       this.elapsed = 0;
+      roam.together?.greeted(); // other players see the wave
       this.pending = this.id = p.id;
       this.available = false;
     }

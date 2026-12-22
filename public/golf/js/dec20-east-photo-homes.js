@@ -206,7 +206,7 @@ e20Survey('Jackson Street', [897.2, 1739.2], [
       e20Sash(.3, 1.0, null, .8, 1.5), e20Door(.6, '#efeee8', .5), e20Sash(.86, .8, null, .8, 1.5),
       { ...e20Sash(.45, .7, null, 3.4, 1.25), gable: true }, { ...e20Sash(.55, .7, null, 3.4, 1.25), gable: true }, e20Vent(.5, 6.3, 'front', .35, .4),
       ...e20Lights('left', [.2, .45, .7], .8, .9, 1.4), ...e20Lights('right', [.25, .5, .75], .8, .9, 1.4),
-      { kind: 'dormer', face: 'right', pos: [899.0, 1759.6], style: 'shed', w: 4.4, wallHeight: 1.35, windowPanes: [2, 1], roofColour: '#78736b' },
+      ...[['right', [899.4, 1760.2]], ['left', [905.8, 1760.2]]].map(([face, pos]) => ({ kind: 'dormer', face, pos, style: 'shed', w: 8.6, wallHeight: 1.7, windows: 3, roofColour: '#78736b' })),
       e20Drain(.01), e20Drain(.99)],
     entryWalk: e20Walk([[902.0, 1748.6], [902.0, 1746.0], [902.0, 1743.6]]),
   }],
@@ -345,17 +345,16 @@ e20Survey('Webster Street', [898.63, 1640.83], [
   // rear wing (4283, 4268).
   [871788669, [4283, 4268, 4271], {
     style: { ...e20Siding('#ece2c3', '#a4372f', '#8a3530'), roofMaterial: 'metal', metalPanelWidth: .45, form: 'two-storey' },
-    fit: { ...e20Base(.45, '#a19c92'), outlineWalls: false, parts: [
-      { n: 1, c: [874.35, 1659.55], w: 8.1, d: 9.4, angle: .031, type: 'gable', ridgeDir: 1.602, eave: 5.2, ridge: 7.8, datum: 238.106 },
-      { n: 1, c: [872.4, 1665.6], w: 4.4, d: 5.4, angle: .031, type: 'gable', ridgeDir: .031, eave: 2.9, ridge: 4.6, datum: 238.106 }] },
-    add: [e20Porch(.2, .8, 2.0, 'shed', 3, { roofRise: .25, colour: '#f2efe6', postColour: '#4e3a30', postWidth: .14, roofColour: '#a4372f',
-        stepAt: .5, deckColour: '#8f8a82' }),
-      e20Sash(.12, .75, null, .9, 1.4), e20Door(.5, '#efeee8', .5), e20Sash(.35, .75, null, .9, 1.4), e20Sash(.68, .75, null, .9, 1.4),
-      e20Sash(.12, .75, null, 3.4, 1.3), e20Sash(.35, .75, null, 3.4, 1.3), e20Sash(.68, .75, null, 3.4, 1.3), e20Sash(.88, .75, null, 3.4, 1.3),
-      e20Sash(.62, .75, null, .9, 1.4, 'left'), e20Sash(.85, .75, null, .9, 1.4, 'left'),
-      e20Sash(.62, .75, null, 3.4, 1.3, 'left'), e20Sash(.85, .75, null, 3.4, 1.3, 'left'),
-      ...e20Lights('right', [.25, .55, .85], .75, .9, 1.4), e20Drain(.01), e20Drain(.99)],
+    fit: { ...e20Base(.45, '#a19c92'), parts: sections(-1.58, 238.27, [873.28, 1661.23, 5, 9.1, 5, 7.3, 'gable', 'd'], [876.38, 1661.65, 6.2, 5.8, 5.1, 7.25], [873.73, 1666.97, 4.2, 2.8, 2.2, 2.9, 'shed', 'w', { eaves: [2.2, 2.9] }]) },
+    add: [
+      e20Sash(.12, .75, null, .9, 1.4), 
+      e20Sash(.12, .75, null, 3.4, 1.3), 
+      
+      
+      e20Drain(.01), e20Drain(.99),
+      e20Porch(0, .44, 3.0, 'shed', 3, { hipped: true, roofRise: .4, eave: 2.55, datum: 238.27, railing: true, colour: '#f2efe6', postColour: '#4e3a30', postWidth: .14, roofColour: '#a4372f', stepAt: .75, deckColour: '#8f8a82' }), e20Door(.33, '#efeee8', .5), e20Sash(.33, .75, null, 3.4, 1.3), e20Sash(.6, .75, null, .9, 1.4), e20Sash(.84, .75, null, .9, 1.4), e20Sash(.6, .75, null, 3.4, 1.3), e20Sash(.84, .75, null, 3.4, 1.3), e20Sash(.5, .75, null, .9, 1.4, 'left'), e20Sash(.62, .75, null, 3.4, 1.3, 'left'), e20Sash(.5, .75, null, 3.4, 1.3, 'left'), ...e20Lights('right', [.15, .4, .65], .75, .9, 1.4), ...e20Lights('right', [.15, .4, .65], .75, 3.4, 1.3)],
     entryWalk: e20Walk([[874.4, 1655.0], [874.4, 1651.0], [874.4, 1646.6]]),
+    outline: [[875.64, 1668.16], [871.84, 1668.19], [871.82, 1665.59], [871.12, 1665.6], [871.04, 1657.0], [875.54, 1656.96], [875.56, 1659.06], [879.16, 1659.02], [879.21, 1664.22], [875.61, 1664.26]],
   }],
 ]);
 

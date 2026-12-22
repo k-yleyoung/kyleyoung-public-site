@@ -46,7 +46,7 @@ export const SQUARE_VENUES = Object.freeze({
   },
   donutPalace: {
     id: 203179482, name: 'Donut Palace', type: 'donut shop', address: 'Washington Street', place: 'donuts', room: 'shop floor',
-    note: 'A long glass case of donuts and kolaches', door: [123.14, 1621.78, -Math.PI / 2], shell: [98.18, 1633.08], serve: 'Everything in the case was made this morning.',
+    note: 'A long glass case of donuts and kolaches', door: [123.14, 1620.9, -Math.PI / 2], shell: [98.18, 1633.08], serve: 'Everything in the case was made this morning.',
     food: [{ id: 'glazed', name: 'Glazed donut', price: 1, health: 5 }, { id: 'kolache', name: 'Sausage kolache', price: 3, health: 11 },
       { id: 'half-dozen', name: 'Half dozen assorted', price: 6, health: 22 }],
   },
@@ -68,8 +68,30 @@ export const SQUARE_VENUES = Object.freeze({
     food: [{ id: 'cut', name: 'New haircut', price: 18, hair: 'cut' }, { id: 'colour', name: 'New hair colour', price: 30, hair: 'colour' }],
   },
 });
-// Street doors drawn on fronts whose outline alone would put the way in down the alley.
-const ROOM_DOORS = new Map([[353727776, [132.57, 1657.21, -Math.PI / 2]]]);
+// Street doors drawn on fronts whose outline alone would put the way in down the alley, or in the wall shared with the shop next
+// door. Each stands where the front draws an entrance its street photo shows (number in the comment).
+const EAST = -Math.PI / 2, WEST = Math.PI / 2, NORTH = Math.PI, SOUTH = 0;
+export const ROOM_DOORS = new Map([
+  // Washington Street, the west side of the square
+  [353727776, [132.57, 1657.21, EAST]], [47505043, [132.61, 1665.96, EAST]], [903212549, [132.7, 1679.27, EAST]], // 4542
+  [315952429, [133.29, 1778.13, EAST]], [634797243, [133.34, 1784.73, EAST]], // 4815
+  [896348714, [133.36, 1788.11, EAST]], [459755846, [133.45, 1805.76, EAST]], // 4814
+  // Washington Street, north of the square: the garage's side door, and the glass door under the blue roof
+  [86373853, [162.5, 1968.04, WEST]], [472827175, [162.67, 1978.8, WEST]], // 5615
+  // Locust Street, the east side of the square
+  [243711446, [254.99, 1608.49, WEST]], [776226163, [255.03, 1612.27, WEST]], // 5392
+  [5138079, [255.16, 1628.01, WEST]], // 5606
+  [782667166, [255.36, 1656.69, WEST]], // 2175
+  [11333234, [255.13, 1680.73, WEST]], [934141412, [255.06, 1686.75, WEST]], [701122951, [254.99, 1695.21, WEST]], // 5616
+  [517044497, [254.92, 1704.65, WEST]], // 5617
+  // Jackson Street: the gym's eastern door, and the carved doors under the arch
+  [1009731876, [308.87, 1756, NORTH]], [187463858, [316.7, 1756.01, NORTH]], // 5226
+  // Webster Street
+  [229496300, [177.08, 1633.4, SOUTH]], // 5604
+  [506056956, [311.47, 1633.07, SOUTH]], [119710342, [315.08, 1633.08, SOUTH]], // 5588, 4555
+  // Ann Street: plank doors under the tin lean-to
+  [691161548, [288.84, 2047.74, EAST]], // 4855
+]);
 const byId = new Map(Object.entries(SQUARE_VENUES).map(([key, v]) => [v.id, key]));
 
 /** Does this door stand 0.8 m outside one of the building's walls, facing it? */

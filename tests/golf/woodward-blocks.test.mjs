@@ -19,6 +19,7 @@ import { eastpolkPhotoIds } from '../../public/golf/js/eastpolk-photo-homes.js';
 import { kennedyPhotoIds } from '../../public/golf/js/kennedy-photo-homes.js';
 import { CORRIDOR_TREES } from '../../public/golf/js/train-corridor.js';
 import { TOWER, TOWER_CLEARING } from '../../public/golf/js/local-tower.js';
+import { DRIVE_RETURNS } from '../../public/golf/js/dec21b-trees.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(data.href, null, async url => new Response(await readFile(new URL(url))));
@@ -183,8 +184,28 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   for (let i=0;i<world.trees.length;i+=5) standing.set(world.trees[i]+','+world.trees[i+1],world.trees.subarray(i,i+5));
   const fits = ([,,h,r],t) => Boolean(t) && !(t[4]>.5) && Math.abs(t[2]-h)<.05 && Math.abs(t[3]-r)<.05;
   const lists = new Map(course.photoTreeExclusions.map(r=>[Math.fround(r[0])+','+Math.fround(r[1]),r]));
-  const treeless = [...rows].filter(([k,row])=>!fits(row,standing.get(k))).map(([k])=>k);
   const listed = [...rows].filter(([k,row])=>fits(row,lists.get(k))).map(([k])=>k);
+  // A return on a surveyed drive or walk, or just past its end: a tall tree stands beside it instead, the same tree with
+  // its measured crown, and a low one on the paving was a parked vehicle (dec21b-trees.js).
+  let shifted = 0, low = 0;
+  for (const [k,row] of [...rows]) {
+    const [x,z,h,r,major,minor,angle,base] = row;
+    if (fits(row,standing.get(k)) || fits(row,lists.get(k))) continue;
+    const beside = [...world.treesNear(x,z,DRIVE_RETURNS.reach+.01)].map(i=>world.trees.subarray(5*i,5*i+5)).find(t=>fits(row,t));
+    if (beside) {
+      assert.notEqual(world.streetSurfaceAt(beside[0],beside[1]),SURFACE.PATH,k);
+      const crown = lookup(...beside);
+      assert.ok(crown,k+' keeps its measured crown');
+      [[crown.major,major],[crown.minor,minor],[crown.angle,angle*Math.PI/180],[crown.base,base]].forEach(([a,b])=>assert.ok(Math.abs(a-b)<1e-6,k));
+      shifted++;
+    } else {
+      assert.ok(h<DRIVE_RETURNS.low && world.streetSurfaceAt(x,z)===SURFACE.PATH,`${k}: a tree of ${h} m is gone`);
+      low++;
+    }
+    rows.delete(k);
+  }
+  assert.ok(shifted>0 && low<=5,`${shifted} beside a drive, ${low} low returns`);
+  const treeless = [...rows].filter(([k,row])=>!fits(row,standing.get(k))).map(([k])=>k);
   assert.ok(listed.length>0);
   assert.equal(treeless.length,listed.length);
   assert.deepEqual(treeless,listed);

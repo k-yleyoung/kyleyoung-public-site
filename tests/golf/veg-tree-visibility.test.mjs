@@ -121,3 +121,37 @@ test('continuous pans cull behind the camera while retaining every visible LOD t
   model.update(camera, 6.1);
   verify();
 });
+
+test('the forest keeps room for the trees in view, not for the whole town, and loses none when it grows', t => {
+  const trees = [];
+  for (let x = -4000; x < 4000; x += 32) for (let z = -4000; z < 4000; z += 40) trees.push(x + 3, z + 5, 11, 3, 0);
+  const world = { course: {}, bounds: { minX: -4096, minZ: -4096, maxX: 4096, maxZ: 4096 }, trees: Float32Array.from(trees), heightAt: () => 0 };
+  const model = buildSpeciesTrees(world, QUALITY.high, null);
+  t.after(() => model.dispose());
+  const camera = new PerspectiveCamera(60, 16 / 9, .1, 4000);
+  const seen = new Set();
+  for (let k = 0; k < 24; k++) {
+    camera.position.set(k * 40 - 400, 2, k * 25);
+    camera.rotation.y = k;
+    camera.updateMatrixWorld(true);
+    model.update(camera, k);
+    const { x, z } = camera.position, lods = submitted(model);
+    const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (let i = 0; i < trees.length; i += 5) {
+      const d = Math.hypot(trees[i] - x, trees[i + 1] - z);
+      if (d > QUALITY.high.treeDistance || !frustum.containsPoint(new Vector3(trees[i], 6, trees[i + 1]))) continue;
+      const at = key(trees[i], trees[i + 1]);
+      assert.ok(lods.near.has(at) || lods.mid.has(at) || lods.far.has(at), `${at} missing in view ${k}`);
+      seen.add(at);
+    }
+    for (const mesh of model.group.children) if (mesh.userData.treeLod) {
+      const { aTree, aBark } = mesh.geometry.attributes;
+      assert.equal(aTree.count, mesh.instanceMatrix.count);
+      for (let i = 0; i < mesh.count; i++) assert.ok(aTree.getY(i) > 1 && aBark.getX(i) > 0 && mesh.instanceColor.getY(i) > 0, 'every tree has its height, bark and colour');
+    }
+  }
+  assert.ok(seen.size > 1000, `${seen.size} trees seen`);
+  const far = model.group.children.find(m => m.userData.treeLod === 'far');
+  assert.ok(far.instanceMatrix.count >= 512, 'it did grow');
+  assert.ok(far.instanceMatrix.count < trees.length / 5 / 4, `room for ${far.instanceMatrix.count} of ${trees.length / 5}`);
+});

@@ -133,7 +133,7 @@ export function groundRoll(f, spec, dt, input = {}, env = {}) {
   const want = boost ? 1 : lift > 0.05 ? 0.22 + 0.16 * lift : 0.12;
   f.power = (f.power ?? 0) + (want - (f.power ?? 0)) * (1 - Math.exp(-(want > (f.power ?? 0) ? 1.6 : 2.4) * dt));
   // nose-wheel steering: tight at walking pace, the rudder only at speed
-  const minRadius = Math.max(4, spec.span * 0.32);
+  const minRadius = Math.max(4, (spec.size ?? spec.span) * 0.32);
   const rate = (f.speed / (minRadius + (f.speed * f.speed) / 6)) * steer;
   f.heading = wrap(f.heading + rate * dt);
   f.bank += (0 - f.bank) * Math.min(1, dt * 4);

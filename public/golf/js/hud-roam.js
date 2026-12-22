@@ -11,7 +11,7 @@ import { distanceText } from './city-navigation.js';
 import { holeList } from './rules.js';
 import { presentSheet, dismissSheet } from './hud-dialog.js';
 import { storefrontFor } from './storefronts.js';
-import { collectMapLabels, drawMenuMap, drawMinimap, drawWorldMap } from './roam-map.js';
+import { collectMapLabels, drawMenuMap, drawWorldMap, Radar } from './roam-map.js';
 import { categoryIcon } from './gta-icons.js';
 
 export function h(tag, props = {}, ...children) {
@@ -27,6 +27,17 @@ export function h(tag, props = {}, ...children) {
 }
 
 const dollars = (cash) => `$${cash.toLocaleString('en-US')}`;
+
+/** New letters in the text that is already there: cheaper than a new text node, which the browser styles again. */
+export function setText(el, value) {
+  const t = el.firstChild;
+  if (t && t.nodeType === 3 && !t.nextSibling) {
+    if (t.data !== value) t.data = value;
+  } else if (el.textContent !== value) el.textContent = value;
+}
+
+/** Far distances in steps of ten, as a sat-nav gives them: "620 m" holds still where "617 m" changed 13 times a second. */
+export const steady = (text) => String(text).replace(/^(\d{3}) m$/, (_, m) => `${Math.min(990, Math.round(m / 10) * 10)} m`);
 const POLICE_STATUS = { dispatch: 'Police responding', pursuit: 'In pursuit', search: 'Police searching', arrest: 'Arrest in progress' };
 const PARK_MARKS = [
   { name: 'Simpson Park', mark: 'P', colour: '#d9b4ff' },
@@ -44,7 +55,8 @@ const CITY_CONTROLS = [
   ['Sprint / walk / jump', 'Shift / Alt / Space', 'B / tilt the stick less / A', 'Sprint, or push the stick past its ring / tilt it less / Jump'],
   ['Use / enter / exit', 'E', 'Y', 'Use the action button'],
   ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire. Slide your thumb on either to look around.'],
-  ['Switch / reload', 'Q, 1–4 or mouse wheel / R', 'LB or RB / X', 'Gear / Reload'],
+  ['Weapon wheel (opens unarmed too)', 'Hold Q, point with the mouse, then release', 'Hold LB, point with the right stick, then release', 'Tap Gear, then a weapon'],
+  ['Last weapon / next weapon / reload', 'Tap Q / mouse wheel or 1–8 / R', 'LB or RB / X', 'Gear / Reload'],
   // Brett's street guns, smoke and fire (local-crime.js KEYS) answer the keyboard only.
   ['Draw or holster your gun / next gun', 'U / . (period)', 'Keyboard only', 'Keyboard only'],
   ['Inventory / smoke', '` (backtick) / ; (semicolon)', 'Keyboard only', 'Keyboard only'],
@@ -52,12 +64,14 @@ const CITY_CONTROLS = [
   // Brett's Starship, car park, Twin Towers and Roadster (local-launch.js, local-tower.js, local-wtc.js, local-roadster.js).
   ['Starship (behind the Dale Drive house)', 'E to board, Space to launch; Space / Shift for height, W / S speed, A / D turn, J eject, K parachutes, L outside view', 'Keyboard or mouse', 'Board, Launch, then Up / Down, ◀ ▶ and Faster / Slower; Eject and parachute buttons'],
   ['Car park lift / Twin Towers elevator', 'G, then 1–3 for a floor, A / D to pick a car and Enter to drive it', 'Keyboard or mouse', 'Tap the prompt, then the floor and car buttons'],
-  ['Roadster thrusters', 'Space lifts off, Shift holds height, X boost, 1 2 3 flips in the air', 'Keyboard only', 'Keyboard only'],
+  ['Roadster thrusters', 'Space lifts off, Shift holds height, X boost, 1 2 3 flips in the air', 'Keyboard only', 'Lift, Hold, Boost and Flip'],
   ['Drive', 'W and S, A and D to steer, Space for handbrake', 'RT and LT, left stick or D-pad to steer, A for handbrake', 'Pad to steer. Slide between Gas, Brake / Reverse and Handbrake. Hold Turbo with Gas.'],
   ["Driving view (chase, hood, driver's-eye)", 'V', 'Press right stick', 'View'],
   ['Indoor view (eye level or overhead)', 'V', 'Press right stick', 'View'],
   ['Left / hazards / right', 'Z / X / C', 'LB / both bumpers / RB', 'Signal buttons below the speedometer'],
   ['Horn', 'B', 'Press left stick', 'Horn'],
+  ['Ride in another player’s car', 'E beside a seat; accelerate to take the wheel once it is free', 'Y beside a seat', 'Tap Ride'],
+  ['Emotes / answer a race', 'Y, then 1–6', 'Keyboard only', 'Emote, near another player'],
   ['High beams / automatic headlights', 'L', 'View / Select', 'Beams'],
   ['Fly a plane', 'A / D to bank, W / S for height, V for view, L to land', 'Left stick to bank and climb, press right stick for view', 'Steer with the stick. Up and Down change altitude. Hold Jump out to bail out, then Open canopy.'],
   ['Helicopter', 'Space / Shift for height, W / S to tilt, A / D to turn', 'RT / LT for height, left stick, LB / RB to bank', 'Up / Down and the stick'],
@@ -95,8 +109,11 @@ export class RoamHud {
     this.root = root;
     this.course = course;
     this.handlers = new Map();
-    this.worldMap = drawWorldMap(course, world);
+    // The city map image is drawn on first use (city.js draws it while the shader programs link).
+    let worldMap = null;
+    Object.defineProperty(this, 'worldMap', { get: () => worldMap ??= drawWorldMap(course, world), set: (v) => { worldMap = v; }, enumerable: true });
     this.mapLabels = collectMapLabels(course);
+    this.radar = new Radar(this.worldMap, course.bounds);
     this.mapCanvas = h('canvas', { class: 'rh-map', width: 200, height: 200, 'aria-label': 'Chillicothe minimap. North is marked N.' });
     this.healthFill = h('div', { class: 'rh-health-fill' });
     this.health = h('div', { class: 'rh-health', role: 'meter', 'aria-label': 'Health', 'aria-valuemin': 0, 'aria-valuemax': 100 }, this.healthFill);
@@ -107,7 +124,7 @@ export class RoamHud {
     this.street = streetReadout(course.roads ?? []);
     this.streetName = h('div', { class: 'rh-street-name', hidden: true });
     this.specialFill = h('div', { class: 'rh-health-fill' });
-    this.special = h('div', { class: 'rh-health rh-special', role: 'meter', 'aria-label': 'Special ability', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 100 }, this.specialFill);
+    this.special = h('div', { class: 'rh-health rh-special', role: 'meter', 'aria-label': 'Turbo', 'aria-valuemin': 0, 'aria-valuemax': 100, hidden: true }, this.specialFill);
     this.mapButton = h('button', { type: 'button', class: 'rh-map-trigger', 'aria-label': 'Open city map', title: 'City map (M)', onclick: () => this.emit('city-map') }, this.mapCanvas);
     this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapButton, this.health, this.special, this.streetName, this.speed, this.beams, this.radioBtn);
     this.viewfinder = h('div', { class:'rh-finder', hidden:true, 'aria-hidden':'true' });
@@ -144,12 +161,12 @@ export class RoamHud {
     this.toasts = h('div', { class: 'rh-toasts', 'aria-live': 'polite' });
     this.fadeText = h('p', { text: 'Knocked out' });
     this.fade = h('div', { class: 'rh-fade', 'aria-hidden': 'true' }, this.fadeText);
-    // Combat: weapon card (GTA V ammo/icon stack), wanted stars, crosshair and hit marker.
+    // Combat: weapon card, wanted stars, crosshair and hit marker.
     this.weaponIcon = h('span', { class: 'rh-wicon', 'aria-hidden': 'true' });
     this.weaponName = h('span', { class: 'rh-wname' });
     this.weaponAmmo = h('span', { class: 'rh-wammo' });
-    this.equipmentButton = h('button', { type: 'button', class: 'rh-wslots', 'aria-label': 'Choose equipment',
-      'aria-haspopup': 'dialog', title: 'Choose equipment (Q)', text: 'Gear', onclick: () => this.emit('equipment') });
+    this.equipmentButton = h('button', { type: 'button', class: 'rh-wslots', 'aria-label': 'Weapon wheel',
+      'aria-haspopup': 'dialog', title: 'Weapon wheel (hold Q)', text: 'Gear', onclick: () => this.emit('equipment') });
     this.clipFill = h('div', { class: 'rh-clip-fill' });
     this.weapon = h('div', { class: 'rh-weapon', hidden: true },
       h('div', { class: 'rh-wrow' }, this.weaponIcon, this.weaponName, this.weaponAmmo, this.equipmentButton),
@@ -173,6 +190,11 @@ export class RoamHud {
     this.overlay = h('div', { class: 'overlay rh-overlay', hidden: true });
     root.append(this.hurtShade, this.mapBox, this.cross, this.hitMark, info, this.prompt, this.greet, this.fade, this.menuBtn, this.overlay);
     injectStyle();
+    // The radar's size is told, never asked for: reading it while the page is changing makes the browser lay the page out twice.
+    this.radarSize = null;
+    new ResizeObserver(([e]) => { this.radarSize = e.contentRect.width ? [e.contentRect.width, e.contentRect.height] : null; this.lastRadar = null; }).observe(this.mapCanvas);
+    this.radarLayer = null; // police-hud.js: {active(), draw(g, W, H, x, z, yaw, k)} paints over the finished radar
+    this.lastRadar = null;
     this.marks = [];
     const tee = course.holes?.[0]?.tees?.[0]?.pos;
     if (tee) this.marks.push({ pos: tee, kind: 'golf' });
@@ -199,6 +221,7 @@ export class RoamHud {
   set visible(v) { this.root.classList.toggle('rh-hidden', !v); }
 
   offerGreeting(show, device) {
+    if (!show && this.greet.hidden) return;
     const label = (device === 'pad' ? 'L3  ' : device === 'touch' ? '' : 'H  ') + 'Say hello';
     if (show && this.greet.textContent !== label) this.greet.textContent = label;
     if (this.greet.hidden === !!show) this.greet.hidden = !show;
@@ -227,8 +250,16 @@ export class RoamHud {
   }
 
   showInstruments(vehicle,health,surface,signal) {
-    this.speed.classList.toggle('rh-speed-compact',!!vehicle);
+    if (this.compactSpeed !== !!vehicle) this.speed.classList.toggle('rh-speed-compact', this.compactSpeed = !!vehicle);
     this.instruments.show(vehicle,health,surface,signal);
+    // The third bar under the radar: the turbo left in the car you are in.
+    const turbo = !vehicle || vehicle.wrecked ? -1 : Math.round(Math.max(0, Math.min(1, vehicle.boost ?? 1)) * 20) * 5;
+    if (turbo === this.lastTurbo) return;
+    this.lastTurbo = turbo;
+    this.special.hidden = turbo < 0;
+    if (turbo < 0) return;
+    this.specialFill.style.transform = `scaleX(${turbo / 100})`;
+    this.special.setAttribute('aria-valuenow', turbo);
   }
 
   setPrompt(text) {
@@ -244,18 +275,22 @@ export class RoamHud {
     const k = Math.max(0, Math.min(100, v));
     if (k === this.lastHealth) return;
     this.lastHealth = k;
-    this.healthFill.style.width = `${k}%`;
+    this.healthFill.style.transform = `scaleX(${k / 100})`;
     this.health.setAttribute('aria-valuenow', Math.round(k));
     this.health.classList.toggle('low', k < 30);
   }
 
   setDriverView(active) {
+    if (active === this.driverView) return;
+    this.driverView = active;
     this.root.classList.toggle('rh-driver-view', active);
   }
 
   setSpeed(text) {
+    if (text === this.lastSpeed) return;
+    this.lastSpeed = text;
     this.speed.hidden = !text;
-    if (text && this.speed.textContent !== text) this.speed.textContent = text;
+    if (text) setText(this.speed, text);
   }
 
   /** Small drift-chain readout under the speed. null hides it. Styled inline, so no stylesheet changes are needed. */
@@ -276,7 +311,8 @@ export class RoamHud {
     if (this.drift.style.color !== colour) this.drift.style.color = colour;
     if (this.driftText.textContent !== view.text) this.driftText.textContent = view.text;
     if (this.driftSub.textContent !== view.sub) this.driftSub.textContent = view.sub;
-    this.driftBar.style.transform = `scaleX(${Math.max(0, Math.min(1, view.progress || 0)).toFixed(3)})`;
+    const bar = `scaleX(${Math.max(0, Math.min(1, view.progress || 0)).toFixed(2)})`;
+    if (this.lastDriftBar !== bar) this.driftBar.style.transform = this.lastDriftBar = bar;
   }
 
   setHighBeams(active) {
@@ -286,29 +322,29 @@ export class RoamHud {
 
   frameGuide(active, ready) {
     if (!active && this.viewfinder.hidden) return;
-    this.viewfinder.hidden = !active;
+    if (this.viewfinder.hidden === !!active) this.viewfinder.hidden = !active;
     this.viewfinder.classList.toggle('framed', ready);
   }
 
   setJob(job) {
-    this.job.hidden = !job;
+    if (this.job.hidden === !!job) this.job.hidden = !job;
     if (!job) return;
     const title = job.title ?? 'First Tee Favor';
     if (this.jobTitle.textContent !== title) this.jobTitle.textContent = title;
     if (this.jobTask.textContent !== job.text) this.jobTask.textContent = job.text;
     const detail = job.clock ?? job.detail ?? '';
-    if (this.jobDistance.textContent !== detail) this.jobDistance.textContent = detail;
-    this.job.classList.toggle('active', job.active);
+    setText(this.jobDistance, steady(detail));
+    if (this.jobActive !== !!job.active) this.job.classList.toggle('active', this.jobActive = !!job.active);
     const accent = job.colour ?? '';
-    if (this.job.style.getPropertyValue('--job-accent') !== accent) this.job.style.setProperty('--job-accent', accent);
+    if (this.jobAccent !== accent) this.job.style.setProperty('--job-accent', this.jobAccent = accent);
     const pace = job.pace;
-    this.jobPace.hidden = !pace;
+    if (this.jobPace.hidden === !!pace) this.jobPace.hidden = !pace;
     if (pace) {
       if (this.jobPace.textContent !== pace.text) this.jobPace.textContent = pace.text;
       if (this.jobPace.dataset.tone !== pace.tone) this.jobPace.dataset.tone = pace.tone;
     }
     const meter = job.meter;
-    this.jobMeterRow.hidden = !meter;
+    if (this.jobMeterRow.hidden === !!meter) this.jobMeterRow.hidden = !meter;
     if (meter) {
       if (this.jobMeterLabel.textContent !== meter.key) {
         this.jobMeterLabel.textContent = meter.key;
@@ -318,16 +354,17 @@ export class RoamHud {
       if (this.jobMeterRow.dataset.tone !== meter.tone) this.jobMeterRow.dataset.tone = meter.tone;
     }
     const guide = job.guidance;
-    this.jobTask.hidden = Boolean(guide && job.personalRoute);
-    this.jobNavigation.hidden = !guide;
+    const routed = Boolean(guide && job.personalRoute);
+    if (this.jobTask.hidden !== routed) this.jobTask.hidden = routed;
+    if (this.jobNavigation.hidden === !!guide) this.jobNavigation.hidden = !guide;
     if (!guide) return;
     const arrow = TURN_ARROWS[guide.kind];
     const text = guide.kind === 'around' ? 'Turn around when clear' :
       'Turn ' + guide.kind + (guide.street ? ' onto ' + guide.street : '');
-    const distance = Number.isFinite(guide.distance) ? (guide.distance < 6 ? 'Now' : distanceText(guide.distance)) : '';
+    const distance = Number.isFinite(guide.distance) ? (guide.distance < 6 ? 'Now' : steady(distanceText(guide.distance))) : '';
     if (this.navArrow.textContent !== arrow) this.navArrow.textContent = arrow;
     if (this.navText.textContent !== text) this.navText.textContent = text;
-    if (this.navDistance.textContent !== distance) this.navDistance.textContent = distance;
+    setText(this.navDistance, distance);
     const near = Number.isFinite(guide.distance) && guide.distance <= 35;
     if (this.navDistance.classList.contains('near') !== near) this.navDistance.classList.toggle('near', near);
   }
@@ -340,6 +377,8 @@ export class RoamHud {
   }
 
   setFade(f) {
+    if (f === this.lastFade) return;
+    this.lastFade = f;
     const hidden = String(f <= 0.01);
     if (this.fade.getAttribute('aria-hidden') !== hidden) this.fade.setAttribute('aria-hidden', hidden);
     this.fade.style.opacity = String(f);
@@ -357,6 +396,12 @@ export class RoamHud {
    *   reload: 0..1 progress of a reload in hand
    */
   setWeapon(w) {
+    // Called every frame with a fresh object: go on only when something in it is new.
+    const last = this.lastWeapon;
+    let same = !!last;
+    if (last) for (const k in w) if (w[k] !== last[k]) { same = false; break; }
+    if (same) return;
+    this.lastWeapon = w;
     this.weapon.hidden = !w.show;
     if (!w.show) return;
     this.equipmentButton.hidden = !w.selectable;
@@ -374,8 +419,8 @@ export class RoamHud {
       else this.weaponAmmo.textContent = '';
     }
     const k = Number.isFinite(w.clipMax) && w.clipMax > 0 ? (w.reloading ? w.reload : w.clip / w.clipMax) : 1;
-    const fill = `${Math.round(k * 100)}%`;
-    if (this.clipFill.style.width !== fill) this.clipFill.style.width = fill;
+    const fill = `scaleX(${Math.round(k * 100) / 100})`;
+    if (this.lastClip !== fill) this.clipFill.style.transform = this.lastClip = fill;
     this.weapon.classList.toggle('empty', Number.isFinite(w.clipMax) && w.clip === 0 && !w.reloading);
     this.weapon.classList.toggle('holstered', !!w.holstered);
     this.weapon.classList.toggle('reloading', !!w.reloading);
@@ -412,26 +457,27 @@ export class RoamHud {
       { opacity: 0, transform: `scale(${rest})` }], { duration: kill ? 560 : 380, easing: 'ease-out' });
   }
 
-  /** Three heat levels, clearance time while searching, and arrest progress. */
+  /** Wanted stars, clearance time while searching, and arrest progress. */
   setHeat(level, seen, phase, arrestProgress = 0, clearIn = 0) {
+    const watched = !!seen && level > 0, left = level > 0 && phase === 'search' && clearIn > 0 ? Math.ceil(clearIn) : 0;
+    const arrest = level > 0 ? Math.round(arrestProgress * 100) : 0, was = this.lastHeat;
+    if (was && was.level === level && was.watched === watched && was.phase === phase && was.left === left && was.arrest === arrest) return;
+    this.lastHeat = { level, watched, phase, left, arrest };
     this.heat.hidden = !(level > 0);
     this.heatMeter.setAttribute('aria-valuenow', level);
     this.pips.forEach((p, i) => p.classList.toggle('on', i < level));
-    this.heat.classList.toggle('seen', !!seen && level > 0);
+    this.heat.classList.toggle('seen', watched);
     const label = level ? POLICE_STATUS[phase] ?? '' : '';
     if (this.heatStatus.textContent !== label) this.heatStatus.textContent = label;
-    const countdown = level > 0 && phase === 'search' && clearIn > 0 ? `Clear in ${Math.ceil(clearIn)}s` : '';
-    if (this.heatTimer.textContent !== countdown) {
-      this.heatTimer.textContent = countdown;
-      this.heatTimer.hidden = !countdown;
-    }
-    const arrest = Math.round(arrestProgress * 100);
-    this.arrestMeter.hidden = !(arrest > 0 && level > 0);
+    setText(this.heatTimer, left ? `Clear in ${left}s` : '');
+    this.heatTimer.hidden = !left;
+    this.arrestMeter.hidden = !arrest;
     this.arrestMeter.setAttribute('aria-valuenow', arrest);
-    this.arrestFill.style.width = `${arrest}%`;
+    this.arrestFill.style.transform = `scaleX(${arrest / 100})`;
   }
 
   setCash(cash) {
+    if (cash === this.lastCash) return;
     const text = dollars(cash);
     if (this.cashValue.textContent !== text) {
       const prev = this.lastCash;
@@ -474,20 +520,28 @@ export class RoamHud {
    */
   drawMap(x, z, heading, camYaw, radius = 160, job = null, peers = [], showStreet = true) {
     const street = showStreet ? this.street(x, z, camYaw) : '';
-    if (this.streetName.textContent !== street) {
-      this.streetName.textContent = street;
+    if (this.lastStreet !== street) {
+      setText(this.streetName, this.lastStreet = street);
       this.streetName.hidden = !street;
     }
-    const marks = [...this.marks, ...(globalThis.localMapMarks ?? [])];
+    const extra = globalThis.localMapMarks, layer = this.radarLayer?.active() ? this.radarLayer : null, turn = job?.guidance;
+    // Standing still with a still camera, the radar on screen is already right.
+    const was = this.lastRadar, now = performance.now();
+    if (was && !layer && !was.layer && !peers?.length && !was.peers && now - was.at < 1000 && was.job === job?.pos && was.route === job?.route && was.turn === turn?.pos
+      && was.extra === extra && was.count === (extra?.length ?? 0) && Math.abs(was.x - x) + Math.abs(was.z - z) < .05 && Math.abs(was.heading - heading) < .004
+      && Math.abs(was.camYaw - camYaw) < .002 && Math.abs(was.radius - radius) < .2) return;
+    this.lastRadar = { at: now, layer: !!layer, peers: peers?.length ?? 0, job: job?.pos, route: job?.route, turn: turn?.pos, extra, count: extra?.length ?? 0, x, z, heading, camYaw, radius };
+    const marks = extra?.length ? this.marks.concat(extra) : this.marks.slice();
     if (job?.pos) marks.push({ kind: 'job', pos: job.pos, colour: job.colour ?? '#f7cf78', mark: '', priority: 2 });
-    const turn = job?.guidance;
     if (turn?.pos && Number.isFinite(turn.heading))
       marks.push({ kind: 'turn', pos: turn.pos, heading: turn.heading, priority: 1.5 });
-    for (const p of peers) {
-      if (Math.hypot(p.x - x, p.z - z) < radius) marks.push({ kind: 'peer', pos: [p.x, p.z], colour: p.color, mark: '', priority: 1 });
+    for (const p of peers ?? []) {
+      // My crew stay on the rim when they are further off (together.js); others show inside the map only.
+      if (p.crew || Math.hypot(p.x - x, p.z - z) < radius) marks.push({ kind: 'peer', pos: [p.x, p.z], colour: p.color, mark: '', priority: p.crew ? 1.2 : 1 });
+      if (p.marked) marks.push({ kind: 'job', pos: p.marked, colour: p.color, mark: '', priority: 1.1 });
     }
-    drawMinimap(this.mapCanvas, this.worldMap, this.course, marks, this.mapLabels,
-      x, z, heading, camYaw, radius, job?.route, job?.navigation, job?.colour);
+    this.radar.draw(this.mapCanvas, marks, this.mapLabels, x, z, heading, camYaw, radius, job?.route, job?.navigation, job?.colour, this.radarSize);
+    if (layer) try { layer.draw(this.radar.context, this.radar.box, x, z, camYaw, radius); } catch { /* the map still works */ }
   }
 
   // ---------- overlays ----------
@@ -499,6 +553,7 @@ export class RoamHud {
   open(...content) {
     this.closePreview?.();
     this.closePreview = null;
+    this.turnTab = null;
     this.mapResize?.disconnect();
     this.overlay.classList.remove('gta-pause-open');
     presentSheet(this.overlay, h('div', { class: 'sheet rh-sheet' }, ...content));
@@ -511,6 +566,7 @@ export class RoamHud {
     this.closePreview = null;
     this.mapResize?.disconnect();
     this.mapResize = null;
+    this.turnTab = null;
     this.overlay.classList.remove('gta-pause-open');
     dismissSheet(this.overlay);
   }
@@ -601,16 +657,16 @@ export class RoamHud {
     else this.shopControl(0);
   }
 
-  showPause({ comfort=COMFORT_DEFAULTS, favorites, sky, quality, sound = true, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job }) {
-    // GTA V pause menu: Pricedown title + player card at the top, six horizontal tabs, a tabbed
-    // left column and a permanent north-up map panel on the right, with control hints bottom-right.
+  showPause({ comfort=COMFORT_DEFAULTS, favorites, sky, quality, sound = true, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job, name = '', online = 0 }) {
+    // The title and the player's card at the top, six tabs, a tabbed left column and a north-up map that stays
+    // on the right, with the keys of the device in use at the bottom.
+    const player = String(name || 'Guest'), players = online > 0 ? (online === 1 ? 'Just you' : online + ' online') : 'Connecting';
     const qualitySelect = h('select', { class: 'field', 'aria-label': 'Graphics quality',
       'aria-describedby': 'roam-quality-hint', onchange: e => this.emit('quality', e.target.value) },
       ...['low', 'medium', 'high'].map(v => h('option', { value: v, selected: v === quality, text: v[0].toUpperCase() + v.slice(1) })));
     const resume = h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') });
-    const respawn = h('button', { class: 'btn text-btn', type: 'button', text: 'Respawn', title: 'Return to spawn if you are stuck', onclick: () => this.emit('respawn') });
+    const respawn = () => h('button', { class: 'btn', type: 'button', text: 'Respawn', title: 'Return to spawn if you are stuck', onclick: () => this.emit('respawn') });
     const actions = h('div', { class: 'menu-actions gta-actions' },
-        resume,
         h('button', { class: 'btn', type: 'button', text: 'Goals', onclick: () => this.emit('city-goals') }),
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
         globalThis.location?.origin === 'http://127.0.0.1:4187' ? h('button', { class: 'btn', type: 'button', text: 'Street view', onclick: () => this.emit('street-photos') }) : null,
@@ -672,61 +728,67 @@ export class RoamHud {
         onclick:()=>this.emit('revisit',place.id)},h('span',{text:place.name}),
         h('small',{text:place.distance==null?'':distanceText(place.distance)})))),
       h('small',{text:favorites.list.some(p=>p.enabled)?'Choose a place to mark it on the map.':'Return outside with no active route or job to get directions.'})) : null;
-    // Left column panels, one per GTA V pause tab.
-    const mapPanelInfo = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'map' },
+    // Left column panels, one per tab.
+    const panel = (key, ...content) => h('section', { class: 'gta-tab-panel', role: 'tabpanel', id: `gta-panel-${key}`, 'aria-labelledby': `gta-tab-${key}`, 'data-gta-panel': key }, ...content);
+    const facts = rows => h('dl', { class: 'gta-fact-grid' }, rows.map(([key, value]) => h('div', {}, h('dt', { text: key }), h('dd', { text: value }))));
+    const mapPanel = panel('map',
       h('p', { class: 'gta-kicker', text: 'Livingston County · Missouri' }),
       h('h2', { class: 'gta-panel-title', text: 'Chillicothe' }),
       h('p', { class: 'gta-lede', text: 'Walk, drive and fly around the shared 3D city, or play a round at Chillicothe Country Club and Green Hills. The city is built from open survey data and real street references.' }),
-      h('div', { class: 'gta-fact-grid' },
-        h('div', {}, h('span', { text: 'Mode' }), h('strong', { text: 'Free roam' })),
-        h('div', {}, h('span', { text: 'Radio' }), h('strong', { text: radio ? 'In vehicle' : 'On foot' })),
-        h('div', {}, h('span', { text: 'City' }), h('strong', { text: this.cityPlayers?.textContent || 'Shared world' }))),
+      facts([['Mode', 'Free roam'], ['Place', this.lastStreet?.replace(/^\w+ · /, '') || 'Off the road'], ['Players', players]]),
       h('div', { class: 'gta-panel-actions' },
         resume,
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
         h('button', { class: 'btn', type: 'button', text: 'Goals', onclick: () => this.emit('city-goals') })));
-    const playPanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'play' },
-      h('p', { class: 'gta-kicker', text: 'Play' }),
-      actions,
-      favoritesCard);
-    const settingsPanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'settings' }, settings);
-    const controlsPanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'controls' }, guide);
-    const gamePanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'game' },
+    const playPanel = panel('play', h('p', { class: 'gta-kicker', text: 'Play' }), actions);
+    const settingsPanel = panel('settings', settings);
+    const controlsPanel = panel('controls', guide);
+    const gamePanel = panel('game',
       h('p', { class: 'gta-kicker', text: 'Game' }),
       favoritesCard, places,
-      h('div', { class: 'gta-panel-actions' }, respawn,
+      h('div', { class: 'gta-panel-actions' }, respawn(),
         h('a', { class: 'btn', href: '/cta/about', target: '_blank', rel: 'noopener', text: 'Game info & credits' }),
         h('a', { class: 'btn', href: '/golf/feedback.html', target: '_blank', rel: 'noopener', text: 'Send feedback' })));
-    const onlinePanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'online' },
+    const onlinePanel = panel('online',
       h('p', { class: 'gta-kicker', text: 'Online' }),
       h('h2', { class: 'gta-panel-title', text: 'Shared city' }),
       h('p', { class: 'gta-lede', text: 'Chillicothe is a shared world. Friends and other guests appear as coloured diamonds on the radar; open the city map to see everyone across town.' }),
-      h('div', { class: 'gta-fact-grid' },
-        h('div', {}, h('span', { text: 'Players' }), h('strong', { text: this.cityPlayers?.textContent || 'Connected' })),
-        h('div', {}, h('span', { text: 'Session' }), h('strong', { text: 'Live room' })),
-        h('div', {}, h('span', { text: 'Save' }), h('strong', { text: 'Cloud save' }))),
+      facts([['Your name', player], ['Players', players], ['Save', 'Cloud save']]),
       h('div', { class: 'gta-panel-actions' },
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
         h('button', { class: 'btn', type: 'button', text: 'Town guide & jobs', onclick: () => this.emit('town-guide') })));
-    const panels = [mapPanelInfo, playPanel, settingsPanel, controlsPanel, gamePanel, onlinePanel];
-    const tabs = h('div', { class: 'gta-tabs', role: 'tablist', 'aria-label': 'Pause menu sections' });
+    const panels = [mapPanel, playPanel, settingsPanel, controlsPanel, gamePanel, onlinePanel];
     const tabDefs = [['map', 'Map'], ['play', 'Play'], ['settings', 'Settings'], ['controls', 'Controls'], ['game', 'Game'], ['online', 'Online']];
+    const content = h('div', { class: 'gta-pause-content' }, ...panels);
     const select = (key) => {
-      panels.forEach((panel) => { panel.hidden = panel.dataset.gtaPanel !== key; });
-      for (const [i, button] of [...tabs.children].entries()) {
-        const on = tabDefs[i][0] === key;
+      panels.forEach((p) => { p.hidden = p.dataset.gtaPanel !== key; });
+      content.scrollTop = 0;
+      for (const button of tabs.children) {
+        const on = button.dataset.gtaTab === key;
         button.setAttribute('aria-selected', String(on));
+        button.tabIndex = on ? 0 : -1; // one stop for the Tab key; the arrows move between the tabs
         button.classList.toggle('on', on);
       }
     };
-    tabDefs.forEach(([key, text]) => tabs.append(h('button', { type: 'button', role: 'tab', 'data-gta-tab': key, text, onclick: () => select(key) })));
+    /** Step to the next (+1) or previous tab: the arrows on the tabs, Q and E anywhere, a controller's bumpers. */
+    const turn = (step) => {
+      const i = tabDefs.findIndex(([key]) => !panels.find((p) => p.dataset.gtaPanel === key).hidden);
+      const [key] = tabDefs[(i + step + tabDefs.length) % tabDefs.length];
+      select(key);
+      tabs.querySelector(`[data-gta-tab=${key}]`).focus({ preventScroll: true });
+    };
+    const tabs = h('div', { class: 'gta-tabs', role: 'tablist', 'aria-label': 'Pause menu sections', onkeydown: (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      turn(step);
+    } }, tabDefs.map(([key, text]) => h('button', { type: 'button', role: 'tab', id: `gta-tab-${key}`, 'aria-controls': `gta-panel-${key}`, 'data-gta-tab': key, text, onclick: () => select(key) })));
     select('map');
-    // Right-hand map panel, present on every tab (as in GTA V's pause menu).
+    // The map on the right is there on every tab.
     const map = h('canvas', { class: 'gta-map', role: 'img', 'aria-label': 'Nearby streets and your position, north up' });
-    const mapAside = h('aside', { class: 'gta-pause-map' },
-      h('div', { class: 'gta-map-top' }, h('span', { text: 'Chillicothe, Missouri' }), h('i', { text: 'N' })),
-      map,
-      h('div', { class: 'gta-map-foot' }, h('span', { text: 'Livingston County' }), h('span', { text: 'North up' })));
+    const mapAside = h('aside', { class: 'gta-pause-map', 'aria-label': 'Map' },
+      h('div', { class: 'gta-map-top' }, h('span', { text: 'Chillicothe, Missouri' }), h('i', { text: 'N', 'aria-label': 'North is up' })),
+      map);
     const now = new Date();
     const timeText = `${now.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase()} ${now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
     const cashText = this.cashValue?.textContent || '$0';
@@ -736,28 +798,25 @@ export class RoamHud {
         h('p', { text: 'Chillicothe · Livingston County' })),
       h('div', { class: 'gta-profile' },
         h('div', { class: 'gta-profile-copy' },
-          h('strong', { text: 'Kyle' }),
+          h('strong', { text: player }),
           h('span', { text: timeText }),
           h('b', { text: cashText })),
-        h('i', { class: 'gta-profile-face', 'aria-hidden': 'true', text: 'K' })));
+        h('i', { class: 'gta-profile-face', 'aria-hidden': 'true', text: [...player][0].toUpperCase() })));
+    const keys = { keys: [['Esc', 'Back'], ['Enter', 'Select'], ['Q', ''], ['E', 'Tabs']], pad: [['B', 'Back'], ['A', 'Select'], ['LB', ''], ['RB', 'Tabs']] }[device === 'pad' ? 'pad' : 'keys'];
     const footer = h('footer', { class: 'gta-pause-foot' },
       h('div', { class: 'gta-foot-links' },
-        respawn.cloneNode(true),
-        jobActive ? h('button', { class: 'btn text-btn', type: 'button', text: 'Abandon First Tee Favor', onclick: () => this.emit('abandon-job') }) : null),
-      h('div', { class: 'gta-foot-keys' },
-        h('span', {}, h('kbd', { text: 'Esc' }), 'Back'),
-        h('span', {}, h('kbd', { text: 'Enter' }), 'Select'),
-        h('span', {}, h('kbd', { text: 'Tab' }), 'Tabs')));
-    // Wire the clone's click to the same action as the Game-tab respawn button.
-    footer.querySelector('button')?.addEventListener('click', () => this.emit('respawn'));
-    this.open(h('div', { class: 'gta-pause' },
-      header, tabs,
-      h('div', { class: 'gta-pause-body' },
-        h('div', { class: 'gta-pause-content' }, ...panels),
-        mapAside),
-      footer));
+        respawn(),
+        jobActive ? h('button', { class: 'btn', type: 'button', text: 'Abandon First Tee Favor', onclick: () => this.emit('abandon-job') }) : null),
+      device === 'touch' ? null : h('div', { class: 'gta-foot-keys', 'aria-hidden': 'true' }, keys.map(([key, text]) => h('span', {}, h('kbd', { text: key }), text))));
+    this.open(h('div', { class: 'gta-pause', role: 'dialog', 'aria-label': 'Pause menu', onkeydown: (e) => {
+      if ((e.code !== 'KeyQ' && e.code !== 'KeyE') || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('select, input, textarea')) return;
+      e.preventDefault();
+      turn(e.code === 'KeyE' ? 1 : -1);
+    } },
+      header, tabs, h('div', { class: 'gta-pause-body' }, content, mapAside), footer));
+    this.turnTab = turn;
     this.overlay.classList.add('gta-pause-open');
-    this.watchMap(map, () => drawMenuMap(map, this.worldMap, this.course, { position, heading, job, labels: this.mapLabels }));
+    this.watchMap(map, () => drawMenuMap(map, this.worldMap, this.course, { position, heading, job, labels: this.mapLabels, grey: true }));
   }
 
   showGolf({ courseId, course, device, friends = false, practice = [], onPractice }) {

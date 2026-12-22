@@ -49,7 +49,7 @@ test('only buildings have the wall light: the pass does not guess what a pixel i
   assert.match(lighting, /let clear = min\(sun\.power \* [\d.]+, 1\.\) \* \(1\. - air\.eye\.x\);/, 'deeper contact shade: not at golden hour');
   const js = new URL('../../public/golf/js/', import.meta.url);
   const users = pattern => readdirSync(js).filter(name => name.endsWith('.js') && pattern.test(readFileSync(new URL(name, js), 'utf8'))).sort();
-  assert.deepEqual(users(/WALL_LIGHT_GLSL|photoWall/), ['houses.js', 'photo-light.js']);
+  assert.deepEqual(users(/WALL_LIGHT_GLSL|photoWall/), ['airport-buildings-view.js', 'houses.js', 'photo-light.js'], 'the hangars are buildings too');
   assert.deepEqual(users(/\bbuildingMaterial\(/), ['civic-surfaces.js', 'houses.js', 'worldview.js'], 'buildings, paving and planting only');
 });
 

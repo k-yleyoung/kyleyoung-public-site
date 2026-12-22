@@ -1,0 +1,174 @@
+// The fields round town (land-fields.js), the colour of open land (land-grade.js) and the crop
+// rows that follow the outlines (field-crops.js).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
+import { FIELD_GLSL, hasLandFields, landFields, paintFields, rowSpans } from '../../public/golf/js/land-fields.js';
+import { LAND_GRADE_GLSL } from '../../public/golf/js/land-grade.js';
+
+import { createFieldCrops } from '../../public/golf/js/field-crops.js';
+import { SCENIC_GLSL } from '../../public/golf/js/terrain.js';
+import { createTallGrass, groundContext, tallPlant } from '../../public/golf/js/grass.js';
+
+const data = new URL('../../public/golf/data2/', import.meta.url);
+const world = await loadCityWorld(data.href, null, async url => new Response(await readFile(new URL(url))));
+const at = (x, z) => landFields().find(f => pointInPolygon(x, z, f.poly))?.kind ?? null;
+const middle = f => {
+  // A point well inside the outline: the middle of the longest row through it.
+  let best = null;
+  for (let v = f.minZ + 4; v < f.maxZ; v += 8) {
+    const e = rowSpans(f.poly, true, v);
+    for (let i = 0; i + 1 < e.length; i += 2) if (!best || e[i + 1] - e[i] > best[2]) best = [(e[i] + e[i + 1]) / 2, v, e[i + 1] - e[i]];
+  }
+  return best;
+};
+
+test('fields stand where the photos have them, and only on open ground', () => {
+  assert.ok(hasLandFields(world.course));
+  const fields = landFields();
+  assert.ok(fields.length > 180);
+  const kinds = new Set(fields.map(f => f.kind));
+  for (const kind of ['corn', 'soybeans', 'tilled', 'stubble', 'pasture', 'hay']) assert.ok(kinds.has(kind), kind);
+  for (const f of fields.filter(f => ['corn', 'soybeans', 'tilled', 'stubble'].includes(f.kind))) {
+    for (const b of world.course.buildings) {
+      if (b.poly.some(([x, z]) => pointInPolygon(x, z, f.poly))) assert.fail(`${b.name || b.kind} at ${b.poly[0]} stands in ${f.kind}`);
+    }
+    const [x, z] = middle(f);
+    assert.equal(world.waterAt?.(x, z) ?? null, null, `${f.kind} in water at ${x}, ${z}`);
+  }
+});
+
+test('no yard at the edge of town is cropland (photo 4861)', () => {
+  const crops = landFields().filter(f => ['corn', 'soybeans', 'tilled', 'stubble'].includes(f.kind));
+  assert.equal(at(-806, 2160), null);
+  const homes = world.course.buildings.filter(b => b.kind === 'house');
+  let yards = 0;
+  for (const h of homes) {
+    const x = h.poly.reduce((a, p) => a + p[0], 0) / h.poly.length, z = h.poly.reduce((a, p) => a + p[1], 0) / h.poly.length;
+    for (const [dx, dz] of [[14, 0], [-14, 0], [0, 14], [0, -14]]) {
+      yards++;
+      const f = crops.find(f => x + dx > f.minX && x + dx < f.maxX && z + dz > f.minZ && z + dz < f.maxZ && pointInPolygon(x + dx, z + dz, f.poly));
+      assert.ok(!f, `the yard of the house at ${x | 0}, ${z | 0} is ${f?.kind}`);
+    }
+  }
+  assert.ok(yards > 8000);
+});
+
+test('painting replaces the atlas crop marks and codes kind and rows', () => {
+  const calls = [];
+  const ctx = new Proxy({ canvas: { width: 2112, height: 1920 } }, {
+    get: (t, k) => k in t ? t[k] : (...a) => calls.push([k, ...a]),
+    set: (t, k, v) => { t[k] = v; calls.push(['=' + k, v]); return true; },
+  });
+  paintFields(ctx, world, [10, 20, 30, 40]);
+  const names = calls.map(c => c[0]);
+  assert.deepEqual(calls.find(c => c[0] === 'rect'), ['rect', 10, 20, 30, 40]);
+  assert.ok(names.indexOf('clip') < names.indexOf('fillRect'));
+  assert.deepEqual(calls.find(c => c[0] === 'fillRect'), ['fillRect', 10, 20, 30, 40]);
+  assert.equal(calls.find(c => c[0] === '=globalCompositeOperation')[1], 'multiply');
+  assert.equal(names.filter(n => n === 'fill').length, landFields().length);
+  const colours = new Set(calls.filter(c => c[0] === '=fillStyle').map(c => c[1]));
+  assert.ok(colours.has('rgb(255, 0, 255)') && colours.has('rgb(0, 0, 255)') && colours.has('rgb(255, 0, 204)'));
+  assert.ok(colours.has('rgb(190, 0, 48)') && colours.has('rgb(190, 0, 0)'), 'tall grass in seed, and grounds kept mown');
+  // The finish atlas only loses what it took for pavement inside the fields.
+  calls.length = 0;
+  paintFields(ctx, world, null, true);
+  assert.equal(calls.filter(c => c[0] === 'fillRect').length, 0);
+  assert.deepEqual(new Set(calls.filter(c => c[0] === '=fillStyle').map(c => c[1])), new Set(['#008080', '#0080ff']));
+  // Any other map keeps its own atlas.
+  calls.length = 0;
+  paintFields(ctx, { bounds: world.bounds, course: { origin: { e: 1, n: 2 } } });
+  assert.equal(calls.length, 0);
+});
+
+test('a row is cut to the stretches inside its field', () => {
+  const u = [[0, 0], [100, 0], [100, 60], [70, 60], [70, 20], [30, 20], [30, 60], [0, 60]];
+  assert.deepEqual(rowSpans(u, true, 10), [0, 100]);
+  assert.deepEqual(rowSpans(u, true, 40), [0, 30, 70, 100]);
+  assert.deepEqual(rowSpans(u, false, 50), [0, 20]);
+  assert.deepEqual(rowSpans(u, true, 80), []);
+});
+
+const playable = f => world.inBounds(...middle(f)); // on playable land
+
+test('crops stand in their own field, along its rows, with leaves across them near the player', () => {
+  for (const kind of ['corn', 'soybeans']) for (const way of [true, false]) {
+    const field = landFields().filter(f => f.kind === kind && f.eastWest === way && playable(f)).sort((a, b) => (b.maxX - b.minX) * (b.maxZ - b.minZ) - (a.maxX - a.minX) * (a.maxZ - a.minZ))[0];
+    const crops = createFieldCrops(world, { uVegSeason: { value: { x: 1.25 } } }, { hash: (i, j) => Math.abs(Math.sin(i * 12.9 + j * 78.2)) % 1 });
+    const [x, z] = middle(field);
+    crops.update(x, z);
+    const { count, instanceMatrix: { array: m }, geometry } = crops.mesh, a = geometry.attributes.aCrop.array;
+    assert.ok(count > 500 && count < 8600, `${count} cards in ${kind}`);
+    let along = 0, across = 0;
+    for (let i = 0; i < count; i++) {
+      const px = m[i * 16 + 12], pz = m[i * 16 + 14], short = a[i * 4 + 2] < 0.5;
+      const eastWest = Math.abs(m[i * 16]) > Math.abs(m[i * 16 + 2]);
+      const own = landFields().find(f => (f.kind === 'corn' || f.kind === 'soybeans') && pointInPolygon(px, pz, f.poly));
+      if (!own) continue; // the last card of a row may reach 2 m past the edge
+      assert.equal(a[i * 4], own.kind === 'soybeans' ? 1 : 0);
+      assert.equal(eastWest, short ? !own.eastWest : own.eastWest);
+      if (short) { across++; assert.ok(Math.hypot(px - x, pz - z) < 32); } else along++;
+    }
+    assert.ok(along > 400 && across > 200, `${along} along, ${across} across`);
+    assert.ok(along + across > count * 0.96);
+    crops.dispose();
+  }
+});
+
+test('one grade colours the tiles, the scenic land and the ends of the roads, without a texture', () => {
+  assert.ok(SCENIC_GLSL.includes(LAND_GRADE_GLSL));
+  assert.match(SCENIC_GLSL, /return landColour\(texture2D\(tScenic/);
+  for (const glsl of [LAND_GRADE_GLSL, FIELD_GLSL]) assert.doesNotMatch(glsl, /sampler2D|texture/);
+});
+
+test('grass stands in seed in pasture and hay, tall on margins, and is left along yard fences', () => {
+  const ctx = groundContext(world);
+  const heights = kind => {
+    const out = [];
+    for (const f of landFields().filter(f => f.kind === kind)) {
+      const [x, z] = middle(f);
+      for (let i = 0; i < 12; i++) {
+        const p = tallPlant(ctx, x + i * 1.7, z, 0.3, (i % 6) / 9, 0.6);
+        if (p && ctx.field(x + i * 1.7, z) === kind && ctx.water(x, z) > 7) out.push(p.height);
+      }
+    }
+    return out.sort((a, b) => a - b);
+  };
+  const pasture = heights('pasture');
+  assert.ok(pasture.length > 50);
+  assert.ok(pasture[pasture.length >> 1] > 0.55, `${pasture[pasture.length >> 1]} m in pasture`);
+  const hay = heights('hay');
+  assert.ok(hay.length > 20 && hay.at(-1) - hay[0] < 0.15, 'a hayfield stands even');
+  assert.equal(heights('mown').length, 0, 'golf course and grounds stay mown');
+  // A traced pasture is one closed stand, also where houses are near: photos 3741 and 3755.
+  for (const [ex, ez] of [[1302, -1029], [1304, -835]]) {
+    let stands = 0, spots = 0;
+    for (let d = 20; d < 50; d += 1.15) for (let s = -8; s <= 8; s += 1.15) {
+      if (ctx.field(ex + d, ez + s) !== 'pasture') continue;
+      spots++;
+      if (tallPlant(ctx, ex + d, ez + s, 0.5, 0.5, 0.05)?.seeded) stands++;
+    }
+    assert.ok(spots > 200 && stands > spots * 0.95, `${stands} of ${spots} at ${ex}, ${ez}`);
+  }
+  let margins = 0, tall = 0;
+  for (const f of landFields().filter(f => f.kind === 'corn')) for (const [x, z] of f.poly) {
+    if (ctx.building(x, z) < 20 || ctx.houses(x, z, 100) > 1 || ctx.managed(x, z) || ctx.road(x, z).edge < 2) continue;
+    margins++;
+    if (tallPlant(ctx, x, z, 0.3, 0.5, 0)?.height > 0.6) tall++;
+  }
+  assert.ok(margins > 100 && tall === margins, `${tall} of ${margins}`);
+  // A house with a surveyed yard fence has a low fringe standing within a hand of it.
+  const yard = world.course.buildings.find(b => b.id === 553603176);
+  const { path } = yard.fit.features.find(f => f.kind === 'board-fence');
+  const grass = createTallGrass(world, ctx, { uVegSeason: { value: { x: 1.25 } } });
+  const [ax, az] = path[0], [bx, bz] = path[1], length = Math.hypot(bx - ax, bz - az);
+  grass.update((ax + bx) / 2, (az + bz) / 2, 2);
+  const m = grass.mesh.instanceMatrix.array;
+  let fringe = 0;
+  for (let i = 0; i < grass.mesh.count; i++) {
+    const x = m[i * 16 + 12] - ax, z = m[i * 16 + 14] - az, along = (x * (bx - ax) + z * (bz - az)) / length;
+    if (along > 0 && along < length && Math.abs(x * (bz - az) - z * (bx - ax)) / length < 0.12) fringe++;
+  }
+  assert.ok(fringe > length, `${fringe} tufts along ${length.toFixed(1)} m`);
+});
