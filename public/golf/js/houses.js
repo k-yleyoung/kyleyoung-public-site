@@ -576,8 +576,8 @@ class Writer {
       [[u0, y0 - vBase], [u0 + L, y0 - vBase], [u0 + L, topB - vBase], [u0, y1 - vBase]]);
   }
 
-  /** Axis-aligned box in the local frame; no bottom. */
-  box3(u0, u1, y0, y1, v0, v1, color, mat, { top = true, uvScale = 1 } = {}) {
+  /** Axis-aligned box in the local frame; a `bottom` only when asked for. */
+  box3(u0, u1, y0, y1, v0, v1, color, mat, { top = true, bottom = false, uvScale = 1 } = {}) {
     const P = (u, y, v) => [u, y, v];
     const side = (a, b, la) => this.face([P(a[0], y0, a[1]), P(b[0], y0, b[1]), P(b[0], y1, b[1]), P(a[0], y1, a[1])], color, mat,
       [[0, y0 * uvScale], [la * uvScale, y0 * uvScale], [la * uvScale, y1 * uvScale], [0, y1 * uvScale]]);
@@ -586,6 +586,7 @@ class Writer {
     side([u1, v0], [u0, v0], u1 - u0);
     side([u0, v0], [u0, v1], v1 - v0);
     if (top) this.face([P(u0, y1, v0), P(u0, y1, v1), P(u1, y1, v1), P(u1, y1, v0)], color, mat, [[u0, v0], [u0, v1], [u1, v1], [u1, v0]]);
+    if (bottom) this.face([P(u0, y0, v0), P(u1, y0, v0), P(u1, y0, v1), P(u0, y0, v1)], color, mat, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
   }
 
   get triangles() { return (this.buf.idx.length - this.start) / 3; }
@@ -3827,7 +3828,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
         }
         column([u, 0, v], baseY, Math.min(beamY, eY), radius, details.has('wrought-iron') ? lin('#1c1c1c') : postCol);
       }
-      W.box3(porchLine.u0, porchLine.u1, eY - 0.3, eY, v1 - 0.32, v1 - 0.08, trim, MAT.PLAIN, { top: false });
+      W.box3(porchLine.u0, porchLine.u1, eY - 0.3, eY, v1 - 0.32, v1 - 0.08, trim, MAT.PLAIN, { top: false, bottom: true });
       if (details.has('picket-rail')) {
         const railY = dy + 0.85;
         const du = doors[0];
@@ -4770,6 +4771,39 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       left--;
     }
   }
+  /** A hose bib low on a side wall, a dryer hood by it on some, and the plumbing vent through the back roof. */
+  function plumbing() {
+    const dark = lin('#3d3b38'), brass = lin('#9a7b45'), side = lot & 64 ? 'left' : 'right';
+    const e = wallEdges.filter(x => !x.garagePart && x.L > 3 && faceOf(x) === side).sort((p, q) => q.L - p.L)[0];
+    const free = (s, y0, y1, half) => !(blockedOn.get(e) ?? []).some(([p, q]) => s + half > p && s - half < q)
+      && !(landings.get(e) ?? []).some(([p, q]) => s + half > p && s - half < q)
+      && !(placed.get(e) ?? []).some(o => s + half > o.s0 && s - half < o.s1 && y1 > o.y0 && y0 < o.y1);
+    if (e) {
+      const P = PE(e), box = (s, y, half, high, out, colour, slope = 0) => {
+        W.face([P(s - half, y, out + slope), P(s + half, y, out + slope), P(s + half, y + high, out), P(s - half, y + high, out)], colour, MAT.PLAIN);
+        for (const k of [-half, half]) W.face([P(s + k, y, 0), P(s + k, y, out + slope), P(s + k, y + high, out), P(s + k, y + high, 0)], scale(colour, 0.75), MAT.PLAIN);
+        W.face([P(s - half, y + high, 0), P(s - half, y + high, out), P(s + half, y + high, out), P(s + half, y + high, 0)], colour, MAT.PLAIN);
+      };
+      const at = [e.L * 0.31, e.L * 0.57, e.L * 0.8].filter(s => {
+        const [x, , z] = P(s, 0, 0.1), y = ground(...fr.toWorld(x, z));
+        return y + 0.7 < floor + 0.62 && free(s, y + 0.3, floor + 0.62, 0.2);
+      });
+      if (at.length) {
+        const s = at[0], [x, , z] = P(s, 0, 0.1), y = Math.max(ground(...fr.toWorld(x, z)) + 0.36, floor - raised + 0.12);
+        box(s, y, 0.014, 0.05, 0.075, brass, 0.02);
+        W.face([P(s - 0.032, y + 0.066, 0.062), P(s + 0.032, y + 0.066, 0.062), P(s + 0.032, y + 0.072, 0.1), P(s - 0.032, y + 0.072, 0.1)], lin('#8d3a2b'), MAT.PLAIN);
+      }
+      if (at.length > 1 && lot & 128) box(at[1], floor - raised + 0.34, 0.085, 0.14, 0.03, scale(trim, 0.92), 0.05);
+    }
+    if (flat || !main) return;
+    // Two-inch cast iron or PVC with a flashing cone, behind the ridge.
+    const u = main.u0 + (main.u1 - main.u0) * (lot & 256 ? 0.36 : 0.63), v = main.v0 + (main.v1 - main.v0) * 0.3;
+    const y = roofHeight(u, v), up = roofHeight(u, v - 0.3);
+    if (y == null || up == null || Math.abs(y - up) > 0.5) return;
+    const r = 0.036, col = lot & 512 ? lin('#d9d7d0') : dark, top = y + 0.32;
+    W.box3(u - r, u + r, y - 0.05, top, v - r, v + r, col, MAT.PLAIN);
+  }
+
   let patioReach = 0;
   features.forEach((f, i) => {
     if (f.kind === 'awning' || f.kind === 'clerestory' || f.kind === 'site-wall' || f.kind === 'board-fence' || f.kind === 'yard-playset'
@@ -5333,6 +5367,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       if (!any) warnings.push(`${label} covers no wall`);
     } else warnings.push(`${label}: unknown kind`);
   });
+  if (detail && residential && form !== 'mobile' && lean === 0 && !b.likely) plumbing();
   // Spend the near mesh budget on the measured architecture first. Dense
   // beds keep their footprint, bloom colours and spacing even on large lots.
   const compactPlanting = fit?.streetReference && planting.reduce((cost, p) => {
