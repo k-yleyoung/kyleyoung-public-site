@@ -1,0 +1,294 @@
+// Work done a little per frame while the city streams in around a moving player: building in slices, and handing the
+// finished geometry to the graphics chip in portions.
+//
+// A piece of building work is a generator. It pauses at every `yield`, and each stretch between two of them is kept to
+// about a millisecond, so a frame's time budget is held whatever the block looks like.
+import * as THREE from 'three';
+
+/** Runs a piece of work to its end at once and returns its result. */
+export function finish(steps) {
+  let step;
+  do step = steps.next(); while (!step.done);
+  return step.value;
+}
+
+/**
+ * One unit of streaming work (a building cell, a tile's distant buildings, its street furniture), done over as many
+ * frames as it needs. `start()` returns the generator; `priority` is set by the plan.
+ */
+export class StreamJob {
+  constructor(name, start) {
+    this.name = name;
+    this.start = start;
+    this.steps = null;
+    this.priority = 0;
+    this.needed = false; // in range now, rather than built ahead of the player
+    this.spent = 0;      // ms so far
+    this.failed = false; // gave up: not tried again until reset()
+  }
+
+  /** Whether there is anything to reset. */
+  get begun() { return this.steps !== null || this.failed; }
+
+  /** Works until `deadline` (at least one step). False while there is more to do. */
+  run(deadline, limit = JOB_LIMIT) {
+    if (this.failed) return true;
+    this.steps ??= this.start();
+    let from = performance.now(), now = from;
+    try {
+      do {
+        if (this.steps.next().done) {
+          this.steps = null;
+          this.spent = 0;
+          return true;
+        }
+        now = performance.now();
+        this.spent += Math.min(now - from, 250); // no more, for a computer that went to sleep half way
+        from = now;
+        // A block that never gets finished must not take the game with it: what is there now stays.
+        if (this.spent > limit) throw new Error(`still not built after ${limit} ms`);
+      } while (now < deadline);
+    } catch (error) {
+      console.error(`Streaming ${this.name} stopped.`, error);
+      this.reset();
+      this.failed = true;
+      return true;
+    }
+    return false;
+  }
+
+  /** Forget unfinished work (the block went out of range, or what it is made of changed). */
+  reset() {
+    this.steps = null;
+    this.spent = 0;
+    this.failed = false;
+  }
+}
+const JOB_LIMIT = 10000; // ms of work on one block; the dearest takes about 0.1 s on a desktop
+
+/**
+ * Where the followed point will be shortly, so blocks are ready before they come into range. The lead grows with speed
+ * and is dropped at once by a jump (fast travel).
+ */
+export class Lead {
+  constructor(seconds = 2, limit = 120) {
+    this.seconds = seconds;
+    this.limit = limit;
+    this.vx = this.vz = 0;
+    this.lastX = this.lastZ = NaN;
+    this.x = this.z = 0;
+    this.jumped = false; // in the latest update
+  }
+
+  update(x, z, dt) {
+    const dx = x - this.lastX, dz = z - this.lastZ;
+    this.lastX = x;
+    this.lastZ = z;
+    this.jumped = !(Math.hypot(dx, dz) < 30); // also on the first call
+    if (this.jumped) this.vx = this.vz = 0;
+    else if (dt > 0) {
+      const k = Math.min(1, dt * 3);
+      this.vx += (dx / dt - this.vx) * k;
+      this.vz += (dz / dt - this.vz) * k;
+    }
+    const speed = Math.hypot(this.vx, this.vz);
+    const reach = speed > 2 ? Math.min(this.seconds, this.limit / speed) : 0;
+    this.x = x + this.vx * reach;
+    this.z = z + this.vz * reach;
+  }
+}
+
+const bytesIn = attribute => attribute.array.byteLength;
+const still = new THREE.Sphere(new THREE.Vector3(), 0);
+
+/**
+ * Hands finished meshes and textures to the graphics chip a portion per frame, whether or not the camera looks at them.
+ * three.js uploads a mesh the first time it is in view: whole blocks at once at speed, and everything behind the player
+ * on turning round. A mesh added here stays hidden; its attributes go up first, carried by a mesh that draws nothing,
+ * then its index and textures with one empty draw of its own. Then `done` is called, and it can be shown at no cost.
+ *
+ * Uploads happen while the scene is drawn, so nothing advances while it isn't (loading screen, a room). Without a
+ * renderer (tests, tools) everything is done at once.
+ */
+export class UploadFeed {
+  constructor(renderer, { bytes = 1e6 } = {}) {
+    this.renderer = renderer?.initTexture ? renderer : null;
+    this.bytes = bytes; // per frame
+    this.queue = [];
+    this.primed = [];   // meshes whose empty draw is due in this frame
+    this.waiting = 0;   // attributes the carrier is taking up in this frame
+    this.up = new WeakSet(); // attributes that are there: the wires of a street share those of its mesh
+    this.stalled = 0;   // frames in a row without a draw
+    // No material: nothing is drawn, and no shader program is made for it.
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), []);
+    this.mesh.name = 'upload feed';
+    this.mesh.geometry.boundingSphere = still;
+    this.mesh.frustumCulled = false;
+    this.mesh.matrixAutoUpdate = false;
+  }
+
+  get pending() { return this.queue.length + this.primed.length; }
+
+  /** Whether something with a priority under `limit` is still on its way. */
+  waits(limit) { return this.queue.some(e => e.priority < limit) || this.primed.some(e => e.priority < limit); }
+
+  /** Take `meshes` (in the scene, not visible) up, nearest `priority` first; `done` is called once they all are. */
+  add(meshes, priority, done) {
+    const list = meshes.filter(Boolean);
+    if (!this.renderer || !list.length) { done(); return; }
+    const group = { left: list.length, done };
+    for (const mesh of list) {
+      const { index, attributes } = mesh.geometry;
+      const map = mesh.material.map;
+      this.push({ mesh, group, priority, attributes: Object.values(attributes), sent: [], texture: map?.isCanvasTexture ? map : null, rest: index ? bytesIn(index) : 0 });
+    }
+  }
+
+  /** Take a loaded texture up in a frame of its own. */
+  addTexture(texture, priority, done) {
+    if (!this.renderer) { done(); return; }
+    this.push({ mesh: null, group: { left: 1, done }, priority, attributes: [], sent: [], texture, rest: 0 });
+  }
+
+  push(entry) {
+    // Never ahead of the one that is part way up.
+    let i = this.queue.length;
+    while (i > (this.queue[0]?.sent.length ? 1 : 0) && this.queue[i - 1].priority > entry.priority) i--;
+    this.queue.splice(i, 0, entry);
+  }
+
+  /** Give up on meshes or a texture that are no longer wanted. The caller disposes of them; `done` is not called. */
+  drop(...items) {
+    for (const item of items) {
+      if (!item) continue;
+      for (const list of [this.queue, this.primed]) {
+        const i = list.findIndex(e => e.mesh === item || (!e.mesh && e.texture === item));
+        if (i < 0) continue;
+        const [entry] = list.splice(i, 1);
+        entry.restore?.();
+        if (!entry.drawn) this.free(entry.sent);
+      }
+    }
+  }
+
+  // Attributes that are up but whose own mesh was never drawn: three.js frees them with the carrier's geometry.
+  free(attributes) {
+    if (!attributes.length) return;
+    for (const attribute of attributes) this.up.delete(attribute);
+    const { geometry } = this.mesh;
+    geometry.attributes = { ...attributes };
+    geometry.dispose();
+    geometry.attributes = {};
+    this.waiting = 0;
+  }
+
+  /** Once per frame, before the scene is drawn. `rush` for an arrival: the whole view is new, so sooner beats smoother. */
+  step(rush = 1) {
+    if (this.waiting > 0 || (this.primed.length && !this.primed.some(e => e.drawn))) {
+      // No frame has been drawn since. If none is coming (a script stepping the game), don't hold anything back.
+      if (++this.stalled > 90) this.flush();
+      return;
+    }
+    this.stalled = 0;
+    this.mesh.geometry.attributes = {};
+    for (let i = this.primed.length - 1; i >= 0; i--) {
+      const entry = this.primed[i];
+      if (!entry.drawn) continue;
+      this.primed.splice(i, 1);
+      this.complete(entry);
+    }
+    if (this.primed.length) return;
+    let room = this.bytes * rush;
+    const full = room;
+    while (this.queue.length && room > 0) {
+      const entry = this.queue[0];
+      if (entry.texture) {
+        const { width, height } = entry.texture.image ?? {};
+        const size = (width * height * 4) || 0;
+        if (size > room && room < full) return;
+        this.renderer.initTexture(entry.texture);
+        entry.texture = null;
+        room -= size;
+        if (entry.mesh) continue;
+        this.queue.shift();
+        this.complete(entry);
+        continue;
+      }
+      entry.attributes = entry.attributes.filter(attribute => !this.up.has(attribute));
+      let left = entry.rest;
+      for (const attribute of entry.attributes) left += bytesIn(attribute);
+      if (left > room && entry.attributes.length) {
+        // Too much for this frame's share: as many whole attributes as fit, at least one.
+        while (entry.attributes.length && (room === full || bytesIn(entry.attributes[0]) <= room)) {
+          const attribute = entry.attributes.shift();
+          this.carry(attribute);
+          entry.sent.push(attribute);
+          room -= bytesIn(attribute);
+        }
+        return;
+      }
+      if (left > room && room < full) return;
+      this.queue.shift();
+      this.prime(entry);
+      room -= left;
+    }
+  }
+
+  carry(attribute) {
+    const { geometry } = this.mesh;
+    geometry.attributes['up' + this.waiting++] = attribute;
+    this.up.add(attribute);
+    const { onUploadCallback } = attribute;
+    attribute.onUpload(() => {
+      this.waiting = Math.max(0, this.waiting - 1);
+      attribute.onUpload(onUploadCallback);
+      onUploadCallback.call(attribute);
+    });
+  }
+
+  // One draw of nothing: takes up the index and whatever is left, and sets up the material and vertex layout.
+  prime(entry) {
+    const { mesh } = entry;
+    const { onBeforeRender, onAfterRender, frustumCulled, castShadow, visible } = mesh;
+    entry.restore = () => {
+      Object.assign(mesh, { onBeforeRender, onAfterRender, frustumCulled, castShadow, visible });
+      mesh.geometry.setDrawRange(0, Infinity);
+    };
+    mesh.onBeforeRender = () => { mesh.geometry.setDrawRange(0, 0); };
+    mesh.onAfterRender = () => {
+      entry.drawn = true;
+      for (const attribute of Object.values(mesh.geometry.attributes)) this.up.add(attribute);
+    };
+    mesh.frustumCulled = false;
+    mesh.castShadow = false; // the shadow pass doesn't look at the draw range
+    mesh.visible = true;
+    this.primed.push(entry);
+  }
+
+  complete(entry) {
+    entry.restore?.();
+    if (--entry.group.left === 0) entry.group.done();
+  }
+
+  /** The graphics chip has forgotten everything: what was part way up starts again. */
+  lost() {
+    this.up = new WeakSet();
+    this.waiting = this.stalled = 0;
+    this.mesh.geometry.attributes = {};
+    for (const entry of this.queue) {
+      if (entry.mesh) entry.attributes = Object.values(entry.mesh.geometry.attributes);
+      entry.sent = [];
+    }
+  }
+
+  /** Everything that is left counts as done; it goes up when it is first in view, as three.js does by itself. */
+  flush() {
+    this.waiting = this.stalled = 0;
+    this.mesh.geometry.attributes = {};
+    for (const entry of [...this.primed.splice(0), ...this.queue.splice(0)]) this.complete(entry);
+  }
+
+  dispose() {
+    for (const entry of [...this.queue.splice(0), ...this.primed.splice(0)]) if (!entry.drawn) this.free(entry.sent);
+  }
+}
