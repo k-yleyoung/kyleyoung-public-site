@@ -83,7 +83,7 @@ export function recordStreetJob(progress, action, roomInWallet) {
   const { receipt, elapsedMs, limitMs, condition } = action;
   const rider = riderFor(action.id);
   const visit = action.visit == null ? null : riderVisit(rider, action.visit);
-  const share = action.visit == null || visit ? situationPay(action.situation) * (visit?.share ?? 1) : 0;
+  const share = action.visit == null || visit ? situationPay(action.situation, elapsedMs <= limitMs) * (visit?.share ?? 1) : 0;
   if (!spec || !share || typeof receipt !== 'string' || !RECEIPT.test(receipt)
       || !Number.isInteger(elapsedMs) || elapsedMs < 950 || elapsedMs > 3_600_000
       || !Number.isInteger(limitMs) || limitMs < 15_000 || limitMs > 1_200_000

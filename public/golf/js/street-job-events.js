@@ -19,9 +19,9 @@ export const SITUATIONS = Object.freeze({
 });
 const IDS = Object.keys(SITUATIONS);
 
-/** The pay multiplier for a situation id; 1 for an ordinary trip, null for an unknown id. */
-export function situationPay(id) {
-  if (id == null) return 1;
+/** The pay multiplier for a situation id; 1 for an ordinary trip, null for an unknown id. The extra for a rush is only for making it in time. */
+export function situationPay(id, onTime = true) {
+  if (id == null || (id === 'hurry' && !onTime)) return 1;
   return Object.hasOwn(SITUATIONS, id) ? 1 + SITUATIONS[id].extra : null;
 }
 
