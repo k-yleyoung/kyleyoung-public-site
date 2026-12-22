@@ -279,7 +279,8 @@ export function vehiclePaint(indoor = false, weather = null) {
       // w is where a crack starts along the pane, when the blow landed on that side.
       vGlassHit=vec4(0.0,0.0,0.0,99.0);
       if(aFinish==2.0) {
-        bool sidePane=abs(normal.x)>.55;
+        // A tagged pane knows its side: a windscreen that wraps round the corner stays a windscreen there.
+        bool sidePane=carPane>1.5 || (carPane<-.5 && abs(normal.x)>.55);
         float hit=sidePane ? (normal.x<0.0 ? aDentZone.z : aDentZone.w) : (normal.z<0.0 ? aDentZone.x : aDentZone.y);
         hit=max(hit,.6*max(max(aDentZone.x,aDentZone.y),max(aDentZone.z,aDentZone.w))-.15);
         // Glass broken by gunfire or a thief: door windows by stage (cracked, crazed, gone), others whole or broken.
