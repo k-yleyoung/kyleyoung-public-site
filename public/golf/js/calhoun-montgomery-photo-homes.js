@@ -387,26 +387,28 @@ cmSurvey('Calhoun Street', [-252.4, 1550.3], [
     planting: [cmBush(.66, .7, .7, '#4c6a33', .5)],
     driveway: cmDrive([[-233.0, 1533.0], [-233.6, 1540.0], [-234.0, 1546.0]], 3.2),
   }],
-  // Taupe two-storey with a low side-gable roof: paired sashes on both
-  // floors, a pent roof across the front, and a porch on ledgestone piers
-  // with white columns ("1200" on the near pier), white rails and steps at
-  // its east end, wrapping onto the west gable side.
-  [421772027, [220, 221], {
-    style: cmHouse('#c4b8a5', '#6e655d', cmWhite, { form: 'two-storey', storeys: 2 }),
-    fit: cmBase('concrete', '#8e877c', .35),
-    add: [{ ...cmSash(.25, 1.5, null, 3.65, 1.65), panes: [2, 2] }, { ...cmSash(.8, 1.5, null, 3.65, 1.65), panes: [2, 2] },
+  // Pale almond lap siding (taupe only in shade: 219 shows the sunlit side): a
+  // steep gable to the west whose slopes are almost wholly taken up by long
+  // shed dormers front and back, so only the west end shows the steep rakes.
+  // Paired sashes on both floors, a pent roof across the front, and a corner
+  // porch on ledgestone piers with white columns, white rails and steps.
+  [421772027, [219, 220, 221], {
+    style: cmHouse('#dfd9cd', '#6e655d', cmWhite, { form: 'two-storey', storeys: 2 }),
+    fit: { ...cmBase('concrete', '#8e877c', .35), wallEaves: 'split', parts: [
+      { ...cmPart([-240.05, 1566.99], 9.4, 8.1, 1.596, 'gable', 1.596, 6.6, 8.4, 236.3), heading: 'compass', stepWalls: true, wallBase: 239.15 },
+      { ...cmPart([-240.2, 1567], 10.3, 8, 1.596, 'gable', 1.596, 2.9, 8.45, 236.3), heading: 'compass' }] },
+    add: [{ ...cmSash(.24, 1.5, null, 3.95, 1.6), panes: [2, 2], wallAt: [-237.5, 1562.6] }, { ...cmSash(.8, 1.5, null, 3.95, 1.6), panes: [2, 2], wallAt: [-243.3, 1562.5] },
       { ...cmSash(.25, 1.5, null, .65, 1.75), panes: [2, 2] }, cmDoor(.72, cmWhite, .4),
       { kind: 'awning', roofColour: '#6e655d', trim: cmWhite,
         poly: [[-234.85, 1563.09], [-239.3, 1562.98], [-239.3, 1562.3], [-234.85, 1562.41]],
         plane: { origin: [-237, 1563.04], elevation: 239.75, gradient: [0, .42] } },
-      cmPorch(.42, 1.0, 2.3, 'shed', 3, { railing: true, stepAt: .22, stepRails: true, postWidth: .26,
+      cmPorch(.42, 1.0, 1.5, 'shed', 3, { railing: true, stepAt: .22, stepRails: true, postWidth: .26,
         roofRise: .35, colour: cmWhite, postColour: cmWhite, roofColour: '#6e655d', deckColour: '#9b958b',
         postBase: { colour: '#a39a88', material: 'stone', width: .55, height: 1.0, toGrade: true } }),
-      { ...cmPorch(0, .32, 2.0, 'shed', 2, { railing: true, postWidth: .26, roofRise: .35, colour: cmWhite,
-        postColour: cmWhite, roofColour: '#6e655d', deckColour: '#9b958b',
-        postBase: { colour: '#a39a88', material: 'stone', width: .55, height: 1.0, toGrade: true } }), face: 'right' },
-      cmSash(.17, .8, null, .8, 1.5, 'right'), { ...cmSash(.6, 1.4, null, .8, 1.5, 'right'), panes: [2, 2] },
-      ...cmLights('right', [.46, .68], .8, 3.65, 1.4), ...cmLights('left', [.3, .7], .8, 3.65, 1.4),
+      { kind: 'cladding', face: 'right', u0: .02, u1: .28, y0: .1, y1: 2.35, material: 'siding', colour: '#90877a' }, cmSash(.15, 1.1, null, .75, 1.45, 'right'),
+      { ...cmSash(.48, 1.4, null, .8, 1.5, 'right'), panes: [2, 2] }, { ...cmSash(.82, 1.3, null, 1.7, .65, 'right'), panes: [2, 1] },
+      cmGableLight(.375, .75, 3.75, 1.4, 'right'), cmGableLight(.565, .7, 3.95, 1.15, 'right'), cmVent(.5, 6.1, 'right'),
+      cmGableLight(.4, .8, 3.65, 1.4, 'left'), cmGableLight(.6, .8, 3.65, 1.4, 'left'),
       ...cmLights('left', [.3, .7], .8, .8, 1.5), cmDrain(.01), cmDrain(.68)],
     planting: [...cmRow([.48, .58, .68, .78], .9, .6, '#3f6a34', .6), cmBush(.1, 1.6, 1.1, '#3f5a2c', .8)],
     entryWalk: cmWalk([[-239.5, 1560.2], [-240.5, 1557.0], [-241.5, 1554.6]]),
