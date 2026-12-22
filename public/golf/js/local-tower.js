@@ -51,12 +51,15 @@ export function towerBase(world) {
   const reach = (x, z) => Math.hypot(x - TOWER[0], z - TOWER[1]);
   // Fixed arguments, no rest arrays: these run for every height and surface query in the game. city.js installs them
   // at load, before any object uses the world as a prototype, so the queries' optimised code stays valid.
+  // Nearly all of them are elsewhere in town and go straight through.
+  const elsewhere = (x, z) => x - TOWER[0] >= APRON || TOWER[0] - x >= APRON || z - TOWER[1] >= APRON || TOWER[1] - z >= APRON;
   const flat = (before) => (x, z, e) => {
+    if (elsewhere(x, z)) return before(x, z, e);
     const r = reach(x, z), y = before(x, z, e);
     return r >= APRON ? y : r <= RADIUS ? floor : floor + (y - floor) * (r - RADIUS) / (APRON - RADIUS);
   };
   for (const name of ['heightAt', 'terrainHeightAt']) if (world[name]) world[name] = flat(world[name].bind(world));
-  world.surfaceAt = (x, z) => reach(x, z) < APRON ? SURFACE.ROAD : surface(x, z);
+  world.surfaceAt = (x, z) => !elsewhere(x, z) && reach(x, z) < APRON ? SURFACE.ROAD : surface(x, z);
   return floor;
 }
 
