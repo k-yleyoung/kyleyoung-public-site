@@ -392,17 +392,19 @@ cmSurvey('Calhoun Street', [-252.4, 1550.3], [
   // shed dormers front and back, so only the west end shows the steep rakes.
   // Paired sashes on both floors, a pent roof across the front, and a corner
   // porch on ledgestone piers with white columns, white rails and steps.
+  // The mapped outline lies too far west and too near the street; both photos agree on this one.
   [421772027, [219, 220, 221], {
+    poly: [[-232.8, 1573.55], [-232.6, 1563.95], [-241.05, 1563.74], [-241.29, 1573.34]],
     style: cmHouse('#dfd9cd', '#6e655d', cmWhite, { form: 'two-storey', storeys: 2 }),
     fit: { ...cmBase('concrete', '#8e877c', .35), wallEaves: 'split', parts: [
-      { ...cmPart([-240.05, 1566.99], 9.4, 8.1, 1.596, 'gable', 1.596, 6.6, 8.4, 236.3), heading: 'compass', stepWalls: true, wallBase: 239.15 },
-      { ...cmPart([-240.2, 1567], 10.3, 8, 1.596, 'gable', 1.596, 2.9, 8.45, 236.3), heading: 'compass' }] },
-    add: [{ ...cmSash(.24, 1.5, null, 3.95, 1.6), panes: [2, 2], wallAt: [-237.5, 1562.6] }, { ...cmSash(.8, 1.5, null, 3.95, 1.6), panes: [2, 2], wallAt: [-243.3, 1562.5] },
-      { ...cmSash(.25, 1.5, null, .65, 1.75), panes: [2, 2] }, cmDoor(.72, cmWhite, .4),
+      { ...cmPart([-236.95, 1568.65], 8.45, 9.6, 1.596, 'gable', 1.596, 6.6, 8.6, 236.4), heading: 'compass', stepWalls: true, wallBase: 239.15 },
+      { ...cmPart([-236.95, 1568.65], 8.45, 10.7, 1.596, 'gable', 1.596, 2.9, 8.65, 236.4), heading: 'compass' }] },
+    add: [...[[.19, -234.2], [.285, -235.05], [.755, -239.0], [.85, -239.8]].map(([u, x]) => ({ ...cmSash(u, .72, null, 3.95, 1.5), wallAt: [x, u < .5 ? 1563.4 : 1564.4] })),
+      ...[.19, .285].map(u => cmSash(u, .72, null, .65, 1.6)), cmDoor(.72, cmWhite, .4),
       { kind: 'awning', roofColour: '#6e655d', trim: cmWhite,
-        poly: [[-234.85, 1563.09], [-239.3, 1562.98], [-239.3, 1562.3], [-234.85, 1562.41]],
-        plane: { origin: [-237, 1563.04], elevation: 239.75, gradient: [0, .42] } },
-      cmPorch(.42, 1.0, 1.5, 'shed', 3, { railing: true, stepAt: .22, stepRails: true, postWidth: .26,
+        poly: [[-232.65, 1563.95], [-236.4, 1563.85], [-236.4, 1563.15], [-232.65, 1563.25]],
+        plane: { origin: [-234.6, 1563.9], elevation: 239.75, gradient: [0, .42] } },
+      cmPorch(.44, 1.0, .9, 'shed', 2, { railing: true, stepAt: .22, stepRails: true, postWidth: .26,
         roofRise: .35, colour: cmWhite, postColour: cmWhite, roofColour: '#6e655d', deckColour: '#9b958b',
         postBase: { colour: '#a39a88', material: 'stone', width: .55, height: 1.0, toGrade: true } }),
       { kind: 'cladding', face: 'right', u0: .02, u1: .28, y0: .1, y1: 2.35, material: 'siding', colour: '#90877a' }, cmSash(.15, 1.1, null, .75, 1.45, 'right'),
@@ -591,9 +593,10 @@ export function calhounMontgomeryPhotoFit(b) {
   const spec = cmHomes.get(b?.id);
   if (!spec || (b.kind !== (spec.from ?? 'house') && b.kind !== spec.kind) || b.style?.source === 'seen' || b.fit?.streetReference) return b;
   // `from`/`kind` re-kind a building the map types wrongly, only from the kind it was mapped with.
-  const { from, kind, ...survey } = spec;
+  // `poly` replaces an outline the photos contradict.
+  const { from, kind, poly, ...survey } = spec;
   const fitted = cmApplyStreetFit(b, survey);
-  return fitted === b || !kind ? fitted : { ...fitted, kind };
+  return fitted === b ? b : { ...fitted, ...(kind ? { kind } : {}), ...(poly ? { poly } : {}) };
 }
 
 export const calhounMontgomeryPass = {

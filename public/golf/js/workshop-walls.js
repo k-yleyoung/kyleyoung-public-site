@@ -120,11 +120,11 @@ function surveyedFront(W, P, front, span, h, frame, trim, mat, box) {
     box(x + w * .32, .95, .05, .1, .09, steel, .06);
   }
   if (front.board) {
-    // CFM Machine Shop entrance board: a white panel with a red top band, a
-    // black band and a red band, about 1.35 m tall, its top 0.33 m under the eave.
+    // CFM Machine Shop entrance board: a black panel between red bands,
+    // lettered by shop-photo-details.js, about 1.35 m tall, its top 0.33 m under the eave.
     const [x, w] = at(front.board);
     const top = h - .33;
-    for (const [y0, y1, c] of [[top - .1, top, '#c0272d'], [top - .57, top - .1, '#f1efe9'], [top - .95, top - .57, '#1d1d1d'], [top - 1.35, top - .95, '#c0272d']])
+    for (const [y0, y1, c] of [[top - .1, top, '#c0272d'], [top - .57, top - .1, '#1d1d1d'], [top - .95, top - .57, '#1d1d1d'], [top - 1.35, top - .95, '#c0272d']])
       box(x, y0, w, y1 - y0, .07, paint(c), .03);
   }
 }

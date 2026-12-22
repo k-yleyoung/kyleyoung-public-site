@@ -32,7 +32,7 @@ export function edgeFrame(a, b, hint) {
 
 export function bishopHogan(mesh, b, { base, floor, ground, detail, colour, mat }) {
   const { gym, north, wing, low, high } = BISHOP_HOGAN;
-  const buff = colour('#d3c497');
+  const buff = colour('#bda384');
   const cream = colour('#efe5cc');
   const coping = colour('#b9bbb5');
   const roof = colour('#c9ccc6');
@@ -45,6 +45,8 @@ export function bishopHogan(mesh, b, { base, floor, ground, detail, colour, mat 
   mesh.shell(wing, base, lowTop, brick);
   mesh.shell(north, base, lowTop - .02, brick);
   mesh.shell(gym, base, highTop, brick);
+  // The boiler chimney over the north block (2345, June 2026). That photo also shows the gym's panels off for repair; they stay.
+  mesh.shell([[454.8, 1130.5], [456.4, 1130.5], [456.4, 1132.1], [454.8, 1132.1]], lowTop - .04, floor + 9.9, { ...brick, roof: colour('#4a4640') });
   const gymSouth = edgeFrame([450.1, 1173.5], [477.2, 1173.2], S);
   const wingSouth = edgeFrame([442.8, 1181.3], [403.4, 1181.8], S);
   if (!detail) {

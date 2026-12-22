@@ -4,17 +4,17 @@
 // the sidewalk. Reject footprints whose anchor has since moved.
 import { SURFACE } from './config.js';
 const sites = new Map([
-  [564517815, ['hall', 1, 2, 168.56, 1563.1, 12.9, 0x875641, 'CHILLICOTHE CITY HALL']],
-  [68913671, ['warren', 1, 0, 162.66, 1595.55, 8.32, 0xa4573e, 'WARREN']],
-  [857651857, ['clipper', 5, 0, 162.64, 1601.31, 8.12, 0x895641, 'THE CLIPPER']],
+  [564517815, ['hall', 1, 2, 168.56, 1563.1, 12.9, 0x5c4437, 'CHILLICOTHE CITY HALL']],
+  [68913671, ['warren', 1, 0, 162.66, 1595.55, 8.32, 0x87503f, 'WARREN']],
+  [857651857, ['clipper', 5, 0, 162.64, 1601.31, 8.12, 0x7b5141, 'THE CLIPPER']],
   [597931264, ['bread', 2, 3, 162.58, 1632.61, 8.12, 0x905c42, 'Home of Sliced Bread']],
   [346465686, ['petals', 3, 0, 168.06, 1632.61, 8.09, 0x994d36, 'Petals & More']],
   [229496300, ['ribbon', 4, 0, 174.26, 1632.6, 8.45, 0xaa533c, 'SENSENICH']],
-  [1014092373, ['north', 2, 1, 131.21, 1565.58, 9.48, 0xae5b44, '722']],
+  [1014092373, ['north', 2, 1, 131.21, 1565.58, 9.48, 0xae5b44, null]],
   [192479683, ['oriel', 3, 2, 131.24, 1571.29, 9.52, 0xe1d6bf, 'DOWNTOWN NUTRITION']],
-  [310358329, ['pale', 3, 2, 131.28, 1578.27, 9.27, 0xcfc5ac, 'WASHINGTON']],
-  [628793519, ['college', 4, 3, 131.43, 1602.55, 9.13, 0x5c717b, 'Chillicothe Business College']],
-  [991893068, ['hoods', 4, 3, 131.48, 1610.1, 9.13, 0x5c717b, 'Washington Street']],
+  [310358329, ['pale', 3, 2, 131.28, 1578.27, 9.27, 0xb4b1ae, 'Livingston County Title Co.']],
+  [628793519, ['college', 4, 3, 131.43, 1602.55, 9.13, 0x66808c, 'Chillicothe Business College']],
+  [991893068, ['hoods', 4, 3, 131.48, 1610.1, 9.13, 0x66808c, 'CHIROPRACTOR']],
   [203179482, ['donut', 0, 1, 98.18, 1633.08, 3.23, 0x934f39, 'DONUT PALACE']],
 ]);
 const rect = (a, b, c, d) => [
@@ -142,6 +142,7 @@ export function withCivicBlock(course) {
     [173.5, 1593.5, 13.64, 3, 1],
     [175.5, 1604.5, 8.92, 1.5, 1],
     [178.5, 1602.5, 7.23, 1.5],
+    [110.5, 1570.5, 9.17, 2], // white annex roof (5004)
   ];
   return {
     ...course,

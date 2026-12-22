@@ -142,7 +142,6 @@ function schoolGable(mesh, mat, colour, P, beam, eave, ridge, r, front, roof) {
     raisedLetters('Chillicothe', 'Georgia, serif'));
   mesh.sign(P, 'HIGH SCHOOL', -1.5, 1.5, eave - .464, .43, front + .062, '#9f2136', '#eee8df',
     raisedLetters('HIGH SCHOOL', 'Arial, sans-serif'));
-  mesh.sign(P, '2801', 2.55, 3.25, beam - .423, .25, front + .046, '#46443e');
 }
 
 // The two low classroom roofs and the gym have a shallow visible ridge.
@@ -323,7 +322,6 @@ function districtOffices(mesh, b, { base, floor, ground, detail, colour, mat }) 
     mesh.box(entry, 1.56, 2.22, y - .2, y + 6.56, -.38, .48, wall, mat.VARIEGATED_BRICK);
     mesh.sign(entry, 'Chillicothe R-II School District', -20.17, -7.26, y + 4.04, .66, .26, '#f2eee6');
     mesh.sign(entry, 'Administrative Offices', -20.17, -8.84, y + 3.63, .43, .26, '#f2eee6');
-    mesh.sign(entry, '2807', -.9, .9, y + 2.65, .18, .09, '#d5c7ad');
   }
   return { eave: y + 4.77 - floor, ridge: y + 6.84 - floor, allowance: 3.0 };
 }
