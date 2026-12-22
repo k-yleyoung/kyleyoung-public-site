@@ -459,8 +459,15 @@ picture(5498, 'South Mitchell Avenue', [1351.34, 3565.93], [
 
 P = lot(-1285.4, -824.56, 4.6993, 234.14, 28, [-1286.5, -823.5]);
 picture(5499, 'MO 190', [-1320.93, -782.39], [], [
-  // White lap ranch behind a pin oak: broad green-grey hipped roof and one narrow front gable near the left end.
-  [73387287, siding('#e6e8e6', '#767b74', trim), { parts: [P(-13, 13, -6.6, 5.7, 3, 6.6, 'hip', 'u'), P(-11.6, -6.2, 1.5, 6.6, 3, 4.9, 'gable', 'v')] }],
+  // White lap ranch behind a pin oak: broad green-grey hipped roof and one narrow red-brick front gable near the left end, with an
+  // arched window.
+  [73387287, siding('#e6e8e6', '#767b74', trim), { parts: [P(-13, 13, -6.6, 5.7, 3, 6.6, 'hip', 'u'), P(-11.6, -6.2, 1.5, 6.6, 3, 4.9, 'gable', 'v')],
+    extra: { fit: { streetDetails: [front(P, -11.6, -6.2, 6.6, (g, f) => {
+      const c = f.L / 2, tall = [[-.42, .95], [.42, .95], [.42, 2.15], [.3, 2.42], [0, 2.55], [-.3, 2.42], [-.42, 2.15]];
+      g.face([[0, 0], [f.L, 0], [f.L, 3], [c, 4.74], [0, 3]].map(([u, y]) => f.p(u, y, .1)), '#8f4a3c', 'BRICK', f.n);
+      g.face(tall.map(([u, y]) => f.p(c + u * 1.3, 1.7 + (y - 1.7) * 1.14, .12)), trim, 'PLAIN', f.n).face(tall.map(([u, y]) => f.p(c + u, y, .14)), '#39424a', 'GLASS', f.n);
+      g.quad(f, c - .02, .95, .04, 1.55, .15, trim).quad(f, c - .42, 1.6, .84, .04, .15, trim);
+    }, { near: undefined })] } } }],
 ]);
 P = lot(-1278.05, -780.59, 4.7331, 234.24, 38.5, [-1278.2, -779.1]);
 picture(5500, 'MO 190', [-1320.93, -782.39], [
