@@ -3,8 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { WTC, WTC_NORTH, WTC_SOUTH, WTC_HEIGHTS } from '../../public/golf/js/local-wtc.js';
-import { ATTACK_TIMES, IMPACT, RANDOM_TRIGGER, randomTriggerDelay, flightPose, airlinerModel, eventProps, September11,
-  SHARED_TURN, sharedStart, latestShowing } from '../../public/golf/js/local-911.js';
+import { ATTACK_TIMES, IMPACT, flightPose, airlinerModel, eventProps, September11 } from '../../public/golf/js/local-911.js';
 
 test('both flights end at their tower impact floors', () => {
   const base = 100;
@@ -26,23 +25,6 @@ test('attack timeline is compressed but ordered', () => {
   assert.ok(T.flight1 < T.impact1 && T.impact1 < T.impact2);
   assert.ok(T.impact2 < T.southCollapse && T.southCollapse < T.northCollapse && T.northCollapse < T.end);
   assert.ok(T.flight2 < T.impact2);
-});
-
-test('the event starts on a bounded random timer, with replays spaced out', () => {
-  const { firstMin, firstMax, replayMin, replayMax } = RANDOM_TRIGGER;
-  assert.ok(firstMin > 0 && firstMin < firstMax);
-  assert.ok(replayMin > firstMax && replayMin < replayMax);
-  assert.equal(randomTriggerDelay(() => 0), firstMin);
-  assert.equal(randomTriggerDelay(() => 1), firstMax);
-  assert.ok(Math.abs(randomTriggerDelay(() => 0.5) - (firstMin + firstMax) / 2) < 1e-9);
-  assert.equal(randomTriggerDelay(() => 0, { replay: true }), replayMin);
-  assert.equal(randomTriggerDelay(() => 1, { replay: true }), replayMax);
-  for (let i = 0; i < 200; i++) {
-    const delay = randomTriggerDelay();
-    assert.ok(delay >= firstMin && delay < firstMax, String(delay));
-    const replay = randomTriggerDelay(Math.random, { replay: true });
-    assert.ok(replay >= replayMin && replay < replayMax, String(replay));
-  }
 });
 
 test('the two airliners are distinct multi-part widebody models', () => {
@@ -85,87 +67,55 @@ test('the event makes its props hidden', () => {
   assert.equal(fireballs.length, 14); assert.equal(debris.length, 48);
 });
 
-test('the city’s showings have fixed places on its clock, as far apart as they are offline', () => {
-  const gaps = [];
-  for (let n = 0; n < 2000; n++) {
-    const start = sharedStart(n), gap = sharedStart(n + 1) - start - ATTACK_TIMES.end;
-    assert.ok(start >= n * SHARED_TURN && start + ATTACK_TIMES.end < (n + 1) * SHARED_TURN);
-    assert.ok(gap >= RANDOM_TRIGGER.replayMin && gap <= RANDOM_TRIGGER.replayMax, String(gap));
-    gaps.push(gap);
-    assert.equal(latestShowing(start), start);
-    assert.equal(latestShowing(start + ATTACK_TIMES.end + 90), start);
-    if (n) assert.equal(latestShowing(start - 0.01), sharedStart(n - 1));
-  }
-  assert.ok(Math.min(...gaps) < 115 && Math.max(...gaps) > 205, 'they vary');
-  assert.equal(latestShowing(0), -1, 'a new city has not had one');
-});
-
 /** A player's game with the event in it, as much as it touches. */
-function game(t, city) {
-  const keep = { document: globalThis.document, addEventListener: globalThis.addEventListener, setInterval: globalThis.setInterval };
+function game(net) {
+  const keep = { document: globalThis.document, addEventListener: globalThis.addEventListener };
   const keys = [];
   globalThis.document = { createElement: () => ({ style: {} }), body: { append() {} } };
-  globalThis.addEventListener = (type, fn) => keys.push(fn); globalThis.setInterval = () => 0;
+  globalThis.addEventListener = (type, fn) => keys.push(fn);
   const scene = new THREE.Scene(), model = new THREE.Group(); scene.add(model);
-  model.userData.towers = { north: new THREE.Group(), south: new THREE.Group() };
-  const roam = { scene, world: { wtcFloor: 230 }, systems: { traffic: city }, net: { online: true, isHost: false, lastEntAt: 1 } };
+  const towers = model.userData.towers = { north: new THREE.Group(), south: new THREE.Group() };
+  model.add(towers.north, towers.south);
+  const camera = new THREE.PerspectiveCamera(); camera.position.set(WTC_NORTH[0], 240, WTC_NORTH[1] + 300); // looks north, at the towers
+  const roam = { scene, camera, world: { wtcFloor: 230 }, systems: { traffic: { time: 5000 } }, net };
   const event = new September11(roam, { model });
   Object.assign(globalThis, keep);
-  let now = 0;
-  event.clock = () => now;
-  event.nextAt = 30;
-  const play = (seconds, rate = 1) => { for (let n = 0; n < seconds * 10; n++) { now += 0.1; event.tick(); event.frame(0.1 * rate); } };
-  return { event, roam, play, towers: model.userData.towers, press: () => { for (const f of keys) f({ code: 'Digit9', preventDefault() {}, target: null }); } };
+  const play = (seconds) => { for (let n = 0; n < seconds * 10; n++) { roam.systems.traffic.time += 0.1; event.frame(0.1); } };
+  const press = (code) => { for (const f of keys) f({ code, preventDefault() {}, target: null }); };
+  return { event, roam, play, press, camera, heights: () => [towers.north.scale.y, towers.south.scale.y].map((y) => +y.toFixed(2)) };
 }
 
-test('players of one city see the same showing at the same moment, however late they come', (t) => {
-  const first = sharedStart(3), city = { time: first - 5 };
-  const a = game(t, city);
-  a.event.from = sharedStart(2); // here since before
-  const both = (games, seconds) => { for (let n = 0; n < seconds * 10; n++) { city.time += 0.1; for (const g of games) g.play(0.1); } };
-  both([a], 4);
-  assert.equal(a.event.active, false, 'its own timer does not start one');
-  both([a], 26);
-  assert.ok(a.event.active && a.event.shared && Math.abs(a.event.elapsed - 25) < 0.3, String(a.event.elapsed));
-  const b = game(t, city);
-  both([a, b], 1);
-  assert.ok(Math.abs(b.event.elapsed - a.event.elapsed) < 0.3);
-  assert.equal(b.event.fireballs.length, 0, 'no blast for what happened before');
-  assert.ok(b.event.impacted.north && b.event.burning.south && b.event.props.damage.south[0].visible);
-  both([a, b], 45);
-  assert.ok(!a.event.active && !b.event.active);
-  const c = game(t, city);
-  both([a, b, c], 3);
-  for (const g of [a, b, c]) assert.deepEqual([g.event.active, g.towers.north.scale.y.toFixed(2), g.towers.south.scale.y.toFixed(2)], [false, '0.26', '0.26'], 'the same after it, for a newcomer too');
-  city.time = sharedStart(4) + 1;
-  both([a, b, c], 1);
-  for (const g of [a, b, c]) assert.ok(g.event.active && g.towers.north.scale.y === 1 && Math.abs(g.event.elapsed - 2) < 0.3);
+test('it never starts by itself, alone or online, only with 9', () => {
+  for (const net of [undefined, { online: true, isHost: true, lastEntAt: 1 }, { online: true, isHost: false, lastEntAt: 1 }]) {
+    const g = game(net);
+    g.play(1200);
+    assert.ok(!g.event.active && !g.event.pending);
+    g.press('Digit8');
+    g.play(1);
+    assert.equal(g.event.active, false);
+    g.press('Digit9');
+    g.play(1);
+    assert.ok(g.event.active && g.event.elapsed < 2);
+    assert.equal(g.event.banner.style.display, 'block');
+  }
 });
 
-test('a slow browser catches up with the city, and one that drops out goes back to its own timer', (t) => {
-  const city = { time: sharedStart(1) + 1 }, g = game(t, city);
-  for (let n = 0; n < 100; n++) { city.time += 0.1; g.play(0.1, 0.8); } // its frames count for less than they should
-  assert.ok(Math.abs(g.event.elapsed - 11) < 1, String(g.event.elapsed));
-  city.time += 20; // asleep in the background
-  g.play(0.1);
-  assert.ok(Math.abs(g.event.elapsed - 31) < 0.5);
-  g.roam.net.online = false;
-  g.play(45);
-  assert.equal(g.event.active, false, 'it ends without the city');
-  assert.equal(g.event.cityTime(), null);
-  assert.ok(g.event.nextAt > g.event.clock() + 50, 'the next one is on its own timer');
-});
-
-test('9 still plays it for one player between the city’s showings, and not during one', (t) => {
-  const city = { time: sharedStart(1) + ATTACK_TIMES.end + 5 }, g = game(t, city);
+test('afterwards the towers stand again, unseen if possible, and it does not play again', () => {
+  const g = game();
+  g.press('Digit9');
+  g.play(ATTACK_TIMES.end + 1);
+  assert.equal(g.event.active, false);
+  assert.equal(g.event.banner.style.display, 'none');
+  assert.deepEqual(g.heights(), [0.26, 0.26]);
+  g.play(30);
+  assert.deepEqual(g.heights(), [0.26, 0.26], 'not while the player looks at them');
+  g.camera.rotation.y = Math.PI; g.camera.updateMatrixWorld(true);
   g.play(1);
-  g.press();
-  g.play(3);
-  assert.ok(g.event.active && !g.event.shared && g.event.elapsed < 4);
-  city.time = sharedStart(2) + 10;
-  g.play(0.2);
-  assert.ok(g.event.shared && g.event.elapsed > 9, 'the city’s takes over');
-  g.press();
-  g.play(0.2);
-  assert.ok(g.event.elapsed > 9);
+  assert.deepEqual(g.heights(), [1, 1]);
+  g.play(600);
+  assert.deepEqual([g.event.active, ...g.heights()], [false, 1, 1]);
+  const still = game();
+  still.press('Digit9');
+  still.play(ATTACK_TIMES.end + 91);
+  assert.deepEqual(still.heights(), [1, 1], 'at the latest after a while, seen or not');
 });

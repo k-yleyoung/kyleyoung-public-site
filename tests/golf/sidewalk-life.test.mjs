@@ -161,3 +161,10 @@ test('a bounded set of stereo footsteps follows actual stride distance, drops di
   assert.equal(calls, 3);
   mix.update(null);
 });
+
+test('every walkway is the same whether its ground is looked over in stretches or asked at each half metre', () => {
+  // A stand-in for the ground has no raster to look over, so each sample is asked by itself.
+  const asked = Object.create(world, { surfaceAt: { value: (x, z) => world.surfaceAt(x, z) } });
+  assert.ok(paths.length > 5000);
+  assert.equal(JSON.stringify(buildWalkways(world.course, asked)), JSON.stringify(paths));
+});

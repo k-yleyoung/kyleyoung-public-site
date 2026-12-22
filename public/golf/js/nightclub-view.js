@@ -2,6 +2,7 @@
 // "Afterglow" (=== 'glow') and "The Gilt" (=== 'gilt'). Architecture, furnishings, signage and lighting only.
 // Everything is batched per material; all resources are created fresh per room.
 import * as THREE from 'three';
+import { finish } from './stream-work.js';
 
 const TAU = Math.PI * 2;
 const CEIL = 4.65;
@@ -76,8 +77,9 @@ class Batch {
     return this.boxR((ax + bx) / 2, (y0 + y1) / 2, (az + bz) / 2, thick, y1 - y0, len + 0.02, Math.atan2(dx, dz), color, tag);
   }
   // Baked lighting: soft colored pools with facing term, multiplied into vertex colors.
-  bake(lights, amb) {
+  *bake(lights, amb) {
     for (let k = 0; k < this.v; k++) {
+      if (k % 500 === 499) yield;
       const x = this.p[k * 3], y = this.p[k * 3 + 1], z = this.p[k * 3 + 2];
       const nx = this.n[k * 3], ny = this.n[k * 3 + 1], nz = this.n[k * 3 + 2];
       const a = amb * (0.75 + 0.25 * Math.max(0, ny)) * (1 - 0.35 * Math.min(1, y / CEIL));
@@ -193,7 +195,10 @@ function pool(B, x, y, z, r, c, strength = 1) {
     (L) => { const t = Math.min(1, Math.hypot(L.x, L.z) / r); return base.clone().multiplyScalar(strength * 0.35 * (1 - t) * (1 - t)); });
 }
 
-export function buildNightclub(layout = {}) {
+export function buildNightclub(layout) { return finish(nightclubSteps(layout)); }
+
+/** buildNightclub a step at a time (interior-warmup.js builds the club while its door is near). */
+export function* nightclubSteps(layout = {}) {
   const style = layout && NIGHTCLUB_THEMES[layout.nightclub] ? layout.nightclub : 'rail';
   const T = NIGHTCLUB_THEMES[style];
   const rail = style === 'rail';
@@ -241,6 +246,7 @@ export function buildNightclub(layout = {}) {
   metal.box(-1.12, -1.05, 0, 0.015, 5.9, 10.9, T.trim).box(1.05, 1.12, 0, 0.015, 5.9, 10.9, T.trim);
   if (!rail) for (const x of [-1.18, 1.18]) glow.box(x - 0.02, x + 0.02, 0, 0.02, 5.9, 10.9, x < 0 ? A : Bc);
 
+  yield;
   // ---------- Stage + runway ----------
   gloss.add(new THREE.PlaneGeometry(11, 6.95, 22, 14).rotateX(-Math.PI / 2), mat4(0, STAGE_Y, -7.475), T.stageTop);
   gloss.add(new THREE.PlaneGeometry(3.2, 3.2, 6, 6).rotateX(-Math.PI / 2), mat4(0, STAGE_Y, -2.4), T.stageTop);
@@ -267,6 +273,7 @@ export function buildNightclub(layout = {}) {
     metal.add(new THREE.SphereGeometry(0.09, 10, 6, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI * 0.62), mat4(x, STAGE_Y + 0.02, -4.08), T.trim);
     dyn.add(new THREE.SphereGeometry(0.035, 8, 6), mat4(x, STAGE_Y + 0.05, -4.05), T.c, { kind: 'pulse', p: x * 0.1 });
   }
+  yield;
   // Stage steps at both wings
   for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
     const w = 0.3 * (3 - k), x0 = s > 0 ? 5.5 : -5.5 - w, x1 = s > 0 ? 5.5 + w : -5.5;
@@ -283,6 +290,7 @@ export function buildNightclub(layout = {}) {
     pool(add, x, STAGE_Y + 0.006, z, 1.25, i ? T.cone[0] : T.cone[1], 1.2);
   });
 
+  yield;
   // Backdrop
   if (rail) {
     const curtain = new THREE.PlaneGeometry(11, 2.0, 132, 1), p = curtain.attributes.position;
@@ -303,6 +311,7 @@ export function buildNightclub(layout = {}) {
       dyn.boxR(x, y, -10.88, 0.7, 0.07, 0.02, 0, (c + j) % 2 ? T.b : T.c, { kind: 'chev', c, j, alt: T.a });
     }
   }
+  yield;
   // Proscenium marquee header + pillars
   const hdrCol = rail ? 0x2a140c : 0x0f0c1c;
   matte.box(-5.75, 5.75, 3.45, CEIL, -4.25, -3.95, hdrCol);
@@ -327,6 +336,7 @@ export function buildNightclub(layout = {}) {
   signQuad(signs, REG.marq, -3.55, 0.42, -3.93, 3.4, 0.425, 0);
   signQuad(signs, REG.sub, 3.55, 0.42, -3.93, 3.4, 0.425, 0);
 
+  yield;
   // ---------- Dance floor ----------
   gloss.box(-2.55, 2.55, 0, 0.012, 0.75, 5.85, T.dance);
   for (let ix = 0; ix < 10; ix++) for (let iz = 0; iz < 10; iz++) {
@@ -339,9 +349,11 @@ export function buildNightclub(layout = {}) {
   ledRun(-2.55, 5.85, -2.55, 0.75, 0.012, 12, rail ? T.c : T.b, { kind: 'chase' });
   ledRun(2.55, 0.75, 2.55, 5.85, 0.012, 12, rail ? T.c : T.b, { kind: 'chase' });
 
+  yield;
   // ---------- Booths ----------
   const tableLights = [];
   for (const [s, c] of NIGHTCLUB_BOOTHS) {
+    yield;
     const W = (u, v) => [s * (9 - u), c + v];
     const pts = [[2.0, -1.35], [1.36, -1.35]], R = 0.6, u0 = 0.76, h = 0.75;
     for (let k = 7; k >= 0; k--) { const a = Math.PI / 2 * k / 7; pts.push([u0 + R - R * Math.cos(a), -(h + R * Math.sin(a))]); }
@@ -387,6 +399,7 @@ export function buildNightclub(layout = {}) {
     tableLights.push({ x: s * 8.6, y: 2.6, z: c, r: 1.1, k: 1.2, c: rail ? A : Cc });
   }
 
+  yield;
   // ---------- Bar ----------
   const z0 = 0.35, z1 = 7.5;
   gloss.box(6.25, 6.81, 0, 1.06, z0 + 0.1, z1 - 0.1, T.barFront);
@@ -407,6 +420,7 @@ export function buildNightclub(layout = {}) {
     metal.add(new THREE.TorusGeometry(0.17, 0.012, 6, 20).rotateX(Math.PI / 2), mat4(5.72, 0.3, z), T.trim);
     gloss.cyl(5.72, 0.72, 0.8, z, 0.2, 0.18, 18, T.booth);
   }
+  yield;
   // Back counter + shelves + mirror
   gloss.box(8.06, 8.99, 0, 0.95, z0, z1, T.barFront).box(8.03, 8.99, 0.95, 1.0, z0, z1, rail ? 0x2c140a : 0x1a1a2a);
   mirror.box(8.96, 8.99, 1.25, 3.05, z0 + 0.15, z1 - 0.15, T.mirror);
@@ -414,6 +428,7 @@ export function buildNightclub(layout = {}) {
   const bottleCols = rail ? [0x9a5a14, 0x5a7a2a, 0xc8b89a, 0x7a1a12, 0xb88a2a, 0x2a4a3a] : [0x3a8acc, 0xb84ad8, 0xc8d0e0, 0x2ac0a0, 0xd8508a, 0x4a3ab8];
   let bi = 0;
   for (const y of [1.4, 1.9, 2.4]) {
+    yield;
     gloss.box(8.6, 8.96, y - 0.03, y, z0 + 0.2, z1 - 0.2, shelfC);
     glow.box(8.93, 8.95, y + 0.005, y + 0.02, z0 + 0.25, z1 - 0.25, rail ? T.a : T.c);
     for (let z = z0 + 0.35; z < z1 - 0.3; z += 0.15) {
@@ -428,6 +443,7 @@ export function buildNightclub(layout = {}) {
   metal.box(8.5, 8.99, 3.05, 3.12, z0, z1, T.trim);
   signQuad(signs, REG.bar, 8.94, 3.5, 3.92, 2.2, 0.55, -Math.PI / 2);
 
+  yield;
   // ---------- DJ booth ----------
   matte.box(-5.6, -5.5, 0, 1.15, 8.75, 10.97, T.wain).box(-2.2, -2.1, 0, 1.15, 8.75, 10.97, T.wain);
   metal.box(-5.62, -5.48, 1.15, 1.19, 8.75, 10.97, T.trim).box(-2.22, -2.08, 1.15, 1.19, 8.75, 10.97, T.trim);
@@ -442,6 +458,7 @@ export function buildNightclub(layout = {}) {
     dyn.box(-4.6 + c * 0.2, -4.46 + c * 0.2, 0.3 + j * 0.1, 0.37 + j * 0.1, 8.755, 8.765, j > 4 ? T.b : T.a, { kind: 'meter', c, j, m: 6 });
   }
   ledRun(-5.0, 8.75, -2.72, 8.75, 0.95, 12, rail ? T.c : T.c, { kind: 'chase' });
+  yield;
   // Speakers
   const spk = (x, z, ry, hgt) => {
     matte.boxR(x, hgt / 2, z, 0.6, hgt, 0.5, ry, 0x0d0c0c);
@@ -466,6 +483,7 @@ export function buildNightclub(layout = {}) {
   mirror.box(8.96, 8.99, 1.3, 3.6, -9.6, -4.8, T.mirror);
   metal.box(8.94, 8.99, 1.25, 1.3, -9.65, -4.75, T.trim).box(8.94, 8.99, 3.6, 3.65, -9.65, -4.75, T.trim);
 
+  yield;
   // ---------- Ceiling (cutaway) ----------
   cMatte.add(new THREE.PlaneGeometry(18, 22, 18, 22).rotateX(Math.PI / 2), mat4(0, CEIL, 0), T.ceil);
   if (rail) {
@@ -490,6 +508,7 @@ export function buildNightclub(layout = {}) {
     for (const z of [-2.3, 2.1, 6.5]) cGlow.add(new THREE.TorusGeometry(0.5, 0.02, 6, 32).rotateX(Math.PI / 2), mat4(-7.0, CEIL - 0.6, z), T.c);
     cGlow.add(new THREE.TorusGeometry(0.5, 0.02, 6, 32).rotateX(Math.PI / 2), mat4(7.0, CEIL - 0.6, -2.3), T.c);
   }
+  yield;
   // Bar pendants
   for (let z = 1.2; z < 7; z += 1.4) {
     cMetal.cyl(6.5, CEIL - 1.5, CEIL, z, 0.006, 0.006, 4, T.trim);
@@ -518,6 +537,7 @@ export function buildNightclub(layout = {}) {
   pool(add, 0, 0.02, 3.3, 2.2, T.cone[1], 0.6);
   pool(add, 7.4, 1.0, 3.9, 1.6, T.a, 0.35);
 
+  yield;
   // ---------- Bake ----------
   const pools = [
     { x: 0, y: 3.6, z: -6.8, r: 3.6, k: 1.1, c: col(T.cone[0]) },
@@ -529,14 +549,16 @@ export function buildNightclub(layout = {}) {
     { x: 0, y: 3.9, z: -3.6, r: 2.2, k: 0.7, c: Cc },
     ...tableLights,
   ];
-  for (const b of [matte, gloss, metal, wall, mirror]) b.bake(pools, T.amb);
-  cMatte.bake(pools, T.amb * 0.8); cMetal.bake(pools, T.amb);
+  for (const b of [matte, gloss, metal, wall, mirror]) yield* b.bake(pools, T.amb);
+  yield* cMatte.bake(pools, T.amb * 0.8); yield* cMetal.bake(pools, T.amb);
 
+  yield;
   // ---------- Materials + meshes ----------
   const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
   const basic = (o) => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, ...o });
   const additive = (o) => basic({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...o });
   const wallTex = makeTexture(wallCanvas(style), true);
+  yield;
   const signTex = makeTexture(signAtlas(T), false);
   const meshes = [
     [matte, std({ roughness: 0.85, metalness: 0 }), 'Nightclub matte'],
@@ -552,6 +574,7 @@ export function buildNightclub(layout = {}) {
   ];
   const built = {};
   for (const [b, m, name, tex] of meshes) {
+    yield;
     const mesh = b.build(m, name); if (!mesh) { tex?.dispose(); continue; }
     if (tex) mesh.userData.ownedTexture = tex;
     if (b === add || b === signs) mesh.renderOrder = 2;
@@ -562,6 +585,7 @@ export function buildNightclub(layout = {}) {
   }
   group.add(ceiling);
 
+  yield;
   // Sweeping beams from the truss ends (slow, no strobe)
   const sweeps = [];
   for (const [x, c] of [[-4.8, T.cone[1]], [4.8, T.cone[0]]]) {
@@ -582,6 +606,7 @@ export function buildNightclub(layout = {}) {
   const barLight = new THREE.PointLight(T.a, 5, 6, 1.8); barLight.position.set(7.2, 2.7, 3.9); barLight.name = 'Nightclub bar light';
   group.add(barLight);
 
+  yield;
   // Soft grounding beneath fixtures and patrons, one batch. Keep them
   // independent of the animated, unlit dance tiles and overhead stage wash.
   const positions=[],rgba=[],indices=[];

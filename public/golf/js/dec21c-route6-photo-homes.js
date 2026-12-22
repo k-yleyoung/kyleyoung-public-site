@@ -2,6 +2,7 @@
 import { group, frame as wall } from './north-washington-fronts.js';
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, shrub, wainscot, frame,
   at, sash, door, drain, porch, bush, bed, fence } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const homes = [], light = [], gone = [];
 const white = '#eeeeea', trim = '#f2f2ee';
@@ -140,7 +141,7 @@ P = lot(-720.20, 1824.79, 3.119, 229.69, 229.69, 19.5);
 picture(5233, 'Clay Street', [-698.45, 1845.88], [
   // Beige vinyl ranch, taupe roof: a white-posted porch in front of a grilled window, two white garage doors, side door at the corner.
   [1046274585, {
-    parts: [P(-8.5, 8.5, -5, 8.7, 3.1, 5.9, 'hip', 'u'), P(-8.5, 2.2, -8.8, -4, 3, 4.6, 'gable', 'v')], style: siding('#cfc6bb', '#918279', trim), fit: inside(P.raise(.55)), driveway: P.drive(3.8, 8.7, 6),
+    parts: sections(1.5482, 230.24, [-720.21, 1826.65, 17.1, 13.7, 2.8, 5.9], [-723.47, 1819.97, 10.7, 8, 2.8, 5.3, 'gable', 'd']), style: siding('#cfc6bb', '#918279', trim), fit: inside(P.raise(.55)), driveway: P.drive(3.8, 8.7, 6),
     add: [grid(sash(.4, 1.7, null, .75, 1.4), [4, 3]), door(.53, white, .6), overhead(.69, 2.7, 2.1), overhead(.875, 2.7, 2.1), porch(.02, .57, 1.7, 'shed', 4, { roofRise: .3, colour: trim, railing: [0, .3], stepAt: .84 }), man(.2, 'right'), pair(.6, 1.5, .9, 1.2, 'right')],
   }, 5052],
 ]);
@@ -598,7 +599,7 @@ picture(5272, 'Industrial Road', [1010.18, 3505.49], [
   [101678683, {
     parts: [Q(-7.8, 4.9, -14.9, 15, 3.8, 6.1, 'gable', 'v')], extra: { workshop: null, poly: [Q.world(-7.8, -14.9), Q.world(4.9, -14.9), Q.world(4.9, 15), Q.world(-7.8, 15)] },
     style: steel('#54809f', '#e3e6e8', '#eef0ee'), fit: { ...base(.08), blankFaces: ['front', 'back', 'left', 'right'], streetDetails: [front(Q, -7.8, 4.9, 15, (g, f) => { placard(6.45, 2.1, .3)(g, f); g.box(f, 2.5, .05, 1, 1, 1.4, .85, '#8f9391').box(f, 2.55, 1.05, .9, .05, 1.35, .75, '#55595a').box(f, 4.1, .7, .3, .5, .12, .12, '#aeb2b2'); })] },
-    add: [framed({ ...sash(.85, 1.75, null, 1.75, .85), layout: 'double-vertical' }, '#e3e4e0'), overhead(.3, 3.6, 3.2, 'left', white), man(.12, 'left'), overhead(.6, 3.6, 3.2, 'left', white)],
+    add: [framed({ ...sash(.85, 1.75, null, 1.75, .85), layout: 'double-vertical' }, '#e3e4e0'), man(.12, 'left'), glass('left', .691, 2.3, 1.15, .9, '#eef0ee', [2, 1]), glass('left', .84, 2.3, 1.15, .9, '#eef0ee', [2, 1])],
   }],
 ]);
 picture(5273, 'Industrial Road', [1010.18, 3505.49], [
@@ -902,9 +903,11 @@ picture(5307, 'Waples Street', [-7.68, 2673.3], [
   [246911111, {
     from: 'house', kind: 'industrial', parts: [S(-8, 8, -4.5, 4.5, 3.7, 4.6, 'gable', 'u')], style: steel('#dfe3e8', '#eceeef', '#e9eaea'), fit: { ...base(.1), ...shop, noSign: true }, add: ['front', 'right', 'left', 'back'].map(f => boards(f, 0, 1, -.05, 1.35, '#c2b5a0', 'concrete')),
   }],
-  // The red-brown brick works behind it, flat roof.
+  // The red-brown brick works behind it, flat roof. From Waterworks Road (5829) its west side is brick only at the two ends: white-painted block
+  // between them, a grey-white bay with a white overhead door, windows bricked up.
   [851218123, {
-    extra: { workshop: null }, maxDistance: 75, style: brick('#a56d5b', '#9a9793', '#c9bfae'), fit: { ...base(.1), ...shop, noSign: true }, add: [overhead(.2, 3.4, 3.2, 'right', '#d9d6cc'), glass('right', .45, 2.4, 1.1, 1.3, '#5f666b', [3, 2]), glass('right', .7, 2.4, 1.1, 1.3, '#5f666b', [3, 2])],
+    extra: { workshop: null }, maxDistance: 75, style: brick('#a56d5b', '#9a9793', '#c9bfae'), fit: { ...base(.1), ...shop, noSign: true, streetDetails: [side(Q, 'left', -15.4, -5.6, 14.3, (g, f) => g.quad(f, 0, 0, 11.6, 4.35, .04, '#d5d3cc', 'BLOCK').quad(f, 11.6, 0, 8.3, 4.35, .04, '#c4c4c0', 'BLOCK').box(f, 15.6, 0, 3.6, 3.3, .08, .05, '#e9e9e6'), { near: false }), side(Q, 'left', -8.3, -8.8, -5.7, (g, f) => g.quad(f, 0, 0, f.L, 4.35, .04, '#c9c9c4', 'BLOCK'), { near: false }),
+      side(Q, 'left', -15.4, -5.6, 14.3, (g, f) => { g.quad(f, 2.4, 1.2, 2.4, 1.5, .06, '#b9b0a8').quad(f, 6.6, 1.2, 2, 1.5, .06, '#b9b0a8').quad(f, 15.75, 0, 3.3, 3.15, .1, '#f0f0ee', 'SECTIONAL_GARAGE'); for (let i = 0; i < 3; i++) g.quad(f, 16 + i * 1.05, 1.75, .65, .3, .12, '#30353a'); })] }, add: [overhead(.2, 3.4, 3.2, 'right', '#d9d6cc'), glass('right', .45, 2.4, 1.1, 1.3, '#5f666b', [3, 2]), glass('right', .7, 2.4, 1.1, 1.3, '#5f666b', [3, 2])],
   }],
 ], [
   // White steel shed across the lane, brown edge trims, a white overhead door in the gable end.

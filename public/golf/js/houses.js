@@ -365,6 +365,7 @@ export function resolveStyle(b, given = b.style, { roofColourAt } = {}) {
   out.doorPos = ['left', 'centre', 'right'].includes(s.doorPos) ? s.doorPos : null;
   out.bay = ['none', 'left', 'centre', 'right'].includes(s.bay) ? s.bay : out.windows === 'bay' ? 'left' : 'none';
   out.columns = Number.isFinite(s.columns) ? clamp(Math.round(s.columns), 0, 8) : null;
+  out.canopy = s.canopy !== false; // false: a photographed entrance without the canopy that public buildings get
   out.shrubs = ['none', 'few', 'row'].includes(s.shrubs) ? s.shrubs : residential ? pick(rng, ['none', 'few', 'few', 'row']) : 'none';
   out.details = Array.isArray(s.details) ? s.details.filter((d) => typeof d === 'string') : [];
   out.note = typeof s.note === 'string' ? s.note : '';
@@ -2336,6 +2337,8 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
           pitch: partPitch, roofCol: partColour, fasciaColour, measuredRidge, measuredHip, measuredEaves: isMeasuredShed || validRidge ? measuredEaves : null,
           measuredGambrel, surveyedPeak, localFloor, gableTimber, wallBase, openEnds, fascia: p.fascia,
           eaveOpening: detail && type === 'gable' ? fitEaveOpening(p.eaveOpening, fr, r, axis) : null,
+          // `gableColour`, `gableMaterial`: this part's gable ends where they differ from the walls.
+          ...(isHex(p.gableColour) ? { gableCol: lin(p.gableColour), gableMat: WALL_MAT[p.gableMaterial] ?? null } : {}),
           // `stepWalls: true`: a part that rises above its neighbours inside the outline (a set-back
           // upper room) gets walls from the roof below it up to its own eave.
           ...(p.stepWalls === true ? { stepWalls: true } : {}) });
@@ -2929,7 +2932,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     }
     for (const r of parts) {
       roofs.push(roofOver(W, r, { type: r.type, axis: r.axis, eY: r.eY, pitch: r.pitch, o: r.type === 'flat' ? 0 : o,
-        col: r.roofCol ?? roofCol, mat: roofMat, wallCol, wallMat, gableCol, gableMat, trim: r.fasciaColour ?? trim, detail: true,
+        col: r.roofCol ?? roofCol, mat: roofMat, wallCol, wallMat, gableCol: r.gableCol ?? gableCol, gableMat: r.gableMat ?? gableMat, trim: r.fasciaColour ?? trim, detail: true,
         openEnds: r.openEnds, fascia: r.fascia !== false, closeHipSoffits: fit?.closeHipSoffits === true }));
       if (r.stepWalls === true) roofs[roofs.length - 1].part = r;
       if (Number.isFinite(r.wallBase)) {
@@ -3930,7 +3933,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
         const { P, s, dy } = d;
         const cw = Math.min(6, d.e.L * 0.6);
         const cy = dy + 3.0;
-        if (!b.serviceVenue && cy < eY + 0.3) {
+        if (!b.serviceVenue && S.canopy !== false && cy < eY + 0.3) {
           W.face([P(s - cw / 2, cy, 0), P(s - cw / 2, cy, 2.2), P(s + cw / 2, cy, 2.2), P(s + cw / 2, cy, 0)], lin('#d8d6d0'), MAT.PLAIN);
           W.face([P(s - cw / 2, cy - 0.35, 2.2), P(s + cw / 2, cy - 0.35, 2.2), P(s + cw / 2, cy, 2.2), P(s - cw / 2, cy, 2.2)], treat === 'school' || treat === 'hospital' ? lin('#2f4f7a') : lin('#8a2a24'), MAT.PLAIN);
           W.face([P(s + cw / 2, cy - 0.35, 0), P(s - cw / 2, cy - 0.35, 0), P(s - cw / 2, cy - 0.35, 2.2), P(s + cw / 2, cy - 0.35, 2.2)], lin('#bdbab2'), MAT.PLAIN);
@@ -5184,7 +5187,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
           f, details.has('garage-windows'));
       }
     } else if (f.kind === 'gable-vent') {
-      const hit = faceSpot(face, clamp(num(f.u, 0.5), 0, 1));
+      const hit = faceSpot(face, clamp(num(f.u, 0.5), 0, 1), f.wallAt);
       if (!hit) { warnings.push(`${label} is off the face`); return; }
       const { e, s } = hit;
       const P = PE(e);

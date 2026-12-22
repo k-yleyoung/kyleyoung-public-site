@@ -7,7 +7,7 @@ import { trafficRecoil } from './vehicle-impact.js';
 import { CLASS, idHash, lookOf, reactionTime, startIncident, stepIncident, doorPoint, temperOf } from './traffic-drivers.js';
 import { carModel, modelSize } from './vehicle-variants.js';
 import { inSight, SIGHT } from './despawn-sight.js';
-import { settleShape } from './object-shape.js';
+import { hypot, settleShape } from './object-shape.js';
 
 const LANE_W = 3.5;
 const SERVICE_OFFSET = 1.1;
@@ -222,15 +222,18 @@ function vehicleEntry(o, ax, az, dx, dz, pad) {
 
 function dedupe(pts) {
   const out = [];
-  for (const p of pts) if (!out.length || Math.hypot(p[0] - out.at(-1)[0], p[1] - out.at(-1)[1]) > 0.05) out.push([p[0], p[1]]);
+  for (const p of pts) if (!out.length || hypot(p[0] - out.at(-1)[0], p[1] - out.at(-1)[1]) > 0.05) out.push([p[0], p[1]]);
   return out;
 }
 
 function cumulative(pts) {
   const cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   return cum;
 }
+
+/** Empties a short list but keeps its room: setting `length` to 0 gives that back, and the next car added asks for it again. */
+function drain(list) { while (list.length) list.pop(); }
 
 function firstStation(cum, station) {
   let low = 0, high = cum.length;
@@ -273,7 +276,7 @@ function pointAt(pts, cum, s, out = [0, 0]) {
 }
 
 function unit(dx, dz) {
-  const l = Math.hypot(dx, dz) || 1;
+  const l = hypot(dx, dz) || 1;
   return [dx / l, dz / l];
 }
 
@@ -332,8 +335,8 @@ function roundCorners(pts) {
     const p = pts[i];
     const a = pts[i - 1];
     const b = pts[i + 1];
-    const la = Math.hypot(p[0] - a[0], p[1] - a[1]);
-    const lb = Math.hypot(b[0] - p[0], b[1] - p[1]);
+    const la = hypot(p[0] - a[0], p[1] - a[1]);
+    const lb = hypot(b[0] - p[0], b[1] - p[1]);
     const ua = unit(p[0] - a[0], p[1] - a[1]);
     const ub = unit(b[0] - p[0], b[1] - p[1]);
     const turn = Math.abs(turnAngle(ua, ub));
@@ -361,7 +364,7 @@ function smoothLine(pts) {
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1];
     const [bx, bz] = pts[i];
-    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+    const n = Math.max(1, Math.ceil(hypot(bx - ax, bz - az)));
     for (let k = 1; k <= n; k++) line.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
   }
   // Save each point before smoothing it. The next point still needs
@@ -564,7 +567,7 @@ function makePath(pts, speed) {
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1];
     const [bx, bz] = pts[i];
-    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
+    const n = Math.max(1, Math.ceil(hypot(bx - ax, bz - az) / 2));
     for (let k = 1; k < n; k++) dense.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
     const x = ax + (bx - ax), z = az + (bz - az);
     dense.push(x === bx && z === bz ? pts[i] : [x, z]);
@@ -589,9 +592,9 @@ function makePath(pts, speed) {
       const d = pointAt(dense, cum, s1 + 2 * c);
       const area2 = Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]));
       if (area2 > 1e-9) {
-        const ab = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        const bd = Math.hypot(d[0] - b[0], d[1] - b[1]);
-        const ad = Math.hypot(d[0] - a[0], d[1] - a[1]);
+        const ab = hypot(b[0] - a[0], b[1] - a[1]);
+        const bd = hypot(d[0] - b[0], d[1] - b[1]);
+        const ad = hypot(d[0] - a[0], d[1] - a[1]);
         r = (ab * bd * ad) / (2 * area2);
       }
     }
@@ -679,7 +682,7 @@ function walkerObstacle(d, owner) {
 function someoneNear(players, x, z, r) {
   for (const p of players ?? NEVER) {
     if (p && Number.isFinite(p.x) && Number.isFinite(p.z) && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r
-        && Math.hypot(p.x - x, p.z - z) < r) return true;
+        && hypot(p.x - x, p.z - z) < r) return true;
   }
   return false;
 }
@@ -857,7 +860,7 @@ export class Traffic {
       if (!approaches) {
         let bestD = SIGNAL_MATCH;
         for (const c of centres) {
-          const d = Math.hypot(c.x - sig.x, c.z - sig.z);
+          const d = hypot(c.x - sig.x, c.z - sig.z);
           if (d < bestD) { bestD = d; approaches = c.ls; }
         }
       }
@@ -964,7 +967,7 @@ export class Traffic {
         for (let i = 0; i + 1 < pts.length && !on; i++) {
           const [ax, az] = pts[i], dx = pts[i + 1][0] - ax, dz = pts[i + 1][1] - az;
           const t = clamp(((v.x - ax) * dx + (v.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-          on = Math.hypot(v.x - ax - t * dx, v.z - az - t * dz) < reach;
+          on = hypot(v.x - ax - t * dx, v.z - az - t * dz) < reach;
         }
         if (!on) continue;
         if (!this._kerbOn.has(lane.id)) this._kerbOn.set(lane.id, []);
@@ -1342,7 +1345,7 @@ export class Traffic {
     let closest = null;
     let shortest = Infinity;
     for (const car of this.cars) {
-      if (car.speed > 0.8 || Math.hypot(obstacle.x - car.x, obstacle.z - car.z) > 16) continue;
+      if (car.speed > 0.8 || hypot(obstacle.x - car.x, obstacle.z - car.z) > 16) continue;
       const front = car.length / 2;
       const path = car._route[0];
       if (path.lane >= 0 && path.length - car._s < front + 8 && this.signalAt(path.lane) === 'red') continue;
@@ -1361,14 +1364,14 @@ export class Traffic {
    */
   _obstacleAhead(car, look, obstacles = this._obstacles, shift = 0) {
     const near = this._near;
-    near.length = 0;
+    let count = 0; // the list keeps its room from car to car
     for (const o of obstacles) {
       if (o.owner === car) continue;
       const reach = look + o.r + car.length + 10;
       const dx = o.x - car.x, dz = o.z - car.z;
-      if (dx * dx + dz * dz < reach * reach) near.push(o);
+      if (dx * dx + dz * dz < reach * reach) near[count++] = o;
     }
-    if (!near.length) return null;
+    if (!count) return null;
     const route = car._route;
     let acc = -car._s;
     let best = null;
@@ -1384,14 +1387,15 @@ export class Traffic {
         let ax = from[0], az = from[1], bx = to[0], bz = to[1];
         const start = Math.max(0, d0);
         if (shift) {
-          const sl = Math.hypot(bx - ax, bz - az) || 1;
+          const sl = hypot(bx - ax, bz - az) || 1;
           const sx = (-(bz - az) / sl) * shift, sz = ((bx - ax) / sl) * shift;
           ax += sx; az += sz; bx += sx; bz += sz;
         }
         const dx = bx - ax;
         const dz = bz - az;
-        const len = Math.hypot(dx, dz);
-        for (const o of near) {
+        const len = hypot(dx, dz);
+        for (let n = 0; n < count; n++) {
+          const o = near[n];
           let t, contact;
           if (o.halfWidth !== undefined) {
             t = vehicleEntry(o, ax, az, dx, dz, car.width / 2);
@@ -1443,7 +1447,7 @@ export class Traffic {
         const p3 = b.pts[0];
         const ta = ends[a.id];
         const tb = starts[bid];
-        const gap = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]);
+        const gap = hypot(p3[0] - p0[0], p3[1] - p0[1]);
         const turn = turnAngle(ta, tb);
         if (gap < 0.3 && Math.abs(turn) < 0.2) { this._links.set(a.id * 100000 + bid, null); continue; }
         const k = Math.abs(turn) > 2 ? Math.max(3, gap * 0.75) : gap * 0.4;
@@ -1481,7 +1485,7 @@ export class Traffic {
               const dx = a.pts[p][0] - b.pts[q][0];
               if (Math.abs(dx) >= 2.8) continue;
               const dz = a.pts[p][1] - b.pts[q][1];
-              if (Math.abs(dz) < 2.8 && Math.hypot(dx, dz) < 2.8) { hit = true; break; }
+              if (Math.abs(dz) < 2.8 && hypot(dx, dz) < 2.8) { hit = true; break; }
             }
           }
           if (hit) {
@@ -1512,7 +1516,7 @@ export class Traffic {
         let len = 0;
         for (const end = Math.min(ramp.length, main.length, 120); len < end; len++) {
           const [ax, az] = back(ramp, len), [bx, bz] = back(main, len);
-          if (Math.hypot(ax - bx, az - bz) > MERGE_BESIDE) break;
+          if (hypot(ax - bx, az - bz) > MERGE_BESIDE) break;
         }
         if (len < MERGE_MIN) continue;
         // The ramp's line eases into the lane's own and leaves the junction along it.
@@ -1622,9 +1626,9 @@ export class Traffic {
       if (!lane) return null;
       const s = 5 + rng() * (lane.length - 35);
       const p = pointAt(this._paths[lane.id].pts, this._paths[lane.id].cum, s);
-      if (this.cars.some((c) => Math.hypot(c.x - p[0], c.z - p[1]) < 16)) continue;
-      if (this._taken.some((t) => Math.hypot(t.x - p[0], t.z - p[1]) < TAKEN_CLEAR)) continue;
-      if (this._kerbOn.get(lane.id)?.some((o) => Math.hypot(o.x - p[0], o.z - p[1]) < 14)) continue;
+      if (this.cars.some((c) => hypot(c.x - p[0], c.z - p[1]) < 16)) continue;
+      if (this._taken.some((t) => hypot(t.x - p[0], t.z - p[1]) < TAKEN_CLEAR)) continue;
+      if (this._kerbOn.get(lane.id)?.some((o) => hypot(o.x - p[0], o.z - p[1]) < 14)) continue;
       return this._newCar(lane, s, Math.min(lane.speed, this._paths[lane.id].vlim[0]) * 0.85);
     }
     return null;
@@ -1635,7 +1639,7 @@ export class Traffic {
     if (!this._entries.length) return this._spawnAlong();
     if (this._taken.length) {
       const lane = pick(this.rng, this._entries, (l) => (ARRIVALS[l.kind] ?? 0)
-        * (this._taken.some((t) => Math.hypot(t.x - l.pts[0][0], t.z - l.pts[0][1]) < TAKEN_CLEAR) ? 0 : 1));
+        * (this._taken.some((t) => hypot(t.x - l.pts[0][0], t.z - l.pts[0][1]) < TAKEN_CLEAR) ? 0 : 1));
       return lane ? this._enterAt(lane) : null;
     }
     const lane = pick(this.rng, this._entries, (l) => ARRIVALS[l.kind] ?? 0);
@@ -1695,7 +1699,7 @@ export class Traffic {
       const key = p.id ?? focus.length;
       const previous = this._lastFocus?.get(key);
       next?.set(key, { x: p.x, z: p.z });
-      const arriving = !!next && (!previous || Math.hypot(p.x - previous.x, p.z - previous.z) > 120);
+      const arriving = !!next && (!previous || hypot(p.x - previous.x, p.z - previous.z) > 120);
       focus.push({ x: p.x, z: p.z, arriving, close: 0, want: this._carsWanted(p.x, p.z),
         fx: heading === null ? 0 : Math.sin(heading), fz: heading === null ? 0 : -Math.cos(heading), count: 0 });
     }
@@ -1866,7 +1870,7 @@ export class Traffic {
     car.z = AT[1];
     const a = this._along(car, -HALF_CHORD, REAR);
     const b = this._along(car, HALF_CHORD, FRONT);
-    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.3) car.heading = Math.atan2(b[0] - a[0], -(b[1] - a[1]));
+    if (hypot(b[0] - a[0], b[1] - a[1]) > 0.3) car.heading = Math.atan2(b[0] - a[0], -(b[1] - a[1]));
     car.via = p.conn ?? null;
     car.lane = p.lane >= 0 ? p.lane : p.toLane;
     if (car._shift) {
@@ -1967,7 +1971,7 @@ export class Traffic {
         lead.car = best;
         // Ahead on the same way the distance along it is the gap; the straight line is shorter round a tight turn
         // and would close in on a car that is pulling away. On a diverging sibling turn the straight line is the gap.
-        lead.d = best._route[0] === p ? NEAREST[0] : Math.min(NEAREST[0], Math.hypot(best.x - car.x, best.z - car.z));
+        lead.d = best._route[0] === p ? NEAREST[0] : Math.min(NEAREST[0], hypot(best.x - car.x, best.z - car.z));
         return lead;
       }
       acc += p.length;
@@ -1981,7 +1985,7 @@ export class Traffic {
     const clock = this._clock;
     // Two sets of paths take turns: the last step's is emptied, then holds the next one's.
     const busy = this._idle ??= new Set();
-    if (this._busy) for (const p of this._busy) { p.cars.length = 0; p.approach.length = 0; }
+    if (this._busy) for (const p of this._busy) { drain(p.cars); drain(p.approach); }
     busy.clear();
     this._idle = this._busy ?? new Set();
     // Cars pulled over or stopped after a crash, and drivers on foot, are things to pass rather than cars to follow.
@@ -2436,7 +2440,7 @@ export class Traffic {
     if (o.halfWidth === undefined || car._route[0].lane < 0) return false;
     const c = o.owner;
     if (c && !(c.disabled || c.abandoned || c._parked || c._offroad || c._body || (c.incident && c.incident.phase !== 'resume'))) return false;
-    if (car._round && Math.hypot(car._round.x - o.x, car._round.z - o.z) < 1) return true; // already on the way round
+    if (car._round && hypot(car._round.x - o.x, car._round.z - o.z) < 1) return true; // already on the way round
     if ((car._blocked ?? 0) < ROUND_WAIT) return false;
     const p = car._route[0], toEnd = p.length - car._s, controlled = this._signalOf[p.lane] || this._stopAt[p.lane] !== null;
     if (toEnd > block + 2 * o.r + (controlled ? ROUND_JUNCTION : 6)) return true;
@@ -2505,7 +2509,7 @@ export class Traffic {
       const lat = -rx * s.fz + rz * s.fx;
       const same = fx * s.fx + fz * s.fz;
       if (s.speed < 1.5) {
-        if (Math.hypot(rx, rz) < 30) car._sirenUntil = Math.max(car._sirenUntil, clock + 0.5); // a stopped one: ease past
+        if (hypot(rx, rz) < 30) car._sirenUntil = Math.max(car._sirenUntil, clock + 0.5); // a stopped one: ease past
         continue;
       }
       if (ahead < -4) continue; // it has gone by
@@ -2523,7 +2527,7 @@ export class Traffic {
   /** Knocks since the last step: a loss of health, or a shove the car did not make itself. */
   _knocks(car, clock, players) {
     const lost = Number.isFinite(car.health) ? car._healthSeen - car.health : 0;
-    const shove = Math.hypot(car.speed - car._speedSeen, (car.lat || 0) - car._latSeen);
+    const shove = hypot(car.speed - car._speedSeen, (car.lat || 0) - car._latSeen);
     if (lost <= 0.5 && shove <= 1.2) return;
     car._healthSeen = car.health;
     const inc = car.incident;
@@ -2541,7 +2545,7 @@ export class Traffic {
     let culprit = null, best = 14;
     for (const p of players ?? NEVER) {
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
-      const d = Math.hypot(p.x - car.x, p.z - car.z);
+      const d = hypot(p.x - car.x, p.z - car.z);
       if (d < best) { best = d; culprit = p; }
     }
     startIncident(car, clock, { loss: lost / (car.maxHealth || 100), impact: shove, culprit });
@@ -2651,7 +2655,7 @@ export class Traffic {
     if (b.lastHit) car.lastHit = b.lastHit;
     car.braking = input.brake;
     car._decel = 0;
-    const moving = Math.hypot(b.speed, b.lat) > 0.25 || Math.abs(b.crashYaw || 0) > 0.05;
+    const moving = hypot(b.speed, b.lat) > 0.25 || Math.abs(b.crashYaw || 0) > 0.05;
     car._restFor = moving ? 0 : car._restFor + h;
     if (car._restFor >= SLIDE_REST || clock - car._slideAt > SLIDE_LONGEST) this._slideEnd(car, clock);
   }
@@ -2787,7 +2791,7 @@ export class Traffic {
       if (l.flee) {
         const from = l.from ?? { x: l.x0, z: l.z0 };
         let dx = d.x - from.x, dz = d.z - from.z;
-        const n = Math.hypot(dx, dz);
+        const n = hypot(dx, dz);
         if (n < 0.1) { dx = Math.cos(d.heading); dz = Math.sin(d.heading); } else { dx /= n; dz /= n; }
         d.x += dx * 3.9 * h;
         d.z += dz * 3.9 * h;
@@ -2807,7 +2811,7 @@ export class Traffic {
           d.speed = 0;
         }
       }
-      const away = Math.hypot(d.x - l.x0, d.z - l.z0) > 55 || (l.t ?? 0) > 40;
+      const away = hypot(d.x - l.x0, d.z - l.z0) > 55 || (l.t ?? 0) > 40;
       if (away && (!inSight(players, d.x, d.z, LOOSE_GONE) || (l.t ?? 0) > 160)) loose.splice(i, 1);
     }
   }

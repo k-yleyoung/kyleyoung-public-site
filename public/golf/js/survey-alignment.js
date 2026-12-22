@@ -17,7 +17,7 @@ import { clayCarport, turnerMobile } from './third-street-fronts.js';
 import { collierGarage } from './paul-photo-homes.js';
 import { thirdStreetGarage } from './east-side-fronts.js';
 import { cityFootprints } from './city-footprints.js';
-import { SURFACE } from './config.js';
+import { SURFACE, groundCopy } from './config.js';
 
 function building(row, source) {
   const [key, kind, front, height, ridge, roof, tint, measured, poly, box] = row;
@@ -196,17 +196,28 @@ export function reconcileSurveyLots(course, grid, land, contains, owned = false)
   const regions = [...(course.vacatedLots ?? []), ...moved, ...blocks].map(bounds).filter(([l,n,r,s]) =>
     r+2 > grid.x0 && s+2 > grid.z0 && l-2 < grid.x0+grid.w*grid.cell && n-2 < grid.z0+grid.h*grid.cell);
   if (!regions.length && !redrawn.size) return land;
-  const buildings = course.buildings.map(b => ({ poly:b.poly, box:bounds(b) }));
+  // The buildings by the 64 m squares they reach into: a region asks its own few, not the whole town.
+  const cells = new Map(), size = 64, key = (i,j) => i*100003+j;
+  for (const b of course.buildings) {
+    const row = { poly:b.poly, box:bounds(b) }, [l,n,r,s] = row.box;
+    for (let i=Math.floor(l/size); i<=Math.floor(r/size); i++) for (let j=Math.floor(n/size); j<=Math.floor(s/size); j++) {
+      const list = cells.get(key(i,j));
+      if (list) list.push(row); else cells.set(key(i,j),[row]);
+    }
+  }
   let result = land;
   for (const [l,n,r,s] of regions) {
     const x0=l-2, x1=r+2, z0=n-2, z1=s+2;
-    const neighbours = buildings.filter(({box}) => box[0]<=x1 && box[2]>=x0 && box[1]<=z1 && box[3]>=z0);
+    const near = new Set();
+    for (let i=Math.floor(x0/size); i<=Math.floor(x1/size); i++) for (let j=Math.floor(z0/size); j<=Math.floor(z1/size); j++)
+      for (const row of cells.get(key(i,j)) ?? []) near.add(row);
+    const neighbours = [...near].filter(({box}) => box[0]<=x1 && box[2]>=x0 && box[1]<=z1 && box[3]>=z0);
     rasterize([[x0,z0],[x1,z0],[x1,z1],[x0,z1]], grid, i => {
       if (result[i] !== SURFACE.BUILDING) return;
       const x = grid.x0 + (i % grid.w + .5) * grid.cell;
       const z = grid.z0 + (Math.floor(i / grid.w) + .5) * grid.cell;
       if (neighbours.some(b => contains(x,z,b.poly))) return;
-      if (!owned && result === land) result = land.slice();
+      if (!owned && result === land) result = groundCopy(land);
       result[i] = SURFACE.ROUGH;
     }, contains);
   }
@@ -215,7 +226,7 @@ export function reconcileSurveyLots(course, grid, land, contains, owned = false)
     if (!redrawn.has(b.id) || b.kind === 'carport' || b.kind === 'pavilion') continue;
     rasterize(b.poly, grid, i => {
       if (result[i] !== SURFACE.ROUGH && result[i] !== SURFACE.PATH) return;
-      if (!owned && result === land) result = land.slice();
+      if (!owned && result === land) result = groundCopy(land);
       result[i] = SURFACE.BUILDING;
     }, contains);
   }

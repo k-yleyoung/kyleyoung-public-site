@@ -216,11 +216,11 @@ ebSurvey('Clay Street', [855.0, 1840.24], [
   // over brick piers, white baluster rails and lattice skirt, brick-cheeked
   // steps in the middle; a pair, the door and a sash under it (3158, 3156; 2013).
   [566806821, [3158, 3156, 3155], {
-    style: ebSiding('#c3cbbf', '#59615b', '#f2f3ef'),
+    style: ebSiding('#dcddd4', '#857a6b', '#f2f3ef'),
     fit: { ...ebBase(.6, '#7b4e3e', 'brick'), outlineWalls: false, parts: [
       ebPart('gable', [859.0, 1862.4], 15.4, 9.9, .024, 1.595, 3.1, 7.0, 233.106)] },
     add: [ebPorch(.03, .78, 2.4, 'gable', 4, { face: 'left', roofRise: 1.7, gableSiding: true, colour: '#f2f3ef', postWidth: .24,
-        roofColour: '#59615b', railing: true, deckColour: '#5f5a55', skirt: 'lattice', skirtColour: '#f2f3ef', stepAt: .45,
+        roofColour: '#857a6b', railing: true, deckColour: '#5f5a55', skirt: 'lattice', skirtColour: '#f2f3ef', stepAt: .45,
         stepWidth: 1.4, postBase: { colour: '#7b4e3e', material: 'brick', width: .45, height: .85, toGrade: true } }),
       { ...ebSash(.17, 1.3, null, .85, 1.4, 'left'), panes: [2, 2] }, ebDoor(.42, '#efeee8', .5, 'left'),
       ebSash(.62, .85, null, .85, 1.4, 'left'), ebSash(.9, .8, null, .85, 1.4, 'left'),
@@ -276,9 +276,9 @@ ebSurvey('Jackson Street', [1249.01, 1737.59], [
   // west end, its stained boards in shadow, and the main bay with its door
   // rolled up (2792, 2795).
   [397617689, [2792, 2795], {
-    style: ebSiding('#ddd3bc', '#4f4d48', '#ece8dc'),
-    add: [ebOverhead(.21, 2.3, 2.0, 'front', '#3b3029', { openDepth: 5.5, wallAt: [1244.2, 1712.03] }),
-      ebOverhead(.68, 2.5, 2.0, 'front', '#2f2d2a', { openDepth: 5.5, wallAt: [1247.33, 1711.95] })],
+    style: ebSiding('#dcd2bd', '#4f4d48', '#ece8dc'),
+    add: [ebOverhead(.265, 3.0, 1.7, 'front', '#3b3029', { openDepth: 5.2, wallAt: [1244.46, 1711.95] }),
+      ebOverhead(.765, 2.7, 1.8, 'front', '#2f2d2a', { openDepth: 5.5, wallAt: [1247.81, 1711.91] })], fit: { parts: sections(1.5582, 241.29, [1247.72, 1708.66, 3.3, 6.5, 2, 2.75, 'gable', 'd'], [1244.42, 1708.7, 3.5, 6.5, 2.05, 2.5, 'shed', 'd', { eaves: [2.05, 2.5] }]) },
   }],
 ]);
 
