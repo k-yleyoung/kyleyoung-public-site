@@ -26,6 +26,7 @@ import { BARE, FABRIC, LONG_SLEEVE, SHORT_SLEEVE, chillFor, dressZone, physique,
 import { HABIT, idleHabit } from './npc-habits.js';
 import { vegUniforms } from './veg-uniforms.js';
 import { rainPose, rainWeight } from './pedestrian-weather.js';
+import { uploadPrefix } from './upload-prefix.js';
 
 /** Palettes indexed by a person's `look: [skin, top, bottom, hair]`. */
 export const LOOKS = {
@@ -1257,9 +1258,7 @@ export class People {
       // A zero instance count still pays Three's traversal, sort and material setup.
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) continue;
-      mesh.instanceMatrix.clearUpdateRanges();
-      mesh.instanceMatrix.addUpdateRange(0, mesh.count * mesh.instanceMatrix.itemSize);
-      mesh.instanceMatrix.needsUpdate = true;
+      uploadPrefix(mesh.instanceMatrix, mesh.count);
       if (mesh !== P.shoe) updateInstances(mesh.instanceColor, mesh.count);
     }
     for (const mesh of this.shaped ?? []) {

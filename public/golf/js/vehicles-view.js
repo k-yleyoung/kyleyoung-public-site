@@ -15,6 +15,7 @@ import { LampGlow } from './car-lamp-glow.js';
 import { buildCarBody, carVariant, hasCarBody, BODY_VARIANTS, CAR_EXTRAS, CAR_PANE } from './car-body.js';
 import { markDoorGlass } from './car-theft-glass.js';
 import { seatDriver } from './car-driver.js';
+import { uploadPrefix } from './upload-prefix.js';
 
 /** Indicator lamps drawn at once (4 per hazard car); bounded for mobile. */
 const SIGNAL_LAMPS = 96;
@@ -1661,6 +1662,7 @@ const SPARK_FRAG = /* glsl */ `
 
 const SOOT = new THREE.Color(0.055, 0.05, 0.047);
 const GLOW_ON = [[1, 0.96, 0.82], [1, 0.07, 0.04], [1, 0.08, 0.06], [0.12, 0.3, 1], [1, 0.12, 0.08]];
+const GLOW_RUNNING = [0.62, 0.045, 0.033]; // a tail lamp with the headlamps on
 const GLOW_OFF = [[0.62, 0.63, 0.62], [0.36, 0.04, 0.03], [0.3, 0.05, 0.05], [0.05, 0.08, 0.3], [0.28, 0.05, 0.04]];
 // Metres beyond a detail radius at which its batch is built ahead, and the idle time one build needs (ms).
 const WARM_AHEAD = 30;
@@ -1670,14 +1672,6 @@ const EMIT_MAX = 24;
 // Rim sparks: live sparks, and wheels that may strike them per frame.
 const SPARK_MAX = 120;
 const SPARK_EMIT_MAX = 12;
-
-/** Upload the active contiguous prefix, excluding the spare instance capacity. */
-function uploadInstances(attribute, count) {
-  if (!count) return;
-  attribute.clearUpdateRanges();
-  attribute.addUpdateRange(0, count * attribute.itemSize);
-  attribute.needsUpdate = true;
-}
 
 /**
  * Draws every vehicle. Per frame: `begin()`, `add(state)` for each vehicle, `end(time)`.
@@ -1970,10 +1964,9 @@ export class VehicleViews {
    *   y is the ground under the wheels or skids. `id` keeps wheel and rotor spin continuous.
    */
   add(v) {
-    const trim = vehicleTrim(v.kind, v.trimId ?? v.id);
-    const family = this.kinds[trim?.model ?? v.kind] ?? this.kinds.car;
+    const look = this.#look(v);
+    const { trim, family, K, exotic: model } = look;
     if (!v.cockpit && family.used >= family.cap) return;
-    const K = this.#model(family, v, trim);
     this.contacts?.vehicle(v, this.dims[v.kind] ?? DEFAULT_DIMS.car);
     const x = Number.isFinite(v.x) ? v.x : 0, y = Number.isFinite(v.y) ? v.y : 0, z = Number.isFinite(v.z) ? v.z : 0;
     const heading = Number.isFinite(v.heading) ? v.heading : 0;
@@ -1984,12 +1977,12 @@ export class VehicleViews {
     const lift = v.kind === 'heli' ? 0 : this.streetLift?.(x, z) ?? 0;
     const drop = Number.isFinite(v.rideDrop) ? THREE.MathUtils.clamp(v.rideDrop, 0, 0.2) : 0;
     const root = this._root.compose(this._p.set(x, y + lift - drop, z), this._q, this._one);
-    const model = /^exotic:(\w+)$/.exec(v.id ?? v.trimId ?? '')?.[1];
     if (model && this.exotics?.place(model, root, v.cockpit)) return;
     const max = v.maxHealth > 0 ? v.maxHealth : 100;
     const k = THREE.MathUtils.clamp(Number.isFinite(v.health) ? v.health / max : 1, 0, 1);
     this.#queueSmoke(v, K, k, root);
     const spin = this.#spin(v);
+    if (spin) spin.look = look;
     const speed = Number.isFinite(v.speed) ? v.speed : 0;
     if (v.boosting && !v.wrecked && !v.burnt && K.kind !== 'heli' && K.kind !== 'cart') this.#queueTurbo(K, root, heading, speed);
     if (spin && K.wheels.length) {
@@ -2145,8 +2138,11 @@ export class VehicleViews {
       // A flat (vehicle.js WHEELS order: front left, front right, then the rear pair) sits its rim near the road,
       // the collapsed tyre bulging out and pressed flat where it meets the ground.
       const d = flats ? THREE.MathUtils.clamp(flat[n < 2 ? n : 2 + (n % 2)] || 0, 0, 1) : 0;
-      this.#setMatrix(wheels, j, trailer ? back : axles, w.x, w.y - PUNCTURE.drop * d, w.z, left ? roll : -roll,
-        -angle + (left ? Math.PI : 0), 0, w.w * (1 + 0.08 * d), w.r, w.r);
+      // Not through #setMatrix: a dozen numbers per wheel, each boxed for the call, was a third of what a car allocated.
+      this._e.set(left ? roll : -roll, -angle + (left ? Math.PI : 0), 0, 'YXZ');
+      this._q.setFromEuler(this._e);
+      this._t.compose(this._p.set(w.x, w.y - PUNCTURE.drop * d, w.z), this._q, this._s.set(w.w * (1 + 0.08 * d), w.r, w.r));
+      wheels.setMatrixAt(j, this._m.multiplyMatrices(trailer ? back : axles, this._t));
       wheels.setColorAt(j, v.wrecked ? c.setRGB(0.35, 0.35, 0.35) : c.setRGB(1, 1, 1));
       if (d >= PUNCTURE.rim && scrape > 0.5 && this.sparkEmitCount < SPARK_EMIT_MAX) {
         this._p.set(w.x, 0.03, w.z).applyMatrix4(trailer ? back : axles);
@@ -2160,7 +2156,8 @@ export class VehicleViews {
     const t = this.time;
     for (const g of K.glows) {
       const j = this.nGlow++;
-      this.#setMatrix(this.glow, j, root, g.x, g.y, g.z, 0, 0, 0, g.w, g.h, g.d);
+      g.at ??= new THREE.Matrix4().makeScale(g.w, g.h, g.d).setPosition(g.x, g.y, g.z);
+      this.glow.setMatrixAt(j, this._m.multiplyMatrices(root, g.at));
       this.glowType[j] = g.type;
       this.glowWreck[j] = v.wrecked ? 1 : 0;
       if (g.type === 1) this.glowOn[j] = braking ? 1 : v.lights ? 2 : 0;
@@ -2188,6 +2185,20 @@ export class VehicleViews {
       }
     }
 
+  }
+
+  /**
+   * What a vehicle is drawn as: its trim, family, model and exotic body. Kept with its spin state, because these
+   * depend only on what the car is and were worked out again (hashes, patterns) for every car in every frame.
+   */
+  #look(v) {
+    const long = v.length > 11, variant = v.variant ?? null, trimId = v.trimId ?? null;
+    const known = v.id === undefined || v.id === null ? null : this.spins.get(v.id)?.look;
+    if (known && known.kind === v.kind && known.trimId === trimId && known.variant === variant && known.long === long) return known;
+    const trim = vehicleTrim(v.kind, v.trimId ?? v.id);
+    const family = this.kinds[trim?.model ?? v.kind] ?? this.kinds.car;
+    return { kind: v.kind, trimId, variant, long, trim, family, K: this.#model(family, v, trim),
+      exotic: /^exotic:(\w+)$/.exec(v.id ?? v.trimId ?? '')?.[1] };
   }
 
   /** The model a vehicle is drawn as: the kind itself, or one of its lofted variants (car-body.js). */
@@ -2273,15 +2284,15 @@ export class VehicleViews {
     const spots = this.#lampSpots(K, mesh);
     if (!spots) return;
     const glow = this.lampGlow;
-    if (lights) for (const [x, y, z] of spots.head) {
-      if (!(broken & (x < 0 ? 1 : 2))) glow.add(root, x, y, z - .03, true, 'head');
+    if (lights) for (const p of spots.head) {
+      if (!(broken & (p[0] < 0 ? 1 : 2))) glow.add(root, p[0], p[1], p[2] - .03, true, 'head');
     }
-    if (braking || lights) for (const [x, y, z] of spots.tail) {
-      if (!(broken & (x < 0 ? 4 : 8))) glow.add(back, x, y, z + .03, false, braking ? 'brake' : 'tail');
+    if (braking || lights) for (const p of spots.tail) {
+      if (!(broken & (p[0] < 0 ? 4 : 8))) glow.add(back, p[0], p[1], p[2] + .03, false, braking ? 'brake' : 'tail');
     }
-    if (braking && (broken & 12) !== 12) for (const [x, y, z] of spots.stop) glow.add(back, x, y, z + .03, false, 'brake', .55);
-    if (reversing) for (const [x, y, z] of spots.reverse) {
-      if (!(broken & (x < 0 ? 4 : 8))) glow.add(back, x, y, z + .03, false, 'reverse');
+    if (braking && (broken & 12) !== 12) for (const p of spots.stop) glow.add(back, p[0], p[1], p[2] + .03, false, 'brake', .55);
+    if (reversing) for (const p of spots.reverse) {
+      if (!(broken & (p[0] < 0 ? 4 : 8))) glow.add(back, p[0], p[1], p[2] + .03, false, 'reverse');
     }
   }
 
@@ -2415,7 +2426,7 @@ export class VehicleViews {
     this.dt = this.lastTime === null ? 0 : THREE.MathUtils.clamp(time - this.lastTime, 0, 0.1);
     this.lastTime = time;
     this.time = time;
-    const c = this._c;
+    const colours = this.glow.instanceColor.array;
     for (let j = 0; j < this.nGlow; j++) {
       const type = this.glowType[j];
       let on = this.glowOn[j] === 1;
@@ -2426,11 +2437,9 @@ export class VehicleViews {
       } else if (on && type === 4) {
         on = (time + this.glowPhase[j]) % 1.1 < 0.12;
       }
-      const src = on ? GLOW_ON[type] : GLOW_OFF[type];
-      c.setRGB(src[0], src[1], src[2]);
-      if (type === 1 && this.glowOn[j] === 2) c.setRGB(0.62, 0.045, 0.033);
-      if (this.glowWreck[j]) c.multiplyScalar(0.25);
-      this.glow.setColorAt(j, c);
+      const src = type === 1 && this.glowOn[j] === 2 ? GLOW_RUNNING : on ? GLOW_ON[type] : GLOW_OFF[type];
+      const dim = this.glowWreck[j] ? 0.25 : 1;
+      colours[j * 3] = src[0] * dim; colours[j * 3 + 1] = src[1] * dim; colours[j * 3 + 2] = src[2] * dim;
     }
 
     // Spawn smoke from this frame's emitters, then age every puff.
@@ -2486,14 +2495,14 @@ export class VehicleViews {
     this.#stepSparks(dt);
 
     for (const mesh of this.chassisBatches) {
-      uploadInstances(mesh.geometry.attributes.aVehicleState, mesh.count);
-      uploadInstances(mesh.geometry.attributes.aDriver, mesh.count);
-      uploadInstances(mesh.geometry.attributes.aDentZone, mesh.count);
-      uploadInstances(mesh.geometry.attributes.aDoorOpen, mesh.count);
-      uploadInstances(mesh.geometry.attributes.aCarHit, mesh.count);
+      uploadPrefix(mesh.geometry.attributes.aVehicleState, mesh.count);
+      uploadPrefix(mesh.geometry.attributes.aDriver, mesh.count);
+      uploadPrefix(mesh.geometry.attributes.aDentZone, mesh.count);
+      uploadPrefix(mesh.geometry.attributes.aDoorOpen, mesh.count);
+      uploadPrefix(mesh.geometry.attributes.aCarHit, mesh.count);
       mesh.visible = mesh.count > 0;
-      uploadInstances(mesh.instanceMatrix, mesh.count);
-      uploadInstances(mesh.instanceColor, mesh.count);
+      uploadPrefix(mesh.instanceMatrix, mesh.count);
+      uploadPrefix(mesh.instanceColor, mesh.count);
     }
     this.wheels.count = this.nWheels;
     this.glow.count = this.nGlow;
@@ -2504,8 +2513,8 @@ export class VehicleViews {
     this.rotors.count = this.nRotors;
     for (const mesh of this.extras) {
       mesh.visible = mesh.count > 0;
-      uploadInstances(mesh.instanceMatrix, mesh.count);
-      if (mesh.instanceColor) uploadInstances(mesh.instanceColor, mesh.count);
+      uploadPrefix(mesh.instanceMatrix, mesh.count);
+      if (mesh.instanceColor) uploadPrefix(mesh.instanceColor, mesh.count);
     }
     if (this.warmDue >= 0 && this.frame >= this.warmDue) {
       this.warmDue = -1;
