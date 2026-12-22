@@ -180,6 +180,20 @@ function omittedWalls(ring, rects) {
   });
 }
 
+/** Leaves out the loose strips a hand wide where a fitted roof misses the mapped outline: a shelf on the gable. */
+function withoutSlivers(pieces) {
+  const narrow = piece => {
+    const longest = Math.max(...piece.map((p, i) => {
+      const q = piece[(i + 1) % piece.length];
+      return Math.hypot(q[0] - p[0], q[1] - p[1]);
+    }));
+    return Math.abs(polyArea(piece)) < 0.12 * longest;
+  };
+  const wide = pieces.filter(piece => !narrow(piece)).flat();
+  return pieces.filter(piece => !narrow(piece)
+    || piece.some(p => wide.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01)));
+}
+
 function closeRoofGaps(W, ring, holes, rects, { base, eave, roofCol, roofMat, wallCol, wallMat, walls = true, compact = false }) {
   if (rects.some(rect => ring.every(point => insideRoofRect(point, rect)))) return;
   const room = compact ? FAR_HOUSE_TRIANGLE_BUDGET - W.triangles : Infinity;
@@ -188,7 +202,7 @@ function closeRoofGaps(W, ring, holes, rects, { base, eave, roofCol, roofMat, wa
   const gaps = uncoveredRoof(outline, rects);
   if (gaps.reduce((area, piece) => area + Math.abs(polyArea(piece)), 0) < 0.75) return;
   const edges = walls ? omittedWalls(ring, rects) : [];
-  const faces = compact ? outline : gaps;
+  const faces = compact ? outline : withoutSlivers(gaps);
   if (faces.length + edges.length * 2 > room) return;
   const lowEave = Math.min(...rects.map(r => r.eY ?? eave));
   // The compact cap underlaps the fitted roofs. Keep it below their overhangs.
@@ -538,8 +552,8 @@ class Writer {
     this.ribScale = 1;
     // Height the wall uvs count from, so a gable carries on the courses of the wall below it.
     this.wallDatum = null;
-    // How much window and door joinery is drawn: 0 all of it, 1 plain windows at the back, 2 plain
-    // windows all round. Only the few houses that would pass the triangle limit are above 0.
+    // How much joinery is drawn: 0 all of it; 1 without the side edges of casings and corner posts, for
+    // houses with many openings; 2 also without gutters, for the few that would pass the triangle limit.
     this.lean = 0;
     this.windows = 0;
     // Metres the eaves gutters stand out from the fascia; 0 without gutters.
@@ -558,6 +572,7 @@ class Writer {
   }
 
   face(pts, color, mat, uvs) {
+    uvs ??= this.planeUvs(pts, mat);
     let mapped = uvs;
     if (mat === MAT.SIDING) {
       if (this.lapU) mapped = pts.map((_, i) => [(uvs?.[i]?.[0] ?? 0) + this.lapU, uvs?.[i]?.[1] ?? 0]);
@@ -566,6 +581,22 @@ class Writer {
       if (k !== 1) mapped = uvs.map(([u, v]) => [u * k, v]);
     }
     this.buf.face(pts.map((p) => this.w(p)), color, mat, mapped, this.eaveY);
+  }
+
+  /** Metres across and up the plane of a wall or roof face given without uvs: hoods, bays, small gables. */
+  planeUvs(pts, mat) {
+    const roof = mat === MAT.SHINGLE || mat === MAT.METALROOF;
+    if (!roof && ![MAT.SIDING, MAT.BRICK, MAT.BLOCK, MAT.STONE, MAT.METAL].includes(mat)) return undefined;
+    let x = 0, y = 0, z = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length];
+      x += (p[1] - q[1]) * (p[2] + q[2]); y += (p[2] - q[2]) * (p[0] + q[0]); z += (p[0] - q[0]) * (p[1] + q[1]);
+    }
+    const flat = Math.hypot(x, z), all = Math.hypot(flat, y);
+    if (flat < all * 0.03 || (!roof && Math.abs(y) > all * 0.1)) return undefined;
+    // Up the slope: the horizontal direction in the plane is square to the fall.
+    const tx = -z / flat, tz = x / flat, rise = flat / all, base = this.wallDatum ?? 0;
+    return pts.map(p => [p[0] * tx + p[2] * tz, roof ? (p[1] - base) / rise : p[1] - base]);
   }
 
   /** A vertical wall on the line A-B with an optional different top height at B. */
@@ -976,7 +1007,11 @@ function roofOver(W, r, { type, axis, eY, pitch, o, col, mat, wallCol, wallMat, 
     } else {
       for (const [k, a] of [[0, a0], [1, a1]]) {
         if (openEnds[k]) continue;
-        F([[a, e0, b0], [a, e1, b1], [a, yR, bm]], gableCol, gableMat, [[0, e0 - datum], [b1 - b0, e1 - datum], [bm - b0, yR - datum]]);
+        // Wound like the wall it stands on, so both take the same shadow offset. A centimetre of overlap closes
+        // the hairline between them.
+        const lap = 0.01, tip = [[0, e0 - lap, b0], [0, e1 - lap, b1], [0, yR, bm]];
+        if ((k === 0) === (axis === 'u')) tip.reverse();
+        F(tip.map(p => [a, p[1], p[2]]), gableCol, gableMat, tip.map(p => [p[2] - b0, p[1] - datum]));
         if (detail && axis === 'v' && k === 1 && r.gableTimber) {
           drawGableTimbers(F, a, b0, b1, bm, e0, e1, yR, r.gableTimber);
         }
@@ -1160,16 +1195,23 @@ function roundArchDoor(W, P, s, y, w, h, door, surround, border) {
   }
 }
 
+/** Whether the shader can paint a sash of this colour: it knows only how light one is, not its hue. */
+const neutral = colour => {
+  const most = Math.max(...colour), spread = most - Math.min(...colour);
+  return spread < 0.2 && (spread < 0.5 * most || most < 0.05);
+};
+
 // Window glass carries its opening in the colour (the shader reads it back): red holds the lights across
 // plus how pale the sash is, green the lights up plus a mark, blue the room seed plus the opening's size in
-// steps of 10 cm. The mark says the size and paint are there, and whether a screen covers the lower sash.
-const GLASS_MARK = 0.02, GLASS_SCREEN = 0.03;
-function sashTint([cols, rows, seed], w, h, frame, screen) {
+// steps of 10 cm. The mark says the size and paint are there, whether a screen covers the lower sash, or that
+// the shader has to set the glass back in its casing itself.
+const GLASS_MARK = 0.02, GLASS_SCREEN = 0.03, GLASS_RECESS = 0.04;
+function sashTint([cols, rows, seed], w, h, frame, mark) {
   const size = v => clamp(Math.round((v - 0.3) * 10), 0, 31);
   const luma = clamp(0.3 * frame[0] + 0.59 * frame[1] + 0.11 * frame[2], 0, 1);
   // A strongly coloured frame keeps its rails in that paint and shows no pale sash.
-  const plain = Math.max(...frame) - Math.min(...frame) < 0.2;
-  return [cols + (plain ? 0.008 + 0.032 * Math.sqrt(luma) : 0), rows + (screen ? GLASS_SCREEN : GLASS_MARK),
+  const plain = neutral(frame);
+  return [cols + (plain ? 0.008 + 0.032 * Math.sqrt(luma) : 0), rows + mark,
     (Math.floor(clamp(seed, 0, 0.999) * 64) + (size(w) * 32 + size(h) + 0.5) / 1024) / 64];
 }
 
@@ -1192,13 +1234,10 @@ function sillStreaks(W, P, left, right, y, wall) {
     const dark = scale(wall.col, 1 - strength * (0.55 + 0.45 * seed));
     const eave = W.eaveY;
     W.eaveY = wall.eaveY ?? null;
-    for (const side of [-1, 1]) {
-      const pts = [[x, y - length], [x + side * half * 0.7, y - length], [x + side * half, y], [x, y]];
-      if (side < 0) pts.reverse();
-      const at = side < 0 ? 0 : 3;
-      W.face(pts.map(([a, b]) => P(a, b, 0.007)), pts.map((_, k) => k === at ? dark : wall.col), wall.mat,
-        pts.map(([a, b]) => [wall.u + a, b - wall.datum]));
-    }
+    // Darkest at its head under the sill, gone at the sides and the tip.
+    const pts = [[x, y], [x - half, y], [x, y - length], [x + half, y]];
+    W.face(pts.map(([a, b]) => P(a, b, 0.007)), pts.map((_, k) => k ? wall.col : dark), wall.mat,
+      pts.map(([a, b]) => [wall.u + a, b - wall.datum]));
     W.eaveY = eave;
   }
 }
@@ -1206,8 +1245,13 @@ function sillStreaks(W, P, left, right, y, wall) {
 function windowAt(W, A, n, s, y0, w, h, o) {
   // A: wall start (local 2D), dir: along wall, n: outward normal. s: centre distance along the wall.
   const { dir, frame, glassTint, shutters, arched, lowerSash, casingWidth } = o;
-  // Every window has a casing standing proud of the wall with the glass set back inside it.
-  const fittedCasing = o.fittedCasing ?? !(W.lean > 1 || (W.lean > 0 && !o.front));
+  // Every window has a casing standing proud of the wall with the glass set back inside it. Where the frame is
+  // plain and square the casing is one plate and the shader draws the depth of its opening; others are built.
+  const pale = neutral(frame);
+  const shaded = !arched && !lowerSash && (pale || W.lean > 0) && !o.casing && Math.round(glassTint[0] * 10) < 10;
+  const fittedCasing = o.fittedCasing ?? !(W.lean > 1 || shaded);
+  // The front windows also show the edges of the casing and a full sill.
+  const edges = shaded && o.front && W.lean === 0;
   W.windows++;
   // `casing` paints the surround, sill and head; `frame` stays on the sash rails and bars.
   const casing = o.casing ?? frame;
@@ -1215,8 +1259,8 @@ function windowAt(W, A, n, s, y0, w, h, o) {
   const l = s - w / 2;
   const r = s + w / 2;
   const fw = Number.isFinite(casingWidth) ? clamp(casingWidth, 0.035, 0.16) : 0.07;
-  const rimDepth = fittedCasing ? 0.055 : 0.03;
-  const glassDepth = fittedCasing ? 0.021 : 0.045;
+  const rimDepth = fittedCasing ? 0.055 : edges ? 0.045 : 0.03;
+  const glassDepth = fittedCasing ? 0.021 : edges ? 0.057 : 0.042;
   const outline = (pad) => {
     const half = w / 2 + pad;
     const points = [[s - half, y0 - pad], [s + half, y0 - pad]];
@@ -1246,7 +1290,7 @@ function windowAt(W, A, n, s, y0, w, h, o) {
   const outer = outline(fw);
   // Terminate the two jambs on the sill. Its top, nose and underside also
   // form the lower casing, avoiding a second frame buried in the ledge.
-  if (fittedCasing) outer[0][1] = outer[1][1] = y0;
+  if (fittedCasing || edges) outer[0][1] = outer[1][1] = y0 - (edges ? 0.012 : 0);
   const rim = outer.map(([a, y]) => P(a, y, rimDepth));
   const glass = inner.map(([a, y]) => P(a, y, glassDepth));
   if (fittedCasing) {
@@ -1261,18 +1305,26 @@ function windowAt(W, A, n, s, y0, w, h, o) {
       // The top edge of the head casing faces the eave, where nobody sees it.
       if (Math.min(outer[i][1], outer[j][1]) < y0 + h) W.face([back[i], back[j], rim[j], rim[i]], edge, MAT.PLAIN);
     }
-  } else W.face(rim, casing, MAT.PLAIN);
+  } else {
+    W.face(rim, casing, MAT.PLAIN);
+    if (edges) for (const i of [0, 1]) {
+      const j = 3 - i, side = [P(...outer[i], 0.004), P(...outer[j], 0.004), rim[j], rim[i]];
+      W.face(i ? side : side.reverse(), scale(casing, 0.73), MAT.PLAIN);
+    }
+  }
 
   // Fitted rectangular sashes use the assigned trim paint. The shader still
   // handles the unequal panes of picture windows and the curved heads.
   const cols = Math.round(glassTint[0] * 10);
   const rows = Math.round(glassTint[1] * 10);
-  const solidSashes = fittedCasing && (!arched || o.archRise > 0) && cols < 10;
+  // A strongly coloured sash has its own bars: the shader knows only how pale one is.
+  const solidSashes = (fittedCasing || (shaded && !pale)) && (!arched || o.archRise > 0) && cols < 10;
   const headHeight = Math.max(...inner.map(([, y]) => y)) - y0;
   const paneTint = solidSashes || lowerSash ? [0, 0, glassTint[2]] : glassTint;
   const hung = rows === 2 && !arched && !lowerSash;
   // A picture group's fixed pane and side sashes are laid out by the shader.
-  W.face(glass, fittedCasing && !arched && cols < 10 ? sashTint(paneTint, w, h, frame, hung && glassTint[2] < 0.72) : paneTint, MAT.GLASS,
+  W.face(glass, fittedCasing && !arched && cols < 10 ? sashTint(paneTint, w, h, frame, hung && glassTint[2] < 0.72 ? GLASS_SCREEN : GLASS_MARK)
+    : !fittedCasing && shaded ? sashTint(paneTint, w, h, frame, GLASS_RECESS) : paneTint, MAT.GLASS,
     inner.map(([a, y]) => [(a - l) / w, (y - y0) / headHeight]));
   const rail = (a, b, bottom, top) => {
     const depth = glassDepth + 0.016;
@@ -1299,9 +1351,9 @@ function windowAt(W, A, n, s, y0, w, h, o) {
       rail(l, r, at - sash, at + sash);
     }
   }
-  if (fittedCasing) {
+  if (fittedCasing || edges) {
     const kind = SILLS[o.sill ?? W.sill] ? o.sill ?? W.sill : 'wood';
-    const { out, over, drop } = SILLS[kind];
+    const { out, over, drop } = SILLS[kind], sillBack = edges ? rimDepth : glassDepth;
     const left = l - fw - over, right = r + fw + over;
     const bottom = y0 - fw - drop;
     const paint = kind === 'stone' ? lin('#b6ad9d') : kind === 'rowlock' ? o.wall?.brick ?? lin('#8a5a48') : casing;
@@ -1312,7 +1364,7 @@ function windowAt(W, A, n, s, y0, w, h, o) {
       mat === MAT.PLAIN ? undefined : pts.map(([a, y, d]) => uv(a, y - bottom + (k === 1 ? out - d : 0))));
     const lip = y0 - (kind === 'flat' ? 0.012 : 0.02);
     // It falls away from the glass, ends in a square nose and shows its underside from below.
-    quad([[left, lip, out], [right, lip, out], [right, y0, glassDepth], [left, y0, glassDepth]], 1);
+    quad([[left, lip, out], [right, lip, out], [right, y0, sillBack], [left, y0, sillBack]], 1);
     quad([[left, bottom, out], [right, bottom, out], [right, lip, out], [left, lip, out]], .93);
     quad([[left, bottom, 0], [left, bottom, out], [left, lip, out], [left, y0, 0]], .76);
     quad([[right, bottom, out], [right, bottom, 0], [right, y0, 0], [right, lip, out]], .76);
@@ -1375,23 +1427,24 @@ function windowAt(W, A, n, s, y0, w, h, o) {
  * A casing round an opening from `bottom` up to `top`: a jamb each side and a head, standing `proud` of the
  * wall and returning to `inner`, the depth of the door or pane inside it.
  */
-function openingCasing(W, P, left, right, bottom, top, width, proud, inner, colour, material = MAT.PLAIN) {
+function openingCasing(W, P, left, right, bottom, top, width, proud, inner, colour, material = MAT.PLAIN, head = width) {
   const edge = scale(colour, 0.74);
   const quad = (pts, c) => W.face(pts.map(p => P(...p)), c, material);
   if (W.lean > 1) {
     // A plain board behind the leaf.
     const d = inner - 0.006;
-    quad([[left - width, bottom, d], [right + width, bottom, d], [right + width, top + width, d], [left - width, top + width, d]], colour);
+    quad([[left - width, bottom, d], [right + width, bottom, d], [right + width, top + head, d], [left - width, top + head, d]], colour);
     return;
   }
-  quad([[left - width, bottom, proud], [left, bottom, proud], [left, top, proud], [left - width, top + width, proud]], colour);
-  quad([[right, bottom, proud], [right + width, bottom, proud], [right + width, top + width, proud], [right, top, proud]], colour);
-  quad([[left, top, proud], [right, top, proud], [right + width, top + width, proud], [left - width, top + width, proud]], colour);
+  quad([[left - width, bottom, proud], [left, bottom, proud], [left, top, proud], [left - width, top + head, proud]], colour);
+  quad([[right, bottom, proud], [right + width, bottom, proud], [right + width, top + head, proud], [right, top, proud]], colour);
+  quad([[left, top, proud], [right, top, proud], [right + width, top + head, proud], [left - width, top + head, proud]], colour);
   quad([[left, bottom, proud], [left, bottom, inner], [left, top, inner], [left, top, proud]], edge);
   quad([[right, bottom, inner], [right, bottom, proud], [right, top, proud], [right, top, inner]], edge);
   quad([[left, top, inner], [right, top, inner], [right, top, proud], [left, top, proud]], scale(colour, 0.6));
-  quad([[left - width, bottom, 0], [left - width, bottom, proud], [left - width, top + width, proud], [left - width, top + width, 0]], edge);
-  quad([[right + width, bottom, proud], [right + width, bottom, 0], [right + width, top + width, 0], [right + width, top + width, proud]], edge);
+  if (W.lean) return;
+  quad([[left - width, bottom, 0], [left - width, bottom, proud], [left - width, top + head, proud], [left - width, top + head, 0]], edge);
+  quad([[right + width, bottom, proud], [right + width, bottom, 0], [right + width, top + head, 0], [right + width, top + head, proud]], edge);
 }
 // Doors hang behind the face of their casing. Whatever is fixed to a door moves back with it.
 const DOOR_CASING = 0.066, DOOR_LEAF = 0.018, GARAGE_CASING = 0.052, GARAGE_LEAF = 0.012;
@@ -1796,6 +1849,8 @@ function mansardRoof(W, ring, { base, top, run, overhang, col, mat }, { trim, de
 // Near triangles of an ordinary house, and of any larger building. The few that would pass this get
 // plainer windows (Writer.lean).
 export const NEAR_HOUSE_TRIANGLES = 1500, NEAR_BUILDING_TRIANGLES = 2500;
+// From here on the front windows of a house have the simpler casing and sill of the others.
+const LEAN_TRIANGLES = 600;
 
 /**
  * Build one building into `buf`.
@@ -1807,8 +1862,10 @@ export function buildBuilding(buf, b, options = {}) {
   const from = GEOMETRY_ATTRIBUTES.map(([key]) => buf[key].length), indices = buf.idx.length;
   const service = options.lod === 'far' ? null : serviceEntry(b);
   let built = drawBuilding(buf, b, options, 0);
+  // Joinery goes by the house itself, so that yard and porch pieces photographed there never cost it a window.
+  const heavy = r => r.triangles + (service ? SERVICE_TRIANGLES : 0) >= limit || r.triangles - r.extra >= LEAN_TRIANGLES;
   const limit = ['residential', 'garage', 'shed'].includes(built.style?.treatment) ? NEAR_HOUSE_TRIANGLES : NEAR_BUILDING_TRIANGLES;
-  for (let lean = 1; lean <= 2 && built.windows > 0 && built.triangles + (service ? SERVICE_TRIANGLES : 0) >= limit; lean++) {
+  for (let lean = 1; lean <= 2 && built.windows > 0 && (lean > 1 ? built.triangles + (service ? SERVICE_TRIANGLES : 0) >= limit : heavy(built)); lean++) {
     GEOMETRY_ATTRIBUTES.forEach(([key], i) => { buf[key].length = from[i]; });
     buf.idx.length = indices;
     built = drawBuilding(buf, b, options, lean);
@@ -1862,7 +1919,8 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   // Drop repeated points.
   ring = ring.filter((p, i) => { const q = ring[(i + 1) % ring.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.05; });
   const signs = [];
-  const result = (extra = {}) => ({ triangles: W.triangles, windows: W.windows, bounds: W.box, style: S, signs, warnings, ...extra });
+  let extra = 0; // triangles of the pieces photographed about the house, not of the house
+  const result = (more = {}) => ({ triangles: W.triangles, windows: W.windows, extra, bounds: W.box, style: S, signs, warnings, ...more });
   if (ring.length < 3) return result();
   const treat = S.treatment;
   const area = polyArea(ring);
@@ -1920,7 +1978,9 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   }
 
   if (detail && fit?.streetDetails) {
+    const start = W.triangles;
     drawStreetGroups(W,fit.streetDetails,{floor,ground,detail,signs},MAT,lin);
+    extra += W.triangles - start;
   }
   if (b.industrialSite) {
     const allowance = buildIndustrialSite(W, b, { floor, base, ground, detail, signs }, MAT, lin);
@@ -3282,7 +3342,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
         const out = turn < 0 ? 0.012 : proud;
         const [left, right] = inward > 0 ? [near, far] : [far, near];
         W.wall(P(left, out), P(right, out), bottomTrim, top, trim, MAT.PLAIN);
-        if (lean > 1) continue;
+        if (lean || turn < 0) continue;
         if (inward > 0) W.wall(P(far, out), P(far, 0), bottomTrim, top, returned, MAT.PLAIN);
         else W.wall(P(far, 0), P(far, out), bottomTrim, top, returned, MAT.PLAIN);
       }
@@ -4752,7 +4812,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   const PE = (e) => (along, y, out) => [e.A[0] + e.dir[0] * along + e.n[0] * out, y, e.A[1] + e.dir[1] * along + e.n[1] * out];
   // Use the same elbows and bent kick-outs as the surveyed houses. Only
   // attach to an unobstructed corner under an actual low roof edge.
-  if (guttered && lean === 0 && !features.some(f => f.kind === 'downspout')) {
+  if (guttered && lean < 2 && !features.some(f => f.kind === 'downspout')) {
     let left = 2;
     const faces = lot & 4 ? ['front', 'back', 'left', 'right'] : ['back', 'front', 'right', 'left'];
     for (const [i, face] of faces.entries()) {
@@ -4800,10 +4860,23 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     const u = main.u0 + (main.u1 - main.u0) * (lot & 256 ? 0.36 : 0.63), v = main.v0 + (main.v1 - main.v0) * 0.3;
     const y = roofHeight(u, v), up = roofHeight(u, v - 0.3);
     if (y == null || up == null || Math.abs(y - up) > 0.5) return;
-    const r = 0.036, col = lot & 512 ? lin('#d9d7d0') : dark, top = y + 0.32;
+    const r = 0.036, col = lot & 512 ? lin('#d9d7d0') : dark, top = Math.min(y + 0.32, roofHeight(u, (main.v0 + main.v1) / 2) ?? y);
+    if (top < y + 0.16) return;
     W.box3(u - r, u + r, y - 0.05, top, v - r, v + r, col, MAT.PLAIN);
   }
 
+  // Where the roof meets a wall: its height there, its rise a metre inwards, and how far outside the roof's own
+  // walls the mapped outline stands, up to a metre. Null when no roof is found that close.
+  const roofLine = (e, s) => {
+    const at = d => { const [u, , v] = PE(e)(s, 0, -d); return roofHeight(u, v); };
+    for (let gap = 0; gap <= 1; gap += 0.1) {
+      const low = at(gap + 0.02), high = at(gap + 0.22);
+      if (low !== null && high !== null) return { y: low - (high - low) * 5 * gap, rise: (high - low) * 5, gap };
+    }
+    return null;
+  };
+  // How tall a head casing can be before it would come out through the eave.
+  const headRoom = (e, top, width) => clamp(e.top - top - 0.01, 0.015, width);
   let patioReach = 0;
   features.forEach((f, i) => {
     if (f.kind === 'awning' || f.kind === 'clerestory' || f.kind === 'site-wall' || f.kind === 'board-fence' || f.kind === 'yard-playset'
@@ -4821,10 +4894,16 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       const P = PE(e);
       if (f.kind === 'window') {
         const w = clamp(num(f.w, 1.0), 0.3, 8);
-        const h = clamp(num(f.h, 1.3), 0.3, 4);
+        let h = clamp(num(f.h, 1.3), 0.3, 4);
         let y = num(f.y, 0.9);
         if ((f.storey ?? 0) > 0 && y < storeyH - 0.3) y += f.storey * storeyH;
-        const y0 = floor + y;
+        // The head casing fits under the eave: a window drawn a little too high comes down to it.
+        const eaves = [s - w / 2, s + w / 2].map(at => roofLine(e, at)).filter(r => r && r.rise > 0.05 && r.y > floor + y + h * 0.6);
+        const over = f.gable === true || f.style === 'bay' || fit?.partsFromRoof ? 0
+          : floor + y + h + 0.075 - Math.min(e.top, ...eaves.map(r => r.y - 0.02));
+        const down = clamp(over, 0, Math.min(0.3, Math.max(0, y - 0.45)));
+        const y0 = floor + y - down;
+        if (over > down) h = Math.max(h * 0.6, h - (over - down));
         if (s - w / 2 < -0.05 || s + w / 2 > e.L + 0.05) warnings.push(`${label} runs off the end of its wall`);
         const openingTop = f.gable === true ? Math.min(...[s - w / 2, s + w / 2].map(at =>
           gableRoofAt(P, at, 0.08) ?? e.top)) - 0.08 : e.top;
@@ -4899,7 +4978,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
         if (arched) {
           roundArchDoor(W, P, s, dy, w, h, col, isHex(f.archColour) ? lin(f.archColour) : trim, casing);
         } else {
-          openingCasing(W, P, s - w / 2, s + w / 2, dy, dy + h, 0.1, DOOR_CASING, DOOR_LEAF, trim);
+          openingCasing(W, P, s - w / 2, s + w / 2, dy, dy + h, 0.1, DOOR_CASING, DOOR_LEAF, trim, MAT.PLAIN, headRoom(e, dy + h, 0.1));
           const D = setBack(P, 0.04 - DOOR_LEAF);
           const leaves = dbl ? 2 : 1;
           const panel = f.glazedPanel && typeof f.glazedPanel === 'object' ? f.glazedPanel : null;
@@ -4990,7 +5069,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
         if (s - w / 2 < -0.05 || s + w / 2 > e.L + 0.05) warnings.push(`${label} runs off the end of its wall`);
         if (fy + h > e.top + 0.05) warnings.push(`${label} is above the eaves`);
         occupy(e, s - w / 2, s + w / 2, fy, fy + h, label);
-        openingCasing(W, P, s - w / 2, s + w / 2, fy, fy + h, 0.12, GARAGE_CASING, GARAGE_LEAF, trim);
+        openingCasing(W, P, s - w / 2, s + w / 2, fy, fy + h, 0.12, GARAGE_CASING, GARAGE_LEAF, trim, MAT.PLAIN, headRoom(e, fy + h, 0.12));
         garageLeaf(W, setBack(P, 0.04 - GARAGE_LEAF), s, fy, w, h, isHex(f.colour) ? lin(f.colour) : garageCol,
           f, details.has('garage-windows'));
       }
@@ -5142,16 +5221,13 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       if (!hit) { warnings.push(`${label} is off the face`); return; }
       const { e, s } = hit;
       const P = PE(e);
-      const inside = (out) => {
-        const [u, , v] = P(s, 0, out);
-        return roofHeight(u, v);
-      };
-      const outerY = inside(-0.02), innerY = inside(-0.22);
+      const line = roofLine(e, s);
       // Up to the outlet in the bottom of the gutter, or just behind a plain fascia.
-      const slope = outerY !== null && innerY !== null ? (outerY - innerY) / 0.20 : 0;
+      const slope = line ? -line.rise : 0;
       const gutter = guttered && slope < -0.05;
-      const reach = Math.max(0.08, gutter ? o + 0.042 : o - 0.03);
-      const head = (outerY ?? e.top) + slope * ((gutter ? o : reach) + 0.02) - (gutter ? 0.098 : 0.14);
+      const eave = Math.max(0, o - (line?.gap ?? 0));
+      const reach = Math.max(0.08, gutter ? eave + 0.042 : eave - 0.03);
+      const head = (line?.y ?? e.top) + slope * ((gutter ? eave : reach) + 0.02) - (gutter ? 0.098 : 0.14);
       const toe = groundUnder(P, s, 0.22);
       if (head < toe + 0.75) { warnings.push(`${label} has insufficient clearance`); return; }
       const colour = isHex(f.colour) ? lin(f.colour) : trim;
@@ -5375,6 +5451,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     if (p.kind === 'shrub' || p.kind === 'cone') return cost + (p.detail ? 70 : 40);
     return cost + 16;
   }, W.triangles) > 1500;
+  const planted = W.triangles;
   planting.forEach((p, i) => {
     const face = FACES.includes(p.face) ? p.face : 'front';
     const label = `${p.kind ?? 'planting'} #${i} (${face})`;
@@ -5479,6 +5556,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     else if (p.kind === 'lamp-post') lampAt(u, v, gy);
     else warnings.push(`${label}: unknown kind`);
   });
+  extra += W.triangles - planted;
 
   // Carport beside the house on the garage side.
   if (g.type === 'carport' && residential && g.side !== 'centre') {
@@ -5994,22 +6072,38 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           float mark = coded.g - lights.g;
           float stile = 0.0, sashShade = 1.0, screen = 0.0;
           vec3 sashColour = vec3(0.77, 0.76, 0.72);
-          if (mark > 0.17 && mark < 0.33 && dist < 70.0) {
+          float reveals = 0.0;
+          vec2 opening = vec2(0.0);
+          if (mark > 0.17 && mark < 0.45 && dist < 70.0) {
             float code = floor(fract(vCol.b * 64.0) * 1024.0);
             vec2 size = 0.3 + 0.1 * vec2(floor(code / 32.0), mod(code, 32.0));
+            bool recess = mark > 0.35;
+            opening = size;
+            if (recess) {
+              // The pane lies 38 mm behind this face: follow the line of sight to it, or to the side of the
+              // opening it meets first.
+              vec2 fringe = fwidth(uv) + 1e-4;
+              uv += .038 * vec2(dot(V.xz, vec2(N.z, -N.x)), -V.y) / max(nv, .12) / size;
+              vec2 past = max(-uv, uv - 1.0);
+              reveals = smoothstep(-.5, .5, max(past.x / fringe.x, past.y / fringe.y));
+              sashShade = past.x > past.y ? .70 : .52;
+              uv = clamp(uv, 0.0, 1.0);
+              border = min(uv, 1.0 - uv);
+            }
             vec2 away = border * size;
             float inset = min(away.x, away.y);
             float px = max(fwidth(uv.x) * size.x, fwidth(uv.y) * size.y);
             float paint = coded.r - lights.r;
+            if (paint < .04) sashColour = vec3(.10, .085, .075);
             // 36 mm stiles in the shade of the casing, with a dark bead where the glass sits.
             if (paint > 0.04) {
               float tone = clamp((paint - 0.08) / 0.32, 0.0, 1.0);
               sashColour = mix(vec3(0.055, 0.050, 0.046), vec3(0.77, 0.76, 0.72), tone * tone);
               stile = aa(inset, .036, px);
-              sashShade = mix(.62, 1.0, smoothstep(.0, .022 + px, inset)) * (1.0 - .45 * aa(abs(inset - .034), .004, px));
+              if (reveals < .5) sashShade = mix(.62, 1.0, smoothstep(.0, .022 + px, inset)) * (1.0 - .45 * aa(abs(inset - .034), .004, px));
             }
             // An insect screen over the lower sash dulls the reflection and greys the room.
-            if (mark > 0.25) screen = (1.0 - smoothstep(.478, .478 + fwidth(uv.y), uv.y)) * (1.0 - smoothstep(30., 70., dist));
+            if (recess ? vCol.b < .72 && lights.g == 2.0 : mark > 0.25) screen = (1.0 - smoothstep(.478, .478 + fwidth(uv.y), uv.y)) * (1.0 - smoothstep(30., 70., dist));
           }
           vec3 inside = vec3(0.06, 0.075, 0.085);
           float blind = 0.0;
@@ -6060,10 +6154,15 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
             float sash = 1.0 - smoothstep(0.017, 0.028 + fwidth(uv.y), abs(uv.y - 0.47));
             bar = max(mullion, sash * step(0.27, abs(uv.x - 0.5)));
           } else {
-            if (cols > 1.0) bar = max(bar, joint(fract(g.x), 0.03 * cols, fw.x));
-            if (rows > 1.0) bar = max(bar, joint(fract(g.y), 0.025 * rows, fw.y));
+            // Between two sashes the rails are wide; many small lights are divided by 22 mm muntins.
+            vec2 wide = opening.x > 0.0
+              ? (cols * rows > 4.0 ? vec2(.011) : vec2(.026, .019)) * vec2(max(cols, 1.0), max(rows, 1.0)) / opening
+              : vec2(.03 * cols, .025 * rows);
+            if (cols > 1.0) bar = max(bar, joint(fract(g.x), wide.x, fw.x));
+            if (rows > 1.0) bar = max(bar, joint(fract(g.y), wide.y, fw.y));
           }
-          col = mix(col, vec3(0.77, 0.76, 0.72), bar * (1.0 - smoothstep(30.0, 90.0, dist)));
+          col = mix(col, sashColour, bar * (1.0 - smoothstep(30.0, 90.0, dist)));
+          stile = max(stile, reveals);
           col = mix(col, sashColour * sashShade, stile * (1.0 - smoothstep(30.0, 70.0, dist)));
           bar = max(bar, stile);
           float roomLit = smoothstep(0.50, 0.56, seed);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import './three-register.mjs';
-import { GeoBuffer, MAT, NEAR_HOUSE_TRIANGLES, buildBuilding, frontOf } from '../../public/golf/js/houses.js';
+import { GeoBuffer, MAT, NEAR_HOUSE_TRIANGLES, buildBuilding, buildingMaterial, frontOf } from '../../public/golf/js/houses.js';
 import { MAT_FACADE_GLSL } from '../../public/golf/js/mat-facade.js';
 import { SERVICE_TRIANGLES, SPOT, planServiceEntry, serviceEntry } from '../../public/golf/js/service-drops.js';
 import { LAP_CLASS_STEP, LAP_COURSES, lapClass } from '../../public/golf/js/siding-courses.js';
@@ -46,32 +46,36 @@ test('lap siding shows a course height measured in town, the same in the builder
   }
 });
 
-test('windows stand in casings with the glass set back, and tell the shader their size', () => {
-  let seen = 0;
-  for (const id of [184292005, 559970876, 241811170]) {
-    const { buf } = near(house(id));
+test('windows stand proud of the wall and tell the shader how large and how deep their opening is', () => {
+  let seen = 0, deep = 0;
+  for (const id of [184292005, 559970876, 241811170, 840]) {
+    const { buf } = near(house(id)), poly = house(id).poly;
+    const inside = [0, 1].map(k => poly.reduce((sum, q) => sum + q[k], 0) / poly.length);
     for (let i = 0; i < buf.idx.length; i += 6) {
       const a = buf.idx[i];
       if (buf.mat[a] !== MAT.GLASS) continue;
-      const [r, g, b] = buf.col.slice(a * 3, a * 3 + 3), rows = Math.round(g * 10);
-      if (g * 10 - rows < 0.15 || r * 10 > 9.5) continue;
+      const [r, g, b] = buf.col.slice(a * 3, a * 3 + 3), mark = g * 10 - Math.round(g * 10);
+      if (mark < 0.15 || r * 10 > 9.5) continue;
       const p = [0, 1, 2, 3].map(k => buf.pos.slice((a + k) * 3, (a + k) * 3 + 3));
       const code = (b * 64 % 1) * 1024;
       const w = Math.floor(code / 32) / 10 + 0.3, h = Math.floor(code % 32) / 10 + 0.3;
       const width = Math.hypot(p[1][0] - p[0][0], p[1][2] - p[0][2]), height = Math.abs(p[2][1] - p[1][1]);
       assert.ok(Math.abs(w - width) < 0.16 && Math.abs(h - height) < 0.16, `${id}: ${w}x${h} for ${width}x${height}`);
-      // Some trim beside this pane stands at least 3 cm nearer the viewer than the glass.
-      const centre = p[0].map((_, k) => (p[0][k] + p[2][k]) / 2), poly = house(id).poly;
+      seen++;
+      // Either the shader sets the pane back (mark 4), or the casing round it stands 3 cm nearer the viewer.
+      if (mark > 0.35) { deep++; continue; }
+      const centre = p[0].map((_, k) => (p[0][k] + p[2][k]) / 2);
       const n = [(p[1][2] - p[0][2]) / width, 0, (p[0][0] - p[1][0]) / width];
-      const inside = [0, 1].map(k => poly.reduce((sum, q) => sum + q[k], 0) / poly.length);
       if ((centre[0] - inside[0]) * n[0] + (centre[2] - inside[1]) * n[2] < 0) { n[0] = -n[0]; n[2] = -n[2]; }
       const proud = faces(buf, MAT.PLAIN).filter(t => t.some(q => Math.hypot(q[0] - centre[0], q[1] - centre[1], q[2] - centre[2]) < Math.hypot(width, height) / 2 + 0.2))
         .map(t => Math.max(...t.map(q => (q[0] - centre[0]) * n[0] + (q[2] - centre[2]) * n[2])));
       assert.ok(proud.some(d => d > 0.03 && d < 0.4), `${id}: flat window`);
-      seen++;
     }
   }
-  assert.ok(seen >= 12, `${seen} windows`);
+  assert.ok(seen >= 16 && deep >= 8, `${seen} windows, ${deep} by the shader`);
+  const source = buildingMaterial().fragmentShader;
+  assert.match(source, /bool recess = mark > 0\.35;/);
+  assert.match(source, /uv \+= \.038 \* vec2\(dot\(V\.xz, vec2\(N\.z, -N\.x\)\), -V\.y\)/);
 });
 
 test('ordinary houses keep under the triangle budget with their meter and mast', () => {

@@ -42,8 +42,7 @@ test('lanterns, shutters, fascia and planting batch into the near mesh alone', (
     const distant = buildBuilding(far, house(id), { ground, lod: 'far' });
     assert.deepEqual(report.warnings, []);
     assert.deepEqual(distant.warnings, []);
-    // Window casings, door jambs, gutters and downspouts with real depth; the town's limit is 1,500.
-    assert.ok(report.triangles < 1000 && distant.triangles <= 60, id + ' ' + report.triangles);
+    assert.ok(report.triangles < 750 && distant.triangles <= 60);
     for (const mat of [MAT.PORCH_LAMP, MAT.LOUVER, MAT.FASCIA]) {
       assert.ok(near.mat.includes(mat), id + ' material ' + mat);
       assert.ok(!far.mat.includes(mat));
