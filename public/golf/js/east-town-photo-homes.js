@@ -497,11 +497,8 @@ etSurvey('John F Kennedy Avenue', [623.52, 1228.91], [
   // white columns with a rail; two sashes down the west wall. In 2026 a
   // timber ramp runs west along the front from the porch (2645, 2646).
   [911364552, [302, 2645, 2646], {
-    style: etMetal('#ecedea', '#8e9293'),
-    fit: { ...etBase(.45, '#9e9a91', 'block'), parts: [
-      etBWhole(etPart('hip', [644.56, 1210.10], 14.6, 7.58, 1.598, 240.223, 3.0, 4.9)),
-      etBWhole(etPart('hip', [646.65, 1205.10], 10.7, 2.5, 1.598, 240.223, 3.0, 3.9)),
-      etBWhole(etPart('gable', [642.37, 1211.33], 5.0, 7.7, -3.114, 240.223, 3.0, 5.1))] },
+    style: etMetal('#ecedea', '#5f6266'),
+    fit: { ...etBase(.45, '#9e9a91', 'block'), parts: sections(1.5542, 240.48, [644.6, 1210.07, 15.1, 7.9, 3, 4.75], [644.48, 1211.62, 4.6, 5, 3.35, 4.85, 'gable', 'd'], [646.67, 1204.98, 10.8, 2.8, 2.5, 3.1, 'shed', 'w', { eaves: [2.5, 3.1] }]) },
     add: [etSash(.21, 1.45, null, 1.0, 1.25), etSash(.41, .75, null, 1.0, 1.25), etSash(.515, .75, null, 1.0, 1.25),
       etDoor(.7, etWhite, .5), etSash(.84, .8, null, 1.0, 1.25),
       etPorch(.62, .995, 2.0, 'shed', 3, { postWidth: .24, colour: etWhite, postColour: etWhite, roofColour: '#2f3032',

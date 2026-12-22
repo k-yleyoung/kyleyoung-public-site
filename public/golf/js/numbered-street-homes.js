@@ -2,7 +2,7 @@
 // occasionally differs from the atlas's nearest road on a corner. Only the
 // geometry and the camera/view indices are used. Distances are in metres.
 import { frontage } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, glass } from './photo-kit.js';
 
 const { cream, white, coal, cedar, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, row, siding, brick } = frontage;
@@ -199,11 +199,11 @@ export function numberedStreetHomes(block) {
     }],
     [1043606691,[1182,1185],{
       front:north,style:{...cottage('#adb6b6','#c6c9c7'),roofMaterial:'metal'},
-      add:[sash(.165,1.13),door(.5,'#797f7c',.52),lamp(.618),sash(.773,1.27),drain(.991),
-        peak(.481,.92,3.42,1.14),porch(.059,.961,2.26,'shed',3,{postColour:cream,postWidth:.122,roofRise:.81})],
+      add:[sash(.24,1.13),door(.5,'#797f7c',.52),lamp(.618),sash(.773,1.27),
+        {...sash(.52,.95,null,3.75,1.15),gable:true},{...sash(.42,.8,null,3.9,1,'left'),gable:true},sash(.3,.75,null,.9,1.2,'left'),sash(.58,.75,null,.9,1.2,'left'),sash(.3,.8,null,.9,1.2,'right'),sash(.7,.8,null,.9,1.2,'right'),porch(.059,.961,2.26,'shed',3,{postColour:cream,postWidth:.122,roofRise:.81})],
       entryWalk:path([[-146.14,2162.68],[-146.13,2167.83],[-145.88,2171.92]],.92),
       planting:[bush(.072,2.17,1.41,'#405b2e',2.81),bush(.29,2.62,1.79,'#506d34',3.11),
-        bush(.708,2.19,1.43,'#466233',3.08),bush(.937,2.32,1.87,'#3c5c29',2.64)],
+        bush(.708,2.19,1.43,'#466233',3.08),bush(.937,2.32,1.87,'#3c5c29',2.64)], fit: { parts: sections(-1.5708, 230.52, [-145.44, 2178.26, 8.1, 9.4, 3.4, 6.75], [-145.59, 2175.61, 5, 4.3, 3.5, 5.95, 'gable', 'd'], [-145.39, 2183.76, 7.8, 2, 2.4, 3.3, 'shed', 'w', { eaves: [2.4, 3.4] }]) }, outline: [[-141.49, 2184.76], [-149.39, 2184.76], [-149.39, 2173.56], [-141.49, 2173.56]],
     }],
   ]);
 
@@ -246,11 +246,10 @@ export function numberedStreetHomes(block) {
   ]);
   block('2nd Street',[-70.62,2246.15],[
     [9994376,[1274,1275],{
-      style:{...brick('#c39777','#b99470'),form:'ranch',storeys:1,roof:'gable', wallColour: '#a68c70'},
-      add:[sash(.168,1.06,coal),sash(.537,1.07,coal),sash(.849,1.08,coal),lamp(.731),
-        porch(.694,.992,.62,'gable',0,{roofOnly:true,gableMaterial:'brick',gableColour:'#a68c70',roofRise:1.57,apron:.38}),
-        door(.401,cream,.57,'right'),drain(.028)],
-      planting:[...row([.089,.198,.308,.429,.552,.672,.791,.904],.93,.54,'#655738',.8)], fit: { parts: sections(1.5614, 232.42, [-65.78, 2229.4, 16.97, 6.5, 3.34, 4.76], [-69.5, 2228.24, 9.55, 9.55, 2.56, 3.68, 'hip', 'd'], [-61.03, 2226.83, 7.43, 12.2, 3.08, 5.18, 'gable', 'd']) },
+      style:{...brick('#c39777','#b99470'),form:'ranch',storeys:1,roof:'gable', wallColour: '#988470'},
+      add:[sash(.168,1.06,coal),sash(.537,1.07,coal),sash(.849,1.08,coal),{kind:'gable-vent',face:'front',u:.79,y:3.9,w:.45,h:.45,colour:'#988470',gable:true},
+        sash(.14,.95,coal,null,null,'right'),door(.4,cream,.57,'right'),{...glass('right',.63,2.1,.75,1.35,cream,[3,1]),shutters:coal},porch(.35,.47,1.4,'none',0,{face:'right'}),drain(.985),drain(.028)],
+      planting:[...row([.089,.198,.308,.429,.552,.672,.791,.904],.93,.54,'#655738',.8)], fit: { parts: sections(1.5622, 232.42, [-65.67, 2229.72, 16.8, 6.7, 3.3, 4.95, 'hip'], [-61.04, 2226.88, 7.5, 12.3, 3.1, 5.05, 'gable', 'd'], [-69.46, 2225.15, 9.7, 3.3, 2.7, 3.5, 'shed', 'w', { eaves: [2.7, 3.5] }]) },
     }],
     [1067175828,[1277],{
       style:cottage('#c9b196','#ac7d56'),fit:{blankFaces:['left','right','back']},

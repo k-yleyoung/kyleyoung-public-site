@@ -26,7 +26,7 @@
 //  Outbuildings in targets.json (garages, sheds, carport) are left to the
 //    generator; this pass only takes kind 'house'.
 import { frontage as esFrontage, applyStreetFit as esApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, porch as kitPorch, sash as kitSash, gableLight, door as kitDoor } from './photo-kit.js';
 
 const { white: esWhite, sash: esSash, door: esDoor, lamp: esLamp, drain: esDrain, porch: esPorch,
   picture: esPicture, garage: esGarage, cladding: esCladding, siding: esSiding } = esFrontage;
@@ -520,15 +520,14 @@ esSurvey('Jefferson Street', [771.73, 1535.86], [
   // white handrails near the south end (0494).
   [839161962, [494], {
     style: { ...esSiding('#eeeeea', '#5c4b43', '#f4f4f1'), form: 'two-storey', storeys: 2 },
-    fit: { ...esBase(.6, '#b2a58c', 'stone'), outlineWalls: false, parts: [
-      esBox([782.7, 1526.9], [800.0, 1532.2], 241.443, 5.5, 7.9, 'gable', 'ew', -.027),
-      esBox([782.6, 1521.45], [800.0, 1526.9], 241.443, 3.4, 5.2, 'gable', 'ew', -.027),
-    ] },
+    fit: { ...esBase(.6, '#b2a58c', 'stone'), parts: sections(-3.124, 241.89, [791.28, 1526.8, 9.6, 9.9, 5.6, 10.2, 'hip'], [788.49, 1528.9, 5.3, 4.6, 5.6, 8.4, 'gable', 'd'], [792.98, 1529.38, 4.9, 4.6, 5.6, 8.5], [793.07, 1524.43, 5.2, 4.6, 5.6, 8.5], [798.09, 1525.92, 7.6, 4.7, 3.7, 7, 'gable', 'd']) },
     add: [esSash(.235, 1.0, null, .6, 1.5), esSash(.417, .6, null, .6, 1.5), { ...esDoor(.64, '#f4f4f1', .55), w: .9 },
-      esSash(.84, .8, null, .6, 1.5), { ...esSash(.668, .55, null, .9, 1.2), storey: 1 }, { ...esSash(.722, .55, null, .9, 1.2), storey: 1 },
-      esPorch(.0, .5, 2.5, 'shed', 3, { ...esJeffersonPorch, railing: true }),
-      esPorch(.5, 1.0, 2.5, 'shed', 3, { ...esJeffersonPorch, railing: true, stepAt: .7, stepRails: true, stepRailColour: '#f4f4f1' }),
-      esStack([790.0, 1529.5], 241.443, 8.4, .6, '#8a4a3c')],
+      esSash(.84, .8, null, .6, 1.5), { ...esSash(.685, .55, null, .9, 1.2), storey: 1 }, { ...esSash(.745, .55, null, .9, 1.2), storey: 1 },
+      esPorch(.0, .5, 2.8, 'shed', 3, { ...esJeffersonPorch, railing: true }),
+      esPorch(.5, 1.0, 2.8, 'shed', 3, { ...esJeffersonPorch, railing: true, stepAt: .8, stepRails: true, stepRailColour: '#f4f4f1' }),
+      esStack([792.22, 1527.42], 241.443, 11.2, .7, '#8a4a3c'),
+      kitPorch(0, .5, 2.2, 'shed', 3, { ...esJeffersonPorch, face: 'right', steps: 0 }), { ...kitSash(.13, .7, null, .9, 1.2, 'right'), storey: 1 }, { ...kitSash(.47, .7, null, .9, 1.2, 'right'), storey: 1 }, { ...kitSash(.25, .7, null, .9, 1.2), storey: 1 }, gableLight(.725, .5, 6.7, .7), kitDoor(.3, '#f4f4f1', .55, 'right'), kitSash(.14, .8, null, .7, 1.4, 'right'), kitSash(.5, .8, null, .7, 1.4, 'right'), ...[.35, .7].map(u => kitSash(u, .8, null, .7, 1.4, 'left')), ...[.5, .8].map(u => ({ ...kitSash(u, .7, null, .9, 1.2, 'left'), storey: 1 }))],
+    outline: [[800.31, 1522.16], [800.18, 1529.66], [796.08, 1529.58], [796.04, 1531.58], [786.24, 1531.41], [786.41, 1521.91]],
   }],
   // Taupe lap-sided hip-roofed ranch under grey shingles, a red brick
   // wainscot along the Jefferson front with the door between two white

@@ -156,20 +156,21 @@ wdwSurvey('Woodward Street', [845.97, 1453.35], [
   // the street. Wood-railed front deck with a shed roof, upper gable sash,
   // dark block foundation; two windows on the north wall.
   [846208350, [2520, 2517, 2521, 2522], {
-    style: wdwMetal('#efefea', '#4f7a58'),
+    style: wdwMetal('#efefea', '#7b9683'),
     fit: { ...wdwBase('concrete', '#56585a', .5),
       // Street gable faces west. The central 3DEP cross-section peaks across
       // the narrow span. The low end returns are the porch and rear addition.
-      parts: [{ c: [863.6, 1464.1], w: 13.1, d: 6.4, angle: 1.593, type: 'gable',
-        ridgeDir: 1.593, eave: 4.43, ridge: 7.1, datum: 242.724, continuous: true }],
+      parts: sections(3.1382, 242.96, [862.95, 1464.79, 6.8, 9, 4.35, 6.65, 'gable', 'd'], [868.8, 1464.77, 6.8, 2.9, 3, 4, 'shed', 'w', { eaves: [2.9, 4.0] }]),
     },
     add: [wdwPorch(.04, .96, 2.0, 'shed', 2, { railing: true, postWidth: .13, roofRise: .3, colour: wdwWhite,
-        postColour: wdwWhite, roofColour: '#4f7a58', deckColour: '#7a6550' }),
+        postColour: wdwWhite, roofColour: '#7b9683', deckColour: '#7a6550' }),
       wdwSash(.18, .8, null, .95, 1.2), wdwDoor(.42, wdwWhite, .5), wdwLamp(.55), wdwSash(.75, .8, null, .95, 1.2),
       wdwGableLight(.5, .7, 3.95, .9), wdwDrain(.01), wdwDrain(.99),
-      ...wdwLights('left', [.45, .65], .78, .95, 1.25), ...wdwLights('right', [.4, .7], .78, .95, 1.25)],
+      ...wdwLights('left', [.45, .65], .78, .95, 1.25), ...wdwLights('right', [.4, .7], .78, .95, 1.25),
+      { kind: 'dormer', face: 'right', pos: [862.06, 1467.59], style: 'gable', w: 1.9, wallHeight: 1, rise: .8 }, { kind: 'dormer', face: 'left', pos: [862.04, 1461.99], style: 'gable', w: 1.9, wallHeight: 1, rise: .8 }, { ...stack([863.35, 1464.79], 242.96, 7.5, '#8a4f3e', .6, .6) }, kitSash(.55, .7, null, 3, 1.1, 'right'), kitSash(.42, .7, null, 3, 1.1, 'left')],
     planting: [wdwBush(.08, .9, .8, '#4a6631', .7)],
     entryWalk: wdwFootpath([[855, 1463.3], [851.5, 1463.3], [848.6, 1463.3]]),
+    outline: [[870.24, 1461.37], [870.26, 1468.17], [858.46, 1468.21], [858.44, 1461.41]],
   }],
 ]);
 

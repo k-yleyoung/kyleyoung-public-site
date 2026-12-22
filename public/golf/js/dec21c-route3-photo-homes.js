@@ -191,7 +191,7 @@ P = lot(-698.94, 1295.84, 4.694, 233.39, 233.27, 10.75);
 picture(4869, 'Edgewood Drive', [-714.91, 1320.61], [
   // White wide-lap cottage: gabled main house, grey shingles carried down over a low addition on the south side.
   [265336319, {
-    parts: [P(-5.3, 2.8, -3.2, 3.2, 3.4, 5.6, 'gable', 'u'), P(2.8, 5.4, -3.2, 3.2, 2.6, 3.7, 'hip', 'v')],
+    parts: sections(3.1232, 233.49, [-700.06, 1294.6, 8.4, 4.7, 3.3, 5.45], [-697.64, 1295.66, 10.6, 4.1, 2.8, 5.4, 'gable', 'd'], [-700.66, 1299.96, 2.5, 3.3, 2.6, 3.5, 'hip', 'd']),
     style: siding(white, '#8b8b8e', trim), fit: base(.5), driveway: P.gravel(-7, 0, 3.4),
     add: [sash(.08, .7, null, .8, 1.35), sash(.32, .75, null, .9, 1.05), door(.6, white, .6), stoop(.52, .68, 1.2, { colour: '#7d4a35', deckColour: '#7d4a35', railing: [0, .5], railPattern: 'open' }), sash(.86, .8, null, .7, 1.2),
       sash(.25, .8, null, .8, 1.2, 'right'), sash(.6, .7, null, .9, .95, 'right'), sash(.88, .6, null, 1, .8, 'right')],
@@ -1175,7 +1175,7 @@ picture(4944, 'West Calhoun Street', [-1387.54, 1572.38], [
 ]);
 picture(4945, 'West Calhoun Street', [-1387.54, 1572.38], [], [
   // Grey ranch past the red maple, brown shingles, wide garage door with lights at the near end.
-  [1754114925, { wall: 'siding', wallColour: '#aaa7a4', roofColour: '#93847e', trim, roof: 'hip', garage: { type: 'attached', doors: 1, wide: true, side: 'left', faces: 'street', colour: '#c9c6c0' }, details: ['garage-windows'], porch: 'stoop' }],
+  [1754114925, { wall: 'siding', wallColour: '#aaa7a4', roofColour: '#93847e', trim, roof: 'gable', garage: { type: 'attached', doors: 1, wide: true, side: 'left', faces: 'street', colour: '#c9c6c0' }, details: ['garage-windows'], porch: 'stoop' }],
 ]);
 
 // ================================================= Peacher Street and Webster Street

@@ -98,6 +98,11 @@ const REVISED = new Map([
     outline: [[-619.15, 1248.67], [-611.15, 1248.53], [-610.93, 1261.02], [-618.93, 1261.16]],
     keep: () => false,
     add: [{ ...porch(.2, .57, 1.9, 'shed', 3, { floorOffset: .44, eave: 2.6, datum: 234.65, roofRise: .3, roofColour: '#8f7468', colour: '#8f8167', deckColour: '#827b68', balusterColour: '#a09375', railing: true }), ramp: { side: 'left', length: 4.25, width: 1.12 } }, porch(.58, .985, 1.9, 'shed', 2, { steps: 0, floorOffset: .44, eave: 2.6, datum: 234.65, roofRise: .3, roofColour: '#8f7468', colour: '#8f8167', deckColour: '#827b68', balusterColour: '#a09375', railing: true }), kitDoor(.5, '#eeeeea', .5), sash(.28, 1.1, '#5d5149', .9, 1.35), pair(.72, 1.6, .9, 1.35), vent(.28, 4.1), { ...stack([-616.69, 1257.82], 234.65, 6.2, '#a5614a', .5, .5) }, ...lights('left', [.12, .5, .75]), ...lights('right', [.3, .6]), ...lights('back', [.3, .7])] }],
+  // Bungalow with a gabled dormer on each slope and an enclosed porch under its own low roof.
+  [327245178, { views: [5051],
+    style: { dormers: { count: 0 }, porch: 'none', wallColour: '#e9ecee' },
+    parts: sections(-3.138, 241.56, [942.11, 1052.89, 8.9, 12.4, 3, 5.65, 'gable', 'd'], [934.21, 1052.76, 8.9, 3.8, 2.6, 3.6, 'shed', 'w', { eaves: [3.7, 2.7] }]),
+    add: [{ kind: 'dormer', face: 'left', pos: [941.42, 1049.93], style: 'gable', w: 2.4, wallHeight: .7, rise: .9 }, { kind: 'dormer', face: 'right', pos: [941.4, 1055.83], style: 'gable', w: 2.4, wallHeight: .7, rise: .9 }, sash(.6, .8, null, .8, 1.35, 'left'), sash(.78, .8, null, .8, 1.35, 'left'), sash(.3, .8, null, .8, 1.35, 'left'), sash(.12, .8, null, .8, 1.35), sash(.27, .8, null, .8, 1.35), sash(.42, .8, null, .8, 1.35), kitDoor(.7, '#eeeeea', .5), sash(.86, .8, null, .8, 1.35), ...lights('right', [.3, .7]), ...lights('back', [.3, .7])] }],
 ]);
 
 export function reviseHome(b) {

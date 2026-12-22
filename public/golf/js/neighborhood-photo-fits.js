@@ -671,8 +671,9 @@ survey('Northwood Terrace',[-1191.3,1218.69],[
     style:{ ...siding('#e2dbc0','#776b60'),form:'ranch',storeys:1 },
     add:[sash(.189,1.16,coal),sash(.391,1.1,coal),{...picture(.73,2.26,.89,1.31),shutters:coal},drain(.97),
       door(.683,'#534636',.62,'left'),porch(.585,.781,1.29,'shed',2,{face:'left'}),lamp(.752,'left'),
-      sash(.227,.91,coal,.91,1.16,'left')],
-    planting:[...row([.076,.211,.385,.61,.752,.91],1.34,.84,'#506330'),bed(.715,3.79,.87,5,blush,1.59)],
+      sash(.227,.91,coal,.91,1.16,'left'),
+      { kind: 'gable-vent', face: 'front', u: .5, y: 3.9, w: .4, h: .4, colour: '#e2dbc0', gable: true }],
+    planting:[...row([.076,.211,.385,.61,.752,.91],1.34,.84,'#506330'),bed(.715,3.79,.87,5,blush,1.59)], fit: { parts: [{c: [-1212.62, 1220.13], w: 9, d: 7.2, angle: -0.0078, datum: 225.87, eave: 3.7, ridge: 5.75, type: 'gable', ridgeDir: 1.563, heading: 'compass', continuous: true}, {c: [-1205.92, 1220.07], w: 9, d: 6.6, angle: -0.0078, datum: 225.87, eave: 2.95, ridge: 4.8, type: 'gable', ridgeDir: 1.563, heading: 'compass', continuous: true}] },
   }],
 ]);
 

@@ -6,7 +6,7 @@
 // West side (x -76..-55) fronts east, east side (x -32..-9) fronts west.
 // u runs from the viewer's left while facing each wall.
 import { frontage as wnwFrontage, applyStreetFit as wnwApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections, sash as kitSash, vent } from './photo-kit.js';
+import { sections, sash as kitSash, vent, porch as kitPorch, door as kitDoor, lights } from './photo-kit.js';
 
 const { white: wnwWhite, sash: wnwSash, door: wnwDoor, lamp: wnwLamp, drain: wnwDrain, porch: wnwPorch,
   garage: wnwGarage, bed: wnwBed, bush: wnwBush, siding: wnwSiding } = wnwFrontage;
@@ -286,21 +286,11 @@ wnwSurvey('Walnut Street', [-44.76, 2308.93], [
   // brick-red steps; maroon shutters on every sash and a gable vent.
   [547265976, [1267, 1270], {
     style: wnwSiding('#e8e1c3', '#6f6c67'),
-    fit: { ...wnwBase('brick', '#7b4537', .4), parts: [
-      { c: [-60.74, 2301.29], w: 8.0, d: 9.7, angle: 1.58, type: 'gable', ridgeDir: .0092,
-        eave: 3.3, ridge: 5.35, datum: 235.4, continuous: true },
-      { c: [-67.85, 2302.72], w: 6.2, d: 6.7, angle: 1.58, type: 'gable', ridgeDir: 1.58,
-        eave: 3.3, ridge: 5.1, datum: 235.4, continuous: true },
-      { c: [-58.72, 2298.94], w: 4.0, d: 3.71, angle: 1.58, type: 'gable', ridgeDir: 1.58,
-        eave: 3.3, ridge: 5.2, datum: 235.4, continuous: true }] },
-    add: [wnwPorch(.01, .6, 2.2, 'shed', 3, { colour: wnwWhite, postWidth: .14, railing: [0, .66], roofRise: .35,
-        roofColour: '#6f6c67', concreteColour: '#8a4b3d', stepMaterial: 'brick' }),
-      wnwSash(.26, .85, '#7a2a2d', .95, 1.4), wnwDoor(.375, '#efefe9', .5),
-      wnwSash(.695, 1.35, '#7a2a2d', .95, 1.4), wnwVent(.73, 4.1, 'front', .35, .4),
-      wnwSash(.55, .7, '#7a2a2d', .95, 1.4, 'left'), wnwSash(.8, .7, '#7a2a2d', .95, 1.4, 'left'),
-      wnwDrain(.62), wnwDrain(.99)],
+    fit: { ...wnwBase('brick', '#7b4537', .4), parts: sections(0.0102, 235.51, [-61.85, 2299.32, 5, 10.9, 3.6, 5.6, 'gable', 'd'], [-62.39, 2302.87, 7.1, 7.5, 3.6, 5.6], [-68.63, 2301.9, 8.1, 5.2, 2.8, 4.1, 'gable', 'd']) },
+    add: [kitPorch(.01, .49, 2.1, 'shed', 3, { colour: wnwWhite, postWidth: .14, railing: [0, .66], roofRise: .35, roofColour: '#6f6c67', concreteColour: '#8a4b3d', stepMaterial: 'brick' }), kitSash(.25, .85, '#7a2a2d', .95, 1.4), kitDoor(.42, '#efefe9', .5), kitSash(.74, 1.35, '#7a2a2d', .95, 1.4), vent(.74, 4.3, 'front', .35, .4), kitSash(.55, .7, '#7a2a2d', .95, 1.4, 'left'), kitSash(.76, .7, '#7a2a2d', .95, 1.4, 'left'), kitSash(.11, .85, '#7a2a2d', .85, 1.45, 'right'), kitSash(.38, .85, '#7a2a2d', .85, 1.45, 'right'), kitSash(.64, .85, '#7a2a2d', .85, 1.45, 'right'), ...lights('back', [.3, .7])],
     planting: [wnwBed(.78, 3.2, .7, 4, '#d0566b')],
     entryWalk: wnwFootpath([[-54.6, 2301.6], [-51, 2301.6], [-48.4, 2301.6]]),
+    outline: [[-71.27, 2305.82], [-71.19, 2297.93], [-67.19, 2297.97], [-67.18, 2296.87], [-56.48, 2296.98], [-56.53, 2301.78], [-58.93, 2301.75], [-58.98, 2306.35], [-66.18, 2306.28], [-66.17, 2305.88]],
   }],
 ]);
 

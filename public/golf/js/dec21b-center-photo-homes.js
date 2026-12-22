@@ -254,7 +254,7 @@ const homes = [
       sash(.17, .8, null, 3.35, 1.4, RIGHT), sash(.45, .75, null, 3.35, 1.35, RIGHT), sash(.5, 1.3, null, 1.1, 1.05, RIGHT), stack(websterPeeling.at(-.2, -2.5), 237.095, 8.2)])],
   // White vinyl ranch: a double garage wing gabled toward Webster, grey shingles (4375, 4386).
   [689469704, full(websterRanch, 'Webster Street', [686.3, 1638.37], [4375, 4386], { ...siding('#e6e8e8', '#8d9094'), form: 'ranch' },
-    on([websterRanch(-3.92, 4.47, 2.6, 9.9, 2.45, 4.3, 'gable', 'v'), websterRanch(-6.67, 6.77, -9.85, 3.5, 2.6, 5.2, 'hip', 'v')], .25),
+    on([websterRanch(-3.92, 4.47, 2.6, 9.9, 2.45, 4.3, 'gable', 'v'), websterRanch(-6.67, 6.77, -9.85, 3.5, 2.6, 5.2, 'gable', 'v')], .25),
     [overhead(.34, 2.6, 2.1, 'front', '#f2f3f2'), overhead(.61, 2.7, 2.1, 'front', '#f2f3f2'), man(.42, RIGHT, W), sash(.6, .85, null, .95, 1.15, RIGHT), sash(.8, .85, null, .95, 1.15, RIGHT),
       sash(.25, .85, null, .95, 1.15, LEFT), sash(.45, .85, null, .95, 1.15, LEFT)])],
   // Blue-grey bungalow: pale green-grey roof sweeping over the porch, a big gabled dormer with paired sash (4376, 4392).

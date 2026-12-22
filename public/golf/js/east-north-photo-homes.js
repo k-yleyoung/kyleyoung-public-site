@@ -25,6 +25,7 @@
 // house in 2392, a shed east of 1034950619 (1016) and a flat white steel
 // carport west of 838 (2333).
 import { frontage as enFrontage, applyStreetFit as enApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: enWhite, sash: enSash, door: enDoor, lamp: enLamp, drain: enDrain, porch: enPorch,
   picture: enPicture, cladding: enCladding, bed: enBed, bush: enBush, row: enRow } = enFrontage;
@@ -172,7 +173,7 @@ enSurvey('Hickory Drive', [627.73, 450.98], [
   // to the north, a smoke bush at the corner of the porch (389).
   [497392540, [389], {
     style: enHouse('brick', '#e0d5b6', '#9a9c9c', '#f2f2ee'),
-    fit: { ...enBase(.15, '#bdb7a8'), parts: [enGable([606.2, 442], 22.4, 9.9, .003, 238.725, 2.8, 5.2, .003, 'hip')] },
+    fit: { ...enBase(.15, '#bdb7a8'), parts: sections(-0.0058, 239.05, [605.99, 442.09, 22.4, 10.4, 2.65, 4.75], [601.54, 442.52, 6.6, 7.5, 2.7, 4, 'gable', 'd']) },
     add: [enOverhead(.076, 2.75, 2.15, 'front', '#f3f3ef', { panel: 'flush' }),
       enOverhead(.225, 2.75, 2.15, 'front', '#f3f3ef', { panel: 'flush' }), { ...enLamp(.33), y: 1.95 },
       { ...enSash(.469, 2.75, '#68737f', .45, 1.65), panes: [3, 2] }, { ...enLamp(.58), y: 1.95 },

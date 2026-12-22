@@ -1618,10 +1618,10 @@ P = lot(-1054.33, 2121.31, -1.586, 225.115, 225.26, 20.25);
 picture(4641, 'Hillcrest Street', [-1079.12, 2124.07], [
   // Greige vinyl ranch, mottled grey shingles, cedar plank shutters round dark windows: low front gable, white door up steps, lower garage wing at the left, flower beds.
   [1562146929, {
-    parts: [P(-7.7, -4.2, -1.3, 7, 2.75, 4.1, 'hip', 'u'), P(-4.2, 7.6, -1.3, 7, 3.1, 4.9, 'hip', 'u'), P(-4.7, 2.3, -7.2, -1.3, 2.9, 3.9, 'hip', 'u')],
-    style: siding('#d6d3c9', '#929197', trim), fit: P.raise(.5, '#b7b2a7', 'block'), driveway: P.drive(-6, 7, 3.4), entryWalk: P.walk(.8, 8.3),
+    parts: sections(3.1264, 225.76, [-1057.14, 2123.06, 12, 8.4, 2.6, 4.15], [-1057.25, 2115.42, 3.7, 8.4, 2.3, 3.5], [-1058.78, 2125.49, 6, 5.35, 2.6, 3.75, 'gable', 'd'], [-1050.68, 2119.97, 7, 7, 2.4, 3.1, 'gable', 'd']),
+    style: siding('#dedcd3', '#929197', trim), fit: P.raise(.5, '#b7b2a7', 'block'), driveway: P.drive(-6, 7, 3.4), entryWalk: P.walk(.8, 8.3),
     add: [overhead(.12, 2.6, 2.05, 'front', '#f1f0eb', { sill: -.35 }), { ...framed(glass('front', .37, 2.3, .55, 1.75, '#2b2b2e', [3, 1]), '#2b2b2e'), shutters: '#b06a3c' }, door(.55, white, .95), { ...framed(sash(.665, .85, '#b06a3c', .85, 1.25), '#2b2b2e') }, { ...framed(sash(.9, .85, '#b06a3c', .85, 1.25), '#2b2b2e') },
-      peak(.625, 1, 1.25, .2), stoop(.49, .61, 1.2, { railing: [0, .12], colour: trim, concreteColour: '#8f8a80' }), lamp(.51), ...lights('right', [.3, .7]), stack(P.world(3.2, 1.5), 225.115, 5.7, '#e9e8e4', .6, .5, 'block')],
+      stoop(.49, .61, 1.2, { railing: [0, .12], colour: trim, concreteColour: '#8f8a80' }), lamp(.51), ...lights('right', [.3, .7]), stack(P.world(3.2, 1.5), 225.115, 5.7, '#e9e8e4', .6, .5, 'block')],
     planting: [bush(.26, 1.6, 1.3, '#6f9038', 1), ...[.64, .71, .78, .85, .93].map((u, i) => bush(u, .8, i % 2 ? .4 : .55, i % 2 ? '#8f6a52' : '#5f7f35', 1.2))],
   }, 4642],
 ], [

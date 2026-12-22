@@ -8,6 +8,7 @@
 // facing each wall (left wall: from the back corner, right wall: from the
 // front corner).
 import { frontage as cbFrontage, applyStreetFit as cbApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: cbWhite, sash: cbSash, door: cbDoor, drain: cbDrain, porch: cbPorch, garage: cbGarage } = cbFrontage;
 
@@ -75,13 +76,14 @@ cbSurvey('Clay Street', [559.06, 1837.85], [
   [58934027, [3212, 3218, 3203, 3209], {
     style: { ...cbMetal('#ecebe5', '#8f969a', '#f1f0eb', .42), wall2: { where: 'gables', material: 'wood', colour: '#a7aaa9' } },
     fit: { ...cbBase(.85, '#5f5a55'),
-      parts: [cbBox([556.44, 1803.08], [566.44, 1825.58], 232.715, 3.6, 6.7, 'gable', 'ns', { continuous: true })] },
-    add: [cbPorch(.15, 1, 2.3, 'shed', 3, { postWidth: .24, roofRise: .3, colour: '#e7e4dc', roofColour: '#8f969a', railing: [0, .38],
+      parts: sections(1.5692, 233.56, [562.72, 1819.43, 6.9, 8.7, 3.1, 5.05, 'gable', 'd'], [562.11, 1817.58, 8.5, 4.8, 3.1, 5], [561.6, 1809.33, 7.3, 12.5, 2.9, 4.8, 'gable', 'd']) },
+    add: [cbPorch(.19, .985, 2.3, 'shed', 3, { postWidth: .24, roofRise: .3, colour: '#e7e4dc', roofColour: '#8f969a', railing: [0, .38],
         balusterColour: '#c9a77c', deckColour: '#7d6a55', skirtColour: '#4a403a', stepAt: .45,
         postBase: { colour: '#8c4a3a', material: 'brick', width: .5, height: 1.05, toGrade: true } }),
-      { kind: 'window', u: .66, w: 2.3, y: .8, h: 1.45, face: 'front', style: 'picture-group' }, cbDoor(.38, '#efeee8', .5),
-      cbVent(.57, 3.3, 'front', .45, .55), cbSash(.06, .7, null, .9, 1.2),
-      cbDrain(.15), cbDrain(.99), ...cbLights('left', [.3, .65]), ...cbLights('right', [.35, .7])],
+      { kind: 'window', u: .4, w: 2.2, y: .8, h: 1.45, face: 'front', style: 'picture-group' }, cbDoor(.7, '#efeee8', .5),
+      cbVent(.585, 3.8, 'front', .45, .55), cbSash(.09, .7, null, .9, 1.2),
+      cbDrain(.97), ...cbLights('left', [.2, .45, .7, .86, .93]), ...cbLights('right', [.35, .7])],
+    outline: [[557.94, 1803.09], [565.24, 1803.08], [565.26, 1815.18], [566.26, 1815.18], [566.27, 1819.98], [566.17, 1819.98], [566.17, 1823.68], [559.37, 1823.69], [559.37, 1819.89], [557.87, 1819.89], [557.86, 1815.19], [557.96, 1815.19]],
   }],
 ]);
 
