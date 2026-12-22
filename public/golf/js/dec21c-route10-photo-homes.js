@@ -49,7 +49,8 @@ picture(5514, 'State Route V', [4802.91, 1268.23], [
   [2357159369, {
     extra: { front: -.0586 }, kind: 'house', parts: [Q(-3.75, 7.4, -4.9, 5, 2.65, 4.2, 'gable', 'u'), Q(-7.4, -3.71, -4.9, 5, 2.6, 3.3, 'gable', 'u', roofed), ...rooms(Q, 2.6, [-7.3, -3.72, -4.9, 3.3])], style: brick('#694f47', '#94867f', trim), driveway: Q.gravel(-10, 2, 4, 30),
     fit: { ...inside(Q.raise(.25)), streetDetails: [posts(Q, [[-7.25, 4.85]], 0, 2.55, trim, .16), front(Q, -6.6, -5.1, 4.4, (g, f) => { for (const u of [0, 1.45]) g.box(f, u, 0, .06, 1.7, 0, .06, '#3a3633', 'METAL', { back: true }); g.box(f, 0, 1.66, 1.5, .06, .1, .5, '#4a443e', 'WOOD', { back: true, bottom: true }); g.box(f, .2, .5, 1.1, .5, -.1, .4, '#6b5343', 'WOOD', { back: true, bottom: true }); })] },
-    add: [boards('front', 0, .238, 0, 2.1, '#eceeea'), boards('left', 0, .831, 0, 2.1, '#eceeea'), { ...door(.296, white, .1), wallAt: Q.world(-2.95, 5) }, { ...glass('front', .507, 2.5, .75, 1.35, trim, [3, 1]), wallAt: Q.world(.15, 5) }, sash(.864, 1, null, 1.1, 1.05), drain(.248), drain(.99), { kind: 'service-meter', face: 'left', u: .598 }],
+    add: [boards('front', 0, .238, 0, 2.1, '#eceeea'), boards('left', 0, .831, 0, 2.1, '#eceeea'), { ...door(.296, white, .1), wallAt: Q.world(-2.95, 5) }, { ...glass('front', .507, 2.5, .75, 1.35, trim, [3, 1]), wallAt: Q.world(.15, 5) }, sash(.864, 1, null, 1.1, 1.05), drain(.248), drain(.99), { kind: 'service-meter', face: 'left', u: .598 },
+      { ...Q.chimney(7.6, -1.45, 5.3, '#85503d', .6, .95), base: 232.7 }, ...[.27, .755].map(u => grid(sash(u, 1.05, null, .95, 1.2, 'right'), [2, 2]))],
     planting: [bush(.401, 1.1, .4, '#6b6a55', .6), bush(.537, 1.2, .4, '#6b6a55', .6)],
   }],
 ]);

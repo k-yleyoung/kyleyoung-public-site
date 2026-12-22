@@ -7,6 +7,8 @@ import { buildingWear } from '../../public/golf/js/mat-condition.js';
 import { buildWaterTowers } from '../../public/golf/js/water-towers.js';
 import { HORNETS_TOWER } from '../../public/golf/js/hornets-tower.js';
 import { landmarkBusinessIds } from '../../public/golf/js/landmark-business-fronts.js';
+import { GRAIN_YARDS } from '../../public/golf/js/grain-yards.js';
+import { HALL_RETURNS } from '../../public/golf/js/photo-halls.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -21,7 +23,7 @@ function mesh(id, lod = 'near') {
   assert.ok(buf.pos.every(Number.isFinite), 'finite ' + id);
   return { b, buf, ...r, words: r.signs.map(s => s.text) };
 }
-const ADDED = [-2112011, -2112012, -2112013, -2112014, -2112015, -2112016, -2112017, -2112018, -2112019, -2112020, -2112021];
+const ADDED = [-2112011, -2112012, -2112013, -2112014, -2112015, -2112016, -2112017, -2112018, -2112019, -2112020, -2112021, ...GRAIN_YARDS.map(r => r.id)];
 // Whole campuses drawn as one building: the brief allows a big one 2,500 triangles.
 const CAMPUS = new Set([50202561]);
 
@@ -37,9 +39,10 @@ test('every landmark, business and small structure of this survey builds in both
 });
 
 test('no hand-built front carries a house number', () => {
-  // 1883, 1888 and 1893 are the dates carved on three Washington Street fronts; 21 belongs to Century 21.
+  // 1883, 1888 and 1893 are the dates carved on three Washington Street fronts, 1887 the one on the First National
+  // Bank's tablet (2174); 21 belongs to Century 21.
   // The drive-through bank's lanes are signed 1 and 2 (1122).
-  const allowed = new Set(['1883', '1888', '1893', '21']), lanes = new Set(['725218698:1', '725218698:2']), found = [];
+  const allowed = new Set(['1883', '1887', '1888', '1893', '21']), lanes = new Set(['725218698:1', '725218698:2']), found = [];
   for (const b of all) {
     if (!b.industrialSite && !b.washingtonRow && !b.locustRow && !b.civicBlock && !b.cherryBlock && !b.walnutRow && !b.washingtonSouth) continue;
     for (const text of mesh(b.id).words) if (/^\d+$/.test(text) && !allowed.has(text) && !lanes.has(b.id + ':' + text)) found.push(b.id + ':' + text);
@@ -127,4 +130,12 @@ test('every changed building that could be entered still can, from open ground',
     assert.ok(canEnter(world, byId(id)), 'enter ' + id);
     assert.ok(exteriorAccess(byId(id), env), 'way out of ' + id);
   }
+});
+
+test('no tree stands where the survey took the feed mill, the gym, the bins or a hall for a crown', () => {
+  // The trees really planted, not the list of what should go: a wrong kind or radius in that list leaves the tree standing.
+  const planted = new Set();
+  for (let i = 0; i < world.trees.length; i += 5) planted.add(world.trees[i] + ',' + world.trees[i + 1]);
+  const steel = [[923.5, 2470.5], [-743.5, 1533.5], [-743.5, 1527.5], [972.5, 3300.5], [965.5, 3312.5], ...HALL_RETURNS.flatMap(([, , rows]) => rows)];
+  assert.deepEqual(steel.filter(([x, z]) => planted.has(x + ',' + z)), []);
 });

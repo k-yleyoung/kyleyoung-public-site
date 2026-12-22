@@ -662,7 +662,7 @@ P = lot(2717.02, 3382.39, -2.7354, 225.21, 225.21, 25); Q = lot(2694.15, 3424.32
 picture(5280, 'Shagbark Drive', [2697.67, 3407.04], [
   // White lap ranch behind the pin oak, sun-bleached tan roof, deep teal shutters, a low brown deck at the entry, white double garage door.
   [2259745951, {
-    extra: { front: -2.7354 }, parts: [P(-11.35, -3.9, -5, 3.7, 3.1, 4.6, 'gable', 'u'), P(-3.9, 10.8, -5, 5.2, 3.1, 4.9, 'gable', 'u')], style: siding('#eaebe8', '#b9a999', trim), fit: { ...base(.3), wallEaves: 'split' }, driveway: P.drive(8, 5.2, 5.4),
+    extra: { front: -2.7354 }, parts: [P(-11.35, -3.9, -5, 3.7, 3.1, 4.6, 'gable', 'u'), P(-3.9, 10.8, -5, 5.2, 3.1, 4.9, 'gable', 'u')], style: siding('#eaebe8', '#b9a999', trim), fit: { ...base(.3), wallEaves: 'split' }, driveway: P.drive(8, 5.2, 5.4, 26),
     add: [shut(sash(.09, .95, null, .95, 1.2), '#46636f'), shut(sash(.26, .95, null, .95, 1.2), '#46636f'), door(.49, white, .6), triple(.62, 2.2, .85, 1.35), overhead(.875, 4.6, 2.1), stoop(.36, .56, 2.2, { concreteColour: '#8d6a50', deckColour: '#8d6a50' })],
   }],
 ]);

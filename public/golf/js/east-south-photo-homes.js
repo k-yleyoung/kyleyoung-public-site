@@ -854,17 +854,6 @@ esSurvey('Jackson Street', [1315.16, 1737.92], [
 ]);
 
 esSurvey('Jackson Street', [1025.76, 1609.47], [
-  // Not a house: a pale blue-grey ribbed-steel railroad building with white
-  // trim under a grey steel roof, blank in the north gable end; a grey steel
-  // door by the corner and a window unit with an air conditioner down the
-  // west side (2741, 19-24 m).
-  [669867720, [2741, 2742], {
-    style: { wall: 'metal', wallColour: '#b6c3cc', trim: '#f2f2ee', roofColour: '#8a8f93', roofMaterial: 'metal', metalPanelWidth: .45, form: 'other', storeys: 1 },
-    fit: { foundation: { height: .15, material: 'concrete', colour: '#a5a39e' }, blankFaces: ['left'], outlineWalls: false, parts: [
-      { c: [1036.9, 1635.2], w: 12.4, d: 6.4, angle: 3.137, eave: 3.5, ridge: 4.55, type: 'gable', ridgeDir: 3.137, datum: 237.64 },
-    ] },
-    add: [{ ...esDoor(.065, '#707478', 3), w: .9 }, esFramed(.78, .7, 1.1, .6, 'front', null, '#f2f2ee')],
-  }],
 ]);
 esSurvey('Jackson Street', [961.9, 1740.49], [
   // Taupe vinyl storey-and-a-half house with its steep gable to the street
