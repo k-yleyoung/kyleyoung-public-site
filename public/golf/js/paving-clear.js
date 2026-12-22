@@ -43,13 +43,13 @@ export function within(x, z, ring) {
   }
   return odd;
 }
-const holds = ([a, b, c, d], x, z) => x >= a && x <= c && z >= b && z <= d;
+const holds = (box, x, z) => x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3];
 const onPiece = (x, z, piece) => (!piece.box || holds(piece.box, x, z)) && within(x, z, piece.poly) && !piece.holes?.some(ring => within(x, z, ring));
 const area = ring => ring.reduce((sum, [x, z], i) => { const [u, v] = ring[(i + 1) % ring.length]; return sum + x * v - u * z; }, 0) / 2;
 const square = (x, z, r) => [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
 function boxOf(points, pad = 0) {
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
-  for (const [x, z] of points) { if (x < a) a = x; if (z < b) b = z; if (x > c) c = x; if (z > d) d = z; }
+  for (let i = 0; i < points.length; i++) { const x = points[i][0], z = points[i][1]; if (x < a) a = x; if (z < b) b = z; if (x > c) c = x; if (z > d) d = z; }
   return [a - pad, b - pad, c + pad, d + pad];
 }
 
@@ -90,20 +90,33 @@ function grow(ring, d) {
 
 /** The pieces and strips whose box holds a point or meets a box. */
 function index(items) {
-  const cells = new Map();
-  items.forEach(item => {
+  const cells = new Map(), met = new Int32Array(items.length); // the last question each came up in
+  let asked = 0;
+  items.forEach((item, n) => {
     const [a, b, c, d] = item.box;
     for (let i = Math.floor(a / CELL); i <= Math.floor(c / CELL); i++) for (let j = Math.floor(b / CELL); j <= Math.floor(d / CELL); j++) {
       const key = i * 100003 + j, cell = cells.get(key);
-      if (cell) cell.push(item); else cells.set(key, [item]);
+      if (cell) cell.push(n); else cells.set(key, [n]);
     }
   });
   return {
-    at: (x, z, use) => { for (const item of cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []) if (holds(item.box, x, z)) use(item); },
+    at(x, z, use) {
+      const cell = cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL));
+      if (cell) for (let k = 0; k < cell.length; k++) { const item = items[cell[k]]; if (holds(item.box, x, z)) use(item); }
+    },
     meeting([a, b, c, d]) {
-      const found = new Set();
-      for (let i = Math.floor(a / CELL); i <= Math.floor(c / CELL); i++) for (let j = Math.floor(b / CELL); j <= Math.floor(d / CELL); j++)
-        for (const item of cells.get(i * 100003 + j) ?? []) if (item.box[0] <= c && item.box[2] >= a && item.box[1] <= d && item.box[3] >= b) found.add(item);
+      const found = [];
+      asked++;
+      for (let i = Math.floor(a / CELL); i <= Math.floor(c / CELL); i++) for (let j = Math.floor(b / CELL); j <= Math.floor(d / CELL); j++) {
+        const cell = cells.get(i * 100003 + j);
+        if (cell) for (let k = 0; k < cell.length; k++) {
+          const n = cell[k];
+          if (met[n] === asked) continue;
+          met[n] = asked;
+          const { box } = items[n];
+          if (box[0] <= c && box[2] >= a && box[1] <= d && box[3] >= b) found.push(items[n]);
+        }
+      }
       return found;
     },
   };
@@ -155,6 +168,43 @@ function* ribbons(piece) {
   }
 }
 
+/** Where the line at `z` crosses a ring: a point of that line is inside when an odd number of these lie beyond it (`within`). */
+function crossings(ring, z, out) {
+  out.length = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j], az = a[1], bz = b[1];
+    if ((az > z) !== (bz > z)) out.push((b[0] - a[0]) * (z - az) / (bz - az) + a[0]);
+  }
+  return out;
+}
+const odd = (cross, x) => { let hit = false; for (let i = 0; i < cross.length; i++) if (x < cross[i]) hit = !hit; return hit; };
+
+/** Whether less than a quarter of a piece is left: looked at in a grid of at least 12 x 12 points across its box. */
+function hardlyAny(piece, poly, cuts) {
+  const [a, b, c, d] = piece.box, step = Math.max(.4, Math.sqrt((c - a) * (d - b)) / 12), xs = [], zs = [];
+  for (let x = a + step / 2; x < c; x += step) xs.push(x);
+  for (let z = b + step / 2; z < d; z += step) zs.push(z);
+  const rings = [piece.row.poly, poly, ...(piece.row.holes ?? []), ...cuts], solid = rings.length - cuts.length, boxes = cuts.map(ring => boxOf(ring));
+  const lines = rings.map(() => []), state = new Uint8Array(xs.length); // 1 on the piece, 2 and still there
+  let all = 0, left = 0;
+  for (let row = 0; row < zs.length; row++) {
+    // Enough is left already, even if all that is still to come were piece and taken.
+    if (left >= (all + (zs.length - row) * xs.length) * .25) return false;
+    const z = zs[row], outer = crossings(rings[0], z, lines[0]), now = crossings(poly, z, lines[1]);
+    if (!outer.length) continue;
+    for (let i = 0; i < xs.length; i++) state[i] = odd(outer, xs[i]) ? 1 + odd(now, xs[i]) : 0;
+    for (let r = 2; r < solid; r++) { const cross = crossings(rings[r], z, lines[r]); if (cross.length) for (let i = 0; i < xs.length; i++) if (state[i] && odd(cross, xs[i])) state[i] = 0; }
+    for (let r = solid; r < rings.length; r++) {
+      const box = boxes[r - solid];
+      if (z < box[1] || z > box[3]) continue;
+      const cross = crossings(rings[r], z, lines[r]);
+      if (cross.length) for (let i = 0; i < xs.length; i++) if (state[i] === 2 && xs[i] >= box[0] && xs[i] <= box[2] && odd(cross, xs[i])) state[i] = 1;
+    }
+    for (let i = 0; i < xs.length; i++) { if (state[i]) all++; if (state[i] === 2) left++; }
+  }
+  return left < all * .25;
+}
+
 /** A lot, lane or sidewalk without the ground that is taken; null when hardly any of it is left. */
 function cutBack(piece) {
   const { trunks, posts, walls, laid, roads } = piece;
@@ -162,16 +212,8 @@ function cutBack(piece) {
   const row = { ...piece.row };
   for (const ring of laid) row.poly = slideOff(row.poly, ring);
   const cuts = [...walls.map(wall => wall.ring), ...laid, ...ribbons(piece), ...trunks.map(p => square(...p, TRUNK_ROOM)), ...posts.map(p => square(...p, POST_ROOM))];
-  row.holes = [...(row.holes ?? []), ...cuts]; // these may cross the rim and each other
-  if (walls.length || laid.length || roads.size) {
-    const [a, b, c, d] = piece.box, step = Math.max(.4, Math.sqrt((c - a) * (d - b)) / 12);
-    const taken = cuts.map(ring => ({ ring, box: boxOf(ring) }));
-    let all = 0, left = 0;
-    for (let x = a + step / 2; x < c; x += step) for (let z = b + step / 2; z < d; z += step)
-      if (onPiece(x, z, piece.row)) { all++; if (within(x, z, row.poly) && !taken.some(cut => holds(cut.box, x, z) && within(x, z, cut.ring))) left++; }
-    if (left < all * .25) return null;
-  }
-  return row;
+  row.holes = (row.holes ?? []).concat(cuts); // these may cross the rim and each other
+  return (walls.length || laid.length || roads.size) && hardlyAny(piece, row.poly, cuts) ? null : row;
 }
 
 function* along(path, widths, step) {
@@ -266,10 +308,11 @@ export function clearPaving(world, rows, strips, mine) {
   for (const road of course.roads ?? []) for (const [x, z] of road.utilityPoles ?? []) post(x, z);
 
   const laid = (ring, lotsOnly) => {
-    const found = [...all.meeting(boxOf(ring))].filter(item => !lotsOnly || item.row?.driveable);
+    const found = all.meeting(boxOf(ring)).filter(item => !lotsOnly || item.row?.driveable);
     if (!found.length) return;
-    const edge = rim(ring, 1), grown = grow(ring, .06);
-    for (const item of found) if (item.spec || edge.some(([x, z]) => onPiece(x, z, item)) || ring.some(([x, z]) => onPiece(x, z, item)) || item.poly.some(([x, z]) => within(x, z, ring))) item.laid.push(grown);
+    let edge; // walked only for a lot
+    const grown = grow(ring, .06);
+    for (const item of found) if (item.spec || (edge ??= rim(ring, 1)).some(([x, z]) => onPiece(x, z, item)) || ring.some(([x, z]) => onPiece(x, z, item)) || item.poly.some(([x, z]) => within(x, z, ring))) item.laid.push(grown);
   };
   for (const row of course.features?.surveyedPavement ?? []) if (PAVED.has(row.material) && row.poly?.length >= 3) laid(row.poly, false);
   for (const b of course.buildings) {
@@ -277,10 +320,10 @@ export function clearPaving(world, rows, strips, mine) {
     for (const [, spec] of buildingPavements(b)) if (spec.source !== mine && spec.path?.length > 1) laid(stripPolygon(spec.path, spec.path.map((_, i) => spec.widths?.[i] ?? spec.width ?? 1.2)), true);
     if (b.kind === 'carport' || b.kind === 'pavilion') continue; // open: paving runs under the roof
     const wall = { ring: b.poly, box: boxOf(b.poly) }, found = all.meeting(wall.box);
-    if (!found.size) continue;
     // Along the wall, and at the piece's own corners: a small piece may lie wholly within, where no wall meets it.
-    const walls = rim(b.poly, 1.2, .35), deep = grow(b.poly, -.35);
-    for (const item of found) if (item.spec || walls.some(([x, z]) => onPiece(x, z, item)) || item.poly.some(([x, z]) => holds(wall.box, x, z) && inside(x, z, deep))) item.walls.push(wall);
+    let walls, deep;
+    for (const item of found) if (item.spec || (walls ??= rim(b.poly, 1.2, .35)).some(([x, z]) => onPiece(x, z, item))
+      || item.poly.some(([x, z]) => holds(wall.box, x, z) && inside(x, z, deep ??= grow(b.poly, -.35)))) item.walls.push(wall);
   }
   for (const road of course.roads ?? []) {
     if (NOT_STREETS.has(road.kind) || !(road.pts?.length > 1)) continue;
