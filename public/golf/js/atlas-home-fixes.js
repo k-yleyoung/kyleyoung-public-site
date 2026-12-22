@@ -32,6 +32,8 @@ export function encloseHome(b) {
 // id -> { views, style?, parts?, outline?: the walls, fit?, keep?: which baked features stay, add?: features the photo shows }
 const REVISED = new Map([
   // Wall and roof colours measured in the street photos, for homes without a row of their own.
+  [436, { views: [74], style: { wallColour: '#9a7f63' } }],
+  [960, { views: [672, 914], style: { roofColour: '#3f6a8a' } }],
   [65, { views: [3404], style: { roofColour: '#8f9594' } }],
   [282, { views: [3902], style: { roofColour: '#686867' } }],
   [297, { views: [3879], style: { roofColour: '#86776c' } }],
