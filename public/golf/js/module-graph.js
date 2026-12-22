@@ -325,6 +325,7 @@ export const WORLD_MODULES = [
   './paving-texture.js',
   './lawn-ground.js',
   './veg-season.js',
+  './locust-east-fronts.js',
   './civic-murals.js',
   './walnut-row-fronts.js',
 ];
