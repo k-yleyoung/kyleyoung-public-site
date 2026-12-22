@@ -4,6 +4,14 @@ export const SURFACE = Object.freeze({
   ROUGH: 0, FAIRWAY: 1, GREEN: 2, FRINGE: 3, TEE: 4, SAND: 5, WATER: 6, PATH: 7, ROAD: 8, BUILDING: 9, OB: 10,
 });
 
+const copies = new WeakSet();
+/** A ground map to correct: a copy, so the downloaded one stays as it is, or the map itself if it is already such a copy. */
+export function groundCopy(land) {
+  if (copies.has(land)) return land;
+  const copy = land.slice();
+  copies.add(copy);
+  return copy;
+}
 export const SURFACE_NAMES = ['Rough', 'Fairway', 'Green', 'Fringe', 'Tee', 'Bunker', 'Water', 'Cart path', 'Road', 'Building', 'Out of bounds'];
 
 export const YARD = 0.9144;
