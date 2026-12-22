@@ -47,7 +47,10 @@ float matWetness(inout vec3 albedo, inout float rough, inout float f0, float por
   float damp = clamp((1.5 * wet - 0.55 * (1.0 - clamp(1.4 * pool, 0.0, 1.0))) / 0.95, 0.0, 1.0) * smoothstep(0.0, 0.1, wet);
   float soak = damp * (0.55 + 0.45 * smoothstep(0.15, 0.55, pool));
   albedo *= 1.0 - porosity * soak;
-  rough = mix(rough, min(rough, 0.13 + 0.22 * (1.0 - pool)), soak);
+  // While it rains a running film covers the crown too, and the whole street shines towards the sky;
+  // once it stops the stones stand out of the water again and only the hollows keep their gloss.
+  float film = max(soak, 0.92 * damp * smoothstep(0.05, 0.6, uRain));
+  rough = mix(rough, min(rough, 0.13 + 0.22 * (1.0 - pool)), film);
   f0 = max(f0, 0.02);
   float level = 1.06 - 0.50 * wet;
   float puddle = smoothstep(level, level + 0.05 + 0.0015 * dist, pool) * (1.0 - smoothstep(140.0, 230.0, dist));
