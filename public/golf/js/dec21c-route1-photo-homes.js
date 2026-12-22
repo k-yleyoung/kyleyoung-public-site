@@ -1300,9 +1300,14 @@ picture(4612, 'Jackson Street', [-184.42, 1741.25], [
       { kind: 'site-wall', poly: [[-6.6, 12.6], [-1.4, 12.6], [-1.4, 13], [-6.6, 13]].map(p => Q.world(...p)), height: .7, colour: '#93604f', material: 'brick', nearOnly: true }],
     planting: [bush(.1, 2, 1.5, '#4a6630', 2.6), ...[.32, .5, .68, .86].map(u => bush(u, 2.1, 1.1, '#5a7a33', 2.7))],
   }],
-], [
-  // White two-storey corner house: sleeping porches, brown roof, maroon shutters, brick chimney.
-  [429279636, { ...plain, wall: 'siding', wallColour: white, roofColour: '#8f776c', trim, shutters: '#7f565b', porch: 'full', porchPosts: trim, chimney: 'brick' }, { storeys: 2 }],
+  // White two-storey corner house: screened sleeping porches on both floors at the near corner, brown roof, maroon shutters.
+  [429279636, {
+    storeys: 2, style: siding(white, '#7b6259', trim, { ...plain, form: 'two-storey', storeys: 2 }),
+    fit: { ...base(.5), parts: sections(-0.0148, 234.94, [-144.72, 1719.45, 13, 9.9, 6.2, 9.2], [-149.86, 1723.32, 5, 4.7, 5.8, 7.15, 'gable', 'd'], [-139.16, 1723.31, 5.1, 2.5, 5.8, 6.6, 'gable', 'd']) },
+    add: [...[[.81, 3.5, 'back', [4, 1]], [.095, 1.9, 'left', [3, 1]], [.935, 1.5, 'left', [2, 1]]].flatMap(([u, w, face, panes]) => [.75, 3.85].map(y => ({ ...framed(sash(u, w, null, y, y > 2 ? 1.45 : 1.9, face), trim), panes }))),
+      ...[.75, 3.75].flatMap(y => [sash(.42, .9, '#7f565b', y, 1.4, 'back'), sash(.55, .9, null, y, 1.4, 'back'), pair(.3, 1.5, y, 1.4, 'left'), sash(.76, .85, '#7f565b', y, 1.4, 'left'), sash(.5, .9, null, y, 1.4), sash(.82, .9, null, y, 1.4)]),
+      door(.62, white, .7)],
+  }],
 ]);
 
 P = lot(-183.79, 1772.86, .095, 234.99, 234.99, 27.25); Q = lot(-166.33, 1771.59, .007, 235.358, 235.43, 25.75);
