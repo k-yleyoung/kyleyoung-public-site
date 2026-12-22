@@ -24,6 +24,7 @@ import { groundNormals, sunDirection } from './terrain.js';
 import { createOutdoorWeather } from './outdoor-weather.js';
 import { golfSurfaceData } from './surface-material.js';
 import { SurfaceTiles } from './surface-tiles.js';
+import { bigShapes, farShapes } from './far-shape.js';
 import { applyWeatherLight, weatherSurfaceLight, weatherUniforms } from './weather-light.js';
 import { StreetLights } from './street-lights.js';
 import { FarLamps } from './far-lamps.js';
@@ -466,6 +467,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     world.surface = new SurfaceTiles(world.surface, course.surface.w, course.surface.h);
     quietWork.push((until) => world.surface.pack(until));
   }
+  let shapes = null; // the big still things of the town, drawn with fewer triangles from afar (far-shape.js)
+  quietWork.push((until) => (shapes ??= farShapes(bigShapes(sceneryGroup)))(until));
   // Only the close building draw samples the block. Low quality and
   // distant tiles keep the original analytic sky without a texture cost.
   const reflected = td >= 1.5 ? streetReflections(world, b => optsFor(b, 'near').style) : null;
