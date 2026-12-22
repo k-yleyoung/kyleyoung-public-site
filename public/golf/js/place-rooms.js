@@ -75,7 +75,7 @@ export const PLACE_KINDS = {
 
 /** Named places. The photographed ones carry their own words for the walls. */
 const NAMED = [
-  [/^El Toro/i, 'mexican'], [/China Garden/i, 'buffet'], [/Applebee|7th Heaven/i, 'grill'],
+  [/\bBank\b/i, 'office'], [/Pawn/i, 'antiques'], [/^El Toro/i, 'mexican'], [/China Garden/i, 'buffet'], [/Applebee|7th Heaven/i, 'grill'],
   [/Country Carpet|James Carpet/i, 'carpet'], [/Furniture/i, 'furniture'],
   [/Ford|Chrysler|Chevrolet|Auto Sales/i, 'dealer'], [/Tire|Muffler|Collision|Body Shop|Service Center/i, 'garage'],
   [/Animal|Veterinary/i, 'vet'], [/Surgical|Clinic|Medical|Dental|Chiropr|Eye/i, 'clinic'],
