@@ -517,11 +517,19 @@ function onMarkedCrossing(mark, vehicle) {
   return vehicle.x >= mark.west - side && vehicle.x <= mark.east + side && Math.abs(vehicle.z - mark.z) <= along;
 }
 
-/** Use the same footprint and elevation for local vehicles, traffic, and remote players. */
-export function pedestrianMover(vehicle, size = vehicle) {
-  return { x: vehicle.x, y: vehicle.y, z: vehicle.z, heading: vehicle.heading, speed: vehicle.speed ?? 0,
-    width: size.width, r: size.length / 2, airborne: vehicle.kind === 'heli' && !vehicle.landed,
-    yielding: Number.isInteger(vehicle.lane) && vehicle.braking === true, loud: loudness(vehicle) };
+/** Use the same footprint and elevation for local vehicles, traffic, and remote players. `into`: a row of an earlier frame to fill in again. */
+export function pedestrianMover(vehicle, size = vehicle, into = {}) {
+  into.x = vehicle.x;
+  into.y = vehicle.y;
+  into.z = vehicle.z;
+  into.heading = vehicle.heading;
+  into.speed = vehicle.speed ?? 0;
+  into.width = size.width;
+  into.r = size.length / 2;
+  into.airborne = vehicle.kind === 'heli' && !vehicle.landed;
+  into.yielding = Number.isInteger(vehicle.lane) && vehicle.braking === true;
+  into.loud = loudness(vehicle);
+  return into;
 }
 
 // Hard driving turns heads: 0 at town speeds, 1 for a car flat out or sliding with its tyres squealing.
