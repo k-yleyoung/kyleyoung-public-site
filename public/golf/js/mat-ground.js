@@ -232,12 +232,13 @@ vec3 matGroundLot(vec3 lot, vec2 p, float fw, float asphalt, float cover, float 
   ground *= 1.0 - 0.66 * max(open, seal * (1.0 - asphalt));
   // Oil drips: small, faint, and none where the cover map sees vegetation (a grass bank the
   // finish map reads as paved, as north of MO 190 at photo 3971, gets no stains).
-  float oil = smoothstep(0.20, 0.38, matP3.g + 0.45 * matP2.g + 0.3 * matP4.g);
+  // A car's drips are a hand to a metre wide; no lot in the photos has larger ones (4040, 3620, 5627, 1810).
+  float oil = smoothstep(0.24, 0.36, matP2.g + 0.35 * matP1.g) * smoothstep(0.02, 0.16, matP3.g + 0.4 * matP4.g);
   #ifdef GROUND_COVER
   vec3 green = textureLod(tCover, (p - uWorld.xy) / uWorld.zw, 0.0).rgb;
   oil *= 1.0 - smoothstep(0.2, 0.55, max(max(green.r, green.g), green.b));
   #endif
-  ground *= mix(vec3(1.0), vec3(0.60, 0.58, 0.55), oil * 0.6);
+  ground *= mix(vec3(1.0), vec3(0.60, 0.58, 0.55), oil * 0.45);
   mtHeight = (mix(sand - 0.004 * joint, stones, asphalt) + 0.0012 * seal * asphalt - 0.005 * open) * near;
   mtCavity = 0.5 * max(open, 0.6 * joint * (1.0 - asphalt)) * near;
   mtRough -= 0.22 * seal * asphalt + 0.2 * oil;
