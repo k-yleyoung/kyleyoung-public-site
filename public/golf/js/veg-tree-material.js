@@ -74,13 +74,16 @@ void main() {
   if (aFoliage > -1.5) {
     float speed = uVegWind.z;
     float flex = aWind.y * aWind.y;
-    float bt = (uVegTime + aTree.z * 23.) * (1.7 + aWind.z * 1.4) + aWind.z * 6.283;
+    // Every limb has its own beat, which slows and quickens.
+    float bt = (uVegTime + aTree.z * 23.) * (1.7 + aWind.z * 1.4) + aWind.z * 6.283 + 1.2 * sin(uVegTime * .37 + aWind.z * 19. + aTree.z * 7.);
     float reach = min(max(aTree.y, 2.), 22.);
     float amp = speed * (.008 + .016 * gust) * flex * reach * .06;
     wp.xz += uVegWind.xy * amp * (.55 + .45 * sin(bt)) + vec2(-uVegWind.y, uVegWind.x) * amp * .35 * sin(bt * .83 + 2.);
     wp.y += amp * .45 * sin(bt * 1.27 + 1.);
     if (aWind.w > 0.) {
-      float flutter = aWind.w * (.006 + .005 * speed) * (.5 + gust) * sin(uVegTime * (6.5 + 5. * aSeed) + aSeed * 40. + dot(wp.xz, vec2(1.7, 1.3)));
+      // Ripples cross the crown downwind: some sprays shiver while others hang still.
+      float ripple = .5 + .5 * sin(uVegTime * 1.37 - dot(wp.xz, uVegWind.xy) * .6 + wp.y * .37 + aTree.z * 6.283);
+      float flutter = aWind.w * (.004 + .005 * speed) * (.35 + .55 * gust + .9 * ripple * ripple) * sin(uVegTime * (4.3 + 3.4 * aSeed) + aSeed * 40. + dot(wp.xz, vec2(1.7, 1.3)));
       wp.xz += uVegWind.xy * flutter;
       wp.y += flutter * 1.4;
     }
@@ -200,7 +203,7 @@ const TREE_FRAGMENT = /* glsl */ `
 uniform sampler2D tLeafAtlas;
 // Skylight on a leaf deep inside the crown and what an open one gains; sun on a lit leaf.
 const vec2 LEAF_SKY = vec2(.2, 1.24);
-const float LEAF_SUN = 3.9;
+const float LEAF_SUN = 3.6;
 varying vec3 vCol, vN, vLocal, vWorld, vBark, vAutumn;
 varying vec4 vSeason;
 varying vec2 vLeafUv, vLod;
@@ -249,9 +252,9 @@ void main() {
       leafUv = vLocal.xz;
     } else {
       // The leaves of one spray stir against each other in the wind.
-      leafUv += (.0007 + .0011 * min(1., uVegWind.z * .16)) * close
-        * vec2(sin(uVegTime * (2.3 + 1.9 * vSeed) + leafUv.y * 97. + vSeed * 41.), sin(uVegTime * (3.1 + 1.3 * vSeed) + leafUv.x * 83. + vSeed * 23.));
-      leaf = texture2D(tLeafAtlas, leafUv, -1.);
+      leafUv += (.0002 + .0014 * min(1., uVegWind.z * .16)) * close
+        * vec2(sin(uVegTime * (1.7 + 1.3 * vSeed) + leafUv.y * 97. + vSeed * 41.), sin(uVegTime * (2.3 + 1.1 * vSeed) + leafUv.x * 83. + vSeed * 23.));
+      leaf = texture2D(tLeafAtlas, leafUv, -.6);
     }
     float id = leaf.g;
     bool twig = leaf.a > .5;
@@ -303,14 +306,15 @@ void main() {
       translucent *= 1. - vBurn;
     }
     if (hull) {
-      pigment *= mix(.55, 1.15, leaf.b) * mix(1., .55, gap);
+      pigment *= vec3(.88, .97, .7) * mix(.5, 1.15, leaf.b) * mix(1., .55, gap);
       ao = .06 + .24 * ao;
       translucent *= .3;
     } else {
       leafId = id;
       // Every leaf is tipped its own way. Close up that is what the light finds; from afar
       // it is the roundness of the crown.
-      vec3 tip = fract(id * vec3(17.13, 43.71, 91.37) + vSeed) - .5;
+      // (Smooth in id: where two leaves blend in a pixel a scrambled id would sparkle.)
+      vec3 tip = .5 * sin(id * vec3(7.1, 9.7, 8.3) + vSeed * vec3(31., 47., 23.));
       leafN = normalize(faceN * .75 + tip * 1.5);
     }
     if (uSnow > 0.) pigment = mix(pigment, vec3(.66, .71, .76), uSnow * smoothstep(.2, .9, normal.y) * .55);
@@ -335,7 +339,7 @@ void main() {
     // The sun reaches some leaves and not their neighbours: as many as see the sky (ao). A
     // leaf lit on the side we see reflects; one lit from behind glows yellow-green.
     float reached = ao * mix(.55, 1.3, crownSide);
-    float draw = fract(leafId * 9.7 + vSeed * 5.3), soft = mix(.75, .22, close);
+    float draw = abs(fract(leafId * .9 + vSeed * 5.3) * 2. - 1.), soft = mix(.75, .22, close);
     float sunlit = hull ? reached * .5 : smoothstep(draw - soft, draw + soft, reached);
     float toSun = dot(leafN, L);
     vec3 leafLight = max(toSun, 0.) * vec3(1.) + max(-toSun, 0.) * translucent * vec3(1.1, 1.2, .5);

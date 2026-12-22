@@ -292,8 +292,31 @@ export function leafAtlasData() {
       }
     }
   });
+  spreadLeaves(data);
   atlasCache = data;
   return data;
+}
+
+/**
+ * Carry every leaf's id and light (G, B) outward over the empty texels of its cell. Coverage stays as painted; only
+ * the values that filtering mixes in along a leaf's edge change, so an edge keeps its leaf's own colour.
+ */
+function spreadLeaves(data) {
+  const n = ATLAS_SIZE, queue = new Int32Array(n * n), seen = new Uint8Array(n * n);
+  let tail = 0;
+  for (let i = 0; i < n * n; i++) if (data[i * 4] > 5) { seen[i] = 1; queue[tail++] = i; }
+  for (let head = 0; head < tail; head++) {
+    const i = queue[head], x = i % n, y = (i - x) / n;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const u = x + dx, v = y + dy;
+      if (u < 0 || v < 0 || Math.floor(u / CELL) !== Math.floor(x / CELL) || Math.floor(v / CELL) !== Math.floor(y / CELL) || seen[v * n + u]) continue;
+      const j = v * n + u;
+      seen[j] = 1;
+      data[j * 4 + 1] = data[i * 4 + 1];
+      data[j * 4 + 2] = data[i * 4 + 2];
+      queue[tail++] = j;
+    }
+  }
 }
 
 function atlasTexture(data, name) {
