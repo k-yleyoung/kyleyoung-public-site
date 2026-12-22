@@ -6,7 +6,7 @@
 // Not fitted: 73896519 (the two-storey wall seen in 2513/2517 disagrees with
 // the measured 2.9 m eave), 1018580715 (behind 1055776895 in every frame).
 import { frontage as wdwFrontage, applyStreetFit as wdwApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, porch as kitPorch, sash as kitSash, door as kitDoor, pair, stack, lights, gableLight } from './photo-kit.js';
 
 const { white: wdwWhite, coal: wdwCoal, sash: wdwSash, door: wdwDoor, lamp: wdwLamp,
   drain: wdwDrain, porch: wdwPorch, picture: wdwPicture, garage: wdwGarage,
@@ -106,17 +106,11 @@ wdwSurvey('Woodward Street', [846.04, 1422.39], [
   // brick chimney rising on the north wall near the front corner.
   [960142929, [2516, 2524, 2514], {
     style: wdwSiding('#efefea', '#7d857e'),
-    fit: wdwBase('concrete', '#9a978f', .55),
-    add: [wdwPorch(.04, .82, 2.2, 'shed', 3, { railing: true, postWidth: .2, roofRise: 0.76, colour: wdwWhite,
-        postColour: wdwWhite, roofColour: '#7d857e', deckColour: '#8c877e', skirtColour: '#ecebe5',
-        postBase: { colour: '#8a4e3e', material: 'brick', width: .46, height: .85, toGrade: true }, eave: 3.03, datum: 243.62 }),
-      wdwSash(.2, .86, null, 1.0, 1.25), wdwDoor(.45, wdwWhite, .5), wdwLamp(.52), wdwSash(.68, .86, null, 1.0, 1.25),
-      { kind: 'dormer', face: 'front', pos: [833.6, 1443.5], style: 'gable', w: 2.2, wallHeight: 1.3, windowPanes: [2, 2] },
-      wdwStack([834.7, 1440.3], 243.31, 7.3, .7, '#8a4434'),
-      wdwDrain(.01), wdwDrain(.99),
-      ...wdwLights('right', [.4, .72], .82, 1.0, 1.25), ...wdwLights('left', [.35, .7], .82, 1.0, 1.25)],
+    fit: { ...wdwBase('concrete', '#9a978f', .55), parts: sections(-0.0028, 243.62, [829.94, 1444.22, 9.1, 13.2, 4, 7.6, 'gable', 'w', { eaves: [4.15, 3.85], ridgeAt: [829.74, 1444.22] }], [826.99, 1444.23, 7.4, 5.4, 5.85, 7.55, 'shed', 'w', { eaves: [5.85, 7.55], stepWalls: true }]), roofOutline: [[823.35, 1448.79], [823.33, 1439.69], [836.53, 1439.65], [836.55, 1448.75]], foundation: { height: .55, material: 'concrete', colour: '#a5a196' } },
+    add: [kitPorch(0, 1, 2.7, 'main', 4, { surveyedSupports: true, railing: true, solidRail: true, postWidth: .26, colour: '#eeeeea', postColour: '#eeeeea', eave: 3.85, datum: 243.62, beamHeight: .5, stepAt: .22, skirt: 'lattice', skirtColour: '#ecebe5', deckColour: '#8c877e', postBase: { colour: '#a8a196', material: 'stone', width: .5, height: 1, toGrade: true } }), kitSash(.2, .9, null, .8, 1.45), kitDoor(.5, '#eeeeea', .5), kitSash(.76, .9, null, .8, 1.45), { kind: 'dormer', face: 'front', pos: [834.94, 1444.5], style: 'gable', w: 3.3, wallHeight: 1.7, rise: .75, windowPanes: [2, 2] }, { ...pair(.35, 1.5, 4.75, .85, 'back'), wallAt: [824.28, 1442.83] }, { ...pair(.68, 1.5, 4.75, .85, 'back'), wallAt: [824.29, 1445.93] }, { ...stack([832.22, 1439.51], 243.31, 7.2, '#7c4a3c', .6, .75), base: 243.2 }, ...lights('right', [.26, .8], .85, .8, 1.45), kitSash(.36, .85, null, .8, 1.45, 'left'), kitSash(.62, .85, null, .8, 1.45, 'left'), gableLight(.5, 1.5, 4.5, 1.1, 'left')],
     planting: [wdwBush(.95, .9, .8, '#4c6a33', .7)],
     entryWalk: wdwFootpath([[839, 1444.9], [842, 1444.9], [844.4, 1444.9]]),
+    outline: [[823.35, 1448.79], [823.33, 1439.69], [833.83, 1439.66], [833.85, 1448.76]],
   }],
 ]);
 

@@ -692,10 +692,9 @@ export function streetFitReach(b, streetReference) {
   return LONG_REACH_KINDS.has(b?.kind) && Number.isFinite(m) && m > 39 && m <= 75 ? m : 39;
 }
 
-export function applyStreetFit(b, survey) {
+export function applyStreetFit(b, survey, reach = streetFitReach(b, survey.streetReference)) {
   const { streetReference, planting, style, add = [], amend, keep = () => true } = survey;
   const [x, z] = streetReference.camera;
-  const reach = streetFitReach(b, streetReference);
   if (!b.poly?.some(([a, c]) => Math.hypot(a - x, c - z) < reach)) return b;
   if (survey.turnWalk && b.entryWalks?.[1]?.path?.length !== 5) return b;
   const existing = (b.fit?.features ?? []).filter(keep);

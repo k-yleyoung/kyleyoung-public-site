@@ -1,6 +1,6 @@
 // Round five: buildings along capture route 1, matched to the December 2026 street pictures, one by one.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, shrub, wainscot, frame,
-  at, sash, door, lamp, drain, porch, bush, fence } from './photo-kit.js';
+  at, sash, door, lamp, drain, porch, bush, fence, three as kitThree, pair as kitPair, glass as kitGlass, boards as kitBoards } from './photo-kit.js';
 import { sections } from './photo-kit.js';
 
 const homes = [], light = [], gone = [];
@@ -645,7 +645,8 @@ picture(4571, 'Walnut Street', [-46.93, 1597.36], [
   // Small white outbuilding with a white metal roof behind the fence.
   [935454045, { ...plain, wall: 'siding', wallColour: '#e9e9e5', roofColour: '#e2e4e5', roofMaterial: 'metal', trim }, {}, 4570],
   // White low-gabled two-storey bungalow with blue-grey window frames and a tall sided chimney.
-  [766173153, { ...plain, wall: 'siding', wallColour: white, roofColour: '#8f8379', trim: '#90a1af', chimney: 'stone', form: 'two-storey', storeys: 2 }, { parts: sections(-1.573, 237.38, [-70.59, 1568.73, 10, 10.5, 5.7, 6.6], [-70.46, 1562.48, 10.5, 3, 2.9, 3.9, 'gable', 'd']), outline: [[-65.78, 1573.87], [-75.38, 1573.89], [-75.41, 1561.19], [-65.81, 1561.17]] }, 4595],
+  [766173153, { ...plain, wall: 'siding', wallColour: white, roofColour: '#8f8379', trim: '#90a1af', chimney: 'stone', form: 'two-storey', storeys: 2 }, { parts: sections(-1.573, 237.36, [-70.74, 1568.78, 9.3, 10.2, 5.7, 6.6, 'gable', 'w', { stepWalls: true }], [-65.54, 1568.82, 3.3, 10.1, 3.05, 4.1], [-69.65, 1562.48, 11.5, 3, 2.95, 3.9, 'gable', 'd']), outline: [[-63.88, 1573.87], [-75.38, 1573.89], [-75.41, 1560.99], [-63.91, 1560.97]], fit: { ...base(.4, '#8a5a48', 'brick'), wallEaves: 'split' },
+    add: [stack([-66.18, 1573.37], 237.36, 7.3, '#eeeeea', 1.1, .7, 'siding'), stack([-72.19, 1570.68], 237.36, 7.1, '#eeeeea', .9, .7, 'siding'), kitThree(.16, 1.9, .8, 1.4, 'back'), kitPair(.5, 1.3, .8, 1.4, 'back'), kitThree(.14, 1.7, 3.9, 1.05, 'back'), sash(.42, 1.1, null, 3.75, 1.3, 'back'), sash(.68, .9, null, 3.75, 1.3, 'back'), sash(.1, 1.3, null, .8, 1.5, 'left'), kitThree(.42, 2.3, .9, 1.3, 'left'), kitGlass('left', .81, 4.2, .85, 1.45, '#90a1af', [5, 3]), { ...kitThree(.3, 1.7, 3.95, 1.1, 'left'), wallAt: [-66.09, 1570.0] }, { ...kitPair(.6, 1.5, 3.95, 1.1, 'left'), wallAt: [-66.1, 1566.13] }, kitGlass('front', .18, 3.2, .85, 1.45, '#90a1af', [4, 3]), door(.48, '#eeeeea', .5), kitGlass('front', .78, 3.4, .85, 1.45, '#90a1af', [4, 3]), { ...kitThree(.38, 2, 3.95, 1.1), wallAt: [-68.27, 1563.68] }, { ...kitThree(.78, 2, 3.95, 1.1), wallAt: [-72.87, 1563.69] }, { ...sash(.38, .8, null, 4, 1.1, 'right'), awning: { colour: '#eeeeea', stripe: '#cfd3d4' } }, { ...kitGlass('right', .62, 3.4, 4, .85, '#90a1af', [5, 1]), awning: { colour: '#eeeeea', stripe: '#cfd3d4' } }, sash(.84, 1, null, 3.75, 1.4, 'right'), ...lights('right', [.3, .55, .8], .9, .9, 1.3)] }, 4595],
 ]);
 
 // ================================================= Cooper Street, east end
@@ -1491,7 +1492,9 @@ picture(4632, 'Webster Street', [-354.43, 1645.27], [
   }],
 ], [
   // White corner house with columned porch on rough stone; the rest of it is blurred.
-  [94133477, { ...plain, wall: 'siding', wallColour: white, trim, porch: 'full', porchPosts: trim }],
+  [94133477, { ...plain, wall: 'siding', wallColour: white, trim, porch: 'full', porchPosts: trim }, { parts: sections(3.1352, 234.12, [-387.51, 1622.21, 16.4, 9.9, 4.1, 8], [-387.7, 1622.81, 6, 10.7, 5.5, 7.95, 'gable', 'd']), fit: { ...base(1.1, '#a39c8c', 'stone'), floor: 235.17 },
+    add: [sash(.1, 1.2, null, .85, 1.35), { ...kitThree(.42, 2.8, .7, 1.5), style: 'bay' }, door(.66, '#eeeeea', .5), sash(.82, 1.2, null, .85, 1.35), gableLight(.46, .9, 3.6, 1.3), gableLight(.57, .9, 3.6, 1.3), sash(.2, .9, null, .85, 1.35, 'left'), sash(.5, .8, null, .85, 1.3, 'left'), kitPair(.78, 2, .7, 1.5, 'left'), gableLight(.3, .5, 4, .5, 'left'), gableLight(.43, .9, 3.8, 1.3, 'left'), gableLight(.6, .9, 3.8, 1.3, 'left'), gableLight(.74, .6, 3.95, .7, 'left'), kitBoards('front', 0, 1, 2.45, 2.62, '#f2f2ee', 'panel', { projection: .06 }), kitBoards('left', 0, 1, 2.45, 2.62, '#f2f2ee', 'panel', { projection: .06 }), kitBoards('right', 0, 1, 2.45, 2.62, '#f2f2ee', 'panel', { projection: .06 }), kitBoards('back', 0, 1, 2.45, 2.62, '#f2f2ee', 'panel', { projection: .06 }), ...lights('back', [.3, .5, .72, .9], .9, .85, 1.35), gableLight(.45, .9, 3.6, 1.3, 'back'), gableLight(.56, .9, 3.6, 1.3, 'back'), ...lights('right', [.25, .5], .9, .85, 1.35), porch(.6, 1, 1.8, 'shed', 3, { face: 'right', roofRise: .4, postWidth: .32, colour: '#eeeeea', railing: false, postBase: { colour: '#a39c8c', material: 'stone', width: .6, height: .9, toGrade: true } })],
+    outline: [[-382.61, 1613.98], [-382.5, 1630.38], [-392.5, 1630.44], [-392.61, 1614.04]] }],
 ]);
 
 // ================================================= Sunset Avenue at Webster

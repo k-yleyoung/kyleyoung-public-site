@@ -53,6 +53,14 @@ export function frame(cx, cz, F, datum) {
 // A world point in a building's frame.
 export const at = (cx, cz, F) => (u, v) => [+(cx - u * Math.cos(F) + v * Math.sin(F)).toFixed(2), +(cz - u * Math.sin(F) - v * Math.cos(F)).toFixed(2)];
 
+// Several sashes under one casing: two or three equal lights, or a wide middle light.
+export const pair = (u, w, y = .9, h = 1.3, face = 'front') => ({ ...sash(u, w, null, y, h, face), layout: 'double-vertical' });
+export const three = (u, w, y = .9, h = 1.3, face = 'front') => ({ ...sash(u, w, null, y, h, face), layout: 'triple-vertical' });
+export const triple = (u, w, y = .9, h = 1.35, face = 'front') => ({ kind: 'window', u, w, face, y, h, style: 'picture-group' });
+export const glass = (face, u, w, y, h, frame = '#e9e8e2', panes = [1, 1]) => ({ kind: 'window', face, u, w, y, h, style: 'picture', panes, frame });
+export const boards = (face, u0, u1, y0, y1, colour, material = 'siding', options) => ({ kind: 'cladding', face, u0, u1, y0, y1, colour, material, ...options });
+export const dormer = (u, w, style = 'gable', options) => ({ kind: 'dormer', face: 'front', u, w, style, ...options });
+
 const centre = poly => poly.reduce(([x, z], [a, c]) => [x + a / poly.length, z + c / poly.length], [0, 0]);
 const sameSite = (b, at) => b.poly?.length > 2 && Math.hypot(...centre(b.poly).map((v, i) => v - at[i])) < 1.5;
 const LIGHT_REACH = 75;
@@ -63,6 +71,7 @@ const LIGHT_REACH = 75;
  *   a full fit, camera within 39 m (applyStreetFit's guard). Everything drawn on the walls comes from the row.
  * light: [id, { street, camera, views, kind, from, storeys, roofType, parts, style }]: seen from up to 75 m or partly
  *   hidden. The measured outline and roof and the generated openings stay; style sets only what the photo shows.
+ *   With an `add` list (and `fit`) the photo shows the openings too: they replace the generated ones, as in a full row.
  * gone: [id, { views, seen, at }]: the photos show a lawn or lot there. at: the outline centre.
  */
 export function photoPass({ name, homes = [], light = [], gone = [] }) {
@@ -73,6 +82,13 @@ export function photoPass({ name, homes = [], light = [], gone = [] }) {
   }
   const roof = (b, { parts, roofType }) => parts ?? (roofType && b.roofParts?.length ? b.roofParts.map(p => ({ ...p, type: roofType })) : null);
 
+  // A light row that lists its openings.
+  function withOpenings(b, { street, camera, views, style, add, fit: walls, outline, planting, entryWalk, driveway }, measured, facts) {
+    const { workshop, ...seen } = applyStreetFit(b, { keep: () => false, style, add, outline, planting, entryWalk, driveway,
+      fit: { ...walls, ...(measured ? { parts: measured } : {}) }, streetReference: { street, camera, views, maxDistance: LIGHT_REACH } }, LIGHT_REACH);
+    return { ...seen, ...facts, style: { ...seen.style, photoReference: { street, camera, views } } };
+  }
+
   function fit(b) {
     if (!b || b.fit?.streetReference || b.style?.source === 'seen') return b;
     const row = full.get(b.id) ?? far.get(b.id);
@@ -82,6 +98,7 @@ export function photoPass({ name, homes = [], light = [], gone = [] }) {
     const measured = roof(b, row);
     if (far.has(b.id)) {
       if (!b.poly?.some(([x, z]) => Math.hypot(x - camera[0], z - camera[1]) < LIGHT_REACH)) return b;
+      if (row.add) return withOpenings(b, row, measured, facts);
       return { ...b, ...(row.outline ? { poly: row.outline } : {}), ...(measured ? { roofParts: measured } : {}), ...facts,
         style: { ...b.style, ...row.style, source: 'seen', photoReference: { street, camera, views } } };
     }

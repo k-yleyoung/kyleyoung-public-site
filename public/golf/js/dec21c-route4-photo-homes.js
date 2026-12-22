@@ -1,6 +1,7 @@
 // Round five: buildings along capture route 4, matched to the December 2026 street pictures, one by one.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, shut, overhead, man, vent, gableLight, stack, shrub, wainscot, frame,
-  at, sash, door, drain, porch, bush, bed, fence } from './photo-kit.js';
+  at, sash, door, drain, porch, bush, bed, fence, triple as kitTriple } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const homes = [], light = [], gone = [];
 const white = '#eeeeea', trim = '#f2f2ee';
@@ -590,7 +591,9 @@ picture(5047, 'Burnam Road', [538.11, 346.56], [
   [11008, { wall: 'siding', wallColour: '#eaedee', roofColour: '#868991', trim, shutters: '#42544f', porch: 'recessed', garage: { type: 'attached', doors: 1, wide: true, side: 'right', faces: 'street', colour: '#eceeee' } }],
 ]);
 picture(5048, 'Burnam Road', [538.11, 346.56], [], [
-  [11010, { wall: 'siding', wallColour: '#b4c3cc', roofColour: '#a0948a', trim: '#e9ebeb', wall2: { where: 'lower', material: 'brick', colour: '#7d5d50' } }, {}, 4885],
+  [11010, { wall: 'siding', wallColour: '#b4c3cc', roofColour: '#a0948a', trim: '#e9ebeb', wall2: { where: 'lower', material: 'brick', colour: '#7d5d50' } }, { parts: sections(3.1412, 237.82, [564.29, 375.5, 6.9, 7.6, 4.2, 5.35], [564.7, 384.65, 11.4, 6.6, 3.2, 4.6]),
+    add: [sash(.2, 1.3, null, 2.15, 1.25), sash(.2, 1.2, null, .1, .95), kitTriple(.52, 2.3, .85, 1.35), door(.68, '#6a5a4e', .4), sash(.85, 1.1, null, .95, 1.2), ...lights('back', [.14, .36, .82], 1, .95, 1.15), sash(.68, 1.1, null, 2.2, 1.1, 'back'), porch(.63, .73, 1.1, 'none', 0)],
+    outline: [[568.09, 372.05], [568.1, 378.95], [568.0, 378.95], [568.0, 390.35], [561.4, 390.35], [561.4, 378.95], [560.5, 378.95], [560.49, 372.05]] }, 4885],
 ]);
 P = lot(517.10, 327.25, 1.553, 233.7, 233.92, 20);
 S = lot(500.60, 338.65, 1.5428, 233.49, 233.49, 20);
@@ -1368,7 +1371,8 @@ picture(5118, 'Garr Field Avenue', [-977.17, 2468.74], [
 ]);
 picture(5119, 'Garr Field Avenue', [-977.17, 2468.74], [], [
   // Cream lap siding, long grey hip roof, dark shutters.
-  [1648937947, { wall: 'siding', wallColour: '#e0dccd', roofColour: '#9c9b99', trim: '#ecebe4', shutters: '#4d4d4a' }],
+  [1648937947, { wall: 'siding', wallColour: '#e0dccd', roofColour: '#9c9b99', trim: '#ecebe4', shutters: '#4d4d4a' }, { planting: [bush(.62, .9, .55, '#4a5f36', .7, 'back'), bush(.7, .9, .5, '#4a5f36', .7, 'back'), bush(.9, .9, .55, '#4a5f36', .7, 'back')],
+    add: [overhead(.17, 4.7, 2.2, 'back', '#ecebe2'), { kind: 'lantern', u: .32, face: 'back', y: 1.75 }, { kind: 'lantern', u: .43, face: 'back', y: 1.75 }, { ...door(.375, '#ecebe4', .95, 'back'), lites: true }, sash(.8, 1, '#4d4d4a', .95, 1.15, 'back'), ...lights('front', [.25, .5, .75], 1, .9, 1.2, '#4d4d4a'), ...lights('left', [.2, .45, .7], .9, .9, 1.2), door(.6, '#ecebe4', .5, 'left'), sash(.8, .9, '#4d4d4a', .9, 1.2, 'right')] }],
 ]);
 P = lot(-1001.85, 2452.03, 1.5979, 221.924, 222.24, 23.75);
 picture(5120, 'Garr Field Avenue', [-977.17, 2468.74], [
@@ -1381,4 +1385,15 @@ picture(5120, 'Garr Field Avenue', [-977.17, 2468.74], [
   }],
 ]);
 
-export const dec21cRoute4Pass = photoPass({ name: 'Route 4 homes (round five)', homes, light, gone });
+// A scan return beside 982328328 where photo 5014 shows open lawn.
+const NOT_TREES = [[-417.5, 1986.5, 5.26, 3]];
+const pass = photoPass({ name: 'Route 4 homes (round five)', homes, light, gone });
+export const dec21cRoute4Pass = {
+  ...pass,
+  finish(course) {
+    pass.finish(course);
+    if (!course?.buildings?.some(b => b.id === 982328328)) return;
+    const have = course.photoTreeExclusions ?? [], seen = new Set(have.map(String)), add = NOT_TREES.filter(row => !seen.has(String(row)));
+    if (add.length) course.photoTreeExclusions = [...have, ...add];
+  },
+};
