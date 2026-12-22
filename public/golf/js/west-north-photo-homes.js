@@ -84,11 +84,10 @@ wnSurvey('Hillside Drive', [-973.86, 1119.01], [
   // single shuttered sash at the east end, white downspouts and a long pink
   // flower bed (800). The LiDAR gable fit is replaced by the hip the photo shows.
   [77037668, [800], {
-    style: { wall: 'siding', wallColour: '#f0f0ec', roof: 'hip', roofColour: '#acadab', trim: wnWhite,
+    style: { wall: 'siding', wallColour: '#f0f0ec', roof: 'gable', roofColour: '#acadab', trim: wnWhite,
       form: 'ranch', storeys: 1 },
     fit: { ...wnBase(.3, '#cfccc4', 'block'),
-      parts: [{ c: [-971.9, 1101.2], w: 16.5, d: 8.9, angle: 1.898, ridgeDir: 1.898, type: 'hip',
-        datum: 231.029, eave: 2.9, ridge: 4.4, continuous: true }] },
+      parts: sections(1.9882, 230.96, [-972.12, 1102.09, 15.1, 7.3, 3.1, 4.4]) },
     add: [wnSash(.127, 1.7, 1.05, .95, 'front', { shutters: '#1f2124' }),
       wnDoor(.423, '#f2f2ee', .45), wnLamp(.467),
       wnPorch(.36, .48, 1.25, 'none', 0, { concreteColour: '#bbb8b0', stepRailColour: '#1e1e1e', stepWidth: 1.1 }),
@@ -96,6 +95,7 @@ wnSurvey('Hillside Drive', [-973.86, 1119.01], [
       wnSash(.86, .95, .85, 1.3, 'front', { shutters: '#1f2124' }),
       wnDrain(.008), wnDrain(.992)],
     planting: [wnBed(.71, 8.6, .9, 9, '#e3a6c4')],
+    outline: [[-977.44, 1095.95], [-964.0, 1101.91], [-966.8, 1108.22], [-980.24, 1102.26]],
   }],
   // White vinyl house west of 1115 with a light grey gable roof: a deck with
   // black baluster rails across the west half, a screened porch on white

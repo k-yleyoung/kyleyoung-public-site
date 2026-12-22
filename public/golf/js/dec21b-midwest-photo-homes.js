@@ -232,8 +232,10 @@ const light = [
   [728484952, { street: 'Cherry Street', camera: [50.6, 1812.73], views: [139], storeys: 2,
     style: seen('#7d4b3c', '#6d6b69', '#e4e0d6', { wall: 'brick', form: 'two-storey', frontGable: true, chimney: 'brick', porch: 'portico' }) }],
   // Tan storey-and-a-half under brown-grey shingles, a wide shed dormer, full porch and a white door (0831).
-  [772630660, { street: 'Directory Street', camera: [-335.15, 2004.38], views: [831], extra: { front: 1.608 },
-    style: seen('#cbbd9f', '#7a7066', '#eeeeea', { form: 'one-and-half', porch: 'full', dormers: { count: 1, style: 'shed' } }) }],
+  [772630660, { street: 'Directory Street', camera: [-335.15, 2004.38], views: [831], extra: { front: 1.608, height: 5.9 }, storeys: 2,
+    style: { ...seen('#cbbd9f', '#7a7066', '#eeeeea', { form: 'one-and-half', porch: 'full', dormers: { count: 1, style: 'shed' } }), form: 'two-storey', wallColour: '#d6d2c8', dormers: { count: 0 } },
+    parts: sections(0.0372, 237.15, [-381.98, 1987.45, 9.4, 8.5, 2.9, 6.95, 'gable', 'w', { eaves: [2.9, 5.6], ridgeAt: [-381.93, 1987.45] }], [-383.44, 1992.9, 1.8, 4.6, 2.9, 3.2, 'flat']),
+    outline: [[-386.4, 1991.99], [-386.05, 1982.6], [-377.56, 1982.91], [-377.91, 1992.31], [-381.21, 1992.18], [-381.27, 1993.78], [-385.66, 1993.62], [-385.6, 1992.02]] }],
   // Weathered cream outbuilding, a broad brown gable to the east and old board doors round the corner (0831).
   [834273711, { street: 'Directory Street', camera: [-335.15, 2004.38], views: [831], from: 'house', kind: 'shed', extra: { front: 1.571 },
     parts: [box([-383.4, 2013.45], [-373.3, 2027.25], 236.33, 3.02, 5.47, 'gable', 'ew'), box([-386.55, 2013.45], [-383.4, 2016.6], 236.33, 2.5, 3.0, 'shed', 'ns')],
