@@ -88,7 +88,7 @@ picture(5928, 'Mansur Street', [-171.38, 1991.15], [
   // White cottage among shrubs: gable wing at the right with a wide white awning over its shuttered window, at the left a porch
   // under the pale grey main roof on white iron posts, a dark security door.
   [937257330, {
-    extra: { front: 4.7493 }, parts: [P(-.5, 5.1, -4.1, 9.1, 3.2, 4.95, 'gable', 'v'), P(-4.9, -.46, 1, 9.05, 3.05, 4.3, 'gable', 'u', roofed), ...rooms(P, 3.05, [-4.85, -.46, 1.05, 7.5]), P(-4.9, .1, -9.1, 1.04, 3, 4.4, 'gable', 'v')], style: siding('#eceeed', '#b9b9b7', trim),
+    extra: { front: 4.7493 }, parts: [P(-.5, 5.1, -4.1, 9.1, 3.2, 4.95, 'gable', 'v'), P(-4.9, -.46, 1, 9.05, 3.05, 4.3, 'gable', 'u', roofed), ...rooms(P, 3.05, [-4.85, -.46, 1.05, 7.5]), P(-4.9, .1, -9.1, 1.04, 3, 4.4, 'gable', 'v', roofed), ...rooms(P, 3, [-4.9, .1, -9.1, -4.06], [-4.9, -.46, -4.1, 1.04])], style: siding('#eceeed', '#b9b9b7', trim),
     fit: { ...inside(P.raise(.5, '#b9b6ae')), streetDetails: [front(P, -4.9, -.5, 7.5, (g, f) => { g.box(f, 0, 0, f.L, .42, 0, 1.55, '#b3aea3', 'CONCRETE'); g.box(f, 2.1, 0, 1.4, .22, 1.55, .35, '#7f8f80', 'CONCRETE'); for (const u of [.06, 2, 4.2]) { for (const o of [0, .22]) g.box(f, u + o - .11, .42, .04, 2.45, 1.4, .04, trim, 'METAL', { back: true }); for (const y of [.9, 1.5, 2.1, 2.7]) g.box(f, u - .11, y, .26, .04, 1.4, .04, trim, 'METAL', { back: true }); } }), posts(P, [[-2.65, 9.6], [-1.35, 9.6]], .1, 1.05, '#2b2b2e', .05)] },
     add: [{ ...pair(.71, 2, .6, 1.05), awning: { colour: '#eceeee', depth: 1, drop: .75, valance: .2 } }, boards('front', .558, .592, .62, 2.15, '#2a2b2e', 'wood', { projection: .04 }), boards('front', .828, .862, .62, 2.15, '#2a2b2e', 'wood', { projection: .04 }), { ...vent(.715, 3.35, 'front', .4, .4), shape: 'rect' }, shut(sash(.09, .8, null, .8, 1.35), '#2a2b2e'), door(.275, '#2f3133', .1), { kind: 'lantern', u: .37, face: 'front', y: 1.7 }, drain(.45), P.chimney(-2.8, 5, 5, '#8b8f91', .24, .24, 'metal')],
     entryWalk: P.walk(-2, 9.9), planting: [bush(.09, 2.2, 1.3, '#3f6330', 2.6), bush(.02, 1.6, 1.9, '#5f8a3d', 1.6), bush(.57, 2, 1.1, '#7a9f45', 1.4), bush(.77, 2.4, 1.3, '#86ab4a', 1.5), bush(.95, 2.2, 1.8, '#7a9f45', 1.5)],
@@ -173,27 +173,27 @@ picture(5900, 'Fairlane Drive', [-2420.93, 1626.67], [
     driveway: P.drive(8.7, 5.5, 5.6),
   }],
 ]);
-P = lot(-2440.02, 1613.89, 1.5457, 226.72, 20.75);
+P = lot(-2440.02, 1613.89, 1.5457, 226.72, 18.5);
 picture(5901, 'Fairlane Drive', [-2420.93, 1626.67], [
   // White board-and-batten ranch with a pale grey hip roof: the garage wing comes forward at the left between white brick piers, a low
   // brick planter at its corner, a wide window bank, a wine-red storm door and two pairs of sashes over white brick along the wing.
   [2056470445, {
-    extra: { front: 1.5457 }, again: true, parts: [P(-11.9, 12, -6.2, 3.7, 2.95, 5.3, 'hip', 'u'), P(-11.9, -4, -6.2, 6.2, 2.95, 4.95, 'hip', 'v')], style: siding('#eeece4', '#a5a7a9', trim),
+    extra: { front: 1.5457 }, again: true, parts: [P(-11.9, 12, -6.2, 3.7, 2.95, 5.3, 'hip', 'u'), P(-11.9, -4, -6.2, 6.2, 2.95, 4.95, 'hip', 'v', roofed), ...rooms(P, 2.95, [-11.9, -4, 3.66, 6.2])], style: siding('#eeece4', '#a5a7a9', trim),
     fit: { ...inside(P.raise(.12, '#efece5', 'brick')), streetDetails: [
       front(P, -4, 12, 3.74, (g, f) => { for (let u = .3; u < 16; u += .5) g.quad(f, u, u > 7.6 ? 1.1 : .1, .05, u > 7.6 ? 1.75 : 2.75, .02, '#dcd9cf'); }),
       front(P, -11.9, -4, 6.22, (g, f) => { for (let u = 1.6; u < 6.6; u += .42) g.quad(f, u, 2.38, .05, .5, .03, '#dcd9cf'); for (const u of [.55, 7.3]) disc(g, f, u, 1.75, .24, .03, '#d5d1c5'); g.box(f, .5, 1.68, .12, .26, .03, .12, '#6d5a3c'); }),
       front(P, -13, -11.9, 6.2, (g, f) => { g.box(f, 0, 0, 1.1, .72, -1.5, 1.5, '#efece5', 'BRICK', { back: true }); g.box(f, .12, .72, .86, .22, -1.35, 1.2, '#6b8f3c', 'PLAIN', { back: true }); })] },
     add: [boards('front', 0, .052, 0, 2.7, '#efece5', 'brick'), boards('front', .283, .331, 0, 2.7, '#efece5', 'brick'), overhead(.167, 5.3, 2.15, 'front', '#dde0e2'), triple(.458, 2.8, 1, 1.4), door(.628, '#6d2a33', .65), wainscot('front', .653, 1, .95, '#efece5'), pair(.743, 1.5, 1.1, 1.35), pair(.921, 1.5, 1.1, 1.35),
-      sash(.79, .5, null, .9, 1.3, 'left'), drain(.004), fence([P.world(-12, 1.4), P.world(-14.6, 1.4)], 1.7, '#8d8577'), fence([P.world(12.1, 2.4), P.world(16.4, 2.4)], 1.6, '#8d8577')],
+      sash(.879, .5, null, .9, 1.3, 'left'), drain(.004), fence([P.world(-12, 1.4), P.world(-14.6, 1.4)], 1.7, '#8d8577'), fence([P.world(12.1, 2.4), P.world(16.4, 2.4)], 1.6, '#8d8577')],
     planting: [bush(.707, 1.1, .6, '#4f6b34', .7), bush(.825, 1.2, .6, '#5d8040', .7), bush(.95, 1.2, .7, '#4f6b34', .7)],
   }],
 ]);
-P = lot(-616.22, 1776.74, 6.3092, 228.26, 26);
+P = lot(-616.22, 1776.74, 6.3092, 228.26, 26.25);
 picture(5908, 'Jackson Street', [-630.53, 1746.84], [
   // Dark red-brick ranch with a brown gable roof and a broad brick chimney: paired windows either side of a white storm door on a blue
   // step, three high lights at the right, a white lap west end; set back at the left a white-gabled garage with a dark door.
   [959093067, {
-    extra: { front: 6.3092 }, again: true, parts: [P(-2.5, 10.5, -2.9, 6.3, 2.95, 4.9, 'gable', 'u'), P(-10.6, -5.2, -6.3, 2, 2.5, 3.85, 'gable', 'v'), P(-5.24, 1.6, -6.3, 1.9, 2.5, 3.8, 'gable', 'u')], style: brick('#744a40', '#64544c', trim, { wall2: { material: 'siding', colour: '#e7e8e6', where: 'gables' } }),
+    extra: { front: 6.3092 }, again: true, parts: [P(-2.5, 10.5, -2.9, 6.3, 2.95, 4.9, 'gable', 'u'), P(-10.6, -5.2, -6.3, 2, 2.5, 3.85, 'gable', 'v'), P(-5.24, 1.6, -6.3, 1.9, 2.5, 3.8, 'gable', 'u', roofed), ...rooms(P, 2.5, [-5.24, -2.4, -6.3, 1.9], [-2.5, 1.6, -6.3, -2.86])], style: brick('#744a40', '#64544c', trim, { wall2: { material: 'siding', colour: '#e7e8e6', where: 'gables' } }),
     fit: { ...inside(P.raise(.5, '#744a40', 'brick')), streetDetails: [side(P, 'right', 10.53, -2.9, 6.3, (g, f) => { g.quad(f, 0, -.3, 9.2, 3.8, .02, '#e4e5e2', 'SIDING'); for (const u of [3.3, 8]) { g.quad(f, u - .42, 1.72, .84, 1.34, .04, trim); g.quad(f, u - .34, 1.8, .68, 1.18, .06, '#39424a', 'GLASS'); } }, { near: undefined }),
       front(P, -10.6, -5.2, 2.02, (g, f) => { g.quad(f, 1, 0, 3.7, 2.1, .04, '#a19c94'); g.quad(f, 1.1, 0, 3.5, 2, .06, '#2f3135', 'GARAGE'); })] },
     add: [pair(.457, 2, .95, 1.2), door(.559, white, .8), pair(.673, 1.9, .95, 1.2), three(.905, 2.7, 1.55, .65), stoop(.526, .597, 1.1, { concreteColour: '#4f86b5' }), P.chimney(-1.9, 1.5, 6.1, '#5f3e37', 1.7, .7), drain(.995)],
