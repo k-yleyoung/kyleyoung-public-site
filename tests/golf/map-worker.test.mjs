@@ -60,3 +60,18 @@ test('a damaged file is named, and the worker is stopped', async () => {
     err => err instanceof WorldLoadError && err.file.endsWith('trees.bin.gz'));
   assert.equal(w.ended, 1);
 });
+
+test('the files of every area are asked for at once, without waiting for its list, and none twice', async () => {
+  for (const phone of [false, true]) {
+    const asked = [];
+    readMapFiles('/', null, (url) => { asked.push(url); return new Promise(() => {}); }, undefined, { phone, unpacker: () => mapUnpacker(() => null) });
+    const small = phone ? 'phone/' : '', areas = asked.filter(url => url.endsWith('/area.json')).map(url => url.slice(1, -'area.json'.length));
+    assert.equal(areas.length, 8);
+    for (const area of areas) for (const file of [small + area + 'height.bin.gz', area + 'surface.bin.gz', small + area + 'trees.bin.gz']) assert.ok(asked.includes('/' + file), file);
+    // The real lists name the same files: what is asked for early is what is used.
+    const real = [];
+    await read(phone, () => null, (url) => { real.push(url); return disk(url); });
+    assert.equal(new Set(real).size, real.length);
+    assert.equal(real.length, 5 + 8 * 4);
+  }
+});

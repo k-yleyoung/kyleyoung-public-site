@@ -96,16 +96,30 @@ export async function readMapFiles(baseUrl, onProgress, fetchImpl = globalThis.f
     return value;
   };
   const { unpack, close } = unpacker();
+  const small = phone ? PHONE : '';
+  const bytesOf = (file) => fetchFile(baseUrl, file, fetchImpl).then((r) => r.arrayBuffer());
+  // An area's files lie beside its list under fixed names, so they are asked for with it and not a round trip later:
+  // downtown's list is the longest file of the map, and everything waited for what came after it.
+  const early = new Map();
+  for (const [, manifest] of expansions) {
+    const folder = manifest.match(/^(.*\/)area\.json$/)?.[1];
+    if (folder) for (const file of [small + folder + 'height.bin.gz', folder + 'surface.bin.gz', small + folder + 'trees.bin.gz']) {
+      const bytes = bytesOf(file);
+      bytes.catch(() => {}); // whoever needs it hears of it
+      early.set(file, bytes);
+    }
+  }
   /** @param how what is in the file (map-unpack.js), or a promise of it: the page asks for the file before it knows. */
   const binary = async (file, how = { as: 'bytes' }) => {
     try {
-      const [bytes, what] = await Promise.all([fetchFile(baseUrl, file, fetchImpl).then((r) => r.arrayBuffer()), how]);
+      const [bytes, what] = await Promise.all([early.get(file) ?? bytesOf(file), how]);
+      early.delete(file);
       return tick(await unpack(bytes, what));
     } catch (err) {
       throw err instanceof WorldLoadError ? err : new WorldLoadError(file, err);
     }
   };
-  const small = phone ? PHONE : '', treeTable = { as: 'trees', phone };
+  const treeTable = { as: 'trees', phone };
   const courseHeights = ({ height: { inner, outer, min, scale, encoding } }) => ({
     as: 'heights', phone, grids: [inner, outer].map(grid => phone ? { ...grid, min, scale } : grid), coded: encoding === 'plane16',
   });
