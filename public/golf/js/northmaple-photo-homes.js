@@ -36,11 +36,11 @@ function nmSurvey(street, camera, rows) {
 nmSurvey('11th Street', [812.31, 1006.69], [
   [449954380, [2382], {
     style: metal('#a9aba4', '#6a7073'),
-    fit: { foundation: { height: .46, material: 'concrete', colour: '#8f8c84' } },
-    add: [nmSash(.36, .84, umber, .86, 1.31), gableLight(.5, .74, 3.18, 1.02, umber),
+    fit: { foundation: { height: .46, material: 'concrete', colour: '#8f8c84' }, parts: sections(-3.14, 245.01, [829.19, 1026.02, 9.4, 8.8, 2.6, 5.6, 'gable', 'd', { eaves: [2.7, 2.9], continuous: true }], [824.84, 1024.71, 8, 6.1, 3.7, 5.95, 'gable', 'w', { stepWalls: true }], [829.09, 1024.72, 3.2, 2.6, 4.3, 5.65, 'gable', 'w', { stepWalls: true }]), wallEaves: 'split' },
+    add: [nmSash(.36, .84, umber, .86, 1.31), { ...nmSash(.77, .95, umber, 3.55, 1.3, 'left'), gable: true }, nmSash(.77, .95, umber, .8, 1.45, 'left'), { ...nmSash(.45, .85, umber, 3.35, 1.2, 'left'), gable: true, wallAt: [829.09, 1023.12] },
       nmDoor(.66, nmWhite, .42), nmLamp(.72), nmPorch(.58, .76, 1.25, 'none', 0, { deckColour: '#9a978e' }),
       nmSash(.88, .84, umber, .86, 1.31), nmDrain(.015), nmDrain(.985),
-      ...lights('right', [.32, .7], .86, .98, 1.3), ...lights('left', [.45], .86, .98, 1.3)],
+      ...lights('right', [.32, .7], .86, .98, 1.3), ...lights('left', [.2], .86, .98, 1.3)],
     planting: [nmBush(.12, 1.7, 1.4, '#3f5a2f', 1.1), nmBush(.94, 1.3, 1.1, '#4a6334', 1.0)],
   }],
 ]);

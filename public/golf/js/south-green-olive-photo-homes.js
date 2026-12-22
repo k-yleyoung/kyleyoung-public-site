@@ -317,21 +317,21 @@ sgoSurvey('Olive Street', [-111.47, 3060.43], [
 // side over a high block foundation.
 sgoSurvey('Olive Street', [-200.37, 3055.39], [
   [180834992, [1597, 1598, 1596], {
-    style: { ...sgoHouse('#efefec', '#4f5155'), form: 'bungalow' },
+    style: { ...sgoHouse('#efefec', '#6d6a66'), form: 'bungalow' },
     fit: { ...sgoBase(.95, '#b7b3aa'), floor: 229.35,
-      roofOutline: [[-234.4, 3068.7], [-234.4, 3079.5], [-215.4, 3079.4], [-215.5, 3068.6]],
-      parts: [{ heading: 'compass', c: [-224.9, 3074.05], w: 19.0, d: 10.8, angle: 1.565, type: 'hip', ridgeDir: 1.565, eave: 4.3, ridge: 7.3,
-        ridgeEnds: [[-229.0, 3074.05], [-220.8, 3074.05]], datum: 227.98 }] },
+      roofOutline: [[-232.98, 3079.52], [-233.09, 3068.72], [-217.69, 3068.57], [-217.58, 3079.37]],
+      parts: sections(-0.0098, 229.35, [-225.33, 3074.04, 10.8, 15.4, 3.05, 6.1, 'hip', 'd', { ridgeEnds: [[-222.83, 3074.02], [-228.03, 3074.07]] }]) },
     add: [sgoSash(.32, .75, null, .8, 1.5), sgoSash(.583, .45, null, .8, 1.5), sgoDoor(.67, '#e6e4dc', .3),
       sgoSash(.865, .5, null, .8, 1.5),
-      sgoPorch(0, .97, 2.3, 'main', 4, { surveyedSupports: true, colour: sgoWhite, postShape: 'round', postWidth: .26,
+      sgoPorch(0, .97, 2.3, 'main', 4, { surveyedSupports: true, eave: 2.8, datum: 229.35, colour: sgoWhite, postShape: 'round', postWidth: .3,
         postBase: { colour: '#8a4a3a', material: 'brick', width: .45, height: .85, toGrade: true },
         solidRail: true, railing: true, skirt: 'lattice', skirtColour: sgoWhite, deckColour: '#7a6a5a', stepAt: .2,
         stepRails: true, stepRailColour: '#6b4a36' }),
       ...sgoLights('right', [.077, .28], .8, .8, 1.5), ...sgoLights('right', [.444, .527], .6, .8, 1.5),
-      { kind: 'dormer', face: 'right', pos: [-226.5, 3070.6], style: 'hip', w: 1.6, wallHeight: 1.4, windowPanes: [1, 1] }],
+      { kind: 'dormer', face: 'right', pos: [-223.07, 3070.22], style: 'hip', w: 2.0, wallHeight: 1.6, windowWidth: .85, windowHeight: 1.1, windowPanes: [1, 1] }],
     planting: [{ ...sgoBush(.75, 1.4, 1.2, '#4e6e31', .6), face: 'right' }, sgoBush(.12, .8, .6, '#4f7a33', 2.6)],
     entryWalk: sgoWalk([[-213.2, 3077.2], [-211, 3077.2], [-208.6, 3077.2]], 1.0),
+    outline: [[-232.58, 3079.11], [-232.68, 3069.11], [-220.18, 3068.99], [-220.08, 3078.99]],
   }],
 ]);
 

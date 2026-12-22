@@ -308,10 +308,11 @@ survey('15th', [524.5, 729.96], [
   }],
   [670, [425, 426], {
     style: siding('#898d84', '#616361'),
-    add: [drain(.018), drain(.983), picture(.414, 2.09), sash(.133, 1.07, white),
-      porch(.071, .524, 2.66, 'gable', 4, { postWidth: .18, roofRise: .99 }),
+    add: [drain(.018), drain(.983), 
+      porch(.56, 1, 2.6, 'main', 3, { surveyedSupports: true, eave: 2.55, datum: 240.26, postWidth: .22, colour: '#efeeea', deckColour: '#b3b0a8' }), { ...sash(.79, .75, '#2c2c2c'), y: .75 }, { ...sash(.89, .75, '#2c2c2c'), y: .75 },
       door(.491, white, .79, 'left'), lamp(.552, 'left'), sash(.769, 1.48, white, .88, 1.07, 'left')],
     planting: [bush(.611, 1.24, 1.39, '#324229'), bush(.045, .71, .79, '#405435', 3.14)],
+    outline: [[510.3, 758.6], [523.8, 758.9], [524.1, 744.6], [516.48, 744.43], [516.43, 747.03], [510.45, 746.9]], fit: { roofOutline: [[510.3, 758.6], [523.8, 758.9], [524.1, 744.6], [510.5, 744.3]] },
   }],
 ]);
 

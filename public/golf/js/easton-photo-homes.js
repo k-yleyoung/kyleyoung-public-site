@@ -3,7 +3,7 @@
 // u runs from the viewer's left along the front face. Measured footprints
 // are retained. A hip roof and two front bearings are corrected from the views.
 import { frontage as eastonKit, applyStreetFit as applyEastonFit } from './neighborhood-photo-fits.js';
-import { sections, sash as kitSash, vent as kitVent, overhead, door as kitDoor } from './photo-kit.js';
+import { sections, sash as kitSash, vent as kitVent, overhead, door as kitDoor, glass, porch as kitPorch, pair, lights } from './photo-kit.js';
 
 const { white, coal, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, row, siding } = eastonKit;
@@ -58,10 +58,9 @@ survey([594.13, 1309.23], [
     }],
   // Dark hipped ranch behind the gable garage; only the roof and street end read clearly.
   [63924921, [2423, 2426], {
-    style: siding('#c3c4bc', '#364242'),
-    fit: { foundation: found(.34, '#9a978f') },
-    add: [sash(.2, .96), door(.47, white, .58), lamp(.53), sash(.76, 1.22),
-      porch(.4, .56, 1.1, 'none', 0), drain(.02), drain(.98)],
+    style: siding('#aea699', '#8f8576'),
+    fit: { foundation: found(.34, '#9a978f'), parts: sections(3.1332, 238.43, [617.93, 1322.51, 7.9, 8.1, 2.6, 5, 'gable', 'w', { eaves: [2.7, 3.45], ridgeAt: [618.88, 1322.45] }], [617.88, 1316.66, 7.4, 8.1, 3.2, 5.8, 'hip'], [617.83, 1310.56, 6, 7.9, 2.65, 3.7]), wallEaves: 'split' },
+    add: [kitDoor(.03, '#efeeea', .5), glass('front', .135, 2.2, 1.0, 1.35, '#e9e8e2', [2, 1]), kitPorch(0, .215, 1.2, 'none', 0, { railing: true, colour: '#2f5a45', deckColour: '#a19e96', stepAt: .08 }), kitSash(.36, .9, null, .8, 1.35), kitSash(.5, .9, null, .8, 1.35), kitSash(.82, .9, null, .8, 1.35), kitDoor(.12, '#e8e7e2', .65, 'right'), kitPorch(.03, .23, 1.1, 'none', 0, { face: 'right', deckColour: '#8b8d90' }), pair(.62, 1.9, .8, 1.6, 'right'), kitPorch(.44, .8, .55, 'shed', 0, { face: 'right', roofOnly: true, eave: 2.55, datum: 238.43, roofRise: .4, roofColour: '#8f8576', colour: '#efeeea' }), kitVent(.62, 3.8, 'right', .5, .5), ...lights('back', [.3, .7])],
   }],
   // Two views show a single broad sectional door and a street-facing gable
   // on the detached garage. The survey flattened this small roof.

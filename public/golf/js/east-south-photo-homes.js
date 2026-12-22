@@ -26,7 +26,7 @@
 //  Outbuildings in targets.json (garages, sheds, carport) are left to the
 //    generator; this pass only takes kind 'house'.
 import { frontage as esFrontage, applyStreetFit as esApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections, porch as kitPorch, sash as kitSash, gableLight, door as kitDoor } from './photo-kit.js';
+import { sections, porch as kitPorch, sash as kitSash, gableLight, door as kitDoor, overhead, boards } from './photo-kit.js';
 
 const { white: esWhite, sash: esSash, door: esDoor, lamp: esLamp, drain: esDrain, porch: esPorch,
   picture: esPicture, garage: esGarage, cladding: esCladding, siding: esSiding } = esFrontage;
@@ -231,16 +231,14 @@ esSurvey('Orchard Street', [1273.49, 1802.63], [
   // stoop with black iron rails); a front gable at the south end with mint
   // green gable siding, a louvred vent and a pair of sashes (0843).
   [63270349, [843], {
-    style: { ...esSiding('#e9e8e2', '#57524e', '#f1f1ed'), wall2: { material: 'siding', colour: '#a9cbb8', where: 'gables' } },
-    fit: { ...esBase(.2, '#a19d95'), outlineWalls: false, parts: [
-      esBox([1252.5, 1799.7], [1262.8, 1811.9], 240.818, 2.65, 4.4, 'gable', 'ns', -.025),
-      esBox([1256.6, 1799.7], [1262.8, 1805.45], 240.818, 2.9, 4.1, 'gable', 'ew', -.025),
-    ] },
-    add: [{ ...esPicture(.29, 1.95, 1.05, 1.2), panes: [3, 1] }, { ...esDoor(.5, '#3a3733', .45), w: .85 },
-      esPorch(.43, .58, 1.1, 'none', 0, { railing: true, colour: '#1f1f1f', deckColour: '#9a968e', stepAt: .5,
+    style: { ...esSiding('#e9e8e2', '#7a736c', '#f1f1ed'), wall2: { material: 'siding', colour: '#a9cbb8', where: 'gables' } },
+    fit: { ...esBase(.2, '#a19d95'), parts: sections(0.0132, 241.05, [1257.03, 1805.83, 12.6, 9.1, 2.65, 4.15], [1260.98, 1802.48, 5.8, 5.1, 2.75, 3.75, 'gable', 'd']), roofOutline: [[1252.4, 1812.07], [1252.57, 1799.47], [1263.57, 1799.61], [1263.49, 1805.41], [1261.59, 1805.39], [1261.5, 1812.19]] },
+    add: [{ ...esPicture(.29, 1.95, 1.05, 1.2), panes: [3, 1] }, { ...esDoor(.49, '#3a3733', .45), w: .85 },
+      esPorch(.38, .55, 1.1, 'none', 0, { railing: true, colour: '#1f1f1f', deckColour: '#9a968e', stepAt: .5,
         stepRails: true, stepRailColour: '#1f1f1f' }),
       esSash(.726, .82, null, .95, 1.3), esSash(.8, .82, null, .95, 1.3), esVent(.76, 3.1, 'front', .34, .44),
-      esDrain(.52)],
+      esDrain(.01)],
+    outline: [[1252.6, 1811.77], [1252.76, 1799.77], [1263.26, 1799.91], [1263.19, 1805.11], [1261.19, 1805.08], [1261.1, 1811.88]],
   }],
   // Tan vinyl single-storey house with light brown shingles, its gable end
   // to the south: a window in the gable end, the door near the south corner
@@ -765,10 +763,11 @@ esSurvey('Jackson Street', [1025.76, 1609.47], [
   // wainscot and trim under a charcoal steel roof, a little square cupola on
   // the ridge; blank on the east gable end and the south side (2743, 10-16 m).
   [218990218, [2743, 2748], {
-    style: { wall: 'metal', wallColour: '#efefeb', trim: '#5d6166', roofColour: '#5d6166', roofMaterial: 'metal', metalPanelWidth: .9, form: 'other', storeys: 1 },
+    style: { wall: 'metal', wallColour: '#efefeb', trim: '#5d6166', roofColour: '#9da1a3', roofMaterial: 'metal', metalPanelWidth: .9, form: 'other', storeys: 1 },
     fit: { foundation: { height: .1, material: 'concrete', colour: '#a5a39e' }, blankFaces: ['front', 'right'] },
     add: [{ ...esCladding(0, 1, 'metal', '#4a4d52', 1.05, 0), face: 'front' }, { ...esCladding(0, 1, 'metal', '#4a4d52', 1.05, 0), face: 'right' },
-      { kind: 'chimney', pos: [1010.06, 1620.61], datum: 236.989, height: 5.75, w: .9, d: .9, material: 'metal', colour: '#f1f1ed', capColour: '#5d6166' }],
+      { kind: 'chimney', pos: [1010.06, 1620.61], datum: 236.989, height: 5.75, w: .9, d: .9, material: 'metal', colour: '#f1f1ed', capColour: '#5d6166' },
+      overhead(.37, 2.5, 2.0, 'left', '#eeeeea', { frame: '#4a4d52' }), overhead(.71, 4.7, 2.15, 'left', '#eeeeea', { frame: '#4a4d52' }), boards('left', 0, .28, 0, 1.0, '#4a4d52', 'metal'), boards('left', .46, .545, 0, 1.0, '#4a4d52', 'metal'), boards('left', .875, 1, 0, 1.0, '#4a4d52', 'metal')],
   }],
 ]);
 esSurvey('Jackson Street', [1249.01, 1737.59], [

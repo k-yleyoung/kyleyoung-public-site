@@ -692,8 +692,8 @@ wsSurvey('Rosewood Lane', [-912.84, 2062.84], [
   // the maroon door on a concrete stoop with an iron rail, and a front-gabled
   // bedroom wing with a dark-shuttered paired window.
   [749526285, [503, 504], {
-    style: wsSiding('#ddd6c2', '#6f7173'),
-    fit: { ...wsBase('concrete', '#a09c92', .25), blankFaces: ['left'] },
+    style: wsSiding('#dcdcd8', '#6f7173'),
+    fit: { ...wsBase('concrete', '#a09c92', .25), blankFaces: ['left'], parts: sections(1.5522, 229.23, [-933.09, 2082.9, 17.5, 7.8, 2.7, 4.1], [-926.51, 2081.28, 4.5, 5.2, 2.6, 3.85, 'gable', 'd'], [-936.51, 2081.46, 5.9, 5.2, 2.7, 4, 'gable', 'd'], [-934.2, 2089.97, 8, 6.3, 2.2, 3.2, 'shed', 'w', { eaves: [3.2, 2.2] }]) },
     add: [wsOverhead(.157, 2.4, 2.0, '#efeee8', 'back'), wsPicture(.355, 1.8, .85, 1.25, 'back'),
       { ...wsDoor(.435, '#6e2f2c', .5, 'back'), w: .85 },
       wsPorch(.39, .46, 1.3, 'none', 0, { face: 'back', railing: true, railPattern: 'open', colour: '#3b3936', deckColour: '#b3ada2', stepAt: .2 }),

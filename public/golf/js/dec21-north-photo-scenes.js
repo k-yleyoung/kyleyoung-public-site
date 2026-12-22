@@ -466,7 +466,7 @@ r3Scene(4271, 'Woodward Street', [848.71, 1684.77], [
   [734336588, [4271, 4269], {
     kind: 'garage', from: 'house',
     reshape: parts => parts.map(p => ({ ...p, eave: 2.9, ridge: 3.6 })),
-    style: r3SteelRoof({ wall: 'metal', wallColour: '#dfe7ee', roofColour: '#eef0ef', trim: '#e9edf0', metalPanelWidth: .9 }, .9),
+    style: r3SteelRoof({ wall: 'metal', wallColour: '#a3c0e4', roofColour: '#eef0ef', trim: '#e9edf0', metalPanelWidth: .9 }, .9),
     fit: { ...r3Base(.1), blankFaces: ['left', 'right', 'back'] },
     add: [r3Overhead(.31, 4.9, 2.3), r3Overhead(.766, 4.9, 2.3),
       ...[[0, .113], [.506, .572], [.96, 1]].map(([u0, u1]) =>
@@ -711,14 +711,16 @@ r3Scene(4186, 'Clay Street', [438.65, 1838.08], [
   // door at the east end and a red brick chimney (4186).
   [1006917630, [4186], {
     style: r3Siding('#ecebe6', '#a3a5a0', '#f2f2ef'),
-    fit: r3Base(.45, '#a19d95'),
+    fit: { ...r3Base(.45, '#a19d95'), roofOutline: [[464.8, 1825.21], [465.02, 1815.61], [452.63, 1815.32], [452.67, 1813.27], [445.55, 1813.12], [445.29, 1824.77]] },
     add: [r3Shut(r3Sash(.07, 1.5, null, .9, 1.3), '#6d8366'), r3Shut(r3Sash(.2, 1.3, null, .9, 1.3), '#6d8366'),
       r3Grid(r3Sash(.38, 2.5, null, .7, 1.5), [3, 1]),
       r3Porch(.31, .45, .9, 'shed', 0, { roofOnly: true, roofRise: .35, colour: '#e8e8e4', roofColour: '#d9dad6' }),
       { ...r3Door(.5, '#2b2b2b', .45), w: .9 },
       r3Porch(.44, .66, 1.6, 'gable', 2, { postWidth: .07, colour: '#262626', roofColour: '#a3a5a0', deckColour: '#b0aca3', stepAt: .5 }),
       r3Shut(r3Sash(.65, 1.5, null, .9, 1.3), '#6d8366'), r3Overhead(.92, 2.3, 2.0),
-      r3Stack([458.6, 1818.5], 235.801, 5.2, '#8d4a3a')],
+      r3Stack([458.6, 1818.5], 235.801, 5.2, '#8d4a3a'),
+      kitPorch(0, .2, 2.4, 'main', 2, { face: 'left', surveyedSupports: true, eave: 2.3, datum: 236.05, colour: '#efefec', postWidth: .1, deckColour: '#b0aca3' }), kitSash(.44, 2.6, '#6d8366', 1.6, .7, 'left'), kitSash(.76, 2.3, '#6d8366', 1.6, .7, 'left')],
+    outline: [[464.8, 1825.21], [465.02, 1815.61], [452.63, 1815.32], [452.67, 1813.27], [447.95, 1813.12], [447.9, 1815.54], [445.5, 1815.54], [445.29, 1824.77]],
   }],
 ]);
 
