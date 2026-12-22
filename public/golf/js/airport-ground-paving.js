@@ -707,7 +707,9 @@ vec3 concrete(int kind, vec2 q, vec2 w, vec2 fq, float fw, vec3 grit, float broa
   float ed = min(e.x, e.y);
   float h = matHash(cell + 7.0), h2 = matHash(cell + 31.0);
   float age = old ? 1.0 : apron ? 0.7 : kind == ${KIND.PAD} ? 0.35 : 0.12;
-  vec3 col = tone * (1.0 + (0.030 + 0.050 * age) * (h - 0.5));
+  vec3 col = tone * (1.0 + (0.030 + 0.050 * age) * mix(0.4, 1.0, detail) * (h - 0.5));
+  // Rain and tyres drag the dirt across the apron: long soft smears that are most of what shows from the air.
+  col *= 1.0 + 0.13 * age * (0.6 * vnoise(vec2(q.x * 0.62, q.y * 0.085 + 7.0)) + 0.4 * vnoise(vec2(q.x * 1.9, q.y * 0.21)) - 0.5);
   // Each 25 ft paving pass cured its own shade; weather and traffic mottle the rest.
   col *= 0.975 + 0.05 * matHash(vec2(floor(q.y / 7.62), kind)) * (old ? 0.3 : 1.0);
   col *= 1.0 + (0.05 + 0.10 * age) * (broad - 0.5) + (0.03 + 0.09 * age) * (mid - 0.5);
@@ -767,7 +769,7 @@ vec3 concrete(int kind, vec2 q, vec2 w, vec2 fq, float fw, vec3 grit, float broa
     gRough = mix(gRough, 0.95, weed);
   }
   // Drips and spills nobody scrubbed.
-  float drip = smoothstep(0.70, 0.90, vnoise(w * 0.47 + 17.0)) * smoothstep(0.30, 0.75, vnoise(w * 2.9 + 4.0));
+  float drip = smoothstep(0.70, 0.90, vnoise(w * 0.47 + 17.0)) * mix(0.35, smoothstep(0.20, 0.85, vnoise(w * 2.9 + 4.0)), detail);
   col *= 1.0 - (0.03 + 0.20 * age) * drip;
   gRough -= 0.16 * drip * age;
   return col;
@@ -900,8 +902,9 @@ void main() {
   if (mark > 0) {
     float v = abs(vMark.z), half_ = vMark.w;
     if (mark == ${MARK.LINE}) {
-      yellow = matBand(v, max(half_, 0.05), fm.y) * chips * fade * (half_ < 0.05 ? 0.28 : 0.86);
-      gold = mix(gold, vec3(0.62, 0.48, 0.20), 0.45);
+      // A line thinner than a pixel still reads as a line from the air.
+      yellow = min(1.0, matBand(v, max(half_, 0.05), fm.y) * (1.0 + 0.9 * smoothstep(0.05, 0.20, fm.y))) * chips * (0.45 + 0.55 * fade) * (half_ < 0.05 ? 0.45 : 0.92);
+      gold = mix(gold, vec3(0.62, 0.48, 0.20), 0.22);
     } else if (mark == ${MARK.EDGED}) {
       yellow = matBand(v, half_, fm.y) * mix(1.0, chips, 0.4) * 0.92;
       dark = matBand(v, half_ + 0.14, fm.y) * (1.0 - yellow) * 0.52;
@@ -917,7 +920,7 @@ void main() {
       white = matBand(v, half_, fm.y) * mix(0.9, chips, 0.4) * 0.9;
       dark = matBand(v, half_ + 0.12, fm.y) * (1.0 - white) * 0.5;
     } else if (mark == ${MARK.STAIN}) {
-      float r = length(vMark.yz) + 0.75 * (vnoise(w * 1.7 + 5.0) - 0.5) + 0.35 * (vnoise(w * 6.1) - 0.5);
+      float r = length(vMark.yz) + 0.55 * (vnoise(w * 0.9 + 5.0) - 0.5) + 0.25 * detail * (vnoise(w * 6.1) - 0.5);
       float oil = (1.0 - smoothstep(0.25, 1.0, r)) * half_;
       col *= mix(vec3(1.0), vec3(0.30, 0.285, 0.27), oil * (0.75 + 0.25 * vnoise(w * 11.0)));
       gRough = mix(gRough, 0.50, oil);
