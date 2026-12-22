@@ -13,14 +13,14 @@ function addPlane(Q, o, a, b, c, d, w) {
   Q[o + 7] += w * c * c; Q[o + 8] += w * c * d; Q[o + 9] += w * d * d;
 }
 
+/** Runs a generator to its end and returns its result. */
+function finish(steps) { let s; do s = steps.next(); while (!s.done); return s.value; }
+
 /**
- * @param {THREE.BufferGeometry} geometry any triangle mesh; `position`, `normal`, `color` and `aFinish` are kept
- * @param {{error: number, underside?: boolean}} options `error` in the mesh's own units; `underside: false` drops
- *   faces that look straight down
- * @returns {THREE.BufferGeometry} non-indexed
+ * The collapse, in steps short enough for a quiet frame (it pauses at every `yield`). `source` is not indexed.
+ * Returns the faces that are left, each with its three places `t` and the source face `from` it was, and the places.
  */
-export function simplify(geometry, { error, underside = true }) {
-  const source = geometry.index ? geometry.toNonIndexed() : geometry;
+function* collapse(source, { error, underside = true }) {
   const from = source.attributes, P = from.position.array, corners = P.length / 3;
   // Weld corners by place; faces keep their own colours and normals per corner.
   const ids = new Map(), xyz = [], corner = new Int32Array(corners);
@@ -29,10 +29,11 @@ export function simplify(geometry, { error, underside = true }) {
     let id = ids.get(key);
     if (id === undefined) { ids.set(key, id = xyz.length / 3); xyz.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); }
     corner[i] = id;
+    if (i % 512 === 511) yield;
   }
   const count = xyz.length / 3, Q = new Float64Array(count * 10), around = Array.from({ length: count }, () => new Set());
-  const shade = from.color?.array, finish = from.aFinish?.array;
-  const paint = f => { const c = f * 3; return (shade ? [0, 1, 2].map(k => Math.round(((shade[c * 3 + k] + shade[c * 3 + 3 + k] + shade[c * 3 + 6 + k]) / 3) * 40)).join() : '') + (finish ? ':' + finish[c] : ''); };
+  const shade = from.color?.array, coat = from.aFinish?.array;
+  const paint = f => { const c = f * 3; return (shade ? [0, 1, 2].map(k => Math.round(((shade[c * 3 + k] + shade[c * 3 + 3 + k] + shade[c * 3 + 6 + k]) / 3) * 40)).join() : '') + (coat ? ':' + coat[c] : ''); };
   const faces = [], paints = [];
   const face = (u, v, w) => {
     const ax = xyz[v * 3] - xyz[u * 3], ay = xyz[v * 3 + 1] - xyz[u * 3 + 1], az = xyz[v * 3 + 2] - xyz[u * 3 + 2];
@@ -44,6 +45,7 @@ export function simplify(geometry, { error, underside = true }) {
   for (let f = 0; f < corners / 3; f++) {
     const t = [corner[f * 3], corner[f * 3 + 1], corner[f * 3 + 2]], n = face(...t);
     if (!n || (!underside && n[1] < -.9)) continue;
+    if (f % 256 === 255) yield;
     const id = faces.length, c = paint(f);
     faces.push({ t, from: f }); paints.push(c);
     for (let k = 0; k < 3; k++) {
@@ -81,9 +83,11 @@ export function simplify(geometry, { error, underside = true }) {
   const push = item => { let i = heap.push(item) - 1; while (i) { const p = i - 1 >> 1; if (heap[p][0] <= item[0]) break; heap[i] = heap[p]; i = p; } heap[i] = item; };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[i] = heap[c]; i = c; } heap[i] = last; } return top; };
   const offer = (u, v) => { const a = cost(u, v), b = cost(v, u); if (a <= limit) push([a, u, v, version[u], version[v]]); if (b <= limit) push([b, v, u, version[v], version[u]]); };
-  for (const e of edges.values()) offer(e.u, e.v);
+  let turn = 0;
+  for (const e of edges.values()) { offer(e.u, e.v); if (++turn % 512 === 0) yield; }
   const alive = new Uint8Array(faces.length).fill(1);
   while (heap.length) {
+    if (++turn % 64 === 0) yield;
     const [, u, v, a, b] = pop();
     if (version[u] !== a || version[v] !== b || !around[u].size || flips(u, v)) continue;
     for (let k = 0; k < 10; k++) Q[v * 10 + k] += Q[u * 10 + k];
@@ -99,8 +103,20 @@ export function simplify(geometry, { error, underside = true }) {
     for (const f of around[v]) for (const p of faces[f].t) if (p !== v) near.add(p);
     for (const p of near) offer(p, v);
   }
+  return { kept: faces.filter((_, f) => alive[f]), xyz, corner, face };
+}
+
+/**
+ * @param {THREE.BufferGeometry} geometry any triangle mesh; `position`, `normal`, `color` and `aFinish` are kept
+ * @param {{error: number, underside?: boolean}} options `error` in the mesh's own units; `underside: false` drops
+ *   faces that look straight down
+ * @returns {THREE.BufferGeometry} non-indexed
+ */
+export function simplify(geometry, options) {
+  const source = geometry.index ? geometry.toNonIndexed() : geometry, from = source.attributes;
+  const { kept, xyz, face } = finish(collapse(source, options));
   // Each kept face shows its own colour; a corner that moved keeps its normal unless the face turned under it.
-  const kept = faces.filter((_, f) => alive[f]), out = new THREE.BufferGeometry();
+  const out = new THREE.BufferGeometry();
   const position = new Float32Array(kept.length * 9);
   kept.forEach(({ t }, f) => t.forEach((p, k) => position.set([xyz[p * 3], xyz[p * 3 + 1], xyz[p * 3 + 2]], f * 9 + k * 3)));
   out.setAttribute('position', new THREE.BufferAttribute(position, 3));
@@ -120,5 +136,50 @@ export function simplify(geometry, { error, underside = true }) {
   if (source !== geometry) source.dispose();
   out.computeBoundingBox();
   out.computeBoundingSphere();
+  return out;
+}
+
+/**
+ * An index for the same shape seen from afar, over the mesh's own vertices: a generator, for quiet frames, that ends
+ * with a plain array. A corner that moved takes the vertex at its new place that suits the face best.
+ * @param {{error: number}} options in the mesh's own units
+ */
+export function* farIndex(geometry, options) {
+  const index = geometry.index?.array ?? null;
+  let source = geometry;
+  if (index) { // only what the collapse looks at, one attribute per step
+    source = new THREE.BufferGeometry();
+    for (const name of KEEP.concat('position')) {
+      const a = geometry.attributes[name];
+      if (!a) continue;
+      const n = a.itemSize, values = new a.array.constructor(index.length * n);
+      for (let i = 0; i < index.length; i++) for (let k = 0; k < n; k++) values[i * n + k] = a.array[index[i] * n + k];
+      source.setAttribute(name, new THREE.BufferAttribute(values, n, a.normalized));
+      yield;
+    }
+  }
+  const { kept, corner } = yield* collapse(source, options);
+  const N = source.attributes.normal?.array, C = source.attributes.color, colour = C?.array, size = C?.itemSize;
+  const at = new Map(); // place -> its corners in the source
+  let turn = 0;
+  for (let c = 0; c < corner.length; c++) {
+    const list = at.get(corner[c]);
+    if (list) list.push(c); else at.set(corner[c], [c]);
+    if (c % 1024 === 1023) yield;
+  }
+  const out = [];
+  for (const { t, from } of kept) {
+    if (++turn % 128 === 0) yield;
+    for (let k = 0; k < 3; k++) {
+      const own = from * 3 + k;
+      let best = own, score = -Infinity;
+      if (corner[own] !== t[k]) for (const c of at.get(t[k])) {
+        let s = N ? N[c * 3] * N[own * 3] + N[c * 3 + 1] * N[own * 3 + 1] + N[c * 3 + 2] * N[own * 3 + 2] : 0;
+        if (colour) for (let q = 0; q < 3; q++) s -= 4 * Math.abs(colour[c * size + q] - colour[own * size + q]);
+        if (s > score) { score = s; best = c; }
+      }
+      out.push(index ? index[best] : best);
+    }
+  }
   return out;
 }
