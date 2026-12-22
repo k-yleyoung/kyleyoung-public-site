@@ -1,7 +1,8 @@
 // Streamed ground: 256 m tiles (course.tiles), each in 2 x 2 chunks whose grid step follows the
 // distance to the camera. A tile shows the 2 m world photo until its own 0.3 m photo has loaded.
 import * as THREE from 'three';
-import { addBatch, batchCityMesh } from './city-batches.js';
+import { addBatch, batchSteps } from './city-batches.js';
+import { StreamJob, UploadFeed, finish } from './stream-work.js';
 import { neighborhoodGround } from './lawn-profiles.js';
 import { chilliBayCutout } from './aquatic-park.js';
 import { createTerrainApron, groundUniforms, groundMaterial, groundNormals, SCENIC_EDGE_WIDTH } from './terrain.js';
@@ -81,7 +82,10 @@ function gridIndices(nx, nz, count) {
 }
 
 /** A grid of ground over a rectangle with skirts hiding cracks against coarser neighbours. */
-export function gridGeometry(world, x0, z0, x1, z1, step, yard, topology, batches) {
+export function gridGeometry(...args) { return finish(gridSteps(...args)); }
+
+/** The same, in slices for a chunk that streams in: pauses after every 1,000 heights. */
+export function* gridSteps(world, x0, z0, x1, z1, step, yard, topology, batches) {
   const axis = (a, b) => {
     const out = [];
     for (let v = a; v < b - step * 0.25; v += step) out.push(v);
@@ -98,12 +102,16 @@ export function gridGeometry(world, x0, z0, x1, z1, step, yard, topology, batche
   let k = 0;
   let minY = Infinity;
   let maxY = -Infinity;
-  for (const z of zs) for (const x of xs) {
-    const y = (world.terrainHeightAt ?? world.heightAt).call(world, x, z);
-    if (yard && step <= 4) yard(x,z,profiles,k/3*2);
-    pos[k++] = x; pos[k++] = y; pos[k++] = z;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
+  let sampled = 0;
+  for (const z of zs) {
+    for (const x of xs) {
+      const y = (world.terrainHeightAt ?? world.heightAt).call(world, x, z);
+      if (yard && step <= 4) yard(x,z,profiles,k/3*2);
+      pos[k++] = x; pos[k++] = y; pos[k++] = z;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    if ((sampled += nx) > 1000) { sampled = 0; yield; }
   }
   // Neighbouring tiles at the same detail level have identical triangles.
   // Share the immutable CPU index array, but keep distinct BufferAttributes so
@@ -140,7 +148,7 @@ export function gridGeometry(world, x0, z0, x1, z1, step, yard, topology, batche
  * @param {object} quality a QUALITY entry
  * @param {{dataUrl: string, renderer?: THREE.WebGLRenderer, maxLoads?: number, normals?: object}} opts
  */
-export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads = 6, normals = groundNormals(world) } = {}) {
+export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads = 6, normals = groundNormals(world), feed = new UploadFeed(null) } = {}) {
   const course = world.course;
   const grid = tileGrid(course);
   const yards = neighborhoodGround(world, { roadUnderlay: true });
@@ -208,25 +216,31 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       const cz1 = Math.min(cz0 + half, z1);
       if (cx1 <= cx0 || cz1 <= cz0) continue;
       const fine = cx1 > inner.minX && cx0 < inner.maxX && cz1 > inner.minZ && cz0 < inner.maxZ;
-      chunks.push({ x0: cx0, z0: cz0, x1: cx1, z1: cz1, steps: fine ? [1, 2, 4, 8] : [2, 4, 8, 16], meshes: [null, null, null, null], shown: -1, next: -1 });
+      chunks.push({ x0: cx0, z0: cz0, x1: cx1, z1: cz1, steps: fine ? [1, 2, 4, 8] : [2, 4, 8, 16], meshes: [null, null, null, null], shown: -1, next: -1, jobs: [null, null, null, null], feeding: [null, null, null, null] });
     }
-    tiles.push({ col, row, x0, z0, x1, z1, path, scenic, material, chunks, far: null, tex: null, state: 'none', fade: 0, mode: 'hidden' });
+    tiles.push({ col, row, x0, z0, x1, z1, path, scenic, material, chunks, far: null, tex: null, state: 'none', fade: 0, mode: 'hidden', close: false });
   }
   for (const tile of photoTiles(course, grid, true)) addTile(tile);
   const dist = (t, x, z) => rectDistance(x, z, t.x0, t.z0, t.x1, t.z1);
 
-  function chunkMesh(t, c, level) {
-    if (!c.meshes[level]) {
-      const batches = [];
-      const m = new THREE.Mesh(gridGeometry(world, c.x0, c.z0, c.x1, c.z1, c.steps[level], yards, topology, batches), t.material);
-      if (batches.length) batchCityMesh(m, batches);
-      m.visible = false;
-      m.matrixAutoUpdate = false;
-      m.name = `ground ${t.col},${t.row}`;
+  // A chunk at one level of detail: built in slices, taken up to the graphics chip, and only then put in c.meshes.
+  function* chunkSteps(t, c, level) {
+    const batches = [];
+    const m = new THREE.Mesh(yield* gridSteps(world, c.x0, c.z0, c.x1, c.z1, c.steps[level], yards, topology, batches), t.material);
+    if (batches.length) yield* batchSteps(m, batches);
+    m.visible = false;
+    m.matrixAutoUpdate = false;
+    m.name = `ground ${t.col},${t.row}`;
+    group.add(m);
+    c.jobs[level] = null;
+    c.feeding[level] = m;
+    feed.add([m], rectDistance(viewX, viewZ, c.x0, c.z0, c.x1, c.z1), () => {
+      c.feeding[level] = null;
       c.meshes[level] = m;
-      group.add(m);
-    }
-    return c.meshes[level];
+    });
+  }
+  function chunkJob(t, c, level) {
+    return c.jobs[level] ??= new StreamJob(`ground ${t.col},${t.row}`, () => chunkSteps(t, c, level));
   }
   function farMesh(t) {
     if (!t.far) {
@@ -246,36 +260,58 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   // ---------- tile photos ----------
   let loading = 0;
   let loaded = 0;
-  const loader = new THREE.TextureLoader();
+  // Decoded off the main thread, unlike an image element, which is decoded in the frame that first draws it (5 to 10 ms).
+  const bitmaps = typeof createImageBitmap === 'function' && typeof fetch === 'function' && renderer?.initTexture;
+  const loader = bitmaps ? new THREE.ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none' }) : new THREE.TextureLoader();
   function requestPhoto(t) {
     if (!t.path || t.state !== 'none' || loading >= maxLoads) return;
+    const ticket = t.ticket = {}; // a tile left and reached again before its first request came back
     t.state = 'loading';
     loading++;
     const url = dataUrl + t.path.replace('{col}', t.col).replace('{row}', t.row);
-    loader.load(url, (texture) => {
+    loader.load(url, (image) => {
       loading--;
-      if (t.state !== 'loading') { texture.dispose(); return; }
+      const texture = bitmaps ? new THREE.Texture(image) : image;
+      if (t.state !== 'loading' || t.ticket !== ticket) { freePhoto(texture); return; }
       texture.flipY = false;
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
       texture.minFilter = THREE.LinearMipmapLinearFilter;
       texture.anisotropy = anis;
+      texture.needsUpdate = true;
       t.tex = texture;
-      t.material.uniforms.tTile.value = texture;
-      t.state = 'loaded';
-      t.fade = 0;
-      loaded++;
-    }, undefined, () => { loading--; t.state = 'failed'; });
+      feed.addTexture(texture, dist(t, viewX, viewZ), () => {
+        if (bitmaps) image.close(); // the graphics chip has it now
+        t.material.uniforms.tTile.value = texture;
+        t.state = 'loaded';
+        t.fade = 0;
+        loaded++;
+      });
+    }, undefined, () => { loading--; if (t.ticket === ticket) t.state = 'failed'; });
+  }
+  function freePhoto(texture) {
+    texture.dispose();
+    if (bitmaps) texture.image.close();
   }
   function releasePhoto(t) {
-    if (t.state === 'loaded') { t.tex.dispose(); loaded--; }
+    if (t.state === 'loaded') loaded--;
+    feed.drop(t.tex);
+    if (t.tex) freePhoto(t.tex);
     t.tex = null;
     t.material.uniforms.tTile.value = null;
     t.material.uniforms.uHasTile.value = 0;
     if (t.state !== 'failed') t.state = 'none';
   }
 
+  // A lost graphics context takes the photos with it, and their decoded copies are gone: fetch them again.
+  const photosLost = () => { for (const t of tiles) if (t.state === 'loaded') releasePhoto(t); };
+  if (bitmaps) renderer.domElement?.addEventListener?.('webglcontextrestored', photosLost);
+
   // ---------- per-frame ----------
+  let viewX = 0, viewZ = 0;
+  let leadX = NaN, leadZ = NaN;
+  /** Where the followed point will be shortly: chunks and photos needed there are readied in quiet moments. */
+  function lookAhead(x, z) { leadX = x; leadZ = z; }
   const queue = [];
   const want = [];
   let nextChunk = 0;
@@ -297,8 +333,12 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     queue.length = 0;
     nextChunk = 0;
     want.length = 0;
+    viewX = x;
+    viewZ = z;
+    const leading = Number.isFinite(leadX) && radius === Infinity;
     for (const t of tiles) {
       const d = dist(t, x, z);
+      const soon = leading && d < releaseRange + 200 ? Math.min(d, dist(t, leadX, leadZ)) : d;
       if (d > farRange) {
         showTile(t, 'hidden');
       } else if (t.scenic || d > chunkRange) {
@@ -307,8 +347,11 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
         let tileReady = true;
         for (const c of t.chunks) {
           const distance = rectDistance(x, z, c.x0, c.z0, c.x1, c.z1);
-          const level = distance < near ? 0 : distance < mid ? 1 : distance < chunkRange ? 2 : 3;
-          if (!c.meshes[level] && distance <= radius) queue.push({ t, c, level, distance });
+          const level = levelAt(distance);
+          if (!c.meshes[level] && distance <= radius) enqueue(t, c, level, distance, true);
+          const next = leading ? levelAt(rectDistance(leadX, leadZ, c.x0, c.z0, c.x1, c.z1)) : level;
+          if (next < level && !c.meshes[next]) enqueue(t, c, next, distance, false);
+          forget(c, level, next); // half built, no longer wanted
           // Keep the tile's far mesh until every chunk has a cached mesh.
           let show = level;
           if (!c.meshes[show]) {
@@ -320,19 +363,26 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
           if (show < 0) tileReady = false;
           // Keep a fine mesh if it is still displayed or is the only fallback.
           for (let l = 0; l < level - 1; l++) {
-            if (l === show || l === c.shown || !c.meshes[l]) continue;
-            c.meshes[l].geometry.dispose();
-            group.remove(c.meshes[l]);
-            c.meshes[l] = null;
+            if (l === show || l === c.shown || l === next || !c.meshes[l]) continue;
+            c.meshes[l] = removed(c.meshes[l]);
           }
         }
         showTile(t, tileReady ? 'chunks' : 'far');
+        t.close = true;
       }
-      if (d < loadRange && t.path && t.state === 'none') {
+      if (d > chunkRange && (t.close || soon <= chunkRange)) for (const c of t.chunks) {
+        const next = soon <= chunkRange ? levelAt(rectDistance(leadX, leadZ, c.x0, c.z0, c.x1, c.z1)) : -1;
+        if (next >= 0 && !c.meshes[next]) enqueue(t, c, next, rectDistance(x, z, c.x0, c.z0, c.x1, c.z1), false);
+        forget(c, next);
+        // The finest two, left behind by fast travel: driving away swaps them for coarser ones on the way.
+        for (let l = 0; l < 2; l++) if (l !== next && c.meshes[l]) c.meshes[l] = removed(c.meshes[l]);
+        t.close = next >= 0;
+      }
+      if (soon < loadRange && t.path && t.state === 'none') {
         t.priority = d;
         want.push(t);
       }
-      else if (d > releaseRange && (t.state === 'loaded' || t.state === 'loading')) releasePhoto(t);
+      else if (soon > releaseRange && (t.state === 'loaded' || t.state === 'loading')) releasePhoto(t);
       if (t.state === 'loaded' && t.fade < 1) {
         t.fade = Math.min(1, t.fade + Math.max(dt, 1 / 60) * 2.5);
         t.material.uniforms.uHasTile.value = t.fade;
@@ -345,13 +395,30 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
         if (loading >= maxLoads) break;
       }
     }
-    queue.sort((a, b) => a.distance - b.distance);
+    queue.sort((a, b) => b.needed - a.needed || a.priority - b.priority);
+  }
+  function removed(mesh) {
+    mesh.geometry.dispose();
+    group.remove(mesh);
+    return null;
+  }
+  function forget(c, level, next = level) {
+    for (let l = 0; l < 4; l++) if (l !== level && l !== next) c.jobs[l] = null;
+  }
+  const levelAt = distance => distance < near ? 0 : distance < mid ? 1 : distance < chunkRange ? 2 : 3;
+  function enqueue(t, c, level, distance, needed) {
+    if (c.feeding[level]) return; // built: on its way to the graphics chip
+    const job = chunkJob(t, c, level);
+    job.priority = distance;
+    job.needed = needed;
+    queue.push(job);
   }
 
-  function build(deadline) {
-    while (nextChunk < queue.length && performance.now() < deadline) {
-      const { t, c, level } = queue[nextChunk++];
-      chunkMesh(t, c, level);
+  /** Builds until `deadline`, and what is only needed further on until `spare`. Returns how many chunks are left. */
+  function build(deadline, spare = deadline) {
+    while (nextChunk < queue.length && performance.now() < (queue[nextChunk].needed ? deadline : spare)) {
+      if (!queue[nextChunk].run(queue[nextChunk].needed ? deadline : spare)) break;
+      nextChunk++;
     }
     return queue.length - nextChunk;
   }
@@ -361,9 +428,10 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   }
 
   function dispose() {
+    renderer?.domElement?.removeEventListener?.('webglcontextrestored', photosLost);
     for (const t of tiles) {
       releasePhoto(t);
-      for (const c of t.chunks) for (const m of c.meshes) m?.geometry.dispose();
+      for (const c of t.chunks) for (const m of [...c.meshes, ...c.feeding]) m?.geometry.dispose();
       t.far?.geometry.dispose();
       t.material.dispose();
     }
@@ -376,7 +444,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   }
 
   return {
-    group, tiles, grid, update, build, photosPending, dispose, uniforms,
+    group, tiles, grid, update, lookAhead, build, photosPending, dispose, uniforms,
     sideSceneryHeight: sideScenery.heightAt,
     stats: () => ({ tilesLoaded: loaded, tilesLoading: loading }),
     tileAt: (x, z) => tiles.find((t) => x >= t.x0 && x < t.x1 && z >= t.z0 && z < t.z1) ?? null,

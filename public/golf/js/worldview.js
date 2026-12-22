@@ -1,4 +1,5 @@
-import { addBatch, batchCityMesh, streetOrder } from './city-batches.js';
+import { addBatch, batchSteps, streetOrder } from './city-batches.js';
+import { Lead, StreamJob, UploadFeed, finish } from './stream-work.js';
 // The rendered world: ground, roads, buildings, trees, water and street furniture, streamed by
 // distance around the point the camera follows.
 //
@@ -17,8 +18,9 @@ import { createGround, rectDistance, tileGrid } from './tiles.js';
 import { buildScenery, buildTrees } from './scenery.js';
 import { buildCivicSurfaces } from './civic-surfaces.js';
 import { buildRoads, makePavementGrain } from './roads.js';
-import { GeoBuffer, buildBuilding, buildingMaterial, buildSigns, resolveStyle, NEAR_DISTANCE } from './houses.js';
+import { GeoBuffer, buildBuilding, buildingMaterial, resolveStyle, signSteps, NEAR_DISTANCE } from './houses.js';
 import { planStreets, buildStreetItems } from './streetkit.js';
+import { pavementSteps } from './surveyed-pavement.js';
 import { groundNormals, sunDirection } from './terrain.js';
 import { createOutdoorWeather } from './outdoor-weather.js';
 import { golfSurfaceData } from './surface-material.js';
@@ -387,7 +389,10 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   tex.weatherUniforms = { ...weatherUniforms(), ...streetLights.uniforms, ...headlights.uniforms };
 
   // Ground, roads, sky, water, course furniture.
-  const terrain = createGround(world, tex, q, { dataUrl, renderer, normals });
+  // Everything that streams in goes up to the graphics chip in portions (stream-work.js).
+  const feed = new UploadFeed(renderer, { bytes: lowEnd ? 5e5 : 1e6 });
+  const terrain = createGround(world, tex, q, { dataUrl, renderer, normals, feed });
+  terrain.group.add(feed.mesh);
   // The lawn atlas copy is full on high and compact on medium (phones): grass.js atlasPixels.
   const grass = q.grass ? createLawnBlades(world, tex, { compactAtlas: q !== QUALITY.high }) : null;
   if (grass) terrain.group.add(grass.mesh);
@@ -458,14 +463,14 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const tx0 = grid.x0 + col * grid.size;
     const tz0 = grid.z0 + row * grid.size;
     const ci = Math.min(3, Math.floor((tileX - tx0) / CELL)) + 4 * Math.min(3, Math.floor((tileZ - tz0) / CELL));
-    if (!btiles.has(tk)) btiles.set(tk, { key: tk, x0: tx0, z0: tz0, x1: tx0 + grid.size, z1: tz0 + grid.size, ids: [], far: null, material: null, hide: 0, kit: null, kitSigns: null, farDirty: false });
+    if (!btiles.has(tk)) btiles.set(tk, { key: tk, x0: tx0, z0: tz0, x1: tx0 + grid.size, z1: tz0 + grid.size, ids: [], far: null, material: null, hide: 0, kit: null, kitSigns: null, farDirty: false, inFar: false });
     const bt = btiles.get(tk);
     bt.ids.push(b.id);
     const ck = `${tk},${ci}`;
     if (!cells.has(ck)) {
       const x0 = tx0 + (ci % 4) * CELL;
       const z0 = tz0 + Math.floor(ci / 4) * CELL;
-      cells.set(ck, { key: ck, tile: bt, ci, x0, z0, x1: x0 + CELL, z1: z0 + CELL, ids: [], parts: new Map(), mesh: null, signs: null, shown: false });
+      cells.set(ck, { key: ck, tile: bt, ci, x0, z0, x1: x0 + CELL, z1: z0 + CELL, ids: [], parts: new Map(), mesh: null, signs: null, shown: false, near: false, feeding: false });
     }
     // A building's cell is the one holding its centre; its outline can reach into the next cell.
     const cell = cells.get(ck);
@@ -508,9 +513,10 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     if (cell.parts.has(id)) {
       cell.parts.set(id, buildPart(id));
       if (cell.built) assembleCell(cell);
+      else { clearCell(cell); cell.job.reset(); } // half way: merged again from its parts
     }
     cell.tile.farDirty = true;
-    cell.tile.farWork = null;
+    dropFar(cell.tile);
     last = null;
     return true;
   }
@@ -524,44 +530,73 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     buf.result = r;
     return buf;
   }
-  function assembleCell(cell) {
+  // While streaming, one building that cannot be built is left out instead of stopping the game in every frame.
+  function tryBuild(id, build) {
+    try { build(); } catch (error) { console.error(`Building ${id} could not be built.`, error); }
+  }
+  const release = (parent, mesh) => {
+    if (!mesh) return null;
+    parent.remove(mesh);
+    mesh.geometry.dispose();
+    if (mesh.name === 'signs') { mesh.material.map?.dispose(); mesh.material.dispose(); }
+    return null;
+  };
+  // Merge one or more buffers into a mesh with its culling batches.
+  function* meshSteps(parts, material, batches, name, castShadow) {
+    const mesh = new THREE.Mesh(yield* GeoBuffer.geometrySteps(parts), material);
+    yield* batchSteps(mesh, batches);
+    mesh.castShadow = castShadow;
+    mesh.matrixAutoUpdate = false;
+    mesh.name = name;
+    return mesh;
+  }
+  // Into the scene, hidden; shown by `done` once the graphics chip has all of them. Unfinished work never gets here,
+  // so a job that is dropped half way leaves nothing behind.
+  function deliver(parent, meshes, priority, done) {
+    for (const mesh of meshes) if (mesh) { mesh.visible = false; parent.add(mesh); }
+    feed.add(meshes, priority, done);
+  }
+  function* assembleSteps(cell) {
     const list = cell.ids.map((id) => cell.parts.get(id)).filter(Boolean);
     const batches = [];
     let indexCount = 0;
     for (const part of list) addBatch(batches, indexCount += part.idx.length);
-    if (cell.mesh) { group.remove(cell.mesh); cell.mesh.geometry.dispose(); }
-    if (cell.signs) { group.remove(cell.signs); cell.signs.geometry.dispose(); cell.signs.material.map?.dispose(); cell.signs.material.dispose(); }
-    cell.mesh = null;
-    cell.signs = null;
-    if (indexCount) {
-      cell.mesh = new THREE.Mesh(GeoBuffer.geometryFromParts(list), nearMat);
-      batchCityMesh(cell.mesh, batches);
-      cell.mesh.castShadow = true;
-      cell.mesh.matrixAutoUpdate = false;
-      cell.mesh.name = `buildings near ${cell.key}`;
-      cell.mesh.visible = cell.shown;
-      group.add(cell.mesh);
-    }
-    const signs = list.flatMap((p) => p.signs ?? []);
-    if (signs.length) {
-      cell.signs = buildSigns(signs, makeCanvas);
-      if (cell.signs) { cell.signs.visible = cell.shown; group.add(cell.signs); }
-    }
+    const mesh = indexCount ? yield* meshSteps(list, nearMat, batches, `buildings near ${cell.key}`, true) : null;
+    return [mesh, yield* signSteps(list.flatMap((p) => p.signs ?? []), makeCanvas)];
   }
-  function buildCell(cell, deadline = Infinity) {
-    const t0 = performance.now();
+  function clearCell(cell) {
+    feed.drop(cell.mesh, cell.signs);
+    cell.mesh = release(group, cell.mesh);
+    cell.signs = release(group, cell.signs);
+    cell.feeding = false;
+  }
+  // At once, for a building that changed in front of the player (damage, the matching tool).
+  function assembleCell(cell) {
+    const [mesh, signs] = finish(assembleSteps(cell));
+    clearCell(cell);
+    cell.job.reset();
+    cell.mesh = mesh;
+    cell.signs = signs;
+    cell.built = true;
+    for (const m of [mesh, signs]) if (m) { m.visible = cell.shown; group.add(m); }
+  }
+  function* cellSteps(cell) {
     for (const id of cell.ids) {
       if (cell.parts.has(id)) continue;
-      cell.parts.set(id, buildPart(id));
-      const now = performance.now();
-      if (now >= deadline) {
-        buildMs += now - t0;
-        return false;
-      }
+      tryBuild(id, () => cell.parts.set(id, buildPart(id)));
+      yield;
     }
-    assembleCell(cell);
-    cell.built = true;
-    buildMs += performance.now() - t0;
+    const [mesh, signs] = yield* assembleSteps(cell);
+    clearCell(cell);
+    cell.mesh = mesh;
+    cell.signs = signs;
+    cell.feeding = true;
+    deliver(group, [mesh, signs], cell.job.priority, () => {
+      cell.feeding = false;
+      cell.built = true;
+      // The last mesh can arrive while the player stands still. Switch both LODs immediately.
+      showCell(cell, cell.near);
+    });
   }
   function showCell(cell, visible) {
     if (cell.shown === visible) return;
@@ -574,84 +609,74 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     if (tile.material) tile.material.uniforms.uHide.value = tile.hide;
   }
   function releaseCell(cell) {
-    if (cell.mesh) { group.remove(cell.mesh); cell.mesh.geometry.dispose(); cell.mesh = null; }
-    if (cell.signs) { group.remove(cell.signs); cell.signs.geometry.dispose(); cell.signs.material.map?.dispose(); cell.signs.material.dispose(); cell.signs = null; }
+    showCell(cell, false);
+    clearCell(cell);
+    cell.job.reset();
     cell.parts.clear();
     cell.built = false;
-    cell.shown = false;
   }
-  function buildFar(bt, deadline) {
-    const t0 = performance.now();
-    // A dense tile can take several frames. Keep its current mesh until the replacement is complete.
-    const work = bt.farWork ??= {
-      buffer: new GeoBuffer(), index: 0, batches: [],
-      ids: [...bt.ids].sort((a,b) => where.get(a).ci - where.get(b).ci),
-    };
-    const buf = work.buffer;
-    while (work.index < work.ids.length) {
-      const id = work.ids[work.index];
-      const b = byId.get(id);
-      buf.cellId = where.get(id).ci;
-      (replaced.get(id) ?? buildBuilding)(buf, b, optsFor(b, 'far'));
-      work.index++;
-      if (where.get(work.ids[work.index])?.ci !== buf.cellId)
-        addBatch(work.batches, buf.idx.length, 1 << buf.cellId);
-      const now = performance.now();
-      if (now >= deadline) {
-        buildMs += now - t0;
-        return false;
-      }
+  // A dense tile can take several frames. Keep its current mesh until the replacement is complete.
+  function* farSteps(bt) {
+    const buf = new GeoBuffer(), batches = [];
+    const ids = [...bt.ids].sort((a, b) => where.get(a).ci - where.get(b).ci);
+    for (let i = 0; i < ids.length; i++) {
+      const b = byId.get(ids[i]);
+      buf.cellId = where.get(b.id).ci;
+      tryBuild(b.id, () => (replaced.get(b.id) ?? buildBuilding)(buf, b, optsFor(b, 'far')));
+      if (where.get(ids[i + 1])?.ci !== buf.cellId) addBatch(batches, buf.idx.length, 1 << buf.cellId);
+      yield;
     }
-    if (bt.far) { group.remove(bt.far); bt.far.geometry.dispose(); }
-    bt.far = null;
-    if (buf.idx.length) {
-      if (!bt.material) {
-        bt.material = buildingMaterial(null, tex.canopyShadows, tex.weatherUniforms);
-        bt.material.uniforms.uHide.value = bt.hide;
-      }
-      bt.far = new THREE.Mesh(buf.toGeometry(), bt.material);
-      batchCityMesh(bt.far, work.batches);
-      bt.far.matrixAutoUpdate = false;
-      bt.far.name = `buildings far ${bt.key}`;
-      group.add(bt.far);
+    if (buf.idx.length && !bt.material) {
+      bt.material = buildingMaterial(null, tex.canopyShadows, tex.weatherUniforms);
+      bt.material.uniforms.uHide.value = bt.hide;
     }
-    bt.farBuilt = true;
-    bt.farDirty = false;
-    bt.farWork = null;
-    buildMs += performance.now() - t0;
+    const mesh = buf.idx.length ? yield* meshSteps([buf], bt.material, batches, `buildings far ${bt.key}`, false) : null;
+    bt.farNext = mesh ?? true;
+    deliver(group, [mesh], bt.farJob.priority, () => {
+      release(group, bt.far);
+      bt.far = mesh;
+      if (mesh) mesh.visible = bt.inFar;
+      bt.farNext = null;
+      bt.farBuilt = true;
+      bt.farDirty = false;
+    });
   }
-  function buildKit(bt, deadline) {
-    const work = bt.kitWork ??= {
-      buf: new GeoBuffer(), index: 0, signs: [], batches: [],
-      items: streetOrder(streetItems.get(bt.key) ?? [], bt),
-    };
-    const { buf, signs, items } = work;
-    while (work.index < items.length) {
-      const end = Math.min(work.index + 16, items.length);
-      signs.push(...buildStreetItems(buf, world, items.slice(work.index, end)));
-      work.index = end;
-      addBatch(work.batches, buf.idx.length);
-      if (performance.now() >= deadline) return false;
+  // Unfinished distant buildings are out of date or out of range.
+  function dropFar(bt) {
+    bt.farJob.reset();
+    if (bt.farNext?.isMesh) { feed.drop(bt.farNext); release(group, bt.farNext); }
+    bt.farNext = null;
+  }
+  function* kitSteps(bt) {
+    const buf = new GeoBuffer(), signs = [], batches = [];
+    const items = streetOrder(streetItems.get(bt.key) ?? [], bt);
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type === 'surveyed-pavement') yield* pavementSteps(buf, world, items[i]);
+      else signs.push(...buildStreetItems(buf, world, [items[i]]));
+      if (i % 16 === 15 || i === items.length - 1) addBatch(batches, buf.idx.length);
+      if (i % 4 === 3) yield;
     }
-    if (buf.idx.length) {
-      bt.kit = new THREE.Mesh(buf.toGeometry(), streetMat);
-      batchCityMesh(bt.kit, work.batches);
-      bt.kit.castShadow = true;
-      bt.kit.matrixAutoUpdate = false;
-      bt.kit.name = `street ${bt.key}`;
-      kitGroup.add(bt.kit);
-    }
-    if (signs.length) {
-      bt.kitSigns = buildSigns(signs, makeCanvas);
-      if (bt.kitSigns) kitGroup.add(bt.kitSigns);
-    }
+    const kit = buf.idx.length ? yield* meshSteps([buf], streetMat, batches, `street ${bt.key}`, true) : null;
+    const lettering = yield* signSteps(signs, makeCanvas);
+    bt.kit = kit;
+    bt.kitSigns = lettering;
     bt.kitBuilt = true;
-    bt.kitWork = null;
+    deliver(kitGroup, [kit, lettering], bt.kitJob.priority, () => {
+      if (kit) kit.visible = true;
+      if (lettering) lettering.visible = true;
+    });
   }
   function releaseKit(bt) {
-    if (bt.kit) { kitGroup.remove(bt.kit); bt.kit.geometry.dispose(); bt.kit = null; }
-    if (bt.kitSigns) { kitGroup.remove(bt.kitSigns); bt.kitSigns.geometry.dispose(); bt.kitSigns.material.map?.dispose(); bt.kitSigns.material.dispose(); bt.kitSigns = null; }
+    bt.kitJob.reset();
+    feed.drop(bt.kit, bt.kitSigns);
+    bt.kit = release(kitGroup, bt.kit);
+    bt.kitSigns = release(kitGroup, bt.kitSigns);
     bt.kitBuilt = false;
+  }
+  for (const cell of cells.values()) cell.job = new StreamJob(`buildings ${cell.key}`, () => cellSteps(cell));
+  for (const bt of btiles.values()) {
+    bt.farJob = new StreamJob(`distant buildings ${bt.key}`, () => farSteps(bt));
+    bt.kitJob = new StreamJob(`street ${bt.key}`, () => kitSteps(bt));
   }
 
   // ---------- streaming ----------
@@ -666,59 +691,66 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   let groundPending = 0;
   let last = null;
   let groundFirst = true;
-  function planStructures(x, z, farLimit = Infinity) {
-    if (last && last[2] === farLimit && Math.hypot(x - last[0], z - last[1]) <= 4) return;
-    last = [x, z, farLimit];
+  // Blocks are built, and handed to the graphics chip, before the player gets in range of them: 2 s ahead.
+  const lead = new Lead(2, 120);
+  function plan(job, priority, needed) {
+    job.priority = priority;
+    job.needed = needed;
+    jobs.push(job);
+  }
+  function planStructures(x, z, farLimit = Infinity, aheadX = x, aheadZ = z) {
+    if (last && last[2] === farLimit && Math.hypot(x - last[0], z - last[1]) <= 4
+      && Math.hypot(aheadX - last[3], aheadZ - last[4]) <= 8) return;
+    last = [x, z, farLimit, aheadX, aheadZ];
     jobs.length = 0;
     nextJob = 0;
     for (const bt of btiles.values()) {
       const d = rectDistance(x, z, bt.x0, bt.z0, bt.x1, bt.z1);
+      const soon = Math.min(d, rectDistance(aheadX, aheadZ, bt.x0, bt.z0, bt.x1, bt.z1));
       if (bt.ids.length) {
-        if (d < Math.min(farRange, farLimit) && (!bt.farBuilt || bt.farDirty)) jobs.push([d + 300, deadline => buildFar(bt, deadline)]);
-        if (d >= farRange) bt.farWork = null;
-        if (bt.far) bt.far.visible = d < farRange;
-        if (d > farRange + 400 && bt.farBuilt) { if (bt.far) { group.remove(bt.far); bt.far.geometry.dispose(); bt.far = null; } bt.farBuilt = false; }
+        const range = Math.min(farRange, farLimit);
+        bt.inFar = d < farRange;
+        if (soon < range && (!bt.farBuilt || bt.farDirty) && !bt.farNext) plan(bt.farJob, d + 300, d < range);
+        if (soon >= farRange && (bt.farNext || bt.farJob.begun)) dropFar(bt);
+        if (bt.far) bt.far.visible = bt.inFar;
+        if (soon > farRange + 400 && bt.farBuilt) { bt.far = release(group, bt.far); bt.farBuilt = false; }
       }
-      if (d < kitRange && !bt.kitBuilt) jobs.push([d + 60, deadline => buildKit(bt, deadline)]);
-      else if (d > kitRelease) {
-        bt.kitWork = null;
-        if (bt.kitBuilt) releaseKit(bt);
-      }
+      if (soon < kitRange && !bt.kitBuilt) plan(bt.kitJob, d + 60, d < kitRange);
+      else if (soon > kitRelease && (bt.kitBuilt || bt.kitJob.begun)) releaseKit(bt);
     }
     for (const cell of cells.values()) {
       const d = rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1);
-      if (d < nearIn && !cell.built) {
-        jobs.push([d, deadline => {
-          if (buildCell(cell, deadline) === false) return false;
-          // The final job can finish while the player stands still. Switch both LODs immediately.
-          showCell(cell, true);
-        }]);
-      } else {
-        if (cell.built) showCell(cell, d < (cell.shown ? nearOut : nearIn));
-        if (d > nearRelease && cell.parts.size) releaseCell(cell);
-      }
+      const soon = Math.min(d, rectDistance(aheadX, aheadZ, cell.x0, cell.z0, cell.x1, cell.z1));
+      cell.near = d < (cell.shown ? nearOut : nearIn);
+      if (cell.built) showCell(cell, cell.near);
+      else if (soon < nearIn && !cell.feeding) plan(cell.job, d, d < nearIn);
+      if (soon > nearRelease && (cell.parts.size || cell.job.begun)) releaseCell(cell);
     }
-    jobs.sort((a, b) => a[0] - b[0]);
+    // What is in range now comes before what soon will be.
+    jobs.sort((a, b) => b.needed - a.needed || a.priority - b.priority);
   }
 
-  function buildStructures(deadline) {
-    while (nextJob < jobs.length && performance.now() < deadline) {
-      if (jobs[nextJob][1](deadline) === false) break;
-      nextJob++;
+  function buildStructures(deadline, spare) {
+    for (; nextJob < jobs.length; nextJob++) {
+      const job = jobs[nextJob], until = job.needed ? deadline : spare;
+      if (performance.now() >= until || !job.run(until)) return;
     }
   }
 
-  function buildGeometry(budgetMs) {
-    const deadline = performance.now() + budgetMs;
+  /** `aheadMs` of the budget, at most, goes to what is not in range yet. Returns how many pieces are left. */
+  function buildGeometry(budgetMs, aheadMs = budgetMs) {
+    const start = performance.now(), deadline = start + budgetMs, spare = start + aheadMs;
     // The two queues take turns going first, even when one can use the entire slice.
     if (groundFirst) {
-      groundPending = terrain.build(deadline);
-      buildStructures(deadline);
+      groundPending = terrain.build(deadline, spare);
+      buildStructures(deadline, spare);
     } else {
-      buildStructures(deadline);
-      groundPending = terrain.build(deadline);
+      buildStructures(deadline, spare);
+      groundPending = terrain.build(deadline, spare);
     }
     groundFirst = !groundFirst;
+    trees.prepare?.(lead.x, lead.z, spare);
+    buildMs += performance.now() - start;
     return groundPending + jobs.length - nextJob;
   }
 
@@ -778,6 +810,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const airfield = buildAirportGround(world, { uniforms: sharedSky, anisotropy: renderer?.capabilities?.getMaxAnisotropy?.() });
   sceneryGroup.add(airfield.group);
 
+  let updatedAt = -Infinity; // the latest update, and the latest after a jump
+  let arrivedAt = -Infinity;
   function update(x, z, dt = 0) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
     surfaces.update(x, z);
@@ -787,12 +821,17 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     streetLights.update(x, z, sharedSky.uNight.value);
     grass?.update(x, z, camera ? camera.position.y - grade : 2);
     reflected?.update(x, z);
+    lead.update(x, z, dt);
+    terrain.lookAhead(lead.x, lead.z);
     terrain.update(x, z, dt);
     roads.update?.(x, z, terrain.ranges?.farRange);
-    planStructures(x, z);
-    buildGeometry(lowEnd ? 4 : 6);
+    planStructures(x, z, Infinity, lead.x, lead.z);
+    updatedAt = performance.now();
+    if (lead.jumped) arrivedAt = updatedAt;
+    if (lowEnd) buildGeometry(4, 1.5); else buildGeometry(6, 2.5);
+    feed.step(updatedAt - arrivedAt < 3000 ? 4 : 1);
     base.update(dt, probe, time);
-    trees.update(camera ?? probe, time);
+    trees.update(camera ?? probe, time, 8);
     airport.update(dt, camera ?? probe, time);
     airfield.update(camera ?? probe, time);
   }
@@ -802,15 +841,24 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       surfaces.update(x, z);
       const groundRadius = Math.min(radius, 300);
       reflected?.update(x, z);
-      trees.refill(x, z);
       // Recenter even if this point is close to a preceding plan.
       last = null;
+      arrivedAt = performance.now();
+      let builtAt = 0;
       const step = () => {
-        terrain.update(x, z, 0, groundRadius);
-        roads.update?.(x, z, terrain.ranges?.farRange);
-        planStructures(x, z, farLimit);
-        const left = buildGeometry(12);
-        if (left > 0) { setTimeout(step, 0); return; }
+        if (!builtAt) {
+          if (trees.prepare?.(x, z, performance.now() + 12, 0) === false) { setTimeout(step, 0); return; }
+          terrain.update(x, z, 0, groundRadius);
+          roads.update?.(x, z, terrain.ranges?.farRange);
+          planStructures(x, z, farLimit);
+          if (buildGeometry(12) > 0) { setTimeout(step, 0); return; }
+          builtAt = performance.now();
+        }
+        // While frames are drawn the graphics chip takes the last blocks up; behind the loading screen nothing is, yet.
+        const now = performance.now();
+        if (feed.pending && now - updatedAt < 250 && now - builtAt < 1500) { setTimeout(step, 4); return; }
+        feed.flush();
+        trees.refill(x, z);
         terrain.update(x, z, 0, groundRadius);
         resolve();
       };
@@ -830,10 +878,10 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const cell = where.get(id);
     const part = buildPart(id);
     cell.parts.set(id, part);
-    if (cell.built) assembleCell(cell);
-    else buildCell(cell);
+    for (const other of cell.ids) if (!cell.parts.has(other)) cell.parts.set(other, buildPart(other));
+    assembleCell(cell);
     cell.tile.farDirty = true;
-    cell.tile.farWork = null;
+    dropFar(cell.tile);
     last = null;
     return { triangles: part.result.triangles, warnings: part.result.warnings, ms: +(performance.now() - t0).toFixed(2), style: part.result.style };
   }
@@ -860,7 +908,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     for (const bt of btiles.values()) { if (bt.far?.visible) farTiles++; if (bt.kitBuilt) kits++; }
     return {
       drawCalls: r.calls ?? 0, triangles: r.triangles ?? 0, tilesLoaded: g.tilesLoaded, texturesLoaded: textures.length + g.tilesLoaded,
-      tilesLoading: g.tilesLoading, nearCells, farTiles, streetTiles: kits, pending: jobs.length - nextJob,
+      tilesLoading: g.tilesLoading, nearCells, farTiles, streetTiles: kits, pending: jobs.length - nextJob + feed.pending,
       groundPending, buildMs: +buildMs.toFixed(1), ...trees.stats(),
     };
   }
@@ -871,12 +919,12 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     streetLights.dispose();
     trafficSignals.dispose();
     if (grass) { terrain.group.remove(grass.mesh); grass.dispose(); }
+    feed.dispose();
     terrain.dispose();
     for (const c of cells.values()) releaseCell(c);
     for (const bt of btiles.values()) {
-      bt.farWork = null;
-      bt.kitWork = null;
-      if (bt.far) bt.far.geometry.dispose();
+      dropFar(bt);
+      release(group, bt.far);
       bt.material?.dispose();
       releaseKit(bt);
     }
@@ -897,7 +945,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   return {
     terrain, roads, scenery, streetLights, trafficSignals, headlights, textures: tex, update, setWeather, ready, stats, dispose,
     // Extras for tools and the dev page.
-    busy: () => nextJob < jobs.length || groundPending > 0 || terrain.photosPending(probe.position.x, probe.position.z, 300),
+    busy: () => nextJob < jobs.length || groundPending > 0 || feed.pending > 0 || terrain.photosPending(probe.position.x, probe.position.z, 300),
     setBuilding, clearBuilding, buildingInfo, buildings: byId, replaceBuilding, streetItems,
     buildingOptions: (id, lod = 'near') => {
       const b = byId.get(id);
