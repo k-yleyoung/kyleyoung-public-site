@@ -36,8 +36,11 @@ export class ChassisLean {
     this.pitch=0; this.roll=0; this.pv=0; this.rv=0;
     this.last=null; this.lateral=0; this.longitudinal=0;
   }
-  /** @returns {{pitch:number, roll:number}} body angles in radians, added on top of terrain stance */
-  step(v,dt,{grip=1}={}) {
+  /**
+   * `feel`: the car's own springs against its class's (drive-character.js `lean` and `dive`).
+   * @returns {{pitch:number, roll:number}} body angles in radians, added on top of terrain stance
+   */
+  step(v,dt,{grip=1,feel=null}={}) {
     if(!(dt>0) || !v) return this;
     const last=this.last;
     // Respawns, seat swaps and long frames are teleports, not accelerations.
@@ -57,8 +60,9 @@ export class ChassisLean {
     this.last.x=v.x; this.last.z=v.z; this.last.heading=v.heading; this.last.speed=v.speed; last.side=v.lat || 0;
     const wrecked=!!v.wrecked;
     const [rollGain,pitchGain,stiff]=LEAN[v.kind] ?? LEAN_DEFAULT;
-    const rollTarget=wrecked?0:clamp(-lat*rollGain,-.1,.1);
-    const pitchTarget=wrecked?0:clamp(lon*pitchGain,-.08,.054);
+    const lean=feel?feel.lean:1, dive=feel?feel.dive:1;
+    const rollTarget=wrecked?0:clamp(-lat*rollGain*lean,-.1,.1);
+    const pitchTarget=wrecked?0:clamp(lon*pitchGain*dive,-.08,.054);
     const n=Math.max(1,Math.ceil(dt/(1/90)));
     const w=this.k*stiff, h=dt/n, k=w*w, c=2*this.z*w;
     for(let i=0;i<n;i++) {

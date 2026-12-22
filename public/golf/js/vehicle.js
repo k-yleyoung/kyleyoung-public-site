@@ -17,6 +17,7 @@ import { pointInPolygon, World } from './world.js';
 import { carModel, modelSize } from './vehicle-variants.js';
 import { realCarName } from './car-models.js';
 import { LOOSE, looseAt, looseGround } from './ground-grip.js';
+import { characterOf, playerHold } from './drive-character.js';
 import { hypot, settleShape } from './object-shape.js';
 import { TUMBLE, edgeTrip, flightStep, looseBody, restingFace, rollShape, rollStep, tipLift, tumbles } from './vehicle-tumble.js';
 
@@ -53,8 +54,11 @@ const KINEMATIC_BELOW = 1.5; // m/s: parking speeds use the kinematic model
 const DYNAMIC_ABOVE = 7; // m/s: the tyre model takes over completely
 const LOAD_LAG = 0.12; // s, pitch of the sprung body before braking or drive moves weight between the axles
 const ABS_RATE = 15; // anti-lock pulses per second
+const DRIVER = { steer: 0, throttle: 0, braking: false, handbrake: false, grip: 1 };
 const TYRE_STATE = { u: 0, vy: 0, r: 0, crash: 0, turn: 0, ay: 0, scrub: 0 };
-const TYRE_INPUT = { delta: 0, mu: 1, muFront: 1, muRear: 1, lock: 0, ax: 0, force: 0, braking: false };
+const TYRE_INPUT = { delta: 0, mu: 1, muFront: 1, muRear: 1, lock: 0, ax: 0, force: 0, braking: false,
+  tc: 0, carry: 0, hold: 0, aim: 0, holdRate: 0, scrub: 1 };
+const RELAY_SPEED = 110; // m/s: the online server turns away positions of anything on wheels past 112
 const WRECK_DRAG = 3;
 const STALL_DRAG = 8;
 const ROLLING = 0.15;
@@ -173,9 +177,16 @@ const EXOTIC_SPECS = {
   attack: [1420, 1175, 1.05, 115, 1.40, 1.60, 17], m600lt: [1350, 441, 0.72, 91, 1.15, 1.30, 13], gt3: [1300, 410, 1.00, 78, 1.15, 1.70, 17],
   c8: [1640, 369, 0.65, 87, 1.10, 1.15, 12], tesla: [2000, 750, 0.60, 111, 1.55, 1.30, 13],
 };
-const EXOTIC_TRIMS = Object.fromEntries(Object.entries(EXOTIC_SPECS).map(([n, [mass, kw, cda, topSpeed, launch, brake, grip]]) =>
-  ['exotic:' + n, spec({ kind: 'coupe', handling: spec({ ...VEHICLES.coupe, mass, power: kw * 800, cda, topSpeed,
-    accel: launch * 9.81, brake: brake * 9.81 * 1.9, grip: Math.max(grip * 1.95, launch * 9.81), steerLat: Math.max(grip * 1.95, 22), maxSteer: 0.62, steerRate: 6.5, steerReturn: 8.2 }) })]));
+// How they drive (drive-character.js): the rest are new supercars. [style, share of the tyre and brake grip above, steering pace]
+const EXOTIC_STYLES = { mustang: ['muscle', .58, .42], supra: ['classic', .72, .6], f40: ['classic', .74, .6], f1: ['classic', .78, .65],
+  countach: ['classic', .72, .5], corvette: ['classic', .82, .7], c8: ['super', .86, .8], tesla: ['electric', .8, .7], mache: ['electric', .72, .55],
+  alphard: ['suv', .62, .4], rb22: ['track', 1, 1], mp45: ['track', 1, 1], mp421: ['track', 1, 1] };
+const EXOTIC_TRIMS = Object.fromEntries(Object.entries(EXOTIC_SPECS).map(([n, [mass, kw, cda, topSpeed, launch, brake, grip]]) => {
+  const [style, share, pace] = EXOTIC_STYLES[n] ?? ['super', 1, 1];
+  return ['exotic:' + n, spec({ kind: 'coupe', handling: spec({ ...VEHICLES.coupe, style, mass, power: kw * 800, cda, topSpeed,
+    accel: launch * 9.81, brake: brake * 9.81 * 1.9 * share, grip: Math.max(grip * 1.95 * share, launch * 9.81), steerLat: Math.max(grip * 1.95, 22) * share,
+    maxSteer: 0.62, steerRate: 6.5 * pace, steerReturn: 8.2 * pace }) })];
+}));
 
 /** Specs of the road models other than each kind's base (vehicle-variants.js), made on first use. */
 const variantSpecs = new Map(); // kind -> model -> spec or null
@@ -208,6 +219,12 @@ export function variantSpec(kind, model) {
 /** The spec a vehicle drives with: its trim's, its road model's (`v.variant`), or its kind's. */
 export function vehicleSpec(v) {
   return vehicleTrim(v.kind, v.trimId ?? v.id)?.handling ?? variantSpec(v.kind, v.variant) ?? VEHICLES[v.kind];
+}
+
+/** How the player's own car feels (drive-character.js), or null for a golf cart, a tracked carrier or a helicopter. */
+export function vehicleFeel(v) {
+  const s = vehicleSpec(v);
+  return !s || s.cart || s.tracked || s.rotorRadius ? null : characterOf(s, v.kind);
 }
 
 export function vehicleTrim(kind, id) {
@@ -306,7 +323,7 @@ function vehicleRecord(id, kind, x, z, heading, health, colour, variant) {
     // Driving (vehicleStep).
     boosting: undefined, boost: undefined, wheelspin: undefined, axleLoad: undefined, shiftPulse: undefined, driveGear: undefined,
     engineRate: undefined, reverseHold: undefined, launchPull: undefined, launchCharge: undefined, pedal: undefined,
-    abs: undefined, absPhase: undefined, trackYaw: undefined,
+    abs: undefined, absPhase: undefined, trackYaw: undefined, drift: undefined, meant: undefined, sway: undefined, thrown: undefined,
     // Knocks, flight and rolling over (vehicle-impact.js, vehicle-tumble.js).
     crashYaw: undefined, impactMotion: undefined, damageZone: undefined, lastHit: undefined, air: undefined, airPitch: undefined,
     airPitchRate: undefined, landed: undefined, tip: undefined, tipRate: undefined, rolled: undefined,
@@ -941,7 +958,7 @@ export function isDeepVehicleWater(water) {
 }
 
 /** New forward speed from the engine, brakes and slope, for one substep. */
-function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h, assist = false) {
+function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h, assist = false, feel = null) {
   if (v.air > 0) { v.steer = 0; v.boosting = false; return v.speed * (1 - .02 * h); } // no grip, drive or brakes off the ground
   let sp = v.speed;
   const throttle = v.wrecked ? 0 : clamp(num(input.throttle), -1, 1);
@@ -964,7 +981,7 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
   }
 
   const { speed: speedShare, acceleration: accelShare, drag: extraDrag, braking } = traction;
-  const brake = s.brake * braking * brakeGrip * (v.brakes ? PERFORMANCE_PARTS.brakes.factor : 1) * (assist ? 1.22 : 1);
+  const brake = s.brake * braking * brakeGrip * (v.brakes ? PERFORMANCE_PARTS.brakes.factor : 1) * (feel ? feel.brake : assist ? 1.22 : 1);
   // Real cars: the pedal takes a moment to build, and downforce adds bite at speed.
   let bite = brake;
   if (s.power) {
@@ -1012,7 +1029,7 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
   if (throttle > 0.01 && sp >= -0.05) {
     const cap = top * throttle;
     if (sp < cap) {
-      const motor = s.accel * (v.engineTune ? 1.18 : 1) * (boosting ? (assist ? 1.65 : 1.55) : 1) * accelShare * driveGrip;
+      const motor = s.accel * (feel ? feel.pull : 1) * (v.engineTune ? 1.18 : 1) * (boosting ? (assist ? 1.65 : 1.55) : 1) * accelShare * driveGrip;
       // The staged start fills a little of the tyre capacity unused by the
       // normal launch. It never increases the speed governor or road grip.
       const spare = Math.max(0, s.grip * brakeGrip - motor);
@@ -1049,7 +1066,7 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
     const drag = HANDBRAKE_DECEL * braking * brakeGrip * h;
     sp = Math.abs(sp) <= drag ? 0 : sp - Math.sign(sp) * drag;
   }
-  return clamp(sp, -s.reverseSpeed, s.topSpeed * (boosting ? 1.32 : 1.15));
+  return clamp(sp, -s.reverseSpeed, Math.min(RELAY_SPEED, s.topSpeed * (boosting ? 1.32 : 1.15)));
 }
 
 function addHit(hits, kind, id, speed, extra) {
@@ -1245,29 +1262,31 @@ function substep(v, s, input, world, h, ctx, hits) {
   const loose = tumble && looseBody(v, s);
   const flying = loose && v.air > 0;
 
+  // The player's own car has a character of its own (drive-character.js); everyone else drives the plain model.
+  const dynamic = !s.cart && !s.tracked;
+  const feel = ctx.assist ? vehicleFeel(v) : null;
   const previousSpeed = v.speed;
   v.speed = loose ? looseSlide(v, flying ? 0 : traction.dig > 0.3 ? TUMBLE.softFriction : TUMBLE.bodyFriction, h)
-    : longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h, ctx.assist);
+    : longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h, ctx.assist, feel);
   if (tumble) driveFeel(v, s, input, traction, wetness, loose, h);
   if (flat && flat.drag && !loose) {
     // Flat tyres and bare rims drag.
     const dv = flat.drag * h;
     v.speed = Math.abs(v.speed) <= dv ? 0 : v.speed - Math.sign(v.speed) * dv;
   }
-  const dynamic = !s.cart && !s.tracked;
   const ch = dynamic ? chassisOf(s, v.kind) : null;
   const rearB = dynamic ? ch.b : 0;
   const yawRate = dynamic && Number.isFinite(v.yawRate) ? v.yawRate : 0;
 
   // Steering eases toward the input, scaled to what suits this speed; a wreck's wheels stay where they were.
   let steerCommand = v.steer;
+  const steerIn = v.wrecked ? 0 : clamp(num(input.steer) + (flat ? flat.pull : 0), -1, 1); // a flat pulls toward its side
   if (!v.wrecked) {
-    const steerIn = clamp(num(input.steer) + (flat ? flat.pull : 0), -1, 1); // a flat pulls toward its side
     // Rate-limit the fraction of available lock at speed. A constant rad/s
     // limit otherwise reaches full lateral force in one tick on the highway.
     // With the rear wheels locked the driver may flick the wheel further: the rear can no longer hold the car straight.
     const flick = dynamic ? 1 + HANDBRAKE_STEER * (v.rearLock || 0) : 1;
-    const authority = (1 - .46 * (1 - gripRetention)) * (ctx.assist ? 1.28 : 1);
+    const authority = (1 - .46 * (1 - gripRetention)) * (feel ? feel.lock : ctx.assist ? 1.28 : 1);
     const limit = s.tracked ? s.maxSteer : Math.min(s.maxSteer, flick * steerLimit(s, Math.abs(v.speed), authority, ch));
     // The wheel is turned at the old pace: the understeer allowance takes a little longer to wind on.
     let target = steerIn * limit, reach = s.tracked ? limit : Math.min(limit, flick * steerLimit(s, Math.abs(v.speed), authority));
@@ -1282,7 +1301,7 @@ function substep(v, s, input, world, h, ctx, hits) {
       target = clamp(target + align * drift, -s.maxSteer, s.maxSteer);
       reach = Math.max(reach, Math.abs(align * drift));
     }
-    let rate = (steerIn === 0 ? s.steerReturn : s.steerRate) * (ctx.assist ? 1.8 : 1);
+    let rate = (steerIn === 0 ? s.steerReturn : s.steerRate) * (feel ? feel.steer : ctx.assist ? 1.8 : 1);
     if (!s.cart) {
       const correcting = v.lat * steerIn > .2 || (v.crashYaw || 0) * steerIn < 0;
       const ramp = ctx.assist
@@ -1298,6 +1317,13 @@ function substep(v, s, input, world, h, ctx, hits) {
   // The rear brake helps rotate the car into a corner. When it is already broadside, the
   // tyres cannot add much more rotation in that direction. Opposite steering stays available.
   const rearSlide = handbrakeSlide(v, s, input.handbrake, h, ctx.assist);
+  const service = !!input.brake || (num(input.throttle) * previousSpeed < -.05);
+  let slide = null;
+  if (feel && !loose && !v.wrecked) {
+    DRIVER.steer = steerIn; DRIVER.throttle = num(input.throttle); DRIVER.braking = service;
+    DRIVER.handbrake = !!input.handbrake; DRIVER.grip = traction.grip * gripRetention;
+    slide = playerHold(v, feel, DRIVER, h);
+  } else if (v.drift) v.drift = 0;
   const deepeningSlide = !s.cart && v.lat * v.steer < 0 ? Math.abs(v.lat) / Math.max(3, Math.abs(v.speed)) : 0;
   const turnAuthority = 1 - 0.58 * smoothstep(0.30, 0.76, deepeningSlide);
   // Differential steering can turn on the spot. Heading input retains
@@ -1320,7 +1346,7 @@ function substep(v, s, input, world, h, ctx, hits) {
   }
   // Tyre load from the ground's vertical curvature: light over fast crests, planted in dips.
   const load = s.tracked ? 1 : tyreLoad(v);
-  let surfaceMu = (s.cart ? 1 : traction.grip) * gripRetention * load * (ctx.assist && !s.cart ? 1.15 : 1);
+  let surfaceMu = (s.cart ? 1 : traction.grip) * gripRetention * load * (feel ? feel.grip : ctx.assist && !s.cart ? 1.15 : 1);
   if (snow > 0 && !s.cart && !v.wrecked) {
     // On packed snow the driven or braking wheels have less grip left for
     // cornering. Taper the effect at walking pace to keep parking predictable.
@@ -1341,7 +1367,8 @@ function substep(v, s, input, world, h, ctx, hits) {
   }
   // Kinematic solution: the body turns under the moving car; the tyres pull the velocity round after it as far as
   // their grip allows. Exact for the cart and the tracked carrier, and for road cars at parking speeds.
-  const k = dynamic && !loose ? smoothstep(KINEMATIC_BELOW, DYNAMIC_ABOVE, Math.abs(v.speed)) : 0;
+  const held = slide ? slide.strength : 0; // a slide being held keeps the tyre model down to a slower pace
+  const k = dynamic && !loose ? smoothstep(KINEMATIC_BELOW, DYNAMIC_ABOVE - 2.6 * held, Math.abs(v.speed)) : 0;
   const yaw = loose ? (v.yawRate || 0) + crashYaw : steeringYaw + crashYaw;
   let speedK = v.speed, latK = v.lat;
   if (k < 1 && !loose) {
@@ -1366,7 +1393,6 @@ function substep(v, s, input, world, h, ctx, hits) {
   if (k > 0) {
     // Tyre solution: axle slip angles, weight transfer and yaw inertia (drive-tyres.js).
     const axRaw = (v.speed - previousSpeed) / h + G * (grade / Math.sqrt(1 + grade * grade));
-    const service = !!input.brake || (num(input.throttle) * previousSpeed < -.05);
     // Rolling drag and the handbrake's locked rear are not drive or service-brake forces on the tyres.
     const tyreAx = service || axRaw >= 0 ? axRaw : input.handbrake ? 0 : Math.max(axRaw, -1.2 * s.engineBrake);
     v.axleLoad = (Number.isFinite(v.axleLoad) ? v.axleLoad : 0) * Math.exp(-h / LOAD_LAG)
@@ -1386,6 +1412,18 @@ function substep(v, s, input, world, h, ctx, hits) {
     c.yawSlack = c.mu * G * ch.esc / reach + allow;
     c.slideGuard = rearSlide > 0.05 ? 0 : SLIDE_GUARD + ch.esc;
     c.assist = surfaceMu;
+    c.tc = 0; c.carry = 0; c.hold = held; c.scrub = 1;
+    if (slide) {
+      // With the wheel straight nothing breaks away; steering while on the throttle turns that off by degrees.
+      const calm = Math.min(ch.tc, .92);
+      c.tc = calm + Math.max(0, Math.max(ch.tc, feel.loose) - calm) * slide.spin;
+      c.aim = slide.aim; c.holdRate = slide.rate; c.carry = feel.carry * held; c.scrub = slide.scrub;
+      c.muRear *= slide.rear;
+      st.r += slide.kick * h;
+      const more = slide.slack + .5 * Math.max(0, feel.loose - 1) * slide.spin;
+      c.yawSlack += c.mu * G * more / reach; c.yawLimit += c.mu * G * more / reach;
+      if (c.slideGuard) c.slideGuard += .5 * more;
+    }
     tyreStep(st, ch, c, h);
     const latD = st.vy - ch.b * st.r;
     v.speed = k * st.u + (1 - k) * speedK;

@@ -40,7 +40,7 @@ import { readPad, PadEdges, firstPad } from './gamepad.js';
 import { padMenuButtons } from './input.js';
 import { LocalMenu } from './local-menu.js';
 import { TOWER, placeInTower } from './local-tower.js';
-import { VEHICLES, CRAWLER_DEMO_ID, PARKED_TRIMS, parkedVehicleKind, newVehicle, newHeli, vehicleStep, heliStep, seatPosition, isDeepVehicleWater } from './vehicle.js';
+import { VEHICLES, CRAWLER_DEMO_ID, PARKED_TRIMS, parkedVehicleKind, newVehicle, newHeli, vehicleFeel, vehicleStep, heliStep, seatPosition, isDeepVehicleWater } from './vehicle.js';
 import { getIn, getOut, boardingPose, boardingDoor, stillOutside, lowSeat } from './vehicle-boarding.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { streetStopSigns } from './streetkit.js';
@@ -908,7 +908,7 @@ export class Roam {
       this.tireTrails.observe(v, this.time, this.roadSnow, this.systems.weather.wetness);
       this.driveHandbrake = !!control.handbrake;
       // Grip-aware sprung weight transfer from the simulated motion.
-      this.chassis.step(v, dt, { grip: surfaceGrip(this.systems.weather.wetness, this.roadSnow) });
+      this.chassis.step(v, dt, { grip: surfaceGrip(this.systems.weather.wetness, this.roadSnow), feel: vehicleFeel(v) });
       this.driveLean.pitch = this.chassis.pitch;
       this.driveLean.roll = this.chassis.roll;
     }
