@@ -288,7 +288,6 @@ seen(4771, 'Graves Street', [101.74, 3171.11], [[523767340, metal('#cfd0cc', '#d
 // Houses and garages behind trees.
 seen(4619, 'Miller Street', [-504.75, 1263.71], [[970, walls('#e0d8c2', '#787871', { garage: { type: 'attached', doors: 1, faces: 'street', colour: '#eeeeea' } })]]);
 seen(4869, 'Edgewood Drive', [-714.91, 1320.61], [[716245663, walls('#ebecea', '#8b8f8e')]]);
-seen(4577, 'Burnam Road', [538.14, 815.07], [[1033117583, walls('#c2bb9f', '#5f625f')]]);
 seen(5299, 'Clay Street', [-919.92, 1852.40], [[146484941, walls('#eceeec', '#73746f', { shutters: '#2b2d30' })]]);
 seen(4824, 'Saint Louis Avenue', [1529.82, 1631.76], [[2215199671, walls('#ebece9', '#999a96')]]);
 seen(4710, 'East Bridge Street', [1518.11, 1435.50], [[2365549307, walls('#a08c74', '#6f6962', { porch: 'full', porchPosts: '#d8d2c6' })]]);

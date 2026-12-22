@@ -14,7 +14,7 @@ import { SHOP_DETAILS, shopDetails, blueShed, washingtonStrip } from './shop-pho
 import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
 import { PHOTO_HALLS, HALL_RETURNS } from './photo-halls.js';
 import { PHOTO_YARDS } from './photo-yards.js';
-import { GRAIN_YARDS, ELEVATOR_RETURNS } from './grain-yards.js';
+import { GRAIN_YARDS } from './grain-yards.js';
 
 const UP = [0, 1, 0];
 /** Lettering stretched to fill its board, as the wide block capitals on the photographed boards are. */
@@ -421,7 +421,7 @@ export function landmarkBusinessFit(b) {
 const ROOF_RETURNS = [[141.5, 3014.5, 7.6364898681640625, 3, 0], [244.5, 3614.5, 5.071533203125, 1.5, 0], [257.5, 3614.5, 5.1990814208984375, 1.5, 0]];
 
 // Returns off the old gymnasium's and the classroom block's roof edges; the photos show bare walls there (0741, 4550, 4873).
-const GYM_RETURNS = [[-795.5, 1546.5, 10.208358764648438, 2, 0], [-774.5, 1488.5, 4.7013092041015625, 1.5, 0], [-760.5, 1488.5, 3.8755340576171875, 1.5, 0], [-743.5, 1533.5, 11.367538452148438, 3, 0], [-743.5, 1527.5, 10.37353515625, 3, 0], [-729.5, 1461.5, 9.0379638671875, 4, 0],
+const GYM_RETURNS = [[-795.5, 1546.5, 10.208358764648438, 2, 0], [-774.5, 1488.5, 4.7013092041015625, 1.5, 0], [-760.5, 1488.5, 3.8755340576171875, 1.5, 0], [-743.5, 1533.5, 11.367538452148438, 3, 1], [-743.5, 1527.5, 10.37353515625, 3, 1], [-729.5, 1461.5, 9.0379638671875, 4, 0],
   [-723.5, 1511.5, 5.60992431640625, 3, 0], [-723.5, 1525.5, 6.0510101318359375, 2, 0], [-723.5, 1521.5, 5.72515869140625, 2.5, 0], [-719.5, 1492.5, 4.6101531982421875, 2.5, 0]];
 const CLASS_RETURNS = [[-652.5, 1517.5, 6.21875, 2, 0], [-629.5, 1464.5, 6.364957809448242, 1.5, 0], [-620.5, 1505.5, 5.98089599609375, 2, 0], [-610.5, 1534.5, 8.731597900390625, 2, 0], [-619.5, 1496.5, 3.9002532958984375, 1.5, 0], [-599.5, 1534.5, 8.234725952148438, 2.5, 0]];
 // Returns off First Baptist's gable end, spire and eave.
@@ -430,7 +430,7 @@ const CHURCH_RETURNS = [[-747.5, 1253.5, 12.175018310546875, 2, 0], [-743.5, 125
 const MILL_RETURNS = [[839.5, 2437.5, 4.612152099609375, 3, 0], [839.5, 2435.5, 4.553741455078125, 2, 0], [839.5, 2420.5, 4.6996612548828125, 2, 0], [840.5, 2523.5, 5.890899658203125, 2, 0],
   [872.5, 2454.5, 27.498428344726562, 3, 0], [865.5, 2456.5, 19.89599609375, 4, 0], [878.5, 2459.5, 7.045074462890625, 3, 0], [876.5, 2449.5, 6.751068115234375, 3, 0], [871.5, 2487.5, 5.511383056640625, 3.5, 0],
   [871.5, 2497.5, 4.9044952392578125, 2.5, 0], [886.5, 2427.5, 20.099700927734375, 3.5, 0], [885.5, 2454.5, 40, 5, 0], [897.5, 2458.5, 23.52520751953125, 2.5, 0], [914.5, 2466.5, 23.449081420898438, 2, 0],
-  [912.5, 2471.5, 9.118621826171875, 2, 0], [923.5, 2470.5, 32.332977294921875, 2.5, 0], [905.5, 2486.5, 5.480118274688721, 1.5, 0], [815.5, 2523.5, 8.517120361328125, 2, 0]];
+  [912.5, 2471.5, 9.118621826171875, 2, 0], [923.5, 2470.5, 32.332977294921875, 2.5, 1], [905.5, 2486.5, 5.480118274688721, 1.5, 0], [815.5, 2523.5, 8.517120361328125, 2, 0]];
 
 // Returns off the youth library's back awning and its white shed; the photo shows bare wall and pavement (0148).
 const LIBRARY_RETURNS = [[207.5, 1408.5, 6.825286865234375, 2, 0], [216.5, 1404.5, 5.455902099609375, 1.5, 0]];
@@ -447,7 +447,7 @@ function finish(course) {
     course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...LIBRARY_RETURNS]; }
   course.buildings.forEach((b, i) => { if (SHOP_DETAILS.has(b?.id)) course.buildings[i] = shopDetails(b); });
   const have = new Map(course.buildings.map(b => [b?.id, b]));
-  for (const [id, model, rows] of [[130922980, 'sonic-stalls', ROOF_RETURNS], [639948248, 'feed-mill', MILL_RETURNS], [352521364, 'elevator-tower', ELEVATOR_RETURNS], ...HALL_RETURNS, [961, 'first-baptist', CHURCH_RETURNS], [240976059, 'school-gym', GYM_RETURNS], [962449709, 'classroom-block', CLASS_RETURNS]])
+  for (const [id, model, rows] of [[130922980, 'sonic-stalls', ROOF_RETURNS], [639948248, 'feed-mill', MILL_RETURNS], ...HALL_RETURNS, [961, 'first-baptist', CHURCH_RETURNS], [240976059, 'school-gym', GYM_RETURNS], [962449709, 'classroom-block', CLASS_RETURNS]])
     if (have.get(id)?.industrialSite?.model === model && !course.photoTreeExclusions?.includes(rows[0])) course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...rows];
   for (const { by, at, reach = 18, model, build, ref, ...row } of ADDED) {
     if (have.has(row.id) || !have.get(by)?.poly?.some(([x, z]) => Math.hypot(x - at[0], z - at[1]) < reach)) continue;

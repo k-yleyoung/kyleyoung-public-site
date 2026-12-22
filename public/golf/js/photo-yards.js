@@ -1,5 +1,5 @@
 // Larger sites drawn whole from their newest street photo (numbers at every builder): the care home on Birch Drive, Calvary Baptist, the
-// Third Street flats with their playground, the elevator tower, the lumber yard, the truck dealer, the paint shop and the red block.
+// Third Street flats with their playground, the lumber yard, the truck dealer, the paint shop and the red block.
 // Same kit and conventions as photo-halls.js: metres above the floor, u from the viewer's left.
 import { frame, grid, group, rectShop, windowOn, doorOn, fpost, site, glass, wallPoly, shrub, disk } from './corridor-photo-fronts.js';
 import { hall, pipe, plate, letters, leanTo } from './photo-halls.js';
@@ -36,23 +36,6 @@ export function careHome() {
   const [cx, cz] = at(p, 13.6, -6.5); shell.post(cx, cz, 1.25, 4, 5.4, white, 'LOUVER'); hipRoof(shell, (a, b) => [cx + a, cz + b], [-.65, -.65, .65, .65], 5.4, 6.05, .15, white);
   const [fx, fz] = at(p, 18.4, 1.6), cloth = frame([fx, fz], [fx + 1.1, fz + .5]); near.post(fx, fz, .1, -.3, 8.5, '#d4d6d6', 'METAL'); for (let i = 0; i < 5; i++) near.quad(cloth, 0, 7.2 + i * .22, cloth.L, .22, 0, i % 2 ? '#efefe9' : '#b8323a'); near.quad(cloth, 0, 7.75, .5, .55, .01, '#2b3a67');
   return { floorAt: at(s, 34, .5), step: .05, groups: [shell, far, near].map(k => k.data()) };
-}
-
-/** The elevator's square tower on Industrial Road (5396, Jun 2026): white bolted panels over a grey band, a drive-through and the scale house on red legs. */
-export function elevatorTower() {
-  const near = group({ near: true }), far = group({ far: true }), shell = group(), white = '#d8d9d4', band = '#8a97a1', rust = '#9a7a62', [x0, z0, x1, z1] = [1058.5, 3644.65, 1066.8, 3653.9], ring = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-  shell.walls(ring, 7.2, 13.2, white, 'PLAIN').slab(ring, 13.2, '#b9beba', 'METALROOF').walls(ring, 4.6, 7.2, band, 'METAL'); shell.slab(ring, 4.62, '#4c5255', 'METAL', [0, -1, 0]); shell.prism([[x0, z0], [x1, z0], [x1, 3649.9], [x0, 3649.9]], -.8, 4.62, band, 'METAL', { top: false }); shell.prism([[x0, 3653.55], [x1, 3653.55], [x1, z1], [x0, z1]], -.8, 4.62, band, 'METAL', { top: false });
-  const w = frame([x0, z0], [x0, z1]), s = frame([x0, z1], [x1, z1]), n = frame([x1, z0], [x0, z0]), e = frame([x1, z1], [x1, z0]);
-  for (const f of [w, s, n, e]) { for (let y = 8.1; y < 13; y += 1.02) near.quad(f, 0, y, f.L, .06, .03, '#a9aba4'); for (const [u, y, h] of [[1.7, 9.6, 3], [4.4, 8.2, 2.4], [6.6, 10.8, 1.9]]) near.quad(f, u, y, .1, h, .025, rust); near.box(f, 0, 7.08, f.L, .16, .06, .06, '#c6c9c5', 'METAL'); }
-  for (const f of [w, e]) { near.box(f, f === w ? 5.1 : .1, 4.05, 4.1, .6, .5, .5, '#c3cad0', 'METAL', { bottom: true }); for (const u of f === w ? [5.15, 8.85] : [.15, 3.85]) near.box(f, u, -.4, .3, 4.5, .14, .14, '#5f6466', 'METAL'); }
-  // Scale house: white steel on a red frame, one window, a blue-grey shed roof.
-  const hut = [[1055.6, 3644.75], [x0, 3644.75], [x0, 3649.8], [1055.6, 3649.8]], h = frame([1055.6, 3644.75], [1055.6, 3649.8]); shell.walls(hut, 1.2, 4.15, '#dfe2e1', 'METAL'); shell.slab(hut, 1.2, '#7c4038', 'METAL', [0, -1, 0]); shell.face([h.p(-.2, 4.1, .25), h.p(5.25, 4.1, .25), h.p(5.25, 4.95, -2.9), h.p(-.2, 4.95, -2.9)], '#7d90a3', 'METALROOF', UP);
-  near.quad(h, -.2, 3.92, 5.45, .2, .26, '#e9ebea').box(h, 0, 1.02, 5.05, .2, .03, .06, '#94443a', 'METAL'); windowOn(near, h, 1.75, 2.4, 1, 1.15, '#eceeed'); for (const u of [.1, 1.7, 3.3, 4.8]) near.box(h, u, -.5, .12, 1.6, -.05, .12, '#94443a', 'METAL');
-  // The distributor on the roof: a railed head with spouts running to its corners, and the red auger standing before the scale house.
-  shell.post(1062.6, 3649.3, .7, 13.2, 18.6, '#a7a39b', 'METAL'); near.prism([[1061.2, 3648], [1064, 3648], [1064, 3650.6], [1061.2, 3650.6]], 17.2, 17.3, '#8f9496', 'METAL', { bottom: true }).prism([[1061.9, 3648.8], [1063.3, 3648.8], [1063.3, 3649.8], [1061.9, 3649.8]], 18.4, 19.2, '#8f8b84', 'METAL', { bottom: true }); for (const [x, z] of [[x0 + 2, z0 + .3], [x1 - 2, z0 + .3], [x0 + 2, z1 - .3], [x1 - .3, 3648], [x0 + .4, z0 + .4], [x1 - .4, z0 + .4], [x1 - .4, z1 - .4], [x0 + .4, z1 - .4], [1062.6, z1 - .3], [x0 + .3, 3649.3]]) strut(near, [1062.6, 16.4, 3649.3], [x, 13.4, z], .26, '#9fa8ae');
-  for (const f of [w, s, n, e]) for (const y of [13.75, 14.25]) near.quad(f, 0, y, f.L, .05, -.05, '#8f9496', 'METAL');
-  const top = [1056.6, 6.75, 3647.3], foot = [1049.2, .7, 3642.6], up = [1055.2, 5.6, 3646.4]; strut(near, foot, top, .3, '#b4483f'); strut(near, [foot[0], foot[1] + .35, foot[2]], [top[0], top[1] + .3, top[2]], .24, '#b9c2c9'); for (const k of [-.9, .9]) strut(near, [up[0] - 1.2 - k * .4, 0, up[2] - .7 + k], [up[0], up[1], up[2]], .12, '#b4483f'); near.box(frame([1056.2, 3646.7], [1056.9, 3647.9]), 0, 6.5, 1.2, .75, .3, .6, '#a83a35', 'METAL', { back: true, bottom: true });
-  return { floorAt: [1055, 3652], step: 0, groups: [shell, far, near].map(k => k.data()) };
 }
 
 /** Brick flats on Third Street (2140, May 2026): two storeys under a flat white-edged roof, grey panels and a black gallery, a low brick wing. */
@@ -157,7 +140,6 @@ export function redBlock() {
 /** Rows as in photo-halls.js. */
 export const PHOTO_YARDS = [
   [2287751659, 'Birch Drive', [2800.15, 3671.04], [872], 'care-home', careHome, 75],
-  [352521364, 'Industrial Road', [1010.55, 3659.11], [5396], 'elevator-tower', elevatorTower, 75],
   [225278338, 'Third Street', [385.97, 2149.3], [2140], 'brick-flats', thirdStreetFlats, 75, 'apartments'],
   [418936353, 'Locust Street', [244.35, 2118.02], [5180], 'calvary-baptist', calvaryBaptist, 75],
   [240886953, 'Ryan Lane', [604.01, 2964.74], [5488], 'lumber-yard', lumberYard, 75],

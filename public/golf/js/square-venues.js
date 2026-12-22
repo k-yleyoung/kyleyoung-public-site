@@ -77,7 +77,7 @@ export const ROOM_DOORS = new Map([
   [315952429, [133.29, 1777.05, EAST]], [634797243, [133.34, 1784.73, EAST]], // 5620, 4815
   [896348714, [133.36, 1788.11, EAST]], [459755846, [133.45, 1805.76, EAST]], // 4814
   // Washington Street, north of the square: the garage's side door, and the glass door under the blue roof
-  [86373853, [162.5, 1968.04, WEST]], [472827175, [162.67, 1978.8, WEST]], // 5615
+  [86373853, [162.5, 1966.93, WEST]], [472827175, [162.67, 1978.8, WEST]], // 5615
   // Locust Street, the west side: the white shop; then the east side of the square
   [180556277, [235.49, 1611.66, EAST]], // 2177, 5873
   [243711446, [255, 1608.94, WEST]], [776226163, [255.05, 1615.6, WEST]], [424088805, [255.12, 1621.5, WEST]], // 5392, 5872

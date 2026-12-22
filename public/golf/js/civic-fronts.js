@@ -648,60 +648,62 @@ function cardRow(g, w, h, row) {
   });
 }
 
+// Donut Palace's pole board as it reads from the corner (5590): crowns over the name, a red arrow for the drive-thru.
+const DONUT_BOARD = (g, w, h) => {
+  g.scale(w / 310, h / 165); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#c9545a'; g.fillRect(0, 0, 310, 165); g.fillStyle = '#f3efec'; g.fillRect(4, 4, 302, 157);
+  g.strokeStyle = '#b9848a'; g.lineWidth = 3;
+  for (const x of [32, 278]) { g.beginPath(); g.moveTo(x - 20, 40); g.lineTo(x - 24, 16); g.lineTo(x - 10, 28); g.lineTo(x, 10); g.lineTo(x + 10, 28); g.lineTo(x + 24, 16); g.lineTo(x + 20, 40); g.lineTo(x - 20, 40); g.stroke(); }
+  g.fillStyle = '#d0353c'; g.font = 'bold 44px Arial'; g.fillText('DONUT', 155, 31, 178); g.font = 'bold 52px Arial'; g.fillText('PALACE', 155, 77, 262);
+  g.beginPath(); g.moveTo(14, 118); g.lineTo(56, 102); g.lineTo(296, 102); g.lineTo(296, 134); g.lineTo(56, 134); g.fill();
+  g.fillStyle = '#f6f1ee'; g.font = 'bold 27px Arial'; g.fillText('DRIVE THRU', 180, 119, 200);
+  g.fillStyle = '#a03a40'; g.font = 'bold 15px Arial'; g.fillText('Where The Customer is King', 155, 148, 280);
+};
+/** A light under a low segmental arch: pale casing with the dark pane set inside it. */
+function archedLight(g, u, y, w, h, rise, d) {
+  const head = (inset, out) => {
+    const a = u + inset, b = u + w - inset, foot = y + inset, spring = y + h - rise, pts = [g.p(a, foot, out), g.p(b, foot, out)];
+    for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push(g.p(b + (a - b) * t, spring - inset * 0.4 + rise * (1 - (2 * t - 1) ** 2) - inset * 0.6, out)); }
+    return pts;
+  };
+  g.face(head(0, d), 0xe9e4d8);
+  g.face(head(0.1, d + 0.02), [0.1, 0.12, 0.2], g.glass);
+}
 function donutPalace(ctx, f, s, edge) {
   const { near, mat: M, b } = ctx,
     { p, box, face, L } = f;
-  const left = -0.38,
-    right = L + 0.38,
-    m = L / 2,
-    eave = 3.124,
-    peak = 5.14,
-    d = 22.97;
-  for (const [a, h, c, k] of [
-    [left, eave, m, peak],
-    [m, peak, right, eave],
-  ]) {
-    face(
-      [p(a, h, 0.368), p(c, k, 0.368), p(c, k, -d - 0.368), p(a, h, -d - 0.368)],
-      0xb93a31,
-      M.METALROOF,
-      5.39,
-      d + 0.736,
-    );
-    face([p(a, h - 0.14, 0.37), p(c, k - 0.14, 0.37), p(c, k, 0.37), p(a, h, 0.37)], ivory);
+  // A red ribbed gable with wide white soffits at the ends (5590, July 2023).
+  const over = 0.55, rake = 0.8, left = -over, right = L + over, m = L / 2, eave = 3.056, peak = 5.14, d = 22.97, red = 0xc65a5e;
+  for (const [a, h, c, k] of [[left, eave, m, peak], [m, peak, right, eave]]) {
+    face([p(a, h, rake), p(c, k, rake), p(c, k, -d - rake), p(a, h, -d - rake)], red, M.METALROOF, 5.5, d + 2 * rake);
+    face([p(a, h - 0.16, rake), p(c, k - 0.16, rake), p(c, k, rake), p(a, h, rake)], ivory);
+    if (near) face([p(a, h - 0.16, 0), p(c, k - 0.16, 0), p(c, k - 0.16, rake), p(a, h - 0.16, rake)], 0xe6e3dc);
   }
-  pitched(f, 0, 3.21, L, 1.92, 0.016, s.tint);
+  pitched(f, 0, 3.21, L, 1.8, 0.016, s.tint);
   const rear = edge(ctx, b.poly[0], b.poly[3]);
-  pitched(rear, 0, 3.21, L, 1.92, 0.012, s.tint);
+  pitched(rear, 0, 3.21, L, 1.8, 0.012, s.tint);
   if (!near) return;
-  f.door(1.09, 0.014, 1.32, 2.486, 0.079, bronze);
+  f.door(1.09, 0.014, 1.32, 2.486, 0.079, 0x2c2622);
   f.label(1.218, 2.02, 1.086, 0.377, 0.156, 'OPEN', '#f47d77');
-  for (const a of [0, L - 0.13]) box(a, -0.165, 0.131, 3.39, 0.131, 0.179, ivory);
+  f.panel(m - 0.16, 4.15, 0.32, 0.14, 0.05, 0xe8e2d2);
   for (const [i, g] of [edge(ctx, b.poly[3], b.poly[2]), edge(ctx, b.poly[1], b.poly[0])].entries()) {
-    g.box(0, 2.973, d, 0.18, 0.343, 0.358, ivory);
-    g.panel(0, -0.408, d, 0.771, 0.034, 0xb6afa1, M.CONCRETE);
-    for (let j = 0; j < (i ? 3 : 7); j++) {
-      const u = 1.12 + j * 2.994;
-      g.window(u, 1.36, 1.712, 1.052, 0.103, 0xe0d8c5, 1, 1, 0.23 + j * 0.042);
-      g.box(u - 0.097, 1.29, 1.906, 0.093, 0.183, 0.184, ivory, M.STONE);
+    g.box(-rake, 2.86, d + 2 * rake, 0.19, over + 0.03, over + 0.02, ivory, undefined, true);
+    g.panel(0, -0.7, d, 0.72, 0.034, 0xb6afa1, M.CONCRETE);
+    if (i) for (let j = 0; j < 3; j++) archedLight(g, 1.12 + j * 2.994, 1.42, 2.1, 1.1, 0.42, 0.05);
+    else {
+      // The street side: one arched light, the dark glass door, then six more arched lights; the downpipe at the corner.
+      for (const u of [0.73, 5.94, 8.86, 11.8, 14.65, 17.55, 20.42]) archedLight(g, u, 1.42, 2.14, 1.1, 0.42, 0.05);
+      g.door(3.8, 0.02, 1.14, 2.48, 0.06, 0x2c2622);
+      g.box(d - 0.2, -0.5, 0.11, 3.2, 0.13, 0.1, ivory, undefined, true);
+      face([p(0.05, 2.7, 0.13 - 1), p(0.05, 2.8, 0.13 - 1), p(-over, 2.96, 0.13 - 1.6), p(-over, 2.86, 0.13 - 1.6)], ivory);
     }
   }
-  // The freestanding sign faces traffic on both approaches.
-  for (const [a, b] of [
-    [
-      [130.1, 1631.5],
-      [133.5, 1631.5],
-    ],
-    [
-      [133.5, 1631.29],
-      [130.1, 1631.29],
-    ],
-  ]) {
-    const g = edge(ctx, a, b);
-    g.box(0, 3.486, 3.4, 1.807, 0.014, 0.127, 0xb45045, M.PLAIN, true);
-    g.panel(0.083, 3.573, 3.234, 1.632, 0.04, 0xfff2d5);
-    for (const [j, t] of ['PALACE', 'DONUT'].entries())
-      g.label(0.117, 3.712 + j * 0.718, 3.166, 0.706, 0.063, t, '#bd3e2b');
+  // The pole sign stands by the walk at the corner and faces traffic on both approaches.
+  const at = 1638.2;
+  for (const [a, c] of [[[129.45, at + 0.1], [132.55, at + 0.1]], [[132.55, at - 0.1], [129.45, at - 0.1]]]) {
+    const g = edge(ctx, a, c);
+    g.box(0, 3.62, 3.1, 1.65, 0.014, 0.1, 0xb45045, M.PLAIN, true);
+    ctx.signs.push({ corners: g.rect(0.02, 3.64, 3.06, 1.61, 0.03), text: 'DONUT PALACE', painted: true, drawLettering: DONUT_BOARD });
   }
-  box(-8.01, -0.568, 0.148, 4.17, 9.56, 0.18, 0xa44b3c, M.PLAIN, true);
+  box(b.poly[2][1] - at - 0.1, -0.7, 0.2, 4.4, 131.1 - b.poly[2][0], 0.2, 0xb8484a, M.PLAIN, true);
 }
