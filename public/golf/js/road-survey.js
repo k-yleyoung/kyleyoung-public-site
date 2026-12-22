@@ -64,6 +64,9 @@ export const ROAD_SURVEY = [
   { street: 'Easton Street concrete', ids: [18568197],
     at: [[599, 1816], [599, 1765], [598.5, 1715], [598, 1665], [598, 1618], [597.5, 1570], [597, 1523]],
     surface: 'concrete', kerb: 'square', photos: [3203, 4487, 4367, 4359, 4358, 4407] },
+  // From Locust to Slack; east of Slack it was surveyed before (residential-street-survey.js). The aerial is older.
+  { street: '2nd Street concrete', ids: [18570686], at: [[272, 2243], [319, 2242.5], [365, 2242], [412, 2241.6], [482, 2241]],
+    surface: 'concrete', kerb: 'square', photos: [726, 727, 238, 240, 2136] },
   { street: 'Williams Street concrete', ids: [18570444], at: [[1.5, 3326], [0.5, 3210]], surface: 'concrete', kerb: 'square', photos: [1740, 1725] },
   { street: '15th Street concrete', ids: [18569529, 18569530], surface: 'concrete', kerb: 'square', photos: [4787, 4831] },
   { street: 'Hickory Drive concrete', ids: [18569869], at: [[627, 620]], surface: 'concrete', kerb: 'roll', photos: [4719] },
@@ -76,6 +79,7 @@ export const ROAD_SURVEY = [
   // White limestone gravel, no kerb.
   { street: 'Jackson Street gravel stub (north-south way)', ids: [18570565], surface: 'gravel', kerb: 'none', photos: [2738, 2746, 2744] },
   { street: 'Liberia Street', ids: [18569335], at: [[469, 2700]], surface: 'gravel', kerb: 'none', photos: [1978, 1977] },
+  { street: 'Slack Street south of 2nd', ids: [18569919], at: [[529, 2262]], surface: 'gravel', kerb: 'none', photos: [726, 5534] },
   { street: 'Church Street', ids: [18569246], at: [[298.5, 2715]], surface: 'gravel', kerb: 'none', photos: [2017, 2016] },
   // Checked: unmarked asphalt with grass to the edge, as already drawn.
   ...[

@@ -835,7 +835,7 @@ function fitEaveOpening(points, frame, limits, axis) {
  * A roof over a local rectangle. `axis` is the ridge direction ('u' or 'v'). Returns a function
  * giving the roof height over a local point (for walls and dormers), or null outside.
  */
-function roofOver(W, r, { type, axis, eY, pitch, o, col, mat, wallCol, wallMat, gableCol, gableMat, trim, fascia = true, openEnds = [false, false], detail = true, coverThickness = 0, fillEaves = true, closeHipSoffits = false }) {
+function roofOver(W, r, { type, axis, eY, pitch, o, col, mat, wallCol, wallMat, gableCol, gableMat, trim, fascia = true, openEnds = [false, false], detail = true, coverThickness = 0, fillEaves = true, gableEnd = null, closeHipSoffits = false }) {
   if (type === 'spire') {
     const u = (r.u0 + r.u1) / 2;
     const v = (r.v0 + r.v1) / 2;
@@ -1045,7 +1045,13 @@ function roofOver(W, r, { type, axis, eY, pitch, o, col, mat, wallCol, wallMat, 
         // the hairline between them.
         const lap = 0.01, tip = [[0, e0 - lap, b0], [0, e1 - lap, b1], [0, yR, bm]];
         if ((k === 0) === (axis === 'u')) tip.reverse();
-        F(tip.map(p => [a, p[1], p[2]]), gableCol, gableMat, tip.map(p => [p[2] - b0, p[1] - datum]));
+        const end = () => F(tip.map(p => [a, p[1], p[2]]), gableCol, gableMat, tip.map(p => [p[2] - b0, p[1] - datum]));
+        // Far wings hand their gable ends over: some stand inside another wing (farBuilding).
+        if (gableEnd) {
+          const [ou, , ov] = map(k === 0 ? -0.02 : 0.02, 0, 0);
+          gableEnd([ou, ov], tip.map(([, y, b]) => map(a, y, b)), end);
+        }
+        else end();
         if (detail && axis === 'v' && k === 1 && r.gableTimber) {
           drawGableTimbers(F, a, b0, b1, bm, e0, e1, yR, r.gableTimber);
         }
@@ -1342,7 +1348,8 @@ function drawWindow(W, A, n, s, y0, w, h, o) {
       W.face([rim[i], rim[j], end, start], casing, MAT.PLAIN);
       W.face([start, end, glass[j], glass[i]], edge, MAT.PLAIN);
       // The top edge of the head casing faces the eave, where nobody sees it.
-      if (Math.min(outer[i][1], outer[j][1]) < y0 + h) W.face([back[i], back[j], rim[j], rim[i]], edge, MAT.PLAIN);
+      // Large buildings keep the side edges on the street front alone.
+      if ((!W.lean || o.front) && Math.min(outer[i][1], outer[j][1]) < y0 + h) W.face([back[i], back[j], rim[j], rim[i]], edge, MAT.PLAIN);
     }
   } else {
     W.face(rim, casing, MAT.PLAIN);
@@ -1638,7 +1645,10 @@ function farBuilding(W, { ring, rects, parts, base, floor, eY, pitch, roofType, 
     const wing = parts.filter(r => !list.includes(r)).reduce((best, r) => extension(r) > extension(best) ? r : best);
     list.push(wing);
   }
-  const roofs = list.map((r, i) => {
+  // Wings meet and overlap, so many of their walls and gable ends stand inside a neighbouring wing or in the plane of its
+  // wall: those are never seen. No roof dips between two points under it, so the top corners of each settle it.
+  const faces = [], roofs = [], boxes = [];
+  list.forEach((r, i) => {
     const top = r.eY ?? eY;
     // An annex wing stands outside the surveyed walls and keeps its own sides.
     const bounds = r.annex === true ? null : wallBounds;
@@ -1660,14 +1670,27 @@ function farBuilding(W, { ring, rects, parts, base, floor, eY, pitch, roofType, 
         if (at === end) return e1;
         return e0 + (e1 - e0) * ((at - start) / (end - start));
       };
+      boxes[i] = [u0, v0, u1, v1];
       for (let k = 0; k < 4; k++) {
-        const next = (k + 1) % 4;
-        W.wall(c[k], c[next], r.base ?? base, eaveAt(c[k]), wallCol, wallMat, 0, floor, eaveAt(c[next]));
+        const a = c[k], b = c[(k + 1) % 4], [ou, ov] = [[0, -0.02], [0.02, 0], [0, 0.02], [-0.02, 0]][k];
+        const foot = r.base ?? base, y0 = eaveAt(a), y1 = eaveAt(b);
+        faces.push({ i, foot, out: [ou, ov], tops: [[a[0], y0, a[1]], [b[0], y1, b[1]]],
+          draw: () => W.wall(a, b, foot, y0, wallCol, wallMat, 0, floor, y1) });
       }
     }
-    return roofOver(W, r, { type: ft === 'gambrel' && !r.measuredGambrel ? 'gable' : ft, axis, eY: top, pitch: r.pitch ?? pitch, o: FAR_EAVE_OVERHANG, col: r.roofCol ?? roofCol, mat: roofMat,
-      wallCol, wallMat, gableCol: wallCol, gableMat: wallMat, trim: wallCol, detail: false, fillEaves: false });
+    roofs.push(roofOver(W, r, { type: ft === 'gambrel' && !r.measuredGambrel ? 'gable' : ft, axis, eY: top, pitch: r.pitch ?? pitch, o: FAR_EAVE_OVERHANG, col: r.roofCol ?? roofCol, mat: roofMat,
+      wallCol, wallMat, gableCol: wallCol, gableMat: wallMat, trim: wallCol, detail: false, fillEaves: false,
+      gableEnd: (out, tops, draw) => faces.push({ i, foot: Math.min(...tops.map(p => p[1])), out, tops, draw }) }));
   });
+  // Wing j hides a face when the space 2 cm before it is inside the wing. Of two faces in one plane the earlier stays.
+  const inside = (j, tops, ou, ov, e) => {
+    const [u0, v0, u1, v1] = boxes[j];
+    return tops.every(([u, y, v]) => u + ou > u0 - e && u + ou < u1 + e && v + ov > v0 - e && v + ov < v1 + e
+      && (roofs[j].heightAt(u + ou, v + ov) ?? -Infinity) >= y - 1e-6);
+  };
+  const hides = (j, { i, foot, out, tops }) => (list[j].base ?? base) <= foot
+    && (inside(j, tops, ...out, 1e-6) || (j < i && inside(j, tops, 0, 0, 0.02)));
+  for (const face of faces) if (!boxes.some((_, j) => j !== face.i && hides(j, face))) face.draw();
   return { roofs, roofRects: list };
 }
 
@@ -1705,9 +1728,7 @@ function octagonalVent(W, P, s, y, width, height, rim) {
     [0.42, 1], [-0.42, 1], [-1, 0.42], [-1, -0.42]];
   for (const [ratio, depth, colour] of [[1, 0.047, rim], [0.76, 0.052, scale(rim, 0.58)]]) {
     const points = corners.map(([a, b]) => P(s + a * width * ratio, y + b * height * ratio, depth));
-    for (let i = 0; i < points.length; ++i) {
-      W.face([P(s, y, depth), points[i], points[(i + 1) % points.length]], colour, MAT.PLAIN);
-    }
+    W.face(points, colour, MAT.PLAIN);
   }
   for (const fraction of [-0.45, -0.15, 0.15, 0.45]) {
     const yy = y + height * fraction;
@@ -1726,7 +1747,7 @@ function roundVent(W, P, s, y, width, height, rim) {
       const a = i * 2 * Math.PI / SEG;
       return P(s + Math.cos(a) * width * ratio, y + Math.sin(a) * height * ratio, depth);
     });
-    for (let i = 0; i < SEG; i++) W.face([P(s, y, depth), points[i], points[(i + 1) % SEG]], colour, MAT.PLAIN);
+    W.face(points, colour, MAT.PLAIN);
   }
   for (const fraction of [-0.48, -0.16, 0.16, 0.48]) {
     const yy = y + height * 0.8 * fraction;
@@ -5256,7 +5277,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       }
       occupy(hit.e, hit.s - .15, hit.s + .15, grade, grade + 1.66, label);
       meter(W, P, hit.s, grade, MAT);
-    } else if (f.kind === 'lantern' || f.kind === 'wall-light') {
+    } else if (f.kind === 'lantern' || f.kind === 'wall-light') { // 'wall-light': the name the first photo fits used
       const hit = faceSpot(face, clamp(num(f.u, .5), 0, 1), f.wallAt);
       const y = floor + num(f.y, 1.65);
       if (!hit || hit.s < .11 || hit.s > hit.e.L - .11 || y + .23 > hit.e.top) {
@@ -5774,7 +5795,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     finishYard(buf, yardWorld, fr, b, S, doorSpots[0], yardGarage, MAT);
     extra += W.triangles - start;
   }
-  const roofReach = hasRoofOutline && parts ? surveyedRoofReach(parts, fr, b.poly, o) : 0;
+  const roofReach = hasRoofOutline && parts ? surveyedRoofReach(parts, fr, b.poly, o + W.gutter) : 0;
   const finished = result({ floor, allowance: Math.max(allowanceOf(S, detail, fit), patioReach, awningReach, roofReach, annexReach, turnedReach), faces: describeFaces(),
     eave: +(eY - floor).toFixed(2), ridge: +(ridgeY - floor).toFixed(2) });
   return detail && storefront?.kind === 'armory' ? pawnFront(buf,b,finished,MAT) : finished;

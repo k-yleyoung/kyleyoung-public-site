@@ -85,7 +85,9 @@ test('a drive reaches its road, stops short of walls and narrows past a trunk', 
   const walled = at(town({ buildings: [house] }), drive([[5, 0], [5, 13]]));
   assert.ok(walled.path.at(-1)[1] <= 10 && walled.path.at(-1)[1] > 9, `ends at ${walled.path.at(-1)[1]}`);
   const past = at(town({ trees: [[7, 6]] }), drive([[5, 0], [5, 13]], [4, 4]));
-  assert.ok(Math.max(...past.widths) <= 3.1 + 1e-9 && Math.min(...past.widths) > 2.9);
+  // The trunk stands 2 m from the middle: over .4 m of it must be left clear, and no more taken than that needs.
+  const gap = 2 - Math.max(...past.widths) / 2;
+  assert.ok(gap > .44 && gap < .5 && Math.min(...past.widths) > 2.9, `${gap} m to the trunk`);
   // A trunk or a post in the middle of it: there is no drive there.
   assert.equal(at(town({ trees: [[5.3, 6]] }), drive([[5, 0], [5, 13]])), null);
   assert.equal(at(town({ props: [{ type: 'pole', x: 5, z: 6 }] }), walk([[5, 0], [5, 13]])), null);
