@@ -93,8 +93,10 @@ test('photo details: steel garage, gambrel barn, hip roof, pergola, recessed por
   assert.equal(gambrel.type, 'gambrel');
   assert.ok(Number.isFinite(gambrel.datum) && gambrel.gambrelBreak[1] > gambrel.gambrelBreak[0]);
   assert.equal(kinds(875, 'garage-door').filter(f => f.windows === 4).length, 2);
-  // 77037668: the photo's hip replaces the LiDAR gable.
-  assert.equal(byId(77037668).fit.parts[0].type, 'hip');
+  // 77037668: photo 800 shows the scan's low gable, its end wall reaching the ridge on the right.
+  const [low] = byId(77037668).fit.parts;
+  assert.equal(low.type, 'gable');
+  assert.ok(low.ridge - low.eave > 1 && low.ridge - low.eave < 1.6);
   assert.equal(kinds(77037668, 'window').filter(f => f.shutters).length, 3);
   // 586: teal accent wall behind a braced cedar pergola.
   assert.ok(kinds(586, 'porch').some(f => f.braces && f.roof === 'none' && f.surveyedSupports));

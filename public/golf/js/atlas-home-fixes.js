@@ -43,10 +43,17 @@ const REVISED = new Map([
   [645, { views: [4956], style: { form: 'one-and-half', wallColour: '#8d8f86', roofColour: '#9c7b6c' },
     parts: sections(-3.107, 234.85, [220.54, 689.48, 11.3, 9.9, 2.9, 6.9, 'gable', 'w', { eaves: [2.9, 5.3], ridgeAt: [220.22, 688.62] }],
       [222.75, 692.91, 4.6, 5.35, 4.9, 6.8, 'gable', 'd'], [223.06, 681.87, 4.7, 4.4, 3, 4.4]),
-    keep: f => f.kind !== 'dormer',
-    add: [{ kind: 'dormer', face: 'back', pos: [223.87, 687.15], style: 'gable', w: 1.7, wallHeight: 1.1, rise: .9 },
-      { kind: 'window', style: 'double-hung', face: 'back', u: .15, w: 1.5, y: 3.4, h: 1.3, panes: [2, 2], shutters: '#383c40' },
+    keep: f => f.kind !== 'dormer' && f.kind !== 'porch',
+    add: [{ kind: 'porch', face: 'back', u0: .605, u1: .7, colour: '#e3dec9', depth: .86, roof: 'gable', columns: 2 },
+      { kind: 'dormer', face: 'back', pos: [223.87, 687.15], style: 'gable', w: 1.7, wallHeight: 1.1, rise: .9 },
+      { kind: 'window', style: 'double-hung', face: 'back', u: .15, w: 1.5, y: 3.4, h: 1.3, panes: [2, 2], shutters: '#383c40', gable: true },
       { kind: 'window', style: 'double-hung', face: 'back', u: .15, w: 1.6, y: .8, h: 1.4, panes: [2, 2] }] }],
+  // Jackson Street: a bay on the upper floor and a brick chimney up the outside of the same wall. Fitted here, after the
+  // survey alignment, which leaves a home that already has a fit on its older outline.
+  [985554065, { views: [54], add: [
+    { kind: 'window', style: 'bay', face: 'right', u: .31, w: 2.5, h: 2, y: 3.4 },
+    ...[[.14, 5.3], [.48, 5.3], [.7, 5.3], [.48, 2.5], [.7, 1.4]].map(([u, y]) => ({ kind: 'window', style: 'double-hung', face: 'right', u, w: .8, h: 1.35, y })),
+    { kind: 'chimney', pos: [-625.85, 1664.9], w: .85, d: .6, datum: 227.86, height: 10.6, material: 'brick', colour: '#8d5a48' }] }],
 ]);
 
 export function reviseHome(b) {
