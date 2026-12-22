@@ -102,7 +102,7 @@ picture(5457, 'Walnut Street', [-51.27, 898.28], [
   // Tall white metal garage at the end of a gravel drive: grey wainscot and trim, one wide overhead door and a plain side door.
   [757, {
     kind: 'garage', from: 'house', parts: [P(-4.7, 4.7, -7.9, 7.8, 4.1, 5.7, 'gable', 'v')], style: steel('#eceeec', '#b9bcbc', '#a9abab'), maxDistance: 48, fit: { ...inside(P.raise(.15)), ...shop }, driveway: P.gravel(.4, 7.8, 6.5, 37),
-    add: [boards('front', 0, 1, 0, .95, '#b3b3b4', 'metal'), boards('left', 0, 1, 0, .95, '#b3b3b4', 'metal'), boards('right', 0, 1, 0, .95, '#b3b3b4', 'metal'), overhead(.537, 5.1, 3.2, 'front', '#eceeec'), man(.181, 'front', '#e9eae8'), { kind: 'service-meter', face: 'front', u: .053 }],
+    add: [boards('front', 0, .261, 0, .95, '#b3b3b4', 'metal'), boards('front', .814, 1, 0, .95, '#b3b3b4', 'metal'), boards('left', 0, 1, 0, .95, '#b3b3b4', 'metal'), boards('right', 0, 1, 0, .95, '#b3b3b4', 'metal'), overhead(.537, 5.1, 3.2, 'front', '#eceeec'), man(.181, 'front', '#e9eae8'), { kind: 'service-meter', face: 'front', u: .053 }],
   }],
 ]);
 
@@ -210,7 +210,7 @@ picture(5470, 'Old Highway 190', [-1178.66, -245.07], [
   [77436322, {
     from: 'house', kind: 'garage', extra: { front: 3.8859, workshop: null }, parts: [P(-5, 5, -9.2, 9.2, 3.8, 5.7, 'gable', 'v')], style: steel('#e2dac7', '#c44d50', '#c44d50'),
     fit: { ...inside(base(.08)), ...shop, streetDetails: [side(P, 'right', 5.02, -9.2, 9.2, (g, f) => { const r = '#c44d50'; for (const c of [2.15, 6.1, 10.1]) { for (const u of [c - 1.68, c + 1.5]) g.quad(f, u, 0, .18, 3.28, .06, r); g.quad(f, c - 1.68, 3.1, 3.36, .18, .06, r); for (const k of [-.95, 0, .95]) g.quad(f, c + k - .3, 1.45, .6, .28, .1, '#3a4146', 'GLASS'); } for (const u of [0, f.L - .15]) g.quad(f, u, 0, .15, 3.7, .05, r); }), front(P, -5, 5, 9.22, (g, f) => { for (const u of [0, f.L - .15]) g.quad(f, u, 0, .15, 3.7, .05, '#c44d50'); })] },
-    add: [boards('front', 0, 1, 0, 1, '#c44d50', 'metal'), boards('right', 0, 1, 0, 1, '#c44d50', 'metal'), boards('left', 0, 1, 0, 1, '#c44d50', 'metal'), ...[.117, .332, .549].map(v => overhead(v, 3, 3.1, 'right', '#e6e9ea')), door(.802, white, .05, 'right'), ...[.69, .32].map(u => grid(pair(u, .95, 1, 1), [2, 3])), { kind: 'lantern', u: .728, face: 'right', y: 2.8 }], driveway: { path: [P.world(5, 2), P.world(12, 3), P.world(20, 9)], widths: [12, 10, 5], material: 'gravel' },
+    add: [boards('front', 0, 1, 0, 1, '#c44d50', 'metal'), boards('right', 0, .033, 0, 1, '#c44d50', 'metal'), boards('right', .201, .248, 0, 1, '#c44d50', 'metal'), boards('right', .416, .465, 0, 1, '#c44d50', 'metal'), boards('right', .633, 1, 0, 1, '#c44d50', 'metal'), boards('left', 0, 1, 0, 1, '#c44d50', 'metal'), ...[.117, .332, .549].map(v => overhead(v, 3, 3.1, 'right', '#e6e9ea')), door(.802, white, .05, 'right'), ...[.69, .32].map(u => grid(pair(u, .95, 1, 1), [2, 3])), { kind: 'lantern', u: .728, face: 'right', y: 2.8 }], driveway: { path: [P.world(5, 2), P.world(12, 3), P.world(20, 9)], widths: [12, 10, 5], material: 'gravel' },
   }],
 ]);
 P = lot(1561.77, 1917.51, -1.6105, 238.09, 25, [1561.8, 1910]);
@@ -469,7 +469,7 @@ picture(5500, 'MO 190', [-1320.93, -782.39], [
   [74117819, {
     kind: 'garage', from: 'house', parts: [P(-6.2, 6.2, -10.6, 10.6, 4.5, 6.6, 'gable', 'v')], style: steel('#a7b2b4', '#5f676e', '#474e57'), maxDistance: 45, extra: { front: 4.7331, workshop: null },
     fit: { ...inside(base(.06)), ...shop, streetDetails: [front(P, -6.2, 6.2, 10.62, (g, f) => { const k = '#474e57'; g.box(f, 1.35, 4.12, 10.2, .14, .16, .16, k, 'METAL', { bottom: true }); for (const u of [3.65, 8.7]) g.quad(f, u, 0, .16, 4.05, .06, k); for (const u of [0, f.L - .18]) g.quad(f, u, 0, .18, 4.45, .05, k); g.box(f, 6.05, 6.05, .3, .22, .2, .2, '#e6e7e5', 'PLAIN', { bottom: true }); })] },
-    add: [boards('front', 0, 1, 0, .92, '#474e57', 'metal'), boards('left', 0, 1, 0, .92, '#474e57', 'metal'), boards('right', 0, 1, 0, .92, '#474e57', 'metal'), overhead(.5, 4.85, 3.85, 'front', '#e4e5e3'), door(.096, white, .04), sash(.832, .85, null, .95, 1.25), { kind: 'service-meter', face: 'front', u: .977 }], driveway: P.gravel(0, 10.6, 10, 36),
+    add: [boards('front', 0, .055, 0, .92, '#474e57', 'metal'), boards('front', .136, .298, 0, .92, '#474e57', 'metal'), boards('front', .702, 1, 0, .92, '#474e57', 'metal'), boards('left', 0, 1, 0, .92, '#474e57', 'metal'), boards('right', 0, 1, 0, .92, '#474e57', 'metal'), overhead(.5, 4.85, 3.85, 'front', '#e4e5e3'), door(.096, white, .04), framed(sash(.832, .85, null, .95, 1.25), white), { kind: 'service-meter', face: 'front', u: .977 }], driveway: P.gravel(0, 10.6, 10, 36),
   }],
 ]);
 P = lot(-1175.78, -981.27, 4.7275, 234.11, 37.25, [-1182.5, -974.6]);
@@ -494,7 +494,7 @@ picture(5503, 'Old Highway 190', [-1207.47, 173.71], [
   [74300218, {
     kind: 'garage', from: 'house', parts: [P(-6.5, 6.5, -8.3, 8.3, 3.2, 5.3, 'gable', 'v')], style: steel('#cfc4b0', '#7d655c', '#6b4a40'), maxDistance: 45, extra: { front: .4437, workshop: null }, driveway: P.drive(0, 8.3, 12, 22),
     fit: { ...inside(base(.06)), ...shop, streetDetails: [front(P, -6.5, 6.5, 8.32, (g, f) => { for (const u of [0, f.L - .16]) g.quad(f, u, 0, .16, 3.1, .05, '#6b4a40'); })] },
-    add: [boards('front', 0, 1, 0, 1.3, '#6b4438', 'metal'), boards('left', 0, 1, 0, 1.3, '#6b4438', 'metal'), boards('right', 0, 1, 0, 1.3, '#6b4438', 'metal'), ...[.231, .531, .842].map(u => overhead(u, 2.9, 2.5, 'front', '#4c423e')), ...[.381, .688].map(u => ({ kind: 'lantern', u, face: 'front', y: 2 }))],
+    add: [boards('front', 0, .115, 0, 1.3, '#6b4438', 'metal'), boards('front', .346, .415, 0, 1.3, '#6b4438', 'metal'), boards('front', .646, .727, 0, 1.3, '#6b4438', 'metal'), boards('front', .958, 1, 0, 1.3, '#6b4438', 'metal'), boards('left', 0, 1, 0, 1.3, '#6b4438', 'metal'), boards('right', 0, 1, 0, 1.3, '#6b4438', 'metal'), ...[.231, .531, .842].map(u => overhead(u, 2.9, 2.5, 'front', '#4c423e')), ...[.381, .688].map(u => ({ kind: 'lantern', u, face: 'front', y: 2 }))],
   }],
 ]);
 P = lot(-1252.33, 179.47, .5085, 220.06, 30.5, [-1249.8, 179.5]);
@@ -585,7 +585,7 @@ picture(5511, 'State Route V', [1880.99, 1318.5], [
   // Old white lap house with a rust-red roof: brown-shuttered pairs either side of a plain white door on brick steps, white metal
   // awnings over two end windows, a set-back wing at the right.
   [2301783038, {
-    kind: 'house', parts: [P(-8.5, 1.95, -5.6, 5.6, 3, 4.75, 'gable', 'u'), P(1.9, 8.5, -5.6, 2.4, 2.92, 4.6, 'gable', 'u')], style: siding('#e4e6e6', '#a05f49', trim), maxDistance: 45, fit: inside(P.raise(.3, '#a59b90', 'weathered-concrete')),
+    kind: 'house', parts: [P(-8.5, 1.95, -5.6, 5.6, 3, 4.75, 'gable', 'u'), P(1.9, 8.5, -5.6, 2.4, 2.92, 4.6, 'gable', 'u')], style: siding('#e4e6e6', '#94614b', trim), maxDistance: 45, fit: inside(P.raise(.3, '#a59b90', 'weathered-concrete')),
     add: [shut(pair(.174, 1.75, 1.05, 1.2), '#75635a'), door(.356, white, .1), shut(pair(.512, 1.65, 1.05, 1.2), '#75635a'), shut(sash(.918, .95, null, 1.05, 1.2), '#75635a'), stoop(.312, .4, .9), ...[.875, .571].map(v => ({ ...shut(sash(v, .85, null, 1, 1.1, 'left'), '#75635a'), awning: { colour: '#e6e8e8', depth: .55, drop: .4 } })), drain(.009)],
   }],
 ]);
