@@ -391,9 +391,9 @@ esSurvey('Lily Street', [780.29, 2846.68], [
   // white-framed window and a green-grey lap band low down; a small high
   // window in the long west side (0873, 0871).
   [62962718, [1873, 1871], {
-    style: { ...esMetal('#5c5f61', '#e8e9e6', '#f2f2ef', .4), wall2: { material: 'siding', colour: '#777b7c', where: 'gables' }, form: 'mobile', storeys: 1 },
+    style: { ...esMetal('#a89f8e', '#e8e9e6', '#f2f2ef', .4), wall2: { material: 'siding', colour: '#a89f8e', where: 'gables' }, form: 'mobile', storeys: 1 },
     fit: { foundation: { material: 'metal', colour: '#ecebe6', height: .72 } },
-    add: [esFramed(.5, 1.25, .7, 1.1, 'right'), { ...esCladding(0, 1, 'siding', '#66705f', .5, 0), face: 'right' },
+    add: [esFramed(.5, 1.25, .7, 1.1, 'right'), 
       esSash(.135, .7, null, 1.5, .55, 'back')],
   }],
 ]);
