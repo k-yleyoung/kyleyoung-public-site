@@ -1,5 +1,5 @@
 import { addBatch, batchCityMesh, streetOrder } from './city-batches.js';
-import { forgetGroup, releaseGroup, releaseTexture, restoreGraphics } from './gpu-release.js';
+import { forgetGroup, releaseGeometry, releaseGroup, releaseTexture, restoreGraphics } from './gpu-release.js';
 // The rendered world: ground, roads, buildings, trees, water and street furniture, streamed by
 // distance around the point the camera follows.
 //
@@ -630,6 +630,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       }
       bt.far = new THREE.Mesh(buf.toGeometry(), bt.material);
       batchCityMesh(bt.far, work.batches);
+      releaseGeometry(bt.far.geometry);
       bt.far.matrixAutoUpdate = false;
       bt.far.name = `buildings far ${bt.key}`;
       group.add(bt.far);
@@ -655,6 +656,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     if (buf.idx.length) {
       bt.kit = new THREE.Mesh(buf.toGeometry(), streetMat);
       batchCityMesh(bt.kit, work.batches);
+      releaseGeometry(bt.kit.geometry, ['position', 'index']);
       bt.kit.castShadow = true;
       bt.kit.matrixAutoUpdate = false;
       bt.kit.name = `street ${bt.key}`;
@@ -849,6 +851,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   // The browser took the graphics away and gave them back: what was let go after its upload is made again.
   function refillGraphics() {
     restoreGraphics();
+    for (const bt of btiles.values()) {
+      if (bt.far) { group.remove(bt.far); bt.far.geometry.dispose(); bt.far = null; }
+      bt.farBuilt = false;
+      if (bt.kitBuilt) releaseKit(bt);
+    }
     last = null;
   }
   renderer?.domElement?.addEventListener?.('webglcontextrestored', refillGraphics);
