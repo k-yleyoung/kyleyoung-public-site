@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { SURFACE } from './config.js';
 import { MAT, frontOf } from './houses.js';
 import { planServiceEntry, setServiceEntry } from './service-drops.js';
-import { NO_LINE_AREAS, NO_STREET_POLES, UTILITY_SURVEY } from './utility-survey.js';
+import { CLEAR_VIEWS, NO_LINE_AREAS, NO_STREET_POLES, UTILITY_SURVEY } from './utility-survey.js';
 
 /** Streets that can carry a pole line. Trunk highways, links and service drives do not get one here. */
 export const LINE_ROADS = new Set(['residential', 'tertiary', 'tertiary_link', 'unclassified', 'living_street',
@@ -379,6 +379,13 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
       'school-crossing-sign', 'rural-speed-limit'].includes(it.type)) obstacles.add(it);
   }
   const samples = surveySamples(roads, nearest, survey);
+  // In front of a photo that shows no pole there, within BARE of the camera.
+  const inClearView = (x, z) => CLEAR_VIEWS.some(([, cx, cz, heading]) => {
+    const dx = x - cx, dz = z - cz;
+    if (dx * dx + dz * dz > BARE * BARE) return false;
+    const fx = Math.sin(heading * Math.PI / 180), fz = -Math.cos(heading * Math.PI / 180);
+    return Math.abs(dx * fz - dz * fx) < (dx * fx + dz * fz) * 1.8;
+  });
   const zoneHasLine = zoneVotes(samples);
   // A street is often several road records (split at junctions, same id and name): a photo on one of them
   // speaks for the whole street around it.
@@ -465,7 +472,7 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
           const reach = half + off;
           const x = st.x[i] + nx * reach * side, z = st.z[i] + nz * reach * side;
           if (fitted.near(x, z, 22, scratch).length) return 'fitted';
-          if (bare.some(smp => Math.hypot(x - smp.x, z - smp.z) < BARE)) continue;
+          if (bare.some(smp => Math.hypot(x - smp.x, z - smp.z) < BARE) || inClearView(x, z)) continue;
           if (mine.near(x, z, 14, scratch).length || obstacles.near(x, z, 1.6, scratch).length || !surfaceOk(x, z)) continue;
           if (world.treesNear?.(x, z, 0.9).length) continue;
           const hit = nearest(x, z, 12);

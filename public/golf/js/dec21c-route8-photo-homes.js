@@ -530,18 +530,20 @@ P = lot(105.38, 1431.32, 1.5769, 242.12, 32.75, [105.4, 1434.8]);
 Q = lot(103.78, 1384.7, 6.2759, 241.66, 35.25, [96.9, 1380.7]);
 picture(5424, 'North Washington Street', [150.13, 1407.32], [
   // Lindley Funeral Home: cream ribbed mansard all round a low flat building, dark brown board walls set back behind a brick
-  // apron, a tall brick pylon with the name in script, and a drive-through under the canopy at the right end.
+  // apron, a tall brick pylon with the name in script, and a drive-through under the canopy at the right end. Behind, toward
+  // Cherry Street, cream ribbed steel with three garage bays, the middle one open (1108).
   [689638780, {
     extra: { cherryBlock: undefined }, kind: 'commercial', parts: [P(-3.1, 15.8, 3.5, 22.8, 4.7, 4.7, 'flat', 'u'), P(-3.2, 6, -18, 3.54, 4.6, 4.6, 'flat', 'u'), P(-19.6, -3.14, -23.6, -12.6, 4.2, 4.2, 'flat', 'u'), P(15.84, 19.4, 3.5, 23.6, 4.05, 4.15, 'flat', 'u', roofed)], maxDistance: 60,
-    style: { wall: 'wood', wallColour: '#4a3b37', roofColour: '#cfccbd', roofMaterial: 'membrane', trim: '#dcd9c8' }, fit: { ...inside(base(.12)), ...shop, streetDetails: [posts(P, [[19.2, 23.4], [19.2, 17], [19.2, 10.4], [19.2, 3.8]], 0, 4, '#6b655c', .18), front(P, -3.2, 19.5, 23.7, (g, f) => {
+    style: { wall: 'metal', wallColour: '#dddaca', roofColour: '#cfccbd', roofMaterial: 'membrane', trim: '#dcd9c8' }, fit: { ...inside(base(.12)), ...shop, streetDetails: [posts(P, [[19.2, 23.4], [19.2, 17], [19.2, 10.4], [19.2, 3.8]], 0, 4, '#6b655c', .18), front(P, -3.2, 19.5, 23.7, (g, f) => {
       const cream = '#dddac6', rib = '#c4c0aa', b = '#8e5a48', L = f.L; g.face([f.p(-.3, 3.95, .7), f.p(L + .4, 3.95, .7), f.p(L - .4, 5.6, 0), f.p(.2, 5.6, 0)], cream, 'PLAIN', f.n); g.box(f, -.3, 3.8, L + .7, .16, .7, 1.5, '#b9b5a3', 'PLAIN', { bottom: true }); for (let u = .4; u < L - .5; u += .78) g.face([f.p(u, 3.97, .74), f.p(u + .07, 3.97, .74), f.p(u + .07, 5.58, .03), f.p(u, 5.58, .03)], rib, 'PLAIN', f.n);
       g.box(f, 0, 0, 19, 1.3, .35, .3, b, 'BRICK'); g.box(f, 9.3, 0, 2.25, 3.9, .6, .5, b, 'BRICK'); g.box(f, 17.9, 0, 1.15, 3.9, .5, .9, b, 'BRICK'); for (const [a, c] of [[8.6, 9.3], [12.25, 11.55], [17.2, 17.9]]) g.face([f.p(a, 1.3, .36), f.p(c, 1.3, .36), f.p(c, 2.1, .36)], b, 'BRICK', f.n);
       g.label(f, 9.5, 3.05, 1.8, .55, .63, 'Lindley', '#e6dcc4'); g.label(f, 9.6, 2.62, 1.65, .3, .63, 'FUNERAL', '#e6dcc4'); g.label(f, 9.9, 2.24, 1.05, .3, .63, 'HOME', '#e6dcc4'); disc(g, f, 12.9, 3, .46, -.6, '#eceeec'); disc(g, f, 12.9, 3, .36, -.58, '#3b4650'); disc(g, f, 12.9, 3.03, .16, -.56, '#eceeec'); }),
       side(P, 'right', 15.82, 3.5, 22.8, (g, f) => { g.quad(f, 0, 0, f.L, 3.8, .02, '#d9d5c1', 'METAL'); for (const u of [2, 6, 10, 14]) g.box(f, u, 0, .8, 3.8, .14, .14, '#8e5a48', 'BRICK'); }),
       side(P, 'right', 19.5, 3.5, 23.7, (g, f) => { const L = f.L; g.face([f.p(-.7, 3.95, .7), f.p(L, 3.95, .7), f.p(L, 5.6, 0), f.p(0, 5.6, 0)], '#dddac6', 'PLAIN', f.n); for (let u = .3; u < L; u += .78) g.face([f.p(u, 3.97, .74), f.p(u + .07, 3.97, .74), f.p(u + .07, 5.58, .03), f.p(u, 5.58, .03)], '#c4c0aa', 'PLAIN', f.n); g.face([f.p(0, 5.6, 0), f.p(L, 5.6, 0), f.p(L, 5.4, -3.8), f.p(0, 5.4, -3.8)], '#cfccbd', 'PLAIN'); })] },
-    add: [...[.63, .706, .859, .946].map(u => glass('front', u, .75, 1.2, 1.9, '#2a2422')),],
+    add: [boards('front', 0, 1, -.2, 4.6, '#4a3b37', 'wood'), ...[.63, .706, .859, .946].map(u => glass('front', u, .75, 1.2, 1.9, '#2a2422')),
+      ...[[-7.19, 6.48], [-13.42, 4.82, { openDepth: 6 }], [-17.62, 2.84]].map(([u, w, open]) => ({ ...overhead((15.8 - u) / 35.4, w, 3.2, 'back', '#f3efe2', open), wallAt: P.world(u, -23.6) }))],
     planting: [...[.525, .576, .655, .78, .842, .904, .977].map((u, i) => bush(u, 1.4, i % 2 ? .75 : .95, i % 2 ? '#7a5c4c' : '#4f6b33', 1.5)), ...[.616, .712, .746, .873, .944].map(u => bush(u, 1, .6, '#8b9a5a', 2.2))],
-  }],
+  }, 1108],
   // Long low office in warm red brick with a flat parapet: a white ribbed canopy runs round it over the tall dark windows, a
   // glass entry between brick piers faces the street.
   [505429226, {
