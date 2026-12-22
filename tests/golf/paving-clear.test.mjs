@@ -50,6 +50,30 @@ test('a building raised on a traced lot is cut out of it, inside the lot or acro
   assert.equal(clear(town({ buildings: [{ id: 1, kind: 'carport', poly: square(10, 10, 6) }] }), [open]).rows[0], open);
 });
 
+test('a piece goes exactly when less than a quarter of it is left, whatever its outline', () => {
+  // The rule point by point, as slowly as it reads; paving-clear.js counts a row of points at a time.
+  const share = ({ poly, holes = [] }, cuts) => {
+    const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]), a = Math.min(...xs) - .5, b = Math.min(...zs) - .5, c = Math.max(...xs) + .5, d = Math.max(...zs) + .5;
+    const step = Math.max(.4, Math.sqrt((c - a) * (d - b)) / 12);
+    let all = 0, left = 0;
+    for (let x = a + step / 2; x < c; x += step) for (let z = b + step / 2; z < d; z += step)
+      if (inside(x, z, poly) && !holes.some(ring => inside(x, z, ring))) { all++; if (!cuts.some(ring => inside(x, z, ring))) left++; }
+    return left / all;
+  };
+  let seed = 7;
+  const random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  const blob = (x, z, r, n) => Array.from({ length: n }, (_, i) => { const a = i / n * 2 * Math.PI, far = r * (.55 + .45 * random()); return [x + far * Math.cos(a), z + far * Math.sin(a)]; });
+  let kept = 0, gone = 0;
+  for (let k = 0; k < 240; k++) {
+    const row = { ...lot(), poly: blob(0, 40, 16, 5 + k % 30), holes: k % 3 ? undefined : [blob(3, 42, 4, 6)] };
+    const buildings = Array.from({ length: 1 + k % 5 }, (_, id) => ({ id, kind: 'church', poly: blob(12 * random() - 6, 34 + 12 * random(), 9 + 7 * random(), 4 + k % 17) }));
+    const { rows } = clear(town({ buildings }), [row]);
+    if (rows.length) { kept++; assert.ok(share(row, rows[0].holes?.slice(row.holes?.length ?? 0) ?? []) >= .25, `piece ${k} stays`); }
+    else { gone++; assert.ok(share(row, buildings.map(b => b.poly)) < .25, `piece ${k} goes`); }
+  }
+  assert.ok(kept > 40 && gone > 40, `${kept} stay, ${gone} go`);
+});
+
 test('trunks and surveyed posts keep open ground round them', () => {
   const w = town({ trees: [[20, 15], [90, 90]], props: [{ type: 'pole', x: 8, z: 8 }, { type: 'hydrant', x: -.2, z: 12 }, { type: 'parking-paint', x: 30, z: 20 }],
     roads: [{ kind: 'residential', width: 6, pts: [[0, -3], [50, -3]], utilityPoles: [[33, 9, 'transformer']] }] });
