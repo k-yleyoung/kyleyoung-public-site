@@ -1493,8 +1493,9 @@ picture(4972, 'Vine Street', [429.77, 1285.33], [
 P = lot(402.46, 1323.88, 3.1416, 241.08, 241.08, 17.25); Q = lot(406.42, 1303.17, 1.598, 241.784, 241.71, 21.5);
 picture(4973, 'Vine Street', [429.77, 1285.33], [
   // Brown ribbed-steel workshop under a pale metal roof, white door and window on the yard side.
+  // Its photographed walls replace the inferred south-workshops model.
   [823004367, {
-    parts: [P(-12.5, 12.5, -5, 5, 3.1, 4.7, 'gable', 'u')], style: { ...steelRoof(siding('#655c58', '#bab7b2', '#4c4442'), .5), wall: 'wood' }, fit: base(.1),
+    extra: { workshop: undefined }, parts: [P(-12.5, 12.5, -5, 5, 3.1, 4.7, 'gable', 'u')], style: { ...steelRoof(siding('#655c58', '#bab7b2', '#4c4442'), .5), wall: 'wood' }, fit: base(.1),
     add: [sash(.15, 1, null, 1, 1.1, 'back'), man(.32, 'back', white), overhead(.3, 3, 2.4), man(.55, 'front', white)],
   }],
   // Grey Victorian cottage with a bright blue metal roof: steep street gable over a
