@@ -1214,7 +1214,7 @@ function hickoryRedShop() {
   overheadOn(near, e, 3.62, 4.36, 3.6, '#f4f4f1', red);
   doorOn(near, e, 8.06, 1.0, 2.05, '#f4f4f1');
   near.box(e, 8.0, 2.05, 1.12, 0.06, 0.06, 0.06, red);
-  boardOn(near, e, 8.12, 2.3, 0.85, 0.16, '#f6f6f2', ['85 HICKORY ST'], '#222222', 0.04);
+  boardOn(near, e, 8.12, 2.3, 0.85, 0.16, '#f6f6f2', ['HICKORY ST'], '#222222', 0.04);
   near.box(e, 5.9, 3.95, 0.22, 0.26, 0.18, 0.16, '#3d3d3b');
   return site([-150.0, 2418.0], shop);
 }
