@@ -95,6 +95,9 @@ void main() {
   vKind = aFoliage;
   vSeed = aFoliage > .5 ? aSeed : aTree.z;
   vLeafUv = uv;
+  // Sprays are drawn once and grow with the crown. On a broad one more and more of them show the clump cell
+  // (two rows down the atlas), the same leaves at six tenths of the size, so a big tree has more leaves, not bigger ones.
+  if (aFoliage > .5 && aFoliage < 1.5 && uv.y < .5 && aSeed < smoothstep(3.6, 6.6, length(axes[0]))) vLeafUv.y += .5;
   // Turn the crown gradient with the instance before testing the world sun.
   vLocal = mat3(modelMatrix) * axes * (position + vec3(0., .25, 0.));
   vWorld = wp.xyz;
@@ -251,7 +254,7 @@ void main() {
       // Bent out of its grid: the clump's holes would otherwise line up as rows of dots at 40 to 80 m.
       q += .5 * sin(q.yx * .73 + vSeed * 9.) + .15 * sin(q.yx * 1.9 + 2.);
       leaf = texture2D(tLeafAtlas, cell + .25 * (.28 + .44 * (1. - abs(mod(q, 2.) - 1.))), -.35);
-      leafUv = vLocal.xz;
+      leafUv = q;
     } else {
       // The leaves of one spray stir against each other in the wind.
       leafUv += (.0002 + .0014 * min(1., uVegWind.z * .16)) * close
@@ -266,7 +269,8 @@ void main() {
       vec2 bc = (vLeafUv - floor(vLeafUv * 4.) * .25) / .25 - .28;
       float edge = clamp(3. * min(min(bc.x, bc.y), .44 - bc.x - bc.y) / .44, 0., 1.);
       gap = (1. - smoothstep(.3, .6, leaf.r)) * (1. - .7 * smoothstep(30., 75., dist));
-      id = fract(sin(dot(floor(leafUv * 5.), vec2(12.9898, 78.233))) * 43758.5453);
+      // Whole leaves drop out, by their own id, in drifts that wander over the face.
+      id = fract(leaf.g + .5 * sin(leafUv.x * 1.7 + 1.3 * sin(leafUv.y * 1.1)) + .5 * sin(leafUv.y * 2.3 + vSeed * 19.));
       twig = false;
       bool band = flagBit(vFlags, 1.) > .5;
       float solid = band ? .9 : .85 * smoothstep(18., 70., dist);

@@ -5,6 +5,7 @@ import { nightBuilding, nightApproaches } from './nightlife.js';
 import { clubBuilding } from './golf-clubhouses.js';
 import { fitStreetViewBlocks } from './street-view-blocks.js';
 import { clearSurveyedDrives, correctPhotoTrees, settleUnseenConifers } from './dec21b-trees.js';
+import { trueCrowns } from './veg-crown-survey.js';
 import { applyPavingSurvey } from './paving-survey.js';
 import { fitDaleNeighbors } from './dale-neighbors.js';
 import { fitDaleDrive } from './dale-drive.js';
@@ -58,6 +59,7 @@ import { southWorkshops } from './south-workshops.js';
 import { greenStreet } from './green-street.js';
 import { fitSouthHomes } from './south-photo-homes.js';
 import { alignSurvey, clearRoofReturns, reconcileSurveyLots } from './survey-alignment.js';
+import { clearWetTrees } from './land-water.js';
 import { southGroves } from './south-groves.js';
 import { mergeSouthArea } from './south-area.js';
 // Course data: loading, and height / surface queries shared by rendering and physics.
@@ -97,6 +99,7 @@ import { withKerbParking } from './kerb-parking.js';
 import { likelyStyles } from './neighbour-style.js';
 
 import { readMapFiles, sampleGrid, WorldLoadError } from './map-files.js';
+import { SurfaceTiles } from './surface-tiles.js';
 export { WorldLoadError, loadScenicHeight } from './map-files.js';
 
 /** Load the entire shared city using the map release named by the game page. */
@@ -256,9 +259,11 @@ export class World {
     withKerbParking(this.course); // kerb-parking.js: downtown parking lanes from the street photos, after every street survey
     correctPhotoTrees(this.course); // dec21b-trees.js: scanned trees checked against the street photos; last, so other modules' trees keep their ids
     const planted = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
-    // dec21b-trees.js: the survey called too many broadleaf trees conifers, and marked some on driveways
-    const vegetation = clearSurveyedDrives(this.course, settleUnseenConifers(this.course, planted));
+    // dec21b-trees.js: the survey called too many broadleaf trees conifers, and marked some on driveways.
+    // veg-crown-survey.js: it took poles and roof edges for trees and gave many crowns too small a radius
+    const vegetation = trueCrowns(this.course, clearSurveyedDrives(this.course, settleUnseenConifers(this.course, planted)));
     this.trees = vegetation.trees;
+    clearWetTrees(this.trees, this.course.surface, this.surface); // land-water.js
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
     this.treeSourceIds = vegetation.treeSourceIds;
     applyPavingSurvey(this); // paving-survey.js: traced lots, lanes, walks and drives, once the buildings and trees are settled
@@ -424,7 +429,7 @@ export class World {
     const i = Math.floor((x - s.x0) / s.cell);
     const j = Math.floor((z - s.z0) / s.cell);
     if (i < 0 || j < 0 || i >= s.w || j >= s.h) return SURFACE.OB;
-    return this.surface[j * s.w + i];
+    return this.surface instanceof SurfaceTiles ? this.surface.at(i, j) : this.surface[j * s.w + i];
   }
 
   /** Driving surface including surveyed frontage detail down to the pavement edge. */

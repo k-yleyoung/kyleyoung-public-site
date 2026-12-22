@@ -48,7 +48,7 @@ export class TouchControls {
     this.clickHeld = new Set(); // A click without a pointer applies a held control for one frame.
     this.pedalPointers = new Map();
     this.steerKeys = new Set();
-    this.state = { scheme: 'foot', prompt: null, beams: false, turbo: false, fire: false, guns: false, drawn: false, canReload: false, seatGun: false, aiming: false };
+    this.state = { scheme: 'foot', prompt: null, beams: false, turbo: false, fire: false, guns: false, drawn: false, canReload: false, seatGun: false, aiming: false, emotes: false };
     this.lefty = false;
     this.guard = false;
     this.reach = 46;
@@ -198,6 +198,7 @@ export class TouchControls {
     add('brake', 'Brake / Reverse', true);
     add('handbrake', 'Handbrake', true);
     add('horn', 'Horn', false);
+    add('emote', 'Emote', false);
     add('camera', 'View', false).setAttribute('aria-label', 'Change driving camera');
     const beams = add('beams', 'Beams', false);
     beams.setAttribute('aria-label', 'High beams');
@@ -383,13 +384,14 @@ export class TouchControls {
   arrange() {
     const s = this.state;
     s.aiming = this.held.has('aim');
+    s.emotes = this.emotes === true; // together.js: somebody is near enough to see one
     for (const name of TOUCH_BUTTONS) this.showButton(name, buttonShown(name, s));
     if (this.unplaced) this.place();
   }
 
   /**
    * What the player is doing now.
-   * @param {string} mode player mode, or 'chute' under a parachute
+   * @param {string} mode player mode, 'chute' under a parachute, or 'rider' in a car somebody else drives
    * @param {string|null} prompt the interact prompt, or null when there is nothing to use
    * @param {string|null} vehicleKind 'heli' and 'plane' relabel gas / brake as up / down
    * @param {boolean|null} highBeams current switch position, or null if the headlamps are unavailable
@@ -407,7 +409,7 @@ export class TouchControls {
       this.steerOnly = steersOnly(s.scheme);
       this.box.classList.toggle('tc-driving', this.steerOnly);
       this.steeringMarks.hidden = !this.steerOnly;
-      this.base.hidden = s.scheme === 'none';
+      this.base.hidden = s.scheme === 'none' || s.scheme === 'rider';
       if (s.scheme !== 'foot' && s.scheme !== 'interior') s.fire = s.guns = false; // until setCombat says otherwise
       this.unplaced = true;
     }

@@ -1,6 +1,9 @@
 // Terrain meshes and the ground shader.
 import * as THREE from 'three';
 import { TURF_DETAIL_GLSL } from './turf-detail.js';
+import { LAND_GRADE_GLSL } from './land-grade.js';
+import { FIELD_GLSL } from './land-fields.js';
+import { vegUniforms } from './veg-uniforms.js';
 import { GOLF_TURF_GLSL, PAVING_GLSL, WET_PAVEMENT_GLSL } from './surface-material.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
@@ -114,17 +117,17 @@ void main() {
 }`;
 
 export const SCENIC_GLSL = /* glsl */ `
+${LAND_GRADE_GLSL}
 #ifdef SCENIC_PHOTO
 uniform sampler2D tScenic;
 uniform vec4 uScenic;
 vec3 scenicColor(vec2 p) {
-  vec3 raw = texture2D(tScenic, clamp((p - uScenic.xy) / uScenic.zw, 0.0, 1.0)).rgb;
-  return mix(vec3(dot(raw, vec3(0.28, 0.57, 0.15))), raw, 1.14);
+  return landColour(texture2D(tScenic, clamp((p - uScenic.xy) / uScenic.zw, 0.0, 1.0)).rgb);
 }
 #endif
 `;
 
-const LAWN_GLSL = /* glsl */ `
+export const LAWN_GLSL = /* glsl */ `
 ${TURF_DETAIL_GLSL}
 #ifdef GROUND_MATERIALS
 uniform sampler2D tGrain, tFinish;
@@ -135,13 +138,18 @@ float hardCoverage(float d) {
 #endif
 `;
 
-const SCENIC_SURFACE_GLSL = /* glsl */ `
+export const SCENIC_SURFACE_GLSL = /* glsl */ `
+// Level land with no relief of its own in the light of the ground beside it, and under its snow.
+vec3 landLit(vec3 col) {
+  col = mix(col, vec3(0.76, 0.82, 0.90), 0.86 * smoothstep(0.0, 0.45, uSnow));
+  return col * (uAmbient + uSunColor);
+}
 #if defined(GROUND_MATERIALS) && defined(SCENIC_PHOTO)
 vec3 scenicGround(vec2 p, vec3 photo, float dist, vec2 dx, vec2 dy, float cloud) {
   float close = 1.0 - smoothstep(55.0, 210.0, dist);
   float grass = smoothstep(-0.003, 0.038, photo.g - max(photo.r, photo.b));
   float patternMix = vnoise(p * 0.42);
-  vec3 ground = mix(vec3(0.155, 0.12, 0.074), vec3(0.12, 0.174, 0.068), grass);
+  vec3 ground = mix(vec3(0.225, 0.175, 0.115), vec3(0.200, 0.243, 0.072), grass);
   ground *= mix(1.0, turfDetail(p, dx, dy, patternMix, dist, cloud).x, 0.39 + 0.46 * grass);
   float neutral = 1.0 - smoothstep(0.011,0.070,max(max(photo.r,photo.g),photo.b) - min(min(photo.r,photo.g),photo.b));
   ground = mix(ground, lotSurface(smoothstep(0.10,0.32,photo.r), pavingDetail(tGrain,p), patternMix, p), neutral);
@@ -172,7 +180,7 @@ uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor;
 uniform vec3 cRough, cFairway, cGreen, cFringe, cTee, cSand, cPath, cMud;
 uniform vec3 cGrass, cDryGrass, cLitter, cWoodland;
 #ifdef GROUND_COVER
-uniform vec3 cCrop, cSoil;
+uniform vec3 cSoil;
 #endif
 uniform float uFogDensity, uNOutCell, uNight, uSnow;
 #ifdef GROUND_COVER
@@ -215,23 +223,10 @@ ${ATMOSPHERE_GLSL}
 ${HEADLIGHT_GLSL}
 ${STREET_LIGHT_GLSL}
 ${MAT_LIGHTS_GLSL}
+${FIELD_GLSL}
 float edge(float m) { float w = max(fwidth(m) * 0.8, 0.015); return smoothstep(0.5 - w, 0.5 + w, m); }
 void main() {
   vec2 p = vWorld.xz;
-#ifdef SCENIC_ONLY
-  {
-    float range = distance(cameraPosition, vWorld);
-    vec3 observed = scenicColor(p);
-    #ifdef GROUND_MATERIALS
-    observed = scenicGround(p, observed, range, dFdx(p), dFdy(p), clamp(uCloud, 0.0, 1.0));
-    #endif
-    observed *= mix(vec3(1.0), vec3(0.075, 0.10, 0.15), uNight);
-    float haze = aerialHaze(range, cameraPosition.y, vWorld.y, uFogDensity);
-    gl_FragColor = vec4(mix(observed, uFogColor, haze), 1.0);
-    #include <colorspace_fragment>
-    return;
-  }
-#endif
 #ifdef BASIN_CUTOUT
   vec2 uvCut = (p - uBasinCutout.xy) / uBasinCutout.zw;
   if (texture2D(tBasinCutout, uvCut).r > 0.5) discard;
@@ -258,7 +253,7 @@ void main() {
 #endif
   const vec3 luma = vec3(0.28, 0.57, 0.15);
   float lum = dot(aerial, luma);
-  vec3 photo = mix(vec3(lum), aerial, 1.1);
+  vec3 photo = landColour(aerial);
   // Fade detail by its footprint as well as distance to avoid aliasing at grazing angles.
   vec2 dx = dFdx(p), dy = dFdy(p);
   float footprint = max(length(dx), length(dy));
@@ -302,6 +297,11 @@ void main() {
   vec3 cover;
 #ifdef GROUND_COVER
   cover = texture2D(tCover, wuv).rgb;
+  // In a field the red channel tells the way of the rows, not grass (land-fields.js).
+  float crop = cropCover(cover);
+  vec3 field = vec3(0.0);
+  if (crop > 0.0) field = landField(p, cover, footprint, dist, nLarge, nMed, speckle);
+  cover = vec3(cover.r * (1.0 - crop), cover.g, crop);
 #else
   cover = vec3(smoothstep(0.002, 0.028, aerial.g - max(aerial.r, aerial.b)), 0.0, 0.0);
 #endif
@@ -320,19 +320,8 @@ void main() {
   col = mix(col, turf, cover.r * mix(0.31, 0.89, nearGround));
   col = mix(col, litter, cover.g * nearGround * 0.86);
 #ifdef GROUND_COVER
-  // Close crop rows follow a gently curved line. Their broad colour still reads from a helicopter.
-  float contour = dot(p, vec2(0.92, -0.39)) + 1.4 * sin(p.y * 0.028) + 2.3 * sin(p.x * 0.012);
-  float rows = sin(contour * 6.55) * (1.0 - smoothstep(0.17, 0.52, footprint));
-  float passes = sin(contour * 0.63 + nLarge * 2.7) * (1.0 - smoothstep(1.7, 5.0, footprint));
-  #ifdef TILLED_FIELDS
-  // A field classified as exposed soil retains its pale clods and shallow furrows.
-  vec3 field = mix(vec3(0.224, 0.171, 0.113), vec3(0.372, 0.304, 0.218),
-    clamp(0.55 + 0.18 * rows + 0.37 * (nMed - 0.5), 0.0, 1.0));
-  #else
-  vec3 field = mix(cSoil, cCrop, clamp(0.66 + rows * 0.24 + (nMed - 0.5) * 0.26, 0.0, 1.0));
-  #endif
-  field *= (0.81 + 0.30 * nLarge) * (1.0 + 0.075 * rows + 0.04 * passes + 0.3 * speckle);
-  col = mix(col, field, cover.b * mix(0.44, 0.94, 1.0 - smoothstep(130.0, 410.0, dist)));
+  // From the air a field keeps some of the photo: its wet spots, terraces and wheel tracks.
+  col = mix(col, field, cover.b * mix(0.70, 1.0, 1.0 - smoothstep(130.0, 410.0, dist)));
 #endif
   float drawn = max(max(cover.r, cover.b), cover.g * 0.74) * mix(0.4, 0.78, nearGround);
   vec2 nOut = texture2D(tNormalOut, ((p - uNOut.xy) / uNOutCell + 0.5) / uNOut.zw).rg;
@@ -357,12 +346,19 @@ void main() {
     }
   }
   #endif
+  if (finish.r > 0.02) {
+    matPavingReadGrad(tGrain, p, dx, dy);
+    finish.r = matGroundEdge(finish.r, footprint);
+  }
   float hard = hardCoverage(finish.r);
   float close = 1.0 - smoothstep(62.0, 245.0, dist);
   // The near surface is made from grass, soil or a measured paving finish. Imagery supplies the
   // regional colour from above, without projecting photographed cars or crowns onto the player.
   float lush = smoothstep(0.09, 0.77, max(cover.r, cover.g * 0.49));
   lush = max(lush, smoothstep(0.52, 0.94, finish.b));
+  // The atlas knows lawn by how green its photo was, and misses the grass that was dormant or
+  // hazy there. Wherever the corrected photo is greener than it is red, grass grows.
+  lush = max(lush, 0.9 * smoothstep(0.0, 0.028, photo.g - photo.r));
   vec3 dry = mix(cSoil, cDryGrass, 0.42 + 0.32 * nLarge);
   vec3 greenGround = mix(cDryGrass * vec3(0.85, 0.92, 0.82), cGrass, 0.26 + 0.62 * nLarge);
   vec3 localTurf = tintTurf(mix(dry, greenGround, lush), turfCondition, 0.75)
@@ -382,7 +378,7 @@ void main() {
   #endif
   vec3 lot = lotSurface(finish.g, grit, nMed, p);
   if (hard > 0.0) {
-    lot = matGroundLot(lot, p, footprint, 1.0 - smoothstep(0.17, 0.92, finish.g), dist);
+    lot = matGroundLot(lot, p, footprint, 1.0 - smoothstep(0.17, 0.92, finish.g), finish.r, dist);
     mtPool *= smoothstep(0.0, 0.6, hard);
     mtRough = mix(0.95, mtRough, hard);
     mtHeight *= hard;
@@ -646,7 +642,7 @@ void main() {
     #ifdef GROUND_MATERIALS
     boundary = scenicGround(p, boundary, dist, dx, dy, cloud);
     #endif
-    col = mix(boundary * mix(vec3(1.0), vec3(0.075, 0.10, 0.15), uNight), col,
+    col = mix(landLit(boundary), col,
       smoothstep(0.0, ${SCENIC_EDGE_WIDTH.toFixed(1)}, toEdge));
   }
 #endif
@@ -814,7 +810,7 @@ export function groundUniforms(world, tex, normals) {
     cTee: { value: color(0x71934b) }, cSand: { value: color(0xe7d9b8) }, cPath: { value: color(0xbab3a3) }, cMud: { value: color(0x504736) },
     cGrass: { value: color(0x638640) }, cDryGrass: { value: color(0x85864c) },
     cLitter: { value: color(0x665940) }, cWoodland: { value: color(0x4c6038) },
-    cCrop: { value: color(0x626e3c) }, cSoil: { value: color(0x7d6f50) },
+    cSoil: { value: color(0x7d6f50) }, uVegSeason: vegUniforms().uVegSeason,
     uSnow: { value: 0 }, uWetness: { value: 0 }, uCloud: { value: 0 }, uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() },
     ...tex.weatherUniforms,
     ...matWetUniforms(tex.weatherUniforms ?? {}),
@@ -833,7 +829,7 @@ export function groundSamplers(defines) {
 }
 
 /** The ground shader for one streamed tile: `outer` drops the course masks; `tile` is its photo slot. */
-export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, mownLawns = [], scenicBlend = true, scenicOnly = false, scenicDepth = null, tilledFields = false } = {}) {
+export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, mownLawns = [], scenicBlend = true, scenicDepth = null } = {}) {
   const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTileBounds: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
   const defines = { TILED: 1, ...matDefines() };
@@ -848,7 +844,6 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
     u.uParkingUV = { value: parkingEdges.map(r => new THREE.Vector4(...r.uv)) };
   }
   if (golfMaterials && uniforms.tGolfMaterials.value) defines.GOLF_MATERIALS = 1;
-  if (tilledFields) defines.TILLED_FIELDS = 1;
   if (scenicDepth) {
     defines.SCENIC_DEPTH = 1;
     u.uScenicDepth = { value: new THREE.Vector2(...scenicDepth) };
@@ -860,7 +855,6 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
   }
   if (scenicBlend && uniforms.tScenic.value) {
     defines.SCENIC_PHOTO = 1;
-    if (scenicOnly) defines.SCENIC_ONLY = 1;
   }
   if (defines.GOLF_MATERIALS && uniforms.uGolfSurvey?.value) defines.GOLF_SURVEY = 1;
   if (defines.GOLF_MATERIALS && uniforms.uGolfMowing?.value.length) defines.GOLF_MOWING = uniforms.uGolfMowing.value.length;
@@ -873,6 +867,11 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
   if (groundSamplers(defines) < 16) defines.MAT_GROUND_PUDDLE_BLOCK = 1;
   return new THREE.ShaderMaterial({ uniforms: u, defines, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
 }
+
+// The landscape past the border: sectors of 32 columns, 8 or 16 m apart, and every fourth column from farther than this.
+const APRON_SECTOR = 32;
+const APRON_COARSE = 4;
+const APRON_FAR = 700;
 
 /** A low-cost landscape past the playable border, joined to the measured edge heights. */
 export function createTerrainApron(world, uniforms, scenic) {
@@ -943,6 +942,26 @@ export function createTerrainApron(world, uniforms, scenic) {
   const base = vertices.length / 3;
   vertices.push(minX, floor, minZ, maxX, floor, minZ, maxX, floor, maxZ, minX, floor, maxZ);
   indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  // The same hills with a quarter of the columns, for a camera far from that side. Every sector keeps the columns at
+  // its two ends, so a coarse one meets a fine one without a gap.
+  const sides = [], n = edge.length;
+  for (let start = 0; start < n;) {
+    const end = start + Math.ceil((sides.length % 2 ? depth : width) / step), parts = [];
+    for (let i = start; i < end; i += APRON_SECTOR) {
+      const stop = Math.min(i + APRON_SECTOR, end), part = { box: new THREE.Box3(), i, stop, farFirst: indices.length, farLast: 0 };
+      for (let k = i; k < stop; k += APRON_COARSE) {
+        const from = k % n, to = Math.min(k + APRON_COARSE, stop) % n;
+        for (let ring = 1; ring < rings.length; ring++) {
+          const a = (ring - 1) * n, b = ring * n;
+          indices.push(a + from, a + to, b + to, a + from, b + to, b + from);
+        }
+      }
+      part.farLast = indices.length;
+      parts.push(part);
+    }
+    sides.push({ start, end, parts });
+    start = end;
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   geometry.setIndex(indices);
@@ -966,8 +985,8 @@ export function createTerrainApron(world, uniforms, scenic) {
       uniform sampler2D tAerial;
       uniform vec4 uWorld;
       uniform float uScenicPad;
-      uniform vec3 uSunDir, uFogColor, cMeadow, cGrove;
-      uniform float uFogDensity, uCloud, uNight;
+      uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor, cMeadow, cGrove;
+      uniform float uFogDensity, uCloud, uSnow;
       varying vec3 vWorld, vNormal;
       ${NOISE_GLSL}
       ${SCENIC_GLSL}
@@ -981,7 +1000,7 @@ export function createTerrainApron(world, uniforms, scenic) {
         vec2 bounded = clamp(uv, 0.0, 1.0);
         float outside = length((uv - bounded) * uWorld.zw);
         vec2 edgeUv = clamp(bounded - (uv - bounded) * 0.65, 0.0, 1.0);
-        vec3 edgeColor = texture2D(tAerial, edgeUv, 1.8 + min(outside, 90.0) * 0.048).rgb;
+        vec3 edgeColor = landColour(texture2D(tAerial, edgeUv, 1.8 + min(outside, 90.0) * 0.048).rgb);
         float field = smoothstep(0.33, 0.62, fbm(vWorld.xz * 0.006));
         float mottled = vnoise(vWorld.xz * 0.11) * 0.38 + vnoise(vWorld.xz * 0.031) * 0.62;
         vec3 col = mix(edgeColor, mix(cGrove, cMeadow, field), smoothstep(0.0, 75.0, outside));
@@ -998,7 +1017,7 @@ export function createTerrainApron(world, uniforms, scenic) {
         float photoLight = mix(1.0, light, 0.58 * smoothstep(0.0, 22.0, outside));
         col = mix(col, observed * photoLight, photographed);
         #endif
-        col *= mix(vec3(1.0), vec3(0.075, 0.10, 0.15), uNight);
+        col = landLit(col);
         float distanceFog = hazeDistance(length(cameraPosition - vWorld), cameraPosition.y, vWorld.y) * uFogDensity;
         // The airfield sits east of the survey. Only fade the part beyond
         // the viewer's own distance from the atlas, never the ground below.
@@ -1017,25 +1036,19 @@ export function createTerrainApron(world, uniforms, scenic) {
   // vertex attributes so the normals at strip boundaries stay continuous.
   geometry.setDrawRange(edge.length * stride, 6);
   const point = new THREE.Vector3();
+  const eye = new THREE.Vector3();
   const clip = new THREE.Matrix4();
   const frustum = new THREE.Frustum();
-  const nx = Math.ceil(width / step);
-  const nz = Math.ceil(depth / step);
-  let start = 0;
-  for (const length of [nx, nz, nx, nz]) {
+  for (const { start, end, parts } of sides) {
     const side = new THREE.BufferGeometry();
     side.setAttribute('position', geometry.attributes.position);
     side.setAttribute('normal', geometry.attributes.normal);
     side.setIndex(geometry.index);
-    side.setDrawRange(start * stride, length * stride);
-    const parts = [];
+    side.setDrawRange(start * stride, (end - start) * stride);
     const bounds = new THREE.Box3();
-    const end = start + length;
     // Include the shared endpoint of each sector, including the wrap at
     // the last corner. Test the actual displaced hills, not just the rim.
-    for (let i = start; i < end; i += 32) {
-      const stop = Math.min(i + 32, end);
-      const box = new THREE.Box3();
+    for (const { i, stop, box } of parts) {
       for (let k = i; k <= stop; k++) {
         for (let v = k % edge.length; v < base; v += edge.length) {
           box.expandByPoint(point.fromBufferAttribute(geometry.attributes.position, v));
@@ -1043,7 +1056,6 @@ export function createTerrainApron(world, uniforms, scenic) {
       }
       box.expandByScalar(0.1);
       bounds.union(box);
-      parts.push({ box, first: i * stride, last: stop * stride });
     }
     side.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
     const strip = new THREE.Mesh(side, material);
@@ -1053,16 +1065,19 @@ export function createTerrainApron(world, uniforms, scenic) {
     // A gap between visible sectors is harmless. Draw through it in one call.
     strip.onBeforeRender = (_renderer, _scene, camera) => {
       frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      let first = -1, last = -1;
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      let first = null, last = null, close = false;
       for (const part of parts) {
         if (!frustum.intersectsBox(part.box)) continue;
-        if (first < 0) first = part.first;
-        last = part.last;
+        first ??= part;
+        last = part;
+        close ||= part.box.distanceToPoint(eye) < APRON_FAR;
       }
-      side.setDrawRange(first < 0 ? 0 : first, last - first);
+      if (!first) side.setDrawRange(0, 0);
+      else if (close) side.setDrawRange(first.i * stride, (last.stop - first.i) * stride);
+      else side.setDrawRange(first.farFirst, last.farLast - first.farFirst);
     };
     mesh.add(strip);
-    start = end;
   }
   return mesh;
 }

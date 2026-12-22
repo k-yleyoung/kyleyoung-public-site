@@ -127,7 +127,7 @@ export class StreetVisits {
       return true;
     }
     const door = mood % (dry ? 4 : 2) === 0 ? this.doorNear(crowd, p.x, p.z) : null;
-    if (door) p._visit = { seat: null, door, phase: 0, t: 0, stuck: 0, x: p.x, z: p.z };
+    if (door) p._visit = { seat: null, door, way: undefined, leg: 0, phase: 0, t: 0, stuck: 0, x: p.x, z: p.z };
     return !!door;
   }
 

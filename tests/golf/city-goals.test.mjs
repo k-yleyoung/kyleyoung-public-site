@@ -153,3 +153,17 @@ test('goals, tasks and landmark notes name the controls of the device in hand', 
   assert.equal(forDevice('{Use} beside Nora, or {horn}.', 'keys'), 'Press E beside Nora, or honk (B).');
   assert.equal(forDevice('{nothing}', 'touch'), '{nothing}');
 });
+
+test('goals finished out of order do not bring the same text twice', () => {
+  const messages = [];
+  const goals = Object.assign(Object.create(CityGoals.prototype), { r: { phone: { messages, text: (from, text) => messages.push({ from, text }) } }, town: { state: { ...emptyTown(), goals: emptyGoals() } } });
+  Object.defineProperty(goals, 'state', { value: { ...emptyGoals(), claimed: ['cora'] } });
+  goals.nudge();
+  assert.equal(messages.length, 1);
+  goals.state.claimed.push('fare'); // the phone is still the next goal
+  goals.nudge();
+  assert.equal(messages.length, 1);
+  goals.state.claimed.push('phone');
+  goals.nudge();
+  assert.equal(messages.length, 2);
+});

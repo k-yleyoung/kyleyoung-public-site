@@ -9,6 +9,7 @@ import { buildRollerFront } from './roller-front.js';
 import * as THREE from 'three';
 import { STREET_REFLECTION_GLSL } from './street-reflections.js';
 import { PAVING_GLSL } from './surface-material.js';
+import { PAVED_BASE_GLSL } from './paving-colours.js';
 import { MAT_FACADE_GLSL, matFacadeDefines, matFacadeUniforms } from './mat-facade.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { patioChair } from './dale-yard.js';
@@ -507,9 +508,10 @@ export class GeoBuffer {
     return out;
   }
 
-  // Write straight into the final GPU arrays. The editable part buffers
-  // stay in local index space for damage, fire and single-building updates.
-  static geometryFromParts(parts) {
+  // Write straight into the final GPU arrays. The part buffers stay in local
+  // index space for damage, fire and single-building updates; with `share`
+  // they keep no numbers of their own but look into the final arrays.
+  static geometryFromParts(parts, share = false) {
     let vertices = 0, indexCount = 0;
     for (const part of parts) {
       vertices += part.pos.length / 3;
@@ -520,8 +522,10 @@ export class GeoBuffer {
       const values = new Type(vertices * size);
       let offset = 0;
       for (const part of parts) {
+        const count = part[key].length;
         values.set(part[key], offset);
-        offset += part[key].length;
+        if (share) part[key] = values.subarray(offset, offset + count);
+        offset += count;
       }
       g.setAttribute(name, new THREE.BufferAttribute(values, size));
     }
@@ -532,6 +536,7 @@ export class GeoBuffer {
       else for (let i = 0; i < part.idx.length; i++) indices[dst + i] = part.idx[i] + base;
       base += part.pos.length / 3;
       dst += part.idx.length;
+      if (share && Array.isArray(part.idx)) part.idx = part.pos.length / 3 > 65535 ? Uint32Array.from(part.idx) : Uint16Array.from(part.idx);
     }
     g.setIndex(new THREE.BufferAttribute(indices, 1));
     g.computeBoundingSphere();
@@ -4967,8 +4972,12 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     }
     return null;
   };
-  // How tall a head casing can be before it would come out through the eave.
-  const headRoom = (e, top, width) => clamp(e.top - top - 0.01, 0.015, width);
+  // How tall the head casing over an opening centred at s can be before it would come out through the eave: the
+  // roof has already dropped a little where the casing's face stands.
+  const headRoom = (e, s, top, width, proud) => {
+    const roofs = [s - 0.5, s + 0.5].map(at => roofLine(e, at)).filter(r => r && r.rise > 0.05 && r.y > top - 0.5);
+    return clamp(Math.min(e.top, ...roofs.map(r => r.y - r.rise * (r.gap + proud))) - top - 0.01, 0.015, width);
+  };
   let patioReach = 0;
   features.forEach((f, i) => {
     if (f.kind === 'awning' || f.kind === 'clerestory' || f.kind === 'site-wall' || f.kind === 'board-fence' || f.kind === 'yard-playset'
@@ -5070,7 +5079,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
         if (arched) {
           roundArchDoor(W, P, s, dy, w, h, col, isHex(f.archColour) ? lin(f.archColour) : trim, casing);
         } else {
-          openingCasing(W, P, s - w / 2, s + w / 2, dy, dy + h, 0.1, DOOR_CASING, DOOR_LEAF, trim, MAT.PLAIN, headRoom(e, dy + h, 0.1));
+          openingCasing(W, P, s - w / 2, s + w / 2, dy, dy + h, 0.1, DOOR_CASING, DOOR_LEAF, trim, MAT.PLAIN, headRoom(e, s, dy + h, 0.1, DOOR_CASING));
           const D = setBack(P, 0.04 - DOOR_LEAF);
           const leaves = dbl ? 2 : 1;
           const panel = f.glazedPanel && typeof f.glazedPanel === 'object' ? f.glazedPanel : null;
@@ -5161,7 +5170,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
         if (s - w / 2 < -0.05 || s + w / 2 > e.L + 0.05) warnings.push(`${label} runs off the end of its wall`);
         if (fy + h > e.top + 0.05) warnings.push(`${label} is above the eaves`);
         occupy(e, s - w / 2, s + w / 2, fy, fy + h, label);
-        openingCasing(W, P, s - w / 2, s + w / 2, fy, fy + h, 0.12, GARAGE_CASING, GARAGE_LEAF, trim, MAT.PLAIN, headRoom(e, fy + h, 0.12));
+        openingCasing(W, P, s - w / 2, s + w / 2, fy, fy + h, 0.12, GARAGE_CASING, GARAGE_LEAF, trim, MAT.PLAIN, headRoom(e, s, fy + h, 0.12, GARAGE_CASING));
         garageLeaf(W, setBack(P, 0.04 - GARAGE_LEAF), s, fy, w, h, isHex(f.colour) ? lin(f.colour) : garageCol,
           f, details.has('garage-windows'));
       }
@@ -5948,9 +5957,10 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         return wall;
       }
       ${MAT_FACADE_GLSL}
+      ${PAVED_BASE_GLSL}
       void main() {
         int m = int(vMat + 0.5);
-        vec3 base = vCol;
+        vec3 base = pavedBase(vCol, m);
         vec2 uv = vUv;
         float dist = distance(cameraPosition, vWorld);
         vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
