@@ -13,7 +13,7 @@ import { ARMORY_FINISH, armoryCeiling, armoryFloor, armoryGlass, armoryProp, arm
 import { CHILLICOTHE_CLUBHOUSE, INTERIOR, poolWater } from './interiors.js';
 import { CLUBHOUSE_ROOMS, clubhouseCeilingRoom, clubhouseProp, clubhouseWallDetails } from './clubhouse-interior-view.js';
 import { clubDisplays } from './golf-room-displays.js';
-import { GOLF_ROOM_PROFILES, isGolfRoom, bakeGolfLight, golfRoomMaterial } from './golf-room-light.js';
+import { isGolfRoom, bakeGolfLight, golfRoomMaterial } from './golf-room-light.js';
 import { golfShopProp } from './golf-proshop-view.js';
 import { GRAND_RIVER_GALLERIES } from './museum-campus.js';
 import { MUSEUM_PROPS, museumParlorWalls, museumSign } from './museum-gallery-view.js';
@@ -1073,8 +1073,8 @@ function publicCeilingMaterial() {
   return material;
 }
 
-/** One of each special material the rooms below use, for interior-warmup.js. */
-export const specialMaterials = () => [publicCeilingMaterial(), marketMaterial(), serviceInteriorMaterial({}, { size: [1, 2] }), golfRoomMaterial({ profile: [...GOLF_ROOM_PROFILES][0] })];
+/** The special materials more than a room or two of those below use, for interior-warmup.js. */
+export const roomMaterials = () => ({ ceiling: publicCeilingMaterial(), service: serviceInteriorMaterial({}, { size: [1, 2] }), market: marketMaterial() });
 
 function poolDeck(m, room, pool) {
   const x0 = room.x - room.w / 2,

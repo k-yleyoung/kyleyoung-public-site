@@ -93,8 +93,15 @@ test('ordinary houses keep under the triangle budget with their meter and mast',
 });
 
 test('service wires end high at a mast on a wall, not at a window or a door', () => {
-  const drops = items.filter(i => i.type === 'pole').flatMap(p => p.drops ?? []);
-  assert.ok(drops.length > 1800, `${drops.length}`);
+  const poles = items.filter(i => i.type === 'pole' && i.source === 'utility-lines');
+  const drops = poles.flatMap(p => p.drops ?? []);
+  // How many houses have a line in their street changes with each photo survey; that they are served does not.
+  const mid = b => [0, 1].map(k => b.poly.reduce((sum, p) => sum + p[k], 0) / b.poly.length);
+  const inReach = houses.filter(b => { const [x, z] = mid(b); return poles.some(p => (p.drops?.length ?? 0) < 4 && Math.hypot(p.x - x, p.z - z) < 24); });
+  const served = inReach.filter(b => serviceEntry(b)).length;
+  assert.ok(drops.length > 1000 && served > inReach.length * 0.8, `${drops.length} drops, ${served} of ${inReach.length} houses close to a pole`);
+  // Poles placed from a photo (street-photo-fixtures.js) serve the houses beside them too.
+  assert.ok(poles.filter(p => p.survey && p.drops?.length).length > 100);
   for (const [x, y, z, nx, nz, head] of drops) {
     assert.ok(Math.abs(Math.hypot(nx, nz) - 1) < 1e-6 && head - y > 0.15 && head - y < 0.4);
     assert.ok(y - ground(x, z) > 2.7, `${y - ground(x, z)} at ${x},${z}`);
@@ -137,4 +144,66 @@ test('a mast takes the side wall nearest its pole, clear of the corner, or the c
   SPOT[7] = 1;
   try { assert.notDeepEqual(planServiceEntry(b, 30, -4, flat), e); } finally { delete SPOT[7]; }
   assert.ok(Number.isFinite(frontOf(b)));
+});
+
+/** Height of a roof over the point (x, z), at each face that covers it. */
+function roofsAt(buf, x, z) {
+  const out = [];
+  for (const [a, b, c] of [...faces(buf, MAT.SHINGLE), ...faces(buf, MAT.METALROOF)]) {
+    const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+    if (Math.abs(d) < 1e-6) continue;
+    const l = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d;
+    const m = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d;
+    if (l >= 0 && m >= 0 && l + m <= 1) out.push(l * a[1] + m * b[1] + (1 - l - m) * c[1]);
+  }
+  return out;
+}
+
+test('openings, their heads and the downspouts end under the eave', () => {
+  for (const id of [240420636, 249196300, 449954380]) {
+    const { buf } = near(house(id)), mast = serviceEntry(house(id));
+    let checked = 0;
+    for (const mat of [MAT.GLASS, MAT.DOOR, MAT.PLAIN]) {
+      for (const t of faces(buf, mat)) {
+        // Upright trim and panes only: caps and gutters lie on or outside the roof edge.
+        const flat = Math.abs((t[1][0] - t[0][0]) * (t[2][2] - t[0][2]) - (t[1][2] - t[0][2]) * (t[2][0] - t[0][0])) > 1e-4;
+        const tall = Math.max(...t.map(p => p[1])) - Math.min(...t.map(p => p[1]));
+        if (flat || tall < 0.05 || tall > 3) continue;
+        const top = t.reduce((a, b) => (b[1] > a[1] ? b : a));
+        if (mast && Math.hypot(top[0] - mast.x, top[2] - mast.z) < 0.4) continue; // the mast is meant to pass the eave
+        const poly = house(id).poly;
+        const wall = Math.min(...poly.map((a, i) => {
+          const b = poly[(i + 1) % poly.length], L = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+          const k = Math.max(0, Math.min(1, ((top[0] - a[0]) * (b[0] - a[0]) + (top[2] - a[1]) * (b[1] - a[1])) / L));
+          return Math.hypot(top[0] - a[0] - k * (b[0] - a[0]), top[2] - a[1] - k * (b[1] - a[1]));
+        }));
+        if (wall > 0.12) continue;
+        checked++;
+        assert.ok(roofsAt(buf, top[0], top[2]).every(y => top[1] < y + 0.02 || top[1] > y + 1), `${id}: ${top.map(v => v.toFixed(2))}`);
+      }
+    }
+    assert.ok(checked > 40, `${id}: ${checked}`);
+  }
+});
+
+test('an outline a few centimetres wider than its roof leaves no shelf on the gable', () => {
+  const { buf } = near(house(634862314));
+  for (const t of faces(buf, MAT.SHINGLE)) {
+    if (Math.max(...t.map(p => p[1])) - Math.min(...t.map(p => p[1])) > 0.01) continue;
+    const longest = Math.max(...t.map((p, i) => Math.hypot(p[0] - t[(i + 1) % 3][0], p[2] - t[(i + 1) % 3][2])));
+    const area = Math.abs((t[1][0] - t[0][0]) * (t[2][2] - t[0][2]) - (t[1][2] - t[0][2]) * (t[2][0] - t[0][0])) / 2;
+    assert.ok(area >= 0.12 * longest / 2, `strip ${longest.toFixed(2)} m long`);
+  }
+});
+
+test('a house is drawn about once, however its joinery is settled', () => {
+  const vertex = GeoBuffer.prototype.vertex;
+  let pushed = 0, kept = 0;
+  GeoBuffer.prototype.vertex = function (...args) { pushed++; return vertex.apply(this, args); };
+  try {
+    for (let i = 0; i < houses.length; i += 9) kept += near(houses[i]).buf.mat.length;
+  } finally {
+    GeoBuffer.prototype.vertex = vertex;
+  }
+  assert.ok(pushed < kept * 1.08, `${(pushed / kept).toFixed(3)} times the vertices kept`);
 });

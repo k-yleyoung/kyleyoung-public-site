@@ -604,15 +604,10 @@ r3Scene(4273, 'Webster Street', [848.91, 1640.74], [
   // corner (4273).
   [635255533, [4273], {
     style: { ...r3Siding('#efefea', '#6f6e6a', '#f4f4f1'), form: 'two-storey', storeys: 2 },
-    fit: r3Base(.4, '#9d998f'),
-    add: [r3Shut(r3Sash(.54, 1.0, null, .9, 1.45, 'left'), '#76574a'), r3Shut(r3Sash(.54, 1.0, null, 3.6, 1.45, 'left'), '#76574a'),
-      r3Vent(.54, 6.9, 'left', .3, .45),
-      r3Grid(r3Sash(.17, 2.6, null, 3.5, 1.3), [4, 1]), r3Grid(r3Sash(.45, 1.4, null, 3.5, 1.3), [2, 1]),
-      r3Grid(r3Sash(.7, 1.3, null, 3.6, 1.4), [2, 1]), r3Grid(r3Sash(.7, 1.3, null, .8, 1.5), [2, 1]),
-      r3Shut(r3Sash(.92, .55, null, 3.7, 1.3), '#4b4f52'), r3Sash(.93, .55, null, 1.0, 1.3),
-      { ...r3Door(.4, '#efefea', .5), w: .9 }, r3Sash(.15, .9, null, .9, 1.4),
-      r3Porch(.01, .54, 1.6, 'none', 0, { railing: true, balusterColour: '#e9e9e4', colour: '#e9e9e4', deckColour: '#8f8a82', stepAt: .1 }),
-      { kind: 'dormer', face: 'front', u: .69, style: 'gable', w: 2.6, wallHeight: .6 }],
+    fit: { ...r3Base(.4, '#9d998f'), parts: sections(-0.0018, 239.53, [830.01, 1621.1, 8.8, 3.7, 6, 8.1], [833.76, 1621.54, 6.3, 7.6, 5.8, 8, 'gable', 'd']) },
+    add: [r3Shut(r3Sash(.18, 1.0, null, .9, 1.45, 'left'), '#76574a'), r3Shut(r3Sash(.18, 1.0, null, 3.6, 1.45, 'left'), '#76574a'), { ...r3Grid(r3Sash(.63, 1.5, null, 3.6, 1.45), [2, 1]), style: 'bay' }, { ...r3Grid(r3Sash(.63, 1.5, null, .8, 1.6), [2, 1]), style: 'bay' }, r3Shut(r3Sash(.3, .7, null, 3.7, 1.3, 'right'), '#4b4f52'), r3Sash(.3, .7, null, 1.0, 1.3, 'right'), r3Vent(.55, 6.6, 'front', .3, .45),
+      r3Grid(r3Sash(.58, 2.4, null, 3.5, 1.3, 'left'), [4, 1]), r3Sash(.85, 1.1, null, 3.5, 1.3, 'left'), { ...r3Door(.52, '#efefea', .5, 'left'), w: .9 }, r3Grid(r3Sash(.78, 1.6, null, .9, 1.4, 'left'), [2, 1]), r3Porch(.41, .98, 1.3, 'none', 0, { face: 'left', railing: true, balusterColour: '#e9e9e4', colour: '#e9e9e4', deckColour: '#8f8a82', stepAt: .2 })],
+    outline: [[828.27, 1625.4], [828.26, 1616.9], [831.66, 1616.9], [831.66, 1618.6], [837.46, 1618.59], [837.47, 1624.59], [831.67, 1624.6], [831.67, 1625.4]],
   }],
 ]);
 
@@ -822,10 +817,12 @@ r3Scene(2510, 'Woodward Street', [846.91, 1390.99], [
   // lattice-screened deck at the south end. The derelict two-storey of July
   // 2023 (2513) is not on this lot any more, but this house is (2510).
   [73896519, [2510], {
-    style: r3Siding('#efefea', '#7d8180', '#f3f3f0'),
-    fit: r3Base(.45, '#a3a097'),
-    add: [r3Sash(.08, .8, null, 1.0, 1.2),
-      r3Porch(.86, 1, 1.8, 'none', 0, { railing: true, balusterColour: '#f3f3f0', skirt: 'lattice', skirtColour: '#f3f3f0', deckColour: '#a3a097' })],
+    style: { ...r3Siding('#efefea', '#7d8180', '#f3f3f0'), form: 'two-storey', storeys: 2 },
+    fit: { ...r3Base(.45, '#a3a097'), parts: sections(3.1382, 243.72, [863.91, 1426.8, 11.2, 4.9, 5.5, 7], [869.65, 1424.18, 6, 6.6, 2.7, 4.4, 'gable', 'd'], [869.57, 1428.28, 2.2, 6.4, 2.3, 2.9, 'shed', 'd', { eaves: [2.9, 2.3] }], [867.53, 1431.38, 3.6, 2.3, 2.6, 2.7, 'flat']), wallEaves: 'split' },
+    add: [
+      
+      r3Sash(.2, .8, null, 1.0, 1.4), r3Sash(.8, .8, null, 1.0, 1.4), r3Sash(.2, .8, null, 3.7, 1.4), r3Sash(.5, .8, null, 3.7, 1.4), r3Sash(.8, .8, null, 3.7, 1.4), r3Door(.5, '#eeeeea', .5), r3Porch(.3, .75, 1.7, 'shed', 3, { eave: 2.6, datum: 243.72, roofRise: .35, roofColour: '#7d8180', colour: '#f3f3f0' })],
+    outline: [[872.74, 1421.37], [872.77, 1429.37], [868.37, 1429.38], [868.38, 1432.98], [866.38, 1432.99], [866.38, 1432.19], [861.68, 1432.2], [861.64, 1421.4]],
   }],
 ]);
 

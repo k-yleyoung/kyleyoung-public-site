@@ -15,6 +15,8 @@ const SURFACES = {
   tactile: { tint: '#9d5b46', mat: MAT.WALK_SLAB, lift: 0.14 },
 };
 
+const INSIDE = [[1 / 3, 1 / 3, 1 / 3], [2 / 3, 1 / 6, 1 / 6], [1 / 6, 2 / 3, 1 / 6], [1 / 6, 1 / 6, 2 / 3]];
+
 export function planSurveyedPavement(course, add) {
   const validRing = ring => Array.isArray(ring) && ring.length >= 3
     && ring.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
@@ -39,12 +41,39 @@ export function buildSurveyedPavement(buf, world, item) {
   }
   const at = ([x, z], offset = lift) => [x, world.heightAt(x, z) + offset, z];
   const dist = (a, b) => (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
-  // Split long edges at common midpoints so adjacent triangles follow the same terrain samples.
-  const step = style.paving ? 2.8 : 1.4;
-  const step2 = step * step;
+  // Pieces split at the middle of their edges, so that neighbours share the new corners, and only where the ground
+  // bends under an edge by a centimetre. Paint and kerbs lie on top of the paving with little room below them, so they
+  // keep following the ground in short steps.
+  const follows = style.paving && item.material !== 'kerb';
+  const short = style.paving ? 2.8 : 1.4, long = follows ? 12 : short;
+  const bend = 0.01;
+  // A long edge can lie flat while two thirds of it crosses a bump, and halving would then swap between the same few
+  // shapes for ever: a sliver follows the ground well enough.
+  const needsSplit = (a, b, d2, sliver) => {
+    if (d2 > long * long) return true;
+    if (d2 <= short * short || sliver) return false;
+    const n = Math.ceil(Math.sqrt(d2) / 1.4), from = world.heightAt(...a), rise = world.heightAt(...b) - from;
+    for (let k = 1; k < n; k++) {
+      const f = k / n;
+      if (Math.abs(world.heightAt(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f) - from - rise * f) > bend) return true;
+    }
+    return false;
+  };
+  // A hollow or a bump can also lie inside a piece whose edges are all straight.
+  const bulges = (a, b, c) => {
+    const ha = world.heightAt(...a), hb = world.heightAt(...b), hc = world.heightAt(...c);
+    return INSIDE.some(([u, v, w]) => Math.abs(world.heightAt(u * a[0] + v * b[0] + w * c[0], u * a[1] + v * b[1] + w * c[1])
+      - u * ha - v * hb - w * hc) > 1.5 * bend);
+  };
   function drape(a, b, c) {
     const ab = dist(a, b), bc = dist(b, c), ca = dist(c, a);
-    const splitAB = ab > step2 ? ab : 0, splitBC = bc > step2 ? bc : 0, splitCA = ca > step2 ? ca : 0;
+    const sliver = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 0.1;
+    let splitAB = needsSplit(a, b, ab, sliver) ? ab : 0;
+    let splitBC = needsSplit(b, c, bc, sliver) ? bc : 0;
+    let splitCA = needsSplit(c, a, ca, sliver) ? ca : 0;
+    if (!splitAB && !splitBC && !splitCA && !sliver && Math.max(ab, bc, ca) > short * short && bulges(a, b, c)) {
+      [splitAB, splitBC, splitCA] = [ab, bc, ca];
+    }
     if (!splitAB && !splitBC && !splitCA) {
       buf.face([at(a), at(c), at(b)], colour, style.mat, [a, c, b]);
       return;

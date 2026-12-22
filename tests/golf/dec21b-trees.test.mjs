@@ -20,6 +20,8 @@ const all = TREE_CORRECTIONS.splice(0), unscanned = MISSED_TREES.splice(0), pear
 Object.assign(CONIFER_SHARE, { small: 1, large: 1 });
 const { reach } = DRIVE_RETURNS;
 DRIVE_RETURNS.reach = 0;
+const { CROWN_REACH } = await import('../../public/golf/js/veg-crown-survey.js'); // its own test: veg-crown-survey.test.mjs
+CROWN_REACH.floor = 0;
 const before = await city();
 TREE_CORRECTIONS.push(...all);
 MISSED_TREES.push(...unscanned);
@@ -70,8 +72,15 @@ const strips = after.course.buildings.flatMap(b => buildingPavements(b).flatMap(
   const s = pavementStations(spec, least);
   return s.slice(1).map((q, i) => [s[i], q]);
 }));
-const onPavement = ({ row: [x, z] }) => strips.some(([a, b]) => {
-  if (Math.abs(a.x - x) > 9 || Math.abs(a.z - z) > 9) return false;
+// Only strips that begin within 9 m are looked at, so they are sorted into 9 m squares: every tree against every strip took minutes.
+const REACH = 9, squares = new Map(), square = (i, j) => i + ',' + j;
+for (const strip of strips) {
+  const k = square(Math.floor(strip[0].x / REACH), Math.floor(strip[0].z / REACH));
+  if (squares.has(k)) squares.get(k).push(strip); else squares.set(k, [strip]);
+}
+const stripsBy = (x, z) => [-1, 0, 1].flatMap(i => [-1, 0, 1].flatMap(j => squares.get(square(Math.floor(x / REACH) + i, Math.floor(z / REACH) + j)) ?? []));
+const onPavement = ({ row: [x, z] }) => stripsBy(x, z).some(([a, b]) => {
+  if (Math.abs(a.x - x) > REACH || Math.abs(a.z - z) > REACH) return false;
   const dx = b.x - a.x, dz = b.z - a.z, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
   return Math.hypot(x - a.x - dx * u, z - a.z - dz * u) < (a.width + (b.width - a.width) * u) / 2 - 1e-4;
 });
@@ -103,7 +112,8 @@ test('only the listed trees and unseen conifers change: the rest keep their reco
 });
 
 test('unseen conifers fall to the share the photos show, the same way every time', () => {
-  const rows = old.filter(t => unseen(t) && !due.some(c => matches(oldAt, c.from)[0] === t));
+  const listed = new Set(due.map(c => matches(oldAt, c.from)[0]));
+  const rows = old.filter(t => unseen(t) && !listed.has(t));
   for (const [name, pick] of [['small', t => t.row[2] < CONIFER_SHARE.tall], ['large', t => t.row[2] >= CONIFER_SHARE.tall]]) {
     const some = rows.filter(pick), left = some.filter(t => matches(nowAt, t.row).length).length;
     assert.ok(some.length > 400, name + ' ' + some.length);
