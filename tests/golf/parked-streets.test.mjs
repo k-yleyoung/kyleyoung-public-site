@@ -18,7 +18,7 @@ import { VEHICLES, vehicleStep } from '../../public/golf/js/vehicle.js';
 import { parkedLock } from '../../public/golf/js/car-theft-rules.js';
 import { Roam } from '../../public/golf/js/roam.js';
 import {
-  ParkedFleet, WAKE, SLEEP, DRAW, LOT_ID, MARKED_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
+  ParkedFleet, sidewalkStrip, WAKE, SLEEP, DRAW, LOT_ID, MARKED_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
   bodyDistance, bodiesOverlap, lotParking, markedStalls, streetClearance,
 } from '../../public/golf/js/parked-streets.js';
 
@@ -125,6 +125,13 @@ test('parked cars keep clear of hydrants, junctions, doors, the EMS bay, station
     }
     if (isLot(v)) for (const d of doors) if (Math.abs(d[0] - v.x) < 9 && Math.abs(d[1] - v.z) < 9) assert.ok(bodyDistance(v, d[0], d[1]) >= DOOR_CLEAR - 0.5, `${v.id} at a door`);
   }
+});
+
+test('no lot car stands on the sidewalk between the downtown shops and their street', () => {
+  const strip = sidewalkStrip(world, course.roads.filter((r) => !['footway', 'path', 'steps', 'cycleway'].includes(r.kind)));
+  assert.ok(strip(135.4, 1698.8) && strip(135.4, 1680.8), 'the west side of Washington Street');
+  // Surveyed marked stalls are where the lines are; every other lot car keeps off the strip.
+  for (const v of cars) if (isLot(v) && idNumber(v) >= LOT_ID) assert.ok(!strip(v.x, v.z), `${v.id} at ${v.x},${v.z}`);
 });
 
 test('cars sleep out of roam.vehicles until the player comes near, then are ordinary stealable vehicles', () => {

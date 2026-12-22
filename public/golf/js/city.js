@@ -15,6 +15,7 @@ import { createWorldView } from './worldview.js';
 import { SKY } from './terrain.js';
 import { groundProgramBatch, prepareGroundPrograms } from './tiles.js';
 import { warmPrograms, within } from './program-warmup.js';
+import { makeFirelights } from './fire-fx.js';
 import { Hud } from './hud.js';
 import { focusSheet } from './hud-dialog.js';
 import { Input } from './input.js';
@@ -111,10 +112,13 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     const [sx, sz] = world.course.spawn?.pos ?? [160, 215];
     onStage('Preparing your starting area…');
     // Hand the city's programs to the driver now: they link on its threads while the starting area and the player are
-    // built below. Light counts are part of every program key; this pass has the world's own lights, which is what
-    // the first frames draw with (fire-fx.js hides its firelights while nothing burns).
+    // built below. Light counts are part of every program key, so this pass has a dark pair of the firelights Roam
+    // adds (fire-fx.js keeps them in the scene, dark, while nothing burns). Programs are made when warmFor is called.
     predicted = lightingSettled ? !!lightingSettled.value : gfxPath(tier, preferGPU(), location.search) !== null;
+    const firelights = makeFirelights();
+    scene.add(...firelights);
     warmFor(predicted);
+    scene.remove(...firelights);
     // Open the city once the starting blocks are built. More distant meshes stream during play.
     await view.ready(sx, sz, 250, { farLimit: 350 });
     performance.mark('cta:city-built');
@@ -148,8 +152,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       embedded: { onExit: (message) => roam?.endGolf(message) },
     });
     roam = new Roam({ world, scene, camera, renderer, view, input, hud: roamHud, touch, game, quality, tier, name: 'Guest' });
-    // Second pass, while the frame pipeline finishes starting: what Roam added (player, vehicles, people, effects),
-    // with its firelights still lit, the state a fire draws with.
+    // Second pass, while the frame pipeline finishes starting: what Roam added (player, vehicles, people, effects).
     let warming = warmFor(predicted);
     const attachLighting = lighting => {
       roam.lighting = lighting;

@@ -50,11 +50,41 @@ export function fieldCore(mask, w, h, r = FIELD_CORE, share = FIELD_SHARE, fallb
   return mask;
 }
 
-function lawnMask(cover, finish, { minX, minZ, maxX, maxZ }, margin = MASK_MARGIN) {
+/**
+ * The pixels of the two ground atlases, read once per texture version at the cover's size and alignment (the finish
+ * image may be a different resolution), for the density windows below. Reading any part of an atlas copies the whole
+ * atlas canvas back from the GPU (about 10 ms whatever the part's size) and every getImageData costs a few ms more,
+ * so the windows read these arrays instead of drawing their own. About 16 MB per atlas in the city. Exported for tests.
+ */
+export function atlasPixels(cover, finish) {
   const { width, height } = cover.image;
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
+  const read = texture => {
+    let version = NaN, data = null; // the texture version read (none yet) and its pixels
+    return {
+      get() {
+        if (!Object.is(version, texture.version)) {
+          version = texture.version;
+          data = null; // let the old pixels go before reading the new ones
+          canvas.width = width; canvas.height = height;
+          ctx.drawImage(texture.image, 0, 0, width, height);
+          data = ctx.getImageData(0, 0, width, height).data;
+          canvas.width = canvas.height = 1;
+        }
+        return data;
+      },
+      release() { version = NaN; data = null; },
+    };
+  };
+  const plants = read(cover), surface = read(finish);
+  return { width, height, plants, surface, release() { plants.release(); surface.release(); } };
+}
+
+/** Lawn density around the player: 0 none, 1 lawn, 2 lawn island, 3 crop field. Exported for tests. */
+export function lawnMask(atlas, { minX, minZ, maxX, maxZ }, margin = MASK_MARGIN) {
+  const { width, height } = atlas;
   const column = x => Math.floor((x - minX) * width / (maxX - minX));
   const row = z => Math.floor((z - minZ) * height / (maxZ - minZ));
   let area = null;
@@ -65,30 +95,24 @@ function lawnMask(cover, finish, { minX, minZ, maxX, maxZ }, margin = MASK_MARGI
     if (right <= left || bottom <= top) return;
     if (area && left >= area.x && top >= area.z && right <= area.right && bottom <= area.bottom) return;
 
-    // Read a padded window around the nearby clusters. Keep the surface atlas at its original
-    // alignment even if its finish image is a different resolution.
+    // A padded window around the nearby clusters.
     const x = Math.max(0, left - margin), z = Math.max(0, top - margin);
     const endX = Math.min(width, right + margin), endZ = Math.min(height, bottom + margin);
     const w = endX - x, h = endZ - z;
-    if (canvas.width !== w) canvas.width = w;
-    if (canvas.height !== h) canvas.height = h;
-    const pixels = image => {
-      ctx.clearRect(0, 0, w, h);
-      ctx.drawImage(image, -x, -z, width, height);
-      return ctx.getImageData(0, 0, w, h).data;
-    };
-    const plants = pixels(cover.image), surface = pixels(finish.image);
-    const density = new Uint8Array(w * h);
-    for (let i = 0; i < density.length; i++) {
-      const p = i * 4;
-      // Crop fields (cover blue) are kept separately for the row crops.
-      if (plants[p + 2] > 56) { if (surface[p] <= 82) density[i] = 3; continue; }
-      if (surface[p] > 82 || surface[p + 2] < 100) continue;
-      const island = surface[p + 2] > 193;
-      if (island || (plants[p] > 132 && plants[p + 1] < 124)) density[i] = island ? 2 : 1;
+    const plants = atlas.plants.get(), surface = atlas.surface.get();
+    const density = new Uint8Array(w * h), grass = new Uint8Array(w * h);
+    for (let r = 0, i = 0; r < h; r++) {
+      for (let c = 0, p = ((z + r) * width + x) * 4; c < w; c++, i++, p += 4) {
+        grass[i] = surface[p] <= 82 && surface[p + 2] >= 100 ? 1 : 0;
+        // Crop fields (cover blue) are kept separately for the row crops.
+        if (plants[p + 2] > 56) { if (surface[p] <= 82) density[i] = 3; continue; }
+        if (surface[p] > 82 || surface[p + 2] < 100) continue;
+        const island = surface[p + 2] > 193;
+        if (island || (plants[p] > 132 && plants[p + 1] < 124)) density[i] = island ? 2 : 1;
+      }
     }
     // Mistaken field pixels in town go back to lawn where the surface atlas says grass.
-    fieldCore(density, w, h, FIELD_CORE, FIELD_SHARE, i => surface[i * 4] <= 82 && surface[i * 4 + 2] >= 100 ? 1 : 0);
+    fieldCore(density, w, h, FIELD_CORE, FIELD_SHARE, i => grass[i]);
     area = { x, z, right: endX, bottom: endZ, width: w, density };
   }
 
@@ -429,10 +453,11 @@ function cropGeometry() {
 }
 
 export function createLawnBlades(world, tex) {
-  const lawn = tex.cover?.image && tex.finish?.image && typeof document !== 'undefined'
-    ? lawnMask(tex.cover, tex.finish, world.bounds) : null;
-  const fields = tex.cover?.image && tex.finish?.image && typeof document !== 'undefined'
-    ? lawnMask(tex.cover, tex.finish, world.bounds, 48) : null;
+  // One read of each atlas for both density windows.
+  const atlas = tex.cover?.image && tex.finish?.image && typeof document !== 'undefined'
+    ? atlasPixels(tex.cover, tex.finish) : null;
+  const lawn = atlas ? lawnMask(atlas, world.bounds) : null;
+  const fields = atlas ? lawnMask(atlas, world.bounds, 48) : null;
   const survey = tex.golf?.survey ? tex.golf : null;
   if (!lawn && !survey) return null;
   const { minX, minZ, maxX, maxZ } = world.bounds;
@@ -716,6 +741,7 @@ export function createLawnBlades(world, tex) {
     dispose() {
       mesh.dispose(); geometry.dispose(); material.dispose(); crops.dispose(); cropGeo.dispose(); cropMaterial.dispose();
       tall?.dispose(); thickets?.dispose();
+      atlas?.release();
     },
   };
 }
