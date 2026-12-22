@@ -365,11 +365,13 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
 
   /** Makes the records that a refill around (x, z) needs, and those `ahead` metres further on. False if not finished. */
   function prepare(x, z, deadline = Infinity, ahead = 150) {
-    const missing = [];
-    for (const bucket of buckets.values()) {
-      const distance = bucket.recs ? Infinity : bucketDistance(bucket, x, z);
-      if (distance <= range + ahead) missing.push({ bucket, distance });
+    const missing = [], reach = range + ahead;
+    for (const bucket of buckets.values()) { // every frame, and nearly all are made already or far away
+      if (bucket.recs || bucket.x0 - x > reach || x - bucket.x0 - TILE > reach || bucket.z0 - z > reach || z - bucket.z0 - TILE > reach) continue;
+      const distance = bucketDistance(bucket, x, z);
+      if (distance <= reach) missing.push({ bucket, distance });
     }
+    if (!missing.length) return true;
     missing.sort((a, b) => a.distance - b.distance);
     for (const { bucket } of missing) {
       if (performance.now() >= deadline || !makeRecords(bucket, deadline)) return false;
