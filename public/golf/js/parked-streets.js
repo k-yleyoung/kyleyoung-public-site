@@ -221,8 +221,8 @@ function keepClear(course) {
 
 const FOOTPRINT = [[0, 0], [-1, -1], [1, 1], [-1, 1], [1, -1], [0, -1], [0, 1], [-1, 0], [1, 0]];
 
-/** Whether a car of `kind` at x, z with `heading` stands on clear, level lot paving. */
-function lotFits(world, env, clear, room, kind, x, z, heading) {
+/** Whether a car of `kind` at x, z with `heading` stands on clear, level lot paving; `rim`: its edges may hang over the lot's rim. */
+function lotFits(world, env, clear, room, kind, x, z, heading, rim = false) {
   const spec = VEHICLES[kind];
   const c = Math.cos(heading), s = Math.sin(heading);
   const y = world.heightAt(x, z);
@@ -232,7 +232,7 @@ function lotFits(world, env, clear, room, kind, x, z, heading) {
       const u = side * (spec.width / 2 + 0.25), f = end * (spec.length / 2 + 0.3);
       const px = x + c * u + s * f, pz = z + s * u - c * f;
       const surface = world.streetSurfaceAt(px, pz);
-      if ((surface !== SURFACE.ROAD && surface !== SURFACE.PATH) || room(px, pz) < 0 || world.waterAt(px, pz)
+      if ((surface !== SURFACE.ROAD && surface !== SURFACE.PATH && !(rim && (side || end) && surface <= SURFACE.FAIRWAY)) || room(px, pz) < 0 || world.waterAt(px, pz)
         || env.blocked(px, pz, 0.3) || Math.abs(world.heightAt(px, pz) - y) > 0.35 || !clear(px, pz)) return false;
     }
   }
@@ -299,7 +299,7 @@ export function lotParking(world, env, taken = []) {
   const clear = keepClear(course);
   const placed = buckets(16);
   for (const v of taken) placed.add(v.x, v.z, v.x, v.z, v);
-  const crowded = (car) => { for (const u of placed.near(car.x, car.z, 7)) if (bodiesOverlap(u, car, u.lot ? 0.4 : 0.8)) return true; return false; };
+  const crowded = (car, gap = 0.4) => { for (const u of placed.near(car.x, car.z, 7)) if (bodiesOverlap(u, car, u.lot ? gap : 0.8)) return true; return false; };
   const out = [];
   // Dealers first: their rows are known, and the stalls guessed round other buildings keep clear of them.
   const dealers = new Set();
@@ -311,7 +311,7 @@ export function lotParking(world, env, taken = []) {
       const id = SALES_ID + k * 200 + n++, seed = hash(id), t = count > 1 ? i / (count - 1) : 0;
       const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, kind = LOT_KINDS[(seed >>> 10) % LOT_KINDS.length];
       const heading = degrees * Math.PI / 180 + (seed & 0x100000 ? Math.PI : 0);
-      if (crowded({ x, z, heading, kind }) || !lotFits(world, env, clear, room, kind, x, z, heading)) continue;
+      if (crowded({ x, z, heading, kind }, 0.15) || !lotFits(world, env, clear, room, kind, x, z, heading, true)) continue; // cars for sale stand close
       out.push(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: PAINTS[(seed >>> 4) % PAINTS.length] }));
       placed.add(x, z, x, z, { x, z, heading, kind, lot: true });
     }

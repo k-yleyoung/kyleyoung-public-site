@@ -223,7 +223,7 @@ test('the dealers\' cars stand in the rows of the aerial, and nowhere else on th
     // Rows on ground the game has not paved yet stay empty; every place on paving is taken.
     const paved = rows.flatMap(([x0, z0, x1, z1, count]) => Array.from({ length: count }, (_, i) => [x0 + (x1 - x0) * i / Math.max(1, count - 1), z0 + (z1 - z0) * i / Math.max(1, count - 1)]))
       .filter(([x, z]) => [SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(x, z)));
-    assert.ok(own.length >= paved.length * .5 && own.length >= 12, `${building}: ${own.length} of ${paved.length} paved places, ${wanted} in the aerial`);
+    assert.ok(own.length >= paved.length * .7 && own.length >= 12, `${building}: ${own.length} of ${paved.length} paved places, ${wanted} in the aerial`);
     for (const v of own) assert.ok(rows.some(([x0, z0, x1, z1]) => v.x > Math.min(x0, x1) - .1 && v.x < Math.max(x0, x1) + .1 && v.z > Math.min(z0, z1) - .1 && v.z < Math.max(z0, z1) + .1), v.id);
   });
 });
