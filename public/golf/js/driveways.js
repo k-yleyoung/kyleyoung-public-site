@@ -199,6 +199,36 @@ function openKerbs(course, keyOf, streetItems) {
   }
 }
 
+/**
+ * A drive or a walk of one building. There are 14,000 in town, so nothing is kept that can be worked out again: the
+ * stations are made when the strip is drawn, and its pieces (one per metre, in the list of their tile) only say where they lie.
+ */
+class Strip {
+  constructor(type, spec, minWidth, finish, joints, herringbone, id) {
+    Object.assign(this, { type, spec, minWidth, material: finish.material, joints, herringbone, brickEdge: spec.brickEdge, id });
+    // A plain strip is drawn in even runs (evenRuns); seams, brick edges, pavers and steps are laid metre by metre.
+    this.plain = !joints && !herringbone && !spec.brickEdge;
+    this.keys = this.ends = this.steps = null;
+    this.columns = 0;
+  }
+  get stations() {
+    if (Strip.last !== this) { Strip.last = this; Strip.lastStations = pavementStations(this.spec, this.minWidth); }
+    return Strip.lastStations;
+  }
+}
+
+class Piece {
+  constructor(strip, at) { this.type = strip.type; this.strip = strip; this.at = at; }
+  get a() { return this.strip.stations[this.at]; }
+  get b() { return this.strip.stations[this.at + 1]; }
+  get id() { return this.strip.id; }
+  get material() { return this.strip.material; }
+  get brickEdge() { return this.strip.brickEdge; }
+  get joints() { return this.strip.joints; }
+  get herringbone() { return this.strip.herringbone; }
+  get steps() { return this.strip.steps?.has(this.at); }
+}
+
 export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) {
   openKerbs(world.course, keyOf, streetItems);
   const entrances = [];
@@ -212,8 +242,8 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
       const joints = type === 'driveway' && finish.material === 'concrete' ? finish.joints : null;
       const herringbone = type === 'entry-walk' && spec.material === 'paved' && spec.finish === 'herringbone'
         ? { length: stations.at(-1).along, inlay: spec.inlay } : null;
-      // A plain strip is drawn in even runs (evenRuns); seams, brick edges, pavers and steps are laid metre by metre.
-      const strip = joints || herringbone || spec.brickEdge ? null : { stations, keys: Array(stations.length - 1).fill(null), ends: null };
+      const strip = new Strip(type, spec, minWidth, finish, joints, herringbone, building.id);
+      if (strip.plain) strip.keys = Array(stations.length - 1).fill(null);
       for (let i = 1; i < stations.length; i++) {
         const a = stations[i - 1];
         const b = stations[i];
@@ -233,8 +263,9 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
         // A traced walk that climbs the bank behind the sidewalk does it in steps (photos 4693, 4701).
         const steps = type === 'entry-walk' && spec.source === 'paving-survey'
           && Math.abs(world.heightAt(b.x, b.z) - world.heightAt(a.x, a.z)) > BANK_GRADE * (b.along - a.along);
-        if (strip && !steps) strip.keys[i - 1] = key;
-        surfaces.push([key, { type, a, b, ...(strip && !steps ? { strip, at: i - 1 } : {}), material: finish.material, ...(steps ? { steps } : {}), brickEdge: spec.brickEdge, id: building.id, ...(joints ? { joints } : {}), ...(herringbone ? { herringbone } : {}) }]);
+        if (steps) (strip.steps ??= new Set()).add(i - 1);
+        else if (strip.plain) strip.keys[i - 1] = key;
+        surfaces.push([key, new Piece(strip, i - 1)]);
       }
     }
   }
@@ -406,13 +437,15 @@ function evenRuns(world, strip) {
     }
     return true;
   };
-  strip.ends = new Uint8Array(last);
+  const ends = new Uint8Array(last);
   for (let from = 0, to; from < last; from = to) {
     to = from + 1;
     if (keys[from] == null) continue;
     while (to < last && keys[to] === keys[from] && even(from, to + 1)) to++;
-    strip.ends[from] = to;
+    ends[from] = to;
   }
+  strip.ends = ends;
+  strip.keys = null;
 }
 
 export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEdge, joints, herringbone, steps, strip, at }) {
@@ -431,7 +464,7 @@ export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEd
   // Constant spacing in fractions of the width makes the stations share vertices
   // across the apron, including where it flares and crosses uneven ground.
   let crossSteps = a.crossSteps ?? 2;
-  if (strip) {
+  if (strip?.plain) {
     if (!strip.ends) evenRuns(world, strip);
     if (!strip.ends[at]) return; // drawn with the segment its run starts at
     crossSteps = strip.columns;
