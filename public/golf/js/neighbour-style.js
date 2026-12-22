@@ -243,7 +243,7 @@ function likelyHome(b, s, town) {
   // Ten or more corners under one roof, or two large storeys, leave few triangles to spare; the first none for a full porch.
   const cornered = b.poly.length > 9 && b.roofParts?.length === 1, intricate = cornered || busy && two, narrow = big || cornered;
   out.porch = build.porch === 'full' && narrow ? 'portico' : build.porch ?? 'stoop';
-  if (intricate) out.shutters = out.wall2 = null;
+  if (intricate || b.poly.length > 9 && out.porch === 'full') out.shutters = out.wall2 = null;
   out.dormers = { count: dormers, style: 'gable' };
   out.frontGable = false;
   out.bay = 'none';
