@@ -34,12 +34,15 @@ export function buildSurveyedPavement(buf, world, item) {
   const at = ([x, z], offset = lift) => [x, world.heightAt(x, z) + offset, z];
   const dist = (a, b) => (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
   // Split long edges at common midpoints so adjacent triangles follow the same terrain samples.
-  const broadLot = item.venueLot && item.driveable;
+  // Broad pieces split only where the ground bends under them.
+  const broadLot = item.venueLot && item.driveable || item.broad;
   const step = broadLot ? 4.3 : style.paving ? 2.8 : 1.4;
   const step2 = step * step;
-  const needsSplit = (a, b, d2) => {
+  // A long edge can lie flat while two thirds of it crosses a bump, and halving would then swap between the same two
+  // shapes for ever: a sliver under a hundredth of a square metre follows the ground well enough.
+  const needsSplit = (a, b, d2, sliver) => {
     if (d2 > step2) return true;
-    if (broadLot && d2 > 2.2 ** 2) {
+    if (broadLot && !sliver && d2 > 2.2 ** 2) {
       const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
       return Math.abs(world.heightAt(x, z) - 0.5 * (world.heightAt(...a) + world.heightAt(...b))) > 0.033;
     }
@@ -47,9 +50,10 @@ export function buildSurveyedPavement(buf, world, item) {
   };
   function drape(a, b, c) {
     const ab = dist(a, b), bc = dist(b, c), ca = dist(c, a);
-    const splitAB = needsSplit(a, b, ab) ? ab : 0;
-    const splitBC = needsSplit(b, c, bc) ? bc : 0;
-    const splitCA = needsSplit(c, a, ca) ? ca : 0;
+    const sliver = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 0.02;
+    const splitAB = needsSplit(a, b, ab, sliver) ? ab : 0;
+    const splitBC = needsSplit(b, c, bc, sliver) ? bc : 0;
+    const splitCA = needsSplit(c, a, ca, sliver) ? ca : 0;
     if (!splitAB && !splitBC && !splitCA) {
       buf.face([at(a), at(c), at(b)], colour, style.mat, [a, c, b]);
       return;
