@@ -931,7 +931,7 @@ export class Roam {
       if (strength > .35 && this.systems.authority === 'host') this.systems.peds.witnessCrash(v.x, v.z); // onlookers (peds.js)
       this.crashKick = { strength, side: (strongest.nx ?? 0) * Math.cos(this.cam.yaw) + (strongest.nz ?? 0) * Math.sin(this.cam.yaw) };
     }
-    if (v.kind !== 'heli' && v.kind !== 'cart') {
+    if (v.kind !== 'heli' && v.kind !== 'cart' && this.comfort.bonus !== 'off') {
       const drift = this.driftChain.step(v, dt, { impact: hits.some(h => h.kind === 'body') ? Infinity : impact });
       if (drift?.type === 'bank' && drift.points >= 25) {
         if (v.boost !== undefined) v.boost = Math.min(1, v.boost + 0.35);
@@ -3266,7 +3266,7 @@ export class Roam {
     hud.setSpeed(v ? (v.wrecked ? 'Wrecked' : `${core.speedText(v.speed)}${gear ? ` · ${gear}` : ''}${turbo}${altitude}${wet}${condition < 100 ? ` · ${condition}%` : ''}`) : '');
     const driving = v && v.kind !== 'heli' && v.kind !== 'cart';
     hud.showInstruments?.(driving && !(p.seat > 0) ? v : null, condition, wet.slice(3), v?.wrecked ? 2 : this.indicators.side);
-    hud.setDrift?.(v && !(p.seat > 0) && v.kind !== 'heli' && v.kind !== 'cart' && !v.wrecked ? this.driftChain.view() : null);
+    hud.setDrift?.(v && !(p.seat > 0) && v.kind !== 'heli' && v.kind !== 'cart' && !v.wrecked ? this.drivePlay.view() : null);
     const highBeams = v && !(p.seat > 0) && v.kind !== 'heli' && !v.wrecked ? this.highBeams : null;
     hud.setHighBeams(highBeams);
     hud.setFade(p.mode === 'down' ? p.fade * 0.85 : 0);

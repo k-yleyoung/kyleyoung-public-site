@@ -1,8 +1,10 @@
-// What makes a drive worth it beyond the car itself: the feel of speed (drive-motion.js, drive-passes.js) and stunt
-// jumps (stunt-jumps.js). One object on Roam while the player is at the wheel, called once per step and once per drawn
-// frame. The rules live in those pure modules; this one joins them to the camera, the sound, the HUD and the wallet.
+// What makes a drive worth it beyond the car itself: the feel of speed (drive-motion.js, drive-passes.js), stunt jumps
+// (stunt-jumps.js) and the small rewards for close passes and clean fast stretches (drive-rewards.js). One object on
+// Roam while the player is at the wheel, called once per step and once per drawn frame. The rules live in those pure
+// modules; this one joins them to the camera, the sound, the HUD and the wallet.
 import { ROUGH, RideMotion } from './drive-motion.js';
 import { passes, passLoudness } from './drive-passes.js';
+import { DriveRewards } from './drive-rewards.js';
 import { JUMP, isJump, stuntName } from './stunt-jumps.js';
 import { SURFACE } from './config.js';
 import { LOOSE } from './ground-grip.js';
@@ -14,13 +16,18 @@ export class DrivePlay {
   constructor(roam) {
     this.r = roam;
     this.ride = new RideMotion();
+    this.rewards = new DriveRewards();
     this.posts = [];
     this.flight = null; // the jump in the air
     this.landing = null; // ...and the one that still has to hold its line
   }
 
+  /** The comfort setting "Driving bonuses". */
+  get on() { return this.r.comfort?.bonus !== 'off'; }
+
   /** Another car, on foot, or put somewhere else: nothing carries over. */
   reset() {
+    this.rewards.reset();
     this.flight = this.landing = null;
   }
 
@@ -54,6 +61,12 @@ export class DrivePlay {
     let impact = 0;
     for (const h of hits) if (h.kind !== 'ground') impact = Math.max(impact, h.kind === 'body' ? Infinity : h.absorbed ?? h.speed ?? 0, (h.scrape ?? 0) * .3);
     this.fly(v, dt, impact);
+    if (!this.on || v.kind === 'cart') return;
+    const won = this.rewards.step(v, dt, { near, impact, road: this.surface(v) === SURFACE.ROAD });
+    if (!won) return;
+    if (v.boost !== undefined) v.boost = Math.min(1, v.boost + won.boost);
+    r.wallet?.awardCash?.(won.pay)?.then?.((earned) => { if (earned > 0) r.hud.setCash(r.wallet.cash); }, () => {});
+    if (won.type === 'clean') r.sfx?.('pickup', .35);
   }
 
   /** Follow a flight from the lip to the landing, and write it down once the car has held its line. */
@@ -73,6 +86,7 @@ export class DrivePlay {
     if (v.wrecked || impact > 5 || Math.abs(v.tip || 0) > .7) { this.landing = null; return; }
     if ((done.wait -= dt) > 0) return;
     this.landing = null;
+    if (!this.on) return;
     if (v.boost !== undefined) v.boost = Math.min(1, v.boost + .45);
     void this.note(done);
   }
@@ -86,6 +100,12 @@ export class DrivePlay {
     r.hud.showNotice([what, stuntName(kept.id, r.course?.roads), `${feet(metres)} ft in ${time.toFixed(1)} s`, clean ? 'clean landing' : '',
       kept.delta ? `+$${kept.delta}` : ''].filter(Boolean).join(' · '), kept.status === 'stunt-again' ? 2.2 : 3.6);
     r.sfx?.('pickup', .45);
+  }
+
+  /** The small readout under the speed: the drift chain first, else a near miss or a clean run. */
+  view() {
+    if (!this.on) return null;
+    return this.r.driftChain.view() ?? this.rewards.view();
   }
 
   /** The small camera movements of the drive, on top of the placed camera. */

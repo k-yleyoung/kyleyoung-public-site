@@ -76,11 +76,11 @@ test('the list survives a save, and a broken one is cleaned up', () => {
   assert.equal(recordStunt(readStunts(many), { x: -900, z: 900, metres: 20 }).delta, 0);
 });
 
-test('a landed jump is written down once the car has held its line, and not after a crash', async () => {
+test('a landed jump is written down once the car has held its line, not after a crash, and not when switched off', async () => {
   const world = makeWorld({ paint: () => SURFACE.ROAD });
   const kept = [], said = [];
-  const r = { world, course: { roads: [{ name: 'Test Street', pts: [[0, 0], [0, -200]] }] }, game: {}, hud: { showNotice: (t) => said.push(t), setCash() {} },
-    town: { update: async (a) => { kept.push(a); return recordStunt({}, a); } } };
+  const r = { world, course: { roads: [{ name: 'Test Street', pts: [[0, 0], [0, -200]] }] }, comfort: { bonus: 'on' }, game: {}, hud: { showNotice: (t) => said.push(t), setCash() {} },
+    town: { update: async (a) => { kept.push(a); return recordStunt({}, a); } }, driftChain: { view: () => null } };
   const play = new DrivePlay(r);
   const fly = (hit) => {
     const v = { kind: 'car', id: 'x', x: 0, z: 0, y: 0, speed: 25, lat: 0, heading: 0, air: 1, boost: 0, cleanly: true, health: 100 };
@@ -95,7 +95,10 @@ test('a landed jump is written down once the car has held its line, and not afte
   assert.match(said[0], /^New stunt jump · Test Street · 5\d ft in 0\.7 s · clean landing · \+\$\d+$/);
   assert.ok(v.boost > .4);
   fly(true);
+  r.comfort.bonus = 'off';
+  fly(false);
   assert.equal(kept.length, 1);
+  assert.equal(play.view(), null);
 });
 
 test('every listed crest is on a street and throws a coupe into the air, and it lands on its wheels', async () => {

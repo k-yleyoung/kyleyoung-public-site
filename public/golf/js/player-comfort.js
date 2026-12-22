@@ -4,9 +4,10 @@ export const COMFORT_OPTIONS = {
   vertical: ['Look up and down', { normal:'Normal', inverted:'Inverted' }],
   motion: ['Camera motion', { system:'Follow device', reduce:'Reduced' }],
   run: ['Sprint on foot', { hold:'Sprint button', auto:'At full stride' }],
+  bonus: ['Driving bonuses', { on:'Shown', off:'Off' }],
   hand: ['Touch controls', { right:'Stick on the left', left:'Stick on the right' }],
 };
-export const COMFORT_DEFAULTS = Object.freeze({ look:'1', vertical:'normal', motion:'system', run:'hold', hand:'right' });
+export const COMFORT_DEFAULTS = Object.freeze({ look:'1', vertical:'normal', motion:'system', run:'hold', bonus:'on', hand:'right' });
 const key = 'cta.comfort.v1';
 
 export function comfortSettings(values) {

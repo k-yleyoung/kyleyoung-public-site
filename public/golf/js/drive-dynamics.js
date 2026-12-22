@@ -90,6 +90,7 @@ export function ackermann(steer,wheelbase,track) {
 export const DRIFT = Object.freeze({
   minSpeed:7, minAngle:.2, spinAngle:1.4, settle:.3, grace:1.7,
   maxMultiplier:5, crash:3, key:'cta.driftBest',
+  circle:7.5, round:.12, // rad turned one way in a chain before going round in circles scores this little
 });
 
 function defaultStore() {
@@ -118,7 +119,7 @@ export class DriftChain {
   reset() {
     this.points=0; this.links=0; this.grace=0; this.hold=0;
     this.side=0; this.lastSide=0; this.drifting=false; this.angle=0;
-    this.result=null; this.resultTime=0; this.lastHeading=null;
+    this.result=null; this.resultTime=0; this.lastHeading=null; this.turned=0;
   }
   get multiplier() { return Math.min(DRIFT.maxMultiplier,1+this.links*.5); }
   get active() { return this.points>0; }
@@ -156,6 +157,8 @@ export class DriftChain {
         this.hold=0;
       }
       this.drifting=true;
+      if(Math.sign(yawRate)!==Math.sign(this.turned)) this.turned=0;
+      this.turned+=yawRate*dt;
       const qualifying=this.hold<DRIFT.settle;
       this.hold+=dt;
       if(this.hold>=DRIFT.settle) {
@@ -164,7 +167,7 @@ export class DriftChain {
         if(qualifying && this.points>0) this.links+=side!==this.lastSide?1:.5;
         // Points grow with angle and speed. Angle is capped so spinning gains nothing.
         const deg=Math.min(angle,1.1)*57.3;
-        this.points+=dt*deg*Math.min(v.speed,40)*.12;
+        this.points+=dt*deg*Math.min(v.speed,40)*.12*(Math.abs(this.turned)>DRIFT.circle?DRIFT.round:1);
         this.grace=DRIFT.grace;
         this.lastSide=side;
         return null;
