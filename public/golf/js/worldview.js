@@ -553,7 +553,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     cell.mesh = null;
     cell.signs = null;
     if (indexCount) {
-      cell.mesh = new THREE.Mesh(GeoBuffer.geometryFromParts(list), nearMat);
+      cell.mesh = new THREE.Mesh(GeoBuffer.geometryFromParts(list, true), nearMat);
       batchCityMesh(cell.mesh, batches);
       cell.mesh.castShadow = true;
       cell.mesh.matrixAutoUpdate = false;
@@ -955,7 +955,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     // The near buffer already built for an undamaged building ({buf, result}), or null (destruct-view.js).
     buildingGeometry: (id) => {
       const part = replaced.has(id) ? null : where.get(id)?.parts.get(id);
-      return part?.result ? { buf: part, result: part.result } : null;
+      // Its own copy: the part looks into its whole cell's arrays, and damage keeps this for as long as the ruin stands.
+      return part?.result ? { buf: Object.assign(new GeoBuffer(), part, Object.fromEntries(Object.entries(part).filter(([, v]) => ArrayBuffer.isView(v)).map(([k, v]) => [k, v.slice()]))), result: part.result } : null;
     },
   };
 }
