@@ -6540,23 +6540,23 @@ export function* signSteps(signs, makeCanvas) {
     ctx.font = `bold ${rowH * 0.62}px Helvetica, Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    const middle = x + used / 2;
     ctx.save();
-    if (x) ctx.translate(x, 0);
-    ctx.beginPath(); ctx.rect(0, y, used, rowH); ctx.clip();
+    ctx.beginPath(); ctx.rect(x, y, used, rowH); ctx.clip();
     if (s.lettering === 'marquee' || s.lettering === 'market') {
       const marquee = s.lettering === 'marquee';
       ctx.font = marquee ? `300 ${rowH*.84}px "Arial Narrow", Helvetica, sans-serif` :
         `italic bold ${rowH*.87}px Georgia, serif`;
       const baseline = y + rowH * .55;
       ctx.fillStyle = marquee ? '#293946' : '#942623';
-      ctx.fillText(s.text, used*.5 + rowH*.023, baseline + rowH*.047, used*.96);
+      ctx.fillText(s.text, middle + rowH*.023, baseline + rowH*.047, used*.96);
       ctx.fillStyle = s.ink ?? '#fff';
-      ctx.fillText(s.text, used*.5, baseline, used*.96);
+      ctx.fillText(s.text, middle, baseline, used*.96);
       ctx.restore();
       continue;
     }
     if (s.drawLettering) {
-      ctx.translate(0, y);
+      ctx.translate(x, y);
       s.drawLettering(ctx, used, rowH);
       ctx.restore();
       continue;
@@ -6568,7 +6568,7 @@ export function* signSteps(signs, makeCanvas) {
       if (s.frame !== false) {
         ctx.strokeStyle = fg;
         ctx.lineWidth = 1.45;
-        ctx.strokeRect(3, y + 3, used - 6, rowH - 6);
+        ctx.strokeRect(x + 3, y + 3, used - 6, rowH - 6);
       }
       size = rowH * 0.285;
       ctx.font = `bold ${size}px Helvetica, Arial, sans-serif`;
@@ -6580,9 +6580,9 @@ export function* signSteps(signs, makeCanvas) {
       if (s.halo) {
         ctx.strokeStyle = s.halo;
         ctx.lineWidth = 3.3;
-        ctx.strokeText(label, used / 2, baseline);
+        ctx.strokeText(label, middle, baseline);
       }
-      ctx.fillText(label, used / 2, baseline);
+      ctx.fillText(label, middle, baseline);
     }
     ctx.restore();
   }
