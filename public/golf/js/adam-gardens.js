@@ -346,6 +346,8 @@ function cornerstone(b,g){
     g.quad(f,u-.29,.526,.58,2.314,.091,[0,0,.138],'GLASS');
   }
   const features=b.fit.features.filter(v=>!(v.kind==='window'&&v.face==='front')).map(v=>{
+    // The front wing's eave is 3.25 m above the drive in 3417, so its two west windows sit low under it.
+    if(v.kind==='window'&&v.face==='left'&&v.u>.7&&v.u<.85)return {...v,y:.28,h:1.5};
     if(v.kind==='porch'&&v.face==='left')return {...v,roofRise:1.14,roofMaterial:'metal',gableColour:white,postWidth:.134};
     if(v.kind==='porch')return {...v,u0:.204,u1:.29,columns:2,roofRise:1,postColour:'#743b2f',gableColour:'#734632'};
     return v;

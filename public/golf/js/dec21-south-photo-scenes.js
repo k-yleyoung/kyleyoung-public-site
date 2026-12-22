@@ -571,12 +571,14 @@ function cenexCanopy() {
     else if (has(CENEX[3])) corner(same(p, CENEX[3]), 0.8);
   });
   const link = outward([[170.9, 3622], [174, 3625.2], [184, 3614.9], [177, 3615.6]]);
-  both.slab(link, 5.6, '#e9e9e6', 'METALROOF').walls(link, 4.95, 5.6, red, 'PLAIN'); near.slab(link, 4.95, '#f2f2ef', 'PLAIN', [0, -1, 0]);
+  both.slab(link, 5.6, '#e9e9e6', 'METALROOF'); near.walls(link, 4.95, 5.6, red, 'PLAIN').slab(link, 4.95, '#f2f2ef', 'PLAIN', [0, -1, 0]);
   // Round white columns in two rows of four across the roof and a pair under each point, with the pumps between them.
   const at = (d, e) => [190.4 - 0.65 * d + 0.76 * e, 3602 - 0.76 * d - 0.65 * e], round = (g, [x, z], r, a, b, c, n) =>
     g.prism(Array.from({ length: n }, (_, k) => [x + r * Math.cos((k * 2 * Math.PI) / n), z + r * Math.sin((k * 2 * Math.PI) / n)]), a, b, c, 'METAL', { top: false });
   for (const [d, row] of [[5, [-3.5, -8, -13, -17.5]], [14.3, [-3.5, -8, -13, -17.5]], [-1.6, [-9.3, -11.9]], [21.2, [-9.3, -11.9]]]) for (const e of row) {
-    round(near, at(d, e), 0.2, -0.5, y0, '#eceeec', 8); far.post(...at(d, e), 0.36, -0.5, y0, '#eceeec', 'METAL', false);
+    round(near, at(d, e), 0.2, -0.5, y0, '#eceeec', 8);
+    // From afar the two long rows of columns are flat strips, front and back.
+    if (d > 0 && d < 20) for (const k of [0.18, -0.18]) { const f = frame(at(d, e + k), at(d, e - k)); far.quad(f, 0, -0.5, f.L, y0 + 0.5, 0, '#eceeec', 'METAL'); }
   }
   for (const d of [5, 14.3]) for (const e of [-5.7, -10.5, -15.3]) {
     const [x, z] = at(d, e), f = frame(at(d + 0.42, e - 0.55), at(d + 0.42, e + 0.55));

@@ -3,18 +3,18 @@
 import { frame, group, glass } from './corridor-photo-fronts.js';
 
 const UP = [0, 1, 0], DOWN = [0, -1, 0];
-const sides = ([x0, z0, x1, z1]) => ({ south: frame([x0, z1], [x1, z1]), north: frame([x1, z0], [x0, z0]), west: frame([x0, z0], [x0, z1]), east: frame([x1, z1], [x1, z0]) });
-const ring = ([x0, z0, x1, z1]) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+export const sides = ([x0, z0, x1, z1]) => ({ south: frame([x0, z1], [x1, z1]), north: frame([x1, z0], [x0, z0]), west: frame([x0, z0], [x0, z1]), east: frame([x1, z1], [x1, z0]) });
+export const ring = ([x0, z0, x1, z1]) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 
 /** Gabled block: [x0, z0, x1, z1] with its ridge along 'x' or 'z'; walls from y0, optional foot of another material up to y1. */
-function wing(g, near, far, r, axis, y0, eave, ridge, { wall, mat, roof, trim, out = .6, foot = null, gable = wall, gableMat = mat, hidden = () => false }) {
+export function wing(g, near, far, r, axis, y0, eave, ridge, { wall, mat, roof, roofMat = 'SHINGLE', trim, out = .6, foot = null, gable = wall, gableMat = mat, hidden = () => false }) {
   const s = sides(r), [e1, e2] = axis === 'x' ? [s.west, s.east] : [s.south, s.north], [l1, l2] = axis === 'x' ? [s.south, s.north] : [s.east, s.west];
   // From afar a wall and its concrete foot are one panel.
   const side = f => { if (!foot) g.quad(f, 0, y0, f.L, eave - y0, 0, wall, mat); else { near.quad(f, 0, foot.top, f.L, eave - foot.top, 0, wall, mat).quad(f, 0, y0, f.L, foot.top - y0, .02, foot.colour, 'CONCRETE'); far.quad(f, 0, y0, f.L, eave - y0, 0, wall, mat); } };
   for (const f of [l1, l2]) {
     const half = e1.L / 2, k = (ridge - eave) / half, low = eave - out * k;
     if (!hidden(f)) side(f);
-    g.face([f.p(-out, low, out), f.p(f.L + out, low, out), f.p(f.L + out, ridge, -half), f.p(-out, ridge, -half)], roof, 'SHINGLE', [f.n[0], 2.5, f.n[2]]);
+    g.face([f.p(-out, low, out), f.p(f.L + out, low, out), f.p(f.L + out, ridge, -half), f.p(-out, ridge, -half)], roof, roofMat, [f.n[0], 2.5, f.n[2]]);
     near.box(f, -out, low - .2, f.L + 2 * out, .2, out + .02, .08, trim, 'PLAIN').face([f.p(-out, low - .03, out), f.p(f.L + out, low - .03, out), f.p(f.L + out, low + out * k - .05, 0), f.p(-out, low + out * k - .05, 0)], trim, 'PLAIN', DOWN);
   }
   for (const f of [e1, e2]) {

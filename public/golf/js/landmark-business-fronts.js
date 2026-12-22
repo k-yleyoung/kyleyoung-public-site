@@ -9,6 +9,7 @@ import { axiomFront, axiomEast, archedBrick, elkhorn } from './jackson-street-fr
 import { courtRow, EAST_ROW, WEST_ROW } from './third-street-court.js';
 import { ELEVATOR, LEG, elevator, mill, pumpHouse, grainLeg, office, steelStore } from './milbank-mills.js';
 import { V_PLAN, TALL_PLAN, vBillboard, century21 } from './washington-billboards.js';
+import { hospitalLink, technicalSchool, airfieldOffice, freeMethodist } from './county-photo-fronts.js';
 import { SHOP_DETAILS, shopDetails, blueShed } from './shop-photo-details.js';
 import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
 
@@ -317,7 +318,7 @@ const PROP_SOURCE = 'landmark-business-fronts';
 function libraryRear() {
   const s = frame([184.22, 1407.52], [215.31, 1407.74]), g = group({ near: true }), black = '#33383d', out = 1.55;
   windowOn(g, s, 22.6, 1.15, 1.2, 1.55, '#d9dcda', .16);
-  g.face([s.p(20, 3.7, out), s.p(24.6, 3.7, out), s.p(24.6, 5.55, .04), s.p(20, 5.55, .04)], black, 'METALROOF', [0, 1, .8]).face([s.p(24.6, 3.62, out), s.p(20, 3.62, out), s.p(20, 5.47, .04), s.p(24.6, 5.47, .04)], '#5f4a38', 'WOOD', DOWN);
+  g.face([s.p(20, 3.7, out), s.p(24.6, 3.7, out), s.p(24.6, 5.55, .04), s.p(20, 5.55, .04)], black, 'METALROOF', [0, 1, .8]).face([s.p(24.6, 3.62, out), s.p(20, 3.62, out), s.p(20, 5.47, .04), s.p(24.6, 5.47, .04)], '#5f4a38', 'WOOD', [0, -1, 0]);
   for (const u of [20.1, 22.2, 24.4]) { g.box(s, u, 3.6, .12, .14, out - .1, out - .1, '#4b3a2d', 'WOOD', { bottom: true }).box(s, u, 3.6, .12, 1.85, .1, .08, '#4b3a2d', 'WOOD'); }
   for (const u of [5.2, 29.2]) g.box(s, u, 5.35, .9, .16, .75, .6, '#3f4448', 'METAL', { bottom: true, back: true }); g.box(s, 12.5, 3.3, .35, .22, .2, .18, '#8b8f91', 'METAL', { bottom: true });
   const both = group(), a = [215.75, 1406.4], b = [217.85, 1406.4], d = 5.2, gable = frame(a, b), wall = '#e6e7e3';
@@ -371,6 +372,10 @@ add(962449709, 'Third Street', [-548, 1461], [4550, 4873], 'classroom-block', cl
 add(153511321, 'Dickinson Street', [-405.28, 1368.31], [4951, 57, 58], 'dickinson-school', dickinsonSchool);
 add(961, 'Edgewood Drive', [-715.92, 1235.17], [916, 674, 4872], 'first-baptist', firstBaptist);
 add(50202561, 'Maple Street', [711, 275], [4969, 5162], 'care-centre', morningside);
+add(116, 'N Washington Street', [253.94, -895.11], [3841, 3844, 3847, 3850], 'hospital-link', hospitalLink, 110);
+add(881, 'Springhill Street', [-301.08, 1172.08], [5371, 5372, 5095, 5132], 'technical-school', technicalSchool, 75);
+add(2392287810, 'Liv 247', [2993.55, 3572.66], [942, 939, 5079], 'airfield-office', airfieldOffice, 75, 'commercial');
+add(546731676, 'Jackson Street', [-467.91, 1742.43], [4754, 4670, 4671], 'free-methodist', freeMethodist, 75);
 add(823002658, 'Leeper Street', [94.89, 2575], [1370, 1373], 'steel-shed', blueShed, 45);
 add(612433118, 'Morningside Drive', [845, 267], [5162], 'steel-store', careStore, 39, 'shed');
 add(639948248, 'Brunswick Street', [808.75, 2382.57], [5190, 1905], 'feed-mill', mill, 75);
@@ -388,7 +393,6 @@ const built = new Map();
 const within = (b, [x, z], reach) => b.poly?.some(([a, c]) => Math.hypot(a - x, c - z) < reach);
 
 export function landmarkBusinessFit(b) {
-  if (b?.id === 895386089 && b.fit?.outlineWalls && !b.fit.streetDetails) return { ...b, fit: { ...b.fit, blankFaces: [...(b.fit.blankFaces ?? []), ...LIBRARY_BLANK], streetDetails: libraryRear() } };
   if (!b || b.fit?.streetReference || b.style?.source === 'seen' || b.industrialSite || !Array.isArray(b.poly)) return b;
   const s = SITES.get(b.id), hut = HUT.get(b.id);
   if (!(s ? within(b, s.camera, s.reach) : hut && (hut.plan || b.poly.length === 4) && within(b, hut.camera, 110))) return b;
@@ -408,7 +412,7 @@ export function landmarkBusinessFit(b) {
 const ROOF_RETURNS = [[141.5, 3014.5, 7.6364898681640625, 3, 0], [244.5, 3614.5, 5.071533203125, 1.5, 0], [257.5, 3614.5, 5.1990814208984375, 1.5, 0]];
 
 // Returns off the old gymnasium's and the classroom block's roof edges; the photos show bare walls there (0741, 4550, 4873).
-const GYM_RETURNS = [[-774.5, 1488.5, 4.7013092041015625, 1.5, 0], [-760.5, 1488.5, 3.8755340576171875, 1.5, 0], [-743.5, 1533.5, 11.367538452148438, 3, 0], [-743.5, 1527.5, 10.37353515625, 3, 0], [-729.5, 1461.5, 9.0379638671875, 4, 0],
+const GYM_RETURNS = [[-795.5, 1546.5, 10.208358764648438, 2, 0], [-774.5, 1488.5, 4.7013092041015625, 1.5, 0], [-760.5, 1488.5, 3.8755340576171875, 1.5, 0], [-743.5, 1533.5, 11.367538452148438, 3, 0], [-743.5, 1527.5, 10.37353515625, 3, 0], [-729.5, 1461.5, 9.0379638671875, 4, 0],
   [-723.5, 1511.5, 5.60992431640625, 3, 0], [-723.5, 1525.5, 6.0510101318359375, 2, 0], [-723.5, 1521.5, 5.72515869140625, 2.5, 0], [-719.5, 1492.5, 4.6101531982421875, 2.5, 0]];
 const CLASS_RETURNS = [[-652.5, 1517.5, 6.21875, 2, 0], [-629.5, 1464.5, 6.364957809448242, 1.5, 0], [-620.5, 1505.5, 5.98089599609375, 2, 0], [-610.5, 1534.5, 8.731597900390625, 2, 0], [-619.5, 1496.5, 3.9002532958984375, 1.5, 0], [-599.5, 1534.5, 8.234725952148438, 2.5, 0]];
 // Returns off First Baptist's gable end, spire and eave.
@@ -419,12 +423,19 @@ const MILL_RETURNS = [[839.5, 2437.5, 4.612152099609375, 3, 0], [839.5, 2435.5, 
   [871.5, 2497.5, 4.9044952392578125, 2.5, 0], [886.5, 2427.5, 20.099700927734375, 3.5, 0], [885.5, 2454.5, 40, 5, 0], [897.5, 2458.5, 23.52520751953125, 2.5, 0], [914.5, 2466.5, 23.449081420898438, 2, 0],
   [912.5, 2471.5, 9.118621826171875, 2, 0], [923.5, 2470.5, 32.332977294921875, 2.5, 0], [905.5, 2486.5, 5.480118274688721, 1.5, 0], [815.5, 2523.5, 8.517120361328125, 2, 0]];
 
+// Returns off the youth library's back awning and its white shed; the photo shows bare wall and pavement (0148).
+const LIBRARY_RETURNS = [[207.5, 1408.5, 6.825286865234375, 2, 0], [216.5, 1404.5, 5.455902099609375, 1.5, 0]];
+
 /** Adds the small structures and hydrants the map lacks, each once its neighbouring house or street is on the map. */
 function finish(course) {
   if (!Array.isArray(course?.buildings)) return;
   // St Columban is fitted from its own survey, which the passes above leave alone: only the photographed details go on.
   const church = course.buildings.findIndex(b => b?.id === 913 && b.fit && b.style && b.roofParts?.length && !b.fit.streetDetails);
   if (church >= 0) course.buildings[church] = columbanDetails(course.buildings[church]);
+  // The youth library likewise: only its photographed back is added.
+  const library = course.buildings.findIndex(b => b?.id === 895386089 && b.fit?.outlineWalls && !b.fit.streetDetails);
+  if (library >= 0) { const b = course.buildings[library]; course.buildings[library] = { ...b, fit: { ...b.fit, blankFaces: [...(b.fit.blankFaces ?? []), ...LIBRARY_BLANK], streetDetails: libraryRear() } };
+    course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...LIBRARY_RETURNS]; }
   course.buildings.forEach((b, i) => { if (SHOP_DETAILS.has(b?.id)) course.buildings[i] = shopDetails(b); });
   const have = new Map(course.buildings.map(b => [b?.id, b]));
   for (const [id, model, rows] of [[130922980, 'sonic-stalls', ROOF_RETURNS], [639948248, 'feed-mill', MILL_RETURNS], [961, 'first-baptist', CHURCH_RETURNS], [240976059, 'school-gym', GYM_RETURNS], [962449709, 'classroom-block', CLASS_RETURNS]])
