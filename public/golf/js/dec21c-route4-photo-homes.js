@@ -443,7 +443,7 @@ picture(5037, 'West Polk Street', [-815.69, 1367.6], [
   // white posts over cream piers, white picket rail, varnished door, wooden steps.
   [353195267, {
     extra: { front: -.1534 }, parts: [S(-8, 8, -3.7, 3.7, 3.5, 5.3, 'hip', 'u')],
-    style: mainPorch(siding('#aca296', '#75675e', '#eceae2', { garage: none })), fit: S.raise(.9, '#a39c8c', 'block'),
+    style: mainPorch(siding('#aca296', '#75675e', '#eceae2', { garage: none })), fit: { ...S.raise(.9, '#a39c8c', 'block'), outlineWalls: false },
     add: [under(0, 1, 2.2, 2, { postColour: '#eceae2', postWidth: .34, postShape: 'tapered', postBase: { colour: '#c9bd9c', width: .55, height: .8, toGrade: true, material: 'stucco' }, railing: true, stepAt: .28, deckColour: '#8b7c6a', skirtColour: '#8b8577' }),
       tall('front', .1, .95, .6, 1.4), { ...door(.31, '#7a4a2c', .3), glazedPanel: { sill: .35, tint: .4 } }, tall('front', .66, .85, .6, 1.45), ...lights('left', [.3, .7], .95, .7, 1.3), ...lights('right', [.35, .75], .95, .7, 1.3)],
     planting: [bush(.62, 2.8, 1.2, '#3d5528', 3), bush(.92, 1.2, 1.3, '#5b7540', 3)],
@@ -567,9 +567,9 @@ picture(5046, 'Bryan Street', [-355.96, 1266.34], [
   [136234596, {
     parts: [P(-4.7, 4.7, -3, 5, 3.6, 5.7, 'gable', 'u'), P(-1.9, 4.7, -7.4, -1, 3.6, 5.2, 'gable', 'v'), P(.1, 4.7, -1, 7.3, 3.6, 5.6, 'gable', 'v')], extra: P.outline([-4.7, 5], [.1, 5], [.1, 7.3], [4.7, 7.3], [4.7, -7.4], [-1.9, -7.4], [-1.9, -3], [-4.7, -3]),
     style: siding('#b3ac9d', '#98867a', '#a59d8d', { wall2: { where: 'gables', material: 'shingle', colour: '#e9e7df' } }), fit: { ...P.raise(.65, '#5f5b54', 'block') },
-    add: [boards('front', .64, .885, .35, 3, '#eeece4', 'wood', { projection: .16 }), framed(tall('front', .763, 1.05, .75, 1.75), '#e9e7df'), porch(.63, .895, .7, 'shed', 0, { roofOnly: true, roofRise: .5, colour: '#eeece4' }), vent(.755, 4.2, 'front', .35, .35, '#c9b87a'),
+    add: [boards('front', .64, .885, .35, 3, '#eeece4', 'wood', { projection: .16 }), framed(tall('front', .763, 1.05, .75, 1.75), '#e9e7df'), porch(.63, .895, .7, 'shed', 0, { roofOnly: true, roofRise: .5, colour: '#eeece4', treadWidth: .2, concreteColour: '#5f5b54' }), vent(.755, 4.2, 'front', .35, .35, '#c9b87a'),
       porch(.2, .505, 1.9, 'shed', 1, { postAt: .06, roofRise: .35, colour: '#a59d8d', postWidth: .4, deckColour: '#6d675e', stepAt: .75, skirtColour: '#5f5b54' }), framed(tall('front', .13, .8, .55, 1.7), '#4d5c54'), { ...door(.29, '#e6e4dc', .3), glazedPanel: { sill: .4, tint: .5 } }, tall('front', .42, .8, .5, 1.75),
-      ...[.45, .68].map(u => framed(tall('left', u, .85, .55, 1.7), '#4d5c54')), porch(.36, .56, .7, 'shed', 0, { face: 'left', roofOnly: true, roofRise: .5, colour: '#d9d1bd' }), P.chimney(-1, -3, 6.6, '#8d5f51')],
+      ...[.45, .68].map(u => framed(tall('left', u, .85, .55, 1.7), '#4d5c54')), porch(.36, .56, .7, 'shed', 0, { face: 'left', roofOnly: true, roofRise: .5, colour: '#d9d1bd', treadWidth: .2, concreteColour: '#5f5b54' }), P.chimney(-1, -3, 6.6, '#8d5f51')],
     planting: [bush(1.04, 1.2, 1.8, '#a9ad3c', .4)],
   }],
 ]);
@@ -902,7 +902,7 @@ picture(5076, 'Commercial Street', [1210.73, 1671.9], [
   // Grey ribbed-steel mobile home, end-on: bright blue skirting and roof edge, one narrow window with blue shutters, new board fence at the left.
   [369347279, {
     parts: [P(-2.4, 2.4, -11.9, 11.9, 3.1, 3.85, 'gable', 'v')], style: { ...siding('#837d76', '#b9c3cc', '#7f9cbb', { garage: none }), wall: 'metal', roofMaterial: 'metal' }, fit: P.raise(.65, '#4a6c9f'),
-    add: [boards('front', 0, 1, -.65, .05, '#4a6c9f', 'metal', { projection: .15 }), shut(framed(tall('front', .37, .38, 1.05, 1), '#ecece8'), '#5474a5'), ...[.2, .42, .66, .84].map(u => framed(tall('left', u, .75, .95, 1), '#ecece8')), man(.54, 'left', '#dcdad4'), ...fences([P.world(-2.6, 8.8), P.world(-6.6, 8.8), P.world(-6.6, -3)], 1.75, '#b58d66')],
+    add: [shut(framed(tall('front', .37, .38, 1.05, 1), '#ecece8'), '#5474a5'), ...[.2, .42, .66, .84].map(u => framed(tall('left', u, .75, .95, 1), '#ecece8')), man(.54, 'left', '#dcdad4'), ...fences([P.world(-2.6, 8.8), P.world(-6.6, 8.8), P.world(-6.6, -3)], 1.75, '#b58d66')],
     planting: [bush(-.35, 1.4, .8, '#5d7f3c', .3), bush(.02, 1.6, .8, '#5d7f3c', 1.2)],
   }],
 ]);
@@ -982,7 +982,7 @@ P = lot(798.41, -2675.35, -0.0004, 248.187, 248.03, 21);
 picture(5084, 'Liv 228', [800.86, -2696.9], [
   // White double-wide on dark field-stone skirting: green shutters, little gable over the big window, dark green deck.
   [86341338, {
-    parts: [P(-9.7, 9.8, -4.3, 4.2, 3.5, 4.8, 'gable', 'u')], style: siding('#e9ebec', '#878b87', trim, { garage: none, chimney: 'none' }), fit: P.raise(1.05, '#7a7c7e', 'stone'),
+    parts: [P(-9.7, 9.8, -4.3, 4.2, 3.55, 4.8, 'gable', 'u')], style: siding('#e9ebec', '#878b87', trim, { form: 'ranch', garage: none, chimney: 'none' }), fit: P.raise(1.3, '#7a7c7e', 'stone'),
     add: [shut(tall('front', .08, .9, .7, 1.2), '#476259'), shut(tall('front', .24, .9, .65, 1.2), '#476259'), shut(tall('front', .335, .55, .95, .85), '#476259'), { ...door(.435, '#dfe3e0', .3), glazedPanel: { sill: .35, tint: .5 } }, shut(triple(.555, 1.5, .6, 1.3), '#476259'), peak(.45, .665, .8, .3), shut(pair(.705, 1.1, .7, 1.25), '#476259'), shut(pair(.875, 1.7, .7, 1.25), '#476259'),
       porch(.385, .635, 2.4, 'none', 0, { railing: true, railPattern: 'horizontal', colour: '#41574e', postColour: '#41574e', deckColour: '#6d6a60', stepAt: .8, skirtColour: '#41574e' })],
   }],
@@ -1202,7 +1202,7 @@ picture(5103, 'Lakeview Drive', [974.65, 121.69], [
 ]);
 picture(5104, 'Lakeview Drive', [974.65, 121.69], [], [
   // Taupe brick with arched entry and windows, charcoal roof, white siding toward the back.
-  [335583609, { wall: 'brick', wallColour: '#aa9f8e', roofColour: '#73767f', trim: '#e6e4de', porch: 'recessed' }],
+  [335583609, { form: 'ranch', wall: 'brick', wallColour: '#aa9f8e', roofColour: '#73767f', trim: '#e6e4de', porch: 'recessed' }],
 ]);
 
 // ================================================= East Street duplexes
@@ -1266,7 +1266,7 @@ picture(5110, '16th Street', [739.73, 520.16], [
   // left, stone entry, open double garage at the right, roses by the drive.
   [254793263, {
     parts: [P(-4.4, 9.2, -3.1, 5.9, 3.05, 4.9, 'hip', 'u'), P(-9.3, -4.2, -4.2, 5.4, 4, 5.1, 'hip', 'v'), P(-2.4, 3.4, -6.3, -2.5, 3, 4, 'hip', 'v')], extra: P.outline([-9.3, 5.4], [-4.4, 5.4], [-4.4, 5.9], [9.2, 5.9], [9.2, -3.1], [3.4, -3.1], [3.4, -6.3], [-2.4, -6.3], [-2.4, -4.2], [-9.3, -4.2]),
-    style: siding('#cdbda0', '#b9b7b5', '#e4dcc8', { chimney: 'none' }), fit: { ...P.raise(.35, '#a3917d', 'stone'), outlineWalls: false }, driveway: P.drive(5, 5.9, 5.4),
+    style: siding('#cdbda0', '#b9b7b5', '#e4dcc8', { form: 'ranch', chimney: 'none' }), fit: { ...P.raise(.35, '#a3917d', 'stone'), outlineWalls: false }, driveway: P.drive(5, 5.9, 5.4),
     add: [overhead(.77, 4.7, 2.15, 'front', '#4a443e'), door(.41, '#ecebe4', .3), boards('front', .43, .485, -.1, 2.4, '#a3907c', 'stone', { projection: .1 }), pair(.555, 2, .6, 1.4), boards('front', 0, .262, -.3, 1.15, '#a3907c', 'stone', { projection: .06 }), shut(tall('front', .19, 1.1, 2.1, 1.1), '#33343a'), glass('front', .18, 1.6, .15, .7, '#d9d2c2', [2, 1]),
       porch(.29, .5, 1.2, 'shed', 1, { postAt: .97, roofRise: .2, colour: '#e4dcc8', postWidth: .14, concreteColour: '#b3aca0' })],
     planting: [bush(1, 3, 2.3, '#6d8f45', 3), bush(.33, 1.4, .8, '#4c6a3a', 1.8)],
@@ -1361,7 +1361,7 @@ picture(5118, 'Garr Field Avenue', [-977.17, 2468.74], [
   [825007440, {
     storeys: 1, parts: [S(-7.9, 7.9, -5.3, 4.4, 3.65, 6, 'gable', 'u'), S(-7.9, -2.5, 0, 5.3, 3.65, 5.4, 'gable', 'v')], extra: { ...S.outline([-7.9, 5.3], [-2.5, 5.3], [-2.5, 4.4], [7.9, 4.4], [7.9, -5.3], [-7.9, -5.3]), front: -1.5478 },
     style: siding('#e8ebee', '#777980', trim, { garage: none, chimney: 'none' }), fit: { ...S.raise(.35, '#bfae9b', 'brick'), outlineWalls: false }, driveway: S.drive(5, 4.4, 6),
-    add: [boards('front', 0, .342, -.35, .95, '#bfae9b', 'brick', { projection: .08 }), boards('front', .345, .495, -.35, 3.4, '#bfae9b', 'brick', { projection: .03 }), triple(.17, 2.4, 1.6, 1.4), porch(.06, .285, .7, 'shed', 0, { roofOnly: true, roofRise: .35, eave: 3.4, datum: 223.95, colour: trim, roofColour: '#3a3a3f' }), glass('front', .17, 1.2, 0, .7, '#e8e8e4', [2, 1]),
+    add: [boards('front', 0, .342, -.35, .95, '#bfae9b', 'brick', { projection: .08 }), boards('front', .345, .495, -.35, 3.4, '#bfae9b', 'brick', { projection: .03 }), triple(.17, 2.4, 1.6, 1.4), porch(.06, .285, .7, 'shed', 0, { roofOnly: true, roofRise: .35, eave: 3.4, datum: 223.95, colour: trim, roofColour: '#3a3a3f', treadWidth: .2, concreteColour: '#b9ad9d' }), glass('front', .17, 1.2, 0, .7, '#e8e8e4', [2, 1]),
       { ...door(.42, '#eceeec', .1), sidelights: true }, porch(.34, .53, 1.6, 'none', 0, { railing: true, colour: '#5d5048', postColour: '#5d5048', concreteColour: '#b9b2a6', stepAt: .15 }), overhead(.635, 2.4, 2), overhead(.85, 2.6, 2), shut(tall('front', .645, .85, 2.3, 1.2), '#6d4b4c'), shut(tall('front', .885, .85, 2.3, 1.2), '#6d4b4c')],
     planting: [bush(.01, 2.2, 1.8, '#6d8f45', .9)],
   }],
