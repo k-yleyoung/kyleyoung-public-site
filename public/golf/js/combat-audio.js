@@ -387,7 +387,7 @@ export class CombatAudio {
   whiz(weapon, miss) { this.play('whiz', { gain: 0.5 / (1 + miss), wet: 0.05, rate: weapon === 'rifle' ? 1.2 : 0.9 }); }
 
   /** Schedule a reload's sounds over its `seconds`. */
-  reload(weapon, seconds, perRound = 0) {
+  reload(weapon, seconds, perRound = 0, from = 0) {
     this.cancelReload();
     const each = PER_ROUND_SOUNDS[weapon];
     if (each && perRound > 0 && seconds > 0) {
@@ -404,7 +404,8 @@ export class CombatAudio {
     const steps = RELOADS[weapon];
     if (!steps || !(seconds > 0)) return;
     for (const [at, name, gain] of steps) {
-      const node = this.play(name, { gain: gain * 0.6, wet: 0.06, delay: at * seconds, rate: 0.97 + Math.random() * 0.06 });
+      if (at < from) continue;
+      const node = this.play(name, { gain: gain * 0.6, wet: 0.06, delay: (at - from) * seconds, rate: 0.97 + Math.random() * 0.06 });
       if (node) this.reloadNodes.push(node);
     }
   }

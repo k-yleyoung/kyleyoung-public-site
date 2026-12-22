@@ -427,14 +427,16 @@ export class RoamHud {
     this.weapon.classList.toggle('reloading', !!w.reloading);
   }
 
-  /** Crosshair: 'off', 'dot' (a gun drawn) or 'aim' (aiming), opened up by `spread` (radians). */
-  setCrosshair(mode, spread = 0) {
-    if (this.crossMode === mode && this.crossSpread === spread) return;
+  /** Crosshair: 'off', 'dot' (a gun drawn) or 'aim' (aiming), open by `gap` px; `blocked`: a corner beside the player stops the round first. */
+  setCrosshair(mode, gap = 4, blocked = false) {
+    if (this.crossMode === mode && this.crossGap === gap && this.crossBlocked === blocked) return;
     this.crossMode = mode;
-    this.crossSpread = spread;
+    this.crossGap = gap;
+    this.crossBlocked = blocked;
     this.cross.hidden = mode === 'off';
     this.cross.classList.toggle('aim', mode === 'aim');
-    this.cross.style.setProperty('--gap', `${Math.round(4 + spread * 260)}px`);
+    this.cross.classList.toggle('blocked', !!blocked);
+    this.cross.style.setProperty('--gap', `${gap}px`);
   }
 
   /** Soft edge tint, weighted toward the side of the incoming impact. */
@@ -970,6 +972,7 @@ body.touch .rh-wslots { display: none; }
 .rh-cross i:nth-child(1) { bottom: var(--gap); } .rh-cross i:nth-child(2) { top: var(--gap); }
 .rh-cross i:nth-child(3) { right: var(--gap); } .rh-cross i:nth-child(4) { left: var(--gap); }
 .rh-cross:not(.aim) i { opacity: .55; }
+.rh-cross.blocked i { background: #ff5a6a; opacity: .7; }
 .rh-hurt { position: absolute; inset: 0; opacity: 0; pointer-events: none;
   background: radial-gradient(ellipse 76% 76% at var(--x,50%) var(--y,50%), transparent 51%, #9f1a1830 76%, #b0211bc9 105%, #58100e 124%); }
 .rh-hitmark { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; opacity: 0; }

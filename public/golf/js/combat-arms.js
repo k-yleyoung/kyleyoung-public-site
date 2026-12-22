@@ -658,7 +658,7 @@ export class CombatArms {
     if (!w || w.melee || w.thrown || id === 'fist') return null;
     const last = r.combatFx?.lastShot;
     return gunDrives(id, { reload: cmb.reloadProgress(l), sinceShot: last?.weapon === id ? r.time - last.time : Infinity,
-      empty: (l.clip?.[id] ?? 1) <= 0 }, this.gun);
+      empty: (l.clip?.[id] ?? 1) <= 0 && !(l.reload > 0 && l.reloadEnd < 1), bare: !!l.out?.[id] }, this.gun);
   }
 
   /**
