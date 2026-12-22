@@ -20,13 +20,44 @@ export const LAWN_PAVING = [
 ];
 
 const shrub = (x, z, width, height, colour) => ({ kind: 'yard-shrub', c: [x, z], width, height, colour });
-export const LAWN_SHRUBS = [
-  shrub(166.1, 1685.4, 3.9, 1.45, '#3f5628'), shrub(166.2, 1694.9, 2.8, 1.25, '#364a24'), shrub(166.2, 1697.3, 3, 1.4, '#3c5127'),
-  shrub(166, 1680.7, 3.2, 1.45, '#8f8048'), shrub(167.2, 1699.8, 2.2, 1.6, '#94804a'),
-  shrub(185.2, 1697.5, 1.2, .6, '#3d5229'), shrub(185.2, 1699, 1.2, .6, '#3d5229'),
-];
+/** Two low shrubs against the wall, right of the doors. */
+export const LAWN_SHRUBS = [shrub(185.2, 1697.5, 1.2, .6, '#3d5229'), shrub(185.2, 1699, 1.2, .6, '#3d5229')];
+/** The big clipped evergreens and the clumps of tall grass on the strip: [x, z, width, height, colour]. */
+export const LAWN_BUSHES = [[166.1, 1685.4, 3.9, 1.45, '#3f5628'], [166.2, 1694.9, 2.8, 1.25, '#364a24'], [166.2, 1697.3, 3, 1.4, '#3c5127']];
+export const LAWN_GRASS = [[166, 1680.7, 3.2, 1.45], [167.2, 1699.8, 2.2, 1.6]];
 /** The trees either side of the one the laser scan has at (166, 1673): [x, z, height, crown radius, kind]. */
 export const LAWN_TREES = [[166, 1669.4, 5.7, 2.5, 0], [166, 1679.5, 4.6, 2.4, 0]];
+
+const noise = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
+const shade = (hex, k) => '#' + [1, 3, 5].map(i => Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k)).toString(16).padStart(2, '0')).join('');
+
+/** A clipped evergreen: a low dome with a lumpy surface, widest near the ground. */
+function bush([cx, cz, w, h, colour]) {
+  const g = group({ near: true, at: [cx, cz] }), sides = 11, rows = [[-.03, .84], [.24, 1], [.56, .91], [.83, .6]];
+  const at = (i, k) => {
+    const a = k % sides / sides * Math.PI * 2, [y, r] = rows[i], lump = 1 + .1 * (noise(i * 31 + k % sides + cz) - .5) * 2;
+    return [cx + Math.cos(a) * w / 2 * r * lump, h * (y + (i ? .05 * (noise(i * 17 + k % sides + cx) - .5) : 0)), cz + Math.sin(a) * w / 2 * r * lump];
+  };
+  const face = (pts, k, up) => { const a = (k + .5) / sides * Math.PI * 2; g.face(pts, shade(colour, .88 + .24 * noise(k * 7 + up * 13 + cz)), 'LEAF', [Math.cos(a), up, Math.sin(a)]); };
+  for (let k = 0; k < sides; k++) {
+    for (let i = 0; i < 3; i++) face([at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)], k, [.05, .3, .9][i]);
+    face([at(3, k), at(3, k + 1), [cx, h, cz]], k, 3);
+  }
+  return g.data();
+}
+
+/** Tall ornamental grass: green blades that turn to straw above the middle and lean out of the clump. */
+function grass([cx, cz, w, h]) {
+  const g = group({ near: true, at: [cx, cz] }), straw = ['#b09a5c', '#a08a4c', '#bda768', '#8f8148'], n = Math.round(w * 17);
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996, far = Math.sqrt((i + .5) / n), tall = h * (.72 + .28 * noise(i + cz)) * (1 - .22 * far), r = w * .33 * far, lean = (.12 + .3 * far) * w * .5;
+    const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, turn = a + 1.57 + (noise(i * 3 + cx) - .5) * 2, [bx, bz] = [Math.cos(turn) * .05, Math.sin(turn) * .05];
+    const p = (t, side) => [x + Math.cos(a) * lean * t * t + bx * side, tall * t - .04, z + Math.sin(a) * lean * t * t + bz * side];
+    g.face([p(0, -1), p(0, 1), p(.5, 1.1), p(.5, -1.1)], i % 3 ? '#6d7440' : '#586b36');
+    g.face([p(.5, -1.1), p(.5, 1.1), p(1, 0)], straw[i % 4]);
+  }
+  return g.data();
+}
 
 function kiosk() {
   const g = group({ near: true, at: KIOSK }), stone = '#b9ac92', dark = '#4b463f', plaque = '#6a4738';
@@ -101,7 +132,7 @@ export function withCourthouseLawn(course) {
   const i = course.buildings.findIndex(b => b?.id === COURTHOUSE);
   const b = course.buildings[i];
   if (!b || b.fit?.streetDetails || Math.hypot(b.poly[0][0] - 210.5, b.poly[0][1] - 1675.1) > 3) return;
-  details ??= [kiosk(), memorial()];
+  details ??= [kiosk(), memorial(), ...LAWN_BUSHES.map(bush), ...LAWN_GRASS.map(grass)];
   solids ??= [square(KIOSK, .95), ...STONES.map(slabOf), ...FLAGS.map(f => square(f.c, .16))].map(poly => ({ id: COURTHOUSE, poly }));
   course.buildings[i] = { ...b, fit: { ...b.fit, features: [...(b.fit?.features ?? []), ...LAWN_SHRUBS], streetDetails: details }, venueSolids: [...(b.venueSolids ?? []), ...solids] };
   course.photoTrees = [...(course.photoTrees ?? []), ...LAWN_TREES];
