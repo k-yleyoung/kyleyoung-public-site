@@ -66,6 +66,6 @@ export function pressBillboard() {
   word(near, s, 1.75, 9.6, 2, .22, 'BEHAVIORAL HEALTH', '#3a4a5c', PLAIN_FACE); word(near, s, 1.75, 9.05, 3.75, .5, 'CRISIS CENTER', '#20242c'); word(near, s, 3.95, 8.75, 1.5, .22, 'TRENTON, MO', '#3a4a5c', PLAIN_FACE);
   word(near, s, 1.75, 7.6, 2.4, .24, 'WE ARE HERE FOR YOU', '#2f6fae');
   near.face(Array.from({ length: 8 }, (_, i) => n.p(3.9 + .75 * Math.cos(i * Math.PI / 4), 9.3 + .55 * Math.sin(i * Math.PI / 4), .09)), '#c23a2c', 'PLAIN', n.n);
-  word(near, n, .5, 8, 5, .55, 'ADVERTISE HERE', '#f1efe9'); 
+  word(near, n, .5, 8, 5, .55, 'ADVERTISE HERE', '#f1efe9');
   return { floorAt: [125.8, 1313.9], step: 0, groups: [both, near].map(g => g.data()) };
 }

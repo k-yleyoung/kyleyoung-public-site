@@ -18,7 +18,7 @@ const ground = (x, z) => w.heightAt(x, z);
 const expected = new Map([
   [196821727, 'Elm Street'], [17212116, 'Waples Street'], [878723407, 'Herriford Street'],
   [947, 'John F Kennedy Avenue'], [672, 'Snow Street'], [788, 'Irving Avenue'],
-  [1066146741, 'Green Street'], [1071969586, 'Green Street'], [676049670, 'Green Street'],
+  [1071969586, 'Green Street'], [676049670, 'Green Street'],
   [87529062, 'Jackson Street'], [1041371776, 'Waples Street'], [653911667, 'Jameson Street'],
 ]);
 // Steeples are drawn as their own far-LOD spire and tower, splitting the
@@ -92,14 +92,19 @@ test('landmark details: steeples, porches, service doors and lots', () => {
     assert.equal(kinds(id, 'chimney').length, 1);
   }
   for (const id of [196821727, 878723407, 676049670]) assert.equal(kinds(id, 'porch').length, 1);
-  for (const id of [1066146741, 1041371776]) assert.ok(kinds(id, 'garage-door')[0].openDepth > 0);
+  assert.ok(kinds(1041371776, 'garage-door')[0].openDepth > 0);
   assert.equal(kinds(653911667, 'garage-door').length, 1);
   assert.equal(kinds(1071969586, 'chimney').length, 1);
   assert.equal(kinds(676049670, 'wall-trim').length, 2);
   assert.equal(fit(17212116).driveway.material, 'asphalt');
   assert.equal(fit(653911667).driveway.material, 'gravel');
   assert.equal(fit(87529062).driveway.material, 'concrete');
-  for (const b of fitted) if (b.id !== 1066146741) assert.equal(b.fit.noSign, true, String(b.id));
+  for (const b of fitted) assert.equal(b.fit.noSign, true, String(b.id));
+  // Friendly Auto left this pass: photo-shops.js draws the whole shop from 1762 and 1763 (May 2026), signs included.
+  const auto = w.course.buildings.find(b => b.id === 1066146741), buf = new GeoBuffer(), drawn = buildBuilding(buf, auto, { ground, lod: 'near' });
+  assert.equal(auto.industrialSite?.model, 'friendly-auto');
+  assert.deepEqual(auto.fit.streetReference.views, [1762, 1763]);
+  assert.ok(['FRIENDLY', 'AUTO CARE'].every(t => drawn.signs.some(s => s.text === t)));
   // Photographed lettering, the square louvre under the church peak, and the police mansard band.
   assert.deepEqual(fit(196821727).fit.signText, ['CHURCH', 'OF', 'CHRIST']);
   assert.equal(kinds(196821727, 'gable-vent')[0].shape, 'rect');

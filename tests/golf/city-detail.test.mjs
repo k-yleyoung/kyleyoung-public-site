@@ -169,8 +169,10 @@ test('Harvester storage court has a continuous drive aisle between measured buil
       assert.equal(world.buildingAt(x,z),null);
       assert.equal(world.surfaceAt(x,z),SURFACE.PATH);
     }
-    for (const x of [877,906]) {
-      assert.equal(world.buildingAt(x,z)?.workshop?.model,'storage');
+    // The west hall is drawn whole from photo 1815 (Secure Space Storage, May 2026), the east one by the storage model.
+    for (const [x,model] of [[877,'secure-storage'],[906,'storage']]) {
+      const hall=world.buildingAt(x,z);
+      assert.equal(hall?.industrialSite?.model??hall?.workshop?.model,model);
       assert.equal(world.surfaceAt(x,z),SURFACE.BUILDING);
     }
   }
