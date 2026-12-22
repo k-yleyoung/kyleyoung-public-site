@@ -28,7 +28,7 @@ import { buildLocustVictorian } from './locust-victorian.js';
 import { buildWashingtonFront } from './washington-fronts.js';
 import { buildSpringhillLaundry } from './springhill-laundry-frontage.js';
 import { buildBarnabasHome } from './barnabas-home.js';
-import { COURTHOUSE_ID, buildCourthouseFacade, buildCourthouseSilhouette } from './courthouse-landmark.js';
+import { COURTHOUSE_ID, COURTHOUSE_STONE, buildCourthouseFacade, buildCourthouseSilhouette } from './courthouse-landmark.js';
 import { unsurveyed, localFinish, lotSeed, landingHeight, porchGuard, porchPier, stormDoor, meter } from './residential-carpentry.js';
 import { finishYard } from './neighborhood-yards.js';
 import { buildIndustrialSite, drawStreetGroups } from './industrial-road.js';
@@ -2084,6 +2084,9 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         }),
       }));
     }
+    // A fuel canopy's columns and the dark strip along its top edge take their own colours.
+    const postCol = isHex(b.coverPostColour) ? lin(b.coverPostColour) : trim;
+    if (plane && isHex(b.coverCapColour)) planeCover(W, ring, { ...plane, elevation: plane.elevation + .1 }, { col, mat: roofMaterial, trim: lin(b.coverCapColour), thickness: .1 });
     if (detail) {
       if (b.pavilion) furnishPavilion(W, fr, b.pavilion, ground, MAT.PLAIN, lin('#b88d5a'), lin('#555e58'), lin('#395f49'), lin('#b4ad99'));
       // Modeled posts stay at the recorded cover perimeter, clear of the central bay.
@@ -2093,7 +2096,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         const [u, v] = fr.toLocal(...point);
         const top = Math.max(...covers.map(r => (r.heightAt(u, v) ?? -Infinity) - r.thickness));
         const foot = ground(...point);
-        if (top > foot + 0.1) W.box3(u - halfPost, u + halfPost, foot - 0.07, top, v - halfPost, v + halfPost, trim, MAT.PLAIN, { top: false });
+        if (top > foot + 0.1) W.box3(u - halfPost, u + halfPost, foot - 0.07, top, v - halfPost, v + halfPost, postCol, MAT.PLAIN, { top: false });
       }
     }
     return result({ floor, allowance: allowanceOf(S, detail), eave: eY - floor,
@@ -2173,7 +2176,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     ? MAT.VARIEGATED_BRICK : WALL_MAT[S.wall] ?? MAT.SIDING;
   if (!detail) {
     const wallBounds = hasRoofOutline ? { u0: umin, u1: umax, v0: vmin, v1: vmax } : null;
-    const wallCol = lin(S.wallColour), roofCol = lin(S.roofColour);
+    const wallCol = lin(b.id === COURTHOUSE_ID ? COURTHOUSE_STONE : S.wallColour), roofCol = lin(S.roofColour);
     const roofMat = ROOF_MAT[S.roofMaterial] ?? MAT.SHINGLE;
     let farMansard = null;
     if (mansard && ring.length <= 24) {
@@ -2251,7 +2254,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   }
 
   // Colours and materials.
-  const wallCol = lin(S.wallColour);
+  const wallCol = lin(b.id === COURTHOUSE_ID ? COURTHOUSE_STONE : S.wallColour);
   const w2 = S.wall2;
   const w2Col = w2 ? lin(w2.colour) : wallCol;
   const w2Mat = w2 ? WALL_MAT[w2.material] ?? MAT.SIDING : wallMat;
@@ -2971,8 +2974,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   if (b.id === COURTHOUSE_ID && wallEdges.length === 4) {
     buildCourthouseFacade(W, {
       edges: wallEdges, floor, eave: eY,
-      stone: lin('#ded2b5'), shadow: lin('#bcb096'), sash: lin('#dadad4'), glass: lin('#77838a'),
-      dial: lin('#ebe1c6'), metal: lin('#3f403d'), mat: MAT, signs,
+      stone: lin(COURTHOUSE_STONE), shadow: lin('#9f9486'), sash: lin('#e6e6e2'), glass: lin('#77838a'),
+      dial: lin('#d8cebd'), metal: lin('#3f403d'), mat: MAT, signs,
     });
     return result({ floor, allowance: allowanceOf(S, detail, fit), faces: describeFaces(),
       eave: +(eY - floor).toFixed(2), ridge: +(ridgeY - floor).toFixed(2) });

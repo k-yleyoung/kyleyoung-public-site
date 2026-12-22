@@ -264,6 +264,7 @@ export class Roam {
     this.impactAt = -1;
     this.baseFov = camera.fov;
     this.comfort = readComfort();
+    touch?.setComfort(this.comfort);
     this.indicators = new Indicators();
     const media = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     const settings = this.comfort;
@@ -361,6 +362,7 @@ export class Roam {
     hud.on('signal', value => { this.signalTap=value; resumeKeys(); });
     hud.on('comfort', values => {
       Object.assign(this.comfort,comfortSettings(values));
+      this.touch?.setComfort(this.comfort);
       if (!saveComfort(this.comfort)) hud.toast('Control changes apply for this session.');
     });
     this.bindUi();
@@ -486,6 +488,7 @@ export class Roam {
     hud.on('pause', () => this.setPaused(true));
     this.local = new LocalMenu(this);
     hud.on('resume', () => { if (this.paused) this.setPaused(false); else hud.close(); });
+    hud.on('back', () => this.input.pressed.add('Escape')); // the sheets' touch Close button does what Esc does
     hud.on('respawn', () => { this.setPaused(false); this.respawnStuck(); });
     hud.on('quality', saveGraphicsQuality);
     hud.on('sound', on => this.game.setSound(on)); // the one master switch (audio.js), shared with the golf menu
@@ -579,7 +582,7 @@ export class Roam {
     const touch = this.touch ? this.touch.take() : null;
     if (!this.arms && !this.boat?.active && !this.flight?.active && (pressed.has('KeyQ') || touch?.pressed.has('weapon')) && this.openEquipment()) return core.neutralIntent();
     let look = locked;
-    if (input.touch && touch) touch.look = drag;
+    if (input.touch && touch) touch.look = this.touch.look(drag); // touch.js: also a thumb sliding on Fire or Aim
     else look = { dx: locked.dx + drag.dx, dy: locked.dy + drag.dy };
     const intent = core.intentFrom({ keys: input.keys, pressed, look, wheel: -pinch / 0.4, weaponWheel: wheelSwitch ? wheel.notches : 0, pad, padPressed, touch }, dt);
     if (!golf && !this.boat?.active && !this.flight?.active) this.arms?.wheelFrame(intent, { keys: input.keys, pressed, touch, pad, padPressed, dt }); // hold Q / LB: the weapon wheel
@@ -1580,6 +1583,8 @@ export class Roam {
     // Keep conversation taps separate from touch actions, including during the greeting wave.
     const talking = this.neighbor?.tip != null || this.neighbor?.pending != null;
     this.touch?.setCombat({ show: canFire && p.mode !== 'vehicle' && !talking, guns: guns && (p.mode === 'foot' || p.mode === 'interior') && !talking,
+      drawn, canReload: w.clip > 0 && l.clip[l.weapon] < w.clip && cmb.reserveOf(l, l.weapon) > 0,
+      seatGun: canFire && p.mode === 'vehicle' && !!driveby.drivebyWeapon(l, this.myVehicle()?.kind, p.seat ?? 0),
       label: l.weapon === 'fist' ? 'Punch' : w.melee ? 'Swing' : w.thrown ? 'Throw' : 'Fire' });
   }
 
@@ -3187,7 +3192,9 @@ export class Roam {
     const highBeams = v && v.kind !== 'heli' && !v.wrecked ? this.highBeams : null;
     hud.setHighBeams(highBeams);
     hud.setFade(p.mode === 'down' ? p.fade * 0.85 : 0);
-    this.touch?.setMode(p.mode, this.paused || hud.overlayOpen ? null : (v && exitHint && v.kind!=='heli' ? 'Exit' : exitHint || this.target?.prompt || null), v?.kind ?? null, highBeams);
+    // Under a parachute parachute.js sets the buttons; a helicopter in the air has no way out to offer.
+    if (!this.flight?.chute?.active) this.touch?.setMode(p.mode, this.paused || hud.overlayOpen || (exitHint && v.kind === 'heli') ? null : exitHint ? 'Exit' : this.target?.prompt || null,
+      v?.kind ?? null, highBeams, { turbo: !!driving && !v.wrecked && !VEHICLES[v.kind].tracked, test: !!driving && !!v.id?.startsWith('exotic:') });
     this.updateCombatHud();
     this.mapClock -= dt;
     if (this.mapClock <= 0) {

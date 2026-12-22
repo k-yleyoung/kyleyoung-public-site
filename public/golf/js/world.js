@@ -5,6 +5,7 @@ import { nightBuilding, nightApproaches } from './nightlife.js';
 import { clubBuilding } from './golf-clubhouses.js';
 import { fitStreetViewBlocks } from './street-view-blocks.js';
 import { correctPhotoTrees, settleUnseenConifers } from './dec21b-trees.js';
+import { applyPavingSurvey } from './paving-survey.js';
 import { fitDaleNeighbors } from './dale-neighbors.js';
 import { fitDaleDrive } from './dale-drive.js';
 import { fitArcadiaHomes } from './arcadia-homes.js';
@@ -259,6 +260,7 @@ export class World {
     this.trees = vegetation.trees;
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
     this.treeSourceIds = vegetation.treeSourceIds;
+    applyPavingSurvey(this); // paving-survey.js: traced lots, lanes, walks and drives, once the buildings and trees are settled
     this.bounds = course.bounds;
     this._bridges = (course.drivableBridges ?? []).map(bridgeFrame);
     this._bridgesByRoad = new Map();
@@ -276,7 +278,7 @@ export class World {
     this._iz1 = inner.z0 + (inner.h - 1) * inner.cell;
     this._streetSurfaces = [
       ...(this.course.surveyedRoadSurfaces ?? []).map(sections => ({ poly: pavementPolygon(sections), surface: SURFACE.ROAD })),
-      ...(course.features?.surveyedPavement ?? []).filter(row => row.traction === 'path')
+      ...(this.course.features?.surveyedPavement ?? []).filter(row => row.traction === 'path')
         .map(({ poly }) => ({ poly, surface: SURFACE.PATH })),
       ...(this.course.frontagePavement ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.PATH })),
       ...(this.course.features?.surveyedPavement ?? []).filter(row => row.driveable)

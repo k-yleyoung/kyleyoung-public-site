@@ -1,0 +1,55 @@
+// The two big billboards on the west side of Washington Street south of 1st (1299, 1358, 1359 and 0151, May and June
+// 2026): a two-deck V open to the west, and Century 21 on tall braced posts between the storage rows. Corners are crossed
+// from two photographs, heights read from 1299. Phone numbers are left off. All artwork is drawn from polygons and type.
+import { frame, group } from './corridor-photo-fronts.js';
+
+const APEX = [134.45, 2383.6], NORTH_END = [127.4, 2381.4], SOUTH_END = [127.6, 2386.6], TALL = [[135.6, 2435.8], [128.3, 2437.6]];
+const steel = '#8b8d89';
+const fit = (font, ink, slant = 0) => ({ drawLettering(g, w, h) {
+  g.font = `${font.replace('$', h * .98)}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = ink;
+  const k = w / Math.max(1, g.measureText(this.text).width); g.save(); g.translate(w / 2, h * .53); g.transform(k, 0, -slant, 1, 0, 0); g.fillText(this.text, 0, 0); g.restore();
+} });
+const BOLD = "900 $px Arial, Helvetica, sans-serif", PLAIN_FACE = "600 $px Arial, Helvetica, sans-serif", SERIF = "700 $px Georgia, 'Times New Roman', serif";
+const word = (g, f, u, y, w, h, text, ink, font = BOLD, slant = 0) => g.label(f, u, y, w, h, .1, text, ink, fit(font, ink, slant));
+
+/** One deck: a framed panel with a plain back, in both detail levels. */
+function deck(both, f, y, h, colour) { both.box(f, 0, y, f.L, h, .06, .16, '#77797a', 'METAL', { back: true, bottom: true }).quad(f, .05, y + .05, f.L - .1, h - .1, .07, colour); }
+function posts(both, f, us, y, top, w = .24) { for (const u of us) both.box(f, u - w / 2, -.6 + y, w, top + .6 - y, -.12, w, steel, 'METAL', { back: true, top: false }); }
+/** Agents in a row above a blue band: plain silhouettes, no likeness. */
+function lineup(near, f, y) {
+  const coats = ['#26282d', '#8d9095', '#24262b', '#2c2e34', '#2f49a0', '#33353b', '#80858a', '#2a2c31', '#1f2126'], step = (f.L - .5) / coats.length;
+  coats.forEach((c, i) => {
+    const u = .25 + step * (i + .5), t = 1.12 - (i % 3) * .07, p = (a, b) => f.p(u + a, y + b, .085), ring = Array.from({ length: 6 }, (_, k) => k * Math.PI / 3);
+    near.face([p(-.36, 0), p(.36, 0), p(.32, t - .3), p(.12, t - .12), p(-.12, t - .12), p(-.32, t - .3)], c, 'PLAIN', f.n);
+    near.face(ring.map(a => f.p(u + Math.cos(a) * .15, y + t + .08 + Math.sin(a) * .19, .09)), ['#c99f86', '#b98a70', '#d6b09a'][i % 3], 'PLAIN', f.n);
+  });
+}
+const listed = g => ({ floorAt: [131, 2384], step: 0, groups: g.map(x => x.data()) });
+
+export const V_PLAN = [APEX, NORTH_END, SOUTH_END].map(([x, z]) => [x, z]);
+export function vBillboard() {
+  const both = group(), near = group({ near: true }), n = frame(APEX, NORTH_END), s = frame(SOUTH_END, APEX);
+  for (const f of [n, s]) { posts(both, f, [.9, 3, 5.1, f.L - .8], 0, 9.8); near.box(f, .4, 5.85, f.L - .8, .12, .55, .5, '#b9bab5', 'METAL', { bottom: true }); }
+  deck(both, n, 6.3, 3.75, '#f1f2f3'); deck(both, n, 2.05, 3.55, '#1e2523'); deck(both, s, 6.3, 3.75, '#f1f0ec'); deck(both, s, 2.05, 3.55, '#ece6dc');
+  both.quad(n, .05, 8, n.L - .1, .3, .08, '#2b45a6'); lineup(near, n, 8.3);
+  near.face([n.p(.45, 7.35, .1), n.p(.85, 7.35, .1), n.p(.85, 7.6, .1), n.p(.65, 7.82, .1), n.p(.45, 7.6, .1)], '#23262c', 'PLAIN', n.n);
+  word(near, n, 1.05, 7.35, 2.9, .45, 'List with our', '#2a2e38', PLAIN_FACE, .18); word(near, n, .45, 6.5, 3.6, .72, 'LINEUP!', '#2b45a6', BOLD, .18); word(near, n, 4.7, 7.25, 2.1, .34, 'Real Estate', '#2a2e38', PLAIN_FACE);
+  const green = '#6dbb86'; near.face([n.p(.75, 4.55, .1), n.p(1.2, 4.55, .1), n.p(2.3, 5.1, .1), n.p(3.4, 4.55, .1), n.p(3.85, 4.55, .1), n.p(2.3, 5.35, .1)], green, 'PLAIN', n.n);
+  word(near, n, .3, 3.85, 4, .55, 'FATHER AND SON', green); word(near, n, .55, 3.45, 3.5, .3, 'CONSTRUCTION', green, PLAIN_FACE); word(near, n, .95, 3, 2.7, .22, 'FREE ESTIMATES', green, PLAIN_FACE); word(near, n, .75, 2.68, 3.1, .22, 'LICENSED & INSURED', green, PLAIN_FACE);
+  ['NEW CONSTRUCTION', 'REMODELS', 'ROOFING', 'PAINTING', 'DRYWALL', 'DECKS'].forEach((t, i) => word(near, n, 4.75, 5.0 - i * .46, Math.min(2.35, .16 * t.length), .24, t, green, PLAIN_FACE));
+  near.quad(s, .28, 7.75, s.L - .56, 1.85, .085, '#d98f8f'); near.quad(s, .34, 7.81, s.L - .68, 1.73, .09, '#f4f1ee');
+  word(near, s, .45, 7.95, s.L - .9, 1.5, "CHUCK'S", '#1f2023', "900 $px Rockwell, 'Roboto Slab', Georgia, serif"); word(near, s, .8, 6.95, s.L - 1.6, .62, 'PEST CONTROL', '#cf4a4a');
+  word(near, s, .5, 3.35, s.L - 1, .95, 'Birthright can help!', '#26272b', SERIF);
+  return listed([both, near]);
+}
+
+export const TALL_PLAN = (([a, b]) => { const f = frame(a, b), at = (u, d) => { const [x, , z] = f.p(u, 0, d); return [x, z]; }; return [at(.6, .2), at(f.L - .6, .2), at(f.L - .6, -.3), at(.6, -.3)]; })(TALL);
+export function century21() {
+  const both = group(), near = group({ near: true }), f = frame(...TALL);
+  posts(both, f, [.9, 3.7, f.L - .9], 0, 9.7, .28); deck(both, f, 6.4, 3.65, '#474c55'); both.quad(f, .05, 6.45, f.L - .1, .5, .08, '#dfe1e0');
+  near.face([f.p(f.L - 2.7, 6.95, .085), f.p(f.L - .05, 6.95, .085), f.p(f.L - .05, 9.9, .085), f.p(f.L - .75, 8.9, .085), f.p(f.L - 1.4, 8, .085)], '#a9bccb', 'PLAIN', f.n).face([f.p(f.L - 2.7, 6.95, .09), f.p(f.L - .05, 6.95, .09), f.p(f.L - .05, 7.75, .09), f.p(f.L - 1.55, 7.8, .09)], '#6f8a55', 'PLAIN', f.n);
+  word(near, f, .45, 9, 4.7, .75, 'CENTURY 21', '#c8b88a'); word(near, f, 1.1, 8.55, 3.3, .3, 'Farm and Home', '#c8b88a', PLAIN_FACE); word(near, f, .6, 7.85, 4.1, .4, 'Land - Farms - Homes', '#f0f0ec', PLAIN_FACE);
+  near.box(f, .1, 6.2, f.L - .2, .14, .1, .5, '#6b6e6c', 'METAL', { bottom: true, back: true });
+  for (const u of [.9, 3.7, f.L - .9]) for (const k of [-1, 1]) near.face([f.p(u, 4.6, .02), f.p(u + .1 * k, 4.6, .02), f.p(u + 1.3 * k, 6.2, .02), f.p(u + 1.18 * k, 6.2, .02)], steel, 'METAL', f.n);
+  return { floorAt: [132, 2437], step: 0, groups: [both, near].map(g => g.data()) };
+}

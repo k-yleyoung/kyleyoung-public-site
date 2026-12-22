@@ -154,3 +154,25 @@ export async function readMapFiles(baseUrl, onProgress, fetchImpl = globalThis.f
     expansions, areas,
   };
 }
+
+const ATLAS = ['aerial.jpg', 'shade.jpg', 'masks0.png', 'masks1.png', 'masks2.png'];
+// The outer fields and the airfield fetch these on approach (worldview.js surfaceStream).
+const STREAMED = ['outerWest', 'outerEast', 'airport'];
+
+/**
+ * The pictures and far-hill heights the city view asks for next (worldview.js), as [file, kind]. main.js starts them
+ * as soon as the map files are in, so the connection keeps working while the map is put together.
+ */
+export function pictureFiles({ data: { course }, expansions, areas }) {
+  const covers = [course.groundCover, course.groundFinish].filter(Boolean);
+  const files = [...ATLAS, ...covers, course.parkingEdges?.file].filter(Boolean).map(file => [file, 'image']);
+  const scenic = new Map([['core', course.scenicTerrain]]);
+  expansions.forEach(([key], i) => {
+    const area = areas[i]?.[0];
+    // Green Hills' hills replace the course's own, and downtown's replace both (east-area.js, south-area.js).
+    if (area?.scenicTerrain) scenic.set(key === 'east' || key === 'south' ? 'core' : key, area.scenicTerrain);
+    for (const file of STREAMED.includes(key) ? ATLAS : [...ATLAS, ...covers]) if (area?.atlas?.[file]) files.push([area.atlas[file], 'image']);
+  });
+  for (const hills of scenic.values()) if (hills) files.push([hills.photo, 'image'], [hills.height.file, 'fetch']);
+  return files;
+}

@@ -3,7 +3,9 @@ import { CIVIC_MAP } from './civic-data.js';
 import { fieldRing, hasChillicotheCivicMap, trackLoop } from './civic-geometry.js';
 import { museumCampusWalks } from './museum-campus.js';
 
-export const MAP_PX = .60;
+// Pixels per metre. The whole map is one canvas: on a touch device it stays under the 16.7 million pixels that
+// older iPhones allow, and 28 MB smaller.
+export const MAP_PX = globalThis.matchMedia?.('(pointer: coarse)').matches ? .50 : .60;
 const OUTSIDE = '#192b2a';
 const LAND = {
   field: '#53674b', wood: '#284d41', meadow: '#45644c', park: '#355f4d', cemetery: '#426052',

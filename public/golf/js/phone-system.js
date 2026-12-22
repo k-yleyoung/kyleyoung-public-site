@@ -93,7 +93,7 @@ export class PhoneSystem {
     roam.on?.('golf-start', () => this.close());
     roam.on?.('busted', () => this.close());
     if (!this.messages.length) {
-      this.text('Bluestem Wireless', 'Welcome to your new phone. Press N or hold up on the D-pad to take it out anytime.', null, { silent: true });
+      this.text('Bluestem Wireless', 'Welcome to your new phone. ' + (roam.input?.touch ? 'Tap the phone button' : 'Press N or hold up on the D-pad') + ' to take it out anytime.', null, { silent: true });
       this.text('Grand River Autos', 'Our whole showroom is online. Pick a car, choose the paint and options, and we deliver it to your garage.',
         { type: 'site', site: 'autos', label: 'Visit the showroom' }, { silent: true });
     }
@@ -194,6 +194,7 @@ export class PhoneSystem {
     if (!this.stack.length || performance.now() - (this.closedAt ?? 0) > 45000) this.home();
     else this.render(false);
     this.view.setOpen(true);
+    this.touchBtn.setAttribute('aria-label', 'Put the phone away');
     this.hand.setUse(this.activeCall?.state === 'live' ? 'call' : 'text');
     r.emit?.('phone', { open: true });
     return true;
@@ -208,6 +209,7 @@ export class PhoneSystem {
     this.browser.cleanup();
     this.onTick = null;
     this.view.setOpen(false);
+    this.touchBtn.setAttribute('aria-label', 'Phone');
     this.audio.lock();
     const l = this.r.loadout;
     if (this.stowed && l?.weapon === 'fist') selectWeapon(l, this.stowed);

@@ -184,3 +184,47 @@ export function team(c, w, h) {
   }
   for (let i = 0; i < 480; i++) rect(8 + ((i * 731) % 640), 8 + ((i * 239) % 232), 4, 1, '#f3e6cf');
 }
+
+/** Edge-Mar Dairy wall on North Locust (2172): the old street under dark elms, brick fronts and red awnings, the grey
+ *  columned bank at the west end and the white delivery truck parked before it. Drawn 33 m wide by 5.6 m high. */
+export function dairyStreet(c, w, h) {
+  const { rect, poly, disk, line } = tools(c, w, h, 990, 168);
+  const sky = c.createLinearGradient(0, 0, 0, 120); sky.addColorStop(0, '#7f9fc4'); sky.addColorStop(1, '#c9d5de');
+  c.fillStyle = sky; c.fillRect(0, 0, 990, 168);
+  for (const [x, y, r] of [[35, 26, 24], [70, 32, 18], [800, 22, 22], [826, 30, 18], [778, 32, 16]]) disk(x, y, r, '#e6eaec', r * .5);
+  // Brick blocks across the street, their awnings and dark shop windows.
+  for (const [x, y, a, col] of [[95, 52, 110, '#8d4438'], [205, 62, 130, '#6f3a33'], [335, 58, 150, '#7f4036'], [485, 64, 120, '#5f3530'], [735, 46, 95, '#a8483a']]) {
+    rect(x, y, a, 88, col); rect(x, y, a, 4, '#c6a08d');
+    for (let i = x + 10; i < x + a - 10; i += 20) { rect(i, y + 13, 9, 17, '#2d333a'); rect(i, y + 12, 9, 2, '#c9b7a6'); rect(i - 3, y + 56, 15, 24, '#232a30'); }
+    poly('#b9402f', [x + 4, y + 42], [x + a - 4, y + 42], [x + a + 3, y + 54], [x - 3, y + 54]);
+  }
+  // Lawn and road, then the elms, light through their leaves.
+  rect(0, 126, 990, 42, '#6f8a52'); poly('#8f9a96', [560, 140], [990, 128], [990, 168], [470, 168]);
+  for (const [x, y, r] of [[190, 58, 46], [245, 44, 40], [420, 46, 60], [500, 38, 62], [580, 42, 60], [645, 50, 52], [690, 42, 40], [850, 78, 24]]) {
+    disk(x, y, r, '#34423a', r * .86);
+    for (let i = 0; i < 260; i++) {
+      const t = i * 2.4 + ((i * 53) % 17) * .11, k = Math.sqrt(((i * 37) % 260) / 260) * r * (1 + ((i * 29) % 13) * .014);
+      disk(x + Math.cos(t) * k, y + Math.sin(t) * k * .86, 2 + (i % 3), ['#4b5f4c', '#2a372f', '#58694f', '#3a4b40'][(i * 7) % 4], 1.4 + (i % 2));
+    }
+  }
+  for (const x of [240, 430, 520, 612, 672]) poly('#3b352f', [x - 5, 78], [x + 5, 78], [x + 8, 142], [x - 8, 142]);
+  // Street lamps in the park.
+  for (const x of [330, 560, 742, 852]) { rect(x - 1.5, 58, 3, 84, '#a9b3b6'); disk(x, 53, 4.5, '#eef1ec', 8); }
+  // Grey bank front with columns, tall windows and steps.
+  rect(872, 0, 118, 146, '#b7bcc0'); rect(872, 0, 118, 9, '#8b9297'); rect(872, 50, 118, 7, '#d6dadb');
+  for (const x of [882, 924, 962]) { rect(x, 14, 15, 30, '#4b535b'); rect(x, 70, 15, 52, '#3b434b'); }
+  for (const x of [906, 947, 982]) { rect(x, 9, 9, 132, '#dfe3e4'); rect(x + 6, 9, 3, 132, '#8f979c'); }
+  for (let i = 0; i < 4; i++) rect(884 - i * 3, 134 + i * 4, 106 + i * 3, 4, i % 2 ? '#c8cdce' : '#a5abae');
+  // The dairy truck: white body, red band, dark wheels, the driver at the open side.
+  poly('#6b7476', [798, 156], [980, 156], [990, 164], [788, 164]);
+  poly('#f3f2ea', [800, 80], [806, 74], [906, 74], [920, 84], [920, 148], [800, 148]); rect(800, 84, 120, 2, '#c5c8c4');
+  poly('#e9e9e1', [920, 106], [956, 112], [968, 122], [968, 148], [920, 148]); rect(884, 88, 18, 30, '#59666c'); rect(904, 88, 13, 58, '#7e898c');
+  rect(800, 122, 82, 7, '#9e2f28'); rect(920, 126, 40, 5, '#9e2f28');
+  c.textAlign = 'center'; c.fillStyle = '#3b2c2a'; c.font = 'italic bold 15px Georgia, serif'; c.fillText('Edge-Mar', 841, 97);
+  c.font = 'bold 8px Georgia, serif'; c.fillText('DAIRY', 843, 112); c.fillStyle = '#f7f1e2'; c.font = 'bold 5px Arial'; c.fillText('GRADE A PASTEURIZED', 841, 126);
+  for (const x of [826, 950]) { disk(x, 149, 14, '#23272a'); disk(x, 149, 8, '#a9b0b2'); disk(x, 149, 3, '#4c5254'); }
+  disk(898, 97, 4, '#c79f83'); rect(893, 101, 10, 20, '#eceee8'); rect(894, 121, 8, 25, '#48505c');
+  // The pale stone wall that runs down from the park to the kerb.
+  poly('#d5cfbf', [0, 130], [470, 136], [700, 160], [700, 168], [0, 168]);
+  for (let i = 0; i < 90; i++) line((i * 71) % 640, 142 + ((i * 13) % 24), ((i * 71) % 640) + 12, 142 + ((i * 13) % 24), 1, '#b3ab99');
+}

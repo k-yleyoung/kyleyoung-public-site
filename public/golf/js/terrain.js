@@ -336,8 +336,9 @@ void main() {
   col = mix(col, field, cover.b * mix(0.44, 0.94, 1.0 - smoothstep(130.0, 410.0, dist)));
 #endif
   float drawn = max(max(cover.r, cover.b), cover.g * 0.74) * mix(0.4, 0.78, nearGround);
-  vec4 nOut = texture2D(tNormalOut, ((p - uNOut.xy) / uNOutCell + 0.5) / uNOut.zw);
-  vec3 N = nOut.xyz;
+  vec2 nOut = texture2D(tNormalOut, ((p - uNOut.xy) / uNOutCell + 0.5) / uNOut.zw).rg;
+  vec2 nSide = nOut * 2.0 - 1.0;
+  vec3 N = vec3(nOut.x, 0.5 + 0.5 * sqrt(max(1.0 - dot(nSide, nSide), 0.0)), nOut.y);
 #ifndef OUTER
   vec4 nIn = texture2D(tNormalIn, ((p - uNIn.xy) + 0.5) / uNIn.zw);
   N = mix(N, nIn.xyz, inInner);
@@ -668,8 +669,10 @@ function normalWeights(origin, count, cell, eps) {
   return weights;
 }
 
-export function normalTexture(world, x0, z0, w, h, cell) {
-  const data = new Uint8Array(w * h * 4);
+/** `compact` keeps only the east and south parts (red, green), half the memory; the ground shader works out the upward one. */
+export function normalTexture(world, x0, z0, w, h, cell, compact = false) {
+  const stride = compact ? 2 : 4;
+  const data = new Uint8Array(w * h * stride);
   // Match the ground mesh. Elevated bridge decks have their own geometry and lighting.
   const heightAt = (world.terrainHeightAt ?? world.heightAt).bind(world);
   const eps = cell * 0.6;
@@ -692,7 +695,7 @@ export function normalTexture(world, x0, z0, w, h, cell) {
     const fineRow = direct && z >= inner.z0 - eps && z <= fineBottom;
     const row = direct && outer.offset + j * w;
     const up = direct && wz[j * 2], down = direct && wz[j * 2 + 1];
-    for (let i = 0; i < w; i++, k += 4) {
+    for (let i = 0; i < w; i++, k += stride) {
       const x = x0 + i * cell;
       let nx, nz;
       if (direct && i > 0 && i < w - 1 && !(fineRow && x >= inner.x0 - eps && x <= fineRight)) {
@@ -709,12 +712,13 @@ export function normalTexture(world, x0, z0, w, h, cell) {
       // Bounded elevation deltas need no overflow rescaling inside this per-texel loop.
       const scale = 0.5 / Math.sqrt(nx * nx + spanSquared + nz * nz);
       data[k] = Math.round((nx * scale + 0.5) * 255);
+      if (compact) { data[k + 1] = Math.round((nz * scale + 0.5) * 255); continue; }
       data[k + 1] = Math.round((span * scale + 0.5) * 255);
       data[k + 2] = Math.round((nz * scale + 0.5) * 255);
       data[k + 3] = 255;
     }
   }
-  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  const tex = new THREE.DataTexture(data, w, h, compact ? THREE.RGFormat : THREE.RGBAFormat);
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = true;
@@ -724,8 +728,8 @@ export function normalTexture(world, x0, z0, w, h, cell) {
 
 export function groundNormals(world) {
   const { inner, outer } = world.course.height;
-  const make = g => normalTexture(world, g.x0, g.z0, g.w, g.h, g.cell);
-  return { inner: make(inner), outer: make(outer) };
+  const make = (g, compact) => normalTexture(world, g.x0, g.z0, g.w, g.h, g.cell, compact);
+  return { inner: make(inner, false), outer: make(outer, true) }; // the outer grid is the whole city, 4224 x 3840
 }
 
 /** A square patch of ground on a regular grid, with a skirt that hides gaps between detail levels. */

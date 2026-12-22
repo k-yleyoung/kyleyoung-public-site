@@ -108,6 +108,7 @@ export class Game {
     input.scorecardAvailable = () => Boolean(this.round && !this.practice);
     const unlock = () => this.sound.unlock();
     addEventListener('pointerdown', unlock, { passive: true });
+    addEventListener('pointerup', unlock, { passive: true }); // for a finger, browsers count the lift as the tap
     addEventListener('keydown', unlock);
     hud.on('playSolo', (o) => { store.set('name', o.name); this.begin(new LocalSession([{ id: 'p1', name: o.name, color: PALETTE[0] }]), o.holes, Date.now() >>> 0); });
     hud.on('playLocal', (o) => {
