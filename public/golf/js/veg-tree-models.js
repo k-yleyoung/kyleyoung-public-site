@@ -23,7 +23,7 @@ const smooth = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 // ---------------------------------------------------------------- leaf atlas
 // 1024 x 1024, 4 x 4 cells of 256. Rows 0-1 are single sprays (one per LEAF_CELLS
 // entry), rows 2-3 the same foliage as a dense clump for the mid-distance cards.
-// RGBA: R coverage, G leaf id (0 on twigs), B shading (veins, curl, edges), A twig.
+// RGBA: R coverage, G leaf id (0 on twigs), B shading (veins, curl, edges), A twig. G and B run on past the leaves.
 export const ATLAS_SIZE = 1024;
 const CELL = 256;
 
@@ -420,7 +420,7 @@ export function envelopeRadius(envelope, y) {
     // Sweetgum: broadest low down, drawn up to a blunt point.
     case 'teardrop': return Math.pow(Math.max(0, 1 - ((y + .4) / (y > -.4 ? 1.42 : .62)) ** 2), y > -.4 ? .8 : .5);
     // The columnar street pears: a narrow flame.
-    case 'flame': return Math.pow(Math.max(0, 1 - ((y + .25) / (y > -.25 ? 1.27 : .77)) ** 2), y > -.25 ? .62 : .5);
+    case 'flame': return Math.pow(Math.max(0, 1 - ((y + .25) / (y > -.25 ? 1.27 : .77)) ** 2), y > -.25 ? .95 : .5);
     case 'cone': return Math.max(.02, (1 - y) * .5);
     case 'column': return Math.max(.03, Math.pow((1 - y) * .5, .62)) * Math.sqrt(Math.max(0, 1 - ((y + .1) / 1.1) ** 8));
     case 'round': return round * (y > .25 ? 1 - (y - .25) * .35 : 1);
