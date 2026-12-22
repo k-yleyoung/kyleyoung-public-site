@@ -183,8 +183,8 @@ test('grass stands in seed in pasture and hay, tall on margins, and is left alon
     [1304, -719, 270], [1306, -563, 270], [677, -1962, 302], [-2156, 1598, 180], [2986, 3018, 90], [1344, 3245, 226], [-1216, -977, 301]]) {
     assert.ok(share(at) < 0.03, `${share(at).toFixed(2)} of the mown ground at ${at} stands tall`);
   }
-  // 3751 and 3757 along the big pasture, 3767 along the hayfield, 0629, 3768, the bank at 4003
-  for (const at of [[1304, -865, 90], [1304, -806, 90], [1303, -660, 90], [1866, 3192, 270], [1303, -659, 270], [-243, -1113, 358]]) {
+  // 3751 and 3757 along the big pasture, 3767 along the hayfield, 0629, 3768, the bank at 4003, 5860
+  for (const at of [[1304, -865, 90], [1304, -806, 90], [1303, -660, 90], [1866, 3192, 270], [1303, -659, 270], [-243, -1113, 358], [1758, 3879, 341]]) {
     assert.ok(share(at) > 0.4, `${share(at).toFixed(2)} of the meadow at ${at}`);
   }
   // Beans south of Shy Drive, ploughed for them in April (0332, 5661); a bank before the corn (4003).
@@ -192,6 +192,8 @@ test('grass stands in seed in pasture and hay, tall on margins, and is left alon
   assert.equal(ctx.field(-2400, 1840), 'soybeans');
   assert.equal(ctx.field(-2400, 1780), 'mown');
   assert.equal(ctx.field(-243, -1140), 'pasture');
+  assert.equal(ctx.field(-150, -1140), 'mown'); // the corner at 4035
+  assert.equal(ctx.rough(-788.5, -1124), false); // the verge of Liv 237, seeded grass behind it (5986)
   assert.equal(ctx.field(-243, -1158), 'corn');
   // A house with a surveyed yard fence has a low fringe standing within a hand of it.
   const yard = world.course.buildings.find(b => b.id === 553603176);
