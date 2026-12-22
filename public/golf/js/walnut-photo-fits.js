@@ -231,11 +231,11 @@ const homes = new Map([
     add: [{ ...pair(.25, 2, .8, 1.5), awning: { colour: '#d8d5c9' } }, kitPorch(.49, 1, 2.5, 'main', 3, { surveyedSupports: true, eave: 2.6, datum: 238.54, colour: '#ebebe1', postWidth: .22, railing: [.4, 1], deckColour: '#ac9d84', stepAt: .2 }), door(.58, '#555043', .6), kitSash(.8, 1.4, null, .8, 1.5), ...lights('left', [.2, .5, .8]), ...lights('right', [.3, .7]), ...lights('back', [.3, .7]), stack([-22.66, 1225.99], 238.54, 7, '#6d6a66', .3, .3)], fit: { parts: sections(-3.1294, 238.54, [-22.91, 1225.73, 7.3, 13.7, 2.6, 6.2], [-22.81, 1222.08, 4.8, 14.8, 3.7, 5.9, 'gable', 'd']), roofOutline: [[-15.48, 1219.77], [-15.51, 1222.17], [-16.11, 1222.16], [-16.2, 1229.46], [-30.2, 1229.29], [-30.08, 1219.59]] }, outline: [[-15.48, 1219.77], [-15.51, 1222.17], [-16.11, 1222.16], [-16.2, 1229.46], [-27.6, 1229.32], [-27.54, 1224.43], [-30.14, 1224.39], [-30.08, 1219.59]],
   }],
   [965, { camera: lower, views: [1086, 1088],
-    style: { wallColour: '#e3d3a7', roofColour: '#85837a' },
+    style: { wallColour: '#ebe4c9', roofColour: '#85837a' },
     add: [sash(.459, 1.01, .83, 1.27), entry(.678, '#575d5e', .53), sash(.863, 1.46, .79, 1.34, null, 'front', [2, 2]),
       porch(.544, .816, 1.85, 'gable', 2, { roofRise: 1.07, eaveDrop: .67, roofColour: '#767469',
         gableSiding: true, postTrim: false, stepRailColour: iron, railing: [.056, .31], railPattern: 'open' }),
-      spout(.333), lamp(.604)],
+      spout(.333), lamp(.604)], fit: { parts: sections(-0.0172, 238.0, [-67.86, 1226.15, 10.5, 8.3, 3, 5.1], [-64.79, 1223.99, 6.3, 6.3, 2.9, 4.3, 'gable', 'd'], [-71.32, 1234.36, 3.4, 6.9, 3.1, 3.1, 'flat', 'd']) },
   }],
 ]);
 

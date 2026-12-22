@@ -168,6 +168,17 @@ const REVISED = new Map([
     fit: { roofOutline: [[-295.7, 1161.7], [-295.3, 1138], [-304.1, 1137.8], [-304.2, 1144.2], [-305.8, 1144.2], [-306, 1161.6]] },
     keep: f => f.face !== 'right',
     add: [porch(0, 1, 2.4, 'main', 2, { face: 'right', surveyedSupports: true, eave: 2.3, datum: 238.28, colour: '#efeee8', postWidth: .3, railing: true, deckColour: '#8f8a82', stepAt: .5, stepRails: true, postBase: { colour: '#6e4c3f', material: 'brick', width: .75, height: 1.15, toGrade: true } }), kitDoor(.5, '#efeee8', .4, 'right'), sash(.24, 1.15, null, .75, 1.3, 'right'), sash(.76, 1.15, null, .75, 1.3, 'right'), vent(.5, 3.2, 'right', 1.3, .85)] }],
+  // A cross gable behind a front gable, the porch full width under its own low roof on four square white columns.
+  [277388135, { views: [1043],
+    style: { wallColour: '#eeeeea', roofColour: '#9a8a76' },
+    parts: sections(0.016, 235.97, [409.37, 2280.05, 7.9, 10.3, 3.3, 5.2, 'gable', 'd'], [414.52, 2280.19, 8.2, 5.4, 3.35, 5.35], [416.13, 2280.01, 3.8, 3.2, 3.5, 4.95, 'gable', 'd'], [418.22, 2280.25, 8.2, 2.6, 2.85, 3.5, 'shed', 'w', { eaves: [3.5, 2.85] }]),
+    outline: [[403.44, 2275.78], [403.26, 2284.01], [416.7, 2284.32], [416.88, 2276.08]],
+    fit: { outlineWalls: true, roofOutline: [[403.44, 2275.78], [403.26, 2284.01], [419.1, 2284.36], [419.28, 2276.12]] },
+    keep: f => f.kind === 'porch-none',
+    add: [porch(0, 1, 2.4, 'main', 4, { surveyedSupports: true, eave: 2.6, datum: 235.97, postWidth: .32, colour: '#f1f1ec', railing: true, balusterColour: '#2c2a29', deckColour: '#8d8880', skirt: 'lattice', skirtColour: '#8d8b86', stepAt: .06, stepRails: true, stepRailColour: '#4a2f2a' }), sash(.32, .85, null, .85, 1.35), kitDoor(.56, '#5a2f2b', .3), pair(.83, 1.5, .85, 1.35), sash(.33, .75, null, .95, 1.3, 'right'), sash(.52, .7, null, .95, 1.2, 'right'), sash(.85, .7, null, .95, 1.2, 'right'), ...lights('left', [.3, .6]), stack([409.83, 2279.91], 240.3, 1.5, '#6f625a', .5, .5)] }],
+  // A white garage.
+  [825, { views: [1059],
+    style: { wallColour: '#efeee8', trim: '#f2f1ec', garage: { colour: '#f3f3ef' } } }],
 ]);
 
 export function reviseHome(b) {

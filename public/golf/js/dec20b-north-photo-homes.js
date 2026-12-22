@@ -6,6 +6,7 @@
 // (left wall: from the back corner, right wall: from the front corner). Opening
 // positions were found by casting the photo's pixel rays onto the measured walls.
 import { frontage as nbFrontage, applyStreetFit as nbApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: nbWhite, sash: nbSash, door: nbDoor, lamp: nbLamp, drain: nbDrain, porch: nbPorch, bed: nbBed } = nbFrontage;
 
@@ -165,17 +166,16 @@ nbSurvey('Parkview Circle', [1009.32, 255.68], [
   // rounded shrub at the corner. The entry and windows of the set-back
   // south wall are behind the tree and are estimated (0643).
   [315318048, [643], {
-    style: { ...nbSiding('#b6bec3', '#4d5054', '#f3f3ef'), form: 'two-storey', storeys: 2 },
+    style: { ...nbSiding('#c6cacb', '#75736f', '#f3f3ef'), form: 'two-storey', storeys: 2 },
     fit: { ...nbBase(.25, '#a29e95'), wallEaves: 'split' },
-    parts: [nbParkPart(0, 16.57, 0, 11.66, 1.83, 4.9, 7.2),
-      nbParkPart(8.89, 11.4, -3.52, 0, .261, 2.6, 3.9), nbParkPart(11.4, 16.57, -3.52, 0, .261, 2.7, 4.3)],
+    parts: sections(1.8602, 233.21, [989.47, 221.76, 11.3, 10.4, 5.2, 8.1, 'gable', 'w', { stepWalls: true }], [989.07, 224.67, 5.6, 5.2, 5.4, 7.3, 'gable', 'd', { stepWalls: true }], [981.87, 221.53, 4.2, 10.1, 3.2, 6], [994.81, 226.07, 1.6, 14.8, 3.2, 3.9, 'shed', 'd', { eaves: [3.9, 3.2] }], [990.59, 230.08, 7.4, 5.5, 3.1, 5, 'gable', 'd'], [985.04, 226.81, 5.5, 2.2, 3.2, 3.9, 'shed', 'w', { eaves: [3.9, 3.2] }], [987.45, 230.29, 2.5, 3.5, 2.6, 3.9, 'gable', 'd']),
     add: [{ ...nbSash(.585, 1.5, null, .55, 1.45), panes: [3, 2] },
       nbOverhead(.835, 3.5, 2.15, 'front', '#f1f1ec'),
       nbWainscot('front', .536, .556, 2.55, '#8f735b', 'stone'), nbWainscot('front', .655, .69, 2.55, '#8f735b', 'stone'),
       nbWainscot('front', .955, 1, 2.6, '#8f735b', 'stone'),
-      { ...nbDoor(.49, '#f2f2ee', .45), w: .95 }, nbSash(.24, 1.0, null, .85, 1.35), nbSash(.14, 1.0, null, 3.3, 1.15), nbSash(.38, 1.0, null, 3.3, 1.15),
-      { ...nbVent(.616, 5.9, 'right', .3, .3), shape: 'round', gable: true },
-      nbSash(.855, .75, null, .85, 1.3, 'right'), nbSash(.945, .75, null, .85, 1.3, 'right'),
+      { ...nbDoor(.49, '#f2f2ee', .45), w: .95 }, nbSash(.32, 1.0, null, .85, 1.35), nbSash(.1, 1.0, null, .85, 1.35),
+      
+      nbSash(.72, 1.5, null, 1.1, 1.1, 'right'), nbSash(.9, .7, null, 1.0, 1.2, 'right'),
       nbDrain(.995, 'right')],
     planting: [nbShrub(.12, 3.2, 2.0, '#3f5a2c', 1.4, 'right')],
   }],

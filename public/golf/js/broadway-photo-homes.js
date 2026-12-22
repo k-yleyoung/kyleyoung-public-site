@@ -33,10 +33,10 @@ bwySurvey('Broadway Street', [925.21, 1454.55], [
   // wide sash, white storm door at the split, two black-shuttered upper
   // windows over two small brick-wall basement lights. Drive on the south.
   [402052786, [2547, 2553], {
-    style: bwySiding('#d9c9a0', '#5f6062'),
-    fit: bwyBase(.18, 'concrete', '#a4a095'),
-    add: [bwyCladding(0, 1, 'brick', '#8b4a3c', 1.25),
-      bwySash(.2, 1.5, null, 1.25, 1.0), bwyDoor(.43, bwyWhite, .55), bwyLamp(.37),
+    style: bwySiding('#cfc3a8', '#6a6560'),
+    fit: { ...bwyBase(.18, 'concrete', '#a4a095'), parts: sections(-0.0208, 242.7, [904.13, 1453.04, 5.7, 8.7, 2.7, 4.05], [903.99, 1446.19, 8.8, 8.7, 4.15, 5.35, 'gable', 'd', { stepWalls: true }]), wallEaves: 'split' },
+    add: [bwyCladding(0, 1, 'brick', '#6a4b40', 1.25),
+      bwySash(.185, 1.8, null, 1.2, 1.05), bwyDoor(.33, bwyWhite, .55), bwyLamp(.29),
       bwySash(.6, .7, bwyCoal, 2.35, .95), bwySash(.8, .7, bwyCoal, 2.35, .95),
       bwySash(.6, .62, null, .3, .55), bwySash(.8, .62, null, .3, .55),
       bwyVent(.7, 3.9), bwyDrain(.01), bwyDrain(.99),

@@ -2,7 +2,7 @@
 // occasionally differs from the atlas's nearest road on a corner. Only the
 // geometry and the camera/view indices are used. Distances are in metres.
 import { frontage } from './neighborhood-photo-fits.js';
-import { sections, glass, pair } from './photo-kit.js';
+import { sections, glass, pair, lights, stack } from './photo-kit.js';
 
 const { cream, white, coal, cedar, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, row, siding, brick } = frontage;
@@ -306,10 +306,9 @@ export function numberedStreetHomes(block) {
   ]);
   block('1st Street',[-146.37,2341.37],[
     [201463665,[1221,1223,1224],{
-      style:cottage('#b4b5a7','#9d9487'),add:[sash(.173,1.05),door(.406,cream),lamp(.51),sash(.789,1.08),
-        porch(.268,.691,1.71,'gable',2,{roofRise:.89,roofTieIn:1.29,gableMaterial:'siding',gableColour:'#c2c6bc'}),drain(.954)],
+      style:cottage('#e3e7e6','#a09f9b'),add:[porch(.44, 1, 2.2, 'main', 2, { surveyedSupports: true, eave: 2.7, datum: 231.85, postWidth: .34, colour: '#e9ecea', deckColour: '#a5a29a', stepAt: .5 }), sash(.2, 1.0, null, .75, 1.35), sash(.52, 1.0, null, .75, 1.35), door(.68, '#8d8f92', .35), sash(.86, .9, null, .75, 1.35), porch(.17, .7, 3.4, 'shed', 4, { face: 'right', roofRise: .35, eaveDrop: .75, colour: '#e6e8e8', roofColour: '#d9dcdc', postWidth: .1, deckColour: '#8d8b80' }), sash(.4, .8, null, .8, 1.3, 'right'), sash(.85, .7, null, .9, 1.1, 'right'), ...lights('left', [.3, .7]), ...lights('back', [.5]), stack([-165.6, 2316.21], 235.5, 1.9, '#9b6f5e', .5, .5)],
       driveway:drive([[-159.02,2337.86],[-158.77,2327.24],[-158.99,2313.6]],[3.56,3.14,3.17]),
-      planting:[bush(.835,1.67,1.06,'#546736'),bush(.116,1.04,.81)],
+      planting:[bush(.835,1.67,1.06,'#546736'),bush(.116,1.04,.81)], fit: { parts: sections(1.5512, 231.85, [-166.71, 2318.13, 8.9, 10.4, 3.15, 5.15, 'hip', 'd', { ridgeEnds: [[-166.84, 2314.13], [-166.68, 2322.13]] }], [-164.8, 2323.75, 5.5, 3.3, 3.1, 4.4, 'gable', 'd'], [-166.09, 2311.72, 5, 3.2, 2.8, 3.7, 'gable', 'd']), roofOutline: [[-171.26, 2313.02], [-168.56, 2312.97], [-168.62, 2310.17], [-163.62, 2310.07], [-163.56, 2312.87], [-162.36, 2312.85], [-162.12, 2325.34], [-167.52, 2325.45], [-167.56, 2323.35], [-171.06, 2323.42]] }, outline: [[-170.86, 2313.21], [-168.26, 2313.16], [-168.31, 2310.46], [-163.91, 2310.38], [-163.86, 2313.08], [-162.76, 2313.05], [-162.57, 2322.85], [-170.67, 2323.01]],
     }],
     [812843400,[1223,1224],{
       front:south,style:{...cottage('#bebba9','#b6b7b4'),wall:'metal',roofMaterial:'metal'},fit:{blankFaces:['left','right','back']},

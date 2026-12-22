@@ -71,7 +71,7 @@ cnSurvey('Calhoun Street', [684.65, 1546.32], [
   // storm door, a shuttered sash at the west end and in each gable (4342,
   // 4328, 4331).
   [965570536, [4342, 4328, 4331, 4343], {
-    style: { ...cnHouse('#d7cdac', '#3b3936', '#ece8da'), porch: 'full' },
+    style: { ...cnHouse('#e2dcc4', '#716c65', '#ece8da'), porch: 'full' },
     fit: { ...cnBase(.6, '#8d877c', 'block'), outlineWalls: false },
     add: [{ kind: 'porch', face: 'front', roof: 'main', u0: 0, u1: 1, depth: 2.4, columns: 4, surveyedSupports: true,
         postWidth: .14, colour: '#5c4a3b', postColour: '#5c4a3b', balusterColour: '#4a3b30', deckColour: '#6b5847',

@@ -256,18 +256,14 @@ enSurvey('Waters Edge Drive', [1072.16, -108.55], [
   // stone chimney are left out: the side dormers do not seat on the wing
   // roof and the chimney breaks the far-LOD budget.
   [591046221, [500], {
-    style: enSiding('#b2a48b', '#9d8a70', '#efeadf'),
-    fit: { ...enBase(.2, '#8f8676'), parts: [
-      enGable([1044.2, -132.7], 18, 14.2, .938, 232.468, 4.5, 10.3, .938, 'hip'),
-      enGable([1042.2, -119.9], 10.5, 9.3, 2.634, 232.468, 4.5, 7.8),
-      enGable([1049.6, -127.6], 5.2, 6, .938, 232.468, 4.5, 8.4, 2.509),
-      enGable([1053.4, -131.0], 5.8, 6, .938, 232.468, 4.5, 7.9, 2.509)] },
+    style: enSiding('#c9b596', '#a8957a', '#efeadf'),
+    fit: { ...enBase(.2, '#8f8676'), parts: [enGable([1044.82, -132.62], 17.2, 14.2, .938, 232.74, 5.7, 10.2), enGable([1043.06, -135.05], 11.5, 8.2, .938, 232.74, 5.9, 10.2, 2.509), enGable([1047.56, -129.43], 6.4, 8.4, .938, 232.74, 5.6, 9.1, 2.509), enGable([1051.85, -133.03], 5.9, 7.4, .938, 232.74, 5.5, 7.6, 2.509), enGable([1042.19, -120.05], 10.5, 9.3, 2.634, 232.74, 5.4, 9.5)], floor: 235.0 },
     add: [enOverhead(.09, 2.5, 2.3, 'right', '#8a5a36', { panel: 'carriage' }), enOverhead(.223, 2.5, 2.3, 'right', '#c9c2b4'),
       ...[.027, .155, .282].map(u => enLamp(u, 'right')),
-      { ...enCladding(.575, 1, 'stone', '#a48f74', 6.5) },
+      { ...enCladding(.575, 1, 'stone', '#ab977d', 4.4) },
       { ...enDoor(.682, '#5a3a2a', 1.0), w: 1.0, h: 2.3 }, enLamp(.611), enLamp(.73),
-      { ...enSash(.67, .5, null, 3.2, .45), gable: true },
-      { ...enSash(.92, 1.8, null, .7, 1.5), panes: [4, 2] }, { ...enSash(.92, .6, null, 3.3, .4), gable: true }],
+      { ...enSash(.655, .6, null, 4.2, .5), gable: true }, { ...enSash(.54, 1.9, null, .5, 1.6), panes: [3, 2] },
+      { ...enSash(.885, 2.2, null, .6, 1.5), panes: [4, 2] }],
     planting: [enBush(.53, 1.2, .8, '#55753a', .8), enBush(.79, 1.4, .8, '#4c6b31', .8)],
   }],
 ]);

@@ -497,12 +497,12 @@ cmSurvey('Missouri Avenue', [1315.0, 1536.2], [
   // brown wainscot, white trim, light grey metal roof, two sashes facing
   // Missouri Avenue.
   [664685552, [284], {
-    style: cmMetal('#8f9590', '#babdbd', '#eeeeea', { wall: 'metal' }),
+    style: cmMetal('#737a79', '#b5b6b3', '#eeeeea', { wall: 'metal' }),
     fit: cmBase('concrete', '#3f3a35', .15),
     add: [cmSash(.3, .75, null, .95, 1.0), cmSash(.58, .75, null, .95, 1.0),
-      { kind: 'cladding', u0: 0, u1: 1, material: 'metal', colour: '#3f342e', y0: -.08, y1: .82 },
-      { kind: 'cladding', u0: 0, u1: 1, material: 'metal', colour: '#3f342e', y0: -.08, y1: .82, face: 'right' },
-      { kind: 'cladding', u0: 0, u1: 1, material: 'metal', colour: '#3f342e', y0: -.08, y1: .82, face: 'left' },
+      { kind: 'cladding', u0: 0, u1: 1, material: 'metal', colour: '#393a3c', y0: -.08, y1: .82 },
+      { kind: 'cladding', u0: 0, u1: 1, material: 'metal', colour: '#393a3c', y0: -.08, y1: .82, face: 'right' },
+      { kind: 'cladding', u0: 0, u1: 1, material: 'metal', colour: '#393a3c', y0: -.08, y1: .82, face: 'left' },
       cmDrain(.02), cmDrain(.98), ...cmLights('right', [.5], .75, .95, 1.0)],
   }],
   // White double-wide set end-on to the street: the gable end carries a

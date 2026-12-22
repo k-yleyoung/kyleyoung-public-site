@@ -7,7 +7,7 @@
 // left while facing each wall (left wall: from the back corner, right wall:
 // from the front corner).
 import { frontage as csFrontage, applyStreetFit as csApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections, porch as kitPorch } from './photo-kit.js';
+import { sections, porch as kitPorch, three } from './photo-kit.js';
 
 const { white: csWhite, sash: csSash, door: csDoor, drain: csDrain, porch: csPorch,
   garage: csGarage, cladding: csCladding, bed: csBed, bush: csBush } = csFrontage;
@@ -580,10 +580,10 @@ csSurvey('Clay Street', [797.5, 1838.5], [
   // toward the east, a white storm door over a low concrete stoop and a sash
   // toward the west (3165; the east half is behind a street tree).
   [689299225, [3165], {
-    style: csSiding('#9da391', '#6f6a62'),
+    style: csSiding('#bcc2bf', '#746f68'),
     fit: csBase(.3, '#a6a39b'),
-    add: [{ ...csSash(.25, 1.5, null, .8, 1.2), panes: [2, 1] }, csDoor(.6, '#efefeb', .3), csSash(.86, .85, null, .85, 1.3),
-      csPorch(.5, .7, 1.4, 'none', 0, { concreteColour: '#a19e96' }), csDrain(.01), csDrain(.99),
+    add: [three(.45, 2.6, .95, 1.15), csDoor(.7, '#efefeb', .3), csSash(.93, .85, null, .85, 1.3),
+      csPorch(.6, .8, 1.4, 'none', 0, { concreteColour: '#a19e96' }), csDrain(.01), csDrain(.99),
       ...csLights('left', [.5]), ...csLights('right', [.5])],
     driveway: csPave([[792.6, 1844.9], [792.6, 1852.0], [792.6, 1858.0]], 3.0),
   }],

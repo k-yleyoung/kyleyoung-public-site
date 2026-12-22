@@ -1033,7 +1033,7 @@ const etEDouble = (u, w, y, h, face = 'front', frame) =>
 // north gable end (1991) has one brown-framed double window.
 etSurvey('Liberia Street', [468.43, 2611.94], [
   [178632838, [587, 1991, 1987], {
-    style: etHouse('#e9e3c9', '#68635c'),
+    style: etHouse('#ece8d8', '#736d65'),
     fit: etBase(.25, '#a39f96'),
     add: [etEDouble(.096, 1.25, .95, 1.15, 'front', etEBrown), etEntryGable(.135, .245, .65),
       etDoor(.19, '#f2f2ee', 1.62), etLamp(.235), etEDouble(.38, 1.25, .95, 1.15, 'front', etEBrown),
