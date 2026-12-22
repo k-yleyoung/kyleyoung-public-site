@@ -215,8 +215,8 @@ const PROPS = [
   // Facing Third, at the tan porch house, white shed and metal workshop. Set back
   // from the photographed rays just enough to clear the atlas curb and driveway lips.
   { type: 'mailbox', x: 1215.2, z: 2145.5, heading: 0, views: [2968, 2969, 2970] },
-  { type: 'mailbox', x: 1256.6, z: 2144.65, heading: 0, views: [2966, 2972, 2975, 2977] },
-  { type: 'mailbox', x: 1277.7, z: 2144.6, heading: 0, views: [2966, 2972, 2977] },
+  { type: 'mailbox', x: 1256.6, z: 2145.5, heading: 0, views: [2966, 2972, 2975, 2977] },
+  { type: 'mailbox', x: 1277.7, z: 2145.4, heading: 0, views: [2966, 2972, 2977] },
   { type: 'mailbox', x: 1323, z: 2186.3, heading: Math.PI / 2, views: [2979, 2980] },
   { type: 'mailbox', x: 1325.1, z: 2265.7, heading: Math.PI / 2, views: [2981, 2983] },
   { type: 'mailbox', x: 1227.6, z: 1917, heading: -Math.PI / 2, views: [2919, 2923, 2927] },
@@ -237,7 +237,7 @@ const ROUND2_POLE_RUNS = [
   {'street': 'Polk St north side at Woodward', 'area': 'nc2', 'views': [2498, 2493, 2495], 'from': [852.6, 1344.7], 'to': null, 'poles': [[848.7, 1334.0, null, null], [835.5, 1333.4, null, null, {'bare': true}]]},
   {'street': 'Broadway St west side, north of Polk', 'area': 'nc2', 'views': [2562, 2716], 'from': [907.5, 1342.3], 'to': null, 'poles': [[916.6, 1315.8, null, null]]},
   {'street': 'Polk St north side, just east of Broadway', 'area': 'nc2', 'views': [2715, 2714], 'from': [916.6, 1315.8], 'to': null, 'poles': [[932.5, 1321.9, null, null]]},
-  {'street': 'John F Kennedy Ave south side, west of Broadway', 'area': 'nc2', 'views': [2578, 2579, 2574], 'from': [850.2, 1234.1], 'to': null, 'poles': [[865.2, 1232.6, null, 0.0]]},
+  {'street': 'John F Kennedy Ave south side, west of Broadway', 'area': 'nc2', 'views': [2578, 2579, 2574], 'from': [850.2, 1234.1], 'to': null, 'poles': [[865.2, 1233.5, null, 0.0]]},
   {'street': 'Monroe St service road (north of Irving)', 'area': 'wn', 'views': [1049, 1050, 825], 'from': null, 'to': null, 'poles': [[-146.8, 916.2, null, null], [-145.6, 950.0, 'transformers', null], [-143.5, 983.5, null, null]]},
   {'street': 'Normal St', 'area': 'wn', 'views': [926, 927, 928, 1066, 1067], 'from': [-53.44, 1087.5], 'to': null, 'poles': [[-94.1, 1087.5, null, null], [-113.4, 1088.1, 'transformers', null], [-134.5, 1088.6, null, null], [-146.3, 1088.5, null, 0.79]]},
   {'street': 'Miller St', 'area': 'wn', 'views': [383, 386], 'from': null, 'to': null, 'poles': [[-582.1, 986.4, null, null], [-555.0, 1001.5, 'service loops', null]]},
@@ -321,7 +321,7 @@ const ROUND2_PROPS = [
   {'type': 'stop-fixture', 'x': 799.2, 'z': 2971.0, 'heading': -1.5708, 'views': [1864, 1866], 'area': 'es'},
   {'type': 'road-sign', 'sign': 'crossbuck', 'x': 1098.9, 'z': 2147.2, 'heading': -1.5708, 'post': 'mast', 'tracks': 2, 'flashers': true, 'views': [904, 903, 905], 'area': 'es'},
   {'type': 'road-sign', 'sign': 'crossbuck', 'x': 1113.2, 'z': 2136.8, 'heading': 1.5708, 'post': 'mast', 'tracks': 2, 'flashers': true, 'views': [904], 'area': 'es'},
-  {'type': 'road-sign', 'sign': 'speed-limit', 'x': 671.4, 'z': 3768.7, 'heading': 1.5708, 'post': 'u-channel', 'mph': 35, 'views': [337], 'area': 'signals'},
+  {'type': 'road-sign', 'sign': 'speed-limit', 'x': 671.4, 'z': 3767.5, 'heading': 1.5708, 'post': 'u-channel', 'mph': 35, 'views': [337], 'area': 'signals'},
   {'type': 'road-sign', 'sign': 'do-not-enter', 'x': 57.2, 'z': 1557.0, 'heading': -1.5708, 'post': 'u-channel', 'views': [1117], 'area': 'signals'},
   {'type': 'road-sign', 'sign': 'do-not-enter', 'x': 225.9, 'z': 1340.9, 'heading': 1.5708, 'post': 'u-channel', 'views': [2192], 'area': 'signals'},
   {'type': 'road-sign', 'sign': 'one-way', 'x': 234.9, 'z': 1331.8, 'heading': 3.1416, 'post': 'u-channel', 'arrow': 'right', 'views': [2192], 'area': 'signals'},
@@ -332,13 +332,16 @@ const ROUND2_PROPS = [
 const SIGNAL_PLANS = [
   {'junction': 874, 'name': 'S Washington St & Ryan Ln / South St', 'kind': 'mast-arm', 'views': [2065, 2069, 2071, 2067], 'arms': [{'x': 219.6, 'z': 2974.7, 'face': 3.1416, 'reach': 9.0, 'heads': 2}, {'x': 219.6, 'z': 2984.9, 'face': -1.5708, 'reach': 6.0, 'heads': 1}, {'x': 196.0, 'z': 2988.5, 'face': 0.0, 'reach': 9.0, 'heads': 1}, {'x': 198.0, 'z': 2973.0, 'face': 1.5708, 'reach': 6.0, 'heads': 1}]},
   {'junction': 781, 'name': 'N Washington St & Polk St', 'kind': 'mast-arm', 'views': [1103, 1101, 2192], 'group': 'washington-downtown', 'arms': [{'x': 157.7, 'z': 1341.7, 'face': 3.1416, 'reach': 9.0, 'heads': 2}, {'x': 158.2, 'z': 1353.4, 'face': -1.5708, 'reach': 9.0, 'heads': 2}, {'x': 136.1, 'z': 1352.2, 'face': 0.0, 'reach': 9.0, 'heads': 2}]},
-  {'junction': 780, 'name': 'N Washington St & Calhoun St', 'kind': 'mast-arm', 'views': [1117], 'group': 'washington-downtown', 'arms': [{'x': 158.5, 'z': 1543.2, 'face': 3.1416, 'reach': 9.0, 'heads': 2}, {'x': 136.9, 'z': 1553.8, 'face': 0.0, 'reach': 9.0, 'heads': 2}, {'x': 136.9, 'z': 1541.5, 'face': 1.5708, 'reach': 6.0, 'heads': 1}]},
+  {'junction': 780, 'name': 'N Washington St & Calhoun St', 'kind': 'mast-arm', 'views': [1117], 'group': 'washington-downtown', 'arms': [{'x': 158.5, 'z': 1542.1, 'face': 3.1416, 'reach': 9.0, 'heads': 2}, {'x': 136.9, 'z': 1553.8, 'face': 0.0, 'reach': 9.0, 'heads': 2}, {'x': 136.9, 'z': 1541.5, 'face': 1.5708, 'reach': 6.0, 'heads': 1}]},
   // SE base clears the mapped ramp. The longer arm keeps the Webster lamp above the same lane (views 2176 and 1122).
-  {'junction': 726, 'name': 'N Washington St & Webster St', 'kind': 'mast-arm', 'views': [2176, 1122], 'group': 'washington-downtown', 'arms': [{'x': 159.5, 'z': 1638.9, 'face': 3.1416, 'reach': 9.0, 'heads': 2}, {'x': 160.0, 'z': 1652.6, 'face': -1.5708, 'reach': 7.78, 'heads': 1}, {'x': 137.9, 'z': 1648.9, 'face': 0.0, 'reach': 9.0, 'heads': 2}, {'x': 137.5, 'z': 1636.5, 'face': 1.5708, 'reach': 5.0, 'heads': 1}]},
-  {'junction': 773, 'name': 'N Washington St & Jackson St', 'kind': 'mast-arm', 'views': [1129, 1130], 'group': 'washington-downtown', 'arms': [{'x': 159.4, 'z': 1736.2, 'face': 3.1416, 'reach': 9.0, 'heads': 2}, {'x': 159.4, 'z': 1746.7, 'face': -1.5708, 'reach': 6.0, 'heads': 1}, {'x': 137.8, 'z': 1746.7, 'face': 0.0, 'reach': 9.0, 'heads': 2}, {'x': 137.8, 'z': 1736.2, 'face': 1.5708, 'reach': 6.0, 'heads': 1}]},
+  {'junction': 726, 'name': 'N Washington St & Webster St', 'kind': 'mast-arm', 'views': [2176, 1122], 'group': 'washington-downtown', 'arms': [{'x': 159.5, 'z': 1638.9, 'face': 3.1416, 'reach': 9.0, 'heads': 2}, {'x': 160.0, 'z': 1652.6, 'face': -1.5708, 'reach': 7.78, 'heads': 1}, {'x': 137.9, 'z': 1650.4, 'face': 0.0, 'reach': 9.0, 'heads': 2}, {'x': 137.5, 'z': 1636.5, 'face': 1.5708, 'reach': 5.0, 'heads': 1}]},
+  {'junction': 773, 'name': 'N Washington St & Jackson St', 'kind': 'mast-arm', 'views': [1129, 1130], 'group': 'washington-downtown', 'arms': [{'x': 159.4, 'z': 1731.3, 'face': 3.1416, 'reach': 9.0, 'heads': 2}, {'x': 159.4, 'z': 1747.8, 'face': -1.5708, 'reach': 7.1, 'heads': 1}, {'x': 137.8, 'z': 1748.2, 'face': 0.0, 'reach': 9.0, 'heads': 2}, {'x': 137.8, 'z': 1735.0, 'face': 1.5708, 'reach': 7.2, 'heads': 1}]},
   {'junction': 1024, 'name': 'N Washington St & 3rd St', 'kind': 'mast-arm', 'views': [1346, 1339, 1303, 1342], 'arms': [{'x': 161.2, 'z': 2150.1, 'face': 3.1416, 'reach': 9.0, 'heads': 2}, {'x': 161.2, 'z': 2160.9, 'face': -1.5708, 'reach': 6.0, 'heads': 1}, {'x': 137.5, 'z': 2163.5, 'face': 0.0, 'reach': 11.0, 'heads': 3}, {'x': 139.6, 'z': 2150.1, 'face': 1.5708, 'reach': 6.0, 'heads': 1}]},
   {'junction': 1127, 'name': 'S Washington St & US 36 Business / W Old Hwy 36', 'kind': 'mast-arm', 'views': [1782, 1776], 'arms': [{'x': 227.6, 'z': 3791.1, 'face': 3.1416, 'reach': 14.0, 'heads': 4}, {'x': 227.6, 'z': 3791.1, 'face': -1.5708, 'reach': 6.0, 'heads': 1}, {'x': 206.0, 'z': 3780.6, 'face': 1.5708, 'reach': 6.0, 'heads': 1}]},
   {'junction': 377, 'name': 'MO 190 & Hornet Rd', 'kind': 'span-wire', 'views': [122, 472, 581], 'span': {'a': [-113.8, -1098.7], 'b': [-139.6, -1134.5], 'height': 8.4, 'sag': 0.9}, 'arms': [{'x': -113.8, 'z': -1098.7, 'face': 2.973, 'hang': [[-123.67, -1112.4], [-125.08, -1114.35]], 'mount': 'span', 'wire': 7.53}, {'x': -139.57, 'z': -1134.5, 'face': -0.0487, 'hang': [[-127.88, -1118.23], [-129.28, -1120.18]], 'mount': 'span', 'wire': 7.52}, {'x': -139.54, 'z': -1134.5, 'face': 1.5491, 'hang': [[-127.3, -1117.43], [-128.7, -1119.37]], 'mount': 'span', 'wire': 7.51}, {'x': -113.71, 'z': -1098.7, 'face': -1.5912, 'hang': [[-124.7, -1113.82], [-126.1, -1115.77]], 'mount': 'span', 'wire': 7.51}]},
+  // Three masts on the points of the median. Their arms reach out to the driver's right: a negative reach.
+  {'junction': 171, 'name': 'N Washington St & Park Ln, northbound', 'kind': 'mast-arm', 'strict': true, 'views': [6054, 6055], 'arms': [{'x': 254.2, 'z': 303.2, 'face': 1.5708, 'reach': -8.0, 'heads': 1, 'street': 'Washington St'}, {'x': 255.7, 'z': 279.3, 'face': 3.1416, 'reach': -9.0, 'heads': 2, 'street': 'Park Ln'}]},
+  {'junction': 211, 'name': 'N Washington St & Park Ln, southbound', 'kind': 'mast-arm', 'strict': true, 'views': [6055], 'arms': [{'x': 245.2, 'z': 315.4, 'face': 0.0, 'reach': -7.5, 'heads': 2, 'street': 'Park Ln'}]},
 ];
 // END ROUND-2 SURVEY DATA
 

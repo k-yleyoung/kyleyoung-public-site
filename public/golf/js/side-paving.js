@@ -5,22 +5,34 @@
 // Places across a street are metres east of the drawn middle, as in LANE_SURVEY (street-lanes.js): what lies beside the
 // lanes keeps its distance to them, not to the map.
 
+import { stationOf } from './street-lanes.js';
+
 /**
  * `edge` is the outer edge of the paving, [z, e], from north to south; negative e lies on the west. It begins at the edge
  * of the drawn street. `surface` if it differs from the street's, `kerb` the kind of kerb along the outer edge
- * ('none' leaves the kerb of the street out as well). With `along: 'x'` the street runs east: [x, metres south of its middle].
+ * ('none' leaves the kerb of the street out as well), `under` if a side street's paving lies over it. With `along: 'x'` the street runs east: [x, metres south of its middle].
  */
 export const SIDE_PAVING = Object.freeze([
   // The one-way pair: the point of the median at each end, the southbound left bay, the northbound shoulder and right bay.
   { ids: [550181767], edge: [[48.7, 7.4], [62, 8.4], [76, 8.2]] },
   { ids: [550181767], edge: [[418, 8.2], [432.1, 6.7]] },
-  { ids: [550181767], edge: [[218, 5], [240, 7.4], [283, 9.8], [289, 13], [303, 13], [308, 7.5], [312.1, 5]] },
-  { ids: [550181766], edge: [[283, -4.9], [288.5, -13], [303.5, -13], [309, -4.9]] },
+  // Between them the way through the median at Park Lane, with a signal mast on each point (photo 6055).
+  { ids: [550181767], edge: [[218, 5], [240, 7.4], [283, 9.8], [287.5, 12.5], [289, 13], [301.2, 13], [303.4, 10.4], [307, 6.8], [312.1, 5]] },
+  { ids: [550181766], edge: [[287, -4.9], [289, -13], [301.2, -13], [302.6, -4.9]] },
+  // The southbound street keeps its kerb and concrete gutter as far as the first drive (photos 6116, 6117).
+  { ids: [550181767], edge: [[48.7, -5.6], [160, -5.6]], surface: 'concrete', kerb: 'square' },
   { ids: [550181767], edge: [[160, -5], [166, -6.4], [197, -6.4]] },
   { ids: [550181767], edge: [[214, -6.4], [405, -6.4], [413, -5]] },
   { ids: [550181766], edge: [[48.7, 4.9], [75, 7.1], [197, 7.1]] },
   { ids: [550181766], edge: [[213, 7.1], [284, 7.1]] },
+  { ids: [550181766], edge: [[284, 7.1], [303, 9.6]], under: true }, // past the mouth of Park Lane, whose concrete begins on it
   { ids: [550181766], edge: [[303, 9.6], [312, 9.9], [360, 10], [385, 7.6], [413, 5]] },
+  // Where the pair joins, open shoulders run on past the edge lines to the first drives (photos 6088, 6089).
+  { ids: [550181765], edge: [[432.1, 10.9], [470, 10.5], [483, 10.2]], kerb: 'none' },
+  { ids: [550181765], edge: [[432.1, -11.5], [500, -11.2], [537, -11]], kerb: 'none' },
+  // Park Lane widens to three lanes at its signal (photo 6054).
+  { ids: [18570342], along: 'x', edge: [[269, -11.2], [271, -9.4], [274, -8.3], [279, -7.7], [300, -7.2], [312, -4.4]], surface: 'concrete', kerb: 'square' },
+  { ids: [18570342], along: 'x', edge: [[269, 11], [271, 9.8], [274.5, 8.4], [280, 7.6], [295, 7.4], [306, 4.9]], surface: 'concrete', kerb: 'square' },
   // The shops' signal at the north end: a right-turn lane of concrete.
   { ids: [550181770], edge: [[-2022, -9.4], [-1998, -13.3], [-1961, -13.4]], surface: 'concrete', kerb: 'roll' },
   // South of the last drive the east side has an open shoulder in place of a kerb (photos 3930, 3932).
@@ -109,7 +121,7 @@ export function straightenPair(roads) {
  */
 export function sideStrips(roads, table = SIDE_PAVING) {
   const strips = [];
-  for (const { ids, along, edge, surface, kerb } of table) {
+  for (const { ids, along, edge, surface, kerb, under } of table) {
     const turned = (list) => (along === 'x' ? list.map(([x, z]) => [z, x]) : list); // an eastward street is read as one that runs south
     const side = edge.some(([, e]) => e < 0) ? -1 : 1, from = edge[0][0], to = edge.at(-1)[0];
     for (const [index, road] of roads.entries()) {
@@ -130,8 +142,11 @@ export function sideStrips(roads, table = SIDE_PAVING) {
         return turned([[x + nx * inner, z + nz * inner], [x + nx * outer, z + nz * outer]]);
       });
       const widths = sections.map(([p, q]) => Math.hypot(q[0] - p[0], q[1] - p[1]));
-      strips.push({ road, index, side, from: a, to: b, whole: b - a > .7 * (pts.at(-1)[1] - pts[0][1]), kerb, sections, ribbon: { id: road.id, kind: road.kind, markings: 'none', surface: surface ?? road.surface,
-        tone: road.tone, ...(surface === 'concrete' && !kerb ? WHOLE : {}), raised: surface && surface !== road.surface ? .012 : 0, a: -1, b: -1, width: Math.max(...widths), halves: widths.map((w) => w / 2), pts: sections.map(([p, q]) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]) } });
+      // Where the street's own kerb is open: stations along its line, and the side seen along it. An eastward street read
+      // as a southward one is a mirror image, so left and right change places.
+      const mirror = along === 'x' ? -1 : 1, [s0, s1] = [stationOf(own, a), stationOf(own, b)].sort((p, q) => p - q);
+      strips.push({ open: { s0, s1, sign: (own === pts ? -side : side) * mirror }, facing: -side * mirror, road, index, side, from: a, to: b, whole: b - a > .7 * (pts.at(-1)[1] - pts[0][1]), kerb, sections, ribbon: { id: road.id, kind: road.kind, markings: 'none', surface: surface ?? road.surface,
+        tone: road.tone, ...(surface === 'concrete' && !kerb ? WHOLE : {}), raised: under ? -.012 : surface && surface !== road.surface ? .012 : 0, a: -1, b: -1, width: Math.max(...widths), halves: widths.map((w) => w / 2), pts: sections.map(([p, q]) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]) } });
     }
   }
   return strips;

@@ -292,7 +292,7 @@ test('every confirmed signalised junction has its surveyed mast arms, span wire 
   for (const plan of Object.values(plans)) {
     const at = fixtures.filter(p => p.junction === plan.junction);
     const approaches = roads.filter(r => (r.b === plan.junction) || (r.a === plan.junction && !r.oneway)).length;
-    assert.equal(at.length, approaches, plan.name);
+    assert.equal(at.length, plan.strict ? plan.arms.length : approaches, plan.name); // a strict plan names every mast
     for (const arm of plan.arms.filter(a => a.mount !== 'span')) {
       const fixture = at.find(p => near(p, arm.x, arm.z, .01) && Math.abs(Math.sin(p.heading - arm.face)) < .72 && Math.cos(p.heading - arm.face) > 0);
       assert.ok(fixture, `${plan.name} arm ${arm.x},${arm.z}`);

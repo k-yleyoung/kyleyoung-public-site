@@ -22,13 +22,14 @@ import { MAT_LIGHTS_GLSL, matCollectLights, matLightUniforms } from './mat-light
 /**
  * Marking styles: 0 five lanes with a centre turn lane, 1 one-way pair, 2 two lanes with a centre line, 3 unmarked,
  * 8 rural two-lane (double yellow and white edge lines), 9 dashed yellow centre line, 10 dashed yellow and white edges.
- * 11 is 0 with narrower lanes. 13 is a painted line across a ribbon: a parking stall's, a crossing's bar.
+ * 11 is 0 with narrower lanes; on a street too narrow for five, 0 is one lane either way and the turn lane. 13 is a painted line across a ribbon: a parking stall's, a crossing's bar.
  * 14 and up are surveyed lane lines (street-lanes.js): 14 plus the pattern, and 8 more for yellow.
  * Surveyed markings come from road-survey.js and the area surveys.
  */
 export function styleOf(road) {
   if (road.markings === 'none') return 3;
   if (road.markings === 'narrow-five') return 11;
+  if (road.markings === 'centre-turn') return 0;
   if (road.markings === 'rural-two-lane') return 8;
   if (road.markings === 'yellow-dashed') return 9;
   if (road.markings === 'yellow-dashed-edges') return 10;
@@ -733,7 +734,7 @@ export function buildRoads(world, tex) {
           float dashes = dash(v, 3.0, 9.0), aside = abs(x);
           vec2 at = style < 0.5 ? vec2(1.95, 5.8) : vec2(1.45, 4.9);
           yellowPaint = paintOver(stripe(aside, at.x + 0.15, 0.055), stripe(aside, at.x - 0.15, 0.055) * dashes) * paintFade;
-          whitePaint = stripe(aside, at.y, w) * dashes * paintFade;
+          whitePaint = stripe(aside, at.y, w) * dashes * paintFade * step(at.y + 1.0, hw); // no second lanes on a narrow street
         } else if (style < 1.5) {
           yellowPaint = stripe(x, -hw + 0.45, w) * paintFade;
           whitePaint = paintOver(stripe(x, 0.0, w) * dash(v, 3.0, 9.0) * paintFade,

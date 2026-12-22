@@ -97,7 +97,8 @@ test('the cars in them stand inside the bay, and no kerb is fuller than the phot
 });
 
 test('the carriageway keeps its surveyed width and gives up its kerb only along the bays', () => {
-  for (const r of course.roads.filter((q) => q.surfaceChanges?.some((c) => c.kerbSides))) {
+  // Turning bays and shoulders (side-paving.js) open a kerb as well: street-lanes.test.mjs has those.
+  for (const r of course.roads.filter((q) => KERBS.some((k) => k.road === q.id) && q.surfaceChanges?.some((c) => c.kerbSides))) {
     assert.ok(r.width <= 7.5 || r.id === 550181764 || WIDTH_SURVEY.some(([, id, width]) => id === r.id && width === r.width), `${r.name} ${r.width}`);
     const open = pavementSections(r).filter((s) => s.kerbSides);
     assert.ok(open.length);

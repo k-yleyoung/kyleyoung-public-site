@@ -7,7 +7,8 @@
 //   ids       OSM way ids of the street (several mapped ways can share a street name)
 //   at        optional [x, z] points inside the surveyed blocks; then only the segment of those
 //             ways nearest each point (within 12 m) is changed, otherwise every segment
-//   markings  'none' | 'centre' (double yellow) | 'rural' (double yellow and white edge lines)
+//   markings  'none' | 'centre' (double yellow) | 'rural' (double yellow and white edge lines) | 'passing' (dashed yellow
+//             and white edge lines) | 'turn' (a lane either way and a turn lane between them)
 //   surface   'asphalt' | 'concrete' | 'chipseal' | 'gravel' | 'brick'
 //   until     [x, z] where the surveyed surface ends, counted from the road's first point; the rest keeps its own
 //   kerb      'none' | 'square' | 'roll' | 'low' (a worn square kerb, a few centimetres high)
@@ -20,7 +21,7 @@ import { KERB_SURVEY } from './kerb-survey.js';
 import { openKerb, outside } from './kerb-parking.js';
 import { toneRoads } from './road-tones.js';
 import { ISLANDS, medianRibbons, sideStrips, straightenPair } from './side-paving.js';
-import { stationOf, surveyLanes } from './street-lanes.js';
+import { surveyLanes } from './street-lanes.js';
 import { WIDTH_SURVEY } from './street-widths.js';
 
 export const ROAD_SURVEY = [
@@ -28,6 +29,8 @@ export const ROAD_SURVEY = [
   { street: 'MO 190', ids: [18570528], markings: 'rural', photos: [4015, 3976, 3974, 579] },
   { street: 'US 36 Business', ids: [142747266, 1528753109, 1529362718], markings: 'rural', photos: [290, 292, 335] },
   // ----- Tertiary town streets: unmarked -----
+  { street: 'US 36 Business, centre turn lane', ids: [142747266], at: [[389, 3782], [464, 3780], [513, 3778.5], [543, 3777.5], [580, 3776.5], [652.3, 3774.5], [779, 3771.5], [854.5, 3770], [896, 3769], [1018, 3763.5]], markings: 'turn', override: ['markings'], photos: [5684, 5731] },
+  { street: 'MO 190, passing allowed', ids: [18570528], at: [[-880, -1084]], markings: 'passing', override: ['markings'], photos: [6124, 6125, 6126, 6128] },
   { street: 'Jackson Street', ids: [845498159, 18570558, 199073874], markings: 'none', photos: [4229, 4259, 2780, 2783] },
   { street: 'East Jackson Street', ids: [18570390], markings: 'none', photos: [2845, 2851, 2855] },
   { street: 'West Calhoun Street', ids: [550186379, 550186380, 550186381], markings: 'none', photos: [4341, 4436, 219, 221] },
@@ -178,7 +181,7 @@ export const ROAD_SURVEY = [
   ...WIDTH_SURVEY.map(([street, id, width, at]) => ({ street, ids: [id], at, width, override: ['width'] })),
 ];
 
-const MARKINGS = { none: 'none', centre: 'two-lane', rural: 'rural-two-lane' };
+const MARKINGS = { none: 'none', centre: 'two-lane', rural: 'rural-two-lane', passing: 'yellow-dashed-edges', turn: 'centre-turn' };
 const KERBS = new Set(['none', 'square', 'roll', 'low']);
 
 function distanceToRoad(pts, x, z) {
@@ -198,6 +201,7 @@ function finishOf(record, road) {
   const allowed = field => !prior || record.override?.includes(field);
   const finish = {};
   if (record.markings && allowed('markings') && MARKINGS[record.markings]) finish.markings = MARKINGS[record.markings];
+  if (finish.markings === 'centre-turn') finish.turnLane = true; // traffic keeps out of the middle
   if (record.surface && allowed('surface')) {
     finish.surface = record.surface === 'chipseal' ? 'asphalt' : record.surface;
     finish.seal = record.surface === 'chipseal' ? 'chip' : undefined;
@@ -278,18 +282,18 @@ function widen(course, before) {
   const strips = sideStrips(course.roads);
   if (strips.length) {
     course.sidePaving = [...strips.map((strip) => strip.ribbon), ...medianRibbons(course.roads)];
-    const roads = course.roads.slice();
-    for (const { road, index, side, from, to, whole, kerb, sections: ends } of strips) {
+    const roads = course.roads.slice(), openings = new Map(); // a street can have several strips: its kerb is opened once, for all of them
+    for (const { road, index, open, facing, whole, kerb, sections: ends } of strips) {
       sections.push(ends);
       for (let k = 1; k < ends.length; k++) quads.push([ends[k - 1][0], ends[k][0], ends[k][1], ends[k - 1][1]]);
       // Stop signs stand behind a shoulder that runs the whole length of the street.
       const reach = Math.max(...ends.map(([inner, outer]) => Math.hypot(outer[0] - inner[0], outer[1] - inner[1])));
       if (whole) roads[index] = { ...roads[index], verge: Math.max(roads[index].verge ?? 0, road.width / 2 + reach) };
       if (!kerb) continue;
-      const south = road.pts.at(-1)[1] > road.pts[0][1];
-      roads[index] = openKerb(roads[index], [{ s0: stationOf(road.pts, south ? from : to), s1: stationOf(road.pts, south ? to : from), sign: south ? -side : side }]);
-      if (kerb !== 'none') course.surveyedCurbReturns = [...(course.surveyedCurbReturns ?? []), { path: ends.map(([, outer]) => outer), side: -side, roll: kerb === 'roll', gutter: .2 }];
+      openings.set(index, [...(openings.get(index) ?? []), open]);
+      if (kerb !== 'none') course.surveyedCurbReturns = [...(course.surveyedCurbReturns ?? []), { path: ends.map(([, outer]) => outer), side: facing, roll: kerb === 'roll', gutter: .2 }];
     }
+    for (const [index, runs] of openings) roads[index] = openKerb(roads[index], runs);
     course.roads = roads;
   }
   course.roads.forEach((road, i) => {

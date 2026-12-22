@@ -57,9 +57,11 @@ export const WIDTH_SURVEY = Object.freeze([
   ['Springhill Street', 18569551, 8.4, [[-273, 1172], [-184, 1172]]],
   ['Sunset Avenue', 18570058, 8.6, [[-1100.5, 1200], [-1098.5, 1309], [-1094.5, 1438], [-1092.5, 1533]]],
   ['Sunset Avenue', 18570058, 6.8, [[-1092, 1613]]],
+  ['Park Lane', 18570342, 8.6, [[276, 296], [293, 294], [334, 284], [396, 248], [428, 218], [450, 199], [472, 188], [510, 184], [550, 184.5]]],
+  ['Park Lane', 18570342, 9.8, [[600, 183], [670, 182.5], [765, 181.5], [834, 180.5]]],
   ['Trenton Road', 18569317, 8.9],
   ['Trenton Road', 845498162, 8.9, [[1333, 725]]],
-  ['US 36 Business', 142747266, 11.6], // two lanes with paved shoulders
+  ['US 36 Business', 142747266, 11.6], // two lanes and a centre turn lane between kerbs (photos 5684, 5731)
   ['US 36 Business', 1528753109, 10.2],
   ['US 36 Business', 1529362718, 12.4], // two lanes to the signal, one away from it
   ['West Old Highway 36', 116656658, 10.6, [[142, 3790]]],

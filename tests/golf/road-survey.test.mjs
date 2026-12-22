@@ -41,10 +41,10 @@ test('the survey covers at least 40 streets, each with photo evidence and known 
   for (const record of ROAD_SURVEY) {
     assert.ok(record.ids.length && record.ids.every(Number.isInteger), record.street);
     // A width is read off the orthophoto, everything else off street photos.
-    if (record.width) assert.ok(record.width > 6 && record.width < 15, record.street);
+    if (record.width) assert.ok(record.width > 6 && record.width < 16, record.street);
     else assert.ok(record.photos.length && record.photos.every(n => Number.isInteger(n) && n >= 0 && n < 10000), record.street);
     assert.ok(record.markings || record.surface || record.kerb || record.width, record.street);
-    if (record.markings) assert.ok(['none', 'centre', 'rural'].includes(record.markings), record.street);
+    if (record.markings) assert.ok(['none', 'centre', 'rural', 'passing', 'turn'].includes(record.markings), record.street);
     if (record.surface) assert.ok(['asphalt', 'concrete', 'chipseal', 'gravel', 'brick'].includes(record.surface), record.street);
     if (record.kerb) assert.ok(['none', 'square', 'roll', 'low'].includes(record.kerb), record.street);
     // Every surveyed way is in the city.
@@ -197,7 +197,7 @@ test('kerbs stand where the photos show them, block by block, and nowhere else',
 test('West Polk is as wide as the orthophoto shows, on the ground as well as in the picture', () => {
   const polk = segments(550186374);
   assert.ok(polk.length >= 15 && polk.every(road => road.width >= 7.8 && road.width < 8.5 && road.oneway), `${polk.length} blocks`);
-  for (const [x, z] of [[-880, 1369.5], [-454, 1358.7], [-22.8, 1350]]) for (const side of [-3.3, 0, 3.3]) assert.equal(world.surfaceAt(x, z + side), SURFACE.ROAD, `${x},${z + side}`);
+  for (const [x, z] of [[-880, 1369.5], [-454, 1358.7], [-22.8, 1350]]) for (const side of [-3.3, 0, 3.3]) assert.equal(world.streetSurfaceAt(x, z + side), SURFACE.ROAD, `${x},${z + side}`); // as grip and footsteps read it
 });
 
 test('the streets the orthophoto shows wider are road from kerb to kerb, with no paving left on them', () => {

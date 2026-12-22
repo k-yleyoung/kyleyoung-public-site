@@ -162,7 +162,7 @@ test('crossings, stop lines and arrows are painted on the drawn streets only', (
     assert.ok(!shapes.some(({ poly }) => poly.some(([x, z]) => x > minX && x < maxX && z > minZ && z < maxZ)));
   }
   assert.deepEqual(streetMarkings({ roads: [] }), [], 'other maps have none');
-  assert.ok(CROSSINGS.length > 12 && STOP_BARS.length && LANE_LINES.length && ARROWS.length === 8);
+  assert.ok(CROSSINGS.length > 12 && STOP_BARS.length && LANE_LINES.length && ARROWS.length === 10);
 
   const { group, dispose } = buildRoads(city, {});
   const ribbons = ribbon.flatMap(road => road.pts.slice(1).map((b, i) => [...road.pts[i], ...b, (road.halves ? Math.max(road.halves[i], road.halves[i + 1]) : road.width / 2) + 0.3]));

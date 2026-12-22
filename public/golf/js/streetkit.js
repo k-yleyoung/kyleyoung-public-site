@@ -39,7 +39,7 @@ import { CIVIC_MAP } from './civic-data.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
 import { streetLampHead } from './street-lights.js';
-import { signalHeads, signalLensCenter, signalLensVertices } from './traffic-signals.js';
+import { armReach, signalHeads, signalLensCenter, signalLensVertices } from './traffic-signals.js';
 import { buildRoadSign } from './road-signs.js';
 import { buildSignalSpan, buildSteelPole } from './transmission-poles.js';
 
@@ -176,7 +176,7 @@ function offStreet(world, signal, dx, dz) {
   if (!road(signal.x, signal.z)) return signal;
   for (let n = 1; n <= 16; n++) for (let aside = 0; aside <= n; aside++) {
     const back = (n - aside) / 2, x = signal.x + dx * back + dz * aside / 2, z = signal.z + dz * back - dx * aside / 2;
-    if (back <= 5 && clear(x, z)) return { ...signal, x, z, reach: signal.reach + aside / 2 };
+    if (back <= 5 && clear(x, z)) return { ...signal, x, z, reach: signal.reach + Math.sign(signal.reach) * aside / 2 };
   }
   return signal;
 }
@@ -522,10 +522,12 @@ export function planStreets(world, keyOf) {
           const off = half + 1.2;
           const x = bx - nx * off, z = bz - nz * off;
           const paving = world.streetSurfaceAt?.(x, z) ?? world.surfaceAt?.(x, z); // turning bays and shoulders too
+          // Nor at the very end of a parking bay: a surveyed surface within a step of the post.
+          const surveyed = [-.7, .7].some(t => world.streetSurfaceAt?.(x - nz * t, z + nx * t) === SURFACE.ROAD && world.surfaceAt?.(x - nz * t, z + nx * t) !== SURFACE.ROAD);
           const near = nearest(x, z, 18);
           // A streetlight scheduled near a junction can land on the other street.
           // Keep looking along this verge until there is room for its post.
-          if (paving === SURFACE.ROAD || paving === SURFACE.WATER || world.buildingAt?.(x, z)
+          if (paving === SURFACE.ROAD || surveyed || paving === SURFACE.WATER || world.buildingAt?.(x, z)
             || (near && near.d < near.road.width / 2 + 0.25)) continue;
           nextLight = along + 35;
           add({ type: 'light', x, z, heading: heading + Math.PI / 2, style: r.lightStyle });
@@ -554,9 +556,12 @@ export function planStreets(world, keyOf) {
       if (plan) {
         const turn = a => Math.abs(Math.atan2(Math.sin(a - heading), Math.cos(a - heading)));
         const arm = plan.arms?.filter(a => turn(a.face) < Math.PI / 4).sort((a, b) => turn(a.face) - turn(b.face))[0];
-        if (!arm && plan.strict) continue;
+        // A strict plan names every mast: none is made up, and none serves a second approach.
+        if (plan.strict && (!arm || list.some(({ road, end: arrives, dir: [ex, ez] }) => road !== r && (arrives || !road.oneway)
+          && Math.cos(arm.face - Math.atan2(ex, -ez)) > Math.cos(arm.face - heading) + 1e-6))) continue;
         if (arm) Object.assign(signal, { x: arm.x, z: arm.z, reach: arm.reach ?? signal.reach,
           headCount: arm.heads, hang: arm.hang, mount: arm.mount, wire: arm.wire });
+        if (arm?.street) signal.crossStreet = arm.street;
         // On Washington the green blade reads across the approach. Keep
         // the surveyed pair of names even on the one-way side streets.
         if (arm && plan.group === 'washington-downtown') {
@@ -672,7 +677,7 @@ const zinc = lin('#abb3b5');
 function buildMast(buf, signs, item, head) {
   const { x, z, heading, crossStreet } = item;
   const { base:y, rx, rz, fx, fz } = head;
-  const reach = Math.max(4, item.reach);
+  const reach = armReach(item), way = Math.sign(reach);
   const point = (along, up, front) => [x + rx*along + fx*front, y + up, z + rz*along + fz*front];
   const tube = (sides, ring) => {
     let a = ring(0);
@@ -683,15 +688,16 @@ function buildMast(buf, signs, item, head) {
     }
   };
   tube(10, a => [point(.15*Math.cos(a), .18, .15*Math.sin(a)), point(.096*Math.cos(a),6.76,.096*Math.sin(a))]);
-  tube(8, a => [point(0,6.47+.116*Math.cos(a),-.116*Math.sin(a)),
-    point(reach,6.39+.06*Math.cos(a),-.06*Math.sin(a))]);
+  tube(8, a => [point(0,6.47+.116*Math.cos(a),-.116*way*Math.sin(a)),
+    point(reach,6.39+.06*Math.cos(a),-.06*way*Math.sin(a))]);
   disc(buf,x,y+6.76,z,.097,10,zinc,MAT.METAL);
   box(buf,x,y-.15,z,.54,.34,.54,heading,C.kerb,MAT.CONCRETE);
   box(buf,x,y+.19,z,.43,.064,.43,heading,zinc,MAT.METAL);
   box(buf,x+fx*.15,y+.5,z+fz*.15,.135,.32,.026,heading,C.post,MAT.METAL);
   box(buf,x,y+6.29,z,.276,.34,.27,heading,zinc,MAT.METAL);
   if (!crossStreet) return;
-  const left = .34, right = Math.min((item.headCount === 1 ? .9 : .45)*reach-.33, left+.19*crossStreet.length+.47);
+  const near = .34, far = Math.min((item.headCount === 1 ? .9 : .45)*Math.abs(reach)-.33, near+.19*crossStreet.length+.47);
+  const [left, right] = way < 0 ? [-far, -near] : [near, far];
   const width = right-left, centre = (right+left)/2;
   for (const a of [left+.19,right-.19]) {
     box(buf,x+rx*a,y+6.01,z+rz*a,.055,.42,.07,heading,zinc,MAT.METAL);

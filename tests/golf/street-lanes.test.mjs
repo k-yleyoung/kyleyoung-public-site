@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import './three-register.mjs';
-import { buildRoads, drawnRoads, styleOf } from '../../public/golf/js/roads.js';
+import { buildRoads, drawnRoads, pavementSections, styleOf } from '../../public/golf/js/roads.js';
 import { LANE_SURVEY, lanePaint, surveyedStretches } from '../../public/golf/js/street-lanes.js';
 import { SIDE_PAVING, sideStrips, straightenPair } from '../../public/golf/js/side-paving.js';
 import { SURFACE } from '../../public/golf/js/config.js';
@@ -155,6 +155,23 @@ test('turning bays and shoulders join the street, are road underfoot and keep th
   assert.ok(near.length >= 2);
 });
 
+test('a street has no kerb of its own along a shoulder or bay, and the new kerb faces the verge', () => {
+  const strips = sideStrips(city.course.roads), kerbed = new Set(SIDE_PAVING.filter(({ kerb }) => kerb).flatMap(({ ids }) => ids));
+  const open = strips.filter(({ kerb }) => kerb);
+  assert.ok(open.length >= kerbed.size && open.some(({ road }) => Math.abs(road.pts.at(-1)[0] - road.pts[0][0]) > Math.abs(road.pts.at(-1)[1] - road.pts[0][1])), 'eastward streets as well');
+  for (const { road, facing, sections } of open) {
+    const k = Math.max(1, sections.length >> 1), at = [0, 1].map(i => (sections[k - 1][0][i] + sections[k][0][i]) / 2), away = [0, 1].map(i => sections[k][1][i] - sections[k][0][i]);
+    const step = [0, 1].map(i => sections[k][1][i] - sections[k - 1][1][i]);
+    assert.ok((away[0] * -step[1] + away[1] * step[0]) * facing > 0, `${road.name}: the kerb's back is to the verge`);
+    // The piece of the street beside the middle of the strip leaves its kerb out on that side.
+    const hits = pavementSections(road).flatMap(piece => piece.pts.slice(1).map((b, i) => {
+      const a = piece.pts[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((at[0] - a[0]) * dx + (at[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      return { off: Math.hypot(at[0] - a[0] - t * dx, at[1] - a[1] - t * dz), sides: piece.kerbSides ?? [-1, 1], sign: Math.sign(away[0] * -dz + away[1] * dx) };
+    })).sort((p, q) => p.off - q.off);
+    assert.ok(!hits[0].sides.includes(hits[0].sign), `${road.name} keeps a kerb at ${at.map(v => v.toFixed(1))}`);
+  }
+});
+
 test('the pair leaves and joins the two-way street in line with its lanes', () => {
   const pieces = id => city.course.roads.filter(road => road.id === id).sort((a, b) => Math.min(...a.pts.map(p => p[1])) - Math.min(...b.pts.map(p => p[1])));
   for (const [id, first, last] of [[550181767, 240.4, 219.4], [550181766, 252.4, 230.9]]) {
@@ -172,7 +189,7 @@ test('the pair leaves and joins the two-way street in line with its lanes', () =
 test('no street lamp or signal mast stands in a turning bay, a shoulder or a widened street', () => {
   const posts = [...planStreets(city, () => 'all').values()].flat().filter(({ type }) => type === 'light' || type === 'signal');
   assert.ok(posts.length > 500, `${posts.length} posts`);
-  // Lamps that a photo survey placed itself are that survey's own business.
+  // Lamps that a photo survey placed itself are that survey's own business, and a store's lot has its own islands.
   const surveyed = new Set(city.course.surveyedStreetProps ?? []);
-  assert.deepEqual(posts.filter(p => !surveyed.has(p) && city.streetSurfaceAt(p.x, p.z) === SURFACE.ROAD).map(p => `${p.type} ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`), []);
+  assert.deepEqual(posts.filter(p => !surveyed.has(p) && p.form !== 'lot' && city.streetSurfaceAt(p.x, p.z) === SURFACE.ROAD).map(p => `${p.type} ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`), []);
 });
