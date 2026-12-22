@@ -77,6 +77,52 @@ function rail(f, x, y, z, dy, dz, w, c) {
   f.face([q(0, w, 0), q(w, w, 0), q(w, w, 1), q(0, w, 1)], c);
 }
 
+/** City Hall's other walls: south return as the front, old engine doors and stair bay on the north (2182), hall windows on the east (2179, 5874). */
+function hallSides(ctx, s, edge, levels) {
+  const { b, mat: M } = ctx, white = 0xe2e2dc, stone = 0xd4ccb9;
+  const south = edge(ctx, b.poly[2], b.poly[3]), north = edge(ctx, b.poly[0], b.poly[1]), east = edge(ctx, b.poly[3], b.poly[0]);
+  for (const side of [south, north]) for (const [y, h] of [[1.9, 0.3], [10.5, 0.9], [11.95, 0.85]]) side.box(0, y, side.L, h, 0.19, 0.2, limestone, M.STONE);
+  for (let j = 0; j < 6; j++) for (const [y, h] of levels) {
+    const x = ((j + 0.5) * south.L) / 6;
+    south.window(x - 0.961, y, 1.922, h, 0.086, limestone, 2, 2, 0.18 + j * 0.034);
+    south.box(x - 1.036, y - 0.12, 2.072, 0.121, 0.177, 0.18, limestone, M.STONE);
+  }
+  // A stone-framed pair of sashes; `blank` ones are boarded white.
+  const pair = (f, u, y, w, h, blank = false, trim = 0.16) => {
+    if (trim) f.panel(u - trim, y - trim, w + 2 * trim, h + 2 * trim, 0.07, limestone, M.STONE);
+    f.panel(u, y, w, h, 0.085, white);
+    if (!blank) for (const x of [u + 0.08, u + w / 2 + 0.05]) f.window(x, y + 0.06, w / 2 - 0.13, h - 0.12, 0.1, white, 1, 2, 0.26);
+  };
+  for (const u of [0.35, 4.75, 9.45, 14.2, 18.55, 23.2]) north.box(u, 2.2, 0.62, 8.3, 0.13, 0.14, s.tint, M.BRICK);
+  for (const x of [3.05, 7.5, 16.4, 20.95]) { pair(north, x - 1.02, 6.1, 2.04, 1.5); pair(north, x - 1.02, 8.95, 2.04, 1.35); if (x > 9) pair(north, x - 1.02, 2.4, 2.04, 2.2); }
+  for (const x of [3.05, 7.5]) {
+    north.panel(x - 1.6, 0.05, 3.2, 4.5, 0.2, stone, M.STONE);
+    north.panel(x - 1.3, 0.05, 2.6, 4.2, 0.21, 0x6b4a42, M.BRICK);
+  }
+  pair(north, 11, 4.75, 1.9, 1.35); pair(north, 11, 7.5, 1.9, 1.35); pair(north, 11, 9.75, 1.9, 0.7, true);
+  north.box(10.95, 0, 2.3, 3.6, 0.3, 0.3, limestone, M.STONE);
+  north.door(11.55, 0.6, 1.1, 2.5, 0.31, white);
+  pitched(north, 10.6, 3.62, 3, 0.85, 0.42, white); north.box(10.6, 3.5, 3, 0.14, 0.42, 0.42, white);
+  // East wall: three tall arched pairs, a brick shaft with boarded openings, small offices at the north end.
+  for (const [u, w] of [[10.42, 1.95], [14.25, 1.95], [18, 1.95]]) {
+    const pt = i => east.p(u + w / 2 - (w / 2) * Math.cos((i * Math.PI) / 10), 9.18 + 0.97 * Math.sin((i * Math.PI) / 10), 0.06);
+    east.face([...Array(11)].map((_, i) => pt(10 - i)).reverse(), 0xd6d4cc);
+    pair(east, u, 6.4, w, 2.78, true, 0);
+    for (const x of [u + 0.16, u + w / 2 + 0.17]) east.window(x, 6.52, 0.64, 1.62, 0.1, white, 1, 2, 0.3);
+  }
+  pair(east, 10.42, 2.4, 1.95, 2.1, true, 0);
+  for (const x of [10.58, 11.56]) east.window(x, 2.5, 0.64, 1.25, 0.1, white, 1, 2, 0.24);
+  east.window(14.7, 2.55, 0.96, 1.95, 0.08, white, 1, 2, 0.22);
+  east.box(21.2, -0.4, 2.05, 12.6, 0.62, 0.63, s.tint, M.BRICK, true);
+  for (const [y, h] of [[6.1, 1.6], [9.15, 1.4]]) east.panel(21.87, y, 0.8, h, 0.64, white);
+  pair(east, 23.35, 9, 1.95, 1.3, false, 0); pair(east, 27, 9, 1.95, 1.3, false, 0); pair(east, 27, 6.05, 1.95, 1.5, true, 0);
+  east.window(24.3, 6.05, 0.96, 1.5, 0.08, white, 1, 2, 0.5);
+  pair(east, 23.35, 2.5, 1.95, 2, true, 0); east.window(24.45, 2.6, 0.7, 1.2, 0.1, white, 1, 2, 0.24);
+  east.box(13.78, -0.3, 0.13, 13, 0.16, 0.12, white, M.METAL); east.box(13.78, 4.68, 2.2, 0.11, 0.16, 0.12, white, M.METAL);
+  for (const u of [9.3, 13.1, 16.85, 20.4, 25.6]) east.panel(u, 0, 0.62, 11.6, 0.03, 0x6a5447, M.BRICK);
+  for (const [y, h] of [[1.9, 0.3], [10, 1.4], [11.95, 0.85]]) east.box(east.L - 0.5, y, 0.55, h, 0.14, 0.15, limestone, M.STONE);
+}
+
 function cityHall(ctx, f, s, edge) {
   const { L, p, box, panel, label } = f,
     { near, top: H, mat: M, b } = ctx;
@@ -89,7 +135,7 @@ function cityHall(ctx, f, s, edge) {
   const stone = 0xd4ccb9;
   panel(0, -0.55, L, 1.11, 0.074, stone, M.STONE);
   panel(0, 10.24, L, 1.58, 0.05, stone, M.STONE);
-  box(0, 1.88, L, 0.32, 0.22, 0.21, limestone, M.STONE);
+  if (near) box(0, 1.88, L, 0.32, 0.22, 0.21, limestone, M.STONE);
   box(mid - 6.49, 10.28, 12.98, 1.56, 0.54, 0.586, limestone, M.STONE);
   for (const side of [-1, 1]) {
     for (const dx of [8.91, 12.55]) {
@@ -143,6 +189,11 @@ function cityHall(ctx, f, s, edge) {
     }
     box(x - 0.55, 10.19, 1.1, 0.122, 1.17, 1.17, limestone, M.STONE, true);
   }
+  // The street fronts carry their brick parapet a metre above the hall's roof (2179, 4620).
+  const north = edge(ctx, b.poly[0], b.poly[1]);
+  box(0, H - 0.05, L, 1.0, 0.05, 0.36, s.tint, M.BRICK, near);
+  if (near) north.box(0, H - 0.05, north.L, 1.0, 0.05, 0.36, s.tint, M.BRICK, true);
+  else north.panel(0, H - 0.05, north.L, 1.0, 0.05, s.tint, M.BRICK);
   const step = civicSteps,
     landing = step.count * step.rise,
     reach = step.landing + step.count * step.tread;
@@ -240,23 +291,7 @@ function cityHall(ctx, f, s, edge) {
   planter(ctx, f, mid - 1.548, foot(mid, 9.726), 9.726, 3.096, 28);
   planter(ctx, f, L - 7.17, foot(L - 7, 7.381), 7.381, 6.09, 42);
   for (const u of [mid - 2.04, mid + 1.47]) planter(ctx, f, u, landing, 1.26, 0.597, 6);
-  // Repeat the paired windows on the side returns, stopping before the rear.
-  for (const [a, e] of [
-    [0, 1],
-    [2, 3],
-    [3, 0],
-  ]) {
-    const side = edge(ctx, b.poly[a], b.poly[e]);
-    for (const y of [1.925, 10.19, 11.58]) side.box(0, y, side.L, 0.164, 0.194, 0.201, limestone, M.STONE);
-    const n = a === 3 ? 7 : 6;
-    for (let j = 0; j < n; j++) {
-      const x = ((j + 0.5) * side.L) / n;
-      for (const [y, h] of levels) {
-        side.window(x - 0.961, y, 1.922, h, 0.086, limestone, 2, 2, 0.18 + j * 0.034);
-        side.box(x - 1.036, y - 0.12, 2.072, 0.121, 0.177, 0.18, limestone, M.STONE);
-      }
-    }
-  }
+  hallSides(ctx, s, edge, levels);
   for (const [u, d, w] of [
     [3, 9, 2],
     [19, 16, 3.9],
@@ -394,7 +429,7 @@ const PETALS = lettering(260, 65, c => {
   c.fillStyle = '#d9dadb'; c.fillRect(0, 0, 260, 65); c.strokeStyle = '#8b8d90'; c.lineWidth = 3; c.strokeRect(2, 2, 256, 61);
   c.fillStyle = '#4b4d52'; c.font = 'italic 36px "Snell Roundhand","Brush Script MT",cursive'; c.fillText('Petals & More', 130, 27, 236); c.font = '10px Arial'; c.fillText('FLOWER SHOP LLC', 172, 54);
 });
-const BANNER = lettering(330, 78, c => { c.fillStyle = '#a9a4c9'; c.fillRect(0, 0, 330, 78); c.fillStyle = '#f7f6fa'; c.font = 'bold 46px Georgia'; c.fillText('S', 42, 37); c.font = 'bold 36px Georgia'; c.fillText('ENSENICH', 175, 41, 226); });
+const BANNER = lettering(330, 78, c => { c.fillStyle = '#a9a4c9'; c.fillRect(0, 0, 330, 78); c.fillStyle = '#f7f6fa'; c.font = 'bold 46px Georgia'; c.textAlign = 'right'; c.fillText('S', 66, 37); c.font = 'bold 36px Georgia'; c.textAlign = 'left'; c.fillText('ENSENICH', 68, 41, 236); });
 const ENGINE = lettering(200, 120, c => {
   c.strokeStyle = '#4c433b'; c.fillStyle = '#4c433b'; c.lineWidth = 4; c.beginPath(); c.ellipse(100, 60, 92, 52, 0, 0, 2 * Math.PI); c.stroke();
   c.fillRect(62, 48, 78, 24); c.fillRect(124, 28, 26, 44); c.fillRect(70, 26, 9, 22); c.fillRect(96, 36, 12, 12); c.fillRect(48, 70, 108, 5);
@@ -432,7 +467,7 @@ function webster(ctx, f, s, edge) {
       planter(ctx, wall, 0.336, -0.07, 3.954, 2.757, 32);
     }
   }
-  panel(0, -0.35, L, t + 0.35, 0.012, s.tint, ribbon ? M.BRICK : M.VARIEGATED_BRICK);
+  panel(0, -0.35, L, t + 0.35, 0.012, s.tint, M.BRICK);
   box(0, t - 0.08, L, 0.1, 0.06, 0.32, 0xb0a698);
   const pane = (u, y, w, h, d, tint = 0.14) => face(f.rect(u, y, w, h, d), [0.1, 0.1, tint], M.GLASS);
   const lamp = (u, y, c) => { box(u, y + 0.1, 0.05, 0.05, 0.48, 0.48, c, M.PLAIN, true); box(u - 0.09, y - 0.08, 0.22, 0.17, 0.56, 0.22, c, M.PLAIN, true); };

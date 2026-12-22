@@ -37,9 +37,10 @@ test('every landmark, business and small structure of this survey builds in both
 });
 
 test('no hand-built front carries a house number', () => {
-  // 1883, 1888 and 1893 are the dates carved on three Washington Street fronts; 21 belongs to Century 21.
+  // 1883, 1888 and 1893 are the dates carved on three Washington Street fronts, 1887 the one on the First National
+  // Bank's tablet (2174); 21 belongs to Century 21.
   // The drive-through bank's lanes are signed 1 and 2 (1122).
-  const allowed = new Set(['1883', '1888', '1893', '21']), lanes = new Set(['725218698:1', '725218698:2']), found = [];
+  const allowed = new Set(['1883', '1887', '1888', '1893', '21']), lanes = new Set(['725218698:1', '725218698:2']), found = [];
   for (const b of all) {
     if (!b.industrialSite && !b.washingtonRow && !b.locustRow && !b.civicBlock && !b.cherryBlock && !b.walnutRow && !b.washingtonSouth) continue;
     for (const text of mesh(b.id).words) if (/^\d+$/.test(text) && !allowed.has(text) && !lanes.has(b.id + ':' + text)) found.push(b.id + ':' + text);

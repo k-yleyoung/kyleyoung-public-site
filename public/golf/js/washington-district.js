@@ -9,7 +9,7 @@ import { SURFACE } from './config.js';
 // awnings. The 500 and 600 blocks follow Street View. Other shop names are illustrative.
 const shops = [
   [192479683, 1568.4, 'DOWNTOWN NUTRITION'],
-  [310358329, 1574.8, 'Title Co.'],
+  [310358329, 1574.8, 'Livingston County Title Co.'],
   [991893068, 1606.3, 'CHIROPRACTOR'],
   [68913671, 1598.4, 'WARREN', 163],
   [857651857, 1607.8, 'THE CLIPPER', 163],
@@ -35,7 +35,7 @@ const shops = [
   [469810449, 1932.4, null, 163],
   [841279051, 1951.3, null, 163],
   [86373853, 1969.5, null, 163],
-  [472827175, 1984.8, 'MARKET', 163],
+  [472827175, 1984.8, null, 163],
 ];
 const sites = new Map(shops.map(([id, z, text, x = 132], i) => [id, { x, z, text, i, kind: 'square', ...courtRow.get(id), ...southFronts.get(id) }]));
 // Desktop photo numbers. Heights added only where LiDAR dropped a parapet or an upper floor.

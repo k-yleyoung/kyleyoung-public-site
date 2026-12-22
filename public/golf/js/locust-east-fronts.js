@@ -59,40 +59,42 @@ function fitted(f, drawn) {
 }
 
 // ---- The north end: an old painted-brick shop with a pressed-metal cornice, a cream signboard and a shake awning (2180) ----
-const EMBLEM = board(480, 105, c => {
-  c.fillStyle = '#ece7d2'; c.fillRect(0, 0, 480, 105); c.fillStyle = '#d9e3c6'; c.fillRect(0, 0, 60, 105);
-  c.fillStyle = '#d86a56'; c.beginPath(); c.arc(240, 24, 19, 0, 2 * Math.PI); c.fill(); c.fillStyle = '#8f9fae'; c.fillRect(160, 14, 26, 26); c.fillRect(294, 14, 26, 26);
-  c.fillStyle = '#e08a74'; for (const [x, w] of [[52, 150], [214, 9], [236, 120], [372, 62]]) c.fillRect(x, 54, w, 34);
+const EVANS = board(590, 125, c => {
+  c.fillStyle = '#d3dbc8'; c.fillRect(0, 0, 590, 125); c.strokeStyle = '#a5433a'; c.lineWidth = 7; c.strokeRect(4, 4, 582, 117);
+  // Older white lettering shows through behind the red line.
+  c.fillStyle = '#e9ebe0'; for (const [x, w] of [[70, 120], [205, 150], [372, 60], [446, 86]]) c.fillRect(x, 74, w, 34);
+  c.fillStyle = '#b5493c'; c.fillRect(18, 12, 44, 18);
+  c.font = 'bold 56px Arial, sans-serif'; c.lineWidth = 7; c.strokeStyle = '#8d9a8b'; c.strokeText('EVANS', 295, 40, 300); c.fillStyle = '#f5f5ef'; c.fillText('EVANS', 295, 40, 300);
+  c.fillStyle = '#c4553f'; c.font = 'bold 31px Arial, sans-serif'; c.fillText('CHILLICOTHE HEATING & AIR', 295, 92, 540);
 });
-function northEnd(ctx, f, key, tint) {
-  const { L, box, panel, p, face } = f, brick = ctx.mat.BRICK, zinc = 0xa79d86, trim = 0x9c8d68, rust = 0x5d3d2f, cream = 0xe6dfcb;
+function northEnd(ctx, f) {
+  const { L, box, panel, p, face } = f, brick = ctx.mat.BRICK, metal = 0xb3a78f, trim = 0xa89a7c, rust = 0x7d6650, wood = 0x7c705f, dark = 0x2c2926;
   // Worn paint in pale bands along the open side wall, and the red brick end pier.
   const patch = (a, b, y0, y1, c) => face([p(-0.02, y0, -b), p(-0.02, y0, -a), p(-0.02, y1, -a), p(-0.02, y1, -b)], c, brick, b - a, y1 - y0);
-  patch(0, 0.75, -0.2, 6.75, 0xa8937c); patch(0.75, 13.5, 3.35, 4.2, 0xad987f); patch(0.75, 6.2, 0.9, 2.3, 0xa38a74); patch(7.6, 12, 0.2, 1.5, 0xa38a74); patch(2.4, 9, 5.6, 6.1, 0x9b7a68);
-  box(0, -0.35, 0.34, 7.2, 0.06, 0.3, 0x86473a, brick);
-  // Pressed metal over the shop: a plain faded field between two cornices on brackets.
-  panel(0.34, 5.1, L - 0.34, 1.5, 0.05, zinc);
-  box(0.1, 6.5, L - 0.1, 0.36, 0.55, 0.62, trim, undefined, true); box(0.18, 6.36, L - 0.26, 0.14, 0.4, 0.4, rust, undefined, true);
-  box(0.26, 4.86, L - 0.3, 0.3, 0.32, 0.3, trim, undefined, true); box(0.3, 4.76, L - 0.36, 0.1, 0.2, 0.2, rust, undefined, true);
-  for (const u of [0.12, L - 0.4]) { box(u, 5.65, 0.26, 0.85, 0.42, 0.4, rust, undefined, true); box(u, 4.55, 0.24, 0.4, 0.26, 0.24, rust, undefined, true); }
-  for (let u = 0.3; u < L - 0.1; u += 0.32) { panel(u, 6.47, 0.07, 0.07, 0.56, 0xf6e7b4); panel(u, 4.82, 0.06, 0.06, 0.33, 0xe9d8a2); }
-  panel(0.34, 4.46, L - 0.34, 0.32, 0.055, 0x2c2926);
-  box(0.42, 3.24, 4.8, 1.12, 0.1, 0.08, 0xc9b79a); panel(5.3, 3.2, L - 5.3, 1.26, 0.055, 0x7d6a58);
-  paint(ctx, f.rect(0.46, 3.28, 4.72, 1.04, 0.115), 'shop sign', EMBLEM);
+  patch(0, 0.75, -0.2, 6.3, 0xa8937c); patch(0.75, 13.5, 3.35, 4.2, 0xad987f); patch(0.75, 6.2, 0.9, 2.3, 0xa38a74); patch(7.6, 12, 0.2, 1.5, 0xa38a74); patch(2.4, 9, 5.5, 5.95, 0x9b7a68);
+  box(0, -0.35, 0.3, 6.75, 0.06, 0.3, 0x86473a, brick);
+  // Weathered pressed metal over the shop between two cornices on brackets (5871, 5872).
+  panel(0.3, 4.9, L - 0.3, 1.2, 0.05, metal);
+  box(0.1, 6.1, L - 0.1, 0.34, 0.5, 0.56, trim, undefined, true); box(0.18, 5.98, L - 0.26, 0.12, 0.36, 0.36, rust, undefined, true);
+  box(0.26, 4.82, L - 0.3, 0.26, 0.3, 0.28, trim, undefined, true); box(0.3, 4.72, L - 0.36, 0.1, 0.2, 0.2, rust, undefined, true);
+  for (const u of [0.12, L - 0.4]) { box(u, 5.3, 0.26, 0.8, 0.4, 0.38, rust, undefined, true); box(u, 4.5, 0.24, 0.4, 0.26, 0.24, rust, undefined, true); }
+  for (let u = 0.3; u < L - 0.1; u += 0.32) panel(u, 6.02, 0.07, 0.06, 0.38, trim);
+  panel(0.3, 4.4, L - 0.3, 0.4, 0.055, dark);
+  box(0.3, 3.2, L - 0.4, 1.25, 0.1, 0.08, 0xa5433a);
+  paint(ctx, f.rect(0.3, 3.2, L - 0.4, 1.25, 0.115), 'EVANS HEATING & AIR', EVANS);
   // The awning: four courses of grey shakes, open at the ends.
   for (let i = 0; i < 4; i++) {
-    const at = k => [3.18 - 0.2 * k, 0.08 + 0.3 * k], [y, d] = at(i), [t, e] = at(i + 1), v = [p(0.34, t - 0.03, e), p(L + 0.1, t - 0.03, e), p(L + 0.1, y, d), p(0.34, y, d)];
-    face(v, [0x958a7c, 0x857b6f, 0x9a9083, 0x8a8074][i], ctx.mat.WOOD); face([...v].reverse(), 0x4f463d);
+    const at = k => [3.18 - 0.2 * k, 0.08 + 0.3 * k], [y, d] = at(i), [t, e] = at(i + 1), v = [p(0.3, t - 0.03, e), p(L + 0.1, t - 0.03, e), p(L + 0.1, y, d), p(0.3, y, d)];
+    face(v, [0xa8997f, 0x9a8b72, 0xb0a188, 0xa09077][i], ctx.mat.WOOD); face([...v].reverse().map(([x, y, z]) => [x, y - 0.03, z]), 0x4f463d);
     for (let u = 0.34 + (i % 2) * 0.2; u < L; u += 0.42) face([p(u, t - 0.02, e + 0.004), p(u + 0.03, t - 0.02, e + 0.004), p(u + 0.03, y + 0.01, d), p(u, y + 0.01, d)], 0x5f564c);
   }
-  box(0.34, 2.28, L - 0.24, 0.1, 1.29, 0.06, 0x6b5f52, undefined, true);
-  // Show windows in pale frames, a tan post, the set-back door and a cream end pier.
-  panel(0.34, -0.35, L - 0.34, 3.5, 0.02, cream);
-  panel(0.44, 0.02, 3.7, 2.95, 0.035, 0xeeebe0);
-  for (let i = 0; i < 4; i++) { const u = 0.5 + i * 0.91; pane(f, u, 0.95, 0.85, 1.2, 0.05, 0.2); panel(u, 0.08, 0.85, 0.82, 0.05, 0xc9ccc3); pane(f, u, 2.22, 0.85, 0.68, 0.05, 0.12); }
-  panel(4.2, -0.1, 0.3, 3.05, 0.06, 0xa88a5e);
-  panel(4.5, -0.1, 1.15, 3.05, 0.03, 0x3b352f); f.door(4.58, 0, 0.96, 2.15, 0.045, 0xd8d3c4);
-  box(5.68, -0.35, L - 5.68, 3.3, 0.12, 0.1, cream);
+  box(0.3, 2.28, L - 0.2, 0.1, 1.29, 0.06, 0x6b5f52, undefined, true);
+  // Four clear panes in weathered wood over a plain bulkhead, and the dark set-back door at the right.
+  panel(0.3, -0.35, L - 0.3, 3.5, 0.02, wood);
+  panel(0.3, -0.1, 4.67, 0.5, 0.035, 0x6b6355);
+  for (const [a, b] of [[0.3, 1.41], [1.41, 2.58], [2.58, 3.77], [3.77, 4.97]]) { pane(f, a + 0.03, 0.46, b - a - 0.06, 2.4, 0.04, 0.12); box(b - 0.03, 0.4, 0.06, 2.5, 0.09, 0.08, wood); }
+  box(0.3, 0.38, 4.67, 0.08, 0.1, 0.09, wood);
+  panel(5.05, -0.1, L - 5.05, 3.05, 0.035, dark); f.door(5.37, 0, 0.78, 2.15, 0.05, 0x3b352f); pane(f, 5.37, 2.28, 0.78, 0.5, 0.05, 0.12);
 }
 
 // ---- The Grove, orange brick with a white fascia (5392) ----
@@ -175,52 +177,67 @@ const LEMONS = board(370, 285, c => {
   c.fillStyle = '#3a3a34'; c.font = 'italic 21px Georgia'; c.fillText('Airbnb', 262, 229); c.fillText('Established 2023', 250, 255);
 });
 const LIGHTHOUSE = board(220, 64, c => { c.fillStyle = '#f4f4f0'; c.font = 'bold 33px Futura,"Arial",sans-serif'; c.fillText('LIGHTHOUSE', 110, 18, 214); c.font = '30px Futura,"Arial",sans-serif'; c.fillText('marketplace', 110, 48, 190); });
+// One steel front over three plots (5871, 5872); `at` counts from the north end of the first, `from` is where each plot starts.
+const STEEL = { salmon: 0, salmon2: 6.27, salmon3: 13.36 };
 function steelShops(ctx, f, key) {
-  const { L, box, panel } = f, M = ctx.mat, t = 10.6, pink = 0xcd8478, rose = 0xb76a62, tile = 0xe6e4df;
+  const { L, box, panel } = f, M = ctx.mat, t = 9.9, pink = 0xcd8478, rose = 0xb76a62, tile = 0xe6e4df, from = STEEL[key], here = (a, b) => [Math.max(0, a - from), Math.min(L, b - from)];
+  // Clip a stretch of the long front to this plot.
+  const run = (a, b, draw) => { const [u, v] = here(a, b); if (v - u > 0.04) draw(u, v - u); };
   panel(0, 3.1, L, ctx.top - 3.1, 0.014, pink, M.SIDING);
-  box(0, 6.35, L, t - 6.25, 0.2, 0.45, pink, M.METALROOF, true);
-  box(0, 3.15, L, 1.8, 0.16, 0.15, pink, M.METALROOF);
-  box(0, t + 0.08, L, 0.08, 0.24, 0.53, 0xb9776c);
-  panel(0, 4.92, L, 1.45, 0.12, 0xb6b8b8);
-  for (let i = 0; i < 11; i++) panel(0, 4.97 + i * 0.13, L, 0.05, 0.13, 0xdcdddc);
-  for (const n of [0.27, 0.77]) {
-    const x = L * n - 0.42;
-    f.window(x, 5.0, 0.84, 0.86, 0.14, 0xe9e8e4, 1, 2);
-    const v = [f.p(x - 0.12, 5.68, 0.72), f.p(x + 0.96, 5.68, 0.72), f.p(x + 0.96, 6.22, 0.16), f.p(x - 0.12, 6.22, 0.16)];
-    f.face(v, 0xd3d5d3); f.face([...v].reverse(), 0x9a9c9b);
+  box(0, 7.4, L, t - 7.4, 0.2, 0.45, pink, M.METALROOF, true);
+  box(0, 3.3, L, 2.45, 0.16, 0.15, pink, M.METALROOF);
+  box(0, t - 0.02, L, 0.08, 0.24, 0.53, 0xb9776c);
+  for (let u = 0.3; u < L; u += 0.6) { panel(u, 7.45, 0.04, t - 7.5, 0.215, rose); panel(u, 3.35, 0.04, 2.36, 0.175, rose); }
+  panel(0, 5.72, L, 1.7, 0.12, 0xb6b8b8);
+  for (let i = 0; i < 13; i++) panel(0, 5.77 + i * 0.13, L, 0.05, 0.13, 0xdcdddc);
+  for (const n of [1.0, 5.7, 9.3, 12.2, 15.6]) {
+    const x = n - from; if (x + 0.475 < 0 || x + 0.475 > L) continue;
+    f.window(x, 5.8, 0.95, 0.95, 0.14, 0xe9e8e4, 1, 2);
+    const v = [f.p(x - 0.1, 6.55, 0.72), f.p(x + 1.05, 6.55, 0.72), f.p(x + 1.05, 7.12, 0.16), f.p(x - 0.1, 7.12, 0.16)];
+    f.face(v, 0xd3d5d3); f.face([...v].reverse().map(([x, y, z]) => [x, y - 0.03, z]), 0x9a9c9b);
   }
-  box(0, 2.93, L, 0.24, 1.15, 1.15, rose, M.METAL, true);
-  panel(0, 3.02, L, 0.05, 1.16, 0xe3b9b2);
-  for (let u = 0.8; u < L; u += 2.4) { const v = [f.p(u, 3.17, 1.0), f.p(u + 0.04, 3.17, 1.0), f.p(u + 0.04, 4.55, 0.17), f.p(u, 4.55, 0.17)]; f.face(v, rose); f.face([...v].reverse(), rose); }
-  // Shop fronts in white glazed brick.
-  panel(0, -0.35, L, 3.35, 0.02, tile, M.BRICK);
-  if (key === 'salmon3') {
-    for (const [u, w] of [[0.5, 1.1], [6.72, L - 6.72]]) box(u, -0.35, w, 3.3, 0.14, 0.13, tile, M.BRICK);
-    light(f, 1.72, 0.5, 3.75, 2.4, 0.04, ALU, [], 0.05, 0.12); panel(3.56, 0.5, 0.06, 2.4, 0.07, ALU);
-    panel(1.85, 0.56, 1.35, 0.62, 0.06, 0x4f93b8);
-    for (const [u, c] of [[3.15, 0xc98b80], [3.75, 0xd98a45], [4.7, 0xc0574f], [5.05, 0x9a8fa5]]) panel(u, 0.75, 0.36, 0.85, 0.06, c);
-    paint(ctx, f.rect(3.8, 1.98, 1.5, 0.44, 0.075), 'LIGHTHOUSE marketplace', LIGHTHOUSE);
-    panel(5.6, 0, 1.12, 2.9, 0.035, ALU); f.door(5.7, 0, 0.95, 2.2, 0.05, 0xcfd0cf); pane(f, 5.7, 2.32, 0.95, 0.5, 0.05, 0.1);
-    f.label(5.95, 1.62, 0.42, 0.18, 0.08, 'OPEN', '#e6eef8');
-  } else {
-    const d = key === 'salmon2' ? 0.95 : L - 1.55, a = key === 'salmon2' ? 2.05 : 0.35, w = key === 'salmon2' ? L - 2.6 : L - 2.15;
-    f.door(d, 0, 1.0, 2.2, 0.05, 0xcfd0cf); pane(f, d, 2.32, 1.0, 0.5, 0.05, 0.1);
-    light(f, a, 0.5, w, 2.4, 0.04, ALU, [], 0.05, 0.12); panel(a + w / 2 - 0.03, 0.5, 0.06, 2.4, 0.08, ALU);
-    if (key === 'salmon2') paint(ctx, f.rect(a + 0.06, 0.56, w - 0.12, 2.28, 0.065), 'The Grove', LEMONS);
+  box(0, 3.0, L, 0.3, 1.15, 1.15, rose, M.METAL, true);
+  panel(0, 3.12, L, 0.05, 1.16, 0xe3b9b2);
+  for (let u = 0.8; u < L; u += 2.4) { const v = [f.p(u, 3.3, 1.0), f.p(u + 0.04, 3.3, 1.0), f.p(u + 0.04, 4.7, 0.17), f.p(u, 4.7, 0.17)]; f.face(v, rose); f.face([...v].reverse(), rose); }
+  // Shop fronts between piers of white glazed brick.
+  panel(0, -0.35, L, 3.4, 0.02, tile, M.BRICK);
+  for (const [a, b] of [[0, 0.72], [6.77, 7.68], [8.35, 9.16], [14.4, 15.5], [20.08, 21.1]]) run(a, b, (u, w) => box(u, -0.35, w, 3.35, 0.14, 0.13, tile, M.BRICK));
+  const whole = (a, b) => a >= from - 0.02 && b <= from + L + 0.02;
+  for (const [a, w, c] of [[0.72, 1.0, 0xcfd0cf], [7.68, 0.67, 0x8f9294], [12.4, 0.94, 0xf0f0ec], [18.96, 1.12, 0xcfd0cf]]) if (whole(a, a + w)) {
+    const u = a - from; panel(u, -0.05, w, 2.95, 0.035, ALU); f.door(u + 0.05, 0, w - 0.1, 2.2, 0.05, c); pane(f, u + 0.05, 2.32, w - 0.1, 0.5, 0.05, 0.1);
+  }
+  for (const [a, b, n] of [[1.77, 6.63, 3], [9.16, 12.35, 2], [13.38, 14.4, 1], [15.5, 18.9, 2]]) run(a, b, (u, w) => {
+    light(f, u, 0.5, w, 2.4, 0.04, ALU, [], 0.05, 0.12);
+    for (let i = 1; i < n; i++) run(a + ((b - a) * i) / n - 0.03, a + ((b - a) * i) / n + 0.03, (x, v) => panel(x, 0.5, v, 2.4, 0.08, ALU));
+  });
+  if (whole(9.16, 12.35)) {
+    paint(ctx, f.rect(9.22 - from, 0.56, 3.07, 2.28, 0.09), 'The Grove', LEMONS);
+    // White brick bench ends on the walk with the plank between them.
+    const u = 8.1 - from; for (const x of [u, u + 2.3]) box(x, -0.2, 0.3, 0.62, 0.75, 0.42, tile, M.BRICK, true); box(u + 0.1, 0.32, 2.4, 0.08, 0.72, 0.36, 0x8a6b4c, M.WOOD, true);
+  }
+  if (whole(15.5, 18.9)) {
+    const u = 15.5 - from; panel(u + 0.1, 0.56, 1.35, 0.62, 0.06, 0x4f93b8);
+    for (const [x, c] of [[1.3, 0xc98b80], [1.95, 0xd98a45], [2.55, 0xc0574f], [2.95, 0x9a8fa5]]) panel(u + x, 0.75, 0.36, 0.85, 0.06, c);
+    paint(ctx, f.rect(u + 1.82, 1.98, 1.5, 0.44, 0.09), 'LIGHTHOUSE marketplace', LIGHTHOUSE);
+    f.label(19.31 - from, 1.62, 0.42, 0.18, 0.08, 'OPEN', '#e6eef8');
   }
 }
 
 // ---- The white arcade front (5616, far left): a tall plain wall with a painted sign over a recessed door ----
-const ARCADE = board(264, 110, c => {
-  c.fillStyle = '#f4f4f2'; c.fillRect(0, 0, 264, 110); c.strokeStyle = c.fillStyle = '#3d4044'; c.lineWidth = 1.5; c.strokeRect(3, 4, 258, 102);
-  c.font = '36px Baskerville,"Georgia",serif'; c.fillText('ARCADE', 132, 44, 170); c.fillRect(48, 64, 168, 2); c.font = '20px Baskerville,"Georgia",serif'; c.fillText('Chillicothe', 132, 82);
+const PARCADE = board(335, 117, c => {
+  c.fillStyle = '#f4f4f2'; c.fillRect(0, 0, 335, 117); c.strokeStyle = '#c9cac8'; c.lineWidth = 1.5; c.strokeRect(2, 2, 331, 113);
+  // A golf ball on its tee, shaded round the left (5820).
+  c.strokeStyle = c.fillStyle = '#34373b'; c.lineWidth = 2; c.beginPath(); c.ellipse(53, 53, 32, 32, 0, 0, 2 * Math.PI); c.stroke();
+  for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) { const u = x * 5.6 + (y % 2 ? 2.8 : 0), v = y * 5.4, r = Math.hypot(u, v); if (r < 30 && u + v * 0.4 < 8) { c.beginPath(); c.ellipse(53 + u, 53 + v, u < -8 ? 2.6 : 1.6, u < -8 ? 2.6 : 1.6, 0, 0, 2 * Math.PI); c.fill(); } }
+  c.fillRect(42, 87, 22, 4); c.fillRect(50, 90, 6, 14);
+  c.font = '34px Baskerville,"Georgia",serif'; c.fillText('THE PARCADE', 211, 40, 226); c.fillRect(100, 62, 222, 2); c.font = '20px Baskerville,"Georgia",serif'; c.fillText('Chillicothe', 211, 82);
 });
 function arcade(ctx, f) {
   const { L, box, panel } = f, wall = 0xf3f3f0;
   panel(0, 3.3, L, ctx.top - 3.3, 0.03, wall);
   box(-0.02, ctx.top - 0.1, L + 0.04, 0.18, 0.1, 0.4, 0xc9c8c2);
   panel(0, 6.15, L, 0.025, 0.04, 0xd3d2cd);
-  paint(ctx, f.rect(1.54, 4.2, 2.64, 1.1, 0.045), 'ARCADE', ARCADE);
+  paint(ctx, f.rect(1.2, 4.05, 3.35, 1.17, 0.045), 'THE PARCADE', PARCADE);
   panel(0, -0.35, L, 3.7, 0.02, 0xe9e8e3);
   box(0, 3.3, L, 0.12, 0.14, 0.12, 0xa9a8a2);
   for (const u of [0.55, 3.16]) { panel(u, 0.35, 1.86, 2.95, 0.035, ALU); for (const x of [u + 0.05, u + 0.98]) pane(f, x, 0.4, 0.83, 2.85, 0.05, 0.3); }

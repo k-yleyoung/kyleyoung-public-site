@@ -450,7 +450,7 @@ export function buildWashingtonFront(buf, b, site, { ground, lod, style, mat }) 
     start = buf.pos.length;
   const floor =
     (site.kind==='civic'||site.kind==='locustRow') ? (site.key==='hall'?civicFloor(ground):ground(...b.poly[site.i])+.033) :
-    (site.kind === 'square' || site.cherry) && ground ? ground(site.x, site.z) + 0.045 : (b.roofParts?.[0]?.datum ?? ground(...b.poly[0]));
+    (site.kind === 'square' || site.cherry) && ground ? ground(site.x, site.floorZ ?? site.z) + 0.045 : (b.roofParts?.[0]?.datum ?? ground(...b.poly[0]));
   const ctx = { buf, b, mat, signs, ground, near: lod !== 'far', top: site.height ?? b.height, floor };
   if (site.kind === 'civic') {
     shell(ctx,site);

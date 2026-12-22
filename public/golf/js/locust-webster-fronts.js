@@ -2,10 +2,12 @@
 // May and June 2026 (photos 2174, 2175, 2177, 5074, 5606, 5820, 5822, 5823). Tops of the walls come from the laser scan.
 // u runs to the viewer's right along the wall, y up from the shop floor, d out from the wall, all in metres.
 import { arched, board, dome, light, paint, pane } from './locust-east-fronts.js';
-import { milbank } from './locust-murals.js';
+import { milbank, trolleyDepot } from './locust-murals.js';
 const WHITE = 0xf0efeb, CREAM = 0xdedaca, SAGE = 0x9ea28e, IRON = 0x25262b, RED = 0x8e3c2f, STONE = 0xd9cbb0;
 
 const tri = (f, x, y, w, h, d, c) => f.face([f.p(x, y, d), f.p(x + w, y, d), f.p(x + w / 2, y + h, d)], c);
+/** Filled half ellipse standing on y. */
+const fan = (f, x, y, r, h, d, c, n = 10) => { for (let i = 0; i < n; i++) { const q = k => { const a = Math.PI * k / n; return f.p(x + r * Math.cos(a), y + h * Math.sin(a), d); }; f.face([f.p(x, y, d), q(i), q(i + 1)], c); } };
 /** Little gable: face, paler or darker field and two roof slopes back to the wall. */
 function gable(f, x, y, w, h, d, c, field) {
   tri(f, x, y, w, h, d, c);
@@ -38,7 +40,8 @@ function barrel(f, u, w, y0, y1, depth, [a, b], n) {
   }
   for (let i = 0; i < K; i++) {
     const [y, d] = at(i), [t, e] = at(i + 1);
-    f.face([f.p(u + w, y, d), f.p(u, y, d), f.p(u, t, e), f.p(u + w, t, e)], b);
+    // The lining hangs 3 cm inside the cloth: both sides of a face are drawn, so sharing its plane would flicker.
+    f.face([f.p(u + w, y - 0.03, d - 0.03), f.p(u, y - 0.03, d - 0.03), f.p(u, t - 0.03, Math.max(e - 0.03, 0.03)), f.p(u + w, t - 0.03, Math.max(e - 0.03, 0.03))], b);
     f.face([f.p(u, y0, 0.05), f.p(u, y, d), f.p(u, t, e)], a);
     f.face([f.p(u + w, t, e), f.p(u + w, y, d), f.p(u + w, y0, 0.05)], a);
   }
@@ -217,40 +220,80 @@ export function coffeeTop(ctx, f) {
 
 // ---- The black and white fronts round the corner on Locust (2177). ----
 function hood(f, u, y, w, c, dots) { f.box(u - 0.16, y + 0.32, w + 0.32, 0.14, 0.34, 0.36, c); f.box(u - 0.08, y + 0.18, w + 0.16, 0.14, 0.22, 0.24, c); for (const x of [u - 0.12, u + w]) { f.box(x, y - 0.12, 0.12, 0.32, 0.2, 0.22, c); if (dots) f.panel(x + 0.02, y + 0.03, 0.08, 0.08, 0.21, dots); } }
-function white(ctx, f) {
-  const { L, box, panel } = f, t = ctx.top, dark = 0x3f4048, wall = 0xeceae6, pots = 0x83766a;
-  panel(0, -0.4, L, t + 0.4, 0.012, wall); box(0, 4.15, L, 0.65, 0.34, 0.36, dark); box(0, t - 0.5, L, 0.5, 0.42, 0.46, dark); panel(0, 7.95, L, t - 8.4, 0.03, dark);
-  const sash = [0.6, 2.4, 4.08];
-  if (!ctx.near) { for (const u of sash) panel(u, 5, 0.56, 2.1, 0.03, 0x4b5b6e); panel(0.2, 0.6, 1.1, 1.45, 0.03, IRON); panel(2, 0, 0.92, 2.1, 0.03, IRON); panel(3.8, 0.6, 1.05, 1.45, 0.03, IRON); return; }
-  for (const x of [0.25, 1.72, 3.32, L - 1.12]) box(x, t - 1.28, 0.95, 0.42, 0.08, 0.06, WHITE); for (const x of [0, 1.5, 3.55, L - 0.22]) { box(x, t - 1.5, 0.22, 1.05, 0.4, 0.44, dark); panel(x + 0.08, t - 1.4, 0.05, 0.85, 0.41, WHITE); }
-  for (const x of [0, 1.6, 3.65, L - 0.2]) box(x, 4.8, 0.2, 3.2, 0.1, 0.12, dark);
-  for (const u of sash) { panel(u - 0.06, 4.95, 0.68, 2.3, 0.03, 0x24252b); light(f, u, 5.02, 0.56, 1.6, 0.05, WHITE, [0.5], 0.05, 0.5); f.arch(u + 0.02, 6.7, 0.52, 0.5, 0.05, WHITE, 0x24252b); box(u - 0.12, 4.86, 0.8, 0.12, 0.14, 0.16, dark); hood(f, u - 0.04, 7.25, 0.64, dark); }
-  for (const y of [4.3, 4.5]) box(0, y, L, 0.06, 0.38, 0.1, 0x55565e);
-  for (const x of [0, 1.36, 3.45, L - 0.24]) { box(x, -0.2, 0.24, 4.4, 0.22, 0.24, dark); box(x - 0.03, 3.85, 0.3, 0.3, 0.28, 0.3, dark); box(x - 0.03, -0.2, 0.3, 0.55, 0.27, 0.29, dark); }
-  for (const [u, w] of [[0.26, 1.08], [3.74, 1.38]]) light(f, u, 0.6, w, 1.48, 0.03, WHITE, [], 0.05, 0.3);
-  panel(1.9, -0.05, 1.02, 2.25, 0.03, dark); f.door(1.97, 0, 0.88, 2.1, 0.045, IRON);
-  for (const u of [0.72, 2.5, 4.3]) box(u, 3.72, 0.17, 0.15, 0.24, 0.24, IRON);
-  for (const [u, w] of [[0.12, 1.45], [3.7, 1.6]]) { box(u, -0.15, w, 0.55, 0.5, 0.42, pots, ctx.mat.WOOD); for (let x = u + 0.05; x < u + w - 0.15; x += 0.2) box(x, 0.4, 0.15, 0.13, 0.4, 0.2, [0x5f4a52, 0x59633f][Math.round(x * 5) % 2]); }
+// Pressed-metal head shared by the two fronts: a hollow curved frieze between tall brackets under a black lip.
+function cove(f, u, w, t, field, rib, n) {
+  const { p, face, panel } = f, at = i => { const r = (i / 3) * Math.PI / 2; return [t - 1.1 + 0.62 * Math.sin(r), 0.06 + 0.36 * (1 - Math.cos(r))]; };
+  for (let i = 0; i < 3; i++) { const [y, d] = at(i), [v, e] = at(i + 1); face([p(u, y, d), p(u + w, y, d), p(u + w, v, e), p(u, v, e)], field);
+    for (let k = 1; k <= n; k++) { const x = u + (w * k) / (n + 1); face([p(x - 0.025, y, d + 0.012), p(x + 0.025, y, d + 0.012), p(x + 0.025, v, e + 0.012), p(x - 0.025, v, e + 0.012)], rib); } }
+  panel(u, t - 1.5, w, 0.26, 0.06, WHITE);
 }
-function stripe(ctx, f) {
-  const { L, box, panel, label } = f, t = ctx.top, mid = L / 2, black = 0x202126, grey = 0x74767b, pink = 0xc98d8c, sash = [0.05, 1.28, mid - 0.29, L - 1.86, L - 0.63];
-  panel(0, -0.4, L, t + 0.4, 0.012, grey); box(0, t - 0.45, L, 0.45, 0.42, 0.46, black); panel(0, 7.8, L, t - 8.2, 0.03, black); box(0, 4.45, L, 0.35, 0.36, 0.38, 0xb8bbbd);
-  if (!ctx.near) { for (const u of sash) panel(u, 5, 0.58, 2.1, 0.03, 0x4a5f9c); panel(0.95, 2.6, L - 1.9, 1.4, 0.9, 0x6b6c70); panel(1, 0.4, L - 2, 1.7, 0.03, 0xbdaea6); return; }
-  // Date tablet, white dentil panels and striped brackets.
-  box(mid - 0.85, t - 1.5, 1.7, 0.75, 0.14, 0.12, WHITE); label(mid - 0.75, t - 1.4, 1.5, 0.55, 0.155, '1889', '#202126');
-  for (const x of [0.35, 0.75, 1.15, 1.55, L - 1.8, L - 1.4, L - 1, L - 0.6]) box(x, t - 1.28, 0.26, 0.36, 0.1, 0.08, WHITE);
-  for (const x of [0, 2.2, L - 2.42, L - 0.22]) { box(x, t - 1.65, 0.22, 1.25, 0.48, 0.5, black); for (const k of [0.04, 0.13]) panel(x + k, t - 1.55, 0.05, 1.1, 0.49, k < 0.1 ? 0xb4534c : WHITE); }
-  for (const x of [2.2, L - 2.4]) box(x, 4.8, 0.2, 3.0, 0.08, 0.1, 0x505259);
-  sash.forEach((u, i) => { panel(u - 0.05, 4.95, 0.68, 2.25, 0.03, black); light(f, u, 5.02, 0.58, 1.6, 0.05, WHITE, [0.5], 0.05, 0.35); if (i) panel(u + 0.07, i === 2 ? 5.1 : 5.9, 0.44, i === 2 ? 1.45 : 0.68, 0.07, 0x3a57c4); arched(f, u + 0.02, 6.66, 0.54, 0.5, 0.05, WHITE); hood(f, u - 0.04, 7.22, 0.66, black, 0xc4473f); });
+function white(ctx, f) {
+  const { L, box, panel } = f, t = ctx.top, dark = 0x3f4048, wall = 0xeceae6, pots = 0x83766a, mid = L / 2;
+  panel(0, -0.4, L, t + 0.4, 0.012, wall); box(0, 4.15, L, 0.65, 0.34, 0.36, dark); box(0, t - 0.42, L, 0.42, 0.42, 0.46, dark); panel(0, t - 1.75, L, 1.4, 0.03, dark);
+  const sash = [0.58, 2.36, 4.12], W = 0.68;
+  tri(f, mid - 1.15, t - 0.5, 2.3, 1.25, 0.46, dark); tri(f, mid - 1.15, t - 0.5, 2.3, 1.25, 0.0, dark, true);
+  for (const [a, b, c, d] of [[mid - 1.22, t - 0.5, mid, t + 0.82], [mid, t + 0.82, mid + 1.22, t - 0.5]]) f.face([f.p(a, b, 0.52), f.p(c, d, 0.52), f.p(c, d, 0), f.p(a, b, 0)], WHITE);
+  if (!ctx.near) { for (const u of sash) panel(u, 5, W, 2.1, 0.03, 0x4b5b6e); panel(0.2, 0.6, 1.2, 1.45, 0.03, IRON); panel(2.17, 0, 0.92, 2.1, 0.03, IRON); panel(3.85, 0.6, 1.2, 1.45, 0.03, IRON); return; }
+  // POSTAL 1890 on a white arch under the latticed gable (5873).
+  for (const [u, w, n] of [[0.24, mid - 1.44, 2], [mid + 1.2, L - mid - 1.44, 2]]) cove(f, u, w, t, 0xcbbdae, dark, n);
+  for (const x of [0, mid - 1.2, mid + 0.96, L - 0.24]) { box(x, t - 1.6, 0.24, 1.75, 0.46, 0.5, dark); for (const k of [0.05, 0.15]) panel(x + k, t - 1.5, 0.04, 0.95, 0.47, WHITE); }
+  panel(mid - 0.94, t - 1.75, 1.88, 1.2, 0.05, dark); panel(mid - 0.88, t - 1.68, 1.76, 0.42, 0.06, WHITE); fan(f, mid, t - 1.26, 0.88, 0.62, 0.06, WHITE);
+  paint(ctx, f.rect(mid - 0.86, t - 1.66, 1.72, 0.98, 0.075), 'POSTAL 1890', (c, w, h) => {
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#25262c'; c.font = `bold ${h * 0.44}px Georgia, serif`; c.fillText('1890', w / 2, h * 0.7, w * 0.62);
+    c.font = `bold ${h * 0.24}px Arial, sans-serif`; [...'POSTAL'].forEach((l, i) => { const a = -1.12 + i * 0.448; c.save(); c.translate(w / 2 + Math.sin(a) * w * 0.4, h * 0.86 - Math.cos(a) * h * 0.66); c.rotate(a * 0.8); c.fillText(l, 0, 0); c.restore(); });
+  });
+  for (let r = 0; r < 4; r++) for (let k = -3 + r; k <= 3 - r; k += 1) panel(mid + k * 0.17 - 0.06, t - 0.3 + r * 0.15, 0.12, 0.1, 0.475, 0xd9d6cf);
+  for (const x of [0, 1.7, 3.62, L - 0.2]) box(x, 4.8, 0.2, t - 6.5, 0.1, 0.12, dark);
+  for (const u of sash) { panel(u - 0.06, 4.95, W + 0.12, 2.4, 0.03, 0x24252b); light(f, u, 5.02, W, 1.6, 0.05, WHITE, [0.5], 0.05, 0.5); panel(u + 0.03, 6.76, W - 0.06, 0.22, 0.05, wall); fan(f, u + W / 2, 6.98, W / 2 - 0.03, 0.24, 0.05, wall); box(u - 0.14, 4.86, W + 0.28, 0.12, 0.14, 0.16, dark); hood(f, u - 0.02, 7.3, W + 0.04, dark); }
+  for (const y of [4.3, 4.5]) box(0, y, L, 0.06, 0.38, 0.1, 0x55565e);
+  for (const x of [0, 1.5, 3.62, L - 0.27]) { box(x, -0.2, 0.22, 4.4, 0.22, 0.24, dark); box(x - 0.03, 3.85, 0.28, 0.3, 0.28, 0.3, dark); box(x - 0.03, -0.2, 0.28, 0.55, 0.27, 0.29, dark); }
+  for (const u of [0.24, 3.87]) light(f, u, 0.55, 1.2, 1.5, 0.03, WHITE, [], 0.05, 0.3);
+  panel(2.12, -0.05, 1.02, 2.25, 0.03, dark); f.door(2.19, 0, 0.88, 2.1, 0.045, IRON);
+  for (const u of [0.72, 2.52, 4.36]) box(u, 3.72, 0.17, 0.15, 0.24, 0.24, IRON);
+  for (const [u, w] of [[0.22, 1.35], [3.87, 1.45]]) { box(u, -0.15, w, 0.55, 0.5, 0.42, pots, ctx.mat.WOOD); for (let x = u + 0.05; x < u + w - 0.15; x += 0.2) box(x, 0.4, 0.15, 0.13, 0.4, 0.2, [0x5f4a52, 0x59633f][Math.round(x * 5) % 2]); }
+}
+const UPTOWN = (c, w, h) => {
+  c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = `italic 600 ${h * 0.62}px "Trebuchet MS", Arial, sans-serif`;
+  const words = ["KRYSTAL'S", 'UPTOWN', 'SALON'], gap = h * 0.3, W = words.map(t => c.measureText?.(t)?.width || t.length * h * 0.42), sum = W[0] + W[1] + W[2] + gap * 2, k = Math.min(1, (w * 0.8) / sum); let x = w / 2 - (sum * k) / 2;
+  for (const [i, t] of words.entries()) { const one = (c.measureText?.(t[0])?.width || h * 0.42) * k; c.fillStyle = '#d4483c'; c.fillText(t[0], x, h / 2, one); c.fillStyle = '#f2f1ec'; c.fillText(t.slice(1), x + one, h / 2, W[i] * k - one); x += (W[i] + gap) * k; }
+  c.strokeStyle = '#e9e8e2'; c.lineWidth = h * 0.05; for (const X of [w * 0.05, w * 0.95]) { c.beginPath(); c.moveTo(X - h * 0.2, h * 0.2); c.lineTo(X + h * 0.2, h * 0.68); c.moveTo(X + h * 0.2, h * 0.2); c.lineTo(X - h * 0.2, h * 0.68); c.stroke(); for (const s of [-1, 1]) { c.beginPath(); c.ellipse(X + s * h * 0.23, h * 0.78, h * 0.09, h * 0.12, 0, 0, Math.PI * 2); c.stroke(); } }
+};
+// Krystal's Uptown Salon (5873, 5920): grey with black iron, a dated tablet and its name on the round awning. The trolley mural fills the north wall.
+function stripe(ctx, f, key, edge) {
+  const { L, box, panel } = f, t = ctx.top, mid = L / 2, black = 0x202126, grey = 0x84858a, pink = 0xc98d8c, W = 0.66, sash = [0.12, 1.62, 3.42, 5.3];
+  panel(0, -0.4, L, t + 0.4, 0.012, grey); box(0, t - 0.4, L, 0.4, 0.42, 0.46, black); panel(0, t - 1.75, L, 1.4, 0.03, black); box(0, 4.45, L, 0.3, 0.36, 0.38, 0xb8bbbd);
+  const side = edge(2, 1); side.panel(0, -0.5, side.L, t + 0.3, 0.02, 0x6f9bd6);
+  if (!ctx.near) { for (const u of sash) panel(u, 5, W, 2.1, 0.03, 0x4a5f9c); panel(1.15, 2.6, L - 1.45, 1.4, 0.9, 0x6b6c70); panel(1.3, 0.4, L - 1.8, 1.7, 0.03, 0xbdaea6); side.panel(0, -0.5, side.L, 3.4, 0.03, 0x7d7a5c); return; }
+  paint(ctx, side.rect(0.12, 0, 15.8, 9.75, 0.035), 'Chillicothe depot', trolleyDepot, { mural: true });
+  side.panel(0, -0.5, 0.12, t + 0.3, 0.035, black);
+  // Cornice: white tablet with its two dates between red-striped coves on brackets.
+  for (const [u, w] of [[0.24, 1.3], [mid + 1.22, L - mid - 1.46]]) { cove(f, u, w, t, 0x5a3b38, WHITE, 5); for (let x = u + 0.12; x < u + w - 0.2; x += 0.34) panel(x, t - 1.44, 0.2, 0.15, 0.07, black); }
+  for (const x of [0, 1.54, mid + 0.98, L - 0.24]) { box(x, t - 1.65, 0.24, 1.8, 0.48, 0.52, black); for (const k of [0.04, 0.1, 0.16]) panel(x + k, t - 1.5, 0.03, 1.0, 0.49, WHITE); }
+  panel(1.82, t - 1.6, mid - 0.88, 1.15, 0.08, WHITE); box(1.78, t - 1.72, mid - 0.8, 0.12, 0.16, 0.14, black);
+  paint(ctx, f.rect(1.86, t - 1.52, mid - 0.96, 0.8, 0.095), '18 & 19', (c, w, h) => {
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#22242b'; c.font = `bold ${h * 0.62}px Arial, sans-serif`; c.fillText('18', w * 0.13, h * 0.62, w * 0.22); c.fillText('19', w * 0.86, h * 0.62, w * 0.22);
+    c.strokeStyle = '#5b5148'; c.lineWidth = h * 0.05; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(w * (0.5 + s * 0.2), h * 0.85); c.bezierCurveTo(w * (0.5 + s * 0.2), h * 0.3, w * (0.5 + s * 0.12), h * 0.75, w * (0.5 + s * 0.05), h * 0.4); c.stroke(); }
+  });
+  for (const x of [1.28, 2.62, 4.62]) box(x, 4.8, 0.16, t - 6.5, 0.08, 0.1, 0x505259);
+  sash.forEach((u, i) => { panel(u - 0.05, 4.95, W + 0.1, 2.35, 0.03, black); light(f, u, 5.02, W, 1.6, 0.05, WHITE, [0.5], 0.05, 0.35); if (i) panel(u + 0.07, 5.9, W - 0.14, 0.68, 0.07, 0x3a57c4); arched(f, u + 0.02, 6.66, W - 0.04, 0.55, 0.05, WHITE); box(u - 0.1, 4.84, W + 0.2, 0.12, 0.13, 0.15, black); hood(f, u - 0.03, 7.3, W + 0.06, black, 0xc4473f); });
   box(0, 4.05, L, 0.4, 0.12, 0.14, black);
-  for (const x of [1.0, L - 1.2]) { box(x, 4.4, 0.22, 0.5, 0.55, 0.58, black); panel(x + 0.05, 4.5, 0.12, 0.28, 0.56, WHITE); }
-  for (const x of [0.7, L - 0.92]) { box(x, -0.15, 0.22, 4.3, 0.2, 0.22, black); panel(x + 0.06, 3.1, 0.1, 0.8, 0.21, WHITE); panel(x + 0.06, 0, 0.1, 0.25, 0.21, WHITE); }
-  // Door to the flat, two windows with blinds and the salon door, all picked out in pink.
-  const door = (u, w) => { panel(u, -0.05, w, 2.1, 0.04, 0x64666c); for (const [y, h] of [[0.2, 0.5], [0.85, 0.7], [1.7, 0.2]]) for (const x of [u + w * 0.12, u + w * 0.56]) { panel(x, y, w * 0.32, h, 0.05, pink); panel(x + 0.03, y + 0.03, w * 0.32 - 0.06, h - 0.06, 0.06, 0x64666c); } };
-  door(0.06, 0.6);
-  for (const [u, w] of [[0.98, 1.2], [mid + 0.62, 1.95]]) { light(f, u, 0.5, w, 1.45, 0.04, WHITE, [], 0.06, 0.4); panel(u + 0.08, 0.58, w - 0.16, 1.29, 0.07, 0xcdb8ac); for (let i = 1; i < 5; i++) panel(u + 0.08, 0.58 + i * 0.26, w - 0.16, 0.02, 0.08, 0xa8958b); }
-  panel(mid - 0.72, -0.05, 1.05, 2.2, 0.03, black); f.door(mid - 0.65, 0, 0.9, 2.05, 0.045, 0x64666c); panel(mid - 0.52, 0.75, 0.64, 1.15, 0.08, pink); panel(mid - 0.48, 0.79, 0.56, 1.07, 0.09, 0xc8cfc8);
-  barrel(f, 0.95, L - 1.9, 2.72, 4.0, 1.1, [black, 0xe9e9e6], 13);
+  for (const x of [0.02, 0.9]) { box(x, 4.35, 0.2, 0.7, 0.5, 0.52, black); panel(x + 0.04, 4.55, 0.12, 0.3, 0.51, WHITE); } panel(0.24, 4.3, 0.64, 0.12, 0.14, 0xb4534c);
+  // Fluted piers with white scrolls and red rosettes, two slim columns, the pink-trimmed doors and the gridded windows.
+  for (const [x, w] of [[0.88, 0.26], [L - 0.3, 0.3]]) { box(x, -0.15, w, 4.3, 0.2, 0.22, black); panel(x + 0.06, 3.0, w - 0.12, 0.85, 0.21, 0xd9d9d6); panel(x + 0.1, 3.08, w - 0.2, 0.7, 0.215, black); panel(x + 0.05, 0.02, w - 0.1, 0.28, 0.21, 0xc9cac8); panel(x + w / 2 - 0.06, 1.62, 0.12, 0.12, 0.215, 0xc4473f); }
+  for (const x of [2.5, 4.72]) { box(x, -0.15, 0.13, 2.9, 0.16, 0.15, 0x505259); box(x - 0.02, -0.15, 0.17, 0.85, 0.18, 0.18, black); box(x - 0.02, 2.55, 0.17, 0.2, 0.19, 0.19, 0xb0443a); }
+  const door = (u, w) => { panel(u, -0.05, w, 2.1, 0.04, 0x7c6f72); for (const [y, h] of [[0.2, 0.5], [0.85, 0.7], [1.7, 0.2]]) for (const x of [u + w * 0.12, u + w * 0.56]) { panel(x, y, w * 0.32, h, 0.05, pink); panel(x + 0.03, y + 0.03, w * 0.32 - 0.06, h - 0.06, 0.06, 0x7c6f72); } };
+  door(0.18, 0.64);
+  for (const u of [1.24, 5.36]) { const w = u > 3 ? 1.3 : 1.2; light(f, u, 0.45, w, 1.5, 0.04, WHITE, [], 0.05, 0.4); for (let i = 1; i < 5; i++) { panel(u + (w * i) / 5 - 0.01, 0.5, 0.02, 1.4, 0.075, 0xa8958b); panel(u + 0.05, 0.45 + i * 0.3, w - 0.1, 0.02, 0.075, 0xa8958b); } }
+  panel(3.02, -0.05, 1.18, 2.3, 0.03, black); f.door(3.14, 0, 0.92, 2.1, 0.045, 0x64666c); for (const [y, h, c] of [[0.72, 1.24, 0xc4473f], [0.2, 0.36, pink]]) { panel(3.24, y, 0.72, h, 0.08, c); panel(3.28, y + 0.04, 0.64, h - 0.08, 0.09, c === pink ? 0x64666c : 0xbfc8c6); }
+  barrel(f, 1.16, L - 1.46, 2.5, 4.12, 1.4, [black, 0xe9e9e6], 15);
+  { // Below the stripes the cloth is black for the lettering.
+    const a = 1.16 + (L - 1.46) / 15, w = (L - 1.46) * 13 / 15, y0 = 2.5, r = Math.PI / 2 * 0.62, y1 = y0 + 1.62 * Math.cos(r), d1 = 0.05 + 1.35 * Math.sin(r);
+    f.face([f.p(a, y0, 1.415), f.p(a + w, y0, 1.415), f.p(a + w, y1, d1 + 0.045), f.p(a, y1, d1 + 0.045)], black);
+    paint(ctx, [f.p(a, y0 + 0.02, 1.43), f.p(a + w, y0 + 0.02, 1.43), f.p(a + w, y1 - 0.02, d1 + 0.062), f.p(a, y1 - 0.02, d1 + 0.062)], "KRYSTAL'S UPTOWN SALON", UPTOWN);
+  }
+  // Cellar hatch between two low white rails.
+  f.face([f.p(4.9, -0.12, 2.1), f.p(6.6, -0.12, 2.1), f.p(6.6, 0.42, 0.24), f.p(4.9, 0.42, 0.24)], 0x565a60); f.face([f.p(6.6, -0.12, 2.1), f.p(6.6, -0.12, 0.24), f.p(6.6, 0.42, 0.24)], black); f.face([f.p(4.9, -0.12, 0.24), f.p(4.9, -0.12, 2.1), f.p(4.9, 0.42, 0.24)], black); f.face([f.p(5.73, -0.1, 2.1), f.p(5.77, -0.1, 2.1), f.p(5.77, 0.43, 0.24), f.p(5.73, 0.43, 0.24)], black);
+  for (const x of [4.6, 6.68]) { for (const d of [0.55, 1.95]) box(x, -0.2, 0.08, 0.95, d, 0.08, WHITE, undefined, true); for (const y of [0.3, 0.68]) box(x, y, 0.07, 0.07, 1.95, 1.45, WHITE, undefined, true); }
 }
 
 // ---- The big corner block (2175, 5820): brick over a sage ground floor, two timber oriels with boarded openings above. ----
@@ -316,7 +359,7 @@ function sealed(ctx, f) {
   for (const [u, w] of [[0.7, 2.1], [2.85, 1.15], [5.35, 1.3], [6.68, 0.76]]) light(f, u, 0.36, w, 2.2, 0.06, WHITE, [], 0.045, 0.15);
   panel(4.05, -0.05, 1.28, 2.6, 0.05, WHITE); f.door(4.32, 0, 0.92, 2.08, 0.06, WHITE); pane(f, 4.1, 0.1, 0.18, 1.95, 0.06, 0.12); pane(f, 4.1, 2.15, 1.18, 0.35, 0.06, 0.12);
   for (const u of [1.0, 5.55]) f.label(u, 1.55, 1.4, 0.5, 0.1, 'TRIPLE J', '#e4e6e2');
-  barrel(f, 0, L, 2.5, 4.2, 1.35, [0x4f6b5c, 0xecefe9], 33);
+  barrel(f, 0, L, 2.5, 4.2, 1.35, [0x4f6b5c, 0xe4e7e1], 61);
 }
 
 // ---- First National Bank's stone front on the corner (2174, 5606): fluted piers, three bays, insurance office in the south one. ----

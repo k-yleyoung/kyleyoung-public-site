@@ -304,12 +304,12 @@ picture(4553, 'Webster Street', [328.17, 1644], [], [
   [969608237, { ...plain, wall: 'brick', wallColour: '#d9c1a2', roofColour: '#b9b6ae', trim: '#cfc0a8', roof: 'flat' }, { kind: 'apartments', from: 'house', storeys: 4 }],
 ]);
 
-// Behind the filling station on Locust, seen across the yards: a low red brick shop and a maroon steel garage.
+// Behind the filling station on Locust, seen across the yards: a low red brick shop and a tan ribbed steel garage with dark red trim.
 picture(2178, 'Locust Street', [243.01, 1581.44], [], [
   [125468624, { ...plain, wall: 'brick', wallColour: '#9c5443', roofColour: '#c9c6c0', trim: '#a5483c', roof: 'flat' }],
 ]);
 picture(2184, 'Locust Street', [242.3, 1487.5], [], [
-  [317086958, { ...plain, wall: 'metal', wallColour: '#7f3230', roofColour: '#c9c6c0', trim: '#ecebe6', roof: 'flat' }],
+  [317086958, { ...plain, wall: 'metal', wallColour: '#d8cdb0', roofColour: '#c9c6c0', trim: '#7f3230', roof: 'flat' }, { extra: { kind: 'commercial', fit: { ...base(.1), ...shop } } }],
 ]);
 
 // ================================================= Elm Street at Jackson

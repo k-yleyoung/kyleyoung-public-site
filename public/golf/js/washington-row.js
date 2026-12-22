@@ -14,8 +14,8 @@ const entries = [
   [896348714, 'fiveSlate', null, 9.6, 0x6f8296],
   [634797243, 'fiveStone', 'Chillicothe Commerce Center', 10.04, 0xb5a27e],
   [315952429, 'fiveGold', 'Beltone', 9.0, 0xcfa585],
-  [991000055, 'fiveBroad', 'Investors Community Bank', 9.05, 0x79493e],
-  [202008161, 'fiveEnd', null, 9.05, 0x79493e],
+  [991000055, 'fiveBroad', 'Investors Community Bank', 9.05, 0x79493e, 1766.6],
+  [202008161, 'fiveEnd', null, 9.05, 0x79493e, 1766.6], // one bank over two plots: both take the floor level measured between them
   [353727776, 'hartman', 'HORSMAN LAW LLC', 10.55, 0x929397],
   [571892918, 'jewels', 'LAUHOFF', 8.25, 0xe3e2de],
   [47505043, 'family', 'Family Affair', 8.62, 0xe3e2de],
@@ -27,7 +27,7 @@ const entries = [
   [570967437, 'middle', 'STATE BANK', 9.58, bank],
   [352523547, 'corner', 'CHILLICOTHE STATE BANK', 9.58, bank],
 ];
-export const courtRow = new Map(entries.map(([id, front, text, height, tint]) => [id, { front, text, height, tint }]));
+export const courtRow = new Map(entries.map(([id, front, text, height, tint, floorZ]) => [id, { front, text, height, tint, ...(floorZ ? { floorZ } : {}) }]));
 
 // Use physical mullions in shop displays. The house shader would otherwise
 // paint white muntins whose thickness increases with the width of the glass.

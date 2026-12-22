@@ -1,4 +1,4 @@
-import { fashion, team } from './locust-murals.js';
+import { fashion, locomotive } from './locust-murals.js';
 import { buildEastFront } from './locust-east-fronts.js';
 import { buildWebsterFront, coffeeTop } from './locust-webster-fronts.js';
 const ivory = 0xf2ead8,
@@ -67,58 +67,59 @@ function kingdom(ctx, f) {
   // The bar counters and string lights live in kingdom-corner.js (split
   // around the centred door); no façade-mounted rail across the entry.
 }
+// Side wall on Locust Street (2174, 2177, 5920): two sashes, the flat's door on its iron landing, two sashes, a chimney pier and two more.
 function fashionWall(ctx, f) {
-  const { L, panel, box } = f;
+  const { L, panel, box } = f, deck = 4.5, D = 1.34;
   panel(0, -0.34, L, 9.18, 0.017, 0xa4483e, ctx.mat.BRICK);
   if (!ctx.near) return;
-  ctx.signs.push({
-    mural: true,
-    painted: true,
-    corners: f.rect(0.018, 0.037, L - 0.04, 5.55, 0.043),
-    text: 'PALACE OF FASHION',
-    drawLettering: fashion,
-  });
-  for (const x of [0.87, 4.4, 7.43, 10.47, 13.48, 15.76, 17.27]) {
-    if (x === 4.4) {
-      f.door(x - 0.6, 4.01, 1.2, 2.8, 0.126, iron);
-    } else upper(f, x - 0.48, 4.92, 0.96, 2.19, iron, iron);
-  }
-  // Iron escape to the raised apartment landing.
-  const D = 1.34;
+  ctx.signs.push({ mural: true, painted: true, corners: f.rect(0.018, 0.037, L - 0.04, 6.05, 0.043), text: 'PALACE OF FASHION', drawLettering: fashion });
+  for (const x of [2.65, 5.45, 10.7, 13.35, 16.1, 17.55]) upper(f, x - 0.42, 4.92, 0.84, 2.19, iron, iron);
+  f.door(7.55, deck, 0.92, 2.35, 0.126, iron);
+  box(14.7, -0.34, 0.72, 9.7, 0.14, 0.13, 0xa4483e, ctx.mat.BRICK);
+  // Iron stair up from the Webster Street corner.
+  const rise = (deck - 0.02) / 21, run = 5.2 / 21;
   for (let i = 0; i <= 21; i++) {
-    const x = 0.21 + i * 0.213,
-      y = (i * 4.01) / 21;
-    box(x, y - 0.07, 0.227, 0.071, D, 1.199, iron, ctx.mat.PLAIN, true);
+    const x = 2 + i * run, y = i * rise;
+    box(x, y - 0.07, run + 0.014, 0.071, D, 1.199, iron, ctx.mat.PLAIN, true);
     if (i % 3 === 0) box(x, y, 0.044, 0.981, D, 0.053, iron, ctx.mat.PLAIN, true);
   }
-  for (const d of [0.134, D]) {
-    for (let i = 0; i < 5; i++) blade(f, 0.22, -0.04 + i * 0.24, 4.698, 3.97 + i * 0.24, d, i ? 0.038 : 0.164, iron);
-    for (let i = 1; i <= 4; i++) box(4.694, 3.98 + i * 0.241, 1.393, 0.036, d, 0.052, iron, ctx.mat.PLAIN, true);
+  for (const d of [0.134, D]) for (let i = 0; i < 5; i++) blade(f, 2, -0.04 + i * 0.24, 7.2, deck - 0.04 + i * 0.24, d, i ? 0.038 : 0.164, iron);
+  for (let i = 1; i <= 4; i++) box(7.2, deck - 0.03 + i * 0.241, 2.15, 0.036, D, 0.052, iron, ctx.mat.PLAIN, true);
+  for (let i = 1; i <= 4; i++) box(9.31, deck - 0.03 + i * 0.241, 0.04, 0.036, D, 1.2, iron, ctx.mat.PLAIN, true);
+  box(7.2, deck - 0.146, 2.15, 0.149, D, 1.28, iron, ctx.mat.PLAIN, true);
+  for (const x of [7.25, 9.27]) box(x, -0.193, 0.075, deck + 1.16, D, 0.082, iron, ctx.mat.PLAIN, true);
+  // Two condensers and the white heat pump before the arch.
+  for (const x of [13.0, 13.95]) {
+    box(x, -0.212, 0.78, 0.963, 0.983, 0.86, slate);
+    for (let i = 0; i < 8; i++) panel(x + 0.034, 0.062 + i * 0.076, 0.71, 0.045, 0.993, iron);
   }
-  box(4.46, 3.864, 1.64, 0.149, D, 1.28, iron, ctx.mat.PLAIN, true);
-  for (const x of [4.65, 6.032]) box(x, -0.193, 0.075, 5.179, D, 0.082, iron, ctx.mat.PLAIN, true);
-  for (const x of [12.5, 13.51, 16.1]) {
-    box(x, -0.212, 0.888, 0.963, 0.983, 0.916, slate);
-    for (let i = 0; i < 8; i++) panel(x + 0.034, 0.062 + i * 0.076, 0.82, 0.045, 0.993, iron);
-  }
+  box(15.95, 0.05, 0.82, 0.62, 0.6, 0.34, 0xe4e6e4); f.arch(16.05, 0.1, 0.5, 0.52, 0.61, 0x4a4e52, 0xc9cdcd); box(15.62, 0.1, 0.07, 2.5, 0.12, 0.07, 0xe4e6e4);
+  box(L - 0.32, -0.3, 0.16, 9.2, 0.2, 0.16, 0xa4483e);
   cornice(f, 8.9, iron, true);
 }
 function chucks(ctx, f, edge) {
   const { L, box, panel } = f;
+  const side = edge(3, 0), stone = 0xf5f0e3;
+  // Cream block wall whose top steps up towards the street (2179, 5874).
+  side.panel(0, -0.43, side.L, 4.94, 0.053, stone, ctx.mat.BLOCK);
+  for (const [u, v, t] of [[5.4, 8.2, 4.72], [8.2, 12.2, 4.9], [12.2, 17.6, 5.02], [17.6, side.L, 5.14]]) side.box(u, 4.3, v - u, t - 4.3, 0.08, 0.33, stone, ctx.mat.BLOCK, true);
+  box(0, 4.38, L, 0.76, 0.08, 0.35, 0x8b4836, ctx.mat.BRICK, true);
   if (!ctx.near) return;
-  const side = edge(3, 0);
-  side.panel(0, -0.43, side.L, 4.94, 0.053, 0xdad0bf, ctx.mat.BLOCK);
-  ctx.signs.push({
-    corners: side.rect(4, 0.377, 10.92, 3.414, 0.088),
-    text: 'Draft team',
-    mural: true,
-    painted: true,
-    drawLettering: team,
-  });
-  for (let x = 3; x < 17; x += 3) {
-    side.box(x, 4.33, 0.043, 0.053, 0.861, 0.877, iron);
-    side.box(x - 0.175, 4.249, 0.359, 0.116, 0.94, 0.201, iron);
+  ctx.signs.push({ corners: side.rect(4.55, 0.62, 9.15, 4.05, 0.088), text: 'The Milwaukee Road', mural: true, painted: true, drawLettering: locomotive });
+  for (const x of [2.4, 6.55, 10.4, 14.4]) {
+    side.box(x, 4.5, 0.043, 0.053, 0.861, 0.877, iron, ctx.mat.PLAIN, true);
+    side.box(x - 0.3, 4.44, 0.6, 0.116, 1.1, 0.28, iron, ctx.mat.PLAIN, true);
   }
+  // Railway emblems, two small framed pictures and a tan plate.
+  ctx.signs.push({ corners: side.rect(15.45, 3.05, 1.1, 0.8, 0.075), text: 'THE MILWAUKEE ROAD', painted: true, drawLettering: (c, w, h) => {
+    c.fillStyle = '#a63a33'; c.fillRect(0, 0, w, h); c.strokeStyle = '#efe6d6'; c.lineWidth = h * 0.03; c.strokeRect(w * 0.03, h * 0.04, w * 0.94, h * 0.92);
+    c.save(); c.translate(w / 2, h / 2); c.rotate(-0.19); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#f3ecdf'; c.font = `bold ${h * 0.2}px Arial, sans-serif`; c.fillText('THE', -w * 0.2, -h * 0.27, w * 0.3); c.fillText('ROAD', w * 0.16, h * 0.28, w * 0.4); c.font = `bold ${h * 0.29}px Arial, sans-serif`; c.fillText('MILWAUKEE', 0, 0, w * 0.86); c.restore();
+  } });
+  ctx.signs.push({ corners: side.rect(1.95, 2.98, 0.9, 0.86, 0.075), text: 'railway emblem', painted: true, drawLettering: (c, w, h) => {
+    c.strokeStyle = '#b87668'; c.lineWidth = w * 0.055; for (const r of [0.46, 0.36]) { c.beginPath(); c.ellipse(w / 2, h / 2, w * r, h * r, 0, 0, Math.PI * 2); c.stroke(); } c.beginPath(); for (const [a, b, x, y] of [[0.3, 0.36, 0.7, 0.36], [0.3, 0.64, 0.7, 0.64], [0.3, 0.64, 0.4, 0.36], [0.5, 0.36, 0.5, 0.64], [0.6, 0.64, 0.7, 0.36]]) { c.moveTo(w * a, h * b); c.lineTo(w * x, h * y); } c.stroke();
+  } });
+  for (const [u, y, w, h] of [[1.9, 1.62, 1.12, 0.72], [15.7, 1.72, 0.56, 0.4]]) { side.panel(u, y, w, h, 0.07, 0xa8483c); side.panel(u + 0.07, y + 0.07, w - 0.14, h - 0.14, 0.08, 0xcbd2cf); side.panel(u + w * 0.3, y + 0.1, w * 0.4, h * 0.4, 0.085, 0x5a666a); }
+  side.box(17.35, 1.35, 0.46, 0.36, 0.09, 0.05, 0xb9a57c);
   for (const x of [0.682, L - 5.16]) {
     panel(x, 0.493, 4.422, 2.5, 0.059, ivory);
     for (let j = 0; j < 3; j++) panel(x, 0.54 + 0.78 * j, 4.422, 0.038, 0.087, tan);
@@ -134,7 +135,9 @@ function chucks(ctx, f, edge) {
   }
   f.arch(2.44, 1.164, 0.518, 0.883, 0.154, 0x43281f, 0x79341b);
   const rear = edge(1, 2);
-  rear.panel(0, -0.24, rear.L, 4.729, 0.018, 0x954937, ctx.mat.BRICK);
+  rear.panel(0, -0.24, rear.L, 4.729, 0.018, 0x8b4836, ctx.mat.BRICK);
+  // The brick parapet keeps its height along the whole north wall (2182).
+  rear.box(0, 4.38, rear.L, 0.76, 0.08, 0.35, 0x8b4836, ctx.mat.BRICK, true);
   rear.panel(0.736, 3.099, 5.426, 0.692, 0.059, ivory);
   rear.label(0.775, 3.145, 5.35, 0.574, 0.073, "CHUCK'S   Pest Control", '#36201c');
   for (const x of [6.84, 14.63]) rear.window(x, 0.812, 2.148, 1.724, 0.082, ivory, 2, 2);
