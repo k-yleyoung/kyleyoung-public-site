@@ -8,6 +8,7 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { worldEnv } from '../../public/golf/js/avatar.js';
 import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
 import { correctBuildings, mapCorrectionIds } from '../../public/golf/js/map-corrections.js';
+import { storageBinIds, storageBinsPass } from '../../public/golf/js/storage-bins.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const w = await loadCityWorld(data.href, null, async path => new Response(await readFile(new URL(path))));
@@ -71,4 +72,35 @@ test('corrections apply only to the outline and kind they were written against',
   assert.equal(correctBuildings([shed])[0].kind, 'house');
   for (const other of [{ ...shed, kind: 'garage' }, box(1583874202, -1180, 1889.79, 'shed')])
     assert.deepEqual(correctBuildings([other]), [other]);
+});
+
+test('one of two identical outlines goes, and its lot stays built', () => {
+  assert.ok(mapCorrectionIds.twins.length >= 6);
+  for (const [removed, kept] of mapCorrectionIds.twins) {
+    assert.equal(building(removed), undefined, String(removed));
+    assert.ok(building(kept), String(kept));
+    assert.ok(!w.course.vacatedLots.some(lot => lot.id === removed), String(removed));
+  }
+  const [[removed, kept]] = mapCorrectionIds.twins, ring = [[0, 0], [8, 0], [8, 6], [0, 6]];
+  const pair = shift => [{ id: kept, kind: 'house', poly: ring }, { id: removed, kind: 'house', poly: ring.map(([x, z]) => [x + shift, z]) }];
+  assert.deepEqual(correctBuildings(pair(0)).map(b => b.id), [kept]);
+  assert.equal(correctBuildings(pair(1)).length, 2); // outlines that differ are two buildings
+});
+
+test('the grain bins the atlas calls houses stand as round steel bins of their measured height', () => {
+  for (const id of storageBinIds) {
+    const b = building(id);
+    assert.equal(b?.kind, 'industrial', String(id));
+    assert.ok(b.likely === undefined && b.ridge > b.height && b.height > 7 && b.ridge < 23, String(id));
+    for (const lod of ['near', 'far']) {
+      const mesh = new GeoBuffer(), built = buildBuilding(mesh, b, { ground: (x, z) => w.heightAt(x, z), lod, yardWorld: w });
+      assert.deepEqual(built.warnings, [], id + ' ' + lod);
+      assert.ok(built.triangles > 30 && built.triangles <= (lod === 'near' ? 2500 : 120), `${id} ${lod} ${built.triangles}`);
+      assert.ok(mesh.pos.every(Number.isFinite));
+    }
+    const [x, z] = b.poly.reduce(([a, c], p) => [a + p[0] / b.poly.length, c + p[1] / b.poly.length], [0, 0]);
+    const moved = { ...b, kind: 'house', industrialSite: undefined, poly: b.poly.map(([u, v]) => [u + 9, v]) };
+    assert.equal(storageBinsPass.fit(moved), moved, String(id));
+    assert.equal(w.buildingAt(x, z)?.id ?? id, id);
+  }
 });
