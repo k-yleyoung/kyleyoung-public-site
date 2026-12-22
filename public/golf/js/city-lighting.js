@@ -769,7 +769,7 @@ async function startLighting(renderer, settings) {
       const mr = ring ? ringMean(ring, 'x') : 0, mg = ring ? ringMean(ring, 'y') : 0, mb = ring ? ringMean(ring, 'z') : 0;
       for (let i = 0; i < RING; i++) {
         const r = ring?.[i];
-        const ratio = (value, mean) => Math.min(2, Math.max(.5, 1 + clear * (mean > 1e-6 ? value / mean - 1 : 0)));
+        const ratio = (value, mean) => Math.min(3, Math.max(.5, 1 + clear * (mean > 1e-6 ? value / mean - 1 : 0)));
         airData[32 + 4 * i] = ratio(r?.x ?? 0, mr);
         airData[33 + 4 * i] = ratio(r?.y ?? 0, mg);
         airData[34 + 4 * i] = ratio(r?.z ?? 0, mb);
