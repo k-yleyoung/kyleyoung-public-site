@@ -20,8 +20,28 @@ const BRICK_EDGE = new THREE.Color(0x9c6457).toArray();
 const lerp = (a, b, t) => a + (b - a) * t;
 const offset = (p, fraction) => [p.x + p.nx * p.width * fraction, p.z + p.nz * p.width * fraction];
 
+/** The entrances whose square reaches a kerb's, in their own order: the town has thousands of both. */
+function entrancesNear(entrances) {
+  const reach = m => m.radius * 2;
+  const grid = new Map(), widest = entrances.reduce((most, m) => Math.max(most, reach(m)), 0);
+  entrances.forEach((m, i) => {
+    const key = Math.floor(m.x / CELL) * 100003 + Math.floor(m.z / CELL), list = grid.get(key);
+    if (list) list.push(i); else grid.set(key, [i]);
+  });
+  return (x, z, room) => {
+    const found = [], far = room + widest;
+    for (let i = Math.floor((x - far) / CELL); i <= Math.floor((x + far) / CELL); i++) {
+      for (let j = Math.floor((z - far) / CELL); j <= Math.floor((z + far) / CELL); j++) {
+        const list = grid.get(i * 100003 + j);
+        if (list) for (const n of list) found.push(n);
+      }
+    }
+    return found.sort((a, b) => a - b).map(n => entrances[n]);
+  };
+}
+
 // Project the entrance onto the nearby rendered curb to allow for modest road-width error.
-function curbSlices(item, entrances) {
+function curbSlices(item, near) {
   const [ax, az] = item.a;
   const [bx, bz] = item.b;
   const length = Math.hypot(bx - ax, bz - az);
@@ -30,6 +50,8 @@ function curbSlices(item, entrances) {
   const tz = (bz - az) / length;
   const pieces = [];
   let cut = false;
+  const entrances = near(item.x, item.z, item.half * 2 + length);
+  if (!entrances.length) return [item];
   for (const side of item.sides ?? [-1, 1]) {
     const x0 = ax - tz * item.half * side;
     const z0 = az + tx * item.half * side;
@@ -217,13 +239,13 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
     }
   }
   if (!surfaces.length && !curbCuts.length) return;
-  const openings = entrances.concat(curbCuts);
+  const openings = entrancesNear(entrances.concat(curbCuts)), mouths = entrancesNear(entrances);
   const relocated = [];
   for (const [key, items] of streetItems) {
     streetItems.set(key, items.flatMap(item => {
       if (item.type === 'kerb') return curbSlices(item, openings);
       if (item.type !== 'mailbox') return [item];
-      const mailbox = mailboxBesideApron(item, entrances, world);
+      const mailbox = mailboxBesideApron(item, mouths(item.x, item.z, 16), world);
       if (mailbox === item) return [item];
       if (mailbox) relocated.push([keyOf(mailbox.x, mailbox.z), mailbox]);
       return [];
