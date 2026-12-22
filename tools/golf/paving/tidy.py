@@ -78,7 +78,7 @@ def main(only=None):
         K = np.isin(s, (7, 8, 9)).astype(np.uint8); fill(K, mapped(x0, z0, x1, z1), x0, z0); fill(K, [q for q in around(x0, z0, x1, z1) if q is not L['poly']], x0, z0); grass = (P < 100) & (B > 78) & (g > (6 if L['off'] else 2));   # greener than concrete, which looks warmer with the leaves off
         a = axis(L['poly'])
         # the tracer left a walk open where it, or the street kit, thought it was; that ground belongs to the lot again, the walk is cut anew below
-        old = fill(gone, was(x0, z0, x1, z1), x0, z0); A[(old > 0) & (A == 0) & (K == 0) & ~grass & (cv2.dilate(A, np.ones((7, 7), np.uint8)) > 0)] = 1
+        old = fill(np.zeros((h, w), np.uint8), was(x0, z0, x1, z1), x0, z0); A[(old > 0) & (A == 0) & (K == 0) & ~grass & (cv2.dilate(A, np.ones((7, 7), np.uint8)) > 0)] = 1
         for length, base, most, share in ((3.4, A, 40, .45), (2.4, A | K, 30, .3)) + (() if L.get('home') else ((13., A, 110, .15),)):
             for turn in (0, math.pi / 2):
                 k = line(length, a + turn); c = cv2.morphologyEx(base, cv2.MORPH_CLOSE, k, borderType=cv2.BORDER_CONSTANT, borderValue=0); new = ((c > 0) & (A == 0) & (K == 0)).astype(np.uint8); cnt, lab, st, _ = cv2.connectedComponentsWithStats(new, connectivity=4)
