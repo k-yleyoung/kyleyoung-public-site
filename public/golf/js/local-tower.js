@@ -52,7 +52,8 @@ export function towerBase(world) {
   // Fixed arguments, no rest arrays: these run for every height and surface query in the game. city.js installs them
   // at load, before any object uses the world as a prototype, so the queries' optimised code stays valid.
   // Nearly all of them are elsewhere in town and go straight through.
-  const elsewhere = (x, z) => x - TOWER[0] >= APRON || TOWER[0] - x >= APRON || z - TOWER[1] >= APRON || TOWER[1] - z >= APRON;
+  const x0 = TOWER[0] - APRON, x1 = TOWER[0] + APRON, z0 = TOWER[1] - APRON, z1 = TOWER[1] + APRON;
+  const elsewhere = (x, z) => x >= x1 || x <= x0 || z >= z1 || z <= z0; // as in local-wtc.js: no garbage
   const flat = (before) => (x, z, e) => {
     if (elsewhere(x, z)) return before(x, z, e);
     const r = reach(x, z), y = before(x, z, e);
