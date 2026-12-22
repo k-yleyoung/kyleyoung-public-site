@@ -50,7 +50,8 @@ test('everything except the heights is the same data on a phone; trees stand whe
 
 test('a phone asks for its own pictures, all of them exist and together they are small', () => {
   const list = pictureFiles(phone), wanted = pictureFiles(full);
-  assert.equal(list.length, wanted.length);
+  const materials = list.filter(([file]) => file.startsWith('phone/materials/'));
+  assert.deepEqual([materials.length, list.length], [2, wanted.length + 2]);
   const size = files => files.reduce((sum, [file]) => sum + statSync(new URL(file, root)).size, 0);
   for (const [file] of list) assert.ok(existsSync(new URL(file, root)), file);
   assert.ok(list.some(([file]) => file === 'phone/downtown/aerial.webp') && list.some(([file]) => file === 'phone/masks0.webp'));

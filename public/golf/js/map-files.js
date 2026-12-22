@@ -187,6 +187,9 @@ export function pictureFiles({ data: { course }, expansions, areas }) {
     for (const file of STREAMED.includes(key) ? ATLAS : [...ATLAS, ...covers]) if (area?.atlas?.[file]) files.push([area.atlas[file], 'image']);
   });
   for (const hills of scenic.values()) if (hills) files.push([hills.photo, 'image'], [hills.height.file, 'fetch']);
-  if (course.phone) return files.map(([file, kind]) => [kind === 'image' ? phonePicture(file) : PHONE + file, kind]);
+  if (course.phone) {
+    return [...files.map(([file, kind]) => [kind === 'image' ? phonePicture(file) : PHONE + file, kind]),
+      ...['paving', 'terrain-detail'].map(name => [`${PHONE}materials/${name}.webp`, 'image'])];
+  }
   return files;
 }

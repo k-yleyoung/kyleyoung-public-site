@@ -254,6 +254,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   // ---------- tile photos ----------
   let loading = 0;
   let loaded = 0;
+  let played = 0; // seconds of drawn frames
   const loader = new THREE.TextureLoader();
   function requestPhoto(t) {
     if (!t.path || t.state !== 'none' || loading >= maxLoads) return;
@@ -306,6 +307,9 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     queue.length = 0;
     nextChunk = 0;
     want.length = 0;
+    played += dt;
+    // On a phone's connection only the photos close by are worth waiting for; the others follow in the first seconds.
+    const photoRange = world.course.phone && played < 2 ? 150 : loadRange;
     for (const t of tiles) {
       const d = dist(t, x, z);
       if (d > farRange) {
@@ -338,7 +342,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
         }
         showTile(t, tileReady ? 'chunks' : 'far');
       }
-      if (d < loadRange && t.path && t.state === 'none') {
+      if (d < photoRange && t.path && t.state === 'none') {
         t.priority = d;
         want.push(t);
       }
