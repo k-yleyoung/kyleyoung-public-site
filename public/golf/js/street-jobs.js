@@ -1,5 +1,6 @@
 // Driving jobs, with local run state and receipts shared by the wallet.
 import { situationPay } from './street-job-events.js';
+import { giftOpen, readRiders, rememberRide, riderFor, riderVisit } from './street-riders.js';
 
 export const STREET_JOBS = Object.freeze({
   parkShuttle: { name: 'Park Shuttle', type: 'ride', rider: 'Nora', look: [3, 4, 5, 2],
@@ -10,14 +11,21 @@ export const STREET_JOBS = Object.freeze({
     stops: ['club', 'greenHills'], pay: 84, bonus: 44, unlock: 1 },
   breadRun: { name: 'Sliced Bread Run', type: 'cargo',
     stops: ['hyvee', 'slicedBread'], pay: 76, bonus: 40, unlock: 1 },
+  tapeRide: { name: 'Tape Run', type: 'ride', rider: 'June', look: [2, 5, 1, 3],
+    stops: ['library', 'resale'], pay: 62, bonus: 34, unlock: 1 },
   leagueShuttle: { name: 'League Night Shuttle', type: 'ride', rider: 'Dot', look: [2, 1, 3, 4],
     stops: ['jobCenter', 'fastLane'], pay: 44, bonus: 30, unlock: 2 },
   downtownRelay: { name: 'Downtown Relay', type: 'cargo',
     stops: ['coffee', 'downtown', 'park'], pay: 118, bonus: 66, unlock: 2 },
   pharmacyRun: { name: 'Pharmacy Run', type: 'cargo',
     stops: ['hyvee', 'hedrick'], pay: 100, bonus: 56, unlock: 3 },
+  waplesRide: { name: 'Waples Street Ride', type: 'ride', rider: 'Walt', look: [0, 7, 3, 4],
+    stops: ['museum', 'waples'], pay: 98, bonus: 54, unlock: 3 },
   airportShuttle: { name: 'Airport Shuttle', type: 'ride', rider: 'Mae', look: [4, 3, 1, 0],
     stops: ['club', 'airport'], pay: 250, bonus: 130, unlock: 5 },
+  // `needs` is the rider who has to trust you before this one is offered (street-riders.js).
+  hangarRide: { name: 'Hangar Pickup', type: 'ride', rider: 'Wes', look: [1, 0, 4, 1],
+    stops: ['airport', 'library'], pay: 265, bonus: 140, unlock: 5, needs: 'mae' },
 });
 
 export const STREET_JOB_RADIUS = 5.2;
@@ -51,8 +59,11 @@ export function readStreetJobs(data) {
   }
   const receipts = Array.isArray(data?.receipts)
     ? [...new Set(data.receipts.filter(id => typeof id === 'string' && RECEIPT.test(id)))].slice(-RECEIPT_LIMIT) : [];
-  return { records, receipts, earned: bound(data?.earned, 99_999_999) };
+  return { records, receipts, earned: bound(data?.earned, 99_999_999), riders: readRiders(data?.riders) };
 }
+
+/** Whether a fare is offered yet: enough trips made, and known to the rider it comes through. */
+export const streetJobOpen = (job, progress) => job.unlock <= streetJobCount(progress) && (!job.needs || giftOpen(progress.riders, job.needs));
 
 export function streetJobCount(progress) {
   return Object.values(progress.records).reduce((sum, record) => sum + record.completed, 0);
@@ -70,7 +81,9 @@ function jobGrade(spec, elapsedMs, limitMs, condition, share) {
 export function recordStreetJob(progress, action, roomInWallet) {
   const spec = Object.hasOwn(STREET_JOBS, action.id) ? STREET_JOBS[action.id] : null;
   const { receipt, elapsedMs, limitMs, condition } = action;
-  const share = situationPay(action.situation);
+  const rider = riderFor(action.id);
+  const visit = action.visit == null ? null : riderVisit(rider, action.visit);
+  const share = action.visit == null || visit ? situationPay(action.situation) * (visit?.share ?? 1) : 0;
   if (!spec || !share || typeof receipt !== 'string' || !RECEIPT.test(receipt)
       || !Number.isInteger(elapsedMs) || elapsedMs < 950 || elapsedMs > 3_600_000
       || !Number.isInteger(limitMs) || limitMs < 15_000 || limitMs > 1_200_000
@@ -88,7 +101,8 @@ export function recordStreetJob(progress, action, roomInWallet) {
   progress.earned = Math.min(99_999_999, progress.earned + delta);
   progress.receipts.push(receipt);
   if (progress.receipts.length > RECEIPT_LIMIT) progress.receipts.shift();
-  return { status: 'street-job-paid', delta, ...result, best: !previous || elapsedMs < previous.bestMs };
+  const known = rider ? rememberRide(progress.riders ??= {}, rider, { visit: visit?.id, stars: result.stars, onTime: result.onTime, bumps: action.bumps }) : null;
+  return { status: 'street-job-paid', delta, ...result, best: !previous || elapsedMs < previous.bestMs, ...(known ? { known } : {}) };
 }
 
 function headingChange(now, then) {
@@ -108,6 +122,7 @@ export class StreetJobRun {
     this.condition = from?.condition ?? 100;
     this.checkpoint = { index: this.index, elapsed: this.elapsed, condition: this.condition };
     this.away = 0;
+    this.bumps = 0; // knocks the rider felt, for their memory of the ride
     this.vehicleId = null;
     this.previous = null;
   }
@@ -179,6 +194,7 @@ export class StreetJobRun {
         limitMs: Math.round(this.plan.limit * 1000),
         condition: Math.round(this.condition),
         ...(this.plan.situation ? { situation: this.plan.situation } : {}),
+        ...(this.plan.visit ? { visit: this.plan.visit, bumps: Math.min(99, this.bumps) } : {}),
       },
     };
   }
@@ -201,7 +217,9 @@ export class StreetJobRun {
       wear += dt * (Math.max(0, lateral - 4.2) * 0.86 + Math.max(0, braking - 6.1) * 0.65);
     }
     wear *= this.plan.wear ?? 1;
-    this.jolt = loss > 0 ? 'bump' : wear > dt * 5 ? 'swerve' : null;
+    const jolt = loss > 0 ? 'bump' : wear > dt * 5 ? 'swerve' : null;
+    if (jolt === 'bump' && this.jolt !== 'bump') this.bumps++;
+    this.jolt = jolt;
     this.condition = Math.max(0, this.condition - wear);
     this.remember(vehicle);
     return true;

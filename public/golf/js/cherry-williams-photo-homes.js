@@ -3,6 +3,7 @@
 // principal one, compared against a render. Houses keep their measured
 // footprints and roof sections; u runs from the viewer's left facing a wall.
 import { frontage as cwFrontage, applyStreetFit as cwApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: cwWhite, cream: cwCream, sash: cwSash, door: cwDoor, lamp: cwLamp, drain: cwDrain,
   porch: cwPorch, picture: cwPicture, garage: cwGarage, cladding: cwCladding, bed: cwBed, bush: cwBush,
@@ -584,21 +585,21 @@ cwSurvey('Cherry Street', [48.14, 1520.42], [
   // pierced brick knee wall with a low shingled roof; two glazed entry doors
   // and an upper pair on the street front, on a grey block foundation.
   [542865930, [1114, 1111], {
-    style: { ...cwSiding('#a7aedb', '#5b5b5d'), storeys: 2 },
-    fit: { ...cwBase('block', '#9d978c', .7), outlineWalls: false, parts: [
-      { c: [28.29, 1528.17], angle: 1.565, w: 4.63, d: 8.19, eave: 5.6, ridge: 8.8, datum: 238.43, type: 'hip', ridgeDir: 3.136, continuous: true },
-      { c: [23.73, 1528.2], angle: 1.565, w: 4.48, d: 8.19, eave: 5.6, ridge: 8.0, datum: 238.43, type: 'gable', ridgeDir: 3.136, continuous: true },
-      { c: [17.74, 1528.24], angle: 1.565, w: 7.49, d: 8.19, eave: 5.1, ridge: 6.6, datum: 238.43, type: 'hip', ridgeDir: 3.136, continuous: true },
-    ] },
+    style: { ...cwSiding('#a7aedb', '#5b5b5d'), storeys: 2, roofColour: '#958e85', wallColour: '#a9b2de' },
+    fit: { ...cwBase('block', '#9d978c', .7), outlineWalls: false, wallEaves: 'split', parts: sections(1.5662, 238.68, [24.97, 1529.01, 12.66, 7.9, 6.6, 10, 'hip'], [23.36, 1531.91, 3.2, 5.7, 6.6, 8.8, 'gable', 'd'], [28.1, 1530.79, 6.5, 4.3, 6.6, 8.7], [17.83, 1529.39, 7.78, 8.6, 3, 4.1, 'gable', 'd']) },
     add: [{ ...cwDoor(.232, '#f2f2ee', .5, 'right'), w: .85, h: 2.2 }, { ...cwDoor(.681, '#f2f2ee', .5, 'right'), w: .9, h: 2.2 },
-      cwSash(.27, 1.45, null, 3.3, 1.4, 'right'), cwSash(.695, .8, null, 3.3, 1.4, 'right'),
-      cwPorch(0, 1, 2.4, 'shed', 3, { face: 'right', postWidth: .55, postColour: '#8a4535', colour: '#8a4535',
+      
+      cwPorch(.2, 1, 2.4, 'shed', 3, { face: 'right', postWidth: .55, postColour: '#8a4535', colour: '#8a4535',
         railing: true, railPattern: 'lattice', roofColour: '#5b5b5d', roofRise: .7, eave: 3.0, datum: 238.43,
         deckColour: '#8f8a80', skirt: 'lattice', skirtColour: '#8a4535' }),
       { ...cwSash(.226, .78, null, 3.3, 1.4, 'back'), style: 'round-arch' },
       cwSash(.406, 1.6, null, 3.3, 1.4, 'back'), cwSash(.406, 1.6, null, .5, 1.6, 'back'),
       { ...cwSash(.418, .55, null, 5.5, .85, 'back'), style: 'round-arch', gable: true },
-      cwSash(.585, .6, null, 3.3, 1.2, 'back'), cwSash(.57, .5, null, .6, 1.2, 'back')],
+      cwSash(.585, .6, null, 3.3, 1.2, 'back'), cwSash(.57, .5, null, .6, 1.2, 'back'),
+      cwSash(.12, .7, null, 1.3, .95), cwSash(.335, 1.6, null, .8, 1.7), { ...cwSash(.54, 1.8, null, .7, 1.95), style: 'bay' },
+      { ...cwSash(.54, 1.8, null, 4.0, 1.6), style: 'bay' }, cwSash(.665, .6, null, 1.0, 1.5), cwSash(.82, .95, null, .8, 1.9), cwSash(.82, .95, null, 4.1, 1.75),
+      cwSash(.27, 1.45, null, 4.1, 1.7, 'right'), cwSash(.7, .9, null, 4.1, 1.7, 'right')],
+    outline: [[13.92, 1525.11], [31.3, 1525.03], [31.32, 1532.93], [24.96, 1532.96], [24.97, 1534.76], [21.77, 1534.77], [21.76, 1533.67], [13.96, 1533.71]],
   }],
 ]);
 

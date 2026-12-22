@@ -18,7 +18,8 @@ import { canTuneRadio } from './town-tape.js';
 import { nearestRoadSpot } from './roam-core.js';
 import { selectWeapon } from './roam-combat.js';
 import { streetJobPlans } from './street-job-plans.js';
-import { streetJobCount } from './street-jobs.js';
+import { streetJobOpen } from './street-jobs.js';
+import { riderCall, riderContacts } from './street-riders.js';
 import { LOOKS } from './people.js';
 import { EmsSystem } from './ems-system.js';
 import { CabRide } from './phone-taxi.js';
@@ -92,7 +93,7 @@ export class PhoneSystem {
     roam.on?.('golf-start', () => this.close());
     roam.on?.('busted', () => this.close());
     if (!this.messages.length) {
-      this.text('Bluestem Wireless', 'Welcome to your new phone. Press N or hold up on the D-pad to take it out anytime.', null, { silent: true });
+      this.text('Bluestem Wireless', 'Welcome to your new phone. ' + (roam.input?.touch ? 'Tap the phone button' : 'Press N or hold up on the D-pad') + ' to take it out anytime.', null, { silent: true });
       this.text('Grand River Autos', 'Our whole showroom is online. Pick a car, choose the paint and options, and we deliver it to your garage.',
         { type: 'site', site: 'autos', label: 'Visit the showroom' }, { silent: true });
     }
@@ -193,6 +194,7 @@ export class PhoneSystem {
     if (!this.stack.length || performance.now() - (this.closedAt ?? 0) > 45000) this.home();
     else this.render(false);
     this.view.setOpen(true);
+    this.touchBtn.setAttribute('aria-label', 'Put the phone away');
     this.hand.setUse(this.activeCall?.state === 'live' ? 'call' : 'text');
     r.emit?.('phone', { open: true });
     return true;
@@ -207,6 +209,7 @@ export class PhoneSystem {
     this.browser.cleanup();
     this.onTick = null;
     this.view.setOpen(false);
+    this.touchBtn.setAttribute('aria-label', 'Phone');
     this.audio.lock();
     const l = this.r.loadout;
     if (this.stowed && l?.weapon === 'fist') selectWeapon(l, this.stowed);
@@ -777,15 +780,18 @@ export class PhoneSystem {
 
   // ---------- calls ----------
 
+  /** The fixed numbers, then the riders who gave you theirs (street-riders.js). */
+  contacts() { return [...CONTACTS, ...riderContacts(this.r.wallet?.town)]; }
+
   call(id) {
-    const contact = CONTACTS.find((c) => c.id === id) ?? { id: 'unknown', name: String(id), number: String(id), note: '' };
+    const contact = this.contacts().find((c) => c.id === id) ?? { id: 'unknown', name: String(id), number: String(id), note: '' };
     return this.startCall(contact, { script: apps.callScript(this, contact.id) });
   }
 
   dial(number) {
     const digits = String(number).replace(/\D/g, '');
     if (!digits) return false;
-    const contact = CONTACTS.find((c) => c.number.replace(/\D/g, '') === digits);
+    const contact = this.contacts().find((c) => c.number.replace(/\D/g, '') === digits);
     if (contact) return this.call(contact.id);
     return this.startCall({ id: 'unknown', name: number, number, note: '' }, { script: apps.callScript(this, 'unknown') });
   }
@@ -809,7 +815,7 @@ export class PhoneSystem {
   }
 
   incoming(id, script) {
-    const contact = CONTACTS.find((c) => c.id === id);
+    const contact = this.contacts().find((c) => c.id === id);
     if (!contact || this.activeCall) return false;
     if (!this.isOpen && !this.allowed().ok) {
       this.recents.unshift({ id, name: contact.name, at: stamp(this.clock()), missed: true });
@@ -1138,12 +1144,13 @@ export class PhoneSystem {
     let plans;
     try { plans = jobs.plans ??= streetJobPlans(r.world, r.env); } catch { return; }
     r.wallet?.refresh?.();
-    const count = streetJobCount(r.wallet?.town?.streetJobs ?? { records: {} });
-    const open = (plans ?? []).filter((plan) => plan.unlock <= count);
+    const open = (plans ?? []).filter((plan) => streetJobOpen(plan, r.wallet?.town?.streetJobs ?? { records: {} }));
     if (!open.length) return;
     const plan = open[Math.floor(Math.random() * open.length)];
-    const stops = plan.stops.map((s) => s.name).join(' → ');
-    this.text('Grand River Courier', `${plan.type === 'ride' ? 'Passenger waiting' : 'Delivery ready'}: ${plan.name}, ${stops}. Pays ${money(plan.pay)}–${money(plan.pay + plan.bonus)}.`,
+    const trip = jobs.trip(plan), pays = jobs.pays(trip).map(money).join('–');
+    const known = riderCall(plan, trip.visit, r.wallet?.town); // riders who gave you their number ask you themselves
+    if (known) this.text(known.from, `${known.text} From ${trip.stops[0].name}. It pays ${pays}.`, { type: 'job', id: plan.id });
+    else this.text('Grand River Courier', `${plan.type === 'ride' ? 'Passenger waiting' : 'Delivery ready'}: ${plan.name}, ${trip.stops.map((s) => s.name).join(' → ')}. Pays ${pays}.`,
       { type: 'job', id: plan.id });
   }
 

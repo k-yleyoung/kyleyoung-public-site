@@ -40,7 +40,7 @@ test('only the recommending neighbor remembers a new discovery and connects it t
   g.cancel();
   const reply = greet();
   assert.equal(reply.name, first.name);
-  assert.match(reply.text, /Wren at Randy’s.*test drive.*Fast Lane/);
+  assert.match(reply.text, /MX-5 at Randy’s.*test drive.*Fast Lane/);
   assert.equal(reply.id, 'lanes');
   assert.equal(reply.distance, 390);
   assert.equal(reply.visited, false);
@@ -76,7 +76,7 @@ test('closed or distant recommendations are skipped and an active route gets onl
     doors.gallery = { x: 650, z: 1576 };
     const reply = greet();
     assert.equal(reply.id, 'gallery');
-    assert.match(reply.text, /Wren at Randy’s.*Cultural Corner/);
+    assert.match(reply.text, /MX-5 at Randy’s.*Cultural Corner/);
     assert.equal(r.town.waypoint, null);
   }
   const { r, greet, arrive, notices } = street('coffee');

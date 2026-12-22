@@ -33,6 +33,9 @@ test('the getaway card says what to do: break sight, then leave the circle or go
   assert.match(hidden.text, /Leave the red circle/);
   assert.deepEqual(hidden.pos, shop);
   assert.match(hidden.pace.text, /\$40/);
+  const friend = pursuit();
+  friend.roam.wallet.town = { streetJobs: { riders: { walt: { trust: 5 } } } };
+  assert.match(getawayCard(friend, shop).pace.text, /\$25/, 'Walt’s price');
   assert.ok(hidden.meter.value >= 0 && hidden.meter.value <= 100);
   assert.match(getawayCard(pursuit({ inside: false }), shop).text, /outside the search/);
   for (const no of [{ cash: 5 }, { kind: 'heli' }, { kind: 'police' }]) assert.equal(getawayCard(pursuit(no), shop).pos, undefined);

@@ -7,6 +7,7 @@
 // kept; u runs from the viewer's left facing each wall (left wall: from the back
 // corner, right wall: from the front corner). Window y is the sill above the floor.
 import { frontage as wsFrontage, applyStreetFit as wsApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: wsWhite, sash: wsSash, door: wsDoor, lamp: wsLamp, drain: wsDrain, porch: wsPorch,
   picture: wsPicture, garage: wsGarage, cladding: wsCladding, bed: wsBed, bush: wsBush, row: wsRow,
@@ -512,7 +513,7 @@ wsSurvey('Glenwood Drive', [-2288.62, 1627.18], [
   // has rows of upper windows behind a white vinyl privacy fence.
   [1877016774, [288], {
     style: { ...wsSiding('#e5dfcc', '#7b6e66'), roof: 'hip' },
-    fit: wsBase('concrete', '#a19d94', .2),
+    fit: { ...wsBase('concrete', '#a19d94', .2), parts: sections(-0.8444, 221.08, [-2324.63, 1635.25, 13.5, 12.6, 4, 6.7, 'hip'], [-2315.96, 1632.04, 4.8, 10.7, 3.9, 5, 'hip', 'd'], [-2322.32, 1626.4, 5.2, 10.7, 3.9, 5.3, 'hip', 'd'], [-2319.26, 1629.58, 4, 4, 3.9, 4.2, 'hip']) },
     add: [wsCladding(0, 1, 'brick', '#7f4c44', 1.75), { ...wsCladding(0, 1, 'brick', '#7f4c44', 1.75), face: 'left' },
       wsFence([[-2328.37, 1652.39], [-2309.36, 1631.67]], 1.8, '#f1f1ee', 'panel'),
       wsPicture(.135, 1.7, 2.0, .95), wsPicture(.135, 1.3, .55, 1.05), wsSash(.33, 1.0, null, 2.0, .9),
@@ -874,7 +875,7 @@ wsSurvey('Rinehart Drive', [-1223.82, 2077.88], [
   // white chimney on the ridge and big shrubs at the east end.
   [1571282989, [854], {
     style: wsSiding('#ececea', '#6e6c6a'),
-    fit: wsBase('concrete', '#a5a29b', .25),
+    fit: { ...wsBase('concrete', '#a5a29b', .25), parts: sections(1.4497, 216.75, [-1233.47, 2099.98, 21.87, 8.86, 3.24, 4.03]) },
     add: [wsOverhead(.345, 2.0, 1.95, '#f2f2ee', 'front', { panel: 'flush' }), { ...wsLamp(.345), y: 2.15 },
       { ...wsPicture(.52, 2.55, .8, 1.3), shutters: '#232323' },
       wsLamp(.623), { ...wsDoor(.651, '#2c2a2a', .5), w: .85 },
