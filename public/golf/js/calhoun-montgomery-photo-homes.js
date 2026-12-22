@@ -225,7 +225,7 @@ cmSurvey('Polk Street', [926.3, 1338.8], [
   // recessed north wall has a glazed door behind a railed deck with steps;
   // two shuttered sashes along the Broadway side.
   [1018454096, [2564, 2560, 2713], {
-    style: cmHouse('#d9cfaf', '#8f857a', cmWhite, { form: 'ranch', storeys: 1 }),
+    style: cmHouse('#cbbfae', '#7a675b', cmWhite, { form: 'ranch', storeys: 1 }),
     fit: cmBase('concrete', '#a8a294', .3),
     add: [cmDoor(.13, cmWhite, .5), cmLamp(.05), cmVent(.27, 2.95),
       cmPorch(.0, .32, 1.8, 'none', 0, { railing: true, stepAt: .6, colour: '#8a7864', deckColour: '#8a7864' }),

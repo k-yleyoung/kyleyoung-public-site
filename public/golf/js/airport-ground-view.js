@@ -1,341 +1,35 @@
-// Airfield surfaces of Chillicothe Municipal Airport (airport-ground-layout.js): concrete runway 14/32 with its
-// non-precision paint, taxiway A (asphalt, concrete end connectors), connectors N, M and the 2/20 crossing, both
-// concrete aprons, hangar taxilanes, hold lines and hold signs, MIRL, threshold lights, REIL, PAPI, blue taxiway
-// lights, turf-runway cones and the property-line farm fence with its gates. Buildings, beacon, wind cone, fuel,
-// RCAG, light poles and tie-downs belong to airport-buildings-*.js.
+// Airfield of Chillicothe Municipal Airport (airport-ground-layout.js): the paving of runway 14/32, taxiways, aprons,
+// taxilanes, lots and walks with all their markings (airport-ground-paving.js), hold signs, MIRL, threshold lights,
+// REIL, PAPI, blue taxiway lights, turf-runway cones and the property-line farm fence with its gates. Buildings,
+// beacon, wind cone, fuel, RCAG, light poles and tie-downs belong to airport-buildings-*.js.
 //
-//   const airfield = buildAirportGround(world, { uniforms: tex.weatherUniforms, anisotropy });
+//   const airfield = buildAirportGround(world, { uniforms: tex.weatherUniforms, road: roads.material, anisotropy });
 //   scene.add(airfield.group);  ...  airfield.update(camera, time);  ...  airfield.dispose();
 //
-// Surfaces are draped on world.heightAt over a 4 m grid and cut against each other so no two pavements overlap.
-// Everything is static and merged by material: three paving draws, two paint draws, one fixture draw, sign faces,
-// fence wire and one point draw for every lamp (PAPI colour and REIL flashes are computed on the GPU).
+// Everything is static and merged: one paving draw with its worn verge, one fixture draw, sign faces, fence wire and one
+// point draw for every lamp (PAPI colour and REIL flashes are computed on the GPU). Beyond the haze nothing is drawn.
 
 import * as THREE from 'three';
-import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { Mesher } from './vehicles-view.js';
 import { aircraft, FLEET } from './airshow-fleet.js';
 import { linkAircraftSky } from './aircraft-skin.js';
-import { byId as buildingById, rectangle } from './airport-buildings-data.js';
+import { TIE_DOWNS, byId as buildingById, rectangle } from './airport-buildings-data.js';
 import {
-  APRON_TAXILANE, APRONS, ARP, FAMILY_HANGAR, FAMILY_PLANE, FENCE, GATES, HOLDS, RUNWAY, TAXIWAYS, TURF, TURF_CONES, runwayFrame,
+  ARP, CABINETS, FAMILY_HANGAR, FAMILY_PLANE, FENCE, GATES, HOLDS, RUNWAY, TAXIWAYS, TURF, TURF_CONES, runwayFrame,
 } from './airport-ground-layout.js';
+import { bbox, buildPaving, holdDirection, nearestOn, onPavement } from './airport-ground-paving.js';
+import { beyondHaze, nearRun } from './airport-range.js';
+
+export { area, holdDirection, inside, nearestOn, onPavement, pavementPlan } from './airport-ground-paving.js';
 
 const ORIGIN = [ARP.x, ARP.z];
-const CELL = 4;
-const LIFT = { paving: 0.05, paint: 0.062 };
 const MAIN = runwayFrame('14', '32');
-const HALF = RUNWAY.width / 2;
-
-// ---------------------------------------------------------------- planar geometry
-
-/** Keep the part of a polygon with nx*x + nz*z <= d. */
-function clip(poly, nx, nz, d) {
-  const out = [];
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length];
-    const da = nx * a[0] + nz * a[1] - d, db = nx * b[0] + nz * b[1] - d;
-    if (da <= 0) out.push(a);
-    if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
-      const t = da / (da - db);
-      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-    }
-  }
-  return out;
-}
-
-export function area(poly) {
-  let s = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length];
-    s += a[0] * b[1] - b[0] * a[1];
-  }
-  return s / 2;
-}
-
-function bbox(poly) {
-  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  for (const [x, z] of poly) {
-    if (x < x0) x0 = x;
-    if (x > x1) x1 = x;
-    if (z < z0) z0 = z;
-    if (z > z1) z1 = z;
-  }
-  return [x0, z0, x1, z1];
-}
-
-/** A convex region as inward half-planes, with its bounding box. */
-function region(convex) {
-  const cx = convex.reduce((s, p) => s + p[0], 0) / convex.length;
-  const cz = convex.reduce((s, p) => s + p[1], 0) / convex.length;
-  const planes = [];
-  for (let i = 0; i < convex.length; i++) {
-    const a = convex[i], b = convex[(i + 1) % convex.length];
-    let nx = b[1] - a[1], nz = a[0] - b[0];
-    const len = Math.hypot(nx, nz);
-    if (len < 1e-9) continue;
-    nx /= len;
-    nz /= len;
-    let d = nx * a[0] + nz * a[1];
-    if (nx * cx + nz * cz > d) {
-      nx = -nx;
-      nz = -nz;
-      d = -d;
-    }
-    planes.push([nx, nz, d]);
-  }
-  return { planes, box: bbox(convex) };
-}
-
-const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-
-/** Convex pieces of a convex polygon outside a convex region. */
-function subtract(poly, r) {
-  if (!overlaps(bbox(poly), r.box)) return [poly];
-  const out = [];
-  let rest = poly;
-  for (const [nx, nz, d] of r.planes) {
-    const outside = clip(rest, -nx, -nz, -d);
-    if (outside.length >= 3 && Math.abs(area(outside)) > 1e-4) out.push(outside);
-    rest = clip(rest, nx, nz, d);
-    if (rest.length < 3) break;
-  }
-  return out;
-}
-
-function subtractAll(polys, regions) {
-  let pieces = polys;
-  for (const r of regions) pieces = pieces.flatMap((p) => subtract(p, r));
-  return pieces;
-}
-
-/** Simple polygon to triangles (convex pieces). */
-function triangles(poly) {
-  if (poly.length === 3) return [poly];
-  const contour = poly.map(([x, z]) => new THREE.Vector2(x, z));
-  return THREE.ShapeUtils.triangulateShape(contour, []).map((t) => t.map((i) => poly[i]));
-}
-
-/** Segment quads and joint discs of a polyline of the given width, all convex. */
-export function ribbon(pts, width, { joints = true } = {}) {
-  const h = width / 2, out = [];
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
-    const len = Math.hypot(bx - ax, bz - az);
-    if (len < 1e-6) continue;
-    const nx = (-(bz - az) / len) * h, nz = ((bx - ax) / len) * h;
-    out.push([[ax + nx, az + nz], [bx + nx, bz + nz], [bx - nx, bz - nz], [ax - nx, az - nz]]);
-  }
-  if (joints) {
-    for (let i = 1; i + 1 < pts.length; i++) {
-      const disc = [];
-      for (let k = 0; k < 12; k++) disc.push([pts[i][0] + Math.cos((k * Math.PI) / 6) * h, pts[i][1] + Math.sin((k * Math.PI) / 6) * h]);
-      out.push(disc);
-    }
-  }
-  return out;
-}
-
-/** Nearest point on a polyline: segment index, parameter, point, unit direction and distance. */
-export function nearestOn(pts, x, z) {
-  let best = null;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
-    const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
-    const t = l2 ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
-    const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
-    if (!best || d < best.d) {
-      const l = Math.sqrt(l2) || 1;
-      best = { i, t, p: [px, pz], dir: [dx / l, dz / l], d };
-    }
-  }
-  return best;
-}
-
-/** Split a polyline at the projection of a point: [before, after]. */
-function splitAt(pts, x, z) {
-  const { i, p } = nearestOn(pts, x, z);
-  return [[...pts.slice(0, i + 1), p], [p, ...pts.slice(i + 1)]];
-}
-
-export function inside(poly, x, z) {
-  let hit = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, zi] = poly[i], [xj, zj] = poly[j];
-    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit;
-  }
-  return hit;
-}
-
-// ---------------------------------------------------------------- pavement plan
+// Half the length of the field: the distance from its middle to the paving and fence furthest out.
+const REACH = 740;
+/** Fence posts and wire past this many metres are thinner than the picture can show. */
+const FENCE_RANGE = 150, FIXTURE_RANGE = 450;
 
 const byId = Object.fromEntries(TAXIWAYS.map((t) => [t.id, t]));
-const holdAt = (id) => HOLDS.find((h) => h.id === id).at;
-
-/** Every paved surface as convex pieces, by material, cut so no two overlap. Pure: used by the view and tests. */
-export function pavementPlan() {
-  const runway = [MAIN.at(0, -HALF), MAIN.at(MAIN.length, -HALF), MAIN.at(MAIN.length, HALF), MAIN.at(0, HALF)];
-  const A = byId.A;
-  // Taxiway A is asphalt between the two runway holding positions and concrete from there to the runway ends.
-  const [west, restA] = splitAt(A.pts, ...holdAt('H14'));
-  const [middle, east] = splitAt(restA, ...holdAt('H32'));
-  const concreteRibbons = [
-    ...ribbon(west, A.width), ...ribbon(east, A.width),
-    ...['N', 'M', 'X'].flatMap((id) => ribbon(byId[id].pts, byId[id].width)),
-  ];
-  const aprons = APRONS.flatMap((a) => triangles(a.poly));
-  const asphalt = [...ribbon(middle, A.width), ...['TL1', 'TL2'].flatMap((id) => ribbon(byId[id].pts, byId[id].width))];
-  const top = [region(runway)];
-  const concrete = subtractAll([...concreteRibbons, ...aprons], top);
-  const solid = [...top, ...concreteRibbons.map(region), ...aprons.map(region)];
-  return { runway: [runway], concrete, asphalt: subtractAll(asphalt, solid) };
-}
-
-/** True where (x, z) is on any paved surface (runway, taxiways, aprons), with a margin in metres. */
-export function onPavement(x, z, margin = 0) {
-  const [s, t] = MAIN.local(x, z);
-  if (s >= -margin && s <= MAIN.length + margin && Math.abs(t) <= HALF + margin) return true;
-  for (const a of APRONS) if (inside(a.poly, x, z)) return true;
-  for (const tw of TAXIWAYS) if (nearestOn(tw.pts, x, z).d <= tw.width / 2 + margin) return true;
-  return false;
-}
-
-// ---------------------------------------------------------------- draped surfaces
-
-const hash = (x, z) => {
-  const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
-  return s - Math.floor(s);
-};
-function vnoise(x, z) {
-  const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
-  const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
-  const a = hash(ix, iz), b = hash(ix + 1, iz), c = hash(ix, iz + 1), d = hash(ix + 1, iz + 1);
-  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
-}
-
-/** Draped triangles: world-space polygons in, local positions, uvs and colours out. */
-class Drape {
-  constructor(heightAt, lift, uvAt, colourAt) {
-    Object.assign(this, { heightAt, lift, uvAt, colourAt, p: [], uv: [], c: [] });
-  }
-  vertex([x, z]) {
-    this.p.push(x - ORIGIN[0], this.heightAt(x, z) + this.lift, z - ORIGIN[1]);
-    const uv = this.uvAt(x, z);
-    this.uv.push(uv[0], uv[1]);
-    const c = this.colourAt(x, z);
-    this.c.push(c[0], c[1], c[2]);
-  }
-  tri(a, b, c) {
-    const cross = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
-    if (Math.abs(cross) < 1e-7) return;
-    if (cross < 0) [b, c] = [c, b];
-    this.vertex(a);
-    this.vertex(b);
-    this.vertex(c);
-  }
-  /** A convex polygon, cut to the grid so it follows the ground. */
-  convex(poly, cell = CELL) {
-    const [x0, z0, x1, z1] = bbox(poly);
-    for (let gx = Math.floor(x0 / cell); gx * cell < x1; gx++) {
-      for (let gz = Math.floor(z0 / cell); gz * cell < z1; gz++) {
-        let p = clip(poly, 1, 0, (gx + 1) * cell);
-        p = clip(p, -1, 0, -gx * cell);
-        p = clip(p, 0, 1, (gz + 1) * cell);
-        p = clip(p, 0, -1, -gz * cell);
-        for (let i = 1; i + 1 < p.length; i++) this.tri(p[0], p[i], p[i + 1]);
-      }
-    }
-  }
-  /** A strip from a to b, `width` wide, offset `side` metres to the right of the line. */
-  strip(a, b, width, side = 0) {
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len < 1e-6) return;
-    const rx = -(b[1] - a[1]) / len, rz = (b[0] - a[0]) / len;
-    const o0 = side - width / 2, o1 = side + width / 2;
-    this.convex([
-      [a[0] + rx * o0, a[1] + rz * o0], [b[0] + rx * o0, b[1] + rz * o0],
-      [b[0] + rx * o1, b[1] + rz * o1], [a[0] + rx * o1, a[1] + rz * o1],
-    ]);
-  }
-  get triangles() { return this.p.length / 9; }
-  geometry() {
-    const g = new THREE.BufferGeometry();
-    const n = new Float32Array(this.p.length);
-    for (let i = 1; i < n.length; i += 3) n[i] = 1;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.computeBoundingSphere();
-    return g;
-  }
-}
-
-// UV frames: the runway texture runs along the runway, apron and asphalt tiles are square to the runway axis.
-const RUNWAY_TILE = 91.44, APRON_TILE = 30.48, ASPHALT_TILE = 24;
-const runwayUv = (x, z) => {
-  const [s, t] = MAIN.local(x, z);
-  return [(t + HALF) / RUNWAY.width, s / RUNWAY_TILE];
-};
-const squareUv = (tile) => (x, z) => {
-  const [s, t] = MAIN.local(x, z);
-  return [t / tile, s / tile];
-};
-const tone = (base, amount) => (x, z) => {
-  const v = 1 + amount * (vnoise(x / 41, z / 41) - 0.5) + amount * 0.5 * (vnoise(x / 9.3, z / 9.3) - 0.5);
-  return [base[0] * v, base[1] * v, base[2] * v];
-};
-
-// ---------------------------------------------------------------- paint
-
-const WHITE = [0.9, 0.9, 0.87], YELLOW = [0.86, 0.6, 0.12];
-
-/** Runway paint in the frame of the end it serves (bars, centreline handled once along the whole runway). */
-function runwayPaint(paint) {
-  const { bars, centreline } = RUNWAY;
-  for (const [from, to] of [['14', '32'], ['32', '14']]) {
-    const f = runwayFrame(from, to);
-    for (const o of bars.offsets) {
-      for (const side of [-1, 1]) {
-        paint.strip(f.at(bars.from, side * o), f.at(bars.from + bars.length, side * o), bars.width);
-      }
-    }
-  }
-  const stripe = (centreline.last - centreline.first - (centreline.count - 1) * 24.38) / centreline.count;
-  const period = (centreline.last - centreline.first - stripe) / (centreline.count - 1);
-  for (let i = 0; i < centreline.count; i++) {
-    const s0 = centreline.first + i * period;
-    paint.strip(MAIN.at(s0, 0), MAIN.at(s0 + stripe, 0), centreline.width);
-  }
-}
-
-/** Hold-position marking: two solid and two dashed yellow lines, dashes on the runway side. */
-function holdLines(paint, hold, dir, width) {
-  const [hx, hz] = hold.at;
-  const rx = -dir[1], rz = dir[0];
-  for (let k = 0; k < 4; k++) {
-    const u = (k - 1.5) * 0.6; // line centres 0.6 m apart, 0.3 m wide, 0.3 m gaps
-    const cx = hx + dir[0] * u, cz = hz + dir[1] * u;
-    const a = [cx - rx * width / 2, cz - rz * width / 2], b = [cx + rx * width / 2, cz + rz * width / 2];
-    if (k < 2) paint.strip(a, b, 0.3);
-    else {
-      for (let d = 0; d < width - 0.3; d += 1.8) {
-        const e = Math.min(d + 0.9, width);
-        paint.strip([a[0] + rx * d, a[1] + rz * d], [a[0] + rx * e, a[1] + rz * e], 0.3);
-      }
-    }
-  }
-}
-
-/** Direction along the taxiway at a hold, pointing at the runway it protects. */
-export function holdDirection(hold) {
-  const tw = byId[hold.taxiway];
-  const { dir, p } = nearestOn(tw.pts, ...hold.at);
-  const frame = hold.runway === '2/20' ? runwayFrame('2', '20', TURF) : MAIN;
-  const [, t0] = frame.local(...p);
-  const [, t1] = frame.local(p[0] + dir[0], p[1] + dir[1]);
-  return Math.abs(t1) < Math.abs(t0) ? dir : [-dir[0], -dir[1]];
-}
 
 /** The runway inscription a pilot reads on a hold sign: left end first. */
 export function holdInscription(hold) {
@@ -349,17 +43,6 @@ export function holdInscription(hold) {
 
 // ---------------------------------------------------------------- canvas textures
 
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 const canAt = () => typeof document !== 'undefined';
 function canvasTexture(w, h, paint, anisotropy = 8, repeat = true) {
   if (!canAt()) return null;
@@ -372,205 +55,6 @@ function canvasTexture(w, h, paint, anisotropy = 8, repeat = true) {
   if (repeat) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.anisotropy = anisotropy;
   return texture;
-}
-
-function speckle(ctx, w, h, amount, seed) {
-  const r = rng(seed), img = ctx.getImageData(0, 0, w, h), d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const v = (r() - 0.5) * amount + (r() < 0.012 ? -amount * 1.6 : 0);
-    d[i] += v;
-    d[i + 1] += v;
-    d[i + 2] += v * 0.95;
-  }
-  ctx.putImageData(img, 0, 0);
-}
-
-function crack(ctx, r, x0, y0, x1, y1, width, colour) {
-  ctx.strokeStyle = colour;
-  ctx.lineWidth = width;
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  const n = 6 + Math.floor(r() * 6), jitter = Math.hypot(x1 - x0, y1 - y0) / 10;
-  for (let i = 1; i <= n; i++) {
-    const t = i / n;
-    ctx.lineTo(x0 + (x1 - x0) * t + (i < n ? (r() - 0.5) * jitter : 0), y0 + (y1 - y0) * t + (i < n ? (r() - 0.5) * jitter : 0));
-  }
-  ctx.stroke();
-}
-
-/** Concrete slab texture: lanes x rows of panels with sawn joints, hairline cracks, stains and patches. */
-function concretePainter({ cols, rows, base, spread, cracks, stains, patches, seed }) {
-  return (ctx, w, h) => {
-    const r = rng(seed), pw = w / cols, ph = h / rows;
-    for (let i = 0; i < cols; i++) {
-      for (let j = 0; j < rows; j++) {
-        const v = (r() - 0.5) * spread;
-        ctx.fillStyle = `rgb(${base[0] + v},${base[1] + v},${base[2] + v * 0.9})`;
-        ctx.fillRect(i * pw, j * ph, pw + 1, ph + 1);
-        // Soft trowel and curing variation inside the panel.
-        const g = ctx.createLinearGradient(i * pw, j * ph, (i + 1) * pw, (j + 1) * ph);
-        g.addColorStop(0, `rgba(255,255,250,${0.03 + r() * 0.04})`);
-        g.addColorStop(1, `rgba(60,58,52,${0.02 + r() * 0.04})`);
-        ctx.fillStyle = g;
-        ctx.fillRect(i * pw, j * ph, pw, ph);
-      }
-    }
-    for (let k = 0; k < stains; k++) {
-      const x = r() * w, y = r() * h, s = (0.2 + r()) * pw * 0.35;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, s);
-      g.addColorStop(0, `rgba(48,44,38,${0.12 + r() * 0.16})`);
-      g.addColorStop(1, 'rgba(48,44,38,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(x - s, y - s, 2 * s, 2 * s);
-    }
-    speckle(ctx, w, h, 13, seed + 1);
-    for (let k = 0; k < patches; k++) {
-      const i = Math.floor(r() * cols), j = Math.floor(r() * rows);
-      const x = (i + 0.15 + r() * 0.5) * pw, y = (j + 0.6 + r() * 0.2) * ph, pwid = pw * (0.2 + r() * 0.25), phei = ph * (0.3 + r() * 0.3);
-      ctx.fillStyle = `rgba(${base[0] + 12},${base[1] + 12},${base[2] + 8},0.9)`;
-      ctx.fillRect(x, y, pwid, phei);
-      ctx.strokeStyle = 'rgba(40,38,34,0.55)';
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(x, y, pwid, phei);
-    }
-    // Sawn and sealed joints: a dark sealant bead with a light arris on one side.
-    ctx.lineWidth = Math.max(1.4, w / 380);
-    for (let i = 0; i <= cols; i++) {
-      ctx.strokeStyle = 'rgba(52,50,46,0.72)';
-      ctx.beginPath();
-      ctx.moveTo(i * pw, 0);
-      ctx.lineTo(i * pw, h);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,248,0.16)';
-      ctx.beginPath();
-      ctx.moveTo(i * pw + ctx.lineWidth, 0);
-      ctx.lineTo(i * pw + ctx.lineWidth, h);
-      ctx.stroke();
-    }
-    for (let j = 0; j <= rows; j++) {
-      ctx.strokeStyle = 'rgba(52,50,46,0.66)';
-      ctx.beginPath();
-      ctx.moveTo(0, j * ph);
-      ctx.lineTo(w, j * ph);
-      ctx.stroke();
-    }
-    for (let k = 0; k < cracks; k++) {
-      const i = Math.floor(r() * cols), j = Math.floor(r() * rows), x = i * pw, y = j * ph;
-      if (r() < 0.5) crack(ctx, r, x + r() * pw, y, x + r() * pw, y + ph, 1, 'rgba(46,44,40,0.4)');
-      else crack(ctx, r, x, y + r() * ph, x + pw * (0.3 + r() * 0.7), y + (r() < 0.5 ? 0 : ph), 1, 'rgba(46,44,40,0.36)');
-    }
-    // Joint spalls filled with dark patching compound.
-    for (let k = 0; k < patches * 3; k++) {
-      const x = Math.round(r() * cols) * pw + (r() - 0.5) * 3, y = r() * h, s = 1.5 + r() * 2.5;
-      ctx.fillStyle = 'rgba(38,37,36,0.6)';
-      ctx.fillRect(x - s / 2, y, s, s * (1 + r() * 2));
-    }
-  };
-}
-
-/** Weathered asphalt: aggregate, ravelled light patches and black crack-sealant "tar snakes". */
-function asphaltPainter(seed) {
-  return (ctx, w, h) => {
-    const r = rng(seed);
-    ctx.fillStyle = 'rgb(84,86,88)';
-    ctx.fillRect(0, 0, w, h);
-    for (let k = 0; k < 40; k++) {
-      const x = r() * w, y = r() * h, s = (0.1 + r() * 0.3) * w;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, s);
-      const light = r() < 0.6;
-      g.addColorStop(0, light ? `rgba(150,150,148,${0.06 + r() * 0.1})` : `rgba(30,32,36,${0.05 + r() * 0.1})`);
-      g.addColorStop(1, 'rgba(120,120,120,0)');
-      ctx.fillStyle = g;
-      for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) ctx.fillRect(x - s + dx, y - s + dy, 2 * s, 2 * s);
-    }
-    speckle(ctx, w, h, 20, seed + 3);
-    ctx.lineCap = 'round';
-    for (let k = 0; k < 12; k++) {
-      const vertical = r() < 0.65;
-      const x0 = r() * w, y0 = r() * h, len = (0.25 + r() * 0.6) * h;
-      ctx.lineWidth = 1.2 + r() * 1.3;
-      ctx.strokeStyle = `rgba(16,16,18,${0.45 + r() * 0.3})`;
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      let x = x0, y = y0;
-      for (let i = 0; i < 14; i++) {
-        if (vertical) {
-          x += (r() - 0.5) * 9;
-          y += len / 14;
-        } else {
-          x += len / 14;
-          y += (r() - 0.5) * 9;
-        }
-        ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-    }
-  };
-}
-
-/** Grey wear map for paint: chipped and traffic-worn, multiplied into the paint colour. */
-function wearPainter(ctx, w, h) {
-  const r = rng(77);
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, w, h);
-  for (let k = 0; k < 900; k++) {
-    const x = r() * w, y = r() * h, s = 0.5 + r() * 2.4;
-    ctx.fillStyle = `rgba(120,120,116,${0.25 + r() * 0.5})`;
-    ctx.fillRect(x, y, s, s);
-  }
-  for (let k = 0; k < 10; k++) {
-    const x = r() * w, y = r() * h, s = 18 + r() * 40;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, s);
-    g.addColorStop(0, 'rgba(150,148,140,0.3)');
-    g.addColorStop(1, 'rgba(150,148,140,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(x - s, y - s, 2 * s, 2 * s);
-  }
-  speckle(ctx, w, h, 22, 78);
-}
-
-// Runway designation numerals in metres (box 20 ft x 60 ft, y down from the top of the digit), drawn as strokes.
-const N = RUNWAY.numerals;
-const GLYPHS = (() => {
-  const W = N.width, H = N.height, s = N.stroke / 2;
-  return {
-    1: [[[W * 0.62, s], [W * 0.62, H - s]], [[W * 0.62, s + 0.2], [W * 0.18, s + 2.3]]],
-    2: [[[s, H * 0.17], [s, s], [W - s, s], [W - s, H * 0.4], [s, H - s], [W - s, H - s]]],
-    3: [[[s, s], [W - s, s], [W * 0.38, H * 0.4]], [[W * 0.38, H * 0.4], [W - s, H * 0.52], [W - s, H * 0.82], [W * 0.62, H - s], [s, H - s], [s, H * 0.84]]],
-    4: [[[W - s - 0.45, s], [W - s - 0.45, H - s]], [[W - s - 0.45, s], [s, H * 0.66]], [[s - 0.2, H * 0.66], [W - s + 0.3, H * 0.66]]],
-  };
-})();
-const NUMERAL_SPAN = 2 * N.width + N.gap;
-const NUMERAL_REGION = [Math.round((512 * NUMERAL_SPAN) / N.height), 512];
-
-function numeralPainter(ctx, w, h) {
-  ctx.clearRect(0, 0, w, h);
-  const scale = NUMERAL_REGION[1] / N.height;
-  for (const [k, text] of ['14', '32'].entries()) {
-    ctx.save();
-    ctx.translate(k * 512, 0);
-    ctx.scale(scale, scale);
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = N.stroke;
-    ctx.lineJoin = 'miter';
-    ctx.lineCap = 'square';
-    for (const [i, ch] of [...text].entries()) {
-      ctx.save();
-      ctx.translate(i * (N.width + N.gap), 0);
-      for (const line of GLYPHS[ch]) {
-        ctx.beginPath();
-        ctx.moveTo(...line[0]);
-        for (const p of line.slice(1)) ctx.lineTo(...p);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-    ctx.restore();
-  }
-  // Chip the paint so the alpha test leaves a worn edge.
-  const r = rng(32), img = ctx.getImageData(0, 0, w, h), d = img.data;
-  for (let i = 3; i < d.length; i += 4) if (d[i] > 0 && r() < 0.05) d[i] = 0;
-  ctx.putImageData(img, 0, 0);
 }
 
 // Sign faces: mandatory hold signs (white on red, black outline) and taxiway location signs (yellow on black).
@@ -602,34 +86,6 @@ function signPainter(faces) {
 }
 
 // ---------------------------------------------------------------- materials
-
-function headlightUniforms(uniforms) {
-  const out = {};
-  for (const [k, v] of Object.entries(uniforms ?? {})) if (k.startsWith('uHeadlight')) out[k] = v;
-  return Object.keys(out).length ? out : null;
-}
-
-/** Lambert paving that the vehicle headlights also reach (retro-reflective for paint). */
-function pavingMaterial(map, uniforms, { retro = 0, offset = -2, alphaTest = 0, name } = {}) {
-  const material = new THREE.MeshLambertMaterial({
-    map, vertexColors: true, alphaTest, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset * 2,
-  });
-  material.name = name;
-  const lamps = headlightUniforms(uniforms);
-  if (!lamps) return material;
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, lamps);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFieldWorld;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\n  vFieldWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vFieldWorld;\n${HEADLIGHT_GLSL}`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance += diffuseColor.rgb * headlightAt(vFieldWorld, vec3(0.0, 1.0, 0.0), ${retro.toFixed(2)});`);
-  };
-  material.customProgramCacheKey = () => `airfield-paving-${retro}`;
-  return material;
-}
 
 const GLOW_VERTEX = /* glsl */ `
 attribute vec3 color;
@@ -689,10 +145,12 @@ function template(key, make) {
   }
   return t;
 }
+// Posts and stems have no ends to see: the ground hides one and the other is a couple of pixels.
+const POST = () => template('post', () => new THREE.CylinderGeometry(1, 1, 1, 3, 1, true));
+const ROD = () => template('rod', () => new THREE.CylinderGeometry(1, 1, 1, 5, 1, true));
+const CONE = () => template('cone', () => new THREE.CylinderGeometry(0.185, 1, 1, 9, 1, true));
+const GLOBE = () => template('globe', () => new THREE.CylinderGeometry(0.69, 1, 1, 6));
 const BOX = () => template('box', () => new THREE.BoxGeometry(1, 1, 1));
-const ROD = () => template('rod', () => new THREE.CylinderGeometry(1, 1, 1, 6));
-const CONE = () => template('cone', () => new THREE.CylinderGeometry(0.185, 1, 1, 10));
-const GLOBE = () => template('globe', () => new THREE.CylinderGeometry(0.69, 1, 1, 7));
 
 /** Append a unit template scaled by (sx, sy, sz), turned by yaw about +y and centred at (x, y, z). */
 function stamp(m, t, x, y, z, sx, sy, sz, shade, yaw = 0) {
@@ -871,10 +329,14 @@ export function buildAirportGround(world, options = {}) {
   const stats = { triangles: 0, lamps: 0, posts: 0, signs: 0 };
   const glow = { material: null };
   const view = { group, active: false, stats, update, dispose };
+  // Everything but the lamps, which carry further than the haze lets the ground show.
+  const field = new THREE.Group();
+  field.name = 'Airfield';
   const ends = Object.values(RUNWAY.ends);
   view.active = !!options.force || ends.every(([x, z]) => world.inBounds?.(x, z));
   if (!view.active) return view;
   group.position.set(ORIGIN[0], 0, ORIGIN[1]);
+  group.add(field);
   // Bare earth: no road bridges cross the airfield, and it is the surface the terrain mesh draws.
   const sample = world.terrainHeightAt ? (x, z) => world.terrainHeightAt(x, z) : (x, z) => world.heightAt?.(x, z);
   const heightAt = (x, z) => {
@@ -893,60 +355,19 @@ export function buildAirportGround(world, options = {}) {
     mesh.renderOrder = order;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
-    group.add(mesh);
+    field.add(mesh);
     stats.triangles += geometry.attributes.position.count / 3;
     return mesh;
   };
 
-  // Paving.
-  const plan = pavementPlan();
-  const textures = {
-    runway: own(canvasTexture(512, 2048, concretePainter({ cols: 6, rows: 20, base: [198, 197, 190], spread: 9, cracks: 14, stains: 10, patches: 3, seed: 1432 }), anisotropy)),
-    concrete: own(canvasTexture(1024, 1024, concretePainter({ cols: 4, rows: 4, base: [184, 182, 174], spread: 16, cracks: 9, stains: 14, patches: 2, seed: 515 }), anisotropy)),
-    asphalt: own(canvasTexture(512, 512, asphaltPainter(36), anisotropy)),
-    wear: own(canvasTexture(256, 256, wearPainter, anisotropy)),
-  };
-  const runway = new Drape(heightAt, LIFT.paving, runwayUv, tone([1, 1, 1], 0.1));
-  for (const p of plan.runway) runway.convex(p, 6);
-  const concrete = new Drape(heightAt, LIFT.paving, squareUv(APRON_TILE), tone([0.97, 0.97, 0.96], 0.16));
-  for (const p of plan.concrete) concrete.convex(p);
-  const asphalt = new Drape(heightAt, LIFT.paving, squareUv(ASPHALT_TILE), tone([1, 1, 1], 0.18));
-  for (const p of plan.asphalt) asphalt.convex(p);
-  add(runway.geometry(), pavingMaterial(textures.runway, uniforms, { name: 'airfield-runway' }), 'Runway 14/32 concrete');
-  add(concrete.geometry(), pavingMaterial(textures.concrete, uniforms, { name: 'airfield-concrete' }), 'Aprons and concrete connectors');
-  add(asphalt.geometry(), pavingMaterial(textures.asphalt, uniforms, { name: 'airfield-asphalt' }), 'Taxiway A and hangar taxilanes');
-
-  // Paint: white runway marks, yellow taxiway centrelines, taxilane and hold lines.
-  const planarWear = (x, z) => [x / 7, z / 7];
-  const white = new Drape(heightAt, LIFT.paint, planarWear, () => WHITE);
-  runwayPaint(white);
-  const yellow = new Drape(heightAt, LIFT.paint, planarWear, () => YELLOW);
-  for (const id of ['A', 'N', 'M', 'TL1', 'TL2']) {
-    const pts = byId[id].pts;
-    for (let i = 0; i + 1 < pts.length; i++) yellow.strip(pts[i], pts[i + 1], 0.15);
+  // Paving, markings and the worn verge round them.
+  const paving = buildPaving({ heightAt, road: options.road, roads: world.course?.roads ?? [], tieDowns: TIE_DOWNS });
+  own(paving);
+  for (const mesh of [paving.mesh, paving.verge]) {
+    mesh.updateMatrix();
+    field.add(mesh);
   }
-  for (let i = 0; i + 1 < APRON_TAXILANE.length; i++) yellow.strip(APRON_TAXILANE[i], APRON_TAXILANE[i + 1], 0.15);
-  for (const hold of HOLDS) holdLines(yellow, hold, holdDirection(hold), byId[hold.taxiway].width);
-  add(white.geometry(), pavingMaterial(textures.wear, uniforms, { retro: 0.6, offset: -3, name: 'airfield-paint-white' }), 'Runway markings', 1);
-  add(yellow.geometry(), pavingMaterial(textures.wear, uniforms, { retro: 0.5, offset: -3, name: 'airfield-paint-yellow' }), 'Taxiway markings', 1);
-
-  // Designation numerals as alpha-tested decals.
-  const numerals = canvasTexture(1024, 512, numeralPainter, anisotropy, false);
-  if (numerals) {
-    own(numerals);
-    const decal = new Drape(heightAt, LIFT.paint, () => [0, 0], () => WHITE);
-    for (const [k, [from, to]] of [['14', '32'], ['32', '14']].entries()) {
-      const f = runwayFrame(from, to);
-      const s0 = N.from, s1 = N.from + N.height;
-      decal.uvAt = (x, z) => {
-        const [s, t] = f.local(x, z);
-        const u = (t + NUMERAL_SPAN / 2) / NUMERAL_SPAN;
-        return [(k * 512 + u * NUMERAL_REGION[0]) / 1024, (s - s0) / N.height];
-      };
-      decal.convex([f.at(s0, -NUMERAL_SPAN / 2), f.at(s1, -NUMERAL_SPAN / 2), f.at(s1, NUMERAL_SPAN / 2), f.at(s0, NUMERAL_SPAN / 2)], 3);
-    }
-    add(decal.geometry(), pavingMaterial(numerals, uniforms, { retro: 0.6, offset: -3, alphaTest: 0.5, name: 'airfield-numerals' }), 'Runway designation numerals', 1);
-  }
+  stats.triangles += paving.triangles;
 
   // Fixtures: light stems and globes, PAPI and REIL boxes, cones, sign frames, fence posts and gates.
   const m = new Mesher();
@@ -977,10 +398,12 @@ export function buildAirportGround(world, options = {}) {
   }
   const fence = fencePlan(world.course?.roads ?? []);
   stats.posts = fence.posts.length;
-  for (const post of fence.posts) {
-    const g = heightAt(...post.at), [x, z] = local(...post.at);
-    if (post.corner) stamp(m, ROD(), x, g + 0.72, z, 0.078, 1.65, 0.078, [0.36, 0.31, 0.24]);
-    else stamp(m, BOX(), x, g + 0.62, z, 0.045, 1.32, 0.045, [0.16, 0.24, 0.17], post.yaw ?? 0);
+  // Power and lighting cabinets out on the field, each on its concrete pad.
+  for (const [cx, cz, bearing] of CABINETS) {
+    const g = heightAt(cx, cz), [x, z] = local(cx, cz), yaw = Math.PI - (bearing * Math.PI) / 180;
+    stamp(m, BOX(), x, g + 0.03, z, 1.3, 0.2, 2.3, [0.6, 0.585, 0.54], yaw);
+    stamp(m, BOX(), x, g + 0.62, z, 0.75, 1.0, 1.25, [0.29, 0.35, 0.28], yaw);
+    stamp(m, BOX(), x, g + 1.135, z, 0.83, 0.05, 1.33, [0.24, 0.29, 0.23], yaw);
   }
   for (const gate of fence.openings) {
     if (gate.kind !== 'tube') continue;
@@ -1046,24 +469,61 @@ export function buildAirportGround(world, options = {}) {
     add(sg, sm, 'Hold position and taxiway signs');
   }
   const fixtures = new THREE.Mesh(own(m.build()), own(new THREE.MeshLambertMaterial({ vertexColors: true })));
-  fixtures.name = 'Airfield lights, cones, signs and fence';
+  fixtures.name = 'Airfield lights, cones and signs';
   fixtures.matrixAutoUpdate = false;
-  group.add(fixtures);
+  field.add(fixtures);
   stats.triangles += fixtures.geometry.attributes.position.count / 3;
 
-  // Four strands of barbed wire between the posts.
-  const wire = [];
-  for (const [a, b] of fence.spans) {
-    const ga = heightAt(...a), gb = heightAt(...b), [ax, az] = local(...a), [bx, bz] = local(...b);
-    for (const y of [0.42, 0.68, 0.94, 1.2]) wire.push(ax, ga + y, az, bx, gb + y, bz);
+  // The property-line fence, 4.6 km of it: posts and four strands of barbed wire, in order round the field (down one side
+  // of the runway and back up the other) so that only the run beside you is drawn. A post is a tenth of a pixel wide at FENCE_RANGE, and the wire has faded out by then
+  // rather than drawing a dark band on the horizon.
+  const stretches = new Map();
+  const stretch = (at) => {
+    const [u, v] = MAIN.local(...at), along = Math.floor(u / 100) + 100, key = v < 0 ? along : 1000 - along;
+    if (!stretches.has(key)) stretches.set(key, { posts: [], spans: [] });
+    return stretches.get(key);
+  };
+  for (const post of fence.posts) stretch(post.at).posts.push(post);
+  for (const span of fence.spans) stretch(span[0]).spans.push(span);
+  const posts = new Mesher(), wire = [], postRuns = [], wireRuns = [];
+  for (const [, part] of [...stretches].sort((a, b) => a[0] - b[0])) {
+    const p0 = posts.p.length / 3, w0 = wire.length / 3;
+    for (const post of part.posts) {
+      const g = heightAt(...post.at), [x, z] = local(...post.at);
+      if (post.corner) stamp(posts, ROD(), x, g + 0.72, z, 0.078, 1.65, 0.078, [0.36, 0.31, 0.24]);
+      else stamp(posts, POST(), x, g + 0.62, z, 0.03, 1.32, 0.03, [0.16, 0.24, 0.17], x * 1.7 + z);
+    }
+    for (const [a, b] of part.spans) {
+      const ga = heightAt(...a), gb = heightAt(...b), [ax, az] = local(...a), [bx, bz] = local(...b);
+      for (const y of [0.42, 0.68, 0.94, 1.2]) wire.push(ax, ga + y, az, bx, gb + y, bz);
+    }
+    if (posts.p.length / 3 > p0) postRuns.push({ start: p0, count: posts.p.length / 3 - p0 });
+    if (wire.length / 3 > w0) wireRuns.push({ start: w0, count: wire.length / 3 - w0 });
   }
+  const wireMaterial = own(new THREE.LineBasicMaterial({ color: 0x4a4843, transparent: true, opacity: 0.75, depthWrite: false }));
+  wireMaterial.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWireDepth;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vWireDepth = -mvPosition.z;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWireDepth;')
+      .replace('#include <color_fragment>', `#include <color_fragment>\n  diffuseColor.a *= clamp(14.0 / max(vWireDepth, 1.0), 0.0, 1.0) * (1.0 - smoothstep(60.0, ${FENCE_RANGE.toFixed(1)}, vWireDepth));`);
+  };
+  wireMaterial.customProgramCacheKey = () => 'airfield-fence-wire';
+  const postMesh = new THREE.Mesh(own(posts.build()), fixtures.material);
+  postMesh.name = 'Property-line fence posts';
   const wg = new THREE.BufferGeometry();
   wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
   wg.computeBoundingSphere();
-  const wires = new THREE.LineSegments(own(wg), own(new THREE.LineBasicMaterial({ color: 0x4a4843, transparent: true, opacity: 0.75 })));
+  const wires = new THREE.LineSegments(own(wg), wireMaterial);
   wires.name = 'Property-line fence wire';
-  wires.matrixAutoUpdate = false;
-  group.add(wires);
+  postMesh.matrixAutoUpdate = wires.matrixAutoUpdate = false;
+  field.add(postMesh, wires);
+  stats.triangles += postMesh.geometry.attributes.position.count / 3;
+  const inReach = [
+    nearRun(postMesh, postRuns, FENCE_RANGE, ...ORIGIN),
+    nearRun(wires, wireRuns, FENCE_RANGE, ...ORIGIN),
+    // Lights, cones and signs are under a pixel from here on; the lamps' own glow points carry on.
+    nearRun(fixtures, [{ start: 0, count: fixtures.geometry.attributes.position.count }], FIXTURE_RANGE, ...ORIGIN),
+  ];
 
   // Lamp glows.
   const gp = [], gc = [], gg = [], gk = [];
@@ -1101,7 +561,7 @@ export function buildAirportGround(world, options = {}) {
   // as airport-buildings-view.js lays it). The player boards it there (municipal-ramp.js); river-air.js hides it in flight.
   const family = FLEET.find((spec) => spec.id === 'sky');
   const row = buildingById(FAMILY_HANGAR.building);
-  let plane = null;
+  let plane = null, bay = null;
   linkAircraftSky(uniforms);
   if (family && row && options.familyPlane !== false) {
     plane = aircraft(family, true);
@@ -1117,20 +577,37 @@ export function buildAirportGround(world, options = {}) {
       own(o.geometry);
       own(o.material);
     });
-    group.add(plane.root);
+    // Its own group, so culling the bay never touches the visibility river-air.js sets on the plane.
+    bay = new THREE.Group();
+    bay.name = 'Family bay';
+    bay.add(plane.root);
+    field.add(bay);
     view.familyPlane = plane.root;
   }
   group.updateMatrixWorld(true);
 
-  function update(_camera, time = 0) {
+  function update(camera, time = 0) {
     if (!view.active) return;
     const night = uniforms.uNight?.value ?? 0, rain = uniforms.uRain?.value ?? 0;
-    if (plane?.root.visible) {
+    const eye = camera?.position, density = uniforms.uFogDensity?.value ?? 0.00088;
+    if (eye) field.visible = !beyondHaze(eye, ORIGIN[0], ARP.y, ORIGIN[1], REACH, density);
+    if (eye && field.visible) {
+      paving.update(eye);
+      for (const near of inReach) near(eye);
+    }
+    if (eye && bay) {
+      // Three walls and a roof hide it from everywhere but the door's side, and past 420 m it is a speck.
+      const b = (FAMILY_HANGAR.heading * Math.PI) / 180, dx = eye.x - FAMILY_HANGAR.parked[0], dz = eye.z - FAMILY_HANGAR.parked[1];
+      bay.visible = !plane.root.visible || (dx * Math.sin(b) - dz * Math.cos(b) > -7 && dx * dx + dz * dz < 420 * 420);
+    }
+    if (field.visible && bay?.visible && plane.root.visible) {
       plane.state.uAir.value.x = 0.06 + 0.42 * night;
       plane.update(0, 0, night, true, time);
     }
     // Pilot-controlled lighting: on through dusk and night, and in rain (low ceilings).
     const on = Math.max(THREE.MathUtils.smoothstep(night, 0.03, 0.3), rain > 0.24 ? 1 : 0);
+    // Pilots pick the field out from 5 km on a clear night, less in rain; by day only the PAPI shows, close in.
+    if (eye) points.visible = Math.hypot(eye.x - ORIGIN[0], eye.z - ORIGIN[1]) - REACH < (on > 0.01 ? 4.4 / density : 1800);
     glow.material.uniforms.uOn.value = on;
     glow.material.uniforms.uTime.value = time;
     if (glow.signs) glow.signs.emissiveIntensity = 0.04 + 0.75 * on;

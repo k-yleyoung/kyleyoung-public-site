@@ -51,7 +51,7 @@ test('everything except the heights is the same data on a phone; trees stand whe
 test('a phone asks for its own pictures, all of them exist and together they are small', () => {
   const list = pictureFiles(phone), wanted = pictureFiles(full);
   const materials = list.filter(([file]) => file.startsWith('phone/materials/'));
-  assert.deepEqual([materials.length, list.length], [2, wanted.length + 2]);
+  assert.deepEqual([materials.length, list.length], [1, wanted.length + 1]);
   const size = files => files.reduce((sum, [file]) => sum + statSync(new URL(file, root)).size, 0);
   for (const [file] of list) assert.ok(existsSync(new URL(file, root)), file);
   assert.ok(list.some(([file]) => file === 'phone/downtown/aerial.webp') && list.some(([file]) => file === 'phone/masks0.webp'));
@@ -59,14 +59,12 @@ test('a phone asks for its own pictures, all of them exist and together they are
   assert.equal(phonePicture('tiles/a_3_4.jpg'), 'tiles/a_3_4.jpg');
 });
 
-test('the ground materials keep every channel at full size: each is a pattern of its own', () => {
-  for (const name of ['paving', 'terrain-detail']) {
-    const jpeg = Buffer.from(buffer(`phone/materials/${name}.jpg`));
-    let at = 2;
-    while (![0xc0, 0xc1, 0xc2].includes(jpeg[at + 1])) at += 2 + jpeg.readUInt16BE(at + 2);
-    assert.equal(jpeg[at + 9], 3);
-    assert.deepEqual([0, 1, 2].map(i => jpeg[at + 11 + 3 * i]), [0x11, 0x11, 0x11], name);
-  }
+test('the lawn material keeps every channel at full size: each is a pattern of its own', () => {
+  const jpeg = readFileSync(new URL('phone/materials/terrain-detail.jpg', root));
+  let at = 2;
+  while (![0xc0, 0xc1, 0xc2].includes(jpeg[at + 1])) at += 2 + jpeg.readUInt16BE(at + 2);
+  assert.equal(jpeg[at + 9], 3);
+  assert.deepEqual([0, 1, 2].map(i => jpeg[at + 11 + 3 * i]), [0x11, 0x11, 0x11]);
 });
 
 test('the far hills keep their shape in 25 cm steps', () => {

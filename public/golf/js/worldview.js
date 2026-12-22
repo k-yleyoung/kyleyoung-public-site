@@ -1,5 +1,5 @@
 import { addBatch, batchCityMesh, streetOrder } from './city-batches.js';
-import { forgetGroup, releaseGeometry, releaseGroup, releasePicture, releaseTexture, restoreGraphics } from './gpu-release.js';
+import { asBuilt, forgetGroup, releaseGeometry, releaseGroup, releasePicture, releaseTexture, restoreGraphics } from './gpu-release.js';
 // The rendered world: ground, roads, buildings, trees, water and street furniture, streamed by
 // distance around the point the camera follows.
 //
@@ -17,10 +17,12 @@ import { loadScenicHeight, pavementPolygon, WorldLoadError } from './world.js';
 import { createGround, rectDistance, tileGrid } from './tiles.js';
 import { buildScenery, buildTrees } from './scenery.js';
 import { buildCivicSurfaces } from './civic-surfaces.js';
-import { buildRoads, makePavementGrain } from './roads.js';
+import { buildRoads } from './roads.js';
+import { pavingTexture } from './paving-texture.js';
 import { GeoBuffer, buildBuilding, buildingMaterial, buildSigns, resolveStyle, NEAR_DISTANCE } from './houses.js';
 import { planStreets, buildStreetItems } from './streetkit.js';
 import { groundNormals, sunDirection } from './terrain.js';
+import { fillPhotoGap, hasLandFields, paintFields } from './land-fields.js';
 import { createOutdoorWeather } from './outdoor-weather.js';
 import { golfSurfaceData } from './surface-material.js';
 import { SurfaceTiles } from './surface-tiles.js';
@@ -160,8 +162,13 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
     ctx.drawImage(west.image, 0, 0, west.image.width, sourceHeight, outerWidth, northHeight, westWidth, destHeight);
     if (south && destHeight < height + downtownHeight) {
       const from = (surveyedEnd - base.maxZ) / (formerSouth - base.maxZ) * south.image.height;
-      ctx.drawImage(south.image, 0, from, 1, south.image.height - from, outerWidth, northHeight + destHeight,
-        westWidth, height + downtownHeight - destHeight);
+      // No close photo covers this corner: the land beside it, mirrored, not one column of pixels drawn out.
+      ctx.save();
+      ctx.translate(westOffset, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(south.image, 0, from, south.image.width * westWidth / (width + eastWidth), south.image.height - from,
+        0, northHeight + destHeight, westWidth, height + downtownHeight - destHeight);
+      ctx.restore();
     }
   }
   if (east) ctx.drawImage(east.image, westOffset + width, northHeight, eastWidth, height);
@@ -183,15 +190,17 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
         ctx.beginPath();
         ctx.rect(x, first, w, last - first);
         ctx.clip();
+        paintFields(ctx, world, null, true);
         paintGrassVerges(ctx, world);
         ctx.restore();
-      }
+      } else if (file === world.course.groundCover) paintFields(ctx, world, [x, first, w, last - first]);
     }, core);
   }
   band(outerWestAtlas, outerWest, 0, outerWidth);
   band(outerEastAtlas, outerEast, priorWidth, outerEastWidth);
   band(airportAtlas, airport, priorWidth + outerEastWidth, airportWidth);
-  if (file === world.course.groundFinish) paintGrassVerges(ctx, world);
+  if (file === world.course.groundFinish) { paintFields(ctx, world, null, true); paintGrassVerges(ctx, world); }
+  if (file === world.course.groundCover) paintFields(ctx, world);
   core.image = canvas;
   core.needsUpdate = true;
   west?.dispose();
@@ -240,6 +249,7 @@ async function loadScenicAtlas(dataUrl, course, maxSize) {
     ctx.drawImage(part.photo.image, px(b.minX), py(b.minZ), px(b.maxX) - px(b.minX), py(b.maxZ) - py(b.minZ));
     if (part !== primary) part.photo.dispose();
   }
+  if (hasLandFields(course)) fillPhotoGap(ctx, px, py, makeCanvas);
   photo.image = canvas;
   photo.needsUpdate = true;
   const heightAt = heightParts.length ? (x, z) => {
@@ -331,7 +341,6 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const materialUrl = phone ? dataUrl + 'phone/materials/' : new URL('./materials/', import.meta.url).href;
   const lawnFile = phone ? 'terrain-detail.jpg' : 'terrain-detail.webp';
   const lawnPromise = loadTexture(materialUrl, lawnFile).catch(() => null);
-  const pavingPromise = loadTexture(materialUrl, 'paving.jpg').catch(() => null);
   const courseMaterials = world.course.golfMaterials;
   const golfData = golfSurfaceData(world, courseMaterials, { holeCuts: true });
   const golfPromise = !golfData && courseMaterials ? loadTexture(dataUrl, courseMaterials.file) : null;
@@ -342,7 +351,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   // height and surface files were still being transferred.
   const layers = [
     ...files.map(([, file, opts]) => loadAtlasTexture(dataUrl, world, file, opts)),
-    coverPromise, scenicPromise, finishPromise, lawnPromise, pavingPromise, edgePromise, golfPromise,
+    coverPromise, scenicPromise, finishPromise, lawnPromise, edgePromise, golfPromise,
   ];
   let done = 0;
   const loading = Promise.all(layers.map(async layer => {
@@ -350,13 +359,15 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     onProgress?.(++done / (layers.length + 2));
     return texture;
   }));
-  // Build the two normal maps while the browser fetches the imagery.
-  const makeNormals = () => groundNormals(world, !!world.course.phone); // again after a lost graphics context, with the same arguments
-  const normals = makeNormals();
+  // Build the two normal maps and the paving tile while the browser fetches the imagery.
+  const makeNormals = (world) => groundNormals(world, !!phone); // again after a lost graphics context, with the same arguments
+  const normals = makeNormals(world);
+  const anisotropy = renderer?.capabilities?.getMaxAnisotropy?.() ?? 1;
+  const paving = pavingTexture((q.terrainDetail ?? 1) < 0.8 ? 256 : 512, anisotropy);
   const loaded = await loading;
   const textures = loaded.slice(0, files.length);
   textures[1] = redTexture(textures[1]); // shade.jpg
-  const [cover, scenicAssets, finish, lawn, paving, edgeMap, legacyGolf] = loaded.slice(files.length);
+  const [cover, scenicAssets, finish, lawn, edgeMap, legacyGolf] = loaded.slice(files.length);
   let golf = legacyGolf;
   if (golfData) {
     golf = new THREE.DataTexture(golfData.data, golfData.width, golfData.height, THREE.RGBAFormat);
@@ -374,9 +385,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     tex.scenic = scenicAssets;
     if (scenicAssets.photo) textures.push(scenicAssets.photo);
   }
-  const anisotropy = renderer?.capabilities?.getMaxAnisotropy?.() ?? 1;
   tex.aerial.anisotropy = Math.min(8, anisotropy);
-  tex.pavementGrain = paving ?? makePavementGrain(anisotropy);
+  tex.pavementGrain = paving;
   tex.lawn = lawn;
   for (const texture of [tex.pavementGrain, lawn]) {
     if (!texture) continue;
@@ -416,8 +426,9 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const grass = q.grass ? createLawnBlades(world, tex, { compactAtlas: true, tier: q === QUALITY.high ? 'high' : 'medium' }) : null;
   if (grass) terrain.group.add(grass.mesh);
   const roads = buildRoads(world, tex);
+  const built = asBuilt(world);
   releaseGroup(roads.group, () => {
-    const again = buildRoads(world, tex);
+    const again = buildRoads(built, tex);
     again.material.dispose();
     return again.group;
   });
@@ -427,18 +438,18 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const trees = buildTrees(world, q, tex.canopyShadows, tex.weatherUniforms, tex.samplePhoto);
   const civic = buildCivicSurfaces(world);
   // 180 MB of pixels that only the GPU reads.
-  releaseTexture(normals.outer, makeNormals, (n) => n.outer.image.data);
-  releaseTexture(normals.inner, makeNormals, (n) => n.inner.image.data);
-  releaseTexture(tex.canopyShadows?.texture, () => buildCanopyShadows(world, sunDirection(), td, renderer?.capabilities?.maxTextureSize, tex.weather.cover).texture.image.data);
+  const normalsAgain = () => makeNormals(built);
+  releaseTexture(normals.outer, normalsAgain, (n) => n.outer.image.data);
+  releaseTexture(normals.inner, normalsAgain, (n) => n.inner.image.data);
+  releaseTexture(tex.canopyShadows?.texture, () => buildCanopyShadows(built, sunDirection(), td, renderer?.capabilities?.maxTextureSize, tex.weather.cover).texture.image.data);
   if (phone) {
     // Phones close a tab that holds too much, so the ground's own pictures go too (about 100 MB). The two atlases wait
     // for the outer fields, unless a chosen higher setting grows lawns, which read them.
     const atlas = (texture, file, options = {}, finish = t => t) =>
-      releasePicture(texture, () => loadAtlasTexture(dataUrl, world, file, options).then(finish), () => surfaces.busy(texture));
+      releasePicture(texture, () => loadAtlasTexture(dataUrl, built, file, options).then(finish), () => surfaces.busy(texture));
     for (const [name, file, options] of files) atlas(tex[name], file, options, name === 'shade' ? redTexture : undefined);
     if (!grass) { atlas(cover, coverFile); atlas(finish, finishFile); }
     releasePicture(lawn, () => loadTexture(materialUrl, lawnFile));
-    releasePicture(paving, () => loadTexture(materialUrl, 'paving.jpg'));
     releasePicture(tex.scenic?.photo, () => loadScenicAtlas(dataUrl, course, scenicSize).then(({ photo }) => photo));
   }
   const waterTowers = buildWaterTowers(world);
@@ -857,7 +868,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const airport = buildAirportBuildings(world, { uniforms: sharedSky, wind: streetWind, familyPlane: false });
   sceneryGroup.add(airport.group);
   // Runway, taxiways, aprons, paint, airfield lights and fence (airport-ground-*.js); empty without the airport tract.
-  const airfield = buildAirportGround(world, { uniforms: sharedSky, anisotropy: renderer?.capabilities?.getMaxAnisotropy?.() });
+  const airfield = buildAirportGround(world, { uniforms: sharedSky, road: roads.material, anisotropy: renderer?.capabilities?.getMaxAnisotropy?.() });
   sceneryGroup.add(airfield.group);
 
   function update(x, z, dt = 0) {

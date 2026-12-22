@@ -134,6 +134,10 @@ const segmentDistance = (x, z, a, b) => {
 
 // ---------- the session ----------
 
+// Untouched records kept ready: more than stand within the view's 30 m (prepareNearby) in the densest block. Each
+// is about 28 kB, so the ones left behind along a drive are let go.
+const PREPARED = 80;
+
 /**
  * Damage state for one world. Create one per game session with bindDestruction(world) (the view does this); the
  * module-level helpers below forward to it.
@@ -197,7 +201,7 @@ export class DestructionState {
     const r = this.makeRecord(id);
     if (!r) return false;
     this.prepared.set(id, r);
-    while (this.prepared.size > 400) this.prepared.delete(this.prepared.keys().next().value);
+    while (this.prepared.size > PREPARED) this.prepared.delete(this.prepared.keys().next().value);
     return true;
   }
 
@@ -1113,6 +1117,7 @@ export class DestructionState {
       for (const p of r.porches) for (const fid of p.posts) this.fixtures.delete(fid);
       emit({ type: 'reset', id: key, state: this });
     }
+    if (this.world) this.world.wallResets = (this.world.wallResets ?? 0) + 1; // vehicle.js openGround looks again
     if (id == null) {
       for (const f of this.fixtures.values()) { f.state = 'standing'; f.dealt = 0; f.lean = 0; f.dir = null; delete f.downAt; }
       emit({ type: 'reset', id: null, state: this });

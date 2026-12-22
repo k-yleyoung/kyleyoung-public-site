@@ -144,11 +144,10 @@ def main():
         for name, quality in PICTURES.items():
             if (folder / name).exists(): picture((folder / name).relative_to(DATA).as_posix(), quality)
     # The same size, saved smaller. Each channel is a pattern of its own, so none may be stored at half size, as WebP does
-    # with colour: that took up to 45% of the contrast.
-    for name in ('terrain-detail.webp', 'paving.jpg'):
-        out = io.BytesIO()
-        Image.open(DATA / '../js/materials' / name).convert('RGB').save(out, 'JPEG', quality=55, subsampling=0, optimize=True, progressive=True)
-        write('materials/' + name.replace('.webp', '.jpg'), out.getvalue(), '../js/materials/' + name)
+    # with colour: that took a quarter of the contrast.
+    out = io.BytesIO()
+    Image.open(DATA / '../js/materials/terrain-detail.webp').convert('RGB').save(out, 'JPEG', quality=55, subsampling=0, optimize=True, progressive=True)
+    write('materials/terrain-detail.jpg', out.getvalue(), '../js/materials/terrain-detail.webp')
     for name in ('masks0', 'masks1', 'masks2'):   # the golf course's fine masks: the same pixels, half the bytes
         out = io.BytesIO()
         Image.open(DATA / f'{name}.png').convert('RGB').save(out, 'WEBP', lossless=True, quality=100, method=6)

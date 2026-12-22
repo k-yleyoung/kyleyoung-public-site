@@ -1,10 +1,9 @@
 {
- "../js/materials/paving.jpg": "a87bb27e99d86407",
  "../js/materials/terrain-detail.webp": "4ecbb97ec9821b28",
  "aerial.jpg": "aa92c051b0533751",
  "airport/aerial.jpg": "22a0e96d97ed9ba2",
  "airport/ground-cover.webp": "77e9d371a1659a50",
- "airport/ground-finish.webp": "a0f0bc3826f94e5e",
+ "airport/ground-finish.webp": "b35c5d6853a2969c",
  "airport/height.bin.gz": "33324eaf0b6f2632",
  "airport/scenic-aerial.webp": "27ed9a920b9ac31a",
  "airport/scenic-height.bin.gz": "4603c4ed045e77ea",

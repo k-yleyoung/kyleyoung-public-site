@@ -521,6 +521,9 @@ function carDesign(kind, name) {
   return des;
 }
 
+/** Whether a kind is drawn as itself. Kinds arrive over the network too: names every object inherits do not count. */
+const hasDesign = (kind) => hasCarBody(kind) || Object.hasOwn(DESIGNS, kind);
+
 /** Design for a kind at a footprint: lofted models for the road fleet (a semi for a long truck), boxes for the rest. */
 function designFor(kind, dims, variant = null) {
   const d = dims?.[kind] ?? DEFAULT_DIMS[kind] ?? DEFAULT_DIMS.car;
@@ -535,8 +538,8 @@ function designFor(kind, dims, variant = null) {
     }
     return { des, s: [d.width / des.ref[1], d.height / des.ref[2], d.length / des.ref[0]], d };
   }
+  if (!Object.hasOwn(DESIGNS, kind)) return designFor('car', dims, variant);
   const des = DESIGNS[kind];
-  if (!des) return designFor('car', dims, variant);
   const s = [d.width / des.ref[1], d.height / des.ref[2], d.length / des.ref[0]];
   return { des, s, d };
 }
@@ -547,14 +550,14 @@ const SIT_HIP = 0.1;
 
 /** Eye point on the painted hood, in the same model space as the drawn vehicle. */
 export function vehicleHoodMount(kind, dims = DEFAULT_DIMS) {
-  if (!DESIGNS[kind] && !hasCarBody(kind)) return null;
+  if (!hasDesign(kind)) return null;
   const { des, s } = designFor(kind, dims);
   return des.hood?.map((metres, axis) => metres * s[axis]) ?? null;
 }
 
 /** Road headlamp locations in model space, in left-to-right order. */
 export function vehicleHeadlightMounts(kind, dims = DEFAULT_DIMS) {
-  if (kind === 'heli' || !DESIGNS[kind] && !hasCarBody(kind)) return null;
+  if (kind === 'heli' || !hasDesign(kind)) return null;
   const { des, s } = designFor(kind, dims);
   const baked = des.headlamp;
   const lights = baked ? [[-baked[0], baked[1], baked[2]], baked] : des.glows.filter(glow => glow[6] === 'head');
@@ -776,7 +779,7 @@ export class VehicleViews {
     this.group = new THREE.Group();
     this.group.name = 'vehicles';
     this.exotics = indoor || !globalThis.document ? null : new Exotics(this.group); // no models without a page (tests)
-    this.kinds = {};
+    this.kinds = Object.create(null); // looked up by names from the network
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     const finish = vehiclePaint(indoor, weather);
     this.alloy = wheelPaint(weather, indoor);
@@ -1084,7 +1087,7 @@ export class VehicleViews {
     const look = this.#look(v);
     const { trim, family, K, exotic: model } = look;
     if (!v.cockpit && family.used >= family.cap) return;
-    this.contacts?.vehicle(v, this.dims[v.kind] ?? DEFAULT_DIMS.car);
+    this.contacts?.vehicle(v, look.dims);
     const x = Number.isFinite(v.x) ? v.x : 0, y = Number.isFinite(v.y) ? v.y : 0, z = Number.isFinite(v.z) ? v.z : 0;
     const heading = Number.isFinite(v.heading) ? v.heading : 0;
     const stance = Number.isFinite(v.pitch) ? v.pitch : 0, cant = Number.isFinite(v.roll) ? v.roll : 0;
@@ -1149,7 +1152,7 @@ export class VehicleViews {
     const rank = family.used++; // its place in the batch, drawn or not: the phase its beacons flash in
     if (this.view && K.kind !== 'heli') {
       // Out of the picture with its shadow. What it would draw is asked for now, so turning round builds nothing.
-      const { length, height } = this.dims[v.kind] ?? DEFAULT_DIMS.car;
+      const { length, height } = look.dims;
       if (!this.view.has(x, y + height / 2, z, 1 + .6 * Math.max(length, v.length || 0), height + 3)) {
         if (close && !K.close && K.variant) this.#want(K, family, true);
         else if (mid && K.variant && !K.mid) this.#want(K, family, 'mid');
@@ -1185,7 +1188,7 @@ export class VehicleViews {
       const elapsed = this.time - spin.lastSample;
       if (axle && (close || mid || !this.eye) && v.steer == null && !v.wrecked && !v.burnt
           && typeof v.id === 'string' && v.id.startsWith('traffic:')) {
-        steer = trafficSteer(spin, this.frame, x, z, heading, speed, axle.base, this.dims[v.kind]?.maxSteer ?? 0.5, elapsed);
+        steer = trafficSteer(spin, this.frame, x, z, heading, speed, axle.base, look.dims.maxSteer ?? 0.5, elapsed);
       }
       if (elapsed > 0 && elapsed <= 0.25 && spin.lastSpeed - Math.abs(speed) > 2.6 * elapsed) spin.brakeUntil = this.time + 0.22;
       spin.lastSpeed = Math.abs(speed);
@@ -1325,7 +1328,7 @@ export class VehicleViews {
     const K = this.#model(family, v, trim), seed = carSeed(v.trimId ?? v.id);
     // Older models are older cars; the newest are up to ten years old. Trims and the player's own are well kept.
     const years = seed * 7.13 % 1, age = trim || !/^(park|traffic):/.test(v.id ?? '') ? .12 : OLD_MODELS.has(K.variant) ? .55 + .45 * years : .6 * years * years;
-    return { kind: v.kind, trimId, variant, long, trim, family, K, seed, age,
+    return { kind: v.kind, trimId, variant, long, trim, family, K, seed, age, dims: Object.hasOwn(this.dims, v.kind) ? this.dims[v.kind] : DEFAULT_DIMS.car,
       exotic: /^exotic:(\w+)$/.exec(v.id ?? v.trimId ?? '')?.[1] };
   }
 

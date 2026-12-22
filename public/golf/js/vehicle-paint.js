@@ -279,7 +279,8 @@ export function vehiclePaint(indoor = false, weather = null) {
       // w is where a crack starts along the pane, when the blow landed on that side.
       vGlassHit=vec4(0.0,0.0,0.0,99.0);
       if(aFinish==2.0) {
-        bool sidePane=abs(normal.x)>.55;
+        // A tagged pane knows its side: a windscreen that wraps round the corner stays a windscreen there.
+        bool sidePane=carPane>1.5 || (carPane<-.5 && abs(normal.x)>.55);
         float hit=sidePane ? (normal.x<0.0 ? aDentZone.z : aDentZone.w) : (normal.z<0.0 ? aDentZone.x : aDentZone.y);
         hit=max(hit,.6*max(max(aDentZone.x,aDentZone.y),max(aDentZone.z,aDentZone.w))-.15);
         // Glass broken by gunfire or a thief: door windows by stage (cracked, crazed, gone), others whole or broken.
@@ -419,7 +420,7 @@ export function vehiclePaint(indoor = false, weather = null) {
         float crush=smoothstep(.22,.8,vPanel.w);
         // Panel edges roll into their shut lines.
         float seamPx=fwidth(vCabin.x);
-        float roll=vFinish.x==1.0 && abs(vCabin.x)<.6 ? 1.0-smoothstep(.25,.8,seamPx) : 0.0;
+        float roll=vFinish.x==1.0 ? 1.0-smoothstep(.05,.13,seamPx) : 0.0;
         float crease=roll*.0022*smoothstep(.1,.55,abs(vCabin.x))+crush*.011*sin(vPanel.z*19.0+2.2*sin(vPanel.x*3.7+vPanel.y*4.3))*(.6+.4*sin(vPanel.y*23.0+vPanel.x*7.0));
         vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition);
         vec3 r1=cross(sy,normal), r2=cross(normal,sx);

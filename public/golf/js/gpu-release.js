@@ -9,6 +9,16 @@ const released = new Map(); // texture -> how to make its pixels again: { again,
 const groups = new Map(); // group of released meshes -> how to build an equal group
 
 /**
+ * The world as it is now, to build the same things from again later. The game adds buildings (the two towers, home
+ * garages) and flattens ground for them once the city stands; what was made before that has to come out equal.
+ * Shares every table with the world and copies none.
+ */
+export function asBuilt(world) {
+  const { course } = world;
+  return Object.assign(Object.create(Object.getPrototypeOf(world)), world, { course: { ...course, buildings: course?.buildings?.slice() } });
+}
+
+/**
  * Let go of a data texture's pixels once they are uploaded. After a lost context `again()` makes them anew: it returns
  * the pixels, or something `pick` finds them in. Textures that share one `again` share one call of it.
  */

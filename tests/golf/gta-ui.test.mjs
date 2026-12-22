@@ -6,7 +6,7 @@ import { CATEGORIES, WEAPONS } from '../../public/golf/js/combat.js';
 import { CATEGORY_LABELS, sectorPath, weaponStats } from '../../public/golf/js/combat-arms-view.js';
 import { CATEGORY_ICONS } from '../../public/golf/js/gta-icons.js';
 import { MAP_PX, Radar } from '../../public/golf/js/roam-map.js';
-import { RoamHud } from '../../public/golf/js/hud-roam.js';
+import { RoamHud, setText, steady } from '../../public/golf/js/hud-roam.js';
 import { WheelState } from '../../public/golf/js/combat-wheel.js';
 import { CombatArms } from '../../public/golf/js/combat-arms.js';
 import { newLoadout } from '../../public/golf/js/roam-combat.js';
@@ -163,4 +163,12 @@ test('the weapon wheel opens on Q with empty hands, and the hint and the Control
   assert.match(read('public/golf/js/combat-arms-view.js'), /by === 'key' \? \[\['Q', 'Release to select'\]/);
   const guide = read('public/golf/js/hud-roam.js').match(/const CITY_CONTROLS = \[([\s\S]*?)\n\];/)[1];
   assert.match(guide, /\['Weapon wheel[^']*', 'Hold Q,[^']*', 'Hold LB,[^']*', 'Tap Gear/);
+});
+
+test('changing numbers keep their text node, and far distances move in steps of ten', () => {
+  const node = { nodeType: 3, data: '25', nextSibling: null };
+  const el = { firstChild: node, get textContent() { return node.data; }, set textContent(v) { throw new Error('a new text node for ' + v); } };
+  setText(el, '26');
+  assert.equal(node.data, '26');
+  assert.deepEqual(['617 m', '999 m', '100 m', '99 m', '1.2 km', '45 s', 'Now', ''].map(steady), ['620 m', '990 m', '100 m', '99 m', '1.2 km', '45 s', 'Now', '']);
 });

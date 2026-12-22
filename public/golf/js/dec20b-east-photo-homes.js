@@ -240,7 +240,7 @@ ebSurvey('3rd Street', [1225.66, 2139.79], [
   // of the north wall (2968, 2970).
   [248450548, [2968, 2970], {
     kind: 'garage',
-    style: ebSteel('#aaa592', '#ddd8ca', '#f2f1ec', .3),
+    style: ebSteel('#8e9088', '#ddd8ca', '#f2f1ec', .3),
     add: [ebOverhead(.27, 3.0, 3.0, 'front', '#f2f2ee'), ebOverhead(.68, 3.0, 3.0, 'front', '#f2f2ee'),
       ebDoor(.15, '#f2f2ee', 1.2, 'right')],
   }],

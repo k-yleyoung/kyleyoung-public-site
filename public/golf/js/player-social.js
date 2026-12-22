@@ -187,6 +187,7 @@ export class PlayerSocial {
     } else this.blocked.delete(id);
     const peer = this.roster.get(id);
     if (peer) peer.blocked = on;
+    this.onBlocked?.(id, on); // the relay then keeps the two from hurting each other (together.js)
     this.changed();
     return true;
   }
