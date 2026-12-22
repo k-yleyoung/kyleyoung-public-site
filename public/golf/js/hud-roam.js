@@ -109,7 +109,9 @@ export class RoamHud {
     this.root = root;
     this.course = course;
     this.handlers = new Map();
-    this.worldMap = drawWorldMap(course, world);
+    // The city map image is drawn on first use (city.js draws it while the shader programs link).
+    let worldMap = null;
+    Object.defineProperty(this, 'worldMap', { get: () => worldMap ??= drawWorldMap(course, world), set: (v) => { worldMap = v; }, enumerable: true });
     this.mapLabels = collectMapLabels(course);
     this.radar = new Radar(this.worldMap, course.bounds);
     this.mapCanvas = h('canvas', { class: 'rh-map', width: 200, height: 200, 'aria-label': 'Chillicothe minimap. North is marked N.' });
