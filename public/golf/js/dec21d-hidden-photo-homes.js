@@ -279,6 +279,14 @@ picture(5187, 'Graves Street', [102.19, 3272.80], [
   }],
 ]);
 
+P = lot(962.73, 3653.97, 4.6980, 229.875, 229.95, 24);
+picture(5148, 'Harvester Road', [931.90, 3718.28], [
+  // Tan ribbed steel shed behind the green-roofed offices: white roof, a tall white sliding door in the middle of its gable.
+  [324568306, {
+    maxDistance: 66, parts: [P(-7.6, 7.6, -18, 18, 4.1, 5.5, 'gable', 'v')], style: steel('#cdb99c', '#e4e6e5', '#c6b291'), extra: { workshop: null },
+    fit: { ...inside(base(.05)), ...shop, noSign: true }, add: [overhead(.47, 3.4, 4, 'front', '#eceeed'), man(.15, 'front', '#8d7f6b')],
+  }],
+]);
 
 P = lot(1701.50, 3644.00, Math.PI, 221.84, 224.0, 40);
 picture(5346, 'Industrial Road', [1629.91, 3731.95], [
