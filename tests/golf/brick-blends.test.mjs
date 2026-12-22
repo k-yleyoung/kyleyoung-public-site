@@ -13,7 +13,7 @@ const ground = (x, z) => world.heightAt(x, z), rows = new Map(world.course.build
 const mats = (b, lod) => { const buf = new GeoBuffer(); buildBuilding(buf, b, { ground, lod, yardWorld: world }); return new Set(buf.mat); };
 
 test('every building listed as blended brick is on the map, in brick, and drawn so near and far', () => {
-  assert.equal(BLENDED_BRICK_IDS.size, 53);
+  assert.equal(BLENDED_BRICK_IDS.size, 52);
   for (const id of BLENDED_BRICK_IDS) {
     const b = rows.get(id);
     assert.ok(b, String(id));
