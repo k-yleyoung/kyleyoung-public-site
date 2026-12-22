@@ -22,6 +22,7 @@ import { pavingTexture } from './paving-texture.js';
 import { GeoBuffer, buildBuilding, buildingMaterial, buildSigns, resolveStyle, NEAR_DISTANCE } from './houses.js';
 import { planStreets, buildStreetItems } from './streetkit.js';
 import { groundNormals, sunDirection } from './terrain.js';
+import { fillPhotoGap, hasLandFields, paintFields } from './land-fields.js';
 import { createOutdoorWeather } from './outdoor-weather.js';
 import { golfSurfaceData } from './surface-material.js';
 import { SurfaceTiles } from './surface-tiles.js';
@@ -149,8 +150,13 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
     ctx.drawImage(west.image, 0, 0, west.image.width, sourceHeight, outerWidth, northHeight, westWidth, destHeight);
     if (south && destHeight < height + downtownHeight) {
       const from = (surveyedEnd - base.maxZ) / (formerSouth - base.maxZ) * south.image.height;
-      ctx.drawImage(south.image, 0, from, 1, south.image.height - from, outerWidth, northHeight + destHeight,
-        westWidth, height + downtownHeight - destHeight);
+      // No close photo covers this corner: the land beside it, mirrored, not one column of pixels drawn out.
+      ctx.save();
+      ctx.translate(westOffset, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(south.image, 0, from, south.image.width * westWidth / (width + eastWidth), south.image.height - from,
+        0, northHeight + destHeight, westWidth, height + downtownHeight - destHeight);
+      ctx.restore();
     }
   }
   if (east) ctx.drawImage(east.image, westOffset + width, northHeight, eastWidth, height);
@@ -172,16 +178,18 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
         ctx.beginPath();
         ctx.rect(x, first, w, last - first);
         ctx.clip();
+        paintFields(ctx, world, null, true);
         paintGrassVerges(ctx, world);
         ctx.restore();
-      }
+      } else if (file === world.course.groundCover) paintFields(ctx, world, [x, first, w, last - first]);
       core.needsUpdate = true;
     });
   }
   band(outerWestAtlas, outerWest, 0, outerWidth);
   band(outerEastAtlas, outerEast, priorWidth, outerEastWidth);
   band(airportAtlas, airport, priorWidth + outerEastWidth, airportWidth);
-  if (file === world.course.groundFinish) paintGrassVerges(ctx, world);
+  if (file === world.course.groundFinish) { paintFields(ctx, world, null, true); paintGrassVerges(ctx, world); }
+  if (file === world.course.groundCover) paintFields(ctx, world);
   core.image = canvas;
   core.needsUpdate = true;
   west?.dispose();
@@ -229,6 +237,7 @@ async function loadScenicAtlas(dataUrl, course, maxSize) {
     ctx.drawImage(part.photo.image, px(b.minX), py(b.minZ), px(b.maxX) - px(b.minX), py(b.maxZ) - py(b.minZ));
     if (part !== primary) part.photo.dispose();
   }
+  if (hasLandFields(course)) fillPhotoGap(ctx, px, py, makeCanvas);
   photo.image = canvas;
   photo.needsUpdate = true;
   const heightAt = heightParts.length ? (x, z) => {
