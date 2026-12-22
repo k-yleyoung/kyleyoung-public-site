@@ -27,6 +27,17 @@ export function h(tag, props = {}, ...children) {
 }
 
 const dollars = (cash) => `$${cash.toLocaleString('en-US')}`;
+
+/** New letters in the text that is already there: cheaper than a new text node, which the browser styles again. */
+export function setText(el, value) {
+  const t = el.firstChild;
+  if (t && t.nodeType === 3 && !t.nextSibling) {
+    if (t.data !== value) t.data = value;
+  } else if (el.textContent !== value) el.textContent = value;
+}
+
+/** Far distances in steps of ten, as a sat-nav gives them: "620 m" holds still where "617 m" changed 13 times a second. */
+export const steady = (text) => String(text).replace(/^(\d{3}) m$/, (_, m) => `${Math.min(990, Math.round(m / 10) * 10)} m`);
 const POLICE_STATUS = { dispatch: 'Police responding', pursuit: 'In pursuit', search: 'Police searching', arrest: 'Arrest in progress' };
 const PARK_MARKS = [
   { name: 'Simpson Park', mark: 'P', colour: '#d9b4ff' },
@@ -98,7 +109,9 @@ export class RoamHud {
     this.root = root;
     this.course = course;
     this.handlers = new Map();
-    this.worldMap = drawWorldMap(course, world);
+    // The city map image is drawn on first use (city.js draws it while the shader programs link).
+    let worldMap = null;
+    Object.defineProperty(this, 'worldMap', { get: () => worldMap ??= drawWorldMap(course, world), set: (v) => { worldMap = v; }, enumerable: true });
     this.mapLabels = collectMapLabels(course);
     this.radar = new Radar(this.worldMap, course.bounds);
     this.mapCanvas = h('canvas', { class: 'rh-map', width: 200, height: 200, 'aria-label': 'Chillicothe minimap. North is marked N.' });
@@ -240,7 +253,7 @@ export class RoamHud {
     if (this.compactSpeed !== !!vehicle) this.speed.classList.toggle('rh-speed-compact', this.compactSpeed = !!vehicle);
     this.instruments.show(vehicle,health,surface,signal);
     // The third bar under the radar: the turbo left in the car you are in.
-    const turbo = !vehicle || vehicle.wrecked ? -1 : Math.round(Math.max(0, Math.min(1, vehicle.boost ?? 1)) * 100);
+    const turbo = !vehicle || vehicle.wrecked ? -1 : Math.round(Math.max(0, Math.min(1, vehicle.boost ?? 1)) * 20) * 5;
     if (turbo === this.lastTurbo) return;
     this.lastTurbo = turbo;
     this.special.hidden = turbo < 0;
@@ -277,7 +290,7 @@ export class RoamHud {
     if (text === this.lastSpeed) return;
     this.lastSpeed = text;
     this.speed.hidden = !text;
-    if (text) this.speed.textContent = text;
+    if (text) setText(this.speed, text);
   }
 
   /** Small drift-chain readout under the speed. null hides it. Styled inline, so no stylesheet changes are needed. */
@@ -320,7 +333,7 @@ export class RoamHud {
     if (this.jobTitle.textContent !== title) this.jobTitle.textContent = title;
     if (this.jobTask.textContent !== job.text) this.jobTask.textContent = job.text;
     const detail = job.clock ?? job.detail ?? '';
-    if (this.jobDistance.textContent !== detail) this.jobDistance.textContent = detail;
+    setText(this.jobDistance, steady(detail));
     if (this.jobActive !== !!job.active) this.job.classList.toggle('active', this.jobActive = !!job.active);
     const accent = job.colour ?? '';
     if (this.jobAccent !== accent) this.job.style.setProperty('--job-accent', this.jobAccent = accent);
@@ -348,10 +361,10 @@ export class RoamHud {
     const arrow = TURN_ARROWS[guide.kind];
     const text = guide.kind === 'around' ? 'Turn around when clear' :
       'Turn ' + guide.kind + (guide.street ? ' onto ' + guide.street : '');
-    const distance = Number.isFinite(guide.distance) ? (guide.distance < 6 ? 'Now' : distanceText(guide.distance)) : '';
+    const distance = Number.isFinite(guide.distance) ? (guide.distance < 6 ? 'Now' : steady(distanceText(guide.distance))) : '';
     if (this.navArrow.textContent !== arrow) this.navArrow.textContent = arrow;
     if (this.navText.textContent !== text) this.navText.textContent = text;
-    if (this.navDistance.textContent !== distance) this.navDistance.textContent = distance;
+    setText(this.navDistance, distance);
     const near = Number.isFinite(guide.distance) && guide.distance <= 35;
     if (this.navDistance.classList.contains('near') !== near) this.navDistance.classList.toggle('near', near);
   }
@@ -456,7 +469,7 @@ export class RoamHud {
     this.heat.classList.toggle('seen', watched);
     const label = level ? POLICE_STATUS[phase] ?? '' : '';
     if (this.heatStatus.textContent !== label) this.heatStatus.textContent = label;
-    this.heatTimer.textContent = left ? `Clear in ${left}s` : '';
+    setText(this.heatTimer, left ? `Clear in ${left}s` : '');
     this.heatTimer.hidden = !left;
     this.arrestMeter.hidden = !arrest;
     this.arrestMeter.setAttribute('aria-valuenow', arrest);
@@ -508,7 +521,7 @@ export class RoamHud {
   drawMap(x, z, heading, camYaw, radius = 160, job = null, peers = [], showStreet = true) {
     const street = showStreet ? this.street(x, z, camYaw) : '';
     if (this.lastStreet !== street) {
-      this.streetName.textContent = this.lastStreet = street;
+      setText(this.streetName, this.lastStreet = street);
       this.streetName.hidden = !street;
     }
     const extra = globalThis.localMapMarks, layer = this.radarLayer?.active() ? this.radarLayer : null, turn = job?.guidance;

@@ -187,8 +187,8 @@ export function wheelPaint(weather = null, indoor = false) {
         // Vents: slots through a wheel cover, round holes through a pressed dish.
         bool cover=vWheel.x>.4735;
         float n=cover ? 10.0 : 8.0, a=(fract(atan(vWheel.z,vWheel.y)/6.2831853*n)-.5)/n*6.2831853;
-        float across=abs(a)*wheelR, r0=cover ? .43 : .435, long=cover ? .07 : .0;
-        float hole=length(vec2(across,max(abs(wheelR-r0)-long,0.0)))-(cover ? .035+.12*(wheelR-r0) : .045);
+        float across=abs(a)*wheelR, r0=cover ? .43 : .435, stretch=cover ? .07 : .0;
+        float hole=length(vec2(across,max(abs(wheelR-r0)-stretch,0.0)))-(cover ? .035+.12*(wheelR-r0) : .045);
         float open=1.0-smoothstep(-wheelPx,wheelPx,hole);
         diffuseColor.rgb*=1.0-.93*open;
         wheelMetal=(cover ? .45 : .12)*(1.0-open);

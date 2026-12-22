@@ -100,6 +100,7 @@ import { PhoneSystem } from './phone-system.js';
 import { TrainRoam } from './train-roam.js';
 import { AmbientLife } from './ambient-life.js';
 import { inSight, nearestPlayer, SIGHT } from './despawn-sight.js';
+import { drawFrame, drawOwn } from './linear-frame.js';
 
 const PEDS_FOR = { low: 12, medium: 20, high: 30 };
 
@@ -887,6 +888,7 @@ export class Roam {
       const wasAir = v.air || 0;
       hits = flown ? [] : vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
         snow: this.roadSnow, wetness: this.systems.weather.wetness, assist: true, ...this.destruct?.near(v) }).hits;
+      if (this.together?.struck) hits.push(...this.together.takeStruck(v)); // another player's car ran into this one
       if (v.air > 0) this.airPeak = Math.max(this.airPeak || 0, v.air);
       else if (this.airPeak) {
         const peak = wasAir > 0 ? this.airPeak : 0;
@@ -932,7 +934,7 @@ export class Roam {
         const strength = Math.max(h.absorbed ?? h.speed, (h.scrape ?? 0) * .32);
         if (strength > impact) { impact = strength; strongest = h; }
         this.emit('hit', { by: 'me', target: h.kind, id: h.id, speed: h.speed, vehicleId: v.id,
-          kind: h.kind === 'vehicle' ? 'vehicle' : 'world', damage: 0, weapon: 'vehicle', point: [v.x, v.y + 1, v.z], from: [v.x, v.y + 1, v.z] });
+          kind: h.kind === 'vehicle' ? 'vehicle' : 'world', damage: 0, weapon: 'vehicle', nx: h.nx, nz: h.nz, point: [v.x, v.y + 1, v.z], from: [v.x, v.y + 1, v.z] });
       }
     }
     if (impact > 0 && this.time >= this.impactAt + 0.23) {
@@ -3182,18 +3184,16 @@ export class Roam {
       const sound = this.game.sound;
       const reverse = v.speed < -0.30 || (Math.abs(v.speed) < 0.20 && this.driveLoad < -0.12);
       const gear = reverse ? 'R' : sound?.enabled && sound.roadSound?.vehicle === v ? sound.roadSound.gear + 1 : null;
-      this.lighting?.hide();
-      this.cockpit.render(r, this.scene, this.camera, {
+      // linear-frame.js: into a linear target, so the city keeps the programs it was prepared with
+      drawOwn(r, this.lighting, () => this.cockpit.render(r, this.scene, this.camera, {
         time: this.time, throttle: this.driveLoad, braking: this.driveBraking, gear, live,
         signal: this.indicators.side, handbrake: this.driveHandbrake,
         rain: this.visibleWeather.rain, reducedMotion: this.weatherFrame.reducedMotion,
         night: this.visibleWeather.night, headlights: lampStrength > 0 || this.highBeams, highBeams: this.highBeams, look: this.cityLook,
-      });
-    } else if (this.lighting && (this.weatherFrame.graphicsRung ?? 0) < 2) {
-      this.lighting.render(this.scene, this.camera, this.visibleWeather);
+      }));
     } else {
-      this.lighting?.hide();
-      r.render(this.scene, this.camera);
+      // linear-frame.js: rung 2 and up keep the pipeline's programs instead of drawing straight to the canvas
+      drawFrame(r, this.lighting, this.scene, this.camera, this.visibleWeather, this.weatherFrame.graphicsRung);
     }
     this.postcards?.finishFrame();
   }

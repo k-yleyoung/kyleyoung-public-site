@@ -472,7 +472,7 @@ export class CityGoals {
       h('h2', { text: rank.name + ' · ' + points + ' / ' + total }),
       bar,
       h('p', { class: 'town-hint', text: rank.next ? rank.toNext + ' more to become ' + rank.next + '. Goals pay a reward once; landmarks pay a $' + LANDMARK_FEE + ' finder’s fee.'
-        : 'Every goal and landmark found. Chillicothe is yours.' }));
+        : points < total ? 'The top rank. ' + (total - points) + (total - points === 1 ? ' goal or landmark is' : ' goals and landmarks are') + ' still out there.' : 'Every goal and landmark found. Chillicothe is yours.' }));
     const { today } = this.town.state;
     const lines = dayProgress(today, dayCounts(this.town.state));
     if (lines.length) {

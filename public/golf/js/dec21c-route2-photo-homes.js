@@ -797,7 +797,7 @@ picture(4757, 'Crescent Drive', [-756.42, 2537.6], [
 ]);
 picture(4758, 'Crescent Drive', [-756.42, 2537.6], [], [
   // Red-brown brick over a pale stucco basement, light brown hip roof.
-  [584427537, { ...plain, wall: 'brick', wallColour: '#94594a', wall2: { where: 'lower', material: 'stucco', colour: '#bdbab3' }, roofColour: '#aaa093', trim }, { parts: sections(3.1362, 223.27, [-774.27, 2509.29, 14.7, 9.4, 3.75, 5.55, 'hip']) }],
+  [584427537, { ...plain, wall: 'brick', wallColour: '#94594a', wall2: { where: 'lower', material: 'stucco', colour: '#bdbab3' }, roofColour: '#aaa093', trim }, { parts: sections(3.1362, 223.27, [-774.61, 2509.34, 15.2, 9.5, 3.75, 5.55, 'hip']), outline: [[-770.3, 2502.01], [-770.23, 2516.51], [-779.03, 2516.56], [-779.1, 2502.06]] }],
 ]);
 
 // ================================================= Dickinson Street, north

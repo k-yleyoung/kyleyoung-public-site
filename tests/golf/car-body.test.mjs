@@ -150,7 +150,7 @@ test('mid-distance cars use the mid batch and older kinds still carry front-wind
   const views = new VehicleViews(VEHICLES, { max: 4 });
   views.setPixelScale(600);
   views.begin({ x: 0, y: 1, z: 0 });
-  views.add({ id: 'traffic:7', kind: 'car', variant: 'midsize', x: 40, z: 0 });
+  views.add({ id: 'traffic:7', kind: 'car', variant: 'midsize', x: (views.bodyRadius + views.midRadius) / 2, z: 0 });
   views.add({ id: 'traffic:8', kind: 'car', variant: 'midsize', x: 200, z: 0 });
   views.add({ id: 't', kind: 'truck', x: 6, z: 0 });
   views.end();
