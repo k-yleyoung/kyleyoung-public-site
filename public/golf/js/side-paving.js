@@ -67,6 +67,9 @@ const PAIR_LINE = Object.freeze({
 // The way out of the southbound left bay: the map cuts across the grass of the median.
 const LEFT_TURN = Object.freeze({ id: 550181769, pts: [[239.1, 269.4], [243, 276.5], [245.4, 284], [249, 290], [255, 294], [264, 297.3]] });
 
+/** The ways through the median of US 36 at Mitchell Avenue: bare paving, not ramps with edge lines. */
+const MEDIAN_LINKS = new Set([1483981362, 1483981363]);
+
 /** Concrete between the slips and the street at the signal of Business 36, with the masts on it. */
 export const ISLANDS = Object.freeze([
   [[206.6, 3763], [206.8, 3780.3], [191.5, 3780.3], [198, 3776], [203, 3770]],
@@ -80,6 +83,7 @@ export function straightenPair(roads) {
   return roads.map((road) => {
     if (road.id === LEFT_TURN.id && road.pts?.length > 2) return { ...road, pts: LEFT_TURN.pts, surface: 'asphalt', kerb: 'none' };
     if (road.id === 550181768) return { ...road, surface: 'asphalt', kerb: 'none' }; // and the way in from the cross street
+    if (MEDIAN_LINKS.has(road.id)) return { ...road, surface: 'asphalt', markings: 'none' };
     const parts = PAIR_LINE[road.id];
     if (!parts || !(road.pts?.length >= 2)) return road;
     const down = road.pts.at(-1)[1] > road.pts[0][1], own = down ? road.pts : road.pts.slice().reverse();
