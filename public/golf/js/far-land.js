@@ -181,9 +181,9 @@ export function plantedWoods(world) {
  * which the ground tiles draw themselves; `treeRange`: the same for the trees.
  */
 export function farLandGeometry(tiles, heightAt, woods) {
-  const most = tiles.length * 170 + woods.length * 8, blocks = new Map();
+  const most = tiles.length * 170 + woods.length * 9, blocks = new Map();
   const positions = new Float32Array(most * 3), rects = new Int16Array(most * 4), crowns = new Uint8Array(most);
-  const indices = new Uint32Array(tiles.length * 600 + woods.length * 30);
+  const indices = new Uint32Array(tiles.length * 600 + woods.length * 36);
   let count = 0, drawn = 0, opened = 0;
   const strips = [];
   const triangle = (a, b, c) => { indices[drawn++] = a; indices[drawn++] = b; indices[drawn++] = c; };
@@ -237,12 +237,21 @@ export function farLandGeometry(tiles, heightAt, woods) {
       const rect = w.near ? [w.x0, w.z0, w.x1, w.z1].map(Math.round) : null;
       const corners = [[w.x0, w.z0], [w.x1, w.z0], [w.x1, w.z1], [w.x0, w.z1]];
       const foot = [], top = [];
+      let within = 0;
       for (const [x, z] of corners) {
         const y = heightAt(x, z, !w.near);
         foot.push(vertex(x, y - 1, z, rect, 1));
-        top.push(vertex(x, y + w.height * (0.84 + 0.34 * hash(x, z)), z, rect, 2));
+        // Low along the outside of a wood, where the crowns reach down, and full height within.
+        const inside = filled[at(x - 6, z - 6)] && filled[at(x + 6, z - 6)] && filled[at(x + 6, z + 6)] && filled[at(x - 6, z + 6)];
+        if (inside) within++;
+        top.push(vertex(x, y + w.height * (inside ? 0.84 + 0.30 * hash(x, z) : 0.46 + 0.22 * hash(x, z)), z, rect, 2));
       }
-      triangle(top[0], top[3], top[1]); triangle(top[1], top[3], top[2]);
+      if (within > 1) { triangle(top[0], top[3], top[1]); triangle(top[1], top[3], top[2]); }
+      else {
+        const mx = (w.x0 + w.x1) / 2, mz = (w.z0 + w.z1) / 2;
+        const crown = vertex(mx, heightAt(mx, mz, !w.near) + w.height * (0.96 + 0.20 * hash(mz, mx)), mz, rect, 2);
+        for (let i = 0; i < 4; i++) triangle(top[(i + 1) % 4], top[i], crown);
+      }
       for (let i = 0; i < 4; i++) {
         const n = (i + 1) % 4;
         if (buried(corners[i], corners[n])) continue;
@@ -307,12 +316,12 @@ export function createFarLand(world, plate, uniforms, { tiles, heightAt, tileRan
         float up = vCrown - 1.0;
         if (upright > 0.5 && up > 0.56 + 0.52 * crowns) discard;
         float seen = 1.0 - smoothstep(3.0, 11.0, footprint);
-        float clump = mix(0.5, vnoise(p * 0.17) * 0.6 + vnoise(p * 0.52 + 3.0) * 0.4, seen);
+        float clump = mix(vnoise(p * 0.045) * 0.55 + vnoise(p * 0.11 + 5.0) * 0.45, vnoise(p * 0.17) * 0.6 + vnoise(p * 0.52 + 3.0) * 0.4, seen);
         vec3 leaf = mix(vec3(0.062, 0.096, 0.024), vec3(0.142, 0.196, 0.052), clump);
         float turn = smoothstep(1.7, 2.1, uVegSeason.x) * (1.0 - smoothstep(2.9, 3.1, uVegSeason.x));
         leaf = mix(leaf, mix(vec3(0.20, 0.13, 0.045), vec3(0.30, 0.15, 0.04), clump), 0.7 * turn);
         leaf = mix(vec3(0.150, 0.125, 0.100) * (0.7 + 0.6 * clump), leaf, clamp(uVegSeason.y, 0.0, 1.0));
-        float lit = mix(1.0, (0.46 + 0.44 * smoothstep(0.05, 0.75, up)) * (0.86 + 0.34 * max(0.0, dot(face, uSunDir))), upright);
+        float lit = mix(0.72 + 0.36 * max(0.0, dot(face, uSunDir)), (0.46 + 0.44 * smoothstep(0.05, 0.75, up)) * (0.86 + 0.34 * max(0.0, dot(face, uSunDir))), upright);
         return leaf * lit;
       }
       void main() {

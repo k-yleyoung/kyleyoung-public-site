@@ -7,6 +7,7 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { LAWN, MAT_GROUND_GLSL } from '../../public/golf/js/mat-ground.js';
 import { LAWN_FIELDS } from '../../public/golf/js/lawn-ground.js';
 import { TALL, TALL_RANGE, createTallGrass, groundContext, tallGrassAtlas, tallPlant } from '../../public/golf/js/grass.js';
+import { pavingAt, scalarGLSL } from './paving-tile.mjs';
 import { THICKET_RANGE, createThickets, thicketChunk } from '../../public/golf/js/veg-hedges.js';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -69,9 +70,29 @@ test('the grass grade runs on every ground layer before wetness, sparing soil, p
 
 test('lot oil stains stay small and skip ground the cover map calls vegetation', () => {
   const lot = MAT_GROUND_GLSL.slice(MAT_GROUND_GLSL.indexOf('vec3 matGroundLot('), MAT_GROUND_GLSL.indexOf('void matGroundWet('));
-  assert.match(lot, /float oil = smoothstep\(0\.74, 0\.9, mtNoise\(p \* 0\.8 /);
   assert.match(lot, /#ifdef GROUND_COVER[\s\S]*tCover[\s\S]*oil \*= 1\.0 - smoothstep/);
-  assert.match(lot, /oil \* 0\.4\)/);
+  // The shader's own formula on its own tile, over four squares of 36 m.
+  const oil = scalarGLSL(`return ${/float oil = ([^;]+);/.exec(lot)[1]};`), N = 450, step = 0.08;
+  let stained = 0, largest = 0;
+  for (const [x, z] of [[0, 0], [300, -700], [-900, 1400], [1200, 2100]]) {
+    const map = new Uint8Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) stained += map[j * N + i] = oil(pavingAt(x + i * step, z + j * step)) > 0.5;
+    for (let q = 0; q < N * N; q++) if (map[q]) {
+      const open = [q], box = [N, 0, N, 0];
+      map[q] = 0;
+      while (open.length) {
+        const p = open.pop(), i = p % N, j = (p - i) / N;
+        box[0] = Math.min(box[0], i); box[1] = Math.max(box[1], i); box[2] = Math.min(box[2], j); box[3] = Math.max(box[3], j);
+        for (const [a, b] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) if (a >= 0 && b >= 0 && a < N && b < N && map[b * N + a]) { map[b * N + a] = 0; open.push(b * N + a); }
+      }
+      largest = Math.max(largest, (box[1] - box[0] + 1) * step, (box[3] - box[2] + 1) * step);
+    }
+  }
+  const share = stained / (4 * N * N);
+  assert.ok(share > 0.003 && share < 0.04, `stained share ${share}`);
+  assert.ok(largest < 1.5, `the largest stain is ${largest} m`);
+  const [, r, g, b, strength] = /ground \*= mix\(vec3\(1\.0\), vec3\(([\d.]+), ([\d.]+), ([\d.]+)\), oil \* ([\d.]+)\);/.exec(lot).map(Number);
+  for (const channel of [r, g, b]) assert.ok((1 - channel) * strength <= 0.21, 'faint');
 });
 
 test('bare soil in lawns is rare and small (was blotches over a tenth of the yard)', () => {

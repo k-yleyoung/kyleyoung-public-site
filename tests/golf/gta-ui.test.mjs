@@ -10,6 +10,8 @@ import { RoamHud, setText, steady } from '../../public/golf/js/hud-roam.js';
 import { WheelState } from '../../public/golf/js/combat-wheel.js';
 import { CombatArms } from '../../public/golf/js/combat-arms.js';
 import { newLoadout } from '../../public/golf/js/roam-combat.js';
+import { PhoneView } from '../../public/golf/js/phone-view.js';
+import { PhoneSystem } from '../../public/golf/js/phone-system.js';
 
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
@@ -171,4 +173,25 @@ test('changing numbers keep their text node, and far distances move in steps of 
   setText(el, '26');
   assert.equal(node.data, '26');
   assert.deepEqual(['617 m', '999 m', '100 m', '99 m', '1.2 km', '45 s', 'Now', ''].map(steady), ['620 m', '990 m', '100 m', '99 m', '1.2 km', '45 s', 'Now', '']);
+});
+
+test('a phone drawn small sets its small print larger, never under 12 px at 720 px high', () => {
+  const window0 = { innerHeight: globalThis.innerHeight, innerWidth: globalThis.innerWidth, document: globalThis.document };
+  try {
+    for (const [innerWidth, innerHeight, touch] of [[1280, 720, false], [1920, 1080, false], [844, 390, true], [390, 844, true]]) {
+      Object.assign(globalThis, { innerWidth, innerHeight, document: { body: { classList: { contains: () => touch } } } });
+      const vars = {}, view = { el: { style: { setProperty: (k, v) => { vars[k] = +v; } }, classList: { toggle() {} } }, holder: { style: {} }, place() {} };
+      PhoneView.prototype.fit.call(view);
+      assert.ok(12 * vars['--ph-grow'] * view.scale >= 12, `${innerWidth}x${innerHeight}: ${12 * vars['--ph-grow'] * view.scale}`);
+    }
+  } finally { Object.assign(globalThis, window0); }
+});
+
+test('Appearance, Light still gives the phone pale pages, and Automatic does not', () => {
+  for (const [appearance, lit] of [['light', true], ['auto', false], ['dark', false]]) {
+    const on = new Set(), page = { matches: () => false, querySelector: () => null, classList: { add: (c) => on.add(c), contains: (c) => on.has(c), toggle: (c, v) => (v ? on.add(c) : on.delete(c)) } };
+    PhoneSystem.prototype.render.call({ stack: [{ id: 'settings', build: () => page }], view: { show() {} }, prefs: { appearance }, dark: PhoneSystem.prototype.dark, r: {} });
+    assert.equal(on.has('ph-lit'), lit, appearance);
+    assert.equal(on.has('ph-dark'), appearance === 'dark', appearance);
+  }
 });
