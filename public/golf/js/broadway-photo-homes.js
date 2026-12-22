@@ -67,8 +67,8 @@ bwySurvey('Broadway Street', [924.16, 1382.83], [
   [900620413, [2559, 2555, 2557], {
     style: bwySiding('#ebe3c2', '#5a4e46', bwyRust),
     fit: bwyBase(.6, 'brick', '#84483a'),
-    add: [bwyPorch(.02, .64, 2.1, 'shed', 3, { roofRise: .35, postWidth: .2, colour: bwyRust, postColour: '#3e3433',
-        deckColour: '#7e7469', postBase: { colour: '#84483a', material: 'brick', width: .4, height: .95, toGrade: true } }),
+    add: [bwyPorch(.02, .64, 2.1, 'shed', 3, { roofRise: 1.04, postWidth: .2, colour: bwyRust, postColour: '#3e3433',
+        deckColour: '#7e7469', postBase: { colour: '#84483a', material: 'brick', width: .4, height: .95, toGrade: true }, eave: 2.16, datum: 243.89 }),
       { ...bwyCladding(.02, .64, 'brick', '#84483a', .95), face: 'front' },
       bwyDoor(.36, '#efe7cc', .5), bwyLamp(.28), bwySash(.14, .8, null, 1.05, 1.25), bwySash(.52, .8, null, 1.05, 1.25),
       bwySash(.82, .9, null, 1.0, 1.3), bwyDrain(.64),

@@ -1391,8 +1391,9 @@ picture(4803, 'Broadway Street', [904.87, 812.08], [
   // with a white rail and a white lattice screen at its end.
   [380753559, {
     extra: { front: 4.7855 }, parts: [P(-7, 7.3, -5.6, 5.6, 3.05, 5.3, 'hip', 'u')],
-    style: siding('#838d9d', '#a39a92', trim), fit: base(.25, '#7c8492'), driveway: P.drive(6, 5.6, 5.5),
+    style: siding('#838d9d', '#a39a92', trim), fit: { ...base(.25, '#7c8492'), roofOutline: [[942.74, 793.78], [938.25, 793.48], [937.85, 799.46], [931.11, 799.01], [932.08, 784.79], [943.3, 785.55]] }, driveway: P.drive(6, 5.6, 5.5),
     add: [triple(.1, 2, .8, 1.5), { ...glass('front', .375, 3.4, .75, 1.55, trim, [4, 1]) }, door(.58, '#4a4c52', .3), pair(.72, 1.7, 1.2, .8), under(.52, .85, 1.6, 2, { railing: [0, .5] }), boards('front', .86, 1, .1, 2.5, '#e4e7e8', 'plain')],
+    outline: [[942.74, 793.78], [938.25, 793.48], [937.85, 799.46], [931.11, 799.01], [931.26, 796.87], [932.85, 796.98], [933.17, 792.27], [931.58, 792.15], [932.08, 784.79], [943.3, 785.55]],
   }],
 ]);
 
@@ -1797,9 +1798,10 @@ picture(4835, '15th Street', [640.64, 726.79], [
   // Blue-grey lap ranch, apricot-brown hip roof: roofed porch at the middle on grey
   // posts, two white garage doors with a strip of lights.
   [425385153, {
-    style: siding('#a9b9c4', '#c18c6e', trim), fit: base(.25, '#cfcbc0', 'block'), driveway: P.drive(6.8, 4.8, 6),
+    style: siding('#a9b9c4', '#c18c6e', trim), fit: { ...base(.25, '#cfcbc0', 'block'), roofOutline: [[614.18, 712.76], [604.64, 712.64], [604.89, 691.96], [614.44, 692.07]] }, driveway: P.drive(6.8, 4.8, 6),
     add: [pair(.115, 1.5, .85, 1.25), under(.4, .7, 1.8, 3, { colour: '#8fa0a6', postWidth: .13 }), door(.55, white, .3), pair(.45, 1.5, .8, 1.3), three(.635, 2, .7, 1.45), overhead(.765, 2.5, 2.1), overhead(.9, 2.5, 2.1), sash(.32, .9, null, .9, 1.25, 'left'), sash(.55, .65, null, 1.1, .9, 'left'), sash(.77, .9, null, .9, 1.25, 'left')],
     planting: [bush(.37, 1.6, 1.5, '#5f7a3a', 1.4)],
+    outline: [[614.36, 698.17], [612.56, 698.18], [612.48, 704.43], [614.28, 704.42], [614.18, 712.76], [604.64, 712.64], [604.89, 691.96], [614.44, 692.07]],
   }],
 ]);
 

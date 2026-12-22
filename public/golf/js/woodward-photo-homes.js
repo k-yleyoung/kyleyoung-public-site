@@ -107,9 +107,9 @@ wdwSurvey('Woodward Street', [846.04, 1422.39], [
   [960142929, [2516, 2524, 2514], {
     style: wdwSiding('#efefea', '#7d857e'),
     fit: wdwBase('concrete', '#9a978f', .55),
-    add: [wdwPorch(.04, .82, 2.2, 'shed', 3, { railing: true, postWidth: .2, roofRise: .35, colour: wdwWhite,
+    add: [wdwPorch(.04, .82, 2.2, 'shed', 3, { railing: true, postWidth: .2, roofRise: 0.76, colour: wdwWhite,
         postColour: wdwWhite, roofColour: '#7d857e', deckColour: '#8c877e', skirtColour: '#ecebe5',
-        postBase: { colour: '#8a4e3e', material: 'brick', width: .46, height: .85, toGrade: true } }),
+        postBase: { colour: '#8a4e3e', material: 'brick', width: .46, height: .85, toGrade: true }, eave: 3.03, datum: 243.62 }),
       wdwSash(.2, .86, null, 1.0, 1.25), wdwDoor(.45, wdwWhite, .5), wdwLamp(.52), wdwSash(.68, .86, null, 1.0, 1.25),
       { kind: 'dormer', face: 'front', pos: [833.6, 1443.5], style: 'gable', w: 2.2, wallHeight: 1.3, windowPanes: [2, 2] },
       wdwStack([834.7, 1440.3], 243.31, 7.3, .7, '#8a4434'),

@@ -20,6 +20,7 @@
 //     the frame edge of 89 behind a tree; its brick east gable, raised
 //     siding block and upper gable cannot be placed from one oblique view).
 import { frontage as wnFrontage, applyStreetFit as wnApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: wnWhite, door: wnDoor, lamp: wnLamp, bed: wnBed } = wnFrontage;
 
@@ -301,12 +302,14 @@ wnSurvey('Bryan Street', [-623.92, 1275.01], [
   // a pair of sash on the east wall (64).
   [764281645, [64], {
     style: { wall: 'siding', wallColour: '#e6e1cc', roof: 'hip', roofColour: '#8b8076', trim: '#f1efe6', porch: 'full' },
-    fit: wnBase(.8, '#9c978e', 'block'),
+    fit: { ...wnBase(.8, '#9c978e', 'block'), roofOutline: [[-635.12, 1302.27], [-641.42, 1302.38], [-641.66, 1288.58], [-635.36, 1288.47]], parts: sections(-1.588, 233.89, [-638.34, 1295.47, 7, 14.5, 3.3, 5.25, 'hip', 'd']) },
     add: [wnSash(.095, .8, .9, 1.4), wnDoor(.27, '#f1efe6', .45), wnSash(.49, .85, .9, 1.4),
-      { kind: 'dormer', face: 'front', u: .45, w: 2.2, style: 'hip' },
+      
       wnPorch(0, 1, 2.4, 'main', 3, { postWidth: .32, colour: '#ece8d8', railing: [0, 1], stepAt: .58,
-        skirt: 'lattice', skirtColour: '#f1efe6', concreteColour: '#9c978e' }),
-      wnSash(.77, .75, .9, 1.4, 'left'), wnSash(.84, .75, .9, 1.4, 'left')],
+        skirt: 'lattice', skirtColour: '#f1efe6', concreteColour: '#9c978e', surveyedSupports: true }),
+      wnSash(.77, .75, .9, 1.4, 'left'), wnSash(.84, .75, .9, 1.4, 'left'),
+      { kind: 'dormer', face: 'front', pos: [-638.43, 1290.22], style: 'hip', w: 2.0, wallHeight: .6, rise: .3, windowPanes: [1, 1], windowWidth: 1.2, windowHeight: .35 }],
+    outline: [[-635.12, 1302.27], [-641.42, 1302.38], [-641.62, 1290.98], [-635.32, 1290.87]],
   }],
 ]);
 // <</wn-group A>>
