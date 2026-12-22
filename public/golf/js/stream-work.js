@@ -129,6 +129,9 @@ export class UploadFeed {
 
   get pending() { return this.queue.length + this.primed.length; }
 
+  /** Whether something with a priority under `limit` is still on its way. */
+  waits(limit) { return this.queue.some(e => e.priority < limit) || this.primed.some(e => e.priority < limit); }
+
   /** Take `meshes` (in the scene, not visible) up, nearest `priority` first; `done` is called once they all are. */
   add(meshes, priority, done) {
     const list = meshes.filter(Boolean);

@@ -866,11 +866,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
           if (buildGeometry(12) > 0) { setTimeout(step, 0); return; }
           builtAt = performance.now();
         }
-        // While frames are drawn the graphics chip takes the last blocks up; behind the loading screen nothing is, yet.
-        const now = performance.now();
-        if (feed.pending && now - updatedAt < 250 && now - builtAt < 1500) { setTimeout(step, 4); return; }
-        feed.flush();
-        trees.refill(x, z);
+        // While frames are drawn the graphics chip takes the blocks around the point up, and the trees fill in.
+        const now = performance.now(), drawing = now - updatedAt < 250;
+        if (drawing && feed.waits(radius) && now - builtAt < 1500) { setTimeout(step, 4); return; }
+        // Behind the loading screen nothing is drawn yet.
+        if (!drawing) { feed.flush(); trees.refill(x, z); }
         terrain.update(x, z, 0, groundRadius);
         resolve();
       };
