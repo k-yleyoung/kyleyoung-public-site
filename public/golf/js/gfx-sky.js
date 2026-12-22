@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { ATMOSPHERE_GLSL, duskFade, hazeFor, luminance, probeSky, skyRadiance, skySun, sunTransmittance } from './gfx-atmosphere.js';
 import { NOISE_GLSL, OVERCAST_FRAME_GAIN, PHOTO_OVERCAST, SKY, sunDirection } from './terrain.js';
 import { postParameters, ungradeColour } from './gfx-post.js';
+import { noiseUniforms } from './noise-map.js';
 
 const RING = 6;
 const NOON = sunDirection();
@@ -307,7 +308,10 @@ vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
   high += 0.8 * (vec2(vnoise(high * 0.3), vnoise(high * 0.3 + 9.4)) - 0.5);
   vec2 along = vec2(0.94, 0.34);
   vec2 comb = vec2(dot(high, along), dot(high, vec2(-along.y, along.x)) * 2.6);
-  float wisps = fbm(comb * 1.7) * smoothstep(0.6, 0.8, fbm(high * 0.4 + 7.0));
+  // Most of the sky has no patch of them: below this the streaks could not show.
+  float patches = smoothstep(0.6, 0.8, fbm(high * 0.4 + 7.0));
+  if (patches < 0.3) return vec4(col, alpha);
+  float wisps = fbm(comb * 1.7) * patches;
   float cirrus = smoothstep(0.3, 0.6, wisps) * smoothstep(0.05, 0.3, d.y) * (1.0 - smoothstep(0.3, 0.7, uCloud)) * 0.26;
   vec3 cirrusCol = mix(fill * 1.2 + light * 0.55, night, uGfxDusk);
   float behind = (1.0 - alpha) * cirrus * fade;
@@ -396,10 +400,11 @@ export function installSky(scene, weatherUniforms, tier = 'high') {
   const u = material.uniforms;
   for (const [k, v] of Object.entries(weatherUniforms ?? {})) if (k.startsWith('uGfx')) u[k] = v;
   for (const [k, v] of Object.entries(skyUniforms())) u[k] ??= v;
+  Object.assign(u, noiseUniforms());
   u.uRain ??= weatherUniforms?.uRain ?? { value: 0 };
   material.defines = {
     ...material.defines, ATMO_STEPS: STEPS[tier] ?? STEPS.high, ATMO_SUN: '0.0075',
-    GFX_CLOUD_STEPS: CLOUD_STEPS[tier] ?? CLOUD_STEPS.high,
+    GFX_CLOUD_STEPS: CLOUD_STEPS[tier] ?? CLOUD_STEPS.high, NOISE_MAP: 1,
   };
   material.fragmentShader = SKY_FRAGMENT;
   material.userData.gfxSky = true;
