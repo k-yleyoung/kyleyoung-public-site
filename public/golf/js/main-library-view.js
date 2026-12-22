@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { finish } from './stream-work.js';
 import { Mesher } from './vehicles-view.js';
 
 const WALL = .15;
@@ -241,7 +242,7 @@ function archWindow(mesh, glow, face, u, width, sill, spring, inward, tone = 0xe
   }
 }
 
-function builtIns(mesh, glow, layout) {
+function* builtIns(mesh, glow, layout) {
   const { left, right, front, doorX, lift } = layout.mainLibrary;
   const floor = layout.floor;
   const frontFace = wallFace([left, front, right, front]);
@@ -249,6 +250,7 @@ function builtIns(mesh, glow, layout) {
     for (const along of [3.65, 7.15, doorX - left, 20.80, 24.28]) {
       const overDoor = along === doorX - left;
       archWindow(mesh, glow, frontFace, along, overDoor ? 1.48 : 1.38, overDoor ? 2.62 : 1.47, 2.74, 1, 0xc6d1c0);
+      yield;
     }
     for (const side of [-1, 1]) {
       frontFace.box(mesh, doorX - left + side * 1.38, 1.44, .105, .27, 2.79, .10, hex(COLOURS.darkOak));
@@ -618,27 +620,36 @@ function millwork(mesh, glassMesh, prop, variant) {
   if (glass.p.length) glassMesh.geometry(glass.build(), null, matrix);
 }
 
-export function buildMainLibrary(layout) {
+export function buildMainLibrary(layout) { return finish(mainLibrarySteps(layout)); }
+
+/** buildMainLibrary a step at a time (interior-warmup.js builds the ground floor while its door is near). */
+export function* mainLibrarySteps(layout) {
   const solid = new Mesher(), carpet = new Mesher(), glass = new Mesher(), glow = new Mesher(), ceiling = new Mesher();
   const stone = new Mesher();
   const lamps = new THREE.Group();
   lamps.name = 'Library pendant lights';
   for (const room of layout.rooms) {
     floorMesh(CARPETED.has(room.finish) ? carpet : stone, room);
+    yield;
     ceilingTiles(ceiling, room);
+    yield;
     ceilingLights(ceiling, room, layout, lamps);
+    yield;
   }
-  layout.walls.forEach((wall,i) => wallMesh(solid, glass, wall, layout.wallStyles[i]));
+  for (const [i, wall] of layout.walls.entries()) { wallMesh(solid, glass, wall, layout.wallStyles[i]); yield; }
   layout.doors.forEach(door => doorFrame(solid, glow, door));
-  builtIns(solid, glow, layout);
-  layout.props.forEach((prop,index) => millwork(solid, glass, prop, index));
+  yield;
+  yield* builtIns(solid, glow, layout);
+  for (const [index, prop] of layout.props.entries()) { yield; millwork(solid, glass, prop, index); }
   if (layout.floor === 0) circulationCanopy(ceiling, layout.mainLibrary.doorX);
+  yield;
   const group = new THREE.Group();
   group.name = 'Livingston County Main Library';
   group.position.y = layout.levelY;
   const base = new THREE.Mesh(solid.build(), new THREE.MeshLambertMaterial({ vertexColors: true,
     emissive: 0x4b4538, emissiveIntensity: .12 }));
   base.name = 'interior-lit';
+  yield;
   if (glass.p.length) {
     const panes = new THREE.Mesh(glass.build(), new THREE.MeshBasicMaterial({ vertexColors: true,
       opacity: .24, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
@@ -648,6 +659,7 @@ export function buildMainLibrary(layout) {
   const daylight = new THREE.Mesh(glow.build(), new THREE.MeshBasicMaterial({ vertexColors: true,
     toneMapped: false, side: THREE.DoubleSide }));
   daylight.name = 'Library daylight and indicators';
+  yield;
   const cut = (layout.levelY + layout.wallHeight + .11).toFixed(3);
   const material = new THREE.MeshBasicMaterial({ vertexColors: true });
   material.customProgramCacheKey = () => `main-library-ceiling:${cut}`;
@@ -657,11 +669,14 @@ export function buildMainLibrary(layout) {
   };
   const roof = new THREE.Mesh(ceiling.build(), material);
   roof.name = 'Library ceilings';
+  yield;
   const carpetView = carpetMesh(carpet);
+  yield;
   const stoneView = new THREE.Mesh(stone.build(), new THREE.MeshPhongMaterial({
     vertexColors: true, specular: 0x6b5f4b, shininess: 22,
   }));
   stoneView.name = 'Library polished floors';
+  yield;
   const occlusion = roomOcclusion(layout);
   base.userData.ownedTexture = occlusion.texture;
   lightLibraryMaterial(base.material, occlusion);

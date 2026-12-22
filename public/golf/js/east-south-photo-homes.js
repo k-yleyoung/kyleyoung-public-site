@@ -26,7 +26,7 @@
 //  Outbuildings in targets.json (garages, sheds, carport) are left to the
 //    generator; this pass only takes kind 'house'.
 import { frontage as esFrontage, applyStreetFit as esApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, porch as kitPorch, sash as kitSash, gableLight, door as kitDoor, overhead, boards } from './photo-kit.js';
 
 const { white: esWhite, sash: esSash, door: esDoor, lamp: esLamp, drain: esDrain, porch: esPorch,
   picture: esPicture, garage: esGarage, cladding: esCladding, siding: esSiding } = esFrontage;
@@ -83,18 +83,15 @@ esSurvey('Reynard Street', [973.08, 1915.77], [
   // a low shed roof on the north half: one sash, a wide pair, a white storm
   // door; a red board and one sash on the north wall.
   [345232009, [789, 790], {
-    style: esSiding('#e9e9e4', '#566b4d', '#eeeeea'),
-    fit: { ...esBase(.55, '#8f5544', 'brick'), outlineWalls: false, parts: [
-      { c: [988.3, 1925.8], w: 8.4, d: 7.8, angle: 1.602, eave: 3.35, ridge: 6.0, type: 'gable', ridgeDir: .031, datum: 233.709 },
-      { ...esBox([983.7, 1925.9], [988.3, 1929.7], 233.709, 3.35, 5.1, 'gable', 'ew', .031), roofColour: '#4f4e4b' },
-    ] },
+    style: esSiding('#e9e9e4', '#6f7d6a', '#eeeeea'),
+    fit: { ...esBase(.55, '#8f5544', 'brick'), parts: sections(-3.139, 234.0, [988.24, 1924.53, 5.4, 8.2, 3, 4.7, 'gable', 'w', { roofColour: '#6f7d6a' }], [988.03, 1927.88, 3.9, 8.6, 3.05, 4.95, 'gable', 'd', { roofColour: '#5d5b57' }], [983.34, 1924.27, 3.9, 1.6, 2.3, 2.8, 'shed', 'w', { eaves: [2.8, 2.3], roofColour: '#83705f' }]), wallEaves: 'split', roofOutline: [[992.35, 1921.84], [992.33, 1929.84], [983.73, 1929.82], [983.74, 1926.22], [982.54, 1926.22], [982.55, 1922.32], [984.15, 1922.32], [984.15, 1921.82]] },
     add: [esSash(.114, .5, null, .5, 1.4), esFramed(.301, 1.6, .38, 1.5, 'front', null, '#eeeeea'),
-      { ...esDoor(.509, '#f0f0ec', .55), w: .8 },
-      esPent([[984.19, 1922.1], [984.07, 1926.8], [983.47, 1926.8], [983.59, 1922.1]], [984.13, 1924.4], 236.8, [.55, 0],
-        '#7d6c5d', '#d9d6cf', 'metal'),
+      { ...esDoor(.47, '#f0f0ec', .55), w: .8 },
+      
       esSash(.894, .98, null, .55, 1.65), esGableLight(.8, .3, 3.2, .5),
       esPent([[984.06, 1927.0], [984.0, 1929.6], [983.5, 1929.6], [983.56, 1927.0]], [984.03, 1928.3], 237.05, [.5, 0], '#566b4d'),
       esSash(.41, .45, null, .7, 1.2, 'left'), { ...esCladding(.76, .8, 'wood', '#9c2f2c', 2.2, .4), face: 'left' }],
+    outline: [[992.15, 1922.04], [992.13, 1929.64], [983.93, 1929.62], [983.94, 1926.12], [982.74, 1926.12], [982.75, 1922.42], [984.15, 1922.42], [984.15, 1922.02]],
   }],
 ]);
 
@@ -234,16 +231,14 @@ esSurvey('Orchard Street', [1273.49, 1802.63], [
   // stoop with black iron rails); a front gable at the south end with mint
   // green gable siding, a louvred vent and a pair of sashes (0843).
   [63270349, [843], {
-    style: { ...esSiding('#e9e8e2', '#57524e', '#f1f1ed'), wall2: { material: 'siding', colour: '#a9cbb8', where: 'gables' } },
-    fit: { ...esBase(.2, '#a19d95'), outlineWalls: false, parts: [
-      esBox([1252.5, 1799.7], [1262.8, 1811.9], 240.818, 2.65, 4.4, 'gable', 'ns', -.025),
-      esBox([1256.6, 1799.7], [1262.8, 1805.45], 240.818, 2.9, 4.1, 'gable', 'ew', -.025),
-    ] },
-    add: [{ ...esPicture(.29, 1.95, 1.05, 1.2), panes: [3, 1] }, { ...esDoor(.5, '#3a3733', .45), w: .85 },
-      esPorch(.43, .58, 1.1, 'none', 0, { railing: true, colour: '#1f1f1f', deckColour: '#9a968e', stepAt: .5,
+    style: { ...esSiding('#e9e8e2', '#7a736c', '#f1f1ed'), wall2: { material: 'siding', colour: '#a9cbb8', where: 'gables' } },
+    fit: { ...esBase(.2, '#a19d95'), parts: sections(0.0132, 241.05, [1257.03, 1805.83, 12.6, 9.1, 2.65, 4.15], [1260.98, 1802.48, 5.8, 5.1, 2.75, 3.75, 'gable', 'd']), roofOutline: [[1252.4, 1812.07], [1252.57, 1799.47], [1263.57, 1799.61], [1263.49, 1805.41], [1261.59, 1805.39], [1261.5, 1812.19]] },
+    add: [{ ...esPicture(.29, 1.95, 1.05, 1.2), panes: [3, 1] }, { ...esDoor(.49, '#3a3733', .45), w: .85 },
+      esPorch(.38, .55, 1.1, 'none', 0, { railing: true, colour: '#1f1f1f', deckColour: '#9a968e', stepAt: .5,
         stepRails: true, stepRailColour: '#1f1f1f' }),
       esSash(.726, .82, null, .95, 1.3), esSash(.8, .82, null, .95, 1.3), esVent(.76, 3.1, 'front', .34, .44),
-      esDrain(.52)],
+      esDrain(.01)],
+    outline: [[1252.6, 1811.77], [1252.76, 1799.77], [1263.26, 1799.91], [1263.19, 1805.11], [1261.19, 1805.08], [1261.1, 1811.88]],
   }],
   // Tan vinyl single-storey house with light brown shingles, its gable end
   // to the south: a window in the gable end, the door near the south corner
@@ -520,15 +515,14 @@ esSurvey('Jefferson Street', [771.73, 1535.86], [
   // white handrails near the south end (0494).
   [839161962, [494], {
     style: { ...esSiding('#eeeeea', '#5c4b43', '#f4f4f1'), form: 'two-storey', storeys: 2 },
-    fit: { ...esBase(.6, '#b2a58c', 'stone'), outlineWalls: false, parts: [
-      esBox([782.7, 1526.9], [800.0, 1532.2], 241.443, 5.5, 7.9, 'gable', 'ew', -.027),
-      esBox([782.6, 1521.45], [800.0, 1526.9], 241.443, 3.4, 5.2, 'gable', 'ew', -.027),
-    ] },
+    fit: { ...esBase(.6, '#b2a58c', 'stone'), parts: sections(-3.124, 241.89, [791.28, 1526.8, 9.6, 9.9, 5.6, 10.2, 'hip'], [788.49, 1528.9, 5.3, 4.6, 5.6, 8.4, 'gable', 'd'], [792.98, 1529.38, 4.9, 4.6, 5.6, 8.5], [793.07, 1524.43, 5.2, 4.6, 5.6, 8.5], [798.09, 1525.92, 7.6, 4.7, 3.7, 7, 'gable', 'd']) },
     add: [esSash(.235, 1.0, null, .6, 1.5), esSash(.417, .6, null, .6, 1.5), { ...esDoor(.64, '#f4f4f1', .55), w: .9 },
-      esSash(.84, .8, null, .6, 1.5), { ...esSash(.668, .55, null, .9, 1.2), storey: 1 }, { ...esSash(.722, .55, null, .9, 1.2), storey: 1 },
-      esPorch(.0, .5, 2.5, 'shed', 3, { ...esJeffersonPorch, railing: true }),
-      esPorch(.5, 1.0, 2.5, 'shed', 3, { ...esJeffersonPorch, railing: true, stepAt: .7, stepRails: true, stepRailColour: '#f4f4f1' }),
-      esStack([790.0, 1529.5], 241.443, 8.4, .6, '#8a4a3c')],
+      esSash(.84, .8, null, .6, 1.5), { ...esSash(.685, .55, null, .9, 1.2), storey: 1 }, { ...esSash(.745, .55, null, .9, 1.2), storey: 1 },
+      esPorch(.0, .5, 2.8, 'shed', 3, { ...esJeffersonPorch, railing: true }),
+      esPorch(.5, 1.0, 2.8, 'shed', 3, { ...esJeffersonPorch, railing: true, stepAt: .8, stepRails: true, stepRailColour: '#f4f4f1' }),
+      esStack([792.22, 1527.42], 241.443, 11.2, .7, '#8a4a3c'),
+      kitPorch(0, .5, 2.2, 'shed', 3, { ...esJeffersonPorch, face: 'right', steps: 0 }), { ...kitSash(.13, .7, null, .9, 1.2, 'right'), storey: 1 }, { ...kitSash(.47, .7, null, .9, 1.2, 'right'), storey: 1 }, { ...kitSash(.25, .7, null, .9, 1.2), storey: 1 }, gableLight(.725, .5, 6.7, .7), kitDoor(.3, '#f4f4f1', .55, 'right'), kitSash(.14, .8, null, .7, 1.4, 'right'), kitSash(.5, .8, null, .7, 1.4, 'right'), ...[.35, .7].map(u => kitSash(u, .8, null, .7, 1.4, 'left')), ...[.5, .8].map(u => ({ ...kitSash(u, .7, null, .9, 1.2, 'left'), storey: 1 }))],
+    outline: [[800.31, 1522.16], [800.18, 1529.66], [796.08, 1529.58], [796.04, 1531.58], [786.24, 1531.41], [786.41, 1521.91]],
   }],
   // Taupe lap-sided hip-roofed ranch under grey shingles, a red brick
   // wainscot along the Jefferson front with the door between two white
@@ -769,10 +763,11 @@ esSurvey('Jackson Street', [1025.76, 1609.47], [
   // wainscot and trim under a charcoal steel roof, a little square cupola on
   // the ridge; blank on the east gable end and the south side (2743, 10-16 m).
   [218990218, [2743, 2748], {
-    style: { wall: 'metal', wallColour: '#efefeb', trim: '#5d6166', roofColour: '#5d6166', roofMaterial: 'metal', metalPanelWidth: .9, form: 'other', storeys: 1 },
+    style: { wall: 'metal', wallColour: '#efefeb', trim: '#5d6166', roofColour: '#9da1a3', roofMaterial: 'metal', metalPanelWidth: .9, form: 'other', storeys: 1 },
     fit: { foundation: { height: .1, material: 'concrete', colour: '#a5a39e' }, blankFaces: ['front', 'right'] },
     add: [{ ...esCladding(0, 1, 'metal', '#4a4d52', 1.05, 0), face: 'front' }, { ...esCladding(0, 1, 'metal', '#4a4d52', 1.05, 0), face: 'right' },
-      { kind: 'chimney', pos: [1010.06, 1620.61], datum: 236.989, height: 5.75, w: .9, d: .9, material: 'metal', colour: '#f1f1ed', capColour: '#5d6166' }],
+      { kind: 'chimney', pos: [1010.06, 1620.61], datum: 236.989, height: 5.75, w: .9, d: .9, material: 'metal', colour: '#f1f1ed', capColour: '#5d6166' },
+      overhead(.37, 2.5, 2.0, 'left', '#eeeeea', { frame: '#4a4d52' }), overhead(.71, 4.7, 2.15, 'left', '#eeeeea', { frame: '#4a4d52' }), boards('left', 0, .28, 0, 1.0, '#4a4d52', 'metal'), boards('left', .46, .545, 0, 1.0, '#4a4d52', 'metal'), boards('left', .875, 1, 0, 1.0, '#4a4d52', 'metal')],
   }],
 ]);
 esSurvey('Jackson Street', [1249.01, 1737.59], [

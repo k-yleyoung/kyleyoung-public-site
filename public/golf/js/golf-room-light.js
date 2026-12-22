@@ -4,6 +4,7 @@
 //   material for the lit mesh:         golf ? golfRoomMaterial(layout) : new THREE.MeshLambertMaterial({ vertexColors: true })
 // Both calls are safe no-ops / plain Lambert for any other profile.
 import * as THREE from 'three';
+import { finish } from './stream-work.js';
 import { CHILLICOTHE_CLUBHOUSE, GREEN_HILLS_CLUBHOUSE } from './interiors.js';
 
 export const GOLF_ROOM_PROFILES = new Set([CHILLICOTHE_CLUBHOUSE, GREEN_HILLS_CLUBHOUSE]);
@@ -40,7 +41,10 @@ const segDist2 = (x, z, ax, az, bx, bz) => {
  * Multiplies baked vertex colours by warm pooled fixtures, perimeter daylight, wall-corner occlusion and
  * soft prop contact shadows. Very bright colours (screens, light lenses, signage) are left untouched.
  */
-export function bakeGolfLight(m, layout) {
+export function bakeGolfLight(m, layout) { finish(golfLightSteps(m, layout)); }
+
+/** bakeGolfLight a few thousand corners a step. */
+export function* golfLightSteps(m, layout) {
   if (!isGolfRoom(layout) || !m?.p || !m.c || !m.n) return;
   const { p, n, c } = m;
   const H = layout.wallHeight ?? 2.6;
@@ -51,6 +55,7 @@ export function bakeGolfLight(m, layout) {
     x: pr.x, z: pr.z, hw: pr.w / 2, hd: pr.d / 2,
   }));
   for (let i = 0; i < p.length; i += 3) {
+    if (i % 6000 === 5997) yield;
     const x = p[i], y = p[i + 1], z = p[i + 2];
     const nx = n[i], ny = n[i + 1], nz = n[i + 2];
     const lum = 0.2126 * c[i] + 0.7152 * c[i + 1] + 0.0722 * c[i + 2];

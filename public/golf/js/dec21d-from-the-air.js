@@ -13,7 +13,7 @@ import { photoPass } from './photo-kit.js';
 import { airRows, airGone } from './dec21d-air-rows.js';
 import { farPhotos } from './dec21d-far-photos.js';
 
-const KINDS = { i: 'industrial', c: 'commercial', v: 'civic', h: 'house', g: 'garage', s: 'shed' };
+const KINDS = { i: 'industrial', c: 'commercial', v: 'civic', h: 'house', g: 'garage', s: 'shed', p: 'pavilion' };
 const TYPES = { g: 'gable', h: 'hip', f: 'flat', b: 'gambrel' };
 const IMAGERY = { m: 'MSDIS 2023', n: 'NAIP 2024' };
 const plain = { condition: 'good', garage: { type: 'none', doors: 0 }, shutters: null, chimney: 'none', porch: 'none', dormers: { count: 0, style: 'gable' } };
@@ -21,7 +21,7 @@ const plain = { condition: 'good', garage: { type: 'none', doors: 0 }, shutters:
 // One roof section: w runs along `angle` (a compass heading), d across it, eave and ridge in metres over the datum.
 function section([type, x, z, w, d, angle, eave, ridge, across, roofColour, ridgeAt], datum) {
   return { c: [x, z], w, d, angle, datum, eave, ridge, type: TYPES[type], ridgeDir: +(angle + (across & 1 ? Math.PI / 2 : 0)).toFixed(4),
-    heading: 'compass', continuous: true, ...(across & 2 ? { annex: true } : {}), ...(type === 'b' ? { gambrelBreak: [.34, .68] } : {}),
+    heading: 'compass', continuous: true, ...(across & 2 ? { annex: true } : {}), ...(across & 4 ? { turned: true } : {}), ...(type === 'b' ? { gambrelBreak: [.34, .68] } : {}),
     ...(roofColour ? { roofColour } : {}), ...(ridgeAt ? { ridgeAt } : {}) };
 }
 
@@ -63,7 +63,7 @@ function fit(b) {
   const drawn = row ? fromTheAir(b, row) : b;
   if (!far || (row && drawn === b)) return drawn;
   const { street, camera, view, distance } = far;
-  return { ...drawn, ...(far.kind ? { kind: far.kind } : {}),
+  return { ...drawn, ...(far.kind ? { kind: far.kind } : {}), ...(far.storeys ? { storeys: far.storeys } : {}),
     style: { ...drawn.style, ...plain, ...far.style, source: 'seen', photoReference: { street, camera, views: [view], distance } } };
 }
 

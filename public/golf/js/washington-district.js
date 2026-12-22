@@ -3,7 +3,7 @@ import { locustFit, locustPeaks, locustTrees } from './locust-row.js';
 import { courtRow } from './washington-row.js';
 import { southFronts, courtSolids } from './south-washington-fronts.js';
 import { fitCherryBlock, cherryPaving, cherryPeaks } from './cherry-corridor.js';
-import { SURFACE } from './config.js';
+import { SURFACE, groundCopy } from './config.js';
 // Washington St. Site IDs plus a surveyed point on each front edge, in metres.
 // The 1298 Main Street mural and Cherry 1140 inform the square's masonry and
 // awnings. The 500 and 600 blocks follow Street View. Other shop names are illustrative.
@@ -319,7 +319,7 @@ export function withWashingtonGround(grid, course, raw) {
       for (let i = Math.max(0, Math.min(...xs)); i <= Math.min(grid.w - 1, Math.max(...xs)); i++) {
         const index = j * grid.w + i;
         if (raw[index] !== SURFACE.BUILDING) continue;
-        if (out === raw) out = raw.slice();
+        if (out === raw) out = groundCopy(raw);
         out[index] = SURFACE.PATH;
       }
   }

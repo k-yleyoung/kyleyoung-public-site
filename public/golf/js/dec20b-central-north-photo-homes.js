@@ -9,7 +9,7 @@
 // from the viewer's left while facing each wall (left wall: from the back
 // corner, right wall: from the front).
 import { frontage as cbFrontage, applyStreetFit as cbApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, vent, porch as kitPorch, door as kitDoor, glass, sash as kitSash, boards, lights, stack, three, man } from './photo-kit.js';
 
 const { white: cbWhite, sash: cbSash, door: cbDoor, lamp: cbLamp, drain: cbDrain, porch: cbPorch,
   picture: cbPicture, cladding: cbClad } = cbFrontage;
@@ -410,9 +410,9 @@ cbSurvey('Easton Street', [593.8, 1578.21], [
   // White vinyl garage under grey shingles, gable to the alley: two white
   // overhead doors, the south one with a row of lights (4357, 4359).
   [831593826, [4357, 4359], {
-    style: cbHouse('#ededea', '#6a6966', '#f4f4f0'),
-    add: [cbOverhead(.28, 2.1, 2.0, 'front', '#f2f2ee'), cbOverhead(.76, 2.2, 2.0, 'front', '#f2f2ee', { windows: true }),
-      cbDrain(.01), cbDrain(.99)],
+    style: cbHouse('#f0ede2', '#8c8983', '#f4f4f0'),
+    add: [cbOverhead(.27, 2.6, 2.05, 'front', '#f2f2ee', { windows: 3 }), cbOverhead(.73, 2.6, 2.05, 'front', '#f2f2ee', { windows: 3 }),
+      cbDrain(.01), cbDrain(.99)], fit: { parts: sections(3.1352, 234.79, [621.49, 1603.3, 7.2, 7, 2.45, 3.5, 'gable', 'd']) }, outline: [[624.67, 1599.98], [624.71, 1606.58], [618.31, 1606.62], [618.27, 1600.02]],
   }],
 ]);
 
@@ -424,10 +424,11 @@ cbSurvey('Trenton Street', [498.9, 1519.5], [
   // with a metal flue: three sashes along the street wall, one in the north
   // gable end, a block base with basement lights (4427).
   [181580951, [4427], {
-    style: { ...cbHouse('#ddd6b0', '#e6e2cf', '#f4f4f0'), roofMaterial: 'metal', metalPanelWidth: .45 },
-    fit: cbBase(.5, '#a19d95', 'block'),
+    style: { ...cbHouse('#e3e3df', '#d9d8d0', '#f4f4f0'), roofMaterial: 'metal', metalPanelWidth: .45 },
+    fit: { ...cbBase(.5, '#a19d95', 'block'), parts: sections(-0.0318, 236.98, [488.78, 1529.1, 11.8, 8.2, 3.05, 5.05], [483.56, 1533.22, 4.3, 2.9, 2.4, 2.95, 'shed', 'w', { eaves: [2.35, 2.95] }]) },
     add: [cbSash(.2, .8, null, .95, 1.45), cbSash(.57, .8, null, .95, 1.45), cbSash(.84, .85, null, .95, 1.5),
-      cbSash(.2, .8, null, .95, 1.5, 'right'), cbFlue([489.3, 1526.5], 236.7, 6.0), cbDrain(.01), cbDrain(.99)],
+      cbSash(.2, .8, null, .95, 1.5, 'right'), cbFlue([489.3, 1526.5], 236.7, 6.0), cbDrain(.01), cbDrain(.99),
+      three(.09, 1.6, .9, 1.1, 'left'), man(.23, 'left', '#eeeeea'), kitSash(.5, .8, null, .95, 1.45, 'left'), kitSash(.8, .95, null, .95, 1.5, 'left')],
   }],
 ]);
 
@@ -459,16 +460,9 @@ cbSurvey('Vine Street', [432.87, 1578.26], [
   // over a high navy base (4453, 4454; front faces east, u = 0 at the south end).
   [931551527, [4453, 4454], {
     style: cbHouse('#2b3553', '#a08a6c', '#f4f4f0'),
-    fit: cbBase(1.1, '#2b3553', 'block'),
-    add: [{ ...cbVent(.5, 3.7, 'front', .8, .45), shape: 'rect' },
-      cbPorch(0, 1, 2.4, 'shed', 3, { hipped: true, postWidth: .3, colour: '#f4f4f0', postColour: '#f4f4f0', roofColour: '#a08a6c',
-        railing: true, balusterColour: '#f4f4f0', railPattern: 'open', skirtColour: '#2b3553', deckColour: '#6d6a66', stepAt: .16,
-        stepRails: true, stepRailColour: '#f4f4f0', roofRise: .3,
-        postBase: { colour: '#8a4a3a', material: 'brick', width: .55, height: 1.0, toGrade: true } }),
-      cbDoor(.6, '#f4f4f0', .9), { ...cbSash(.82, 2.0, null, 1.0, 1.4), panes: [3, 2] }, { ...cbSash(.27, 1.3, null, 1.0, 1.4), panes: [2, 2] },
-      ...[.35, .6, .85].map(u => ({ ...cbSash(u, 1.2, null, 1.0, 1.3, 'left'), panes: [2, 2] })),
-      ...cbLights('right', [.3, .65], .8, 1.0, 1.3), cbStack([414.5, 1579.3], 238.07, 7.4, '#8a4a3a', .6, .5),
-      cbDrain(.01), cbDrain(.99)],
+    fit: { ...cbBase(1.1, '#2b3553', 'block'), parts: sections(-0.0068, 238.39, [409.84, 1582.83, 9.4, 15.5, 3.9, 6, 'gable', 'd'], [411.91, 1585.67, 5.9, 4, 3.8, 5.1]) },
+    add: [vent(.5, 4.9), kitPorch(.12, 1, 2.4, 'shed', 3, { floorOffset: 1.1, hipped: true, postWidth: .3, colour: '#f4f4f0', postColour: '#f4f4f0', roofColour: '#a08a6c', railing: true, balusterColour: '#f4f4f0', railPattern: 'open', skirtColour: '#2b3553', deckColour: '#6d6a66', stepAt: .16, stepRails: true, stepRailColour: '#f4f4f0', roofRise: .3, postBase: { colour: '#8a4a3a', material: 'brick', width: .55, height: 1.0, toGrade: true } }), { ...kitDoor(.6, '#f4f4f0', .9), floorOffset: 1.1 }, glass('front', .27, 2.7, 2.1, 1.5, '#f4f4f0', [3, 2]), { ...kitSash(.84, 1.3, null, 2.1, 1.5), panes: [2, 2] }, glass('left', .638, 3.1, 2.1, 1.5, '#f4f4f0', [4, 2]), glass('left', .9, 1.7, 2.1, 1.5, '#f4f4f0', [2, 2]), ...[.2, .42].map(u => ({ ...kitSash(u, 1.1, null, 2.1, 1.4, 'left'), panes: [2, 2] })), kitSash(.6, .9, null, .1, .8, 'left'), kitDoor(.93, '#f4f4f0', .9, 'left'), boards('left', .515, .762, 1.75, 1.95, '#f4f4f0'), boards('left', .765, .998, 1.75, 1.95, '#f4f4f0'), ...lights('right', [.3, .65], .8, 2.1, 1.3), stack([414.5, 1579.3], 238.07, 7.4, '#8a4a3a', .6, .5)],
+    outline: [[402.22, 1587.58], [402.16, 1578.18], [417.36, 1578.08], [417.42, 1587.48], [413.82, 1587.5], [413.83, 1588.5], [410.03, 1588.53], [410.02, 1587.53]],
   }],
 ]);
 

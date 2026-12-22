@@ -4,7 +4,7 @@
 import { southElmHomes } from './elm-street-homes.js';
 import { numberedStreetHomes } from './numbered-street-homes.js';
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, base as kitBase, triple, lights, gableLight, pair } from './photo-kit.js';
 
 const { cream, white, coal, cedar, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, row, siding } = frontage;
@@ -108,7 +108,7 @@ block('Cowgill Street',[-105.61,2771.19],[
     driveway:drive([[-109.1,2764.7],[-120,2764.6],[-134,2765]],[3.67,2.96,3.3]),
   }],
   [132310652,[1672,1674],{
-    style:steel('#566554','#e0ded7'),fit:skirt(233.36,'#b6b5a9'),
+    style:steel('#a49d8f','#e0ded7'),fit:skirt(233.36,'#b6b5a9'),
     add:[sash(.55,.86,cream,.63,1.32),slider('left',.284,1.26),slider('left',.73,1.2),
       door(.469,cream,.71,'left'),deck('left',.394,.57,1.82,'#6e614a'),
       cladding(0,1,'metal','#e6e5da',.057,-.053),fence([[-121.9,2768.4],[-134,2768.6]],1.66,'#978a75')],
@@ -154,7 +154,7 @@ block('Samuel Street',[-185.34,2681.22],[
 ]);
 block('Samuel Street',[-204.69,2691.02],[
   [825677339,[1651,1653],{
-    style:cottage('#d6d6d1','#938e81'),fit:{blankFaces:['left','right','back']},
+    style:cottage('#d6d6d1','#938e81'),fit:{blankFaces:['left','right','back'], parts: sections(-0.3775, 228.19, [-223.09, 2702.65, 6.3, 12.7, 2.55, 3.85, 'hip', 'd'])},
     add:[garage(.504,4.43,'#cececa'),drain(.034)],
     driveway:drive([[-209.18,2709.4],[-213.45,2708.86],[-217.31,2703.06]],[4.1,5.4,5.06],'concrete'),
   }],
@@ -246,10 +246,11 @@ block('Samuel Street',[-204.26,2804.33],[
 
 block('Samuel Street',[-203.74,2825.65],[
   [907588969,[1628,1630,1638],{
-    style:cottage('#b9a98d','#917868'),
+    style:cottage('#b0a796','#8d8078'),
     add:[garage(.205,3.26,cream),drain(.023),lamp(.361),slider('front',.675,1.86,coal,.76,1.19),door(.904,white,.58),
-      porch(.803,.984,1.68,'shed',2,{postColour:coal,postWidth:.068}),sash(.359,1.22,null,.94,1.2,'left')],
-    driveway:drive([[-200.6,2822.63],[-195.38,2822.13],[-188.53,2821.46]],[4.71,3.99,3.6]),
+      porch(.803,.984,1.68,'shed',2,{postColour:coal,postWidth:.068}),sash(.359,1.22,null,.94,1.2,'left'),
+      { ...pair(.38, 1.2, 2.9, 1.2, 'left'), gable: true }],
+    driveway:drive([[-200.6,2822.63],[-195.38,2822.13],[-188.53,2821.46]],[4.71,3.99,3.6]), fit: { parts: sections(3.1322, 233.32, [-185.26, 2825.19, 14.1, 7.4, 2.9, 5.15], [-187.19, 2821.66, 3.4, 3.8, 3.2, 4.9, 'gable', 'd'], [-189.17, 2829.38, 6.4, 3.1, 2.6, 3.5, 'shed', 'w', { eaves: [3.5, 2.6] }]) },
   }],
   [470874661,[1629,1634],{
     style:steel('#d2d0c3','#9a998d'),fit:{blankFaces:['left','right','back']},
@@ -267,9 +268,11 @@ block('Jameson Street',[-200.39,2856.83],[
     planting:[bed(.643,2.99,.87,4,'#aa6b48',2.5)],
   }],
   [721984139,[1631,1632],{
-    style:cottage('#ebebdf','#949088'),add:[sash(.23,.99),door(.56,white),lamp(.619),sash(.744,1.26),
-      porch(.461,.662,1.74,'shed',2,{postWidth:.096}),sash(.721,1.03,null,.79,1.2,'left')],
+    style:{ ...cottage('#ebebdf','#949088'), roofColour: '#c3c8ca', roofMaterial: 'metal' },add:[sash(.23,.99),door(.56,white),lamp(.619),sash(.744,1.26),
+      porch(.461,.662,1.74,'shed',2,{postWidth:.096}),sash(.721,1.03,null,.79,1.2,'left'),
+      porch(.03, .97, 1.7, 'main', 5, { face: 'left', surveyedSupports: true, eave: 2.6, datum: 233.5, colour: '#8c857b', postWidth: .14, deckColour: '#8a857c' }), door(.35, '#e4e2da', .4, 'left'), sash(.2, .9, null, .8, 1.25, 'left')],
     planting:[bush(.413,2.07,2.11,'#668236',1.63),bush(.151,2.22,2.6,'#45642b',1.38),bush(.872,1.98,1.79,'#708445',1.7)],
+    outline: [[-179.77, 2841.23], [-177.12, 2841.2], [-177.05, 2849.16], [-190.73, 2849.28], [-190.83, 2838.67], [-179.8, 2838.57]], fit: { roofOutline: [[-179.77, 2841.23], [-177.12, 2841.2], [-177.05, 2849.16], [-192.43, 2849.3], [-192.53, 2838.69], [-179.8, 2838.57]] },
   }],
 ]);
 
@@ -309,15 +312,12 @@ block('Williams Street',[-6.63,2738.45],[
     driveway:drive([[-3.04,2744.3],[2.15,2742.8],[8.42,2739.34]],[5.7,7.71,9.21]),
   }],
   [484244471,[1385,1392,1394],{
-    style:{...cottage('#cabfa5','#817c6d'),wall2:{where:'lower',material:'brick',colour:'#94694a'}},
-    fit:{floor:235.71,foundation:{height:.68,colour:'#94694a',material:'brick'}},
-    add:[slider('front',.154,1.87,null,.95,1.46),door(.413,'#8c6544'),lamp(.483),
-      picture(.786,2.72,.96,1.51),drain(.964),
-      porch(.238,.551,2.35,'gable',2,{roofRise:.69,gableColour:'#efebde',gableMaterial:'siding',postWidth:.097,
-        colour:'#a67b51',railing:[0,.332],stepRails:true,stepRailColour:cedar,railPattern:'open'}),
-      ...[.183,.312,.438,.562].map(u=>sash(u,1.42,null,.94,1.52,'left'))],
+    style:{...cottage('#cabfa5','#817c6d'),wall2:null, wallColour: '#6c705f'},
+    fit:{ floor: 235.71, ...kitBase(.6, '#8f6a50', 'brick') },
+    add:[porch(.42, .72, 2.6, 'gable', 2, { face: 'left', roofRise: .75, gableFill: true, gableColour: '#e6e4da', gableMaterial: 'siding', postWidth: .14, colour: '#eeeeea', railing: [.4, 1], deckColour: '#a67b51', stepAt: .2 }), door(.6, '#8c6544', .5, 'left'), sash(.12, 1.9, null, .9, 1.4, 'left'), triple(.32, 2.2, .85, 1.45, 'left'), triple(.83, 2.6, .85, 1.45, 'left'), sash(.25, 1, null, .95, 1.3), sash(.72, 1, null, .95, 1.3), ...lights('right', [.2, .5, .8], 1, .95, 1.3), ...lights('back', [.3, .7], 1, .95, 1.3)],
     planting:[bush(.179,1.58,.91),bush(.693,1.69,.93),bush(.863,1.47,1.03),bush(.061,1.96,2.09,'#597642',3.38)],
     driveway:drive([[-9.64,2747.76],[-23.93,2747.77],[-36.41,2747.62]],[4.03,3.4,3.19]),
+    outline: [[-37.97, 2760.75], [-38.05, 2752.85], [-20.65, 2752.68], [-20.57, 2760.57]],
   }],
 ]);
 block('Williams Street',[-6.4,2769.19],[
@@ -369,11 +369,12 @@ block('Williams Street',[-4.96,2822.01],[
 // South of Jameson, and the raised porch with a side sun deck by East Street.
 block('Jameson Street',[-5.83,2852.01],[
   [71113929,[1397,1398,1401],{
-    style:cottage('#eeeae1','#776d61'),add:[slider('front',.188,1.66,coal),sash(.493,.96,coal),
+    style:cottage('#eeeae1','#776d61'),add:[slider('front',.188,1.66,coal),sash(.44,.96,coal),
       door(.685,'#a28a6c'),lamp(.639),slider('front',.838,1.51,coal),drain(.981),
       porch(.572,.774,1.86,'gable',2,{roofRise:.86,gableMaterial:'siding',gableColour:white}),
-      slider('left',.256,1.65,coal),slider('left',.69,1.65,coal),
-      {kind:'board-fence',finish:'woven-wire',path:[[7.23,2892.96],[7.12,2870.43]],height:1.05,colour:'#afb4ae'}],
+      sash(.25,1.1,coal,null,null,'left'),door(.5,'#eeeeea',null,'left'),sash(.75,1.1,coal,null,null,'left'),
+      {kind:'board-fence',finish:'woven-wire',path:[[7.23,2892.96],[7.12,2870.43]],height:1.05,colour:'#afb4ae'},
+      porch(0, 1, 2, 'main', 4, { face: 'left', surveyedSupports: true, eave: 2.5, datum: 233.88, colour: '#eeeae1', postWidth: .18, deckColour: '#8a857c', stepAt: .5 }), { kind: 'dormer', face: 'left', pos: [20.47, 2875.26], style: 'shed', w: 2.6, wallHeight: 1, rise: .4 }, gableLight(.196, .7, 3.4, .9)], fit: { parts: sections(3.1322, 233.88, [20.09, 2877.56, 9.8, 8.2, 2.5, 5.25, 'gable', 'd'], [19.52, 2885.87, 7.2, 9.1, 2.7, 4.2]), roofOutline: [[24.14, 2872.63], [24.23, 2882.33], [24.03, 2882.33], [24.1, 2889.43], [15.0, 2889.51], [14.93, 2882.41], [16.03, 2882.4], [15.94, 2872.7]] }, outline: [[24.16, 2874.63], [24.23, 2882.33], [24.03, 2882.33], [24.1, 2889.43], [15.0, 2889.51], [14.93, 2882.41], [16.03, 2882.4], [15.96, 2874.7]],
   }],
 ]);
 block('Williams Street',[-3.97,2864.55],[
@@ -449,18 +450,21 @@ block('Olive Street',[-3.4,3048.77],[
 ]);
 block('Williams Street',[-2.63,3069.32],[
   [178928110,[1417,1420],{
-    style:cottage('#d8d4b3','#9e7f70'),fit:{floor:229.86,foundation:{height:.96,colour:'#949184',material:'block'}},
+    style:cottage('#c5cdb3','#9e7f70'),fit:{floor:229.86,foundation:{height:.96,colour:'#949184',material:'block'}, parts: sections(3.1322, 229.86, [21.05, 3075.28, 11.7, 7.7, 2.4, 3.75], [25.87, 3071.58, 3.6, 2.4, 2.2, 2.8, 'shed', 'w', { eaves: [2.3, 2.8] }])},
     add:[picture(.169,2.61,.74,1.33),door(.505,'#76583e'),lamp(.451),sash(.689,.99,white),sash(.944,.72),
-      porch(.329,.656,1.78,'gable',2,{postColour:'#956942',deckColour:'#885938',colour:'#905e3c',roofTieIn:1.22,
-        roofRise:.64,gableMaterial:'siding',gableColour:'#d8d6af',railing:true,stepRails:true,stepRailColour:cedar}),
+      porch(.36,1,1.8,'none',0,{stepAt:.85,railing:true,deckColour:'#885938',colour:'#905e3c'}),porch(.42,.64,.7,'gable',0,{roofOnly:true,deckColour:'#885938',colour:'#905e3c',roofTieIn:1.22,
+        roofRise:.64,gableMaterial:'siding',gableColour:'#c5cdb3',railing:true,stepRails:true,stepRailColour:cedar}),
       sash(.419,.91,null,.81,1.21,'left'),sash(.783,.95,null,.83,1.23,'left'),drain(.021)],
+    outline: [[26.85, 3069.77], [26.89, 3073.37], [24.79, 3073.39], [24.86, 3080.99], [17.36, 3081.06], [17.25, 3069.46], [24.75, 3069.39], [24.75, 3069.79]],
   }],
   [898185908,[1417,1420],{
-    style:cottage('#c6b393','#a88577'),fit:{floor:228.99,foundation:{height:.75,colour:'#aba496'}},
-    add:[sash(.156,.93,white),slider('front',.435,1.32,cream),door(.641,white,.37),lamp(.714),sash(.848,.91),
+    style:cottage('#bdb6a2','#a88577'),fit:{floor:228.99,foundation:{height:.75,colour:'#aba496'}, parts: sections(3.1322, 228.99, [17.78, 3089.96, 9.4, 8.1, 2.45, 4.75], [22.71, 3092.81, 3.6, 2.3, 2.2, 2.8, 'shed', 'w', { eaves: [2.2, 2.8] }])},
+    add:[sash(.12,.9,'#7f868a',.8,1.3),slider('front',.435,1.32,cream),door(.641,white,.37),lamp(.714),sash(.848,.91),
       porch(.302,.897,2.19,'none',0,{deckColour:'#98745a',colour:'#9b7755',railing:[0,.444],stepRails:true,
-        stepRailColour:'#957256'}),drain(.953),sash(.177,.81,cream,.83,1.21,'left'),sash(.687,.82,white,.87,1.13,'left')],
+        stepRailColour:'#957256'}),drain(.953),sash(.37,.85,'#7f868a',.8,1.3,'left'),sash(.76,.9,'#7f868a',.8,1.35,'left'),{...sash(.59,.8,'#7f868a',2.75,1,'left'),gable:true},
+      porch(.55, .75, .9, 'gable', 0, { roofOnly: true, roofRise: .6, gableMaterial: 'siding', gableColour: '#e4e1d6' })],
     driveway:drive([[.93,3098.31],[11.78,3098.03],[26.54,3098.26]],[4.23,3.36,3.26]),
+    outline: [[21.69, 3085.32], [21.74, 3091.02], [23.64, 3091.0], [23.68, 3094.5], [13.88, 3094.59], [13.79, 3085.39]],
   }],
 ]);
 

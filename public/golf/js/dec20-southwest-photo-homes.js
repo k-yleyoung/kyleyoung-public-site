@@ -34,6 +34,7 @@
 // - Under construction (house wrap): 263695230. Quonset 541864515 (2023
 //   only; no barrel roof type).
 import{ frontage as swFrontage, applyStreetFit as swApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sash as kitSash, man, door as kitDoor } from './photo-kit.js';
 
 const { white: swWhite, sash: swSash, lamp: swLamp, drain: swDrain, porch: swPorch, bush: swBush } = swFrontage;
 
@@ -235,11 +236,12 @@ swSurvey('Olive Street', [-38, 3060.14], [
   // five small white sash along the east side; pale grey skirt (1425, 1427).
   [339246294, [1425, 1427], {
     kind: 'house',
-    style: { ...swMetalRoof('siding', '#34518c', '#5d6064', '#f1f1ee', .4), form: 'mobile', storeys: 1 },
+    style: { ...swMetalRoof('siding', '#3f4a66', '#5d6064', '#f1f1ee', .4), form: 'mobile', storeys: 1 },
     fit: { foundation: { material: 'metal', colour: '#c8cac7', height: .55 } },
     add: [swWindow(.465, 1.45, .85, 1.05, 'front', '#f4f4f0', [1, 2], 'double-hung'),
       ...[[.098, .85, .75, 1.2], [.195, 1.15, .95, 1.0], [.444, 1.15, .95, 1.0], [.591, 1.15, .95, 1.0], [.9, .85, 1.0, .9]]
-        .map(([u, w, y, h]) => swWindow(u, w, y, h, 'right', '#f4f4f0', [1, 2], 'double-hung'))],
+        .map(([u, w, y, h]) => swWindow(u, w, y, h, 'right', '#f4f4f0', [1, 2], 'double-hung')),
+      kitSash(.07, .7, null, 1.15, .65, 'left'), man(.31, 'left', '#e4e6e4'), kitSash(.465, 1.2, null, .95, .8, 'left'), kitSash(.655, 1.1, null, .8, 1, 'left'), kitDoor(.735, '#eceeec', .5, 'left'), kitSash(.9, 1.8, null, .75, 1.2, 'left')],
   }],
 ]);
 

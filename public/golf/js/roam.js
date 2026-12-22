@@ -45,7 +45,7 @@ import { getIn, getOut, boardingPose, boardingDoor, stillOutside, lowSeat } from
 import { buildLanes, Traffic } from './traffic.js';
 import { streetStopSigns } from './streetkit.js';
 import { buildWalkways, Peds, pedestrianAnimation, pedestrianLook, pedestrianMover, STAGGER_SECONDS } from './peds.js';
-import { layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess } from './interiors.js';
+import { layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess, roofOnly } from './interiors.js';
 import { stairLanding } from './dale-interior.js';
 import { respawnPoint, MAX_HEALTH, WEAPONS, fire, vehicleHitDamage, canDamage, combatWorld, noCombatZoneAt, bodyPart } from './combat.js';
 import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, activePolice } from './wanted.js';
@@ -64,8 +64,9 @@ import { InView } from './view-cull.js';
 import { buildVehicleCockpit, vehicleCockpitMount } from './vehicle-cockpit.js';
 import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
+import { finish } from './stream-work.js';
 import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } from './street-weather.js';
-import { buildInterior, createFray, disposeInterior, interiorRemote, loadRooms, roomsReady } from './rooms.js';
+import { buildInterior, createFray, disposeInterior, interiorRemote, interiorSteps, loadRooms, roomsReady } from './rooms.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
 import { CombatFx } from './combat-fx.js';
@@ -294,7 +295,7 @@ export class Roam {
     this.vehicles = new Map();
     this.buildVehicles();
     this.doors = this.course.buildings.flatMap((b) => {
-      if (b.closed === true && !b.roomDoor) return [];
+      if ((b.closed === true && !b.roomDoor) || roofOnly(b)) return [];
       const exit = exteriorAccess(b, this.env);
       if (!exit && !(Array.isArray(b.door) && b.door.length >= 3 && b.door.every(Number.isFinite))) return [];
       const [x, z, outward] = exit ?? exitPoint(b);
@@ -1270,10 +1271,7 @@ export class Roam {
     const copVehicles = [];
     const copBodies = [];
     if (units.length) {
-      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; // round all the units: most of the town is out at once
-      for (const { vehicle: { x, z } } of units) { x0 = Math.min(x0, x - 46); x1 = Math.max(x1, x + 46); z0 = Math.min(z0, z - 46); z1 = Math.max(z1, z + 46); }
-      const near = (o) => !(o.x < x0 || o.x > x1 || o.z < z0 || o.z > z1)
-        && units.some((u) => Math.abs(u.vehicle.x - o.x) < 45 && Math.abs(u.vehicle.z - o.z) < 45);
+      const near = cmb.nearUnits(units);
       if (v && v.kind !== 'heli') copVehicles.push(v);
       for (const c of this.systems.traffic.cars) if (near(c)) copVehicles.push(c);
       for (const u of this.vehicles.values()) if (u !== v && u.kind !== 'heli' && near(u)) copVehicles.push(u);
@@ -2377,15 +2375,17 @@ export class Roam {
     return false;
   }
 
-  enterInterior(b) {
+  /** `room`: what roomSteps built, when that took several frames. */
+  enterInterior(b, room = null) {
     const p = this.player;
     if (!b || !this.canEnter(b) || p.mode !== 'foot') return false;
-    if (this.local?.crime.takeOver(b)) return true;
+    if (!room && this.local?.crime.takeOver(b)) return true;
     if (!roomsReady()) return this.enterWhenLoaded(b);
+    const home = this.homes?.layoutFor(b); // home-life.js: owned homes
+    if (!room && !home && this.interiorWarmup) return this.openRoom(b);
     const exit = this.doorById.get(b.id).exit;
-    const layout = this.homes?.layoutFor(b) ?? layoutFor(b, (b.id ?? 0) >>> 0); // home-life.js: owned homes
+    const { layout, group, vehicles } = room ?? finish(this.roomSteps(b, home));
     const env = interiorEnv(layout);
-    const group = buildInterior(layout, { world: this.world, exit, night: this.visibleWeather?.night ?? 0 });
     let counter = null;
     if (layout.kind === 'clubhouse') {
       const room = layout.rooms.find((r) => r.name === 'pro shop');
@@ -2394,7 +2394,7 @@ export class Roam {
       counter = prop ? [prop.x, prop.z] : room ? [room.x, room.z] : null;
     }
     const eyeLevel = true || !!b.nightclub || !!b.golfClub || !!b.photoVenue || b.venue === 'supercenter' || storefrontFor(b)?.kind === 'armory';
-    this.inside = { b, layout, env, group, counter, exit, eyeLevel, eyePitch: b.nightclub ? .025 : b.photoVenue ? .035 : b.venue==='supercenter' ? -.02 : .08 };
+    this.inside = { b, layout, env, group, vehicles, counter, exit, eyeLevel, eyePitch: b.nightclub ? .025 : b.photoVenue ? .035 : b.venue==='supercenter' ? -.02 : .08 };
     if (layout.nightclub) this.inside.night=new NightSession(this.inside);
     if (layout.rink) this.inside.rink = new RinkSession(this.inside);
     this.inside.ceiling = group.getObjectByName('Cutaway ceiling');
@@ -2419,6 +2419,25 @@ export class Roam {
       this.hud.showNotice((b.golfClub ? b.name : core.buildingLabel(b)) + ' · ' + viewKey + ' for overhead view');
     }
     return true;
+  }
+
+  /** What is behind a door, a step at a time: the plan, the room, and the cars on its floor (town-life.js). */
+  *roomSteps(b, home = null) {
+    const layout = home ?? layoutFor(b, (b.id ?? 0) >>> 0);
+    yield;
+    const group = yield* interiorSteps(layout, { world: this.world, exit: this.doorById.get(b.id).exit, night: this.visibleWeather?.night ?? 0 });
+    const vehicles = this.town ? yield* this.town.floorSteps(b, layout, group) : null;
+    return { layout, group, vehicles };
+  }
+
+  /** Go in at once, or in the few frames a big room takes to build (interior-warmup.js), unless the player leaves meanwhile. */
+  openRoom(b) {
+    const { x, z } = this.player;
+    return this.interiorWarmup.open(b, this.roomSteps(b), (room, dropped = room) => {
+      if (room && Math.hypot(this.player.x - x, this.player.z - z) < 3 && this.enterInterior(b, room)) return true;
+      if (dropped) disposeInterior(dropped.group);
+      return false;
+    });
   }
 
   /** In the first seconds of a visit the rooms can still be downloading (rooms.js): go in then, unless the player left. */

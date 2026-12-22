@@ -322,3 +322,15 @@ test('an open part turns an outline bump into a portico on posts, walled behind'
   assert.ok(leaf.length > 0 && leaf.every(p => p[2] > 7.9 && p[2] < 8.3));
   assert.ok(coloured(closed.buf, '#00ff00').every(p => p[2] > 9.9));
 });
+
+test("a roof part's gableColour paints its own gable ends and leaves the walls and the other gables", () => {
+  const main = { c: [6, 4], w: 12, d: 8, angle: Math.PI / 2, ridgeDir: Math.PI / 2, type: 'gable', eave: 3, ridge: 5, datum: 200, continuous: true };
+  const plain = build(house({ outlineWalls: true, parts: [main] })).buf;
+  const painted = build(house({ outlineWalls: true, parts: [{ ...main, gableColour: '#7fa0c1' }] })).buf;
+  assert.equal(coloured(plain, '#7fa0c1').length, 0);
+  const gables = coloured(painted, '#7fa0c1');
+  assert.ok(gables.length > 0, 'the gable ends take the colour');
+  assert.ok(gables.every(p => p[1] > 202.8), 'only above the eave');
+  assert.ok(span(gables, 0) > 11, 'at both ends of the ridge');
+  assert.ok(coloured(painted, '#d8d2c4').some(p => p[1] < 201), 'the walls keep theirs');
+});

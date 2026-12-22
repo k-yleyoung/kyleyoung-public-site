@@ -2,6 +2,7 @@
 // Measurements are in atlas metres. Summer 2026 panoramas give the street
 // sides. The unseen walls, depths and the seams between wings are inferred.
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { lamp, drain, porch, garage, door, cladding, picture, sash, siding, white, cream, coal } = frontage;
 const shell = (c, w, d, angle, eave, ridge, datum, type = 'gable', ridgeDir = angle) =>
@@ -122,10 +123,10 @@ survey(206231188,'West 2nd Street',[673.03,2237.48],[3048,3049],{
 // Front stoop on Third. The tree stands to the right of the railings,
 // while the narrow utility return at the curb belongs to the power line.
 survey(166970353,'West 3rd Street',[625.66,2146.29],[3061,3063],{
-  front:Math.PI-.012, style:siding('#d6ceaa','#907c63'),
-  fit:base(236.51,.62,
+  front:Math.PI-.012, style:siding('#c2bcab','#a19384'),
+  fit:{ ...base(236.51,.62,
     shell([616.13,2126.45],15.6,7.81,3.129,3.49,5.02,235.8),
-    shell([614.16,2129.88],6.68,3.91,3.129,3.49,5.13,235.8,'gable',1.558)),
+    shell([614.16,2129.88],6.68,3.91,3.129,3.49,5.13,235.8,'gable',1.558)), parts: sections(1.5588, 236.51, [617.93, 2126.85, 6.4, 11.2, 2.95, 5.05, 'hip', 'd'], [616.07, 2130.13, 4.4, 4.7, 2.95, 4.7], [617.96, 2120.95, 6.2, 2.2, 2.6, 3.5, 'shed', 'w', { eaves: [2.6, 3.5] }]) },
   add:[sash(.24,1.06,coal,.86,1.25),door(.467,'#665944',.54),lamp(.546),sash(.701,1.07,coal,.87,1.23),
     porch(.042,.952,2.22,'gable',4,{gableFill:true,gableColour:'#eeede4',roofRise:1.33,colour:cream,
       railing:true,stepAt:.472,stepRails:true,deckColour:'#968772',skirtColour:'#7e7567'}),
@@ -143,6 +144,7 @@ survey(166970353,'West 3rd Street',[625.66,2146.29],[3061,3063],{
   trees:[[620.96,2136.14,8.76,3.89,4.71,3.97,93,1.67],[608.83,2133.58,5.12,1.12,1.43,1.14,42,.91],
     [608.67,2127.23,3.25,.91,1.24,1.06,12,.81],[608.46,2122.59,3.82,1.01,1.25,1.01,13,.86]],
   remove:[[624.5,2141.5,11.007,2]],
+  outline: [[614.85, 2120.09], [620.85, 2120.02], [620.99, 2132.22], [613.99, 2132.3], [613.94, 2128.0], [614.94, 2127.99]],
 });
 survey(588050728,'West 3rd Street',[625.66,2146.29],[3062],{
   style:siding('#e1e2dd','#817c6d'),fit:base(236.56,.51),

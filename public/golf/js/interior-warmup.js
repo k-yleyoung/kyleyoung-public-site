@@ -9,8 +9,11 @@
 // their own) is made ready as the player walks in: the street stays on screen for the moment that takes, while the
 // game and the connection run on. program-guard.js stands behind all this: a program still linking is never waited for.
 //
-// Nothing here is ever drawn: the materials are only kept, because three.js drops a program when the last
+// Nothing of the sets is ever drawn: the materials are only kept, because three.js drops a program when the last
 // material using it goes, and a room frees its own on the way out.
+//
+// A room too big to build in one frame (the library, the clubs, the supercenter) is built here as well, over the few
+// street frames after its door is opened: see open(). Nothing is built for a player who only walks past.
 import * as THREE from 'three';
 import { BLACKWATER_ID } from './blackwater-interior.js';
 import { BOJI_ID } from './boji-interior.js';
@@ -24,11 +27,16 @@ import { MAIN_LIBRARY_ID } from './main-library-interior.js';
 import { MURRAYS_ID } from './murrays-interior.js';
 import { placeMaterials } from './place-view.js';
 import { ROLLER_ID } from './roller-interior.js';
+import { StreamJob } from './stream-work.js';
 
 const NEAR = 75; // m from a door at which its room's set is begun: two seconds in a fast car
 const SLICE_MS = 1.5; // a street frame's share of that work (one program at least)
 const TASK_MS = 6; // the same between frames, for the common set
 const PARTS = 4; // of RoomPrograms.shared
+const AT_ONCE_MS = 14; // a room built within this is entered in the frame its door is opened
+const WORK_MS = 8; // a street frame's share of building a bigger one
+const LINK_MS = 1000; // the longest such a door waits for the driver; show() below holds the picture for the rest
+const DRAWN_ONCE = 31; // the camera layer in which an object is drawn once ahead
 const HOLD_MS = 1500; // the longest the street stays on screen for a room; then it is drawn as it is
 
 const { DoubleSide } = THREE;
@@ -88,6 +96,7 @@ export class RoomPrograms {
     this.parts = [];
     this.sets = {}; // by name: { todo: objects still to do, waiting: programs still linking }
     this.linked = new WeakSet();
+    this.drawnWith = new WeakSet(); // programs with a draw behind them
     // Without the extension asking whether a program has linked waits until it has, so it is never asked.
     this.parallel = !!renderer.extensions?.get('KHR_parallel_shader_compile');
     this.ms = 0; // spent in here so far
@@ -122,11 +131,18 @@ export class RoomPrograms {
 
   begin(name) {
     if (!this.map) { this.map = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.map.colorSpace = THREE.SRGBColorSpace; this.map.needsUpdate = true; }
-    const { lamps, people, rows } = SETS[name], stage = new THREE.Scene(), kept = this.meshes(rows(this.map));
-    Object.assign(stage, { fog: this.scene.fog, environment: this.scene.environment });
-    stage.add(...this.scene.children.filter((o) => o.isLight).map((o) => o.clone()), bulb(), ...lamps()); // the bulb: a gunfight's flash
+    const { people, rows } = SETS[name], kept = this.meshes(rows(this.map));
     this.group.add(...kept);
-    return this.sets[name] = { stage, part: people ? 0 : PARTS, todo: kept, waiting: new Set() };
+    return this.sets[name] = { stage: this.stage(name), part: people ? 0 : PARTS, todo: kept, waiting: new Set() };
+  }
+
+  /** An empty scene lit as the rooms of a set are. */
+  stage(name) {
+    const stage = new THREE.Scene();
+    Object.assign(stage, { fog: this.scene.fog, environment: this.scene.environment });
+    stage.add(...this.scene.children.filter((o) => o.isLight).map((o) => o.clone()), bulb(), ...SETS[name].lamps()); // the bulb: a gunfight's flash
+    for (const lamp of stage.children) lamp.layers.enable(DRAWN_ONCE);
+    return stage;
   }
 
   /** Hand programs of one set to the driver for about `ms`; true once it has them all. Never waits for a link. */
@@ -146,11 +162,11 @@ export class RoomPrograms {
   }
 
   /** Compile what `object` is drawn with under the lamps of `stage`, and add the programs not known to have linked. */
-  compile(object, stage, waiting) {
+  compile(object, stage, waiting, camera = this.camera) {
     const { renderer } = this, { programs } = renderer.info, before = programs.length, target = renderer.getRenderTarget();
     renderer.setRenderTarget(null); // rooms are drawn straight to the canvas
     try {
-      for (const material of renderer.compile(object, this.camera, stage)) {
+      for (const material of renderer.compile(object, camera, stage)) {
         const program = renderer.properties.get(material).currentProgram;
         if (program && !this.linked.has(program)) waiting.add(program);
       }
@@ -172,6 +188,7 @@ export class RoomPrograms {
         program.getUniforms();
       }
       this.linked.add(program);
+      program.usedTimes++; // three.js deletes a program with its last material: a room's stay for the next visit
       waiting.delete(program);
     }
     return true;
@@ -187,9 +204,84 @@ export class RoomPrograms {
     return true;
   }
 
+  /**
+   * Open a building's door. `steps` builds the room (Roam.roomSteps) and `enter` puts the player in it. A small room is
+   * entered at once. A bigger one is built over the next street frames, while the street goes on, and then drawn once
+   * out of sight, so that neither building it nor its first picture is one long frame.
+   */
+  open(building, steps, enter) {
+    if (this.door?.building === building) return true; // it is opening
+    this.door?.enter(null, this.door.room);
+    const door = this.door = { building, enter, room: null, left: null, waiting: new Set(), stage: null, until: 0 };
+    door.job = new StreamJob('a room', function* () { door.room = yield* steps; });
+    if (!door.job.run(performance.now() + AT_ONCE_MS)) return true;
+    this.door = null;
+    return !!door.room && enter(door.room);
+  }
+
+  /** A street frame's share of the door that is opening. */
+  opening() {
+    const { door } = this, end = performance.now() + WORK_MS;
+    if (!door.stage) {
+      if (!door.job.run(end)) return;
+      if (!door.room) { this.door = null; return; } // it could not be built, and StreamJob has said why
+      this.eye ??= new THREE.OrthographicCamera();
+      this.eye.layers.set(DRAWN_ONCE);
+      door.stage = this.stage(roomSet(door.building));
+      door.stage.add(door.room.group);
+      door.left = drawn(door.room.group);
+      door.until = performance.now() + LINK_MS;
+      this.compile(door.room.group, door.stage, door.waiting, this.eye);
+      return;
+    }
+    if (!this.done(door.waiting, WORK_MS) && performance.now() < door.until) return;
+    for (let object, first = false; !first && performance.now() < end && (object = door.left.pop());) {
+      first = this.isNew(object); // one new program a frame: its pipeline is the driver's work, and our clock does not see it
+      this.drawOnce(object, door.stage);
+    }
+    if (door.left.length) return;
+    this.door = null;
+    door.stage.remove(door.room.group);
+    queueMicrotask(() => door.enter(door.room)); // not in the middle of a street frame
+  }
+
+  /** Will the object be the first a room draws with one of its programs? */
+  isNew(object) {
+    const programs = [].concat(object.material).map((m) => this.renderer.properties.get(m).currentProgram).filter((p) => p && !this.drawnWith.has(p));
+    for (const p of programs) this.drawnWith.add(p);
+    return programs.length > 0;
+  }
+
+  /**
+   * Draw one object of a room into a single pixel, which the street covers later in the same frame. The driver takes up
+   * its shape and pictures and sets up its pipeline then, instead of the whole room's in the first frame inside.
+   */
+  drawOnce(object, stage) {
+    if (object.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return; // a mirror draws the room itself
+    const { renderer } = this, { frustumCulled } = object, mask = object.layers.mask, target = renderer.getRenderTarget();
+    const view = renderer.getViewport(new THREE.Vector4()), cut = renderer.getScissor(new THREE.Vector4()), cutting = renderer.getScissorTest();
+    object.frustumCulled = false;
+    object.layers.enable(DRAWN_ONCE);
+    try {
+      renderer.setRenderTarget(null);
+      renderer.setViewport(0, 0, 2, 2); // points: at least one pixel on a low-resolution canvas
+      renderer.setScissor(0, 0, 2, 2);
+      renderer.setScissorTest(true);
+      renderer.render(stage, this.eye);
+    } finally {
+      object.frustumCulled = frustumCulled;
+      object.layers.mask = mask;
+      renderer.setViewport(view);
+      renderer.setScissor(cut);
+      renderer.setScissorTest(cutting);
+      renderer.setRenderTarget(target);
+    }
+  }
+
   /** Every street frame: a room with a set of its own is begun when its door is near. `doors` are Roam's. */
   near(x, z, doors) {
     this.room = this.hold = null;
+    if (this.door) return void this.opening();
     if (this.making) { if (this.make(this.making) && this.done(this.sets[this.making].waiting)) this.making = null; return; }
     if (this.look++ % 15) return;
     if (!this.made('common')) return; // nearly every door needs that one

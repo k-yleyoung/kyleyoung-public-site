@@ -50,6 +50,13 @@ test('a building raised on a traced lot is cut out of it, inside the lot or acro
   assert.equal(clear(town({ buildings: [{ id: 1, kind: 'carport', poly: square(10, 10, 6) }] }), [open]).rows[0], open);
 });
 
+test('a small patch wholly within a building goes, one just outside its wall stays', () => {
+  // No point along the wall meets either of them.
+  const w = town({ buildings: [{ id: 1, kind: 'commercial', poly: square(0, 5, 40, 30) }] }), patch = (x, z) => ({ ...lot(), poly: square(x, z, 4) });
+  const beside = patch(42, 15), { rows } = clear(w, [patch(18, 18), beside]);
+  assert.deepEqual(rows, [beside]);
+});
+
 test('a piece goes exactly when less than a quarter of it is left, whatever its outline', () => {
   // The rule point by point, as slowly as it reads; paving-clear.js counts a row of points at a time.
   const share = ({ poly, holes = [] }, cuts) => {

@@ -22,7 +22,7 @@ const SPEC = Object.fromEntries(FLEET.map((s) => [s.id, s]));
 
 const _v = new THREE.Vector3(), _c = new THREE.Vector3();
 
-class Trail {
+export class Trail {
   constructor() {
     this.pts = new Float32Array(TRAIL * 3); // world, newest first
     this.age = new Float32Array(TRAIL);

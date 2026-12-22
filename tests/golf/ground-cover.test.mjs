@@ -148,10 +148,15 @@ function townEdge({ rowZ = -150 } = {}) {
   };
 }
 
+// Pasture along the north side of the highway; the south side has none.
+const PASTURE = { kind: 'pasture', minX: -300, minZ: 12, maxX: 300, maxZ: 120, poly: [[-300, 12], [300, 12], [300, 120], [-300, 120]] };
+const groundOf = world => groundContext(world, { fields: [PASTURE] });
+
 test('long grass grows in rural ditches, on banks and by the railway, not in town or mown ground', () => {
-  const ctx = groundContext(townEdge());
+  const ctx = groundOf(townEdge());
   const at = (x, z, field = 0) => tallPlant(ctx, x, z, 0.3, 0.5, field);
   assert.ok(at(0, 7), 'highway ditch past the mown shoulder');
+  assert.equal(at(0, -7), null, 'mown verge where no pasture lies behind it');
   assert.equal(at(0, 4.6), null, 'mown shoulder strip');
   assert.equal(at(0, 290), null, 'town street verge in front of the houses');
   assert.equal(at(-80, 30), null, 'surveyed mown lawn');
@@ -206,7 +211,7 @@ test('thickets fill tree rows in open country and stay out of town and off pavin
 
 test('tall grass and thicket layers: one draw each, nearest first, culled from the air', () => {
   const world = townEdge();
-  const ctx = groundContext(world);
+  const ctx = groundOf(world);
   const common = { uNight: { value: 0 }, uCloud: { value: 0 } };
   const tall = createTallGrass(world, ctx, common);
   const brush = createThickets(world, ctx, common, { capacity: 12 });
@@ -223,6 +228,74 @@ test('tall grass and thicket layers: one draw each, nearest first, culled from t
     for (let k = 0; k < 12; k++) assert.ok(Math.hypot(m[k * 16 + 12] + 30, m[k * 16 + 14] + 140) < 45);
     assert.ok(TALL_RANGE <= 60 && THICKET_RANGE <= 150);
   } finally {
+    tall.dispose();
+    brush.dispose();
+  }
+});
+
+test('a jump lays the plants out over some frames, nearest first, and ends with the same plants', () => {
+  const world = townEdge(), ctx = groundOf(world), common = { uNight: { value: 0 }, uCloud: { value: 0 } };
+  const now = performance.now;
+  for (const [make, from, to, built] of [[createTallGrass, [400, 700], [-30, 10], 'tallBuilt'], [createThickets, [600, 900], [-30, -150], 'thicketBuilt']]) {
+    const layer = make(world, ctx, common), fresh = make(world, ctx, common);
+    try {
+      layer.update(...from, 1.7);
+      fresh.update(...to, 1.7);
+      let t = 0; // a slow computer: every look at the clock is a millisecond later
+      performance.now = () => t++;
+      const steps = [];
+      do { const had = layer.stats()[built]; layer.update(...to, 1.7); steps.push(layer.stats()[built] - had); } while ((steps.length < 2 || steps.at(-1)) && steps.length < 200); // the frame of the jump has enough to do
+      performance.now = now;
+      assert.ok(Math.max(...steps) <= 6 && steps.length > 5, `${steps} chunks a frame`);
+      assert.ok(fresh.mesh.count > 10);
+      assert.equal(layer.mesh.count, fresh.mesh.count);
+      assert.deepEqual(layer.mesh.instanceMatrix.array.slice(0, layer.mesh.count * 16), fresh.mesh.instanceMatrix.array.slice(0, fresh.mesh.count * 16));
+    } finally {
+      performance.now = now;
+      layer.dispose(); fresh.dispose();
+    }
+  }
+});
+
+test('new ground under plants that stand: only those are laid out again, a little per frame, and none goes missing meanwhile', () => {
+  const world = townEdge(), ctx = groundOf(world);
+  const common = { uNight: { value: 0 }, uCloud: { value: 0 } };
+  let paved = false; // what the map says east of this line, once the rest of it has come
+  const LINE = -32, skip = x => paved && x > LINE;
+  const tall = createTallGrass(world, ctx, common, { skip }), brush = createThickets(world, ctx, common, { skip });
+  const now = performance.now;
+  try {
+    for (const [layer, z, count, chunks, built] of [[tall, 10, 'tallGrass', 'tallChunks', 'tallBuilt'], [brush, -150, 'thicketClumps', 'thicketChunks', 'thicketBuilt']]) {
+      paved = false;
+      layer.update(-30, z, 1.7);
+      const before = layer.stats(), east = () => { let n = 0; for (let k = 0; k < layer.mesh.count; k++) n += layer.mesh.instanceMatrix.array[k * 16 + 12] > LINE; return n; };
+      const standing = east();
+      assert.ok(before[count] > standing && standing > 5, `${before[count]} plants, ${standing} east`);
+      layer.forget(5000, 5000, 6000, 6000);
+      layer.update(-30, z, 1.7);
+      assert.equal(layer.stats()[built], before[built], 'ground elsewhere changes nothing here');
+      paved = true;
+      layer.forget(LINE, -1000, 1000, 1000);
+      let t = 0; // a slow computer: every look at the clock is a millisecond later
+      performance.now = () => t++;
+      let last = standing, most = 0;
+      for (let frame = 0; frame < 200; frame++) {
+        const laid = layer.stats()[built];
+        layer.update(-30, z, 1.7);
+        assert.ok(east() <= last, 'old plants stand until their ground is done');
+        last = east();
+        most = Math.max(most, layer.stats()[built] - laid);
+      }
+      performance.now = now;
+      const after = layer.stats();
+      assert.equal(last, 0);
+      assert.ok(most <= 3, `${most} chunks in one frame`);
+      assert.equal(after[chunks], before[chunks]);
+      assert.ok(after[built] - before[built] < before[chunks], 'the west is kept');
+      assert.equal(after[count], before[count] - standing);
+    }
+  } finally {
+    performance.now = now;
     tall.dispose();
     brush.dispose();
   }

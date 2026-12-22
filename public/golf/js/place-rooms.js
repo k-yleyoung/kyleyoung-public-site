@@ -70,40 +70,85 @@ export const PLACE_KINDS = {
   hall: { room: 'lobby', label: 'public office', finishes: [fin('office', { wall: 0xe6e0d0, floor: [0xcfc9bb, 'tile', 0xbfb9ab], wains: { h: 1.0, colour: 0x7a5232, pattern: 'panel', cap: 0x5a3a24 }, tall: 3 })], sign: ['INFORMATION', 'UTILITY BILLS', 'CLERK'] },
   police: { room: 'lobby', label: 'police lobby', finishes: [fin('officeBlue', { wall: 0xd8dcdf, floor: [0xb9bbb9, 'tile', 0xa9abab], wains: { h: 1.0, colour: 0x2b3e5c, cap: 0x2b3e5c }, tall: 3 })], sign: ['RECORDS', 'RING FOR SERVICE', 'NOTICE'] },
   hotel: { room: 'hotel lobby', back: 'linen store', label: 'hotel', finishes: [fin('mainPlaster', { wall: 0xdcc894, wains: { h: 1.2, colour: 0x7a4a24, pattern: 'bead', cap: 0x5e3819 }, floor: [0xbfb49e, 'plain', 0x7a4636], ceiling: 'plaster', trim: 0x6e4220, tall: 3.4 })], sign: ['HOTEL OFFICE', 'COFFEE SHOP'] },
+  // Lodging photos: the Days Inn's blue wall and tiled desk, the Super 8's dark laminate and slate, and the Fairfield's brown and pale wood.
+  motel: { room: 'motel lobby', back: 'guest room', side: 'linen room', last: 'guest room', split: 3, label: 'motel', finishes: [
+    fin('shop', { wall: 0xe8d5a4, accent: 0x44597d, floor: [0xa39b90, 'plank'], ceiling: 'plaster', trim: 0x6a5038, tall: 2.9, desk: [0x5d6771, 'tiles', 0x2f3236], seats: [0xd9503a, 0x2f8f92, 0xf1efe9] }),
+    fin('shop', { wall: 0xe9e4d6, accent: 0xc9c5bb, floor: [0x5d646b, 'slate'], wains: { h: 1.0, colour: 0x2e2724, pattern: 'panel', cap: 0x231d1b }, trim: 0x2e2724, tall: 2.9, desk: [0x453c38, 'plain', 0xe4e2dc], seats: [0x1f1d1c, 0x7a3a22, 0x7d5149] }),
+    fin('shop', { wall: 0xe2d8c4, accent: 0x5a3227, floor: [0xcaa572, 'plank'], trim: 0x5a3a26, tall: 3, desk: [0xe6dfd0, 'plain', 0x6b4327], seats: [0x9cb84a, 0x7a3f22, 0xd8b98a] })], sign: ['FRONT DESK', 'BREAKFAST 6-10', 'CHECK-OUT 11 AM'] },
+  care: { room: 'lounge', back: 'resident room', side: 'linen room', last: 'resident room', split: 3, label: 'senior living', finishes: [fin('shop', { wall: 0xe6dcc6, accent: 0x6f8a7c, floor: [0x8a7d6c, 'carpet'], ceiling: 'plaster', trim: 0xf2eee3, tall: 2.9, wains: { h: 0.95, colour: 0xeae3d2, pattern: 'panel', cap: 0xd9cfb8 }, seats: [0x6f8a7c, 0x5a3a26, 0x7c5a3a] })], sign: ['WELCOME HOME', 'DINNER 5 PM', 'BINGO TUESDAY'] },
+  bank: { room: 'banking hall', back: 'private office', last: 'vault', split: 3, label: 'bank', finishes: [
+    fin('shop', { wall: 0xe6dfcf, accent: 0x21406b, floor: [0xd6d0c2, 'marble'], trim: 0x4a2c1a, wains: { h: 1.05, colour: 0x6b4327, pattern: 'panel', cap: 0x4a2c1a }, tall: 3.3 }),
+    fin('shop', { wall: 0xe9e5d8, accent: 0x2f5b46, floor: [0xcfc8b8, 'tile', 0xbdb5a3], trim: 0x3f2a1c, wains: { h: 1.05, colour: 0x4f3423, pattern: 'panel', cap: 0x3a2417 }, tall: 3.2 })], sign: ['TELLERS', 'LOANS', 'SAFE DEPOSIT'] },
+  // PC's Elkhorn Steakhouse: dark boards under pale plaster, red brick behind the booths, green tables, the bar with its stained-glass fan.
+  steak: { room: 'dining room', back: 'kitchen', label: 'steakhouse', finishes: [fin('main', { wall: 0x4a3324, upper: { y: 2.5, colour: 0xdcd3bf }, wains: { h: 1.15, colour: 0x3a2619, pattern: 'bead', cap: 0x7a4a26 }, brick: 'left', floor: [0x64898a, 'carpet'], ceiling: 'plaster', trim: 0x3a2618, accent: 0x7a1f22, tall: 3.4 })], sign: ['STEAKS', 'PLEASE WAIT TO BE SEATED', 'BAR'] },
+  liquor: { room: 'shop floor', back: 'stockroom', label: 'smoke and liquor shop', finishes: [fin('vinyl', { accent: 0xb23a2e }), fin('vinyl', { wall: 0xe2ddd0, accent: 0x2f5b46 })], goods: ['bottles', 'bottles', 'drinks', 'snacks'], sign: ['COLD BEER', 'WINE & SPIRITS', 'UNDER 21 NOT SERVED'] },
+  workwear: { room: 'shop floor', back: 'stockroom', label: 'boot and work clothes store', finishes: [fin('shop', { wall: 0xe3d7c0, floor: [0x8f6238, 'board'], accent: 0x7a4a24, tall: 3.2 })], goods: ['workwear', 'workwear', 'tools'], sign: ['BOOTS', 'WORK WEAR', 'BOOT REPAIR'] },
+  market: { room: 'shop floor', back: 'stockroom', label: 'market', finishes: [fin('main', { wall: 0xe8e2d2, accent: 0x3f6b4a, floor: [0xcfc9bb, 'tile', 0x9a9488] })], goods: ['pantry', 'snacks', 'household', 'candy'], sign: ['FRESH EGGS', 'PRODUCE', 'BREAD'] },
+  paint: { room: 'shop floor', back: 'mixing room', label: 'paint store', finishes: [fin('vinyl', { accent: 0x1f4f8a, tall: 3.2 })], goods: ['paint', 'paint', 'tools'], sign: ['COLOR MATCHING', 'STAIN', 'WALLPAPER'] },
+  radio: { room: 'front office', back: 'studio', label: 'radio station', finishes: [fin('officeBlue', { accent: 0x8c2a2f }), fin('office', { accent: 0x2f5b86 })], sign: ['ON AIR', 'REQUEST LINE', 'FARM REPORT 6 AM'] },
+  dojo: { room: 'training floor', back: 'locker room', label: 'martial arts school', finishes: [fin('main', { wall: 0xe4e2dc, accent: 0x9c2224, floor: [0x3f5670, 'plain'], ceiling: 'black' })], sign: ['BOW BEFORE THE MAT', 'KIDS CLASS 5 PM', 'NO SHOES'] },
+  cleaners: { room: 'shop floor', back: 'pressing room', label: 'dry cleaner', finishes: [fin('shop', { wall: 0xe4e8e6, accent: 0x2f7f93 })], sign: ['SHIRT LAUNDRY', 'READY BY 5', 'PICK UP HERE'] },
+  cards: { room: 'shop floor', back: 'back room', label: 'card shop', finishes: [fin('main', { wall: 0xdfe0dc, accent: 0xb23a2e, floor: [0x7d8287, 'carpet'] })], sign: ['SPORTS CARDS', 'WE BUY CARDS', 'GAME NIGHT FRIDAY'] },
+  kitchens: { room: 'showroom', back: 'warehouse', label: 'kitchen and bath showroom', finishes: [fin('shop', { wall: 0xece8de, accent: 0x7a2a24, floor: [0xb59a78, 'plank'], tall: 3.1 })], sign: ['CABINETS', 'COUNTERTOPS', 'FREE ESTIMATES'] },
+  monuments: { room: 'showroom', back: 'engraving shop', label: 'monument works', finishes: [fin('shop', { wall: 0xdcd8cd, floor: [0x8b8a86, 'slab'], accent: 0x3d4a55 })], sign: ['GRANITE', 'ENGRAVING', 'BRONZE PLAQUES'] },
+  billiards: { room: 'billiard hall', back: 'kitchen', label: 'billiard hall', finishes: [fin('main', { wall: 0x3c5a52, wains: { h: 1.1, colour: 0x4a2f1e, pattern: 'bead', cap: 0x32200f }, floor: [0x5c4334, 'board'], ceiling: 'black', accent: 0x8c2a2f })], sign: ['BILLIARDS', 'BOARD GAMES', 'COFFEE BAR'] },
+  firehouse: { room: 'engine bay', back: 'crew room', label: 'fire station', finishes: [fin('shed', { wall: 0xdedcd4, wains: { h: 1.3, colour: 0xa3261f, cap: 0x6d1a16 }, floor: [0xa6a49e, 'slab'], accent: 0xa3261f, tall: 4.6 })], sign: ['ENGINE 1', 'KEEP BAY CLEAR', 'VISITORS SIGN IN'] },
+  snacks: { room: 'shop floor', back: 'kitchen', label: 'concession stand', finishes: [fin('shop', { wall: 0xe9e3d0, accent: 0xb23a2e, floor: [0xb7b3aa, 'slab'] })], goods: ['snacks', 'candy'], sign: ['HOT DOGS', 'LEMONADE', 'POPCORN'] },
   courthouse: { room: 'entrance hall', label: 'courthouse', finishes: [{ wall: 0xeee9da, floor: [0xd9d6c8, 'mosaic', 0x6f8a78], ceiling: 'plaster', trim: 0xa5692e, tall: 3.9, wains: { h: 1.35, colour: 0xb9b19a, pattern: 'marble', cap: 0xa79f88 }, windows: 'office' }], sign: ['RECORDER OF DEEDS', 'COLLECTOR', 'CIRCUIT CLERK'] },
 };
 
-/** Named places. The photographed ones carry their own words for the walls. */
+/** Named places, first match wins. Whole words only: "Days Inn" once missed every rule and "Workwear" was a farm store. */
 const NAMED = [
-  [/\bBank\b/i, 'office'], [/Pawn/i, 'antiques'], [/^El Toro/i, 'mexican'], [/China Garden/i, 'buffet'], [/Applebee|7th Heaven/i, 'grill'],
-  [/Country Carpet|James Carpet/i, 'carpet'], [/Furniture/i, 'furniture'],
-  [/Ford|Chrysler|Chevrolet|Auto Sales/i, 'dealer'], [/Tire|Muffler|Collision|Body Shop|Service Center/i, 'garage'],
-  [/Animal|Veterinary/i, 'vet'], [/Surgical|Clinic|Medical|Dental|Chiropr|Eye/i, 'clinic'],
-  [/Lowe|Hardware|Outdoor Power/i, 'hardware'], [/Tractor Supply|MFA|Workwear|Agri/i, 'farm'],
-  [/Auto Parts|O.Reilly|Advance/i, 'parts'], [/Fitness|Gym/i, 'gym'], [/T-Mobile|Verizon|AT&T/i, 'phones'],
-  [/Eagle Stop|Casey|BP|Fuel|Cenex/i, 'fuel'], [/Hy-Vee/i, 'grocery'], [/Tunnel Wash|Car Wash/i, 'wash'],
-  [/Insurance|State Farm|Claim|Financial|H&R|Century 21|Realty/i, 'insurance'], [/Defender|Law/i, 'law'],
-  [/Hair|Salon/i, 'salon'], [/Barber/i, 'barber'], [/Funeral/i, 'chapel'], [/Legion|Lodge|Hall$/i, 'lodge'],
-  [/Barnabas|Villas|Auction/i, 'office'], [/Air Conditioning|Electric Cooperative/i, 'depot'],
-  [/Police/i, 'police'], [/City Hall/i, 'hall'], [/Tool|SMC|Engineering/i, 'machine'], [/Glove/i, 'sewing'],
-  [/Storage/i, 'storage'], [/Foods|Training/i, 'warehouse'],
+  [/\b(Inn|Motel|Suites|Super 8)\b/i, 'motel'], [/\bBank\b/i, 'bank'], [/\bPawn\b/i, 'antiques'], [/^El Toro/i, 'mexican'], [/China Garden/i, 'buffet'],
+  [/Steakhouse/i, 'steak'], [/Applebee/i, 'grill'], [/Smoke Shop|Tobacco|Liquor|7th Heaven/i, 'liquor'],
+  [/Country Carpet|James Carpet/i, 'carpet'], [/Furniture/i, 'furniture'], [/Fabrics/i, 'quilts'],
+  [/\bFord\b|Chrysler|Chevrolet|Auto Sales/i, 'dealer'], [/\bTires?\b|Muffler|Collision|Body Shop|Service Center/i, 'garage'],
+  [/\bAnimal\b|Veterinary/i, 'vet'], [/Surgical|\bClinic\b|Medical|Dental|Dentist|Chiropract|\bEye/i, 'clinic'],
+  [/\bLowe.s\b|Hardware|\bLumber\b|Outdoor Power/i, 'hardware'], [/Workwear|Bootery/i, 'workwear'], [/Tractor Supply|\bMFA\b|\bAgri/i, 'farm'],
+  [/Auto Parts|O.Reilly/i, 'parts'], [/Fitness|\bGym\b/i, 'gym'], [/T-Mobile|Verizon|AT&T/i, 'phones'],
+  [/Eagle Stop|Casey|\bBP\b|\bFuel\b|Cenex/i, 'fuel'], [/Hy-Vee/i, 'grocery'], [/Tunnel Wash|Car Wash/i, 'wash'],
+  [/Insurance|State Farm|\bClaims?\b|Financial|H&R|Century 21|Realty/i, 'insurance'], [/Defender|\bLaw\b/i, 'law'],
+  [/\bHair\b|\bSalon\b/i, 'salon'], [/\bBarber\b/i, 'barber'], [/Funeral/i, 'chapel'], [/\bPolice\b/i, 'police'], [/City Hall/i, 'hall'],
+  [/\bLegion\b|\bLodge\b|\bHall$/i, 'lodge'], [/Barnabas|Villas|Auction|Training/i, 'office'],
+  [/Heating|Cooling|Air Conditioning|Plumbing|Electric Cooperative|Construction|Utilities/i, 'depot'],
+  [/\bTool\b|\bSMC\b|Engineering/i, 'machine'], [/\bGloves?\b/i, 'sewing'], [/\bStorage\b/i, 'storage'],
+  [/\bFoods\b|\bMills\b|Bottling/i, 'warehouse'], [/Concessions/i, 'snacks'],
 ];
 
 /** Nameless buildings whose real front is painted on the outside: the inside matches the sign. */
 const BY_ID = new Map([
   [353727776, 'law'], [203179482, 'donuts'], [346465686, 'florist'], [857651857, 'salon'], [751885508, 'gifts'],
-  [192479683, 'cafe'], [628793519, 'office'], [68913671, 'office'], [813781062, 'garage'], [807907856, 'furniture'],
+  [192479683, 'cafe'], [628793519, 'cards'], [68913671, 'office'], [813781062, 'garage'], [807907856, 'furniture'],
   [778750936, 'office'], [625987948, 'phones'], [695738044, 'office'], [597931264, 'gifts'], [180556277, 'boutique'],
-  [396332311, 'books'], [994151741, 'antiques'], [357559889, 'office'], [352523547, 'office'], [991000055, 'music'],
-  [1011393046, 'hotel'], [564517815, 'hall'], [209164303, 'office'],
+  [396332311, 'bank'], [994151741, 'antiques'], [357559889, 'bank'], [352523547, 'bank'], [991000055, 'bank'],
+  [1011393046, 'hotel'], [564517815, 'hall'], [209164303, 'office'], [6309284, 'steak'], [831041775, 'motel'],
 ]);
 
-/** Shops opened from street photos: the inside matches the front, the finish varies along the row. */
-const BY_FRONT = new Map([
-  [47505043, 'gifts'], [903212549, 'office'], [315952429, 'clinic'], [634797243, 'office'], [896348714, 'grill'], [459755846, 'antiques'],
-  [86373853, 'garage'], [243711446, 'gifts'], [776226163, 'gifts'], [424088805, 'gifts'], [5138079, 'insurance'], [782667166, 'boutique'], [11333234, 'boutique'],
-  [934141412, 'gifts'], [701122951, 'clinic'], [517044497, 'office'], [1009731876, 'gym'], [506056956, 'grill'], [119710342, 'gym'], [691161548, 'depot'],
-]);
+/** The same for shops opened from street photos and the rest of the painted signs, but the finish varies along the row. */
+const BY_FRONT = new Map(Object.entries({
+  gifts: [47505043, 243711446, 776226163, 424088805, 934141412], office: [903212549, 634797243, 517044497, 310358329, 1071969586, 171422117],
+  clinic: [315952429, 701122951, 991893068], grill: [896348714, 506056956], antiques: [459755846, 929590365], boutique: [782667166, 11333234],
+  garage: [86373853, 712639676, 616722624, 672263021, 708492164, 369819679], insurance: [5138079, 124526699, 8909734], gym: [1009731876, 119710342],
+  depot: [691161548, 694583175, 1023041081, 441080311, 161131952, 682162580, 19943536], furniture: [295551719], phones: [266463290],
+  storage: [421929577, 953610057, 986566895, 132984767, 748493050], warehouse: [149892152, 639948248, 114964599, 1009792456], lodge: [275700734],
+  dealer: [10714621, 780767946], barber: [68583614], hardware: [86595394, 563552874, 263695230], machine: [261980550], wash: [935129334], vet: [951370401],
+  care: [138], market: [472827175], radio: [1014092373, 469810449], dojo: [485216769], cleaners: [743911827], kitchens: [402009066],
+  paint: [674446778], monuments: [880051900], billiards: [46801552], firehouse: [104748739],
+}).flatMap(([key, ids]) => ids.map((id) => [id, key])));
+
+/** Chains whose own photographs differ: which of the kind's finishes each one has. */
+const FINISH = new Map([[831041775, 0], [1465172215, 1], [973222365, 2], [842972618, 2]]);
+BY_FRONT.set(1465172215, 'motel');
+
+/**
+ * What a building is known to be from its sign, its name or its photographs, or null when nothing says. A few businesses
+ * are houses on the map (the Fairfield Inn, a bank branch, the Elks Lodge): interiors.js opens those as shops too.
+ */
+export function knownTrade(building) {
+  if (building.homeLoft || building.ownedHome) return null; // a flat upstairs carries the shop's id, and an older purchase may be a shop today: both are homes
+  const { id, placeKind } = building, name = building.venueName || building.name || '';
+  return (Object.hasOwn(PLACE_KINDS, placeKind ?? '') ? placeKind : BY_ID.get(id) ?? BY_FRONT.get(id)) ?? (name && NAMED.find(([re]) => re.test(name))?.[1]) ?? null;
+}
 
 const DOWNTOWN = ['gifts', 'antiques', 'office', 'boutique', 'barber', 'books', 'insurance', 'cafe', 'quilts', 'law', 'music', 'salon'];
 const CORRIDOR = ['office', 'parts', 'clinic', 'insurance', 'garage', 'salon', 'hardware', 'phones', 'farm', 'gifts', 'cafe', 'depot'];
@@ -124,9 +169,8 @@ export function placeHash(id) {
 export function placeFor(building, { kind, store = null } = {}) {
   if (!['commercial', 'industrial', 'civic'].includes(kind)) return null;
   const seed = placeHash(building.id), name = building.venueName || building.name || '';
-  let key = Object.hasOwn(PLACE_KINDS, building.placeKind ?? '') ? building.placeKind : BY_ID.get(building.id) ?? BY_FRONT.get(building.id);
-  if (!key && store?.kind === 'fuel') key = 'fuel';
-  if (!key && name) key = NAMED.find(([re]) => re.test(name))?.[1];
+  const marked = building.placeKind || BY_ID.has(building.id) || BY_FRONT.has(building.id);
+  let key = !marked && store?.kind === 'fuel' ? 'fuel' : knownTrade(building);
   if (!key) {
     const [x, z] = building.poly[0];
     const square = x > SQUARE[0][0] && x < SQUARE[0][1] && z > SQUARE[1][0] && z < SQUARE[1][1];
@@ -134,8 +178,8 @@ export function placeFor(building, { kind, store = null } = {}) {
     // Position decides as well as the id, so a row of shops with neighbouring ids still varies.
     key = list[(seed + Math.floor(x / 9) * 5 + Math.floor(z / 7) * 3) % list.length];
   }
-  const k = PLACE_KINDS[key];
-  return { key, seed, sells: !!building.serviceVenue, base: kind, title: name, sign: k.sign, goods: k.goods ?? null, finish: k.finishes[building.serviceVenue || BY_ID.has(building.id) ? 0 : (seed >>> 3) % k.finishes.length] }; // a photographed place takes the finish drawn from its photos
+  const k = PLACE_KINDS[key], known = FINISH.get(building.id) ?? (building.serviceVenue || BY_ID.has(building.id) ? 0 : (seed >>> 3) % k.finishes.length); // a photographed place takes the first
+  return { key, seed, sells: !!building.serviceVenue, base: kind === 'civic' && !PUBLIC.has(key) ? 'commercial' : kind, title: name, sign: k.sign, goods: k.goods ?? null, finish: k.finishes[known] };
 }
 
 /** Finishes for buildings whose rooms interiors.js already plans by venue type. */
@@ -182,7 +226,8 @@ export function typedFinish(venue, id = 0) {
 const MIN = 2.4;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-const SMALL = new Set(['salon', 'barber', 'office', 'insurance', 'clinic', 'vet', 'law']);
+const PUBLIC = new Set(['hall', 'police', 'courthouse']); // rooms with a lobby and offices
+const SMALL = new Set(['salon', 'barber', 'office', 'insurance', 'clinic', 'vet', 'law', 'bank', 'radio']), LODGING = new Set(['motel', 'care']);
 const NAMES = { commercial: ['shop floor', 'back room'], industrial: ['open floor', 'back room'], civic: ['lobby', 'office'] };
 
 /**
@@ -203,20 +248,22 @@ export function placeBands(place, A, B, doorX = 0) {
     return [single('lobby', lobby, true), { depth: B - lobby, spine: false, rooms: Array.from({ length: n }, () => ({ name: back, use: 'office', w: A / n })) }];
   }
   if (B < 6.6) return [single(kind.room)];
-  if (SMALL.has(place.key) && A >= 16 && B >= 11.5 && A * B > 300) {
+  const stay = LODGING.has(place.key);
+  if ((SMALL.has(place.key) || stay) && A >= 16 && B >= 11.5 && A * B > (stay ? 180 : 300)) {
     // A practice in a big building: a waiting room of ordinary size, a room either side, a hallway and the rooms off it.
-    const front = clamp(B * 0.42, 5.6, 7.6), hall = 1.9, w = clamp(A * 0.48, 9, 13), n = clamp(Math.floor(A / 5), 3, 6);
+    // A motel is the same with a bigger lobby and a corridor of guest rooms.
+    const front = clamp(B * (stay ? 0.46 : 0.42), 5.6, stay ? 9 : 7.6), hall = 1.9, w = clamp(A * (stay ? 0.6 : 0.48), 9, stay ? 17 : 13), n = clamp(Math.floor(A / (stay ? 4.4 : 5)), 3, 6);
     let left = clamp(doorX - w / 2, -A / 2, A / 2 - w) + A / 2, right = A - w - left;
     if (left < 3.4) { right += left; left = 0; } if (right < 3.4) { left += left ? right : 0; right = 0; }
     const side = (use, width) => (width > 0 ? [{ name: back, use, w: width }] : []);
-    return [{ depth: front, spine: false, rooms: [...side('office', left), { name: main, use: kind.room, w: A - left - right }, ...side(kind.back, right)] },
+    return [{ depth: front, spine: false, rooms: [...side(kind.side ?? 'office', left), { name: main, use: kind.room, w: A - left - right }, ...side(kind.back, right)] },
       { depth: hall, spine: true, rooms: [{ name: back, use: 'hallway', w: A }] },
-      { depth: B - front - hall, spine: false, rooms: Array.from({ length: n }, (_, i) => ({ name: back, use: i === n - 1 ? 'supply room' : i % 3 === 2 ? 'office' : kind.back, w: A / n })) }];
+      { depth: B - front - hall, spine: false, rooms: Array.from({ length: n }, (_, i) => ({ name: back, use: i === n - 1 ? kind.last ?? 'supply room' : i % 3 === 2 && !stay ? 'office' : kind.back, w: A / n })) }];
   }
   // A deep Main Street shop keeps most of its length for the public.
   const rear = clamp(B * (B > 18 ? 0.24 : 0.28), MIN, place.key === 'dealer' ? 8 : 6);
   const n = kind.split ? clamp(Math.floor(A / 3.6), 1, kind.split) : 1;
-  return [single(kind.room, B - rear, n > 1), { depth: rear, spine: false, rooms: Array.from({ length: n }, () => ({ name: back, use: kind.back, w: A / n })) }];
+  return [single(kind.room, B - rear, n > 1), { depth: rear, spine: false, rooms: Array.from({ length: n }, (_, i) => ({ name: back, use: n > 1 && i === n - 1 ? kind.last ?? kind.back : kind.back, w: A / n })) }];
 }
 
 // ---------- furniture ----------
@@ -522,6 +569,83 @@ const ROOMS = {
     f.grid('chair', 'rocker', 0.72, 0.8, 1.05, { x: [0.36, 0.64], z: [0.3, 0.62], gapX: 1.6, gapZ: 1.8, max: 4, more: { colour: 0x5b3217 } });
     f.grid('table', 'side-table', 0.7, 0.7, 0.7, { x: [0.12, 0.2], z: [0.3, 0.7], gapX: 1, gapZ: 2.4, max: 2 }); f.front('chair', 'oak-bench', f.x0 + 3, 2.2, 0.55, 0.98); f.front('chair', 'oak-bench', f.x1 - 3, 2.2, 0.55, 0.98); corners(f);
   },
+  motel(f, p) {
+    // The desk with its key rack stands one side of the lobby, breakfast the other, and armchairs by the door.
+    const s = f.exitX > f.cx ? -1 : 1, [colour, front, top] = p.finish.desk, [seat, back, table] = p.finish.seats, x = f.cx + s * f.w * 0.26;
+    f.near('counter', 'motel-desk', x, f.z1 - 1.95, clamp(f.w * 0.3, 2.6, 4.2), 0.85, 1.42, 0, { colour, front, top }); f.nearBack('shelf', 'key-rack', x, 1.5, 0.22, 2.0);
+    f.side(-s, 'kitchen-counter', 'breakfast-bar', f.z0 + f.d * 0.56, clamp(f.d * 0.55, 2.4, 4.6), 0.66, 1.5);
+    f.grid('dining-set', 'two-top', 0.8, 1.9, 0.76, { x: s > 0 ? [0.12, 0.5] : [0.5, 0.88], z: [0.24, 0.98], gapX: 0.75, gapZ: 0.6, max: 6, more: { colour: table, seat, back } });
+    for (const [u, r] of [[1.0, 1], [2.9, -1]]) f.near('sofa', 'armchair', f.cx + s * (f.w / 2 - u), f.z0 + 1.7, 0.9, 0.9, 0.98, r * s * -Math.PI / 2, { colour: back }); f.near('table', 'side-table', f.cx + s * (f.w / 2 - 1.95), f.z0 + 1.7, 0.6, 0.6, 0.5);
+    f.side(s, 'shelf', 'brochures', f.z0 + 3.4, 0.8, 0.4, 1.4); f.side(s, 'fridge', 'vending', f.z0 + 4.6, 0.95, 0.85, 1.85, { colour: 0x22405f }); corners(f);
+  },
+  care(f, p) {
+    till(f, 'reception', { colour: 0x7c5a3a, len: 2.6, h: 1.08 }); const [seat, , table] = p.finish.seats;
+    f.run('right', 'sofa', 'armchair', 0.95, 0.9, 0.98, { from: 0.3, gap: 0.5, max: 4, more: { colour: 0x7d5a4a } }); f.run('left', 'sofa', 'armchair', 0.95, 0.9, 0.98, { from: 0.45, gap: 0.5, max: 4, more: { colour: 0x5b6f8a } });
+    f.nearBack('table', 'piano', f.cx - f.w * 0.2, 1.5, 0.65, 1.2); f.nearBack('shelf', 'books', f.cx + f.w * 0.2, 1.6, 0.36, 1.9);
+    f.grid('dining-set', 'four-top', 1.15, 1.95, 0.76, { x: [0.2, 0.8], z: [0.3, 0.86], gapX: 1.1, gapZ: 0.8, max: 6, more: { colour: seat, table } }); corners(f);
+  },
+  bank(f) {
+    const s = f.exitX > f.cx ? -1 : 1, L = clamp(f.w * 0.5, 2.6, 7);
+    f.near('counter', 'teller', f.cx + s * f.w * 0.12, f.z1 - 1.8, L, 0.8, 1.1, 0, { colour: 0x6b4327 }); f.near('rack', 'rope', f.cx + s * f.w * 0.12, f.z1 - 3.7, Math.min(L, 4), 0.3, 0.98);
+    f.grid('sales-desk', 'desk', 1.6, 1.75, 0.76, { x: s > 0 ? [0.02, 0.3] : [0.7, 0.98], z: [0.3, 0.98], gapX: 1.2, gapZ: 1.0, max: 3, more: { dark: true } });
+    chairs(f, 'front', 0x21406b, { max: 4 }); f.side(s, 'table', 'writing-stand', f.z0 + f.d * 0.42, 1.3, 0.55, 1.12); f.side(s, 'shelf', 'brochures', f.z0 + f.d * 0.66, 0.8, 0.4, 1.4); corners(f);
+  },
+  steak(f) {
+    // Red-capped booths under the brick wall, a brick half wall, and the bar at the back below the elk in coloured glass.
+    const L = Math.min(8, f.w - 3), n = Math.floor(L / 0.8);
+    f.near('bar', 'pub-bar', f.cx, f.z1 - 1.75, L, 0.75, 1.1, 0, { colour: 0x33231a }); f.nearBack('back-bar', 'elk-bar', f.cx, L, 0.45, 2.9);
+    for (let i = 0; i < n; i++) f.near('bar-stool', 'stool', f.cx + (i - (n - 1) / 2) * 0.8, f.z1 - 2.45, 0.42, 0.42, 0.78, 0, { colour: 0x8c2024 });
+    f.near('table', 'half-wall', f.cx, f.z1 - 3.7, Math.min(5, f.w * 0.42), 0.22, 1.1, 0, { brick: true });
+    for (const w of ['left', 'right']) f.run(w, 'booth', 'booth', 1.35, 1.85, 1.1, { to: 0.74, gap: 0.1, more: { colour: 0x1f1d1c, cap: 0x8c1f27, table: w === 'left' ? 0x7a4a26 : 0x2f6a58 } });
+    f.grid('dining-set', 'four-top', 1.15, 1.95, 0.76, { x: [0.2, 0.8], z: [0.18, 0.62], gapX: 1.0, gapZ: 0.8, max: 8, more: { colour: 0xa2682f, table: 0x2f6a58 } });
+    f.front('case', 'trophies', f.exitX > f.cx ? f.x0 + 1.2 : f.x1 - 1.2, 1.6, 0.4, 1.9);
+  },
+  liquor(f, p) {
+    till(f, 'till', { colour: 0x4a2f1e, len: 2.6 }); f.run('back', 'fridge', 'cooler', 0.95, 0.72, 2.05, { gap: 0, max: 12, more: { goods: 'drinks' } });
+    for (const w of ['left', 'right']) f.run(w, 'rack', 'gondola', 2.2, 0.5, 2.0, { from: 0.2, to: 0.86, gap: 0.05, more: { goods: 'bottles' } }); f.aisles(p, 1.45, { x: [0.18, 0.82], z: [0.3, 0.8], max: 6, seg: 2.8 });
+  },
+  workwear(f, p) {
+    till(f, 'till', { colour: 0x7a4a24 }); f.run('left', 'dress-rail', 'wall-rail', 1.8, 0.5, 2.1, { from: 0.2, gap: 0.15 }); f.run('right', 'rack', 'gondola', 2.2, 0.5, 2.0, { from: 0.2, gap: 0.05, more: { goods: 'workwear' } });
+    f.run('back', 'shelf', 'boxes', 1.8, 0.45, 2.2, { gap: 0.02 }); f.aisles(p, 1.5, { x: [0.2, 0.8], z: [0.3, 0.72], max: 6, seg: 2.8 }); f.grid('chair', 'oak-bench', 1.8, 0.5, 0.48, { x: [0.3, 0.7], z: [0.78, 0.9], gapX: 1.4, max: 2 });
+    f.front('gown-form', 'mannequin', f.x0 + 0.55, 0.5, 0.5, 1.7); f.front('gown-form', 'mannequin', f.x1 - 0.55, 0.5, 0.5, 1.7);
+  },
+  market(f, p) { store(f, p, 1.6, 0x3f6b4a); f.run('back', 'fridge', 'cooler', 0.95, 0.72, 2.05, { from: 0.1, to: 0.9, gap: 0.02, max: 4, more: { goods: 'dairy' } }); },
+  paint(f, p) { store(f, p, 1.7, 0x1f4f8a); },
+  radio(f) { ROOMS.office(f); f.front('record-crate', 'bins', f.exitX > f.cx ? f.x0 + 1.4 : f.x1 - 1.4, 1.5, 0.9, 0.95); },
+  dojo(f) {
+    chairs(f, 'front', 0x2a2c2e, { from: 0.55, max: 5 }); till(f, 'till', { colour: 0x9c2224, len: 1.8, deep: 0.2 }); f.run('left', 'locker', 'lockers', 1.8, 0.5, 1.9, { to: 0.4, max: 2, gap: 0.05 });
+    f.run('right', 'shelf', 'trophies', 1.6, 0.4, 1.9, { from: 0.4, max: 2, gap: 0.8 }); f.run('back', 'weight-rack', 'dumbbells', 2.2, 0.7, 1.1, { max: 1 });
+  },
+  cleaners(f) {
+    till(f, 'till', { colour: 0x2f7f93, len: 3 }); f.run('back', 'dress-rail', 'wall-rail', 1.8, 0.5, 2.1, { gap: 0.1, max: 7 });
+    f.grid('dress-rail', 'rail', 1.5, 0.6, 1.45, { x: [0.12, 0.88], z: [0.5, 0.86], gapX: 1.4, gapZ: 0.9, max: 4 }); f.run('left', 'washer', null, 2.4, 0.83, 1.12, { from: 0.4, max: 2, gap: 0.05 }); chairs(f, 'front', 0x2f7f93, { max: 3 });
+  },
+  cards(f) {
+    till(f, 'till', { colour: 0x23272b }); for (const w of ['left', 'right']) f.run(w, 'shelf', 'slatwall', 1.8, 0.32, 2.1, { from: 0.12, gap: 0.1, more: { goods: w === 'left' ? 'candy' : 'books', bare: 0xe9e6de } });
+    f.grid('display-case', 'card-case', 1.7, 0.6, 1.0, { x: [0.2, 0.8], z: [0.24, 0.56], gapX: 1.3, gapZ: 1.3, max: 6 }); f.grid('meeting table', 'folding-table', 1.9, 1.95, 0.75, { x: [0.12, 0.88], z: [0.6, 0.96], gapX: 0.9, max: 3 });
+  },
+  kitchens(f) {
+    till(f, 'reception', { colour: 0x7a2a24, len: 2.4, h: 1.08 }); const tones = [0xf1efe8, 0x7c4a28, 0x56707a, 0xb98a55];
+    for (const w of ['left', 'right', 'back']) f.run(w, 'kitchen-counter', 'cabinets', 2.4, 0.6, 2.0, { from: 0.12, gap: 0.7, more: (i) => ({ colour: tones[(i + w.length) % 4] }) });
+    f.grid('kitchen-counter', 'island', 2.2, 1.1, 0.94, { x: [0.24, 0.76], z: [0.36, 0.9], gapX: 1.8, gapZ: 1.8, max: 3, more: (i, j) => ({ colour: tones[(i + j + 2) % 4] }) }); f.front('sales-desk', 'desk', f.exitX > f.cx ? f.x0 + 1.4 : f.x1 - 1.4, 1.6, 1.75, 0.76);
+  },
+  monuments(f) {
+    till(f, 'reception', { colour: 0x55606a, len: 2.2, h: 1.08 }); f.grid('museum-storefront', 'headstone', 1.1, 0.45, 1.05, { x: [0.1, 0.9], z: [0.26, 0.92], gapX: 1.3, gapZ: 1.5, max: 10, more: (i, j) => ({ tone: (i + j * 2) % 3 }) });
+    f.run('back', 'shelf', 'files', 0.95, 0.5, 1.35, { max: 2, gap: 0.02 }); chairs(f, 'front', 0x55606a, { max: 3 }); corners(f);
+  },
+  billiards(f) {
+    till(f, 'cafe-counter', { colour: 0x4a2f1e, len: 3, dep: 0.8, h: 1.1 }); f.run('back', 'back-bar', 'coffee-bar', 2.2, 0.5, 2.1, { gap: 0.1, max: 2 });
+    f.grid('pool-table', null, 2.5, 1.35, 0.84, { x: [0.16, 0.84], z: [0.24, 0.84], gapX: 1.7, gapZ: 1.7, max: 6 }); f.run(f.exitX > f.cx ? 'right' : 'left', 'booth', 'booth', 1.35, 1.85, 1.1, { from: 0.2, to: 0.85, gap: 0.2, max: 4, more: { colour: 0x7c2f2a } });
+  },
+  firehouse(f) {
+    const n = clamp(Math.floor((f.w - 2) / 5.2), 1, 3);
+    for (let i = 0; i < n; i++) f.near('car', 'fire-engine', f.x0 + 1.2 + (f.w - 2.4) * (i + 0.5) / n, f.z0 + f.d * 0.56, 2.6, Math.min(8.4, f.d - 4.4), 2.2, 0, { tall: 3.1, n: i });
+    f.run('left', 'locker', 'turnout', 1.8, 0.55, 2.0, { from: 0.2, gap: 0.1, max: 4 }); f.run('right', 'locker', 'turnout', 1.8, 0.55, 2.0, { from: 0.2, gap: 0.1, max: 4 }); f.front('table', 'folding-table', f.exitX > f.cx ? f.x0 + 1.5 : f.x1 - 1.5, 1.9, 1.95, 0.75);
+  },
+  snacks(f) {
+    f.near('counter', 'cafe-counter', f.cx, f.z0 + Math.min(4, f.d * 0.55), Math.min(6, f.w - 2.4), 0.8, 1.1, 0, { colour: 0xb23a2e }); f.run('back', 'fridge', 'cooler', 0.95, 0.72, 2.05, { max: 3, gap: 0.02, more: { goods: 'drinks' } });
+    f.run('back', 'back-bar', 'coffee-bar', 2.2, 0.5, 2.1, { from: 0.6, max: 1 }); f.run('left', 'rack', 'gondola', 2.2, 0.5, 1.8, { max: 1, more: { goods: 'snacks' } });
+  },
   courthouse(f) {
     // Two iron stairs climb the back wall either side of the courtroom door; the vending machines,
     // the clerk's window and the long oak benches stand round the hall (2007 and 2026 photographs).
@@ -569,9 +693,18 @@ const BACK = {
     f.back('sales-desk', 'judge-bench', f.cx, 4.2, 1.2, 1.5); f.at('table', 'meeting', f.cx - 3.4, f.cz + 0.6, 2.2, 1.5, 0.76); f.at('table', 'meeting', f.cx + 3.4, f.cz + 0.6, 2.2, 1.5, 0.76);
     for (const s of [-1, 1]) for (let i = 0; i < 2; i++) f.at('chair', 'oak-bench', f.cx + s * (3.2 + i * 4), f.z0 + 1.7, 3.4, 0.6, 0.98, 0); f.back('flag', 'flag', f.cx - 2.8, 0.4, 0.4, 2.3);
   },
+  guest(f) {
+    // Two beds with a lamp between them, the television opposite and a desk under the window.
+    const z = f.cz + 0.55; for (const k of [-1, 1]) f.side(1, 'bed', 'bed', z + k * 1.3, 1.5, 2.05, 1.1); f.side(1, 'table', 'lamp-table', z, 0.5, 0.5, 1.3);
+    f.side(-1, 'shelf', 'tv-dresser', z, 1.6, 0.5, 1.45); f.nearBack('table', 'desk', f.x0 + 0.9, 1.3, 1.6, 0.76, { dark: true, plain: true }); f.nearBack('sofa', 'armchair', f.x1 - 0.7, 0.9, 0.85, 0.95, { colour: 0x7d6a58 });
+  },
+  vault(f) { f.nearBack('case', 'vault-door', f.cx, 2.1, 0.5, 2.15); f.run('left', 'locker', 'deposit-boxes', 1.6, 0.45, 2.0, { gap: 0.02, max: 4 }); f.run('right', 'locker', 'deposit-boxes', 1.6, 0.45, 2.0, { gap: 0.02, max: 4 }); f.at('table', 'side-table', f.cx, f.cz, 1.1, 0.7, 0.8); },
+  studio(f) {
+    f.at('sales-desk', 'mixing-desk', f.cx, f.cz + 0.2, Math.min(2.4, f.w - 1.6), 1.8, 1.2, 0); f.run('left', 'shelf', 'books', 1.6, 0.36, 1.9, { max: 2, gap: 0.05 }); f.run('back', 'shelf', 'guitars', 1.8, 0.34, 2.2, { max: 1 }); f.nearBack('record-crate', 'bins', f.x1 - 1.0, 1.5, 0.9, 0.95);
+  },
   store(f) { f.run('back', 'rack', 'shelving', 1.9, 0.6, 2.1, { gap: 0.05 }); f.run('left', 'rack', 'shelving', 1.9, 0.6, 2.1, { gap: 0.05, max: 3 }); f.grid('rack', 'pallet', 1.2, 1.1, 1.0, { x: [0.3, 0.9], z: [0.1, 0.5], gapX: 1.4, max: 3 }); },
 };
-const BACK_OF = [[/exam/, 'exam'], [/office/, 'office'], [/kitchen|bakery/, 'kitchen'], [/service bay/, 'service'], [/courtroom/, 'court'], [/locker/, null]];
+const BACK_OF = [[/exam/, 'exam'], [/office/, 'office'], [/kitchen|bakery/, 'kitchen'], [/service bay/, 'service'], [/courtroom/, 'court'], [/guest|resident/, 'guest'], [/vault/, 'vault'], [/studio/, 'studio'], [/locker/, null]];
 
 /** The room the public walks into: where the counter is and what the place is known for. */
 export const isMain = (place, room, i) => (place.key === 'typed' ? i === 0 : room.use === (place.key === 'courthouse' ? 'entrance hall' : place.base === 'civic' ? 'lobby' : PLACE_KINDS[place.key].room));
@@ -589,7 +722,7 @@ export function placeFurniture(place, rooms, doors) {
   keepOut.push({ x: exit.x, z: exit.z + 1.5, w: 1.5, d: 3 });
   rooms.forEach((room, i) => {
     const f = new Fit(room, keepOut, props, place.seed + i * 977, exit.x);
-    if (isMain(place, room, i)) return (place.base === 'civic' && !['police', 'courthouse'].includes(place.key) ? ROOMS.hall : ROOMS[place.key])(f, place);
+    if (isMain(place, room, i)) return ROOMS[place.key](f, place);
     const back = BACK_OF.find(([re]) => re.test(room.use));
     if (room.use === 'hallway') { f.run('back', 'chair', 'waiting', 0.62, 0.6, 0.86, { gap: 2.4, max: 5, more: { colour: 0x4f5f66 } }); return; }
     if (back) { if (back[1]) BACK[back[1]](f); else { f.run('back', 'locker', 'lockers', 1.8, 0.5, 1.9, { gap: 0.05 }); f.grid('chair', 'oak-bench', 1.8, 0.5, 0.5, { max: 2 }); } } else BACK.store(f);

@@ -3,9 +3,11 @@
 // doormat and front door afterwards. Built only near the player; door positions come from HomeLife.
 import * as THREE from 'three';
 import { GARAGE_SPECS, WALL } from './home-sites.js';
+import { StreamJob } from './stream-work.js';
 
 const BUILD_RANGE = 240;
 const DROP_RANGE = 300;
+const AT_ONCE = 60; // nearer than this a home is built in one go (starting or arriving there)
 const TRACK_R = 0.38;
 const DOOR_V = 0.11;
 
@@ -124,8 +126,8 @@ function plateTexture(text) {
   });
 }
 
-/** Garage shell, interior and fixtures in garage-local space (x along the doors, z inward, y up from the floor). */
-function garageGeometry(site, listing, ground, floorFinish = null) {
+/** Garage shell, interior and fixtures in garage-local space (x along the doors, z inward, y up from the floor), in steps. */
+function* garageSteps(site, listing, ground, floorFinish = null) {
   const spec = GARAGE_SPECS[site.spec];
   const { w, d } = site;
   const b = new Builder();
@@ -150,12 +152,14 @@ function garageGeometry(site, listing, ground, floorFinish = null) {
     const k = finish ? 0.99 + 0.02 * (((i * 7 + j * 13) % 3) / 3) : 0.95 + 0.06 * (((i * 7 + j * 13) % 5) / 5);
     const c = finish?.finish === 2 ? ((i + j) % 2 ? lin(0xe6e4de) : lin(finish.value)) : shadeOf(floorC, k);
     b.quad([u0, fy(i, j), v0], [u1, fy(i + 1, j), v0], [u1, fy(i + 1, j + 1), v1], [u0, fy(i, j + 1), v1], c, [0, 1, 0]);
+    if (j % 8 === 7) yield;
   }
   if (finish?.finish === 1) {
     // Decorative flakes in the epoxy.
     for (let k = 0; k < Math.round(w * d * 3); k++) {
       const u = -w / 2 + 0.2 + ((k * 0.6180339) % 1) * (w - 0.4), v = 0.2 + ((k * 0.7548776) % 1) * (d - 0.4);
       b.box(0.05, 0.002, 0.04, u, ground.at(u, v) + 0.03, v, shadeOf(floorC, k % 2 ? 1.35 : 0.7));
+      if (k % 24 === 23) yield;
     }
   }
   if (spec.kind === 'carport' || spec.kind === 'stall') {
@@ -178,6 +182,7 @@ function garageGeometry(site, listing, ground, floorFinish = null) {
     for (const v of [0.15, d - 0.15]) b.box(w + 0.1, 0.16, 0.1, 0, eave - 0.1, v, post);
     return { shell: b.build(), glow: null };
   }
+  yield;
   // Walls: outer skin, inner lining, trims.
   const wallH = eave - low;
   const midY = (eave + low) / 2;
@@ -195,6 +200,7 @@ function garageGeometry(site, listing, ground, floorFinish = null) {
     at = c;
   }
   if (w / 2 - t - at > 0.02) b.box(w / 2 - t - at, wallH, t, (w / 2 - t + at) / 2, midY, t / 2, wallC);
+  yield;
   // Lap siding shadow lines (or a steel wainscot on a shop).
   if (shop) {
     const wain = lin(0x6b5e4e);
@@ -212,8 +218,10 @@ function garageGeometry(site, listing, ground, floorFinish = null) {
       let x0 = -w / 2;
       for (const [a, c, h] of cuts) { if (y > h + 0.12) { x0 = Math.min(x0, a); continue; } b.box(a - x0, 0.018, 0.012, (a + x0) / 2, y, -0.004, line); x0 = c; }
       b.box(w / 2 - x0, 0.018, 0.012, (w / 2 + x0) / 2, y, -0.004, line);
+      yield;
     }
   }
+  yield;
   // Corner boards and a small side window.
   for (const s of [-1, 1]) for (const v of [0, d]) b.box(0.12, eave - low, 0.12, s * (w / 2), midY, v, trimC);
   const win = lin(0x23303a);
@@ -242,6 +250,7 @@ function garageGeometry(site, listing, ground, floorFinish = null) {
     b.quad([-w / 2 - over, eave - over * (ridge - eave) / (w / 2), z], [0, ridge + 0.05, z], [0, ridge - 0.13, z], [-w / 2 - over, eave - over * (ridge - eave) / (w / 2) - 0.18, z], trimC, [0, 0, v < 0 ? -1 : 1]);
     b.quad([w / 2 + over, eave - over * (ridge - eave) / (w / 2), z], [0, ridge + 0.05, z], [0, ridge - 0.13, z], [w / 2 + over, eave - over * (ridge - eave) / (w / 2) - 0.18, z], trimC, [0, 0, v < 0 ? -1 : 1]);
   }
+  yield;
   // Interior: lining, ceiling, bench, shelves, opener rails and lights.
   const ceil = eave - 0.02;
   b.box(w - 2 * t - 0.02, 0.02, d - t - 0.04, 0, ceil, d / 2 + 0.02, shadeOf(inner, 0.92));
@@ -254,10 +263,12 @@ function garageGeometry(site, listing, ground, floorFinish = null) {
   for (const x of [0.06, benchW - 0.06]) b.box(0.06, 0.9, 0.55, -w / 2 + t + 0.3 + x, 0.45, d - t - 0.33, shadeOf(bench, 0.7));
   b.box(benchW, 0.9, 0.02, -w / 2 + t + 0.3 + benchW / 2, 1.5, d - t - 0.015, lin(0xb79a6b)); // pegboard
   for (let k = 0; k < 6; k++) b.box(0.05, 0.22 + (k % 3) * 0.08, 0.03, -w / 2 + t + 0.5 + k * benchW / 6.5, 1.55, d - t - 0.04, steel);
+  yield;
   b.box(0.68, 1.05, 0.46, w / 2 - t - 0.5, 0.53, d - t - 0.3, red); // tool chest
   for (let k = 0; k < 5; k++) b.box(0.62, 0.012, 0.01, w / 2 - t - 0.5, 0.25 + k * 0.17, d - t - 0.534, shadeOf(red, 0.6));
   b.box(0.45, 1.85, 1.6, w / 2 - t - 0.26, 0.93, d * 0.45, steel); // shelving
   for (let k = 0; k < 4; k++) b.box(0.4, 0.22, 0.42, w / 2 - t - 0.27, 0.25 + k * 0.45, d * 0.45 - 0.5 + (k % 2) * 0.6, lin([0x8a6d45, 0x3f5c7a, 0x94402f, 0x6b6f45][k]));
+  yield;
   for (const o of spec.doors) {
     b.box(0.05, 0.05, d * 0.7, o.u, o.h + TRACK_R + 0.12, DOOR_V + d * 0.35, steel);
     b.box(0.34, 0.2, 0.5, o.u, o.h + TRACK_R + 0.05, DOOR_V + d * 0.72, lin(0xd7d4cc));
@@ -266,6 +277,7 @@ function garageGeometry(site, listing, ground, floorFinish = null) {
       b.box(0.05, 0.06, d * 0.45, o.u + s * (o.w / 2 + 0.02), o.h + TRACK_R, DOOR_V + TRACK_R + d * 0.22, steel);
     }
   }
+  yield;
   // Oil stains under each bay (a drip pan under the last), and a floor drain with its grate.
   for (let i = 0; i < spec.bays; i++) {
     const u = -w / 2 + (w / spec.bays) * (i + 0.5);
@@ -284,6 +296,7 @@ function garageGeometry(site, listing, ground, floorFinish = null) {
   for (let k = -3; k <= 3; k++) b.box(0.012, 0.004, 0.28, drainU + k * 0.042, drainY + 0.009, drainV, lin(0x14161a));
   b.box(0.3, 0.004, 0.012, drainU, drainY + 0.009, drainV - 0.13, lin(0x6d7175));
   b.box(0.3, 0.004, 0.012, drainU, drainY + 0.009, drainV + 0.13, lin(0x6d7175));
+  yield;
   // Coach lights by the doors and the ceiling fixtures.
   for (const o of spec.doors) for (const s of [-1, 1]) {
     b.box(0.14, 0.26, 0.1, o.u + s * (o.w / 2 + 0.32), o.h + 0.25, -0.06, lin(0x24262a));
@@ -305,6 +318,7 @@ function garageGeometry(site, listing, ground, floorFinish = null) {
       for (const dx of [-0.055, 0.055]) glow.box(0.034, 0.034, 1.2, x + dx, y - 0.03, z, tube);
     }
   }
+  yield;
   return { shell: b.build(), glow: glow.empty ? null : glow.build() };
 }
 
@@ -396,6 +410,15 @@ export class HomeScenery {
     this.shellMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
     this.doorMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    // Never drawn: one of every kind of material here, so that their shader programs are made behind the loading screen
+    // and kept. With the first for-sale sign also come its fonts.
+    const shape = new THREE.BoxGeometry(), kinds = new THREE.Group();
+    const painted = shape.clone().setAttribute('color', new THREE.BufferAttribute(new Float32Array(3 * shape.attributes.position.count), 3));
+    kinds.name = 'home materials';
+    kinds.visible = false;
+    kinds.add(new THREE.Mesh(painted, this.shellMat), new THREE.Mesh(painted, this.glowMat), new THREE.InstancedMesh(painted, this.doorMat, 1),
+      forSaleSign(life.homes?.find(home => home.market) ?? { price: 0, beds: 0, baths: 0, sqft: 0, garage: {} }, [0, 0, 0, 0]));
+    this.group.add(kinds);
     this.sectionGeos = new Map();
     this._m = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
@@ -411,9 +434,17 @@ export class HomeScenery {
   }
 
   build(home) {
-    const world = this.roam.world;
-    const item = { home, group: new THREE.Group(), doors: [], decor: null, decorKey: '' };
+    const item = { home, group: new THREE.Group(), doors: [], decor: null, decorKey: '', job: null };
     item.group.name = 'home ' + home.id;
+    // A garage, the way to its road and a painted sign were 15 ms in one frame.
+    item.job = new StreamJob('home ' + home.id, () => this.buildSteps(item));
+    this.items.set(home.id, item);
+    return item;
+  }
+
+  /** Everything of a home but the state of its doors. It is in the scene once all of it is there. */
+  *buildSteps(item) {
+    const { home } = item, { world } = this.roam;
     const site = home.site;
     if (site) {
       const spec = GARAGE_SPECS[site.spec];
@@ -427,14 +458,15 @@ export class HomeScenery {
       const garage = new THREE.Group();
       garage.position.set(site.dx, site.floor, site.dz);
       garage.rotation.y = Math.atan2(-site.az, site.ax);
-      const { shell, glow } = garageGeometry(site, home, ground, this.life.owns(home.id) ? this.life.garageFloor(home.id) : null);
+      const { shell, glow } = yield* garageSteps(site, home, ground, this.life.owns(home.id) ? this.life.garageFloor(home.id) : null);
       const mesh = new THREE.Mesh(shell, this.shellMat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.name = 'Garage ' + home.id;
       garage.add(mesh);
       if (glow) garage.add(Object.assign(new THREE.Mesh(glow, this.glowMat), { name: 'Garage lights' }));
-      spec.doors.forEach((o, i) => {
+      for (const o of spec.doors) {
+        yield;
         const sections = o.h > 2.5 ? 5 : 4;
         const hs = o.h / sections;
         const colour = spec.kind === 'shop' ? 0xd9d6cd : 0xf0eee7;
@@ -442,13 +474,15 @@ export class HomeScenery {
         const glass = new THREE.InstancedMesh(this.sectionGeo(o.w, hs, spec.kind !== 'shop', colour), this.doorMat, 1);
         for (const m of [plain, glass]) { m.castShadow = true; m.frustumCulled = false; garage.add(m); }
         item.doors.push({ o, sections, hs, plain, glass, shown: -1 });
-      });
+      }
       item.garage = garage;
       item.group.add(garage);
+      yield;
     }
+    this.life.signSpot(home); // found once, and kept there
+    yield;
+    this.decorFor(item, this.life.owns(home.id));
     this.group.add(item.group);
-    this.items.set(home.id, item);
-    return item;
   }
 
   /** Rebuild one home's garage and decor (after the owner changes the garage floor). */
@@ -513,6 +547,7 @@ export class HomeScenery {
   }
 
   update(px, pz) {
+    let deadline = 0; // one home at a time
     for (const home of this.life.homes) {
       const [x, z] = home.site ? [home.site.cx, home.site.cz] : home.pos;
       const d = Math.min(Math.hypot(x - px, z - pz), Math.hypot(home.pos[0] - px, home.pos[1] - pz));
@@ -520,6 +555,12 @@ export class HomeScenery {
       if (!item && d < BUILD_RANGE) item = this.build(home);
       else if (item && d > DROP_RANGE) { this.dispose(item); continue; }
       if (!item) continue;
+      if (item.job) {
+        if (d > AT_ONCE && deadline) continue;
+        deadline ||= performance.now() + 1;
+        if (!item.job.run(d > AT_ONCE ? deadline : Infinity)) continue;
+        item.job = null;
+      }
       this.decorFor(item, this.life.owns(home.id));
       const state = this.life.doorState(home.id);
       item.doors.forEach((door, i) => {

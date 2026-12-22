@@ -99,7 +99,9 @@ export class Lead {
 }
 
 const bytesIn = attribute => attribute.array.byteLength;
-const still = new THREE.Sphere(new THREE.Vector3(), 0);
+const UNPACK = ['UNPACK_ROW_LENGTH', 'UNPACK_IMAGE_HEIGHT', 'UNPACK_SKIP_PIXELS', 'UNPACK_SKIP_ROWS', 'UNPACK_SKIP_IMAGES'];
+const bytesOf = texture => (texture.image?.width * texture.image?.height * 4) || 0;
+const still = new THREE.Sphere(new THREE.Vector3(), 0), corner = new THREE.Vector2();
 
 /**
  * Hands finished meshes and textures to the graphics chip a portion per frame, whether or not the camera looks at them.
@@ -148,6 +150,55 @@ export class UploadFeed {
   addTexture(texture, priority, done) {
     if (!this.renderer) { done(); return; }
     this.push({ mesh: null, group: { left: 1, done }, priority, attributes: [], sent: [], texture, rest: 0 });
+  }
+
+  /** Hand over something else in portions: [{ bytes, send() }], a frame's share at a time and in order. */
+  addPortions(portions, priority, done) {
+    if (!this.renderer) { for (const portion of portions) portion.send(); done(); return; }
+    this.push({ mesh: null, group: { left: 1, done }, priority, attributes: [], sent: [], texture: null, rest: 0, portions });
+  }
+
+  /**
+   * Replace part of a texture, with RGBA bytes, now. The rest of its picture isn't sent again. The smaller copies the
+   * graphics chip makes of the whole follow with the `last` part.
+   */
+  patch(texture, data, x, y, width, height, last = true) {
+    if (!this.renderer) return;
+    this.renderer.initTexture(texture); // with all its sizes, if it isn't there yet
+    this.copy(new THREE.DataTexture(data, width, height), texture, x, y, last);
+  }
+
+  // All of `from` to x, y in `texture`, counted from the top left of its picture.
+  copy(from, texture, x, y, last) {
+    // three.js asks the browser for settings it hasn't made itself, and the browser asks the graphics chip: 41 ms, once.
+    const { state } = this.renderer, gl = state && this.renderer.getContext();
+    if (state) for (const setting of UNPACK) state.pixelStorei(gl[setting], 0);
+    texture.mipmapsAutoUpdate = last;
+    this.renderer.copyTextureToTexture(from, texture, null, corner.set(x, texture.flipY ? texture.image.height - y - from.image.height : y));
+    texture.mipmapsAutoUpdate = true;
+  }
+
+  /** A canvas of signs bigger than a frame's share, in rows. */
+  sheet(texture) {
+    const { width, height } = texture.image, rows = Math.max(1, Math.floor(this.bytes / (4 * width))), portions = [];
+    let band = null;
+    for (let y = 0; y < height; y += rows) {
+      const count = Math.min(rows, height - y), last = y + count === height;
+      portions.push({ bytes: width * count * 4, send: () => {
+        if (!band) { // room for the whole sheet first, without its picture
+          texture.source.dataReady = false;
+          this.renderer.initTexture(texture);
+          texture.source.dataReady = true;
+          band = new THREE.CanvasTexture(document.createElement('canvas'));
+        }
+        // By way of a small canvas: some browsers copy the whole source, however little of it is asked for.
+        Object.assign(band.image, { width, height: count }); // clears it, too
+        band.image.getContext('2d').drawImage(texture.image, 0, y, width, count, 0, 0, width, count);
+        this.copy(band, texture, 0, y, last);
+        if (last) band.image.width = band.image.height = 0;
+      } });
+    }
+    return portions;
   }
 
   push(entry) {
@@ -202,13 +253,15 @@ export class UploadFeed {
     const full = room;
     while (this.queue.length && room > 0) {
       const entry = this.queue[0];
-      if (entry.texture) {
-        const { width, height } = entry.texture.image ?? {};
-        const size = (width * height * 4) || 0;
-        if (size > room && room < full) return;
-        this.renderer.initTexture(entry.texture);
-        entry.texture = null;
-        room -= size;
+      if (entry.texture && !entry.portions && entry.mesh && bytesOf(entry.texture) > this.bytes) entry.portions = this.sheet(entry.texture);
+      if (entry.portions || entry.texture) {
+        const [portion] = entry.portions ?? [{ bytes: bytesOf(entry.texture), send: () => this.renderer.initTexture(entry.texture) }];
+        if (portion && portion.bytes > room && room < full) return;
+        portion?.send();
+        room -= portion?.bytes ?? 0;
+        entry.portions?.shift();
+        if (entry.portions?.length) continue;
+        entry.portions = entry.texture = null;
         if (entry.mesh) continue;
         this.queue.shift();
         this.complete(entry);
@@ -277,6 +330,7 @@ export class UploadFeed {
     this.mesh.geometry.attributes = {};
     for (const entry of this.queue) {
       if (entry.mesh) entry.attributes = Object.values(entry.mesh.geometry.attributes);
+      if (entry.mesh) entry.portions = null; // a half-sent sheet starts again
       entry.sent = [];
     }
   }
@@ -289,8 +343,9 @@ export class UploadFeed {
     this.waiting = this.stalled = 0;
     this.mesh.geometry.attributes = {};
     for (const entry of [...this.primed.splice(0), ...this.queue.splice(0)]) {
-      if (entry.texture) this.renderer?.initTexture(entry.texture);
-      entry.texture = null;
+      if (entry.portions) for (const portion of entry.portions) portion.send();
+      else if (entry.texture) this.renderer?.initTexture(entry.texture);
+      entry.portions = entry.texture = null;
       this.complete(entry);
     }
   }
