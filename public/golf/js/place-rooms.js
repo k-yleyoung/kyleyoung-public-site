@@ -101,7 +101,7 @@ const BY_ID = new Map([
 /** Shops opened from street photos: the inside matches the front, the finish varies along the row. */
 const BY_FRONT = new Map([
   [47505043, 'gifts'], [903212549, 'office'], [315952429, 'clinic'], [634797243, 'office'], [896348714, 'grill'], [459755846, 'antiques'],
-  [86373853, 'garage'], [243711446, 'gifts'], [776226163, 'gifts'], [5138079, 'insurance'], [782667166, 'boutique'], [11333234, 'boutique'],
+  [86373853, 'garage'], [243711446, 'gifts'], [776226163, 'gifts'], [424088805, 'gifts'], [5138079, 'insurance'], [782667166, 'boutique'], [11333234, 'boutique'],
   [934141412, 'gifts'], [701122951, 'clinic'], [517044497, 'office'], [1009731876, 'gym'], [506056956, 'grill'], [119710342, 'gym'], [691161548, 'depot'],
 ]);
 

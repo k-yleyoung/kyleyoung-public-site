@@ -212,8 +212,8 @@ picture(5334, 'East Ryan Lane', [1329.05, 2963.05], [
   [4100704, {
     maxDistance: 66, parts: [P(-18.6, 18.6, -11.3, 11.3, 4.6, 6.5, 'gable', 'u')], style: steel('#d9dcde', '#e3e5e6', '#dfe1e2'), extra: { workshop: null },
     fit: { ...base(.12), ...shop, noSign: true, streetDetails: [side(P, 'left', -18.62, -11.3, 11.3, (g, f) => { g.box(f, 14.8, 2.95, 3.5, .14, .05, .05, '#2f3134'); ['S', 'M', 'C'].forEach((t, i) => g.label(f, 14.7 + 1.25 * i, 3.02, 1.5, 1.75, .06, t, '#a8493c')); })] },
-    add: [boards('left', 0, 1, -.05, 2.35, '#c79f80', 'brick'), boards('front', 0, .2, -.05, 2.35, '#c79f80', 'brick'), glass('left', .11, 2.3, .95, 1.15, '#6e5f52', [2, 1]), glass('left', .57, 1.1, .95, 1.15, '#6e5f52'), porch(.28, .52, 1.9, 'gable', 2, { face: 'left', roofRise: .55, gableSiding: true, colour: '#c79f80', postColour: '#c79f80', postWidth: .45, postTrim: false, steps: 0, concreteColour: '#c9c1b4' }),
-      { ...man(.43, 'left', '#4b3a36'), glazedPanel: .15 }, glass('front', .055, 2.4, .95, 1.15, '#6e5f52', [2, 1]), ...[.135, .335, .53, .73].map(u => boards('front', u, u + .009, 0, 4.4, '#7d858c', 'plain'))],
+    add: [boards('left', 0, 1, -.05, 2.35, '#b9946b', 'brick'), boards('front', 0, .296, -.05, 2.35, '#b9946b', 'brick'), glass('left', .11, 2.3, .95, 1.15, '#6e5f52', [2, 1]), glass('left', .57, 1.1, .95, 1.15, '#6e5f52'), porch(.28, .52, 1.9, 'gable', 2, { face: 'left', roofRise: .55, gableSiding: true, colour: '#b9946b', postColour: '#b9946b', postWidth: .45, postTrim: false, steps: 0, concreteColour: '#c9c1b4' }),
+      { ...man(.43, 'left', '#4b3a36'), glazedPanel: .15 }, /* 5834 */ glass('front', .092, .9, .9, 1.3, '#6e5f52'), glass('front', .145, 2.3, .9, 1.3, '#6e5f52', [2, 1]), ...[.005, .22, .434, .646, .864].map(u => boards('front', u, u + .0045, 0, 4.4, '#e6e8e8', 'plain')), boards('front', .37, .4, .65, 1.2, '#9ea5a8', 'metal', { projection: .06 }), { kind: 'service-meter', face: 'front', u: .312 }],
     planting: [[.19, '#7a4a4a'], [.24, '#c2b84a'], [.6, '#c2b84a'], [.74, '#7a4a4a']].map(([u, c]) => ({ ...bush(u, 1, .8, c, 1.4), face: 'left' })),
   }],
 ]);

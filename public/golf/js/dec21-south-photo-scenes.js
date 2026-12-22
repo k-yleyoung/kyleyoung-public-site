@@ -337,11 +337,13 @@ function longShed() {
   return { floorAt: [660, 2392], step: 0, groups: [both.data(), far.data(), near.data()] };
 }
 
-// ---- Scene: McCormick Street (1835 principal; 1833, 1834). A tan ribbed
-// steel shop, its north gable end to the gravel lot with two brown overhead
-// doors and a man door, brown corner and base trim, and the long low storage
-// row to its west (six white roll-up doors on its east face, brown trim and
-// jambs) under tan steel roofs. The map's single hipped yellow house and
+// ---- Scene: McCormick Street (1835 principal; 1833, 1834, and 5837 closer
+// by). A tan ribbed steel shop, its long east side to the gravel lot with two
+// brown overhead doors, orange-brown stripes and a man door at the corner; its
+// north gable is blank but for one stripe and a skirt of grey planks. The long
+// low storage row to its north has seven white roll-up doors, a wider one and
+// a brown office door under the RENTALS board at the street end, white pipe
+// bollards between them, all under tan steel roofs. The map's single hipped yellow house and
 // green roof are replaced.
 function mccormickShop() {
   const both = group(), far = group({ far: true }), near = group({ near: true });
@@ -349,21 +351,28 @@ function mccormickShop() {
   const shop = [[522.86, 3498.78], [532.74, 3498.6], [533.04, 3514.98], [522.66, 3515.17]];
   const s = shed(both, far, near, shop, {
     type: 'gable', eave: 5.0, ridge: 6.9, ridgeAlong: 'bc', wall: tan, roof: '#c4ae86', trim: brown, fascia: brown,
-    holes: { n: [[1.0, 4.0, 0, 3.6], [5.4, 8.4, 0, 3.6], [8.75, 9.65, 0, 2.05]] },
+    holes: { e: [[1.3, 4.7, 0, 3.9], [5.65, 9.15, 0, 3.9], [15.0, 15.95, 0, 2.05]] },
   });
-  const n = s.walls.n;
-  opening(near, n, 1.0, 3.0, 3.6, '#7a5238', 'ROLL_UP', brown);
-  opening(near, n, 5.4, 3.0, 3.6, '#7a5238', 'ROLL_UP', brown);
-  opening(near, n, 8.75, 0.9, 2.05, '#7a5238', 'DOOR', brown);
+  const n = s.walls.n, e = s.walls.e, stripe = '#b98350';
+  opening(near, e, 1.3, 3.4, 3.9, '#7a5a4c', 'ROLL_UP', brown);
+  opening(near, e, 5.65, 3.5, 3.9, '#7a5a4c', 'ROLL_UP', brown);
+  opening(near, e, 15.0, 0.95, 2.05, '#7a5a4c', 'DOOR', brown);
+  for (const [u, w] of [[10.9, 0.9], [13.45, 0.9]]) near.box(e, u, 0.35, w, 4.6, 0.045, 0.05, stripe, 'METAL');
+  near.box(n, 0.75, 1.5, 0.95, 3.72, 0.045, 0.05, stripe, 'METAL');
+  for (let i = 0; i < 6; i++) near.box(n, 0.2, -0.2 + i * 0.28, n.L - 0.5, 0.21, 0.12, 0.1, i % 2 ? '#8b8680' : '#99938c', 'WOOD');
+  near.quad(e, 14.95, 2.2, 1.0, 0.5, 0.06, '#e9e9e6');
   for (const f of Object.values(s.walls)) band(near, f, 0, f.L, -0.6, 0.35, brown);
-  // Storage row, 6 roll-up doors on the east face.
+  // Storage row, its doors on the east face: seven, a wider one, the office door.
   const row = [[514.56, 3472.86], [522.37, 3472.72], [522.86, 3498.78], [515.06, 3498.92]];
-  const doors = [1.2, 5.2, 9.2, 13.2, 17.2, 21.2];
+  const doors = [[0.15, 1.3], [2.4, 2.1], [5.5, 2.2], [8.65, 2.25], [11.75, 2.3], [14.85, 2.3], [18.0, 2.3], [21.05, 2.95]];
   const r = shed(both, far, near, row, {
     type: 'gable', eave: 2.9, ridge: 3.7, ridgeAlong: 'bc', wall: tan, roof: '#c4ae86', trim: brown, fascia: brown,
-    holes: { e: doors.map(u => [u, u + 3.0, 0, 2.45]) },
+    holes: { e: [...doors.map(([u, w], i) => [u, u + w, 0, i === 7 ? 2.45 : 2.15]), [24.4, 25.25, 0, 2.0]] },
   });
-  for (const u of doors) opening(near, r.walls.e, u, 3.0, 2.45, '#efefeb', 'ROLL_UP', brown);
+  doors.forEach(([u, w], i) => opening(near, r.walls.e, u, w, i === 7 ? 2.45 : 2.15, '#e6e8ea', 'ROLL_UP', brown));
+  opening(near, r.walls.e, 24.4, 0.85, 2.0, '#8a5a45', 'DOOR', brown);
+  near.box(r.walls.e, 24.15, 2.12, 1.2, 0.62, 0.09, 0.05, '#f1f1ee').label(r.walls.e, 24.25, 2.24, 1.0, 0.26, 0.11, 'RENTALS', '#2a2a2c');
+  for (const u of [1.75, 4.8, 8.0, 11.2, 14.4, 17.5, 20.65, 24.1]) near.box(r.walls.e, u, -0.2, 0.12, 1.1, 0.5, 0.12, '#eceeec', 'PLAIN', { back: true });
   for (const f of Object.values(r.walls)) band(near, f, 0, f.L, -0.6, 0.3, brown);
   return { floorAt: [527, 3500], step: 0, groups: [both.data(), far.data(), near.data()] };
 }

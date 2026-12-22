@@ -63,6 +63,5 @@ export class Extras {
   tick() {
     this.build();
     this.loadStack();
-    this.september11.tick();
   }
 }
