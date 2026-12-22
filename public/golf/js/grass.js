@@ -50,36 +50,87 @@ export function fieldCore(mask, w, h, r = FIELD_CORE, share = FIELD_SHARE, fallb
   return mask;
 }
 
+// The lawn classes of one atlas pixel pair (see classify below), as bits for the compact copy on medium. Cover: blue
+// > 56 is a crop field; red > 132 with green < 124 is lawn. Finish: red <= 82 is unpaved; blue >= 100 is grass;
+// blue > 193 is a lawn island.
+const BIT_FIELD = 1, BIT_LAWN = 2, BIT_UNPAVED = 4, BIT_GRASS = 8, BIT_ISLAND = 16;
+const DENSITY = new Uint8Array(32);
+for (let b = 0; b < 32; b++) {
+  DENSITY[b] = b & BIT_FIELD ? (b & BIT_UNPAVED ? 3 : 0) : !(b & BIT_UNPAVED) || !(b & BIT_GRASS) ? 0 : b & BIT_ISLAND ? 2 : b & BIT_LAWN ? 1 : 0;
+}
+
 /**
- * The pixels of the two ground atlases, read once per texture version at the cover's size and alignment (the finish
- * image may be a different resolution), for the density windows below. Reading any part of an atlas copies the whole
- * atlas canvas back from the GPU (about 10 ms whatever the part's size) and every getImageData costs a few ms more,
- * so the windows read these arrays instead of drawing their own. About 16 MB per atlas in the city. Exported for tests.
+ * The two ground atlases, read once per texture version at the cover's size and alignment (the finish image may be a
+ * different resolution), for the density windows below. Reading any part of an atlas copies the whole atlas canvas
+ * back from the GPU (about 10 ms whatever the part's size) and every getImageData costs a few ms more, so the windows
+ * read these copies instead of drawing their own. High keeps the pixels (about 16 MB per atlas in the city); `compact`
+ * (medium, phones) keeps one byte of lawn classes per pixel (about 4 MB), for a little more work at each read.
+ * Exported for tests.
  */
-export function atlasPixels(cover, finish) {
+export function atlasPixels(cover, finish, { compact = false } = {}) {
   const { width, height } = cover.image;
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
-  const read = texture => {
-    let version = NaN, data = null; // the texture version read (none yet) and its pixels
-    return {
-      get() {
-        if (!Object.is(version, texture.version)) {
-          version = texture.version;
-          data = null; // let the old pixels go before reading the new ones
-          canvas.width = width; canvas.height = height;
-          ctx.drawImage(texture.image, 0, 0, width, height);
-          data = ctx.getImageData(0, 0, width, height).data;
-          canvas.width = canvas.height = 1;
-        }
-        return data;
-      },
-      release() { version = NaN; data = null; },
-    };
+  const pixels = image => {
+    canvas.width = width; canvas.height = height;
+    ctx.drawImage(image, 0, 0, width, height);
+    const data = ctx.getImageData(0, 0, width, height).data;
+    canvas.width = canvas.height = 1;
+    return data;
   };
-  const plants = read(cover), surface = read(finish);
-  return { width, height, plants, surface, release() { plants.release(); surface.release(); } };
+  const bits = compact ? new Uint8Array(width * height) : null;
+  // The texture versions read (none yet) and, on high, their pixels.
+  let coverRead = NaN, finishRead = NaN, plants = null, surface = null;
+  const update = () => {
+    if (!Object.is(coverRead, cover.version)) {
+      coverRead = cover.version;
+      plants = null; // let the old pixels go before reading the new ones
+      const p = pixels(cover.image);
+      if (!bits) plants = p;
+      else for (let i = 0, k = 0; i < bits.length; i++, k += 4) {
+        bits[i] = (bits[i] & ~(BIT_FIELD | BIT_LAWN)) | (p[k + 2] > 56 ? BIT_FIELD : 0) | (p[k] > 132 && p[k + 1] < 124 ? BIT_LAWN : 0);
+      }
+    }
+    if (!Object.is(finishRead, finish.version)) {
+      finishRead = finish.version;
+      surface = null;
+      const f = pixels(finish.image);
+      if (!bits) surface = f;
+      else for (let i = 0, k = 0; i < bits.length; i++, k += 4) {
+        bits[i] = (bits[i] & (BIT_FIELD | BIT_LAWN)) | (f[k] <= 82 ? BIT_UNPAVED : 0) | (f[k + 2] >= 100 ? BIT_GRASS : 0) | (f[k + 2] > 193 ? BIT_ISLAND : 0);
+      }
+    }
+  };
+  return {
+    width, height,
+    /**
+     * Lawn density (0 none, 1 lawn, 2 lawn island, 3 crop field) and grass (1 where the finish atlas says unpaved
+     * grass) for the w x h window at column x, row z.
+     */
+    classify(x, z, w, h, density, grass) {
+      update();
+      for (let r = 0, i = 0; r < h; r++) {
+        if (bits) {
+          for (let c = 0, k = (z + r) * width + x; c < w; c++, i++, k++) {
+            const b = bits[k];
+            density[i] = DENSITY[b];
+            grass[i] = (b & BIT_UNPAVED) && (b & BIT_GRASS) ? 1 : 0;
+          }
+          continue;
+        }
+        for (let c = 0, p = ((z + r) * width + x) * 4; c < w; c++, i++, p += 4) {
+          grass[i] = surface[p] <= 82 && surface[p + 2] >= 100 ? 1 : 0;
+          // Crop fields (cover blue) are kept separately for the row crops.
+          if (plants[p + 2] > 56) { if (surface[p] <= 82) density[i] = 3; continue; }
+          if (surface[p] > 82 || surface[p + 2] < 100) continue;
+          const island = surface[p + 2] > 193;
+          if (island || (plants[p] > 132 && plants[p + 1] < 124)) density[i] = island ? 2 : 1;
+        }
+      }
+    },
+    release() { coverRead = finishRead = NaN; plants = surface = null; },
+  };
 }
 
 /** Lawn density around the player: 0 none, 1 lawn, 2 lawn island, 3 crop field. Exported for tests. */
@@ -99,18 +150,8 @@ export function lawnMask(atlas, { minX, minZ, maxX, maxZ }, margin = MASK_MARGIN
     const x = Math.max(0, left - margin), z = Math.max(0, top - margin);
     const endX = Math.min(width, right + margin), endZ = Math.min(height, bottom + margin);
     const w = endX - x, h = endZ - z;
-    const plants = atlas.plants.get(), surface = atlas.surface.get();
     const density = new Uint8Array(w * h), grass = new Uint8Array(w * h);
-    for (let r = 0, i = 0; r < h; r++) {
-      for (let c = 0, p = ((z + r) * width + x) * 4; c < w; c++, i++, p += 4) {
-        grass[i] = surface[p] <= 82 && surface[p + 2] >= 100 ? 1 : 0;
-        // Crop fields (cover blue) are kept separately for the row crops.
-        if (plants[p + 2] > 56) { if (surface[p] <= 82) density[i] = 3; continue; }
-        if (surface[p] > 82 || surface[p + 2] < 100) continue;
-        const island = surface[p + 2] > 193;
-        if (island || (plants[p] > 132 && plants[p + 1] < 124)) density[i] = island ? 2 : 1;
-      }
-    }
+    atlas.classify(x, z, w, h, density, grass);
     // Mistaken field pixels in town go back to lawn where the surface atlas says grass.
     fieldCore(density, w, h, FIELD_CORE, FIELD_SHARE, i => grass[i]);
     area = { x, z, right: endX, bottom: endZ, width: w, density };
@@ -452,10 +493,10 @@ function cropGeometry() {
   return g;
 }
 
-export function createLawnBlades(world, tex) {
+export function createLawnBlades(world, tex, { compactAtlas = false } = {}) {
   // One read of each atlas for both density windows.
   const atlas = tex.cover?.image && tex.finish?.image && typeof document !== 'undefined'
-    ? atlasPixels(tex.cover, tex.finish) : null;
+    ? atlasPixels(tex.cover, tex.finish, { compact: compactAtlas }) : null;
   const lawn = atlas ? lawnMask(atlas, world.bounds) : null;
   const fields = atlas ? lawnMask(atlas, world.bounds, 48) : null;
   const survey = tex.golf?.survey ? tex.golf : null;

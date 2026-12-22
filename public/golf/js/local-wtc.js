@@ -42,6 +42,25 @@ function towerCoreGeo(height, width = HALF * 2, chamfer = CHAMFER) {
 
 /** Flatten the plaza terrace and register 1 WTC & 2 WTC solid collision footprints on the world. */
 export function wtcBase(world) {
+  const floor = wtcGround(world);
+  const list = world.course?.buildings;
+  if (Array.isArray(list)) {
+    if (!list.some(b => b?.id === 'wtc:north')) {
+      list.push(
+        { id: 'wtc:north', name: 'One World Trade Center (North Tower)', kind: 'civic', custom: true, poly: chamferPoly(NORTH[0], NORTH[1]), height: NORTH_H, ridge: NORTH_H },
+        { id: 'wtc:south', name: 'Two World Trade Center (South Tower)', kind: 'civic', custom: true, poly: chamferPoly(SOUTH[0], SOUTH[1]), height: SOUTH_H, ridge: SOUTH_H },
+      );
+    }
+  }
+  return floor;
+}
+
+/**
+ * The plaza terrace's ground: its floor height, and the world's height, surface and walking queries flattened to it.
+ * Fixed arguments, no rest arrays: these run for every query in the game. city.js installs them at load, before any
+ * object uses the world as a prototype, so the queries' optimised code stays valid.
+ */
+export function wtcGround(world) {
   if (world.wtcFloor != null) return world.wtcFloor;
   const ground = world.heightAt.bind(world), surface = world.surfaceAt.bind(world);
   let high = -Infinity, low = Infinity;
@@ -57,8 +76,8 @@ export function wtcBase(world) {
   world.wtcLow = low - 0.8;
 
   const boxDist = (x, z) => Math.max(Math.abs(x - WTC[0]) - PLAZA_W, Math.abs(z - WTC[1]) - PLAZA_D);
-  const flat = (before) => (x, z, ...rest) => {
-    const d = boxDist(x, z), y = before(x, z, ...rest);
+  const flat = (before) => (x, z, e) => {
+    const d = boxDist(x, z), y = before(x, z, e);
     if (d <= 0) return floor;
     const radial = Math.hypot(Math.max(0, Math.abs(x - WTC[0]) - PLAZA_W), Math.max(0, Math.abs(z - WTC[1]) - PLAZA_D));
     const margin = APRON - PLAZA_W;
@@ -67,7 +86,7 @@ export function wtcBase(world) {
     return floor + (y - floor) * ease;
   };
   for (const name of ['heightAt', 'terrainHeightAt']) if (world[name]) world[name] = flat(world[name].bind(world));
-  world.surfaceAt = (x, z, ...rest) => boxDist(x, z) < 2 ? SURFACE.ROAD : surface(x, z, ...rest);
+  world.surfaceAt = (x, z) => boxDist(x, z) < 2 ? SURFACE.ROAD : surface(x, z);
 
   const inTower = (cx, cz, x, z, pad = 0) => Math.abs(x - cx) <= HALF + pad && Math.abs(z - cz) <= HALF + pad;
   const prevWalk = world.walkHeightAt?.bind(world);
@@ -76,16 +95,6 @@ export function wtcBase(world) {
     if (y > floor + NORTH_H - 8 && inTower(NORTH[0], NORTH[1], x, z, -0.15)) return floor + NORTH_H;
     return prevWalk ? prevWalk(x, z, y) : world.heightAt(x, z, y);
   };
-
-  const list = world.course?.buildings;
-  if (Array.isArray(list)) {
-    if (!list.some(b => b?.id === 'wtc:north')) {
-      list.push(
-        { id: 'wtc:north', name: 'One World Trade Center (North Tower)', kind: 'civic', custom: true, poly: chamferPoly(NORTH[0], NORTH[1]), height: NORTH_H, ridge: NORTH_H },
-        { id: 'wtc:south', name: 'Two World Trade Center (South Tower)', kind: 'civic', custom: true, poly: chamferPoly(SOUTH[0], SOUTH[1]), height: SOUTH_H, ridge: SOUTH_H },
-      );
-    }
-  }
   return floor;
 }
 
