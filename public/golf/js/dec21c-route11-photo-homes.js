@@ -1,6 +1,6 @@
 // Round five: buildings along capture route 11, matched to the 2026 street pictures, one by one.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, shrub, wainscot, at, sash, door,
-  drain, porch, bush, bed, fence } from './photo-kit.js';
+  drain, porch, bush, bed, fence, boards as kitBoards, glass as kitGlass } from './photo-kit.js';
 import { group, frame as wall } from './north-washington-fronts.js';
 import { white, trim, none, plain, doors, triple, pair, three, glass, shut, framed, on, boards, under, mainPorch, peak, stoop, iron, shop, inside, open, rooms, roofed, steel, lot as section, front, side, disc, peakFace } from './dec21c-route6-photo-homes.js';
 
@@ -200,7 +200,8 @@ picture(5581, 'Lakeview Drive', [1141.06, -7.84], [
     parts: [P(-7.9, 7.4, -7, 7.4, 4.05, 7.7, 'hip', 'u', roofed), P(-1.5, 7.5, 3, 11.1, 4.2, 6.35, 'gable', 'v'), P(-2.8, 7.4, -11.7, -6.98, 4.05, 6.6, 'hip', 'v'), P(-5.6, -1.3, -1, 7.9, 4.5, 6.7, 'hip', 'v', roofed), ...rooms(P, 4.05, [-7.9, -5.3, -7, 7.4], [-5.3, -1.45, -7, 4.5], [-1.5, 7.4, -7, 4.45])], style: brick('#8a6458', '#bdb1a5', trim), driveway: P.drive(3, 11.1, 6.4),
     fit: { ...inside(P.raise(1.4, '#8a6458', 'brick')), streetDetails: [front(P, -5.45, -4.9, 7.55, (g, f) => g.box(f, 0, 0, .5, 3.15, 0, .5, '#8a6458', 'BRICK', { back: true })), front(P, -5.4, -1.5, 7.5, (g, f) => g.box(f, 0, -.3, 3.9, .42, 0, 3, '#c9c2b6', 'CONCRETE'))] },
     add: [{ ...overhead(.708, 5.5, 2.45, 'front', '#f1f0ec', { windows: 4, straps: true }), wallAt: P.world(3, 11.1) }, { kind: 'lantern', u: .487, y: 1.95 }, { kind: 'lantern', u: .929, y: 1.95 }, { ...vent(.708, 4.15, 'front', .36, .65, trim), shape: 'rect' }, { ...grid(sash(.071, .85, null, .55, 1.75), [3, 6]), wallAt: P.world(-6.8, 7.4) }, { ...sash(.224, .8, null, .55, 1.8), wallAt: P.world(-4.45, 4.5) }, { ...door(.325, white, .5), wallAt: P.world(-2.9, 4.5) }, ...[[.279, -3.6], [.37, -2.2]].map(([u, at]) => ({ ...sash(u, .3, null, .2, 1.8), wallAt: P.world(at, 4.5) })),
-      { ...sash(.941, .75, null, .55, 1.75, 'left'), wallAt: P.world(-1.5, 9.75) }, { ...sash(.803, .75, null, .55, 1.75, 'left'), wallAt: P.world(-1.5, 6.6) }, { ...drain(.993, 'left'), wallAt: P.world(-1.5, 10.95) }],
+      { ...sash(.941, .75, null, .55, 1.75, 'left'), wallAt: P.world(-1.5, 9.75) }, { ...sash(.803, .75, null, .55, 1.75, 'left'), wallAt: P.world(-1.5, 6.6) }, { ...drain(.993, 'left'), wallAt: P.world(-1.5, 10.95) },
+      kitBoards('right', 0, 1, -.35, 2.62, '#8f9789'), door(.07, white, .45, 'right'), sash(.28, .8, null, .5, 1.7, 'right'), sash(.445, .8, null, .5, 1.7, 'right'), sash(.675, .8, null, .5, 1.7, 'right'), kitGlass('right', .81, .7, 2.05, .3)],
     planting: [{ ...bush(.078, 1.4, .25, '#cbc6bb', .7) }],
   }],
 ]);

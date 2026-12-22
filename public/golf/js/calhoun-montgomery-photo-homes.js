@@ -212,7 +212,7 @@ cmSurvey('Polk Street', [892.1, 1339.0], [
       cmSash(.37, .85, null, .85, 1.35), cmDoor(.5, cmWhite, .45), cmLamp(.44), { ...cmSash(.81, 2.0, null, .7, 1.5), style: 'bay' }, cmSash(.81, 1.4, null, 3.4, 1.1), cmVent(.81, 5.5),
       { kind: 'dormer', face: 'front', pos: [892.35, 1318.55], style: 'gable', w: 1.9, wallHeight: 1.05, windowPanes: [2, 2], windowWidth: 1.35, windowHeight: .8, rise: .95 },
       cmSash(.15, .85, null, .85, 1.35, 'right'), cmDoor(.4, cmWhite, .45, 'right'), cmSash(.28, .85, null, .85, 1.35, 'right'), { ...cmSash(.43, 1.5, null, 4.0, 1.1, 'right'), panes: [2, 2] }],
-    planting: [cmBush(.27, .9, .7, '#4f6d36', .6), ...cmRow([.6, .68, .76], .6, .7, '#4a6631', .5)],
+    planting: [cmBush(.27, .9, .7, '#4f6d36', .6), ...cmRow([.62, .74], .6, .7, '#4a6631', .5)],
     entryWalk: cmWalk([[892.4, 1323.2], [892.4, 1328.5], [892.4, 1334.5]]),
     outline: [[886.3, 1311.25], [889.7, 1311.16], [889.68, 1310.56], [893.48, 1310.47], [893.55, 1313.07], [898.15, 1312.95], [898.36, 1321.15], [893.96, 1321.26], [893.89, 1318.66], [886.49, 1318.85]],
   }],
