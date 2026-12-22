@@ -14,7 +14,7 @@ function picture(photo, street, camera, full = [], far = []) {
 }
 // A lot the picture shows empty.
 const empty = (id, photo, seen, at) => gone.push([id, { views: [photo], seen, at }]);
-let P, Q, S, U;
+let P, Q, S, U, V, W, X;
 const hedge = (u, w, h, out = 1.2, colour = '#3b5230') => ({ kind: 'hedge', u, w, h, out, colour });
 // Upper half of a barn-shaped shop front over a flat lower storey: lap end walls with two raised blocks each, steep shingled slopes
 // and a flat deck between them, drawn near and far. a and b: the walls' ends; v1 the street wall and v0 the back one.
@@ -39,6 +39,27 @@ function cupola(L, u, v, y0, k = 1, wallColour = '#e9e6da', top = '#94796a') {
   return g.data();
 }
 
+
+// A small barn-roofed shed drawn whole, to its measured profile: the general roof hangs over so far that on slopes this steep it covers half the
+// wall. [run, knee]: where the slope breaks, as parts of half the width and of the rise. The ridge runs back from the front, or along it ('u').
+// walls, roof, foot: [colour, material]; trim: the colour of the corners; the rest are pieces seen close by.
+function barnShed(L, u0, u1, v0, v1, eave, ridge, [run, knee], { walls, roof, foot, trim: edge, along = 'v' }, ...pieces) {
+  const flip = along === 'u', [a, b, d] = flip ? [L.world(u1, v1), L.world(u1, v0), u1 - u0] : [L.world(u0, v1), L.world(u1, v1), v1 - v0];
+  const f = wall(a, b), g = group({ at: L.world((u0 + u1) / 2, (v0 + v1) / 2) }), w = flip ? v1 - v0 : u1 - u0, half = w / 2, x = run * half, y = eave + knee * (ridge - eave), o = .09, drop = o * (y - eave) / x;
+  const r = [0, 2].map(i => f.p(1, 0, 0)[i] - f.p(0, 0, 0)[i]), slope = (p, q) => {
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = [-(q[1] - p[1]) / l, Math.abs(q[0] - p[0]) / l], s = Math.sign(q[0] - p[0]);
+    g.face([f.p(...p, o), f.p(...q, o), f.p(...q, -d - o), f.p(...p, -d - o)], roof[0], roof[1], [r[0] * n[0] * s, n[1], r[1] * n[0] * s]);
+  };
+  for (const out of [0, -d]) {
+    const n = out ? f.n.map(c => -c) : f.n, end = (points, paint, k = 0) => g.face(points.map(([u, h]) => f.p(u, h, out + (out ? -k : k))), ...paint, n);
+    end([[0, .12], [w, .12], [w, eave], [w - x, y], [half, ridge], [x, y], [0, eave]], walls); end([[0, -.5], [w, -.5], [w, .12], [0, .12]], foot);
+  }
+  for (const [u, s] of [[0, -1], [w, 1]]) for (const [y0, y1, paint] of [[-.5, .12, foot], [.12, eave, walls]]) g.face([f.p(u, y0, 0), f.p(u, y0, -d), f.p(u, y1, -d), f.p(u, y1, 0)], ...paint, [r[0] * s, 0, r[1] * s]);
+  slope([-o, eave - drop], [x, y]); slope([x, y], [half, ridge]); slope([w + o, eave - drop], [w - x, y]); slope([w - x, y], [half, ridge]);
+  const near = group({ near: true, at: L.world((u0 + u1) / 2, (v0 + v1) / 2) });
+  if (edge) for (const [u, v] of [[u0, v0], [u0, v1], [u1, v0], [u1, v1]]) { const [px, pz] = L.world(u, v); near.post(px, pz, .13, .1, eave - .03, edge, 'WOOD'); }
+  return { industrialSite: { district: 'street-view', model: 'barn-shed', floorAt: L.world(0, 0), step: 0, groups: [g.data(), near.data(), ...pieces] } };
+}
 
 // Buildings the map lacks, each beside a mapped one: [the neighbour's id, the building, scan returns of it that had been taken for trees].
 const missing = [];
@@ -119,10 +140,10 @@ P = lot(1281.4, 377, 1.5708, 243.72, 243.72, 20);
 missing.push([823001124, { id: -2114003, kind: 'shed', name: '', height: 1.7, ridge: 2.95, roof: 'gambrel', storeys: 1, front: 1.5708, ...P.outline([-2.45, -1.55], [2.45, -1.55], [2.45, 1.55], [-2.45, 1.55]) }, []]);
 picture(5801, 'Litton Road', [1306.25, 385.62], [
   [-2114003, {
-    parts: [{ ...P(-2.45, 2.45, -1.55, 1.55, 1.7, 2.95, 'gambrel', 'u'), gambrelBreak: [.4, .74] }], style: { wall: 'wood', wallColour: '#c23a32', roofColour: '#a07c6c', trim: '#2f2c2c' },
-    fit: { ...inside(base(.02, '#b4352e')), ...shop, streetDetails: [front(P, -2.45, 2.45, 1.55, (g, f) => { g.label(f, 1.55, .5, 1.75, 1.15, .03, 'CHS', '#26211f', { drawLettering: (c, w, h) => { c.fillStyle = '#26211f'; c.textAlign = 'center'; c.font = `bold ${h * .5}px "Courier New", monospace`; for (const [t, x, y] of [['C', .18, .25], ['H', .5, .46], ['S', .82, .7]]) c.fillText(t, w * x, h * y); } }); }),
-      side(P, 'left', -2.45, -1.55, 1.55, (g, f) => { const cap = pts => g.face(pts.map(([u, y]) => f.p(u, y, .015)), '#eceae4', 'WOOD', f.n); cap([[.24, 2.06], [2.86, 2.06], [2.48, 2.62], [1.55, 2.92], [.62, 2.62]]); cap([[0, 1.5], [.66, 1.5], [.66, 2.06], [.24, 2.06], [0, 1.7]]); cap([[2.44, 1.5], [3.1, 1.5], [3.1, 1.7], [2.86, 2.06], [2.44, 2.06]]); })] },
-    add: [overhead(.5, 1.7, 1.95, 'left', '#e9eae8', { panel: 'flush' })],
+    style: { wall: 'wood', wallColour: '#c23a32', roofColour: '#a07c6c', trim: '#2f2c2c' },
+    extra: barnShed(P, -2.45, 2.45, -1.55, 1.55, 1.7, 2.95, [.4, .74], { walls: ['#c23a32', 'WOOD'], roof: ['#a07c6c', 'SHINGLE'], foot: ['#b4352e', 'WOOD'], trim: '#2f2c2c', along: 'u' },
+      front(P, -2.45, 2.45, 1.55, (g, f) => { g.label(f, 1.55, .5, 1.75, 1.15, .03, 'CHS', '#26211f', { drawLettering: (c, w, h) => { c.fillStyle = '#26211f'; c.textAlign = 'center'; c.font = `bold ${h * .5}px "Courier New", monospace`; for (const [t, x, y] of [['C', .18, .25], ['H', .5, .46], ['S', .82, .7]]) c.fillText(t, w * x, h * y); } }); }),
+      side(P, 'left', -2.45, -1.55, 1.55, (g, f) => { g.box(f, .66, .02, 1.78, 2, .03, .03, '#2f2c2c').quad(f, .7, .04, 1.7, 1.92, .04, '#e9eae8', 'DOOR'); const cap = pts => g.face(pts.map(([u, y]) => f.p(u, y, .015)), '#eceae4', 'WOOD', f.n); cap([[.24, 2.06], [2.86, 2.06], [2.48, 2.62], [1.55, 2.92], [.62, 2.62]]); cap([[0, 1.5], [.66, 1.5], [.66, 2.06], [.24, 2.06], [0, 1.7]]); cap([[2.44, 1.5], [3.1, 1.5], [3.1, 1.7], [2.86, 2.06], [2.44, 2.06]]); })),
   }],
 ]);
 // Two white steel garden sheds in a row past the trailer's garage, dark edges and flush double doors (5795).
@@ -844,8 +865,8 @@ picture(5716, 'Springhill Road', [-522.88, 878.41], [
   // The old garage has been rebuilt on its slab since the 2020 scan: a cream lap storey on a dark block foot, two sliders in white frames and a
   // charcoal barn roof.
   [760, {
-    extra: { ...P.outline([-2.95, -4], [2.95, -4], [2.95, 4], [-2.95, 4]) }, parts: [{ ...P(-2.95, 2.95, -4, 4, 3, 5.7, 'gambrel', 'u'), gambrelBreak: [.2, .62] }], style: siding('#dcc29a', '#51555e', '#f1f0ec', { shrubs: 'none' }), fit: { ...inside(base(.6, '#5d6062', 'block')), ...shop },
-    add: [.347, .746].map(u => grid(pair(u, 1.35, .9, 1.05), [1, 1])),
+    style: siding('#dcc29a', '#51555e', '#f1f0ec', { shrubs: 'none' }), extra: { ...P.outline([-2.95, -4], [2.95, -4], [2.95, 4], [-2.95, 4]), ...barnShed(P, -2.95, 2.95, -4, 4, 3, 5.7, [.2, .62], { walls: ['#dcc29a', 'SIDING'], roof: ['#51555e', 'SHINGLE'], foot: ['#5d6062', 'CONCRETE'], trim: '#f1f0ec', along: 'u' },
+      front(P, -2.95, 2.95, 4, (g, f) => { for (const u of [1.3, 3.65]) { g.box(f, u, .9, 1.5, 1.15, .05, .05, '#f1f0ec'); for (const k of [.08, .79]) g.quad(f, u + k, .98, .63, .99, .06, '#4b5760', 'GLASS'); } g.quad(f, 0, .12, 5.9, .48, .015, '#5d6062', 'CONCRETE'); })) },
   }],
 ]);
 P = lot(1036.93, 1635.18, 4.7075, 237.74, 237.74, 11);
@@ -869,6 +890,80 @@ picture(5723, 'Webster Street', [1017.94, 1637.92], [
   }, 2741, 2742],
 ]);
 
+
+// ================================================= Buildings the map lacks, second part
+
+P = lot(862.2, 1914.4, 4.7124, 231.8, 231.8, 40);
+missing.push([140329297, { id: -2114007, kind: 'house', name: '', height: 3.05, ridge: 4.4, roof: 'gable', storeys: 1, front: 4.7124, ...P.outline([-5.1, -6.5], [4.1, -6.5], [4.1, 2.4], [5.2, 2.4], [5.2, 6.5], [-4.9, 6.5], [-4.9, 2.4], [-5.1, 2.4]) }, [[865.5, 1911.5, 18.994, 4, 0], [861.5, 1917.5, 12.373, 5.5, 0], [855.5, 1916.5, 14.4697, 4, 0]]]);
+picture(5781, 'Woodward Street', [848.56, 1919.39], [
+  // Long low house behind its carport: green ribbed roof over white walls, and in front of it a dark shingled carport on white posts with
+  // braces, closed to the street with sheets of black cloth. Twigs lie thick on its roof; the mailbox hangs on a post.
+  [-2114007, {
+    parts: [P(-5.1, 4.1, -2.1, 2.4, 3.05, 4.4, 'gable', 'u'), P(-5.1, 4.1, -6.5, -2.1, 2.2, 3.05, 'shed', 'u', { eaves: [2.2, 3.05] }), { ...P(-4.9, 5.2, 2.4, 6.5, 2.15, 2.75, 'shed', 'u', { eaves: [2.75, 2.15], open: true }), roofColour: '#5b5a57' }],
+    style: steelRoof(siding('#e3e4df', '#55715f', '#e6e7e3')), fit: { ...inside(base(.1)), blankFaces: ['front'], wallEaves: 'split', streetDetails: [
+      front(P, -4.9, 5.2, 6.3, (g, f) => { g.box(f, .05, .02, 10, 2.02, -.1, .03, '#2f353f', 'PLAIN', { back: true }); }, { near: false }),
+      front(P, -4.9, 5.2, 6.3, (g, f) => {
+        const white = '#dfe2e0', X = [.05, 2.35, 3.95, 5.4, 7.6, 9.9];
+        for (const u of X) { g.box(f, u - .08, -.1, .16, 2.2, .06, .16, white, 'WOOD', { back: true }); for (const s of [-1, 1]) if (u + s * .6 > 0 && u + s * .6 < 10) g.face([f.p(u, 1.5, .07), f.p(u + s * .1, 1.5, .07), f.p(u + s * .62, 2.02, .07), f.p(u + s * .5, 2.02, .07)], white, 'WOOD', f.n); }
+        for (const u of [1.1, 4.7, 6.5, 8.7]) g.quad(f, u, .04, .05, 1.96, -.05, '#8b6a4c', 'WOOD');
+        g.box(f, 3.72, 1, .46, .24, .36, .3, '#24262a', 'METAL', { back: true }).box(f, 3.8, .82, .3, .16, .1, .04, '#a8794f', 'WOOD');
+        g.face([f.p(2.2, 2.42, -1), f.p(6.4, 2.42, -1), f.p(7.4, 2.72, -3.2), f.p(3, 2.72, -3.4)], '#77664f', 'PLAIN', [0, 1, 0]);
+      })] },
+  }],
+]);
+Q = lot(-300.2, 1873.4, 3.1416, 233.75, 233.75, 40);
+missing.push([606508278, { id: -2114008, kind: 'shed', name: '', height: 2.65, ridge: 3.1, roof: 'gable', storeys: 1, front: 3.1416, ...Q.outline([-1.6, -3.9], [0.7, -3.9], [0.7, 0.1], [1.2, 0.1], [1.2, 3.5], [-1.6, 3.5]) }, []]);
+picture(5778, 'Wilson Street', [-275.02, 1886.92], [], [
+  // Two little white tin sheds in a row past the neighbour's carport, the front one with a dark open doorway and rust at its corners.
+  [-2114008, steel('#c6c8c0', '#dde2de', '#a98a70'), { parts: [Q(-1.6, 1.2, .1, 3.5, 1.85, 2.2, 'gable', 'v', { minEave: 1.7 }), Q(-1.6, .7, -3.9, .1, 2.65, 3.1, 'gable', 'v')], extra: { fit: { ...inside(base(.02)), ...shop, streetDetails: [front(Q, -1.6, 1.2, 3.5, (g, f) => {
+    g.quad(f, .85, .04, .95, 1.6, .02, '#34393d'); for (const u of [.02, 2.68]) g.quad(f, u, 0, .1, 1.1, .025, '#9b6f52', 'METAL');
+  })] } } }],
+]);
+S = lot(-919.48, -1458.87, 4.341, 237.2, 237.2, 40);
+missing.push([14, { id: -2114009, kind: 'house', name: '', height: 2.55, ridge: 2.85, roof: 'gable', storeys: 1, front: 4.341, ...S.outline([-8.8, -1.85], [8.8, -1.85], [8.8, 1.85], [-8.8, 1.85]) }, [[-922.5, -1466.5, 13.929, 5, 0]]]);
+picture(5710, 'Liv 237', [-945.29, -1450.79], [
+  // Tan mobile home with a white metal roof among the trees, end-on to the road: brown trim and shutters, a railed deck by its door, an air
+  // conditioner in the end window and two dishes.
+  [-2114009, {
+    parts: [S(-8.8, 8.8, -1.85, 1.85, 2.55, 2.85, 'gable', 'u')],
+    style: { ...steelRoof(siding('#b99f8c', '#e2e1dc', '#5b483d')), wall: 'wood', form: 'mobile' }, fit: { ...inside(base(.02, '#b99f8c', 'block')), blankFaces: ['front', 'right'], streetDetails: [side(S, 'right', 8.8, -1.85, 1.85, (g, f) => {
+      const brown = '#4d3c33';
+      g.box(f, 0, 1.06, 3.7, .07, .03, .03, brown, 'WOOD').quad(f, .95, 1.42, .3, .78, .03, brown, 'WOOD').quad(f, 2.05, 1.42, .3, .78, .03, brown, 'WOOD').quad(f, 1.27, 1.42, .76, .78, .03, '#4b555b', 'GLASS').box(f, 1.33, 1.45, .64, .42, .35, .35, '#e3e4e0', 'METAL', { bottom: true });
+      disc(g, f, 3.05, 1.95, .43, .3, '#d5d7d6');
+    }), along(S, [8.5, -1.85], [5.6, -1.85], (g, f) => { g.box(f, 0, -.1, 2.9, 2.3, 1.15, 1.15, '#b99f8c', 'WOOD').box(f, -.08, 2.2, 3.06, .07, 1.25, 1.25, '#e2e1dc', 'METAL', { bottom: true }); })] },
+    driveway: { path: [[-920.5, -1446.6], [-927, -1444.3], [-932.2, -1441.5], [-936.75, -1439.1]], widths: [3.4, 3.4, 3.4, 4.2], material: 'gravel' },
+    add: [shut(sash(.1, .62, null, 1.02, .72), '#43342c'), man(.585, 'front', '#e4e2da', .85), porch(.489, .932, 2, 'none', 0, { railing: true, colour: '#6d5a4c', postColour: '#6d5a4c', deckColour: '#6d5a4c', skirtColour: '#5c4b3f' })],
+    planting: [bush(.145, 2.1, 1.3, '#33472b', 1)],
+  }, 5484],
+]);
+U = lot(2706.1, 3633.5, 3.1416, 225.3, 225.3, 40);
+missing.push([2273866899, { id: -2114010, kind: 'garage', name: '', height: 2.3, ridge: 3.2, roof: 'gable', storeys: 1, front: 3.1416, ...U.outline([-6.8, -2.5], [5.4, -2.5], [5.4, 2.5], [-6.8, 2.5]) }, []]);
+picture(5755, 'Birch Drive', [2689.13, 3670.8], [], [
+  // New sage-grey steel building on the pad beside the ranch, white corners, a white panel door and a small white grid window, a low wood lean-to at its west end.
+  [-2114010, steel('#a6a79a', '#aea3a6', '#eef0ee'), { parts: [U(-6.8, 5.4, -2.5, 2.5, 2.3, 3.2, 'gable', 'u')], extra: { fit: { ...inside(base(.04)), ...shop, streetDetails: [front(U, -6.8, 5.4, 2.5, (g, f) => {
+    g.box(f, 1.05, .02, 1.12, 2.16, .04, .04, '#eef0ee').quad(f, 1.15, .06, .92, 2.02, .05, '#f7f8f5', 'DOOR').box(f, 5.35, 1.05, 1.05, 1.1, .05, .05, '#eef0ee').quad(f, 5.45, 1.15, .85, .9, .06, '#4a555c', 'GLASS'); for (const u of [5.72, 6]) g.quad(f, u, 1.15, .03, .9, .07, '#eef0ee'); for (const y of [1.44, 1.73]) g.quad(f, 5.45, y, .85, .03, .07, '#eef0ee');
+  }), side(U, 'left', -6.8, -2.5, 2.5, (g, f) => {
+    g.box(f, .5, -.05, 2.8, 1.45, 1.1, 1.1, '#6b4b38', 'WOOD', { back: true }); g.face([f.p(.35, 1.45, 1.25), f.p(3.45, 1.45, 1.25), f.p(3.45, 2.05, 0), f.p(.35, 2.05, 0)], '#8d8b85', 'METAL', [f.n[0] * .43, .9, f.n[2] * .43]);
+  }, { near: false })] } } }],
+]);
+V = lot(-1031.1, 226.6, 3.32, 217.85, 217.85, 40);
+missing.push([78009419, { id: -2114011, kind: 'shed', name: '', height: 1.3, ridge: 2.6, roof: 'gambrel', storeys: 1, front: 3.32, ...V.outline([-1.2, -1.8], [1.2, -1.8], [1.2, 1.8], [-1.2, 1.8]) }, []]);
+W = lot(-1026.3, 233.6, 3.7, 217.77, 217.77, 40);
+missing.push([78009419, { id: -2114012, kind: 'shed', name: '', height: 0.95, ridge: 1.5, roof: 'gable', storeys: 1, front: 3.7, ...W.outline([-1.15, -0.7], [1.15, -0.7], [1.15, 0.7], [-1.15, 0.7]) }, []]);
+picture(5738, 'Old Highway 190', [-1074.52, 277.13], [], [
+  // White barn-shaped garden shed down on the lawn, put up since the last aerial picture, and a little white slatted hen house beside it.
+  [-2114011, { wall: 'wood', wallColour: '#f1f1ee', roofColour: '#d9dbda', trim: '#c9cbca' }, { extra: barnShed(V, -1.2, 1.2, -1.8, 1.8, 1.4, 2.6, [.3, .7], { walls: ['#f1f1ee', 'WOOD'], roof: ['#d9dbda', 'SHINGLE'], foot: ['#d9d9d4', 'CONCRETE'] },
+    front(V, -1.2, 1.2, 1.8, (g, f) => { for (const u of [.42, 1.98]) g.quad(f, u, .05, .03, 1.72, .02, '#c9cbca'); g.quad(f, .42, 1.76, 1.59, .03, .02, '#c9cbca').quad(f, 1.19, .05, .025, 1.72, .02, '#c9cbca'); })) }],
+  [-2114012, { wall: 'wood', wallColour: '#4a4d4c', roofColour: '#c9ccca', trim: '#eceeec' }, { parts: [W(-1.15, 1.15, -.7, .7, .95, 1.5, 'gable', 'v', { minEave: .85 })], extra: { fit: { ...inside(base(.02)), ...shop, streetDetails: [front(W, -1.15, 1.15, .7, (g, f) => { for (const u of [0, .72, 1.46, 2.2]) g.box(f, u, 0, .1, 1, .04, .04, '#eceeec', 'WOOD'); for (const y of [.04, .5, .9]) g.box(f, 0, y, 2.3, .08, .04, .04, '#eceeec', 'WOOD'); })] } } }],
+]);
+X = lot(1458, 1079, 3.1416, 225.75, 225.75, 40);
+missing.push([2442122611, { id: -2114013, kind: 'shed', name: '', height: 2, ridge: 3.4, roof: 'gambrel', storeys: 1, front: 3.1416, ...X.outline([-1.85, -2.45], [1.85, -2.45], [1.85, 2.45], [-1.85, 2.45]) }, []]);
+picture(5751, 'East 10th Street', [1456.68, 1129.43], [], [
+  // Weathered grey barn-shaped shed by the drive, dark edges, in front of the white steel building.
+  [-2114013, { wall: 'wood', wallColour: '#96938d', roofColour: '#55534f', trim: '#4b4846' }, { extra: barnShed(X, -1.85, 1.85, -2.45, 2.45, 2, 3.4, [.27, .68], { walls: ['#96938d', 'WOOD'], roof: ['#55534f', 'SHINGLE'], foot: ['#6d6a64', 'CONCRETE'], trim: '#4b4846' },
+    front(X, -1.85, 1.85, 2.45, (g, f) => { const dark = '#4b4846'; g.quad(f, .05, 1.98, 3.6, .08, .02, dark, 'WOOD'); for (const u of [.02, 3.6]) g.quad(f, u, 0, .08, 2, .02, dark, 'WOOD'); })) }],
+]);
+
 // Buildings the map calls houses or garages that are pictured from farther off than a house may be: their real kind is put right first.
 const realKind = new Map([[879501995, 'industrial'], [829285725, 'industrial'], [759264141, 'industrial'], [167564247, 'industrial'], [339525867, 'commercial'], [84559002, 'commercial'], [2333035193, 'industrial']]);
 const pass = photoPass({ name: 'Route 14 homes (round five)', homes, light, gone });
@@ -876,6 +971,7 @@ export const dec21cRoute14Pass = { ...pass, fit: b => pass.fit(['house', 'garage
   finish(course) {
     pass.finish(course);
     addMissing(course);
+    endLane(course);
   } };
 
 /** The buildings the map lacks go in beside their neighbours, and the trees the scan made of them come out. */
@@ -888,4 +984,12 @@ function addMissing(course) {
   if (!trees.length) return;
   const old = course.photoTreeExclusions ?? [], keys = new Set(old.map(String));
   course.photoTreeExclusions = [...old, ...trees.filter(c => !keys.has(String(c)))];
+}
+
+// The service lane that comes up from the south between the plant and its parking row ended when the west hall was built: the aerial picture
+// shows its paving stop at the hall's south wall, with tyre marks turning there. The map still took it on through the hall to the dock yard.
+const LANE = { id: 852670080, from: [1505.82, 3210.47], pts: [[1505.82, 3210.47], [1506.43, 3200.34], [1505.44, 3115.09], [1505.3, 3092]] };
+function endLane(course) {
+  if (!course?.buildings?.some(b => b?.id === -2114006)) return;
+  course.roads = course.roads?.map(r => r.id === LANE.id && r.pts[0][0] === LANE.from[0] && r.pts[0][1] === LANE.from[1] ? { ...r, pts: LANE.pts, b: -1 } : r);
 }
