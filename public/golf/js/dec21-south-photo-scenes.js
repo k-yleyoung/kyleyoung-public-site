@@ -43,7 +43,7 @@ const outward = poly => (shoelace(poly) > 0 ? [...poly].reverse() : poly);
 const centre = poly => poly.reduce(([x, z], [a, c]) => [x + a / poly.length, z + c / poly.length], [0, 0]);
 const lerp2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 /** n points round a circle, counter-clockwise in plan. */
-const ring = ([cx, cz], r, n, a0 = 0) => Array.from({ length: n }, (_, i) => {
+export const ring = ([cx, cz], r, n, a0 = 0) => Array.from({ length: n }, (_, i) => {
   const a = a0 + i * TAU / n;
   return [cx + r * Math.cos(a), cz + r * Math.sin(a)];
 });
@@ -58,7 +58,7 @@ function plot([x, z], heading, along, across) {
 // Solid helpers on site groups (see north-washington-fronts.js Group).
 
 /** Corrugated cylinder wall and cone cap: a grain bin. */
-function bin(g, c, r, eave, peak, { wall = '#b9bfc0', roof = '#c9cfcf', n = 16, mat = 'ROLL_UP', from = 0 } = {}) {
+export function bin(g, c, r, eave, peak, { wall = '#b9bfc0', roof = '#c9cfcf', n = 16, mat = 'ROLL_UP', from = 0 } = {}) {
   const base = ring(c, r, n), lid = ring(c, r + 0.12, n);
   g.walls(base, from, eave, wall, mat);
   lid.forEach((p, i) => {
@@ -69,7 +69,7 @@ function bin(g, c, r, eave, peak, { wall = '#b9bfc0', roof = '#c9cfcf', n = 16, 
 }
 
 /** Horizontal stiffener rings on a bin (near detail). */
-function binRings(g, c, r, heights, colour = '#8d979a', n = 16) {
+export function binRings(g, c, r, heights, colour = '#8d979a', n = 16) {
   const pts = outward(ring(c, r + 0.04, n));
   for (const y of heights) pts.forEach((p, i) => {
     const f = frame(p, pts[(i + 1) % n]);

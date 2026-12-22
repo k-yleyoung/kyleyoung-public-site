@@ -42,13 +42,23 @@ const GONE = new Map([
   [128223171, { views: [1252, 1253, 1250], seen: 'lawn east of Cherry (Jun 2026)', at: [65.41, 2405.11] }], // Cherry Street
   [823003980, { views: [1252, 1250], seen: 'lawn and bushes east of Cherry (Jun 2026)', at: [70.61, 2393.68] }], // Cherry Street
   [823003518, { views: [1253, 1250], seen: 'lawn with mower displays east of Cherry (Jun 2026)', at: [81.32, 2411.87] }], // Cherry Street
+  // The 2024 aerial shows bare grass inside this outline too; the 2020 LiDAR still has the house.
+  [1005343658, { views: [4459, 4458], seen: 'open lawn behind the white corner house at Vine and Webster (Jun 2026)', at: [452.94, 1679.76] }],
 ]);
 
 // id -> { from, kind, views, seen, at: outline centre [x, z] }
 const REKIND = new Map([
   // A stone-fronted cottage with a porch under a hip roof, not a shed (May 2026).
   [1583874202, { from: 'shed', kind: 'house', views: [429], seen: 'stone-front cottage on Clay Street', at: [-1192.93, 1889.79] }],
+  // The elevator leg among the grain bins on Industrial Road: a flat 13.6 m roof in the LiDAR, steel in the 2024 aerial.
+  [352521364, { from: 'house', kind: 'industrial', views: [], seen: 'grain elevator building (aerial and LiDAR)', at: [1060.3, 3649.48] }],
 ]);
+
+// Outlines the atlas holds twice, corner for corner, once from OSM and once from Overture: removed id -> kept id.
+// Two churches had a generated house drawn over them this way.
+const TWINS = new Map([[451345929, 109158777], [812056093, 418936353], [392348461, 846785280],
+  [783543858, 321761301], [547043824, 978391776], [382861442, 222970742]]);
+const sameRing = (a, b) => a?.length === b?.length && a.every(([x, z]) => b.some(([u, v]) => Math.hypot(x - u, z - v) < .02));
 
 // New outlines, each a complete photo-fitted building (see the rows below).
 const ADDED = [];
@@ -56,11 +66,13 @@ const ADDED = [];
 const centre = poly => poly.reduce(([x, z], [a, c]) => [x + a / poly.length, z + c / poly.length], [0, 0]);
 const sameSite = (b, at) => b.poly?.length > 2 && Math.hypot(...centre(b.poly).map((v, i) => v - at[i])) < 1.5;
 
-export const mapCorrectionIds = { gone: [...GONE.keys()], rekind: [...REKIND.keys()], added: ADDED.map(b => b.id) };
+export const mapCorrectionIds = { gone: [...GONE.keys()], rekind: [...REKIND.keys()], added: ADDED.map(b => b.id), twins: [...TWINS] };
 
 export function correctBuildings(buildings, removed) {
-  const kept = [];
+  const kept = [], twins = new Map(buildings.filter(b => TWINS.has(b?.id)).map(b => [TWINS.get(b.id), b]));
+  const doubled = new Set(buildings.filter(b => twins.has(b?.id) && sameRing(b.poly, twins.get(b.id).poly)).map(b => twins.get(b.id)));
   for (const b of buildings) {
+    if (doubled.has(b)) continue; // its twin stays, so the lot is not vacated
     const gone = GONE.get(b?.id);
     if (gone && sameSite(b, gone.at)) {
       removed?.push(b);
