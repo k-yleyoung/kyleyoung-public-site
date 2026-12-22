@@ -196,7 +196,7 @@ function greenhouse(B) {
   const P = lines.map(([sb, st]) => ts.map((t) => { const s = lerp(sb, st, Math.min(t, 1)); return { p: cab.at(s, t, [0, 0, 0]), n: cab.normal(s, t), e: PLAIN }; }));
   const post = S.post ?? BLACK, painted = { shade: S.pillar ?? body, finish: paintOf(S.pillar ?? body) }, top = { shade: roof, finish: paintOf(roof) }, dark = { shade: BLACK };
   skin.grid(P, (i, j) => {
-    const k = kinds[i], t = (ts[j] + ts[j + 1]) / 2, tag = k.door && t < 1 ? B.doors[k.door - 1]?.tag ?? null : null;
+    const k = kinds[i], t = (ts[j] + ts[j + 1]) / 2, tag = !far && k.door && t < 1 ? B.doors[k.door - 1]?.tag ?? null : null;
     if (t > 1) return top;
     if (k.is === 'pillar') return painted;
     if (k.is === 'post') return { shade: post, finish: paintOf(post), tag };
@@ -900,7 +900,7 @@ function policeKit(B) {
   S.glows = [[-.3, y + .072, z, .54, .055, .24, 'red'], [.3, y + .072, z, .54, .055, .24, 'blue']];
   if (far) return;
   for (const sd of [1, -1]) m.box(.05, .04, .1, sd * .5, y + .005, z, BLACK);
-  const zf = shell.z0 - .03;
+  const zf = shell.z0 - .025;
   for (const sd of [1, -1]) m.box(.05, .42, .05, sd * .28, .5, zf, BLACK);
   for (const yy of [.38, .66]) m.box(.7, .05, .05, 0, yy, zf - .008, BLACK);
   if (!near) return;
@@ -1007,7 +1007,7 @@ const CREWCAB = {
     tail: [{ at: [[.79, .98], [2.7, .98], [2.7, 1.33], [.79, 1.33]], style: LAMP.STACK, n: 3 }],
     reverse: [[.82, .92], [.93, .92], [.93, .97], [.82, .97]],
     stop: { t: 1.06, w: .16, h: .016 },
-    mirror: { at: [.98, 1.42, -.9], size: [.2, .22, .12], shade: CHROME, arm: .06 }, handles: [[-.13, 1.22], [.82, 1.235]], handle: CHROME, pull: .2, wiper: .64, blade: .62,
+    mirror: { at: [.98, 1.42, -.9], size: [.18, .22, .12], shade: CHROME, arm: .06 }, handles: [[-.13, 1.22], [.82, 1.235]], handle: CHROME, pull: .2, wiper: .64, blade: .62,
     markers: [[-2.72, .84, AMBER, .12]],
     extra: (B) => {
       steps(B, SATIN, .45);
@@ -1041,7 +1041,7 @@ const LIFTED = derive(CREWCAB, {
     extra: (B) => {
       steps(B, BLACK, .56);
       // Recovery hooks and a light bar under the grille.
-      for (const sd of [1, -1]) B.m.box(.045, .06, .1, sd * .4, .62, B.shell.z0 - .02, [.45, .04, .03]);
+      for (const sd of [1, -1]) B.m.box(.045, .06, .1, sd * .4, .62, B.shell.z0 - .005, [.45, .04, .03]);
     },
   },
 });

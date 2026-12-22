@@ -3,10 +3,11 @@
 // about half the triangles it did. The outboard face is +X, the tyre's radius 1 and its width 1.
 import * as THREE from 'three';
 import { MAT_PBR_GLSL, matEnvironmentGLSL } from './mat-pbr.js';
-import { BRAKE_DISC, BRAKE_HAT, DISC_X } from './car-detail.js';
 import { CAR_SKY_GLSL } from './vehicle-paint.js';
 
 const TAU = Math.PI * 2;
+/** The brake behind the spokes (which reach back to x = .419 at the lip): friction ring, hat, and how far out the ring stands. */
+export const BRAKE_DISC = [.46, .47, .485], BRAKE_HAT = [.16, .165, .172], DISC_X = .395;
 /** What a vertex belongs to, for the shader (aWheel). A hub adds its number of lug nuts to HUB. */
 export const WHEEL_PART = Object.freeze({ PLAIN: 0, TYRE: 1, DISC: 2, METAL: 3, DISH: 4, HUB: 16 });
 

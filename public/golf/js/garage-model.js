@@ -6,6 +6,7 @@ import { CrawlerTracks } from './vehicle-crawler.js';
 import { Mesher, closeWheel, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.js';
 import { hasSunroof } from './fleet-detail.js';
 import { renderGarage } from './garage-renderer.js';
+import { weldVertices } from './weld-vertices.js';
 
 // Lamps, grilles, plates and shut lines are drawn by the driving shader from a place on the part (car-lens.js). The
 // preview has standard materials only, so it looks the same places up in a small sheet of cells: plain, shut line,
@@ -38,7 +39,7 @@ export function showroomCar(car) {
   const trim = vehicleTrim(car.kind, car.trimId ?? car.id);
   const paint = new THREE.Color(car.colour);
   if (car.kind === 'truck') paint.lerp(new THREE.Color(0xffffff), .4);
-  const body = vehicleGeometry(trim?.model ?? car.kind, VEHICLES, true);
+  const body = weldVertices(vehicleGeometry(trim?.model ?? car.kind, VEHICLES, true));
   const { aFinish, color, position } = body.attributes;
   const sunroof = hasSunroof(car.kind, car.trimId ?? car.id);
   const place = new THREE.Float32BufferAttribute(new Float32Array(position.count * 2), 2);

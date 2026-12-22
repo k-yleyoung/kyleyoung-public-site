@@ -152,8 +152,9 @@ test('factory livery and roof gear share the existing instance state and chassis
   for (const [kind, finish, triangles] of [['roadster', 8, 16], ['suv', 9, 64], ['rally', 9, 42]]) {
     const { mesh } = views.kinds[kind];
     assert.equal(mesh.count, 2);
-    const finishes = mesh.geometry.getAttribute('aFinish').array;
-    assert.equal(finishes.filter(i => i === finish).length / 3, triangles);
+    // The batch shares equal vertices (weld-vertices.js), so count the corners through its index.
+    const finishes = mesh.geometry.getAttribute('aFinish').array, corners = mesh.geometry.index.array;
+    assert.equal(corners.filter(i => finishes[i] === finish).length / 3, triangles);
     assert.deepEqual([...mesh.geometry.getAttribute('aVehicleState').array.slice(0, 4)],
       [255, VEHICLE_TRIM, 255, VEHICLE_LAMP.REVERSE]);
   }
