@@ -58,7 +58,7 @@ export function* photoTiles(course, grid = tileGrid(course), withScenery = false
       if (col < 0) {
         const surveyed = Math.min(z1, grid.west.maxZ ?? z1);
         if (surveyed > z0) yield { ...tile, x0: photoX, x1, z1: surveyed, path: grid.west.path };
-        if (withScenery && surveyed < z1) yield { ...tile, x0: photoX, x1, z0: Math.max(z0, surveyed), path: null };
+        if (withScenery && surveyed < z1) yield { ...tile, x0: photoX, x1, z0: Math.max(z0, surveyed), path: null, scenic: true };
         continue;
       }
       if (grid.south && row >= grid.south.firstRow) {

@@ -203,7 +203,7 @@ export class SocialView {
 
   renderMessages() {
     const model = this.model;
-    const peers = new Map(model.players().filter(player => !player.me && player.connected).map(player => [player.id, player]));
+    const peers = new Map(model.players().filter(player => !player.me && player.connected && !player.blocked).map(player => [player.id, player]));
     for (const conversation of model.conversations()) {
       if (conversation.id !== CREW_CHANNEL) peers.set(conversation.id, { ...peers.get(conversation.id), ...conversation });
     }
@@ -240,7 +240,7 @@ export class SocialView {
         this.members.replaceChildren(...members.map(text => this.h('li', { text })));
       }
       const leader = byId.get(crew.leader)?.me;
-      const eligible = leader ? players.filter(player => player.connected && !crew.members.includes(player.id)) : [];
+      const eligible = leader ? players.filter(player => player.connected && !player.blocked && !crew.members.includes(player.id)) : [];
       const selected = eligible.find(player => player.id === this.crewPeer.value) ?? eligible[0];
       selectOptions(this.h, this.crewPeer, eligible.map(player => [player.id, player.name]), selected?.id ?? '');
       this.crewInviteForm.hidden = !selected;

@@ -86,7 +86,8 @@ export function trentonDetails(b) {
 
 // Pole line on the north verge of 10th Street (2349 east to 2353/2354) and
 // the canopy between 874 and 877: east-side maple (2346) and tall cedar (2349).
-export const TRENTON_POLES = [[542.4, 1112.3, 'transformers'], [579, 1112.3], [615.5, 1112.4]];
+// The second and third poles are measured where 2353 and 2354 stand them; both views are clear at 579 and 615.5.
+export const TRENTON_POLES = [[542.4, 1112.3, 'transformers'], [567.95, 1113.2], [600.99, 1112.81]];
 export const TRENTON_TREES = [[534.6, 1097.5, 11, 4.2, 0], [548, 1080, 14, 3.2, 0]];
 
 // The wire continues through the Easton junction. Attach the complete run

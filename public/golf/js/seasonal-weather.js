@@ -114,7 +114,7 @@ export function weatherParticles(r, funnel) {
       mesh.visible = display;
       if (!display) return;
       material.uniforms.clock.value += Math.min(dt, 0.1) * (r.reducedMotion?.matches ? 0.17 : 1);
-      material.uniforms.scale.value = r.renderer.domElement.height * r.camera.projectionMatrix.elements[5] * 0.5;
+      material.uniforms.scale.value = r.drawnHeight * r.camera.projectionMatrix.elements[5] * 0.5;
       geometry.setDrawRange(0, Math.round(count * (r.weatherFrame.graphicsRung >= 2 ? 0.48 : 1)));
     },
     dispose() {

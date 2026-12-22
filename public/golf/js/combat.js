@@ -44,8 +44,11 @@ export const WEAPONS = Object.freeze({
   gas: W({ label: 'Tear gas', cat: 'thrown', cal: 'gas', feed: 'magazine', damage: 0, range: 42, near: 0, minFactor: 0, rate: 1, spread: 0, pellets: 1, clip: 1, reload: 0.7, thrown: true, radius: 6.5, fuse: 1.6, lasts: 20 }),
 });
 
-/** Weapon-wheel categories in wheel order (clockwise from the top). */
-export const CATEGORIES = Object.freeze(['melee', 'handgun', 'smg', 'shotgun', 'rifle', 'sniper', 'thrown', 'special']);
+/**
+ * Weapon-wheel categories in GTA V wheel order (clockwise from the top): handguns, machine guns,
+ * assault rifles, sniper rifles, melee/unarmed, shotguns, heavy/special, throwables.
+ */
+export const CATEGORIES = Object.freeze(['handgun', 'smg', 'rifle', 'sniper', 'melee', 'shotgun', 'special', 'thrown']);
 
 /**
  * Damage of a blast (a thrown weapon) at `distance` m from its centre: full within `near`, then

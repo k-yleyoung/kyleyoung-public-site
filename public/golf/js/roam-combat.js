@@ -11,6 +11,9 @@ import { SURFACE } from './config.js';
 import { pointInPolygon } from './world.js';
 import { activePolice } from './wanted.js';
 import { throughWallsWorld } from './combat-penetration.js';
+import { COMBO } from './combat-melee.js';
+
+const HARDEST_BLOW = Math.max(...COMBO.blows.map((b) => b.power));
 export { policeSees, newArrest, clearArrest, arrestStep } from './wanted.js';
 
 /** Every weapon in wheel order: by CATEGORIES, then as listed in WEAPONS. */
@@ -676,7 +679,8 @@ export function acceptRemoteHit(claim, me, world, targetSlack) {
       // A head shot may do more; the point must be at head height on this client's own body.
       const head = Array.isArray(claim.point) && Number.isFinite(claim.point[1]) && Number.isFinite(me.y)
         && claim.point[1] - me.y >= (me.h > 0 ? me.h : 1.8) * HEAD_FROM - 0.15;
-      return Number.isInteger(pellets) && pellets > 0 && pellets <= w.pellets ? damageAt(w, d) * pellets * (head ? BODY_PARTS.head : 1) : 0;
+      const blow = claim.weapon === 'fist' ? HARDEST_BLOW : 1; // a cross or a hook does more than a jab
+      return Number.isInteger(pellets) && pellets > 0 && pellets <= w.pellets ? damageAt(w, d) * pellets * blow * (head ? BODY_PARTS.head : 1) : 0;
     },
     targetSlack,
   };

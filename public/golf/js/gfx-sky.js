@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { ATMOSPHERE_GLSL, duskFade, hazeFor, luminance, probeSky, skyRadiance, skySun, sunTransmittance } from './gfx-atmosphere.js';
 import { NOISE_GLSL, OVERCAST_FRAME_GAIN, PHOTO_OVERCAST, SKY, sunDirection } from './terrain.js';
 import { postParameters, ungradeColour } from './gfx-post.js';
+import { noiseUniforms } from './noise-map.js';
 
 const RING = 6;
 const NOON = sunDirection();
@@ -142,6 +143,59 @@ export function finishSkyLight(u, clear) {
 const STEPS = { low: 6, medium: 10, high: 14 };
 const CLOUD_STEPS = { low: 8, medium: 12, high: 16 };
 
+// The clear sky's scattered light as a small table, drawn again when the sun or the haze changes: from the side away
+// from the sun to the sun's side across, from the horizon up; the broad light in the left half, the dust's glow in the right.
+const SCATTER = [48, 96];
+const scatterMap = { value: null };
+
+/** For a renderer whose frames go through the temporal pass: `draw(scene)` before the scene keeps the table current. */
+export function scatterTable(renderer) {
+  const target = new THREE.WebGLRenderTarget(2 * SCATTER[0], SCATTER[1], { type: THREE.HalfFloatType, depthBuffer: false });
+  target.texture.name = 'sky scattering';
+  const sun = { value: new THREE.Vector3() }, haze = { value: -1 };
+  let drawn = false;
+  const material = new THREE.ShaderMaterial({
+    uniforms: { sun, haze }, defines: { ATMO_STEPS: STEPS.high }, depthTest: false, depthWrite: false,
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `uniform vec3 sun;
+uniform float haze;
+${ATMOSPHERE_GLSL}
+void main() {
+  vec2 cell = floor(gl_FragCoord.xy), size = vec2(${SCATTER[0]}., ${SCATTER[1]}.);
+  bool right = cell.x >= size.x;
+  if (right) cell.x -= size.x;
+  vec2 at = cell / (size - 1.);
+  float mu = max(at.y * at.y, .0015);
+  float nu = mu * sun.y + (2. * at.x - 1.) * sqrt((1. - mu * mu) * max(0., 1. - sun.y * sun.y));
+  vec3 broad, glow;
+  atmoScatter(mu, nu, sun.y, haze, broad, glow);
+  gl_FragColor = vec4(right ? glow : broad, 1.);
+}`,
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material), camera = new THREE.Camera();
+  quad.frustumCulled = false;
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(target); // the program depends on where it draws
+  renderer.compile(quad, camera);
+  renderer.setRenderTarget(before);
+  scatterMap.value = target.texture;
+  renderer.domElement?.addEventListener?.('webglcontextrestored', () => { drawn = false; });
+  return {
+    draw(scene) {
+      const u = skyDome(scene)?.material.uniforms;
+      if (!u?.uGfxSun || (drawn && sun.value.equals(u.uGfxSun.value) && haze.value === u.uGfxHaze.value)) return;
+      sun.value.copy(u.uGfxSun.value);
+      haze.value = u.uGfxHaze.value;
+      // A program still linking is left out of the frame (program-guard.js): draw again until it was there.
+      drawn = renderer.properties.get(material).currentProgram?.isReady() ?? false;
+      const before = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      renderer.render(quad, camera);
+      renderer.setRenderTarget(before);
+    },
+  };
+}
+
 export const SKY_FRAGMENT = /* glsl */ `
 uniform vec3 uZenith, uHorizon, uFogColor, uMoonDir;
 uniform float uTime, uCloud, uNight, uRain;
@@ -152,6 +206,19 @@ uniform float uGfxHaze, uGfxClear, uGfxDusk;
 varying vec3 vDir;
 ${NOISE_GLSL}
 ${ATMOSPHERE_GLSL}
+#ifdef GFX_TAA
+uniform sampler2D tGfxScatter;
+vec3 gfxScatter(vec3 d) {
+  const vec2 size = vec2(${SCATTER[0]}., ${SCATTER[1]}.);
+  float nu = dot(d, uGfxSun);
+  float across = sqrt(max(1e-8, (1. - d.y * d.y) * (1. - uGfxSun.y * uGfxSun.y)));
+  vec2 at = vec2(clamp(.5 + .5 * (nu - d.y * uGfxSun.y) / across, 0., 1.), sqrt(clamp(d.y, 0., 1.)));
+  at = (at * (size - 1.) + .5) / vec2(2. * size.x, size.y);
+  return textureLod(tGfxScatter, at, 0.).rgb + atmoMiePhase(nu) * textureLod(tGfxScatter, at + vec2(.5, 0.), 0.).rgb;
+}
+#else
+vec3 gfxScatter(vec3 d) { return atmoSky(d, uGfxSun, uGfxHaze); }
+#endif
 float gfxHg(float c, float g) { return (1. - g * g) / (12.566 * pow(1. + g * g - 2. * g * c, 1.5)); }
 float gfxStars(vec3 d) {
   vec2 p = d.xz / (1.0 + d.y) * 345.0;
@@ -181,21 +248,30 @@ vec2 gfxBend(vec2 q) { return 1.4 * (vec2(vnoise(q * 0.5 + 3.1), vnoise(q * 0.5 
 // gfxCalm is the same thickness without the turrets: heights follow it mostly, so the
 // turrets roughen outlines and tops as bulges instead of standing up as fins.
 float gfxCalm;
+// Ragged outlines: lumps of 90 and 40 m, too fine for the march. They are looked up once per ray,
+// where it meets the middle of the layer, and fade out before they get smaller than a pixel.
+float gfxFray;
+float gfxFrayAt(vec2 p, float range) {
+  float near = 1.0 - smoothstep(9.0, 26.0, range);
+  vec2 r = mat2(0.6, -0.8, 0.8, 0.6) * p;
+  return (vnoise(r * 11.0 + 2.6) - 0.5) * (1.0 - smoothstep(20.0, 60.0, range))
+    + near * (0.6 * (vnoise(p * 24.0 + 6.1) - 0.5));
+}
 float gfxThick(vec2 p, float rise) {
   vec2 q = p * GFX_FIELD + mix(gfxBend0, gfxBend1, clamp(rise, 0.0, 1.0));
-  float c = 0.56 * vnoise(q);
-  const float turrets = 0.1;
+  float c = 0.5 * vnoise(q);
+  const float turrets = 0.12;
   gfxCalm = 0.0;
-  if (c + 0.25 + 0.13 + turrets < gfxEdge) return 0.0;
+  if (c + 0.27 + 0.17 + turrets + 0.08 < gfxEdge) return 0.0;
   // Rotate the finer octaves off the lattice axes and shear the small lumps
   // with height so the sides of the cloud don't form vertical walls.
   vec2 r = mat2(0.8, -0.6, 0.6, 0.8) * p;
-  c += 0.25 * vnoise(r * 0.95 + 5.2);
-  if (c + 0.13 + turrets < gfxEdge) return 0.0;
-  c += 0.13 * vnoise(p * 2.3 + 1.3 + rise * vec2(0.3, -0.2));
+  c += 0.27 * vnoise(r * 0.95 + 5.2);
+  if (c + 0.17 + turrets + 0.08 < gfxEdge) return 0.0;
+  c += 0.17 * vnoise(p * 2.3 + 1.3 + rise * vec2(0.3, -0.2));
   gfxCalm = clamp((c - gfxEdge) / (1.0 - gfxEdge), 0.0, 1.0);
   // Cauliflower turrets on the tops and crisp, lumpy outlines (~200 m).
-  c += turrets * (2.0 * vnoise(r * 5.1 + 3.7 + rise * vec2(0.5, 0.7)) - 1.0);
+  c += turrets * (2.0 * vnoise(r * 5.1 + 3.7 + rise * vec2(0.5, 0.7)) - 1.0) + 0.1 * gfxFray;
   return clamp((c - gfxEdge) / (1.0 - gfxEdge), 0.0, 1.0);
 }
 const float GFX_BASE = 1.4;
@@ -218,6 +294,10 @@ vec2 gfxCumulus(vec3 d, vec2 origin, float t0) {
 #endif
   gfxBend0 = gfxBend((d.xz * t0 + origin) * GFX_FIELD);
   gfxBend1 = gfxBend((d.xz * t0 * (1.0 + gfxDepth / GFX_BASE) + origin) * GFX_FIELD);
+  float mid = t0 * (1.0 + 0.4 * gfxDepth / GFX_BASE);
+  // Distances are drawn in, so far lumps stand up as heaps instead of lying down as streaks.
+  float range = length(d.xz) * mid;
+  gfxFray = gfxFrayAt(d.xz * mid * (1.45 * pow(max(range, 0.5), -0.38)) + origin, mid);
   float t = t0 * exp2((1.0 - fract(phase)) * interval);
   float stepRatio = exp2(interval) - 1.0;
   float alpha = 0.0, lit = 0.0;
@@ -233,7 +313,8 @@ vec2 gfxCumulus(vec3 d, vec2 origin, float t0) {
     float density = smoothstep(0.0, 0.04, min(z, inside)) * smoothstep(0.0, 0.09, thick);
     // Front-to-back extinction and shade from the column above each
     // sample. Fading both boundaries keeps shell entry and exit continuous.
-    float opacity = 1.0 - exp(-density * min(dt, 0.15) * 26.0);
+    // Thin cloud lets the blue through: fringes and torn-off scraps are half transparent.
+    float opacity = 1.0 - exp(-density * min(dt, 0.15) * mix(9.0, 26.0, smoothstep(0.03, 0.2, thick)));
     float weight = opacity * (1.0 - alpha);
     // Direct sun through the dome above, plus the light scattered through the whole cloud:
     // thin fair-weather cumulus overhead show light grey bases, not dark ones.
@@ -241,7 +322,8 @@ vec2 gfxCumulus(vec3 d, vec2 origin, float t0) {
     alpha += weight;
     if (alpha > 0.99) break;
   }
-  lit /= max(alpha, 0.001);
+  // Bulges catch the light and the creases between them do not.
+  lit = clamp(lit / max(alpha, 0.001) * (1.0 + 0.35 * gfxFray), 0.0, 1.0);
   return vec2(alpha * smoothstep(0.02, 0.105, d.y), lit);
 }
 vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
@@ -255,8 +337,9 @@ vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
   // Fair-weather cover varies across the region (~12 km): clear stretches and cloudier patches.
   float cover = smoothstep(0.0, 1.0, uCloud);
   float region = vnoise((d.xz * t0 + wind) * 0.08 + 17.3) - 0.5;
-  gfxEdge = mix(0.575, 0.3, cover) - 0.16 * region * (1.0 - cover);
-  gfxDepth = mix(0.38, 1.25, cover);
+  gfxEdge = mix(0.575, 0.3, cover) - 0.16 * region * (1.0 - cover)
+    + 0.035 * smoothstep(6.0, 14.0, t0) * (1.0 - cover);
+  gfxDepth = mix(0.5, 1.25, cover);
   float c = dot(d, uGfxSun);
   float skyLuma = dot(uGfxAmbient, vec3(0.2126, 0.7152, 0.0722));
   vec3 fill = mix(vec3(skyLuma), uGfxAmbient, 0.4);
@@ -265,8 +348,11 @@ vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
   float sheet = smoothstep(0.55, 0.95, uCloud) * smoothstep(0.012, 0.06, d.y);
   vec2 cloud = sheet < 1.0 && d.y > 0.02 ? gfxCumulus(d, wind, t0) : vec2(0.0);
   float alpha = cloud.x, lit = cloud.y;
-  vec3 col = fill * (0.51 + 0.36 * lit) + vec3(0.045, 0.04, 0.035)
-    + light * (0.085 + lit * (1.2 + silver * 0.33));
+  // By day the camera holds detail in the cloud: grey-blue bases, near-white tops, as measured on
+  // the photos (photo-light.js). A low sun lights them far more strongly than the dim sky does.
+  float noon = smoothstep(0.12, 0.5, uGfxSun.y);
+  vec3 col = fill * mix(0.51 + 0.36 * lit, 0.8 + 0.1 * lit, noon) + mix(vec3(0.045, 0.04, 0.035), vec3(0.045, 0.055, 0.033), noon)
+    + light * mix(vec3(0.085 + lit * 1.2), lit * vec3(0.48, 0.5, 0.38), noon) + light * lit * silver * 0.3;
   // Overcast: a low stratus sheet, the photographed bright grey-white with soft rolls, darker in rain.
   if (sheet > 0.0) {
     vec2 under = d.xz * (0.9 / d.y) * 0.6 + wind * 0.8;
@@ -288,7 +374,10 @@ vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
   high += 0.8 * (vec2(vnoise(high * 0.3), vnoise(high * 0.3 + 9.4)) - 0.5);
   vec2 along = vec2(0.94, 0.34);
   vec2 comb = vec2(dot(high, along), dot(high, vec2(-along.y, along.x)) * 2.6);
-  float wisps = fbm(comb * 1.7) * smoothstep(0.6, 0.8, fbm(high * 0.4 + 7.0));
+  // Most of the sky has no patch of them: below this the streaks could not show.
+  float patches = smoothstep(0.6, 0.8, fbm(high * 0.4 + 7.0));
+  if (patches < 0.3) return vec4(col, alpha);
+  float wisps = fbm(comb * 1.7) * patches;
   float cirrus = smoothstep(0.3, 0.6, wisps) * smoothstep(0.05, 0.3, d.y) * (1.0 - smoothstep(0.3, 0.7, uCloud)) * 0.26;
   vec3 cirrusCol = mix(fill * 1.2 + light * 0.55, night, uGfxDusk);
   float behind = (1.0 - alpha) * cirrus * fade;
@@ -303,7 +392,7 @@ void main() {
   // Physically scattered clear sky, white balanced per elevation band to the photographed noon sky.
   float band = g * ${(SKY_KNOTS - 1).toFixed(1)};
   int knot = int(min(band, ${(SKY_KNOTS - 2).toFixed(1)}));
-  vec3 clear = atmoSky(up, uGfxSun, uGfxHaze) * mix(uGfxWhite[knot], uGfxWhite[knot + 1], band - float(knot));
+  vec3 clear = gfxScatter(up) * mix(uGfxWhite[knot], uGfxWhite[knot + 1], band - float(knot));
   vec3 palette = mix(uHorizon, uZenith, g);
   vec3 col = mix(palette, clear, uGfxClear);
   // The sun's disc, limb darkened, reddened by the same air.
@@ -377,10 +466,12 @@ export function installSky(scene, weatherUniforms, tier = 'high') {
   const u = material.uniforms;
   for (const [k, v] of Object.entries(weatherUniforms ?? {})) if (k.startsWith('uGfx')) u[k] = v;
   for (const [k, v] of Object.entries(skyUniforms())) u[k] ??= v;
+  Object.assign(u, noiseUniforms());
+  u.tGfxScatter = scatterMap;
   u.uRain ??= weatherUniforms?.uRain ?? { value: 0 };
   material.defines = {
     ...material.defines, ATMO_STEPS: STEPS[tier] ?? STEPS.high, ATMO_SUN: '0.0075',
-    GFX_CLOUD_STEPS: CLOUD_STEPS[tier] ?? CLOUD_STEPS.high,
+    GFX_CLOUD_STEPS: CLOUD_STEPS[tier] ?? CLOUD_STEPS.high, NOISE_MAP: 1,
   };
   material.fragmentShader = SKY_FRAGMENT;
   material.userData.gfxSky = true;

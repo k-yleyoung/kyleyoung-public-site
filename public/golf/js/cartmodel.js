@@ -4,6 +4,7 @@
 // 0 is north, +pi/2 east, and steering right increases it.
 import { SURFACE } from './config.js';
 import { nearEntranceRail } from './green-hills-frontage.js';
+import { surfaceCode } from './surface-tiles.js';
 
 /** Cart dimensions (metres, radians) and speed limits (m/s). */
 export const CART = Object.freeze({
@@ -315,7 +316,7 @@ function nearestCell(world, x, z, maxRadius, pred) {
         const px = s.x0 + (i + 0.5) * s.cell;
         const pz = s.z0 + (j + 0.5) * s.cell;
         const d = Math.hypot(px - x, pz - z);
-        if (d < bestD && d <= maxRadius && pred(world.surface[j * s.w + i], px, pz)) {
+        if (d < bestD && d <= maxRadius && pred(surfaceCode(world.surface, j * s.w + i), px, pz)) {
           best = [px, pz];
           bestD = d;
         }
@@ -410,13 +411,13 @@ function routeGrid(world) {
       let blocked = fi0 < 0 || fj0 < 0 || fi1 >= s.w || fj1 >= s.h;
       for (let fj = fj0; fj <= fj1 && !blocked; fj++) {
         const row = fj * s.w;
-        for (let fi = fi0; fi <= fi1; fi++) if (NO_GO[surf[row + fi]]) { blocked = true; break; }
+        for (let fi = fi0; fi <= fi1; fi++) if (NO_GO[surfaceCode(surf, row + fi)]) { blocked = true; break; }
       }
       const c = j * nx + i;
       if (blocked) { cost[c] = Infinity; continue; }
       // Cheapest surface covering at least a fifth of the cell sets its cost.
       counts.fill(0);
-      for (let fj = cj0; fj < cj0 + sub; fj++) for (let fi = ci0; fi < ci0 + sub; fi++) counts[surf[fj * s.w + fi]]++;
+      for (let fj = cj0; fj < cj0 + sub; fj++) for (let fi = ci0; fi < ci0 + sub; fi++) counts[surfaceCode(surf, fj * s.w + fi)]++;
       let best = COST[SURFACE.ROUGH];
       for (let code = 0; code < 16; code++) if (counts[code] >= sub * sub * 0.2 && COST[code] < best) best = COST[code];
       cost[c] = best + (inside[c] ? 0 : OFF_PROPERTY);

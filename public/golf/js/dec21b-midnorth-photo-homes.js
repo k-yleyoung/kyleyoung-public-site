@@ -1,5 +1,6 @@
 // Round four: midnorth buildings matched to the street photos, one by one.
 import { photoPass, siding, steelRoof, base, sash, grid, door, man, overhead, drain, porch, vent, wainscot, box } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const green = '#2f3d35';
 const maroon = '#4f2b2c';
@@ -158,6 +159,13 @@ const homes = [
     parts: [{ c: [270.81, 1474.86], w: 13.4, d: 2.7, angle: .057, datum: 242.45, eave: 3.6, ridge: 3.6, type: 'flat', ridgeDir: .057 }],
     style: { wall: 'metal', wallColour: '#e6e8e7', roof: 'flat', roofMaterial: 'metal', roofColour: '#d9dbd9', trim: '#a99a90' },
     fit: { ...base(1, '#2d2d2e'), blankFaces: ['front', 'left', 'right', 'back'] }, add: [] }],
+  // Two garages under one mapped outline: a small white gable, and the wide blue-grey one with two white doors (4910).
+  [676932588, { street: 'Cherry Street', camera: [-48.22, 1498.5], views: [4910, 1111, 1112], kind: 'garage', from: 'house', storeys: 1,
+    outline: [[-4.11, 1498.89], [-4.06, 1511.59], [-12.66, 1511.62], [-12.69, 1503.22], [-5.09, 1503.19], [-5.09, 1502.59], [-12.09, 1502.62], [-12.11, 1498.92]],
+    style: siding('#e4e4df', '#77797d', '#f1f1ec', { form: 'commercial', garage: { type: 'none' }, porch: 'none', shutters: null, chimney: 'none' }),
+    fit: { ...base(.1), parts: sections(3.1382, 238.83, [-8.1, 1500.75, 4.1, 8.6, 2.6, 3.6, 'gable', 'd'], [-8.38, 1507.4, 8.8, 9.2, 2.8, 4.1]) },
+    add: [...[[.345, .415, 0], [.625, .71, 0], [.92, 1, 0], [.415, .625, 2.14], [.71, .92, 2.14]].map(([u0, u1, y]) => slab('front', u0, u1, y, 2.75, 'siding', '#6d85a3')), slab('right', 0, 1, 0, 2.75, 'siding', '#6d85a3'), slab('back', 0, .655, 0, 2.75, 'siding', '#6d85a3'),
+      overhead(.16, 2.4), overhead(.52, 2.7), overhead(.815, 2.7), man(.45, 'back')] }],
 ];
 
 const none = { type: 'none' };
@@ -167,8 +175,9 @@ const light = [
     extra: { door: null, closed: true, coverPosts: [[276.4, 1291.5], [282.2, 1291.4], [276.5, 1296.6], [282.3, 1296.5]], coverPostWidth: .08, coverThickness: .05 },
     style: { form: 'carport', roof: 'gable', roofMaterial: 'metal', metalPanelWidth: .25, roofColour: '#e9eae6', trim: '#efefea' } }],
   // Beige two-storey siding under a tan-brown roof, seen over the house in front.
-  [799501468, { street: 'Polk Street', camera: [-238.91, 1352.29], views: [181], style: { wall: 'siding', wallColour: '#d3cab8',
-    roofColour: '#a08e78', trim: '#efede5', shutters: null, garage: none } }],
+  [799501468, { street: 'Polk Street', camera: [-276.28, 1267.38], views: [4792, 181], storeys: 2,
+    parts: sections(-0.0068, 238.83, [-243.62, 1317.48, 8.7, 7.2, 6.2, 8, 'hip'], [-248.56, 1318.91, 5.5, 4.1, 5.6, 6.1], [-252.62, 1316.94, 9.7, 5, 3.2, 4.3], [-243.52, 1323.88, 5.5, 6.3, 2.9, 3.4]),
+    style: { wall: 'siding', wallColour: '#dedab8', roofColour: '#8f7f6e', trim: '#efede5', form: 'two-storey', porch: 'none', chimney: 'none', shutters: null, garage: none } }],
   // Cream house behind a broad flat-roofed porch on brick piers with white caps.
   [509643187, { street: 'Locust Street', camera: [240.84, 1289.99], views: [2198], style: { wall: 'siding', wallColour: '#e3ddcb',
     trim: '#f1f0ea', porch: 'full', porchPosts: '#8d5a47', shutters: null, garage: none } }],
@@ -256,11 +265,6 @@ const light = [
   // White siding, grey roof, black shutters, small porch on a white post.
   [89747917, { street: 'Calhoun Street', camera: [-252.42, 1550.34], views: [219], storeys: 1, style: { wall: 'siding', wallColour: '#eeeeea',
     roofColour: '#8e8c88', trim: '#f3f2ed', shutters: '#2b2c2f', porch: 'portico', porchPosts: '#f3f2ed', garage: none } }],
-  // Pale siding under a low tan-grey gable roof (the scan read it flat).
-  [676932588, { street: 'Cherry Street', camera: [47.7, 1489.82], views: [1111, 1112], storeys: 1,
-    parts: [{ c: [-8.8, 1504.5], w: 13.6, d: 9.2, angle: .022, datum: 238.627, eave: 2.8, ridge: 4.3, type: 'gable', ridgeDir: 1.593 }],
-    style: { wall: 'siding', wallColour: '#dcdfdd',
-    roof: 'gable', roofColour: '#b3ab9b', trim: '#f1f1ec', shutters: null, chimney: 'none', garage: none } }],
   // White painted brick garage, peeling, with a tan door and a grey hip roof.
   [1005603237, { street: 'Calhoun Street', camera: [48.74, 1557.41], views: [1116], style: { wall: 'brick', wallColour: '#dddbd3', roof: 'hip',
     roofColour: '#8b8d8e', trim: '#efeee8', garage: { type: 'detached', doors: 1, colour: '#c5b08e' }, porch: 'none', shutters: '#3a3d40', chimney: 'none' } }],

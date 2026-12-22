@@ -91,9 +91,10 @@ test('north central photo details: roofs, chimneys, garages, porches and kind co
   assert.equal(kinds(805322325, 'garage-door')[0].face, 'left');
   assert.ok(kinds(293583978, 'porch')[0].postBase && kinds(442501773, 'porch')[0].postBase);
   assert.ok(kinds(849448956, 'awning').length === 2 && kinds(821066464, 'awning').length === 1);
-  // Scanned hips that the photos show as gables, and the reverse.
-  for (const id of [670675555, 442501773, 849448956]) assert.ok(fit(id).fit.parts.every(p => p.type === 'gable'), String(id));
-  for (const id of [961755068, 718792430, 176933146]) assert.ok(fit(id).fit.parts.every(p => p.type === 'hip'), String(id));
+  // Scanned hips that the photos show as gables, and the reverse. 2709 looks along the side gable of 961755068 and the
+  // front eave of 718792430 up to its gable end.
+  for (const id of [670675555, 442501773, 849448956, 961755068, 718792430]) assert.ok(fit(id).fit.parts.every(p => p.type === 'gable'), String(id));
+  for (const id of [176933146]) assert.ok(fit(id).fit.parts.every(p => p.type === 'hip'), String(id));
   // Kennedy walls of the side-facing houses carry the entries.
   for (const id of [849448956, 805322325, 705312186, 293583978, 442501773]) {
     assert.equal(kinds(id, 'door')[0].face, 'left', String(id));

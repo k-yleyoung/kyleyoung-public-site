@@ -6,6 +6,7 @@
 // Not fitted: 841527944 (screened by the twin maples in 2493/2496/2498 and
 // indistinct from 275611997 in 2489).
 import { frontage as epFrontage, applyStreetFit as epApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: epWhite, coal: epCoal, sash: epSash, picture: epPicture, door: epDoor, lamp: epLamp,
   drain: epDrain, porch: epPorch, garage: epGarage, bed: epBed, bush: epBush, row: epRow,
@@ -188,13 +189,14 @@ epSurvey('Polk Street', [850.65, 1339.37], [
   // railing and lattice skirt across the east half.
   [1064554256, [2495, 2497, 2500], {
     style: epMetal('#cac3ae', '#843e47'),
-    fit: { foundation: epFound(.4) },
+    fit: { foundation: epFound(.4), parts: sections(1.5452, 244.74, [855.74, 1318.91, 14.5, 7.5, 2.8, 4.7], [859.63, 1316.36, 6, 4.8, 4.5, 6.7], [859.81, 1311.7, 6.2, 5.7, 2.5, 4.2, 'gable', 'd'], [856.31, 1319.74, 4.8, 6, 3.1, 5.3, 'gable', 'd', { stepWalls: true }]) },
     add: [epGarage(.2, 3.0, epWhite),
       epPorch(.4, .86, 2.2, 'shed', 3, { railing: true, roofRise: .3, postWidth: .13, colour: '#7a4f38',
         postColour: epWhite, deckColour: '#7a4f38', roofColour: '#843e47', skirtColour: '#e4e2dc' }),
       epDoor(.44, '#6a2f35', .5), epLamp(.5), epSash(.6, .9, null, .95, 1.2), epSash(.9, .9, null, .95, 1.2),
-      { kind: 'dormer', face: 'front', pos: [856.25, 1320.7], style: 'gable', w: 3.5, wallHeight: 1.04, windowPanes: [2, 2] }, epDrain(.01), epDrain(.99),
-      ...epLights('left', [.4, .75]), ...epLights('right', [.3, .7])],
+      epDrain(.01), epDrain(.99),
+      ...epLights('left', [.4, .75]), ...epLights('right', [.3, .7]),
+      { ...epSash(.53, .9, null, 3.3, .6), gable: true }],
     planting: [epBed(.7, 2.4, .6, 5, '#d36a8a', .3), epBush(.02, .8, .7, '#4b6a33', .6)],
     driveway: epPave([[851.4, 1335.8], [851.4, 1330.0], [851.4, 1323.8]], [3.4, 3.2, 3.2]),
   }],
@@ -218,17 +220,19 @@ epSurvey('Polk Street', [861.63, 1338.5], [
   // Blue-grey 1.5-storey: broad west gable with a triple attic light, brick
   // chimney, porch on brick piers with white columns at the north-west.
   [718273144, [2501, 2499], {
-    style: epSiding('#6b7787', '#4b5157'),
-    fit: { foundation: epFound(.5, '#8f8b82') },
-    add: [epPorch(.5, .98, 2.0, 'shed', 3, { railing: true, roofRise: .3, postWidth: .18, colour: epWhite,
-        postColour: epWhite, deckColour: '#7f7a72', roofColour: '#4b5157', postBase: epBrickPier('#7d4537', .8) }),
-      epDoor(.78, epWhite, .5), epLamp(.68), epSash(.22, .9, null, 1.0, 1.25),
-      epDrain(.01), epDrain(.99),
-      ...[.42, .5, .58].map(u => epTop(u, .78, 4.9, 1.0, 'right')),
+    style: { ...epSiding('#6b7787', '#4b5157'), form: 'one-and-half' },
+    fit: { foundation: epFound(.5, '#8f8b82'), parts: sections(-1.597, 244.63, [889.95, 1355.35, 8.2, 10.6, 3, 7.75]) },
+    add: [epPorch(0, 1, 2.3, 'shed', 4, { railing: true, roofRise: 1.0, postWidth: .34, colour: '#3a3532', postColour: epWhite, deckColour: '#5d5f63', roofColour: '#4b5157',
+        stepAt: .5, stepWidth: 1.8, postBase: { colour: '#56606d', material: 'siding', width: .6, height: .85, toGrade: true }, eave: 2.4, datum: 243.94 }),
+      { ...epDoor(.47, '#33302e', .5), h: 2.1 }, epSash(.24, 1.1, epCoal, .8, 1.4), epSash(.72, 1.1, epCoal, .8, 1.4),
+      
+      epDrain(.01), epDrain(.99), ...[.42, .5, .58].map(u => epTop(u, .78, 4.9, 1.0, 'right')),
       ...epLights('right', [.25, .72], .9, 1.0, 1.25, epCoal), ...epLights('left', [.3, .7]),
-      epStack([889.9, 1350.6], 244.377, 9.3)],
+      { kind: 'dormer', face: 'front', pos: [890.04, 1350.85], style: 'shed', w: 5.0, wallHeight: 2.1, windowPanes: [4, 1], windowWidth: 3.4, windowHeight: 1.2, windowShutters: '#33302e' },
+      epStack([893.1, 1353.37], 244.377, 9.3)],
     planting: [epBush(.1, 1.0, .7, '#4c6a33', .5)],
     entryWalk: epFootpath([[887.5, 1346.9], [887.5, 1345.6], [887.5, 1344.2]]),
+    outline: [[894.19, 1360.54], [885.99, 1360.76], [885.72, 1350.16], [893.91, 1349.95]],
   }],
 ]);
 

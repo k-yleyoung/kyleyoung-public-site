@@ -149,18 +149,19 @@ export function impostorAtlas(templates) {
         }
       }
       // Sprays behind the hull's front surface are hidden by it.
-      const front = (cl) => {
+      const front = (p) => {
         if (!hull) return -Infinity;
-        const p = cl.p, hit = hullHit(hull, p.x, v === 0 ? p.y : p.z, axis);
+        const hit = hullHit(hull, p.x, v === 0 ? p.y : p.z, axis);
         return hit ? hit.depth - .12 : -Infinity;
       };
-      const clusters = skeleton.clusters.filter(cl => view.depth(cl.p) >= front(cl)).sort((a, b) => view.depth(a.p) - view.depth(b.p));
-      for (const cl of clusters) {
+      // A spray hangs from its twig: its leaves are centred part of the way along it.
+      const sprays = skeleton.clusters.map(cl => ({ p: cl.p.clone().addScaledVector(cl.up, .42 * cl.size), size: cl.size, sky: cl.light ?? .6 }));
+      for (const cl of sprays.filter(cl => view.depth(cl.p) >= front(cl.p)).sort((a, b) => view.depth(a.p) - view.depth(b.p))) {
         const [cx, cy] = view.map(cl.p);
-        const r = cl.size * view.scale * .62;
+        const r = cl.size * view.scale * (species.conifer ? .64 : .54);
         const facing = .5 + .5 * Math.max(-1, Math.min(1, view.depth(cl.p)));
         const height = (cl.p.y + 1) / 2;
-        const light = .45 + .3 * facing + .2 * height;
+        const light = .3 + .26 * facing + .14 * height + .3 * cl.sky;
         for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {
           for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
             if (x < 0 || x >= IMPOSTOR_W || y < 0 || y >= view.rows) continue;
@@ -173,7 +174,7 @@ export function impostorAtlas(templates) {
             const i = (w * ATLAS_SIZE + u) * 4;
             const cov = leaves[i] / 255;
             if (cov < .4) continue;
-            const twig = leaves[i + 3] > 127;
+            const twig = leaves[i + 3] > 127 && !species.conifer; // needles hide their twigs
             put(x0 + x, view.top + y, light * (.75 + .5 * leaves[i + 2] / 255), !twig, cov);
           }
         }

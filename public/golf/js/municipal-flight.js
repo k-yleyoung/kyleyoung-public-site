@@ -1,131 +1,15 @@
+// Grand River Air overhead: the widebody that circles between the clubhouse and KCHT, and what serves it on the ramp.
 import * as THREE from 'three';
-import { M, Mesher } from './vehicles-view.js';
-
+import { FLEET, adopt, aircraft, shape } from './airshow-fleet.js';
+import { Mesher } from './vehicles-view.js';
+import { cityNight, linkAircraftSky } from './aircraft-skin.js';
 
 const pearl = [.83,.856,.878], navy = [.016,.055,.117], teal = [.028,.392,.454];
 const metal = [.398,.453,.49], rubber = [.018,.023,.027], glass = [.022,.066,.092];
-const up = [0,1,0], front = [0,0,-1];
 const turn = Math.PI * 2;
 
-function turbofan(m, x, z, detail) {
-  const y = 3.28 + (Math.abs(x) > 16 ? .76 : 0);
-  const rings = detail ? 24 : 12;
-  const mount = M(x,y,z,Math.PI/2);
-  m.loft([[0,1.41,1.41],[.48,1.59,1.59],[2.4,1.5,1.5],[3.97,1.23,1.23]], rings, navy, mount);
-  m.loft([[3.95,1.23,1.23],[4.47,1.08,1.08],[5.12,.81,.81]],rings,metal,mount);
-  m.beam([x,y,z+5.12],[x,y,z+5.86],.73,.12,rubber,rings);
-  m.geometry(new THREE.TorusGeometry(1.35,.123,6,rings),metal,M(x,y,z));
-  m.geometry(new THREE.CircleGeometry(1.32,rings),rubber,M(x,y,z-.013,0,Math.PI));
-  if (detail) {
-    const pt = (a,r) => [x+r*Math.cos(a),y+r*Math.sin(a),z-.042];
-    for (let i=0;i<19;i++) {
-      const a=i*turn/19;
-      m.quad(pt(a,.26),pt(a+.28,1.24),pt(a+.46,1.24),pt(a+.22,.26),[.116,.143,.151],front);
-    }
-    m.beam([x,y,z-.03],[x,y,z-.371],.354,.135,metal,16);
-  }
-  m.extrude([[z+1,y+1.21],[z+4.46,y+3.39],[z+7.27,y+2.87],[z+4.22,y+.6]],x-.24,x+.24,pearl);
-}
-
-function gear(m, x, z, top, nose = false) {
-  const r = nose ? .51 : .655;
-  m.beam([x,r,z],[x,top,z],.13,.181,metal,10);
-  m.beam([x,r+.36,z],[x,top,z+1.57],.08,.11,metal);
-  for (const station of nose ? [z] : [z-.754,z+.754]) {
-    m.beam([x-.8,r,station],[x+.8,r,station],.197,.197,metal);
-    for (const side of [-1,1]) {
-      const offset = side*(nose ? .264 : .549);
-      m.beam([x+offset-.2,r,station],[x+offset+.2,r,station],r,r,rubber,14);
-      m.beam([x+offset-.208,r,station],[x+offset+.208,r,station],r*.459,r*.459,metal,10);
-    }
-  }
-}
-
-export function airlinerGeometry(parked = false, detailed = parked) {
-  const m = new Mesher();
-  // z, half breadth, belly and crown. The upper cabin steps back into
-  // the main roof well ahead of the wing root.
-  const sections = [
-    [-35.7,.04,5.53,5.65],[-35.23,1.123,4.688,6.36],[-34.1,2.05,4.02,7.22],
-    [-32.22,2.75,3.28,8.28],[-30.24,3.091,2.92,10.35],[-28.17,3.25,2.87,11.07],
-    [-25.74,3.25,2.87,11.393],[-13.07,3.25,2.87,11.393],[-9.6,3.25,2.87,10.89],
-    [-6.64,3.25,2.87,9.75],[-3.78,3.25,2.87,9.37],[16.2,3.25,2.87,9.37],
-    [20.6,3.185,3.47,9.37],[25.86,2.7,4.82,9.32],[31.87,1.493,6.79,9.24],
-    [35.245,.312,8.265,8.94],[35.6,.04,8.485,8.56],
-  ];
-  const steps = detailed ? 32 : 16;
-  function point([z,w,lo,hi],j) {
-    const a = j*turn/steps;
-    return [w*Math.sin(a), (hi+lo)/2+(hi-lo)/2*Math.cos(a), z];
-  }
-  for (let i=1;i<sections.length;i++) {
-    const a=sections[i-1], b=sections[i];
-    for (let j=0;j<steps;j++) {
-      const n=turn*(j+.5)/steps;
-      const shade = Math.cos(n)<-.54 ? navy : Math.cos(n)<-.36 ? teal : pearl;
-      m.quad(point(a,j),point(b,j),point(b,j+1),point(a,j+1),shade,[Math.sin(n),Math.cos(n),0]);
-    }
-  }
-  // Lay windows and recessed doors directly onto the faceted fuselage.
-  const hull = (s,y,z) => {
-    const i = sections.findIndex(row => row[0]>=z), a=sections[i-1], b=sections[i];
-    const t=(z-a[0])/(b[0]-a[0]);
-    const row = a.map((v,j) => v+(b[j]-v)*t);
-    let j=1;
-    while (j<steps/2 && point(row,j)[1]>y) j++;
-    const p=point(row,j-1), q=point(row,j);
-    return [s*(p[0]+(q[0]-p[0])*(y-p[1])/(q[1]-p[1])+.045),y,z];
-  };
-  for (const s of [-1,1]) {
-    const out = [s,0,0];
-    const pane = (z,w,y,h,c) => m.quad(hull(s,y,z),hull(s,y,z+w),hull(s,y+h,z+w),hull(s,y+h,z),c,out);
-    for (let j=0;j<4;j++) pane(-30.78+j*.743,.693,8.866,.653,glass);
-    if (detailed) {
-      const doors = [-26.5,-16.1,-4.6,9.5,19.7];
-      for (let z=-27.76;z<21;z+=.83) {
-        if (!doors.some(d=>Math.abs(z-d)<.94)) pane(z,.398,6.57,.51,glass);
-      }
-      for (let z=-25.8;z< -11;z+=.875) pane(z,.406,9.29,.474,glass);
-      for (const z of doors) {
-        for (let row=0;row<7;row++) pane(z-.46,.92,5.486+row*.28,.28,row===5 ? glass : metal);
-      }
-    }
-    // Swept wings with dihedral, a leading-edge cap and flap seams.
-    const wing = (x,y,z,chord,rise) => [
-      [s*x,y,z],[s*x,y+rise,z+chord*.14],[s*x,y+.052,z+chord],
-      [s*x,y-rise*.54,z+chord*.27],
-    ];
-    const panels = [wing(2,4.8,-10.27,17.31,1.31),wing(11,5.62,-3.92,11.78,.85),
-      wing(24,6.89,5.68,5.7,.55),wing(32.36,8.35,11.88,2.34,.187),
-      wing(32.934,10.71,13.02,1.21,.064)];
-    for (let i=1;i<panels.length;i++) {
-      const a=panels[i-1], b=panels[i];
-      for (let j=0;j<4;j++) {
-        const k=(j+1)%4;
-        m.quad(a[j],b[j],b[k],a[k],i===4 ? teal : j===0 ? metal : pearl,
-          i===4 ? [j<2?-s:s,0,0] : [0,j<2?1:-1,0]);
-      }
-      if (detailed && i<4) m.beam(a[2],b[2],.054,.04,metal,5);
-    }
-    turbofan(m,10.9*s,-7.49,detailed);
-    turbofan(m,20.79*s,-.32,detailed);
-    const tail = [[s*.6,8.6,20.49],[s*11,10.57,29.81],[s*11,10.61,32.52],[s*.62,8.62,30.1]];
-    m.quad(...tail,pearl,up);
-    m.quad(...tail,metal,[0,-1,0]);
-    if (parked) {
-      gear(m,s*2.06,6.92,4.84);
-      gear(m,s*5.71,3.65,5.36);
-    }
-  }
-  m.extrude([[16.258,8.634],[21.542,10.25],[28.91,19.87],[33.749,19.87],[32.708,8.193]],-.368,.368,navy);
-  for (const s of [-1,1]) {
-    const x=s*.401;
-    m.quad([x,12.47,23.43],[x,14.43,24.96],[x,18.31,33.53],[x,16.283,33.32],teal,[s,0,0]);
-    m.tri([x,13.592,27.16],[x,15.919,33.19],[x,14.72,33.093],pearl,[s,0,0]);
-  }
-  if (parked) gear(m,0,-24.5,4.21,true);
-  return m.build();
-}
+/** The widebody's skin (aircraft-designs.js jumbo) with its gear down, far or near. */
+export const airlinerGeometry = (parked = false, detailed = parked) => shape('jumbo', detailed ? 2 : 0).body;
 
 export const FLIGHT_SECONDS = 193;
 export function flyoverPose(mesh, seconds) {
@@ -136,10 +20,18 @@ export function flyoverPose(mesh, seconds) {
   const x=-dx*c+dz*s, z=-dx*s-dz*c;
   mesh.position.set(2608+x,589,1612+z);
   mesh.rotation.set(.025, Math.atan2(z,-x), -Math.atan(rate*rate*Math.hypot(dx,dz)/9.81),'YXZ');
+  mesh.userData.plane?.update(seconds*30,.7,cityNight(),false,seconds);
 }
 
-export function buildFlyover(detailed = false) {
-  const mesh = new THREE.Mesh(airlinerGeometry(false, detailed),new THREE.MeshPhongMaterial({vertexColors:true,shininess:18}));
+/** The flyover, in the scene from the start. uniforms: the city's sky (weather-light.js), which every aircraft mirrors. */
+export function buildFlyover(detailed = false, uniforms = null) {
+  linkAircraftSky(uniforms);
+  const plane = aircraft(FLEET.find((spec) => spec.id === 'jumbo')), mesh = plane.body;
+  if (detailed) plane.detail(2);
+  mesh.add(plane.clear);
+  plane.rig.want.gear = plane.rig.gear = 0;
+  plane.state.uAir.value.w = 0;
+  mesh.userData.plane = plane;
   mesh.name = 'Grand River Air · municipal flyover';
   flyoverPose(mesh,0);
   return mesh;
@@ -190,4 +82,12 @@ export function rampService(m) {
     m.beam([x,.092,-32.8],[x,.96,-32.8],.28,.046,safety,9);
     m.beam([x,.494,-32.8],[x,.682,-32.8],.177,.125,pearl,9);
   }
+}
+/** The same as a mesh in an aircraft's own skin. */
+export function rampServiceMesh(plane) {
+  const m = new Mesher();
+  rampService(m);
+  const mesh = new THREE.Mesh(adopt(m.build()), plane.body.material);
+  mesh.name = 'Ramp service';
+  return mesh;
 }

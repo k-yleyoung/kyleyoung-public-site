@@ -33,6 +33,19 @@ const LAMBERT_EVERGREEN = [-489.5, 189.5, 5.78, 2];
 // orthophoto. Its trunk and LiDAR top are the existing Woodrow record.
 const WOODROW_CROWN = [-742.5, 1908.5, 17.58, 8.5, 13.2, 11.4, 72, 4.8];
 const crownKey = (x, z) => `${x},${z}`;
+/** Least reach of a tree of 9 m and up, as a share of its height, in the survey's points (veg-crown-survey.js). */
+export const LEAST_REACH = .23;
+/**
+ * Where a crown starts, in metres. In the survey's points the lowest leaves of 1,930 open-grown trees hang at 2.5 m on a
+ * 10 m tree and only 4 m on a 24 m one: town trees fork low and spread, whatever their height.
+ */
+export const crownStart = height => 1.5 + .1 * height;
+// One fitted crown in sixteen is thinner than that: the points of its outer branches were counted with a neighbour's.
+// It gets the least reach, in its own proportions, and starts as low as other crowns do.
+const whole = rows => rows.map(row => {
+  const [x, z, height, radius, major, minor, degrees, base] = row, short = LEAST_REACH * height / Math.sqrt(major * minor);
+  return height < 9 || short <= 1 ? row : [x, z, height, radius, major * short, minor * short, degrees, Math.min(base, crownStart(height))];
+});
 function crownEntries(rows) {
   return rows.map(([x, z, height, radius, major, minor, degrees, base, colour]) => [
     crownKey(Math.fround(x), Math.fround(z)), {
@@ -41,7 +54,7 @@ function crownEntries(rows) {
     },
   ]);
 }
-const crowns = new Map(crownEntries([WOODROW_CROWN, ...SOUTHWEST_CROWN_FITS, ...FOREST_DRIVE_CROWNS]));
+const crowns = new Map(crownEntries([WOODROW_CROWN, ...whole(SOUTHWEST_CROWN_FITS), ...FOREST_DRIVE_CROWNS]));
 
 // Ground views 2909–2927 and 2966–2983 show utility hardware in the
 // open verge at these specific high returns. Match the original dimensions
@@ -68,7 +81,7 @@ function hasSurvey(course) {
 export function residentialCrownLookup(course) {
   if (!hasSurvey(course)) return null;
   const assembled = course.outerEastAtlas && course.outerWestAtlas && course.outerSouthAtlas;
-  if (assembled) coreCrowns ??= new Map(crownEntries(CORE_CROWN_FITS));
+  if (assembled) coreCrowns ??= new Map(crownEntries(whole(CORE_CROWN_FITS)));
   const surveyed = new Map(crownEntries(course.treeCrownProfiles ?? []));
   return (x, z, height, radius, kind) => {
     if (kind > 0.5) return null;

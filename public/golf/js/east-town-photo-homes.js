@@ -9,6 +9,7 @@
 // form the scanned part does not. u runs from the viewer's left while facing
 // each wall (left wall: from the back corner, right wall: from the front).
 import { frontage as etFrontage, applyStreetFit as etApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: etWhite, sash: etSash, door: etDoor, lamp: etLamp, drain: etDrain, porch: etPorch,
   picture: etPicture, garage: etGarage, bed: etBed, bush: etBush, row: etRow, siding: etSiding,
@@ -74,8 +75,7 @@ etSurvey('McVey Street', [1022.62, 849.16], [
   // set right of centre; one sash either side. For-sale sign, AC unit.
   [151011306, [849, 1039], {
     style: { ...etHouse('#a5ae8d', '#9a9b97', '#e9e6dc'), wall: 'stucco' },
-    fit: { ...etBase(.45, '#9c9a92'), floor: 238.55, parts: [
-      etPart('hip', [1042.13, 850.365], 11.25, 8.24, -1.52, 238.24, 3.1, 5.6)] },
+    fit: { ...etBase(.45, '#9c9a92'), floor: 238.55, parts: sections(-1.5159, 238.55, [1042.13, 850.37, 11.25, 8.25, 3.12, 4.47]) },
     add: [etSash(.26, .77, null, .95, 1.3), etSash(.845, .7, null, .95, 1.3), etDoor(.6, etWhite, .55),
       etPorch(.33, .82, 1.5, 'gable', 2, { roofRise: 2.1, postWidth: .16, colour: '#a5ae8d', postColour: '#ece9df',
         gableSiding: true, railing: true, solidRail: true, stepAt: .55, concreteColour: '#b3b0a7' }),
@@ -197,9 +197,7 @@ etSurvey('Burnam Road', [539.11, 592.3], [
   // so positions are scaled to the photo's corners.
   [11016, [214], {
     style: etMetal('#eeede8', '#874257', etWhite, .45),
-    fit: { ...etBase(.35, '#b3afa6'), parts: [
-      etPart('hip', [564.45, 581.75], 6.75, 11.4, 3.131, 241.07, 2.6, 3.7),
-      etPart('hip', [564.45, 591.15], 12.1, 11.4, 3.131, 241.07, 2.6, 4.3)] },
+    fit: { ...etBase(.35, '#b3afa6'), parts: sections(1.5602, 241.14, [564.45, 587.78, 11.37, 18.74, 2.32, 3.81, 'gable', 'd']) },
     add: [etGarage(.184, 4.7, '#f0efea'), etLamp(.36), etDoor(.405, etWhite, .55),
       etSash(.512, 1.87, null, .9, 1.25),
       etShut(etSash(.692, .85, null, .9, 1.25), '#6b2c34'), etShut(etSash(.85, .8, null, .9, 1.25), '#6b2c34'),
@@ -827,7 +825,8 @@ etSurvey('Gale Street', [760.87, 1900.15], [
       etSash(.28, 1.05, null, .97, 1.3, 'right'), etSash(.527, .8, null, 1.3, 1.0, 'right'),
       etSash(.73, .75, null, .95, 1.33, 'right'), etVent(.53, 3.25, 'right', .3, .3, '#6d6d68', 'rect'),
       etDrain(.995), etDrain(.01, 'right'), etDrain(.99, 'right'),
-      etStack([739.0, 1887.5], 231.74, 6.3, .6, '#9a4a3a')],
+      etStack([739.0, 1887.5], 231.74, 6.3, .6, '#9a4a3a'),
+      { kind: 'garage-door', face: 'front', u: .13, w: 2.6, h: 2.05, sill: -.55, colour: '#e9e9e6' }],
     planting: [etBed(.875, 3.0, .8, 6, '#d24a6a')],
   }],
   // Behind it to the north-east: a long low white vinyl building whose

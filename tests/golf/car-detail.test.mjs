@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Mesher, closeWheel } from '../../public/golf/js/vehicles-view.js';
-import { addWheelBrake, BRAKE_DISC, BRAKE_HAT, DISC_X } from '../../public/golf/js/car-detail.js';
+import { closeWheel, vehicleGeometry } from '../../public/golf/js/vehicles-view.js';
+import { BRAKE_DISC, BRAKE_HAT, DISC_X, WHEEL_PART, WHEEL_STYLES } from '../../public/golf/js/car-wheel.js';
+import { weldVertices } from '../../public/golf/js/weld-vertices.js';
 
 const near = (a, b) => Math.abs(a - b) < 1e-4;
 function vertsOf(g, shade) {
@@ -40,29 +41,46 @@ test('steel wheels keep the closed pressed dish without a brake disc', () => {
   }
 });
 
-test('brake detail is compact, faces outboard and sits on distinct depth stations', () => {
-  const m = new Mesher();
-  addWheelBrake(m, 0.694, 'touring', 7);
-  assert.equal(m.p.length / 9, 124);
-  const s = new Mesher();
-  addWheelBrake(s, 0.785, 'sport', 5);
-  assert.equal(s.p.length / 9, 134);
-  const g = m.build();
-  const { position, normal } = g.attributes;
-  let faces = 0;
-  for (let i = 0; i < normal.count; i++) {
-    const l = Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i));
-    assert.ok(Math.abs(l - 1) < 1e-3, 'unit normal');
+test('every wheel style is compact, faces outboard and tells the shader what each part is', () => {
+  for (const [style, S] of Object.entries(WHEEL_STYLES)) {
+    const g = closeWheel(style), { position: p, normal: n, aWheel } = g.attributes;
+    assert.ok(p.count / 3 <= 640, `${style} ${p.count / 3} triangles`);
+    assert.equal(aWheel.count, p.count, style);
+    const parts = new Set(aWheel.array);
+    assert.ok(parts.has(WHEEL_PART.TYRE + (S.blocks ? 7 : 0)), style + ' tyre');
+    assert.equal(parts.has(WHEEL_PART.HUB + S.lugs), !S.cover, style + ' lug nuts');
+    assert.equal(parts.has(WHEEL_PART.DISC), !S.steel, style + ' brake disc');
+    for (let i = 0; i < p.count; i++) assert.ok(Math.abs(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) - 1) < 1e-3, style + ' unit normal');
+    g.dispose();
   }
-  for (let i = 0; i < position.count; i++) {
-    if (near(position.getX(i), DISC_X)) {
+});
+
+test('the brake disc faces outboard and its hat stands off it, so the two never z-fight', () => {
+  for (const kind of ['car', 'rally']) {
+    const g = closeWheel(kind), { position: p, normal: n, aWheel } = g.attributes;
+    let faces = 0;
+    for (let i = 0; i < p.count; i++) {
+      if (aWheel.getX(i) !== WHEEL_PART.DISC) continue;
       faces++;
-      assert.ok(normal.getX(i) > 0.99, 'disc faces outboard');
+      assert.ok(near(p.getX(i), DISC_X) && n.getX(i) > 0.99, kind + ' disc faces outboard');
     }
+    assert.ok(faces > 0, kind);
+    assert.ok(vertsOf(g, BRAKE_HAT).every(([x]) => x > DISC_X + 0.001), kind + ' hat');
+    g.dispose();
   }
-  assert.ok(faces > 0);
-  // Hat is raised off the friction face so the two never z-fight.
-  const hat = vertsOf(g, BRAKE_HAT);
-  assert.ok(hat.every(([x]) => x > DISC_X + 0.001));
-  g.dispose();
+});
+
+test('welding shares equal vertices and leaves every triangle as it was', () => {
+  const plain = vehicleGeometry('car', undefined, 'mid'), welded = weldVertices(vehicleGeometry('car', undefined, 'mid'));
+  const index = welded.index.array;
+  assert.equal(index.length, plain.attributes.position.count);
+  assert.ok(welded.attributes.position.count < index.length * .6, `${welded.attributes.position.count} of ${index.length} vertices left`);
+  for (const [name, a] of Object.entries(plain.attributes)) {
+    const b = welded.attributes[name];
+    assert.equal(b.normalized, a.normalized, name);
+    for (let i = 0; i < index.length; i++) for (let k = 0; k < a.itemSize; k++) if (a.array[i * a.itemSize + k] !== b.array[index[i] * a.itemSize + k]) assert.fail(name + ' ' + i);
+  }
+  assert.equal(weldVertices(welded), welded, 'an indexed shape is left alone');
+  plain.dispose();
+  welded.dispose();
 });

@@ -4,9 +4,10 @@
 // Every builder takes (g, b, lod, signs) where g is a Geo already framed on the building (local +z = door face),
 // b is the building record from airport-buildings-data.js, lod is 'near' | 'far', and signs collects
 // lettering requests ({text, at:[x,y,z] local, width, height, colour}) that the view turns into textured quads.
+// The rooms behind the open doors are in airport-buildings-interiors.js.
 
 import { hex, tint } from './airport-buildings-geo.js';
-import { FAMILY_BAY, rowBays } from './airport-buildings-data.js';
+import { rowBays } from './airport-buildings-data.js';
 
 const RIB = 0.305; // 12 in R-panel / PBR rib spacing
 const CONCRETE = hex(0xa7a59d);
@@ -39,7 +40,8 @@ export function wallPack(g, x, y, z, face = [0, 0, 1], colour = LAMP) {
   else g.quad([lx, y - h + 0.03, lz - w * 0.38], [lx, y - h + 0.03, lz + w * 0.38], [lx, y - 0.07, lz + w * 0.38], [lx, y - 0.07, lz - w * 0.38], LIGHT_LENS, face);
   g.quad([cx - sx * 0.4, y - h - 0.001, cz - sz * 0.4], [cx + sx * 0.4, y - h - 0.001, cz - sz * 0.4], [cx + sx * 0.4, y - h - 0.001, cz + sz * 0.4], [cx - sx * 0.4, y - h - 0.001, cz + sz * 0.4], LIGHT_LENS, [0, -1, 0]);
   g.glow(null);
-  g.pool(x + fx * 2.2, z + fz * 2.2, 3.2 + y * 0.9, colour === SODIUM ? POOL_SODIUM : POOL_WHITE, 1);
+  const light = colour === SODIUM ? POOL_SODIUM : POOL_WHITE;
+  g.pool(x + fx * 2.2, z + fz * 2.2, 3.2 + y * 0.9, light, 1).lamp(x + fx * 0.35, y - 0.12, z + fz * 0.35, light, 0.55);
 }
 
 /** Personnel door (steel, painted) in a wall facing `face`, centred at local x/z on the wall plane. */
@@ -49,16 +51,18 @@ export function walkDoor(g, x, z, face, colour, { width = 0.92, height = 2.1, la
   const o = 0.04;
   const px = x + fx * o, pz = z + fz * o;
   const frame = hex(0x5d6064);
+  // Frame, leaf, wired-glass lite, kick plate, closer and lever: written along u (the wall) and v (outward).
+  const part = (u, y, v, w, h, d, col, skip = '') => (along ? g.box(px + u, y, pz + fz * v, w, h, d, col, skip) : g.box(px + fx * v, y, pz + u, d, h, w, col, skip));
   g.finish(0, 0.35, 0.25);
-  if (along) {
-    g.box(px, height / 2 + 0.05, pz, width + 0.12, height + 0.1, 0.05, frame, 'b');
-    g.box(px, height / 2, pz + fz * 0.02, width, height - 0.02, 0.05, colour, 'b');
-    g.box(px + width * 0.36, 1.0, pz + fz * 0.06, 0.04, 0.04, 0.12, hex(0xb7b9b8), '');
-  } else {
-    g.box(px, height / 2 + 0.05, pz, 0.05, height + 0.1, width + 0.12, frame, 'b');
-    g.box(px + fx * 0.02, height / 2, pz, 0.05, height - 0.02, width, colour, 'b');
-    g.box(px + fx * 0.06, 1.0, pz + width * 0.36, 0.12, 0.04, 0.04, hex(0xb7b9b8), '');
-  }
+  part(0, height / 2 + 0.05, 0, width + 0.12, height + 0.1, 0.05, frame, 'b');
+  part(0, height / 2, 0.02, width, height - 0.02, 0.05, colour, 'b');
+  part(0, 0.17, 0.047, width - 0.08, 0.26, 0.006, hex(0x9b9d9c), 'b');
+  part(width * 0.36, 1.0, 0.07, 0.12, 0.025, 0.03, hex(0xb7b9b8));
+  part(width * 0.36, 1.12, 0.05, 0.05, 0.07, 0.02, hex(0xb7b9b8));
+  part(-0.12, height - 0.09, 0.06, 0.3, 0.06, 0.05, hex(0x77797a));
+  g.finish(0, 0.1, 0.9).glow(hex(0xffe6bd, 0.35));
+  part(0.12, 1.55, 0.046, 0.26, 0.56, 0.008, hex(0x2b3540));
+  g.glow(null);
   if (stoop) {
     g.finish(0, 0.5, 0.05);
     const sx = along ? width + 0.9 : 1.2, sz = along ? 1.2 : width + 0.9;
@@ -86,40 +90,43 @@ export function bifoldDoor(g, cx, z0, width, height, colour, open = 0, lod = 'ne
       g.box(x, height * 0.5, z0 + 0.155, 0.07, height - 0.2, 0.012, STRAP, 'b');
     }
     // door posts (the jamb columns stand proud of the cladding)
-    for (const x of [x0 - 0.13, x1 + 0.13]) g.box(x, (height + 0.25) / 2, z0 + 0.1, 0.26, height + 0.25, 0.22, tint(colour, 0.8), 'b');
+    for (const [x, s] of [[x0 - 0.13, 1], [x1 + 0.13, -1]]) {
+      g.box(x, (height + 0.25) / 2, z0 + 0.1, 0.26, height + 0.25, 0.22, tint(colour, 0.8), 'b');
+      g.box(x + s * 0.1, height / 2, z0 + 0.225, 0.07, height, 0.035, hex(0x83888b), 'b');
+    }
     return;
   }
-  // Open: the lower leaf swings out under the upper one; together they stand out as a sloped canopy.
-  const leaf = height / 2;
-  const hinge = height + 0.05;
-  const tilt = 0.14; // radians above horizontal
-  const reach = leaf * Math.cos(tilt);
-  const rise = leaf * Math.sin(tilt);
-  g.finish(RIB, 0.4, 0.5);
-  const top = [
-    [x0, hinge, z0 + 0.05],
-    [x1, hinge, z0 + 0.05],
-    [x1, hinge + rise, z0 + 0.05 + reach],
-    [x0, hinge + rise, z0 + 0.05 + reach],
-  ];
-  // upper face (outside skin) and underside (lighter inner liner)
-  g.quad(top[0], top[1], top[2], top[3], colour, [0, 1, 0]);
-  const under = top.map(([x, y, z]) => [x, y - 0.16, z]);
-  g.finish(0, 0.25, 0.2).quad(under[0], under[1], under[2], under[3], hex(0xc9cbc8), [0, -1, 0]);
-  g.quad(top[3], top[2], under[2], under[3], tint(colour, 0.8), [0, 0, 1]);
-  g.quad(top[0], top[3], under[3], under[0], tint(colour, 0.8), [-1, 0, 0]);
-  g.quad(top[1], top[2], under[2], under[1], tint(colour, 0.8), [1, 0, 0]);
-  if (lod === 'far') return;
+  // Open: the leaves fold about their middle hinge and stand out over the opening, the upper one on top.
+  const leaf = height / 2, hinge = height + 0.02, t = 0.09;
+  const tip = [z0 + 0.1 + leaf * 0.985, hinge + leaf * 0.12];
+  const foot = [z0 + 0.16, hinge - 0.42];
+  const skin = tint(colour, 0.97), liner = hex(0xc3c5c2), rail = hex(0x83888b);
+  const slab = (a, b, outer, inner) => {
+    // One leaf as a thin panel from z,y point a to b: sheeted skin on one side, girts showing on the other.
+    g.finish(RIB, 0.4, 0.5).quad([x0, a[1] + t, a[0]], [x1, a[1] + t, a[0]], [x1, b[1] + t, b[0]], [x0, b[1] + t, b[0]], outer, [0, 1, 0]);
+    g.finish(RIB, 0.3, 0.3).quad([x0, a[1], a[0]], [x1, a[1], a[0]], [x1, b[1], b[0]], [x0, b[1], b[0]], inner, [0, -1, 0]);
+    g.finish(0, 0.3, 0.3);
+    for (const [x, s] of [[x0, -1], [x1, 1]]) g.quad([x, a[1], a[0]], [x, b[1], b[0]], [x, b[1] + t, b[0]], [x, a[1] + t, a[0]], tint(colour, 0.8), [s, 0, 0]);
+  };
+  slab([z0 + 0.1, hinge], tip, skin, liner);
+  slab(foot, [tip[0], tip[1] - 0.14], liner, skin);
   g.finish(0, 0.3, 0.3);
-  g.box(cx, height + 0.12, z0 + 0.12, width + 0.5, 0.26, 0.22, tint(colour, 0.86), '');
-  for (const x of [x0 - 0.13, x1 + 0.13]) g.box(x, (height + 0.25) / 2, z0 + 0.1, 0.26, height + 0.25, 0.22, tint(colour, 0.8), 'b');
-  // lift straps hanging from the header to the folded leaves
+  g.box(cx, tip[1] - 0.02, tip[0] + 0.03, width, 0.24, 0.05, tint(colour, 0.75), '');
+  g.box(cx, foot[1] - 0.02, foot[0], width, 0.1, 0.1, RUBBER, '');
+  if (lod === 'far') return;
+  g.box(cx, height + 0.12, z0 + 0.06, width + 0.5, 0.26, 0.22, tint(colour, 0.86), '');
+  // Jambs with the guide channel the bottom rollers ride in.
+  for (const [x, s] of [[x0 - 0.13, 1], [x1 + 0.13, -1]]) {
+    g.box(x, (height + 0.25) / 2, z0 + 0.1, 0.26, height + 0.25, 0.22, tint(colour, 0.8), 'b');
+    g.box(x + s * 0.1, height / 2, z0 + 0.225, 0.07, height, 0.035, rail, 'b');
+  }
+  // Lift straps from the header drum down to the folded foot.
   const n = Math.max(2, Math.round(width / 2.4));
   for (let i = 0; i < n; i++) {
     const x = x0 + ((i + 0.5) / n) * width;
-    g.rod([x, hinge + 0.2, z0 + 0.2], [x, hinge + rise - 0.1, z0 + reach - 0.1], 0.03, 0.03, STRAP, 4, false);
+    g.quad([x - 0.04, hinge + 0.1, z0 - 0.02], [x + 0.04, hinge + 0.1, z0 - 0.02], [x + 0.04, foot[1], foot[0] - 0.06], [x - 0.04, foot[1], foot[0] - 0.06], STRAP, [0, 0, -1]);
+    g.quad([x - 0.04, hinge + 0.1, z0 - 0.03], [x + 0.04, hinge + 0.1, z0 - 0.03], [x + 0.04, foot[1], foot[0] - 0.07], [x - 0.04, foot[1], foot[0] - 0.07], STRAP, [0, 0, 1]);
   }
-  g.box(cx, hinge + rise - 0.16, z0 + 0.05 + reach, width, 0.12, 0.08, RUBBER, 'b');
 }
 
 /** Gable roof with ridge along local z (slopes fall to +-x), with overhangs, trim, ridge cap and optional skylights. */
@@ -171,9 +178,54 @@ function gableRoof(g, w, d, eave, ridge, roofCol, trimCol, { over = 0.35, gableO
 }
 
 /** Downspout from the eave to the ground at a local corner. */
-function downspout(g, x, z, eave, colour) {
-  g.finish(0, 0.3, 0.3).box(x, eave / 2, z, 0.1, eave, 0.08, colour, 'b');
-  g.box(x, 0.12, z + Math.sign(z || 1) * 0.15, 0.1, 0.08, 0.3, colour, '');
+function downspout(g, x, z, eave, colour, out = [0, Math.sign(z || 1)]) {
+  g.finish(0, 0.3, 0.3).box(x, eave / 2 + 0.08, z, 0.1, eave - 0.2, 0.08, colour, 'b');
+  for (const y of [0.9, eave - 0.6]) g.box(x, y, z, 0.13, 0.04, 0.1, tint(colour, 0.7), 'b');
+  g.quad([x - 0.05, 0.2, z], [x + 0.05, 0.2, z], [x + 0.05 + out[0] * 0.25, 0.06, z + out[1] * 0.25], [x - 0.05 + out[0] * 0.25, 0.06, z + out[1] * 0.25], colour, [0, 1, 0]);
+  g.finish(0, 0.7, 0.05).box(x + out[0] * 0.45, 0.02, z + out[1] * 0.45, out[0] ? 0.62 : 0.3, 0.1, out[0] ? 0.3 : 0.62, CONCRETE, 'b');
+}
+
+/** Louvred vent in a wall facing +z or -z (`face`), centred at x, y. */
+function louvre(g, x, y, z, face, w = 0.9, h = 0.6) {
+  g.finish(0, 0.3, 0.2).box(x, y, z + face * 0.03, w + 0.1, h + 0.1, 0.06, hex(0xb9bcba), 'b');
+  g.finish(0, 0.4, 0.05).quad([x - w / 2, y - h / 2, z + face * 0.062], [x + w / 2, y - h / 2, z + face * 0.062], [x + w / 2, y + h / 2, z + face * 0.062], [x - w / 2, y + h / 2, z + face * 0.062], hex(0x26292a), [0, 0, face]);
+  g.finish(0, 0.4, 0.2);
+  for (let i = 0; i < 5; i++) {
+    const yi = y - h / 2 + ((i + 0.5) / 5) * h;
+    g.quad([x - w / 2, yi + 0.04, z + face * 0.065], [x + w / 2, yi + 0.04, z + face * 0.065], [x + w / 2, yi - 0.03, z + face * 0.11], [x - w / 2, yi - 0.03, z + face * 0.11], hex(0xa9acaa), [0, 0.6, face]);
+  }
+}
+
+/** Wind turbine vent on a roof. */
+function turbineVent(g, x, y, z) {
+  g.finish(0, 0.35, 0.5).rod([x, y - 0.25, z], [x, y + 0.2, z], 0.17, 0.17, hex(0x9da1a0), 7, false);
+  g.finish(0.05, 0.3, 0.6).rod([x, y + 0.2, z], [x, y + 0.36, z], 0.2, 0.29, hex(0xaeb2b1), 8, false).rod([x, y + 0.36, z], [x, y + 0.52, z], 0.29, 0.16, hex(0xaeb2b1), 8);
+}
+
+/** Meter socket, disconnect and the conduit up to a weatherhead, on a side wall (outward `s` along x). */
+function electricService(g, x, z, eave, s) {
+  const grey = hex(0x9a9d9c);
+  g.finish(0, 0.35, 0.25);
+  g.box(x + s * 0.07, 1.55, z, 0.13, 0.42, 0.3, grey, '');
+  g.finish(0, 0.1, 0.8).rod([x + s * 0.13, 1.58, z], [x + s * 0.2, 1.58, z], 0.085, 0.08, hex(0xc9d0d2), 8);
+  g.finish(0, 0.35, 0.25).box(x + s * 0.07, 1.5, z + 0.5, 0.13, 0.55, 0.32, grey, '');
+  g.box(x + s * 0.05, (eave - 0.2 + 1.76) / 2, z, 0.06, eave - 0.2 - 1.76, 0.06, grey, 'b');
+  g.box(x + s * 0.05, 0.65, z + 0.5, 0.05, 1.15, 0.05, grey, 'b');
+}
+
+/** Two yellow pipe bollards guarding a door's jambs. */
+function bollards(g, half, z) {
+  for (const x of [-half, half]) {
+    g.finish(0, 0.45, 0.25).rod([x, -0.2, z], [x, 1.02, z], 0.085, 0.085, hex(0xd9a419), 8, false);
+    g.rod([x, 1.02, z], [x, 1.07, z], 0.085, 0.04, hex(0xd9a419), 8);
+    g.finish(0, 0.45, 0.4).rod([x, 0.72, z], [x, 0.82, z], 0.087, 0.087, hex(0xb8262a), 8, false);
+  }
+}
+
+/** Red extinguisher cabinet by a door. */
+function extinguisherBox(g, x, z) {
+  g.finish(0, 0.25, 0.3).box(x, 1.25, z + 0.1, 0.3, 0.62, 0.2, hex(0xb3201c), '');
+  g.finish(0, 0.1, 0.9).quad([x - 0.1, 1.02, z + 0.203], [x + 0.1, 1.02, z + 0.203], [x + 0.1, 1.46, z + 0.203], [x - 0.1, 1.46, z + 0.203], hex(0x4a3a3a), [0, 0, 1]);
 }
 
 /** Wall with a gable top (end wall) in the plane z = zf facing `sz` (+1 front, -1 back), with an optional door hole. */
@@ -210,6 +262,11 @@ function footing(g, w, d, col = FOOTING) {
   g.box(w / 2, -0.3, 0, 0.12, 1.0, d, col, 'b');
 }
 
+/** An open doorway seen from far off: shadow by day, the lamps inside after dark. */
+function openingGlow(g, x0, x1, top, z) {
+  g.finish(0, 0.1, 0.02).glow(hex(0xf6f3ea, 0.34)).quad([x0, 0.01, z], [x1, 0.01, z], [x1, top, z], [x0, top, z], DARK, [0, 0, 1]).glow(null);
+}
+
 /** Rectangular gable hangar with its door in the front gable (ridge front-to-back). */
 export function gableHangar(g, b, lod, signs) {
   const w = b.width, d = b.depth, E = b.eave, R = b.ridge;
@@ -222,10 +279,8 @@ export function gableHangar(g, b, lod, signs) {
   for (const s of [-1, 1]) g.quad([s * w / 2, 0, -d / 2], [s * w / 2, 0, d / 2], [s * w / 2, E, d / 2], [s * w / 2, E, -d / 2], wall, [s, 0, 0]);
   gableEnd(g, w, E, R, -d / 2, -1, wall);
   gableEnd(g, w, E, R, d / 2, 1, wall, hole);
-  // dark interior seen through the gap above an open door, and a floor apron
-  if (door.open > 0) {
-    g.finish(0, 0.1, 0.02).quad([hole.x0, 0.01, d / 2 - 0.3], [hole.x1, 0.01, d / 2 - 0.3], [hole.x1, doorTop, d / 2 - 0.3], [hole.x0, doorTop, d / 2 - 0.3], DARK, [0, 0, 1]);
-  }
+  // From afar an open door is a dark opening by day and a lit one by night; close up the room itself is drawn.
+  if (door.open > 0 && lod === 'far') openingGlow(g, hole.x0, hole.x1, doorTop, d / 2 - 0.3);
   bifoldDoor(g, 0, d / 2, door.width, door.height, tint(wall, 0.96), door.open, lod);
   gableRoof(g, w, d, E, R, roof, trim, { skylights: b.skylights ?? 0, lod });
   if (lod === 'far') return;
@@ -233,18 +288,19 @@ export function gableHangar(g, b, lod, signs) {
   // corner trim
   g.finish(0, 0.3, 0.35);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.box(sx * (w / 2 + 0.02), E / 2, sz * (d / 2 + 0.02), 0.12, E, 0.12, trim, 'b');
-  for (const sx of [-1, 1]) downspout(g, sx * (w / 2 + 0.05), -d / 2 + 0.25, E, trim);
-  for (const sx of [-1, 1]) downspout(g, sx * (w / 2 + 0.05), d / 2 - 0.25, E, trim);
+  for (const sx of [-1, 1]) for (const z of [-d / 2 + 0.25, d / 2 - 0.25]) downspout(g, sx * (w / 2 + 0.05), z, E, trim, [sx, 0]);
   // personnel door on one side wall near the front, a wall pack over it and over the hangar door
   const side = b.office === 'left' ? -1 : 1;
   walkDoor(g, side * (w / 2), d / 2 - 2.2, [side, 0, 0], hex(0xe2e1dc));
   wallPack(g, -door.width / 2 + 1.0, doorTop + 0.55, d / 2, [0, 0, 1], SODIUM);
   wallPack(g, door.width / 2 - 1.0, doorTop + 0.55, d / 2, [0, 0, 1], SODIUM);
+  louvre(g, 0, E + (R - E) * 0.42, -d / 2, -1);
+  louvre(g, -w / 2 + 2.4, 2.7, -d / 2, -1, 1.1, 1.1);
+  electricService(g, -side * (w / 2), -d / 2 + 1.4, E, -side);
+  bollards(g, door.width / 2 + 0.55, d / 2 + 0.75);
+  if (w / 2 - door.width / 2 > 0.95) extinguisherBox(g, -side * (w / 2 - 0.42), d / 2);
+  for (const z of [-d * 0.26, d * 0.26]) turbineVent(g, 0.9, R - (0.9 * (R - E)) / (w / 2) + 0.05, z);
   if (b.office) officeWing(g, b, side);
-  if (b.id === 'hangar-fuel') {
-    // blue trim band on the east corners seen on the orthophoto, and a small tug parked by the door
-    tug(g, door.width / 2 - 1.2, d / 2 + 2.6, 0.4);
-  }
 }
 
 /** Office windows and a second door on the office side of the maintenance hangar. */
@@ -263,27 +319,8 @@ function officeWing(g, b, side) {
   }
   walkDoor(g, side * (w / 2), d / 2 - 12.3, [side, 0, 0], hex(0x2f5f86));
   // condensing unit on a pad
-  g.finish(0, 0.35, 0.2).block(side * (w / 2 + 0.9), 0.1, d / 2 - 14.5, 0.9, 0.8, 0.9, hex(0xbdbfbe));
-  g.box(side * (w / 2 + 0.9), 0.91, d / 2 - 14.5, 0.7, 0.02, 0.7, hex(0x2e3032), '');
-}
-
-/** Small airport tug / tractor (generic). */
-export function tug(g, x, z, yaw = 0) {
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  const P = (u, v) => [x + c * u + s * v, z - s * u + c * v];
-  const yellow = hex(0xd9a419);
-  g.finish(0, 0.45, 0.35);
-  const body = P(0, 0);
-  g.turnedBox(body[0], 0.55, body[1], 1.1, 0.5, 2.0, yaw, yellow);
-  const hood = P(0, 0.55);
-  g.turnedBox(hood[0], 0.9, hood[1], 0.9, 0.35, 0.8, yaw, yellow);
-  const seat = P(0, -0.45);
-  g.turnedBox(seat[0], 0.95, seat[1], 0.5, 0.35, 0.45, yaw, RUBBER);
-  g.finish(0, 0.2, 0.1);
-  for (const [u, v] of [[-0.62, 0.65], [0.62, 0.65], [-0.62, -0.65], [0.62, -0.65]]) {
-    const p = P(u, v);
-    g.rod([p[0] - c * 0.12, 0.28, p[1] + s * 0.12], [p[0] + c * 0.12, 0.28, p[1] - s * 0.12], 0.28, 0.28, RUBBER, 8);
-  }
+  g.finish(0, 0.35, 0.2).block(side * (w / 2 + 0.9), 0.1, d / 2 - 18.6, 0.9, 0.8, 0.9, hex(0xbdbfbe));
+  g.box(side * (w / 2 + 0.9), 0.91, d / 2 - 18.6, 0.7, 0.02, 0.7, hex(0x2e3032), '');
 }
 
 /** Arched (barrel-roof) hangar: low side walls, segmental arch, end walls with sliding doors on the front. */
@@ -336,9 +373,24 @@ export function archHangar(g, b, lod) {
     if (lod !== 'far') g.finish(0, 0.3, 0.2).box((x0 + x1) / 2, dh / 2, z + 0.045, 0.06, dh - 0.1, 0.01, STRAP, 'b'), g.finish(RIB, 0.45, 0.5);
   }
   if (lod === 'far') return;
-  g.finish(0, 0.3, 0.3).box(0, dh + 0.12, d / 2 + 0.2, dw + 0.6, 0.22, 0.25, hex(0x4b4e52), '');
+  // Top track with its hangers, running past the opening so the leaves can stack, and the rails they roll on, let
+  // into a concrete sill; pull handles and corner guards on the leaves.
+  g.finish(0, 0.3, 0.3).box(0, dh + 0.12, d / 2 + 0.2, w * 0.96, 0.2, 0.26, hex(0x4b4e52), '');
+  g.finish(0, 0.75, 0.05).box(0, -0.12, d / 2 + 0.32, dw + 1.6, 0.3, 0.62, CONCRETE, 'b');
+  for (const z of [0.1, 0.2]) g.finish(0, 0.6, 0.45).box(0, 0.035, d / 2 + z, dw + 1.2, 0.03, 0.035, hex(0x5a4a40), 'b');
+  for (let i = 0; i < leaves; i++) {
+    const x0 = -dw / 2 + (i * dw) / leaves, lw = dw / leaves, z = d / 2 + 0.145 + (i % 2) * 0.1;
+    g.finish(0, 0.35, 0.25);
+    for (const u of [0.12, lw - 0.12]) g.box(x0 + u, dh / 2, z + 0.012, 0.09, dh - 0.06, 0.03, tint(end, 0.7), 'b');
+    g.box(x0 + lw / 2, 0.16, z + 0.012, lw - 0.1, 0.22, 0.03, tint(end, 0.7), 'b');
+    g.box(x0 + (i < 2 ? lw - 0.32 : 0.32), 1.15, z + 0.05, 0.04, 0.42, 0.05, hex(0xb7b9b8), '');
+  }
+  for (const sz of [-1, 1]) louvre(g, 0, E + rise * 0.72, sz * d / 2, sz, 1.6, 0.9);
+  electricService(g, half, -d / 2 + 2.2, E, 1);
+  bollards(g, dw / 2 + 0.6, d / 2 + 1.0);
+  for (const z of [-d * 0.3, 0, d * 0.3]) turbineVent(g, 0, R + 0.08, z);
   footing(g, w, d);
-  for (const sx of [-1, 1]) downspout(g, sx * (half + 0.05), d / 2 - 0.3, E, wall), downspout(g, sx * (half + 0.05), -d / 2 + 0.3, E, wall);
+  for (const sx of [-1, 1]) downspout(g, sx * (half + 0.05), d / 2 - 0.3, E, wall, [sx, 0]), downspout(g, sx * (half + 0.05), -d / 2 + 0.3, E, wall, [sx, 0]);
   // two personnel doors on the south (local left) side, with concrete stoops; wall packs on the door end
   walkDoor(g, -half, d / 2 - 6.5, [-1, 0, 0], hex(0x3d6f8e));
   walkDoor(g, -half, -d / 2 + 7.5, [-1, 0, 0], hex(0x3d6f8e));
@@ -351,7 +403,6 @@ export function rowHangar(g, b, lod, signs) {
   const w = b.width, d = b.depth, E = b.eave, R = b.ridge;
   const bays = rowBays(b);
   const wall = colourOf(b.walls), roof = colourOf(b.roof), trim = colourOf(b.trim);
-  const familyX = FAMILY_BAY.localX;
   const dh = b.door.height;
   // back wall (eave wall) and gable ends at +-x. Use a rotated gable writer: ridge runs along x.
   g.finish(RIB, 0.5, 0.45);
@@ -375,7 +426,7 @@ export function rowHangar(g, b, lod, signs) {
     const open = bay.family ? 1 : 0;
     if (!open) {
       g.finish(0, 0.1, 0.02).quad([xc - dw / 2, 0.01, d / 2 - 0.05], [xc + dw / 2, 0.01, d / 2 - 0.05], [xc + dw / 2, dh, d / 2 - 0.05], [xc - dw / 2, dh, d / 2 - 0.05], DARK, [0, 0, 1]);
-    }
+    } else if (lod === 'far') openingGlow(g, xc - dw / 2, xc + dw / 2, dh + 0.25, d / 2 - 0.3);
     bifoldDoor(g, xc, d / 2, dw, dh, tint(wall, 0.97), open, lod);
     if (lod === 'far') continue;
     if (open) g.sign({ text: String(i + 1), at: [xc - dw / 2 + 0.6, dh + 0.62, d / 2 + 0.02], width: 0.36, height: 0.4, colour: '#1d2733' });
@@ -395,100 +446,11 @@ export function rowHangar(g, b, lod, signs) {
   for (const sx of [-1, 1]) downspout(g, sx * (w / 2 - 0.3), d / 2 + 0.1, E, trim), downspout(g, sx * (w / 2 - 0.3), -d / 2 - 0.1, E, trim);
   for (const bay of bays) wallPack(g, bay.xc + bay.door.width / 2 - 0.4, E - 0.15, d / 2, [0, 0, 1], SODIUM);
   walkDoor(g, w / 2, 2.0, [1, 0, 0], hex(0xe2e1dc));
-  familyBayInterior(g, b, familyX, bays.find((bay) => bay.family).width, lod);
-}
-
-/** Inside the open family bay: liner panels, partitions, rafters, LED strip lights and the owner's workshop. */
-function familyBayInterior(g, b, xc, bayW, lod) {
-  const d = b.depth, E = b.eave, R = b.ridge;
-  const x0 = xc - bayW / 2 + 0.08, x1 = xc + bayW / 2 - 0.08;
-  const z0 = -d / 2 + 0.08, z1 = d / 2 - 0.05;
-  const liner = hex(0xe9eae6);
-  const floor = hex(0xb9b7ae);
-  const yAt = (z) => E + (R - E) * (1 - Math.abs(z) / (d / 2)) - 0.18;
-  // sealed concrete floor with a slightly darker oil-stained middle; interior surfaces carry a little of the
-  // LED light as glow so the open bay reads lit from the apron by day and by night
-  const bounce = hex(0xf4f6ff, 0.12);
-  g.glow(bounce, 1);
-  g.finish(0, 0.35, 0.25);
-  // floor slab 8 cm proud of the surveyed ground, with its edge showing at the door
-  const slab = BAY_SLAB;
-  g.box(xc, slab - 0.3, (z0 + z1) / 2, x1 - x0, 0.6, z1 - z0, floor, 'b');
-  g.quad([xc - 1.8, slab + 0.004, -1.5], [xc + 1.8, slab + 0.004, -1.5], [xc + 1.8, slab + 0.004, 3.5], [xc - 1.8, slab + 0.004, 3.5], tint(floor, 0.86), [0, 1, 0]);
-  // white liner panels on the back wall and partitions (inner faces)
-  g.finish(RIB, 0.12, 0.25);
-  g.quad([x0, 0, z0], [x1, 0, z0], [x1, E, z0], [x0, E, z0], liner, [0, 0, 1]);
-  for (const [x, s] of [[x0, 1], [x1, -1]]) {
-    g.quad([x, 0, z0], [x, 0, z1], [x, E, z1], [x, E, z0], liner, [s, 0, 0]);
-    g.tri([x, E, z0], [x, E, z1], [x, R - 0.18, 0], liner, [s, 0, 0]);
+  for (const [i, bay] of bays.entries()) {
+    turbineVent(g, bay.xc, R + 0.05, -0.05);
   }
-  // header inside face above the door
-  g.quad([x0, b.door.height + 0.25, z1], [x1, b.door.height + 0.25, z1], [x1, E, z1], [x0, E, z1], liner, [0, 0, -1]);
-  // ceiling (underside of the roof, white vinyl-faced insulation)
-  g.finish(0, 0.1, 0.1);
-  for (const s of [-1, 1]) {
-    const za = s < 0 ? z0 : z1;
-    g.quad([x0, yAt(za), za], [x1, yAt(za), za], [x1, R - 0.18, 0], [x0, R - 0.18, 0], hex(0xf0f0ec), [0, -1, 0]);
-  }
-  g.glow(null);
-  // purlins
-  g.finish(0, 0.2, 0.2);
-  for (const z of [-5.5, -3, 0, 3, 5.5]) g.box(xc, yAt(z) - 0.08, z, bayW - 0.2, 0.16, 0.06, hex(0x9fa3a6), '');
-  // LED strip lights: two rows of four, lit by day and brighter at night
-  g.glow(hex(0xf4f8ff, 3.2), 0.75).finish(0, 0, 0.3);
-  for (const xo of [-2.6, 2.6]) {
-    for (const z of [-4.5, -1.5, 1.5, 4.5]) {
-      const y = yAt(z) - 0.32;
-      g.box(xc + xo, y, z, 1.25, 0.06, 0.12, hex(0xffffff), 't');
-    }
-  }
-  g.glow(null);
-  if (lod === 'far') return;
-  g.pool(xc, d / 2 + 2.5, 6.5, POOL_WHITE, 0.8);
-  g.pool(xc, 0, 5.4, POOL_WHITE, 0.45, slab + 0.005, true);
-  // the workshop stands on the slab
-  const { ox, oy, oz, yaw } = g;
-  g.frame(ox, oy + slab, oz, yaw);
-  // workbench along the back wall, pegboard, tool chests, shelves, compressor, drum, ladder, tow bar
-  const wood = hex(0x8a6a45), steel = hex(0x6d7276), red = hex(0xa3261f), grey = hex(0x55595c);
-  const back = z0 + 0.4;
-  g.finish(0, 0.3, 0.2);
-  g.block(xc + 1.5, 0.86, back, 3.2, 0.06, 0.75, wood);
-  for (const dx of [-1.5, 1.5]) for (const dz of [-0.3, 0.3]) g.block(xc + 1.5 + dx, 0, back + dz, 0.06, 0.86, 0.06, steel);
-  g.block(xc + 1.5, 0.25, back, 3.1, 0.03, 0.66, wood);
-  g.quad([xc - 0.1, 1.05, z0 + 0.03], [xc + 3.1, 1.05, z0 + 0.03], [xc + 3.1, 2.25, z0 + 0.03], [xc - 0.1, 2.25, z0 + 0.03], hex(0xa88d63), [0, 0, 1]);
-  for (let i = 0; i < 9; i++) g.box(xc + 0.2 + i * 0.33, 1.4 + (i % 3) * 0.25, z0 + 0.06, 0.05, 0.28, 0.04, i % 2 ? red : steel, '');
-  // vise and a box on the bench
-  g.box(xc + 2.8, 1.0, back + 0.2, 0.18, 0.16, 0.22, hex(0x2f4f7a), '');
-  g.box(xc + 0.6, 0.98, back, 0.5, 0.18, 0.3, hex(0xb8452c), '');
-  // rolling tool chests (generic red)
-  g.block(xc - 1.4, 0.08, back + 0.05, 1.05, 1.0, 0.55, red);
-  g.block(xc - 1.4, 1.08, back + 0.05, 1.0, 0.45, 0.5, red);
-  for (let i = 0; i < 6; i++) g.box(xc - 1.4, 0.3 + i * 0.16, back + 0.33, 0.8, 0.015, 0.02, hex(0xc8c8c8), '');
-  for (const dx of [-0.45, 0.45]) g.block(xc - 1.4 + dx, 0, back + 0.2, 0.06, 0.08, 0.1, RUBBER);
-  // steel shelving on the left partition with boxes and oil jugs
-  const sx = x1 - 0.35;
-  for (const y of [0.15, 0.75, 1.35, 1.95]) g.block(sx, y, -2.5, 0.6, 0.04, 2.0, steel);
-  for (const dz of [-0.98, 0.98]) for (const dx of [-0.28, 0.28]) g.block(sx + dx, 0, -2.5 + dz, 0.04, 2.0, 0.04, steel);
-  const boxes = [hex(0xa88355), hex(0x6b5a3e), hex(0x2c5a8a), hex(0xd2c069)];
-  for (let i = 0; i < 9; i++) {
-    const y = [0.19, 0.79, 1.39][i % 3];
-    g.block(sx, y, -3.2 + Math.floor(i / 3) * 0.65, 0.45, 0.3 + (i % 2) * 0.12, 0.45, boxes[i % 4]);
-  }
-  // air compressor (tank + motor), oil drum, step ladder against the right partition, tow bar, fire extinguisher
-  g.rod([x0 + 0.6, 0.35, -4.8], [x0 + 0.6, 0.35, -3.6], 0.3, 0.3, hex(0x9c2a22), 10);
-  g.block(x0 + 0.6, 0.65, -4.2, 0.4, 0.35, 0.5, grey);
-  g.rod([x0 + 0.6, 0, -2.2], [x0 + 0.6, 0.88, -2.2], 0.29, 0.29, hex(0x2d4f73), 10);
-  g.rod([x0 + 0.2, 0, 0.3], [x0 + 0.15, 1.9, 0.6], 0.025, 0.025, hex(0xc9b25a), 4);
-  g.rod([x0 + 0.2, 0, 0.9], [x0 + 0.15, 1.9, 0.6], 0.025, 0.025, hex(0xc9b25a), 4);
-  for (let i = 1; i < 6; i++) g.box(x0 + 0.19, i * 0.32, 0.6, 0.04, 0.03, 0.55 - i * 0.04, hex(0xc9b25a), '');
-  g.rod([xc - 0.6, 0.05, 2.2], [xc + 0.9, 0.05, 1.6], 0.025, 0.025, steel, 4);
-  g.rod([x1 - 0.05, 1.05, 2.0], [x1 - 0.05, 1.5, 2.0], 0.08, 0.08, hex(0xc21f1a), 8);
-  // small fridge and a folding chair
-  g.block(x0 + 0.45, 0, 3.6, 0.6, 0.85, 0.6, hex(0xe4e4e0));
-  g.block(xc - 0.2, 0.42, back + 1.4, 0.45, 0.04, 0.42, grey);
-  g.block(xc - 0.2, 0.42, back + 1.6, 0.45, 0.45, 0.04, grey);
-  g.frame(ox, oy, oz, yaw);
+  electricService(g, -w / 2, -d / 2 + 2.2, E, -1);
+  for (const x of [-w / 2 + 0.15, ...bays.slice(1).map((bay) => bay.x1)]) extinguisherBox(g, x, d / 2 + 0.02);
 }
 
 /** Portable T-hangar: wide front section, narrow tail section, one gable roof front-to-back. */

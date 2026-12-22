@@ -232,3 +232,25 @@ test('creating and inviting use trimmed names and public social IDs only', async
   session.confirm(false, 'player-unavailable');
   assert.match((await invite).error, /no longer available/);
 });
+
+test('a blocked player’s messages and crew invitations never show, and they can be unblocked', async t => {
+  const { session, model, notices } = fixture(t);
+  session.dm();
+  assert.equal(model.conversations().length, 1);
+  notices.length = 0;
+  assert.equal(model.setBlocked('me-a'), false, 'not yourself');
+  assert.equal(model.setBlocked('guest-a'), true);
+  assert.equal(model.conversations().length, 0, 'the conversation goes');
+  session.dm({ id: 'm2' });
+  assert.equal(model.conversations().length, 0);
+  assert.match((await model.dm('guest-a', 'hello')).error, /Unblock/);
+  session.state(null, { id: 'i1', crewId: 'c1', name: 'Crew', from: 'guest-a', expiresInMs: 30000 });
+  assert.equal(model.invite, null);
+  const reply = session.sent.at(-1);
+  assert.deepEqual([reply.op, reply.id, reply.accept], ['crew-reply', 'i1', false]);
+  assert.deepEqual(notices, []);
+  assert.equal(model.players().find(p => p.id === 'guest-a').blocked, true);
+  model.setBlocked('guest-a', false);
+  session.dm({ id: 'm3' });
+  assert.equal(model.conversations().length, 1);
+});

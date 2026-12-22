@@ -5,6 +5,7 @@
 // mapped "front" faces do not face 10th Street; the visible street face is
 // called out per home and the stored front bearing is left untouched.
 import { frontage as tenthKit, applyStreetFit as applyTenthFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 const { white, sash, picture, door, lamp, drain, garage, porch, cladding, bed, bush, row, siding, brick } = tenthKit;
 
 const concrete = '#b9b4a8';
@@ -281,26 +282,35 @@ const homes = new Map([
       planting: [],
     },
   ],
-  // White hip-roof home east of Oak (2370, 2374). South front: set-back
-  // west part, projecting east part with a shed porch on white posts, dark
-  // step rail and a gold flower bed at the corner.
+  // White sided house east of Oak (2656, 2370, 2374): a steep gable along 10th Street behind a railed porch on dark posts
+  // with wood steps, day lilies at the steps, and a low wing with the garage door to the west. The mapped outline
+  // covers the porch; the walls stand 1.9 m behind it.
   [
     982065957,
     {
-      camera: [808.38, 1118.61],
-      views: [2370, 2374],
+      camera: [836.49, 1115.42],
+      views: [2656, 2370, 2374],
       street: '10th Street',
-      style: { ...siding('#ecebe5', '#4e5e62'), roofMaterial: 'shingle' },
-      fit: { foundation: { height: 0.4, material: 'concrete', colour: '#b7b2a6' } },
+      outline: [[835.73, 1094.67], [842.06, 1094.84], [841.92, 1100.5], [850.17, 1100.6], [850.55, 1086.71], [845.6, 1086.57],
+        [845.51, 1089.68], [840.83, 1089.55], [840.89, 1087.49], [835.93, 1087.36]],
+      style: { ...siding('#eeeeea', '#77797c'), roofMaterial: 'shingle' },
+      fit: { foundation: { height: 0.6, material: 'stone', colour: '#6f6257' }, parts: sections(-1.5434, 243.95,
+        [846.1, 1098.35, 8.25, 4.35, 3.45, 5.2], [846.55, 1093.3, 8.3, 7.6, 3.2, 5, 'gable', 'd'],
+        [848.05, 1088.2, 4.95, 3.3, 3.2, 4.9, 'gable', 'd'], [838.95, 1091.1, 6.3, 7.4, 2.75, 3.05]) },
       add: [
-        sash(0.2, 0.9, null, 0.95, 1.15),
-        sash(0.6, 0.9, null, 0.95, 1.15),
-        door(0.71, white, 0.6),
-        porch(0.45, 0.97, 1.8, 'shed', 3, { colour: white, deckColour: concrete, railing: false, stepAt: 0.86, stepRailColour: '#2e2e31' }),
-        drain(0.005),
-        drain(0.995),
+        garage(0.163, 2.4, '#e6e5e0'),
+        sash(0.383, 0.8, null, 1.45, 1.15),
+        sash(0.545, 0.75, null, 0.75, 1.65),
+        door(0.712, '#26282b', 0.6),
+        sash(0.834, 0.75, null, 0.75, 1.65),
+        porch(0.5, 0.985, 2.3, 'shed', 3, { hipped: true, roofRise: 0.75, eave: 2.75, datum: 243.95, colour: white, postColour: '#4d3c31', railing: true,
+          deckColour: '#75604f', skirtColour: '#6b5747', stepAt: 0.72, stepWidth: 1.6, stepRailColour: '#6b5747', roofColour: '#77797c' }),
+        ...on('left', [sash(0.779, 0.55, null, 0.95, 1.55), vent('left', 0.78, 4.2, 0.4, 0.35)]),
+        drain(0.985),
       ],
-      planting: [bed(0.93, 2.0, 0.9, 4, gold, 2.4), bush(0.52, 0.9, 0.7, shrub, 2.3)],
+      driveway: drive([[838.3, 1113], [838.3, 1104], [838.3, 1095.2]], 4.4),
+      entryWalk: walk([[848.0, 1105.4], [848.0, 1108.5], [848.0, 1111.5]]),
+      planting: [bed(0.6, 2.4, 0.9, 5, '#d98a35', 2.9), bed(0.93, 1.8, 0.9, 4, '#d98a35', 2.9)],
     },
   ],
   // White gabled cottage at 10th and Oak (2369, 2372). West front onto Oak

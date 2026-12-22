@@ -14,6 +14,8 @@
 // to course.signals with their surveyed mast-arm / span-wire plans (course.signalPlans), and
 // trafficSignalList() hands traffic.js the same junctions with the downtown timing group.
 
+import { applyStreetPhotos } from './street-photo-fixtures.js';
+
 const SOURCE = 'streetscape-photo-fixtures';
 
 // Wooden distribution poles, listed along each run. `from` names an existing pole the first new
@@ -549,5 +551,6 @@ export const streetscapeFixturesPass = {
     const added = SIGNAL_PLANS.map(p => p.junction).filter(j => !known.has(j) && course.junctions?.[j]);
     if (added.length) course.signals = [...(course.signals ?? []), ...added];
     course.signalPlans = { ...(course.signalPlans ?? {}), ...plans };
+    applyStreetPhotos(course);
   },
 };

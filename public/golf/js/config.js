@@ -22,8 +22,10 @@ export const QUALITY = Object.freeze({
 });
 
 /** Choose a starting quality tier from what the device reports. */
+const touchOnly = (nav, win) => (nav?.maxTouchPoints ?? 0) > 0 && !win.matchMedia?.('(pointer: fine)').matches;
+
 export function pickQuality(nav = globalThis.navigator, win = globalThis) {
-  const touch = (nav?.maxTouchPoints ?? 0) > 0 && !win.matchMedia?.('(pointer: fine)').matches;
+  const touch = touchOnly(nav, win);
   const cores = nav?.hardwareConcurrency ?? 4;
   const small = Math.min(win?.innerWidth ?? 1280, win?.innerHeight ?? 800) < 560;
   if (touch && (small || cores <= 4)) return 'low';
@@ -34,6 +36,10 @@ export function pickQuality(nav = globalThis.navigator, win = globalThis) {
 const GRAPHICS_KEY = 'golf.quality';
 
 /** Read the preset for the next launch, with explicit URL overrides taking precedence. */
+/** Phones take the small copy of the map (phone-map.js). A computer set to low graphics keeps the full one. */
+export function usesPhoneMap(nav = globalThis.navigator, win = globalThis) {
+  return touchOnly(nav, win) && graphicsQuality(pickQuality(nav, win)) === 'low';
+}
 export function graphicsQuality(fallback = pickQuality()) {
   const requested = new URLSearchParams(globalThis.location?.search).get('q');
   if (Object.hasOwn(QUALITY, requested)) return requested;

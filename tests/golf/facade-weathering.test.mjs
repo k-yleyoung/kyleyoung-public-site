@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import './three-register.mjs';
 import { MAT_FACADE_GLSL } from '../../public/golf/js/mat-facade.js';
+import { pavingAt, pavingFunction, scalarGLSL } from './paving-tile.mjs';
 
 const body = (name, next) => MAT_FACADE_GLSL.slice(MAT_FACADE_GLSL.indexOf(`void ${name}(`), MAT_FACADE_GLSL.indexOf(`void ${next}(`));
 const constant = (src, re) => Number(re.exec(src)?.[1]);
@@ -96,13 +97,18 @@ test('painted and galvanised steel are rough enough not to mirror the sky', () =
 test('gravel drives stay pale limestone: light fines between the stones, faint wheel tracks', () => {
   const drive = body('mfDriveway', 'mfConcrete');
   const gravel = drive.slice(drive.indexOf('// Gravel: crushed limestone'));
-  const fines = constant(gravel, /tone \* mix\(([\d.]+), 1\.0, stone\)/);
-  const tracks = constant(gravel, /col \*= 1\.0 - ([\d.]+) \* track/);
-  assert.ok(fines >= 0.75 && fines < 1, `fines ${fines}`);
-  assert.ok(tracks <= 0.1, `tracks ${tracks}`);
-  // Near the camera the stones average close to the distant tone (0.92 of the base colour):
-  // about a quarter of each 32 mm cell is the darker margin round a stone.
-  const near = fines + (1 - fines) * 0.72;
-  assert.ok(Math.abs(near - 0.92) < 0.04, `near ${near}`);
-  assert.ok(constant(gravel, /mfCavity = ([\d.]+) \* \(1\.0 - stone\)/) <= 0.3);
+  // The shader's own formulas on its own tile: tone as a share of the base colour (red), with the wheel track at 0 to 1.
+  assert.match(gravel, /col = base \* matGravel\(packed, mfHeight\) \* mix\(vec3\(1\.0\), vec3\(0\.88, 0\.86, 0\.81\), packed\);/);
+  const packed = scalarGLSL(`return ${/float packed = ([^;]+);/.exec(gravel)[1]};`, 'track');
+  const stones = scalarGLSL(pavingFunction('matGravel'), 'packed', 'height');
+  const places = [];
+  for (let j = 0; j < 300; j++) for (let i = 0; i < 300; i++) places.push(pavingAt(37 + i * 0.071, 91 + j * 0.067));
+  const tone = (list, track) => list.reduce((sum, P) => { const p = packed(P, track); return sum + stones(P, p, 0) * (1 - 0.12 * p); }, 0) / list.length;
+  const between = tone(places, 0), wheel = tone(places, 1);
+  assert.ok(Math.abs(between - 0.95) < 0.04, `between the tracks ${between}`);
+  assert.ok(wheel < between && wheel > between * 0.9, `in a track ${wheel}`);
+  // The darkest fifth is the dust between the stones.
+  const dust = places.sort((p, q) => p[1][2] - q[1][2]).slice(0, places.length / 5);
+  for (const track of [0, 0.5, 1]) assert.ok(tone(dust, track) >= 0.75 && tone(dust, track) < between, `dust ${tone(dust, track)}`);
+  assert.ok(constant(gravel, /mfCavity = ([\d.]+) \* step\(matP1\.b/) <= 0.3);
 });

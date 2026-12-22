@@ -6,6 +6,7 @@
 // Not fitted: 73896519 (the two-storey wall seen in 2513/2517 disagrees with
 // the measured 2.9 m eave), 1018580715 (behind 1055776895 in every frame).
 import { frontage as wdwFrontage, applyStreetFit as wdwApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: wdwWhite, coal: wdwCoal, sash: wdwSash, door: wdwDoor, lamp: wdwLamp,
   drain: wdwDrain, porch: wdwPorch, picture: wdwPicture, garage: wdwGarage,
@@ -49,7 +50,7 @@ wdwSurvey('Woodward Street', [847.36, 1361.39], [
   // low walk-side retaining wall.
   [301809902, [2506, 2508, 2502, 2492], {
     style: wdwSiding('#d8c49c', '#6c6a64'),
-    fit: wdwBase('concrete', '#a09a8c', .3),
+    fit: { ...wdwBase('concrete', '#a09a8c', .3), parts: sections(1.488, 244.8, [863.87, 1382.97, 9.54, 12.73, 3.06, 5.1, 'gable', 'd'], [862.18, 1384.97, 13.26, 9.02, 3.09, 4.7], [862.04, 1383.12, 8.5, 12.73, 2.45, 5.36, 'gable', 'd'], [861.51, 1386.36, 8.5, 6.37, 2.89, 4.85, 'gable', 'd']) },
     add: [wdwSash(.13, .82, null, .95, 1.2), wdwPicture(.53, 1.7, .85, 1.25), wdwSash(.71, .78, null, .95, 1.2),
       wdwDoor(.86, '#8f9493', .4), wdwLamp(.92),
       wdwStack([862.6, 1383.3], 244.8, 6.1),
@@ -106,9 +107,9 @@ wdwSurvey('Woodward Street', [846.04, 1422.39], [
   [960142929, [2516, 2524, 2514], {
     style: wdwSiding('#efefea', '#7d857e'),
     fit: wdwBase('concrete', '#9a978f', .55),
-    add: [wdwPorch(.04, .82, 2.2, 'shed', 3, { railing: true, postWidth: .2, roofRise: .35, colour: wdwWhite,
+    add: [wdwPorch(.04, .82, 2.2, 'shed', 3, { railing: true, postWidth: .2, roofRise: 0.76, colour: wdwWhite,
         postColour: wdwWhite, roofColour: '#7d857e', deckColour: '#8c877e', skirtColour: '#ecebe5',
-        postBase: { colour: '#8a4e3e', material: 'brick', width: .46, height: .85, toGrade: true } }),
+        postBase: { colour: '#8a4e3e', material: 'brick', width: .46, height: .85, toGrade: true }, eave: 3.03, datum: 243.62 }),
       wdwSash(.2, .86, null, 1.0, 1.25), wdwDoor(.45, wdwWhite, .5), wdwLamp(.52), wdwSash(.68, .86, null, 1.0, 1.25),
       { kind: 'dormer', face: 'front', pos: [833.6, 1443.5], style: 'gable', w: 2.2, wallHeight: 1.3, windowPanes: [2, 2] },
       wdwStack([834.7, 1440.3], 243.31, 7.3, .7, '#8a4434'),
@@ -200,7 +201,7 @@ wdwSurvey('Woodward Street', [846.27, 1513.15], [
   // Concrete drive to the street; front walk returns to the drive.
   [791430737, [2527, 2521], {
     style: wdwSiding('#ece2bd', '#76675e'),
-    fit: wdwBase('concrete', '#a09c90', .3),
+    fit: { ...wdwBase('concrete', '#a09c90', .3), parts: sections(3.1252, 242.73, [862.93, 1485.39, 12, 7.9, 2.75, 4.85], [865.14, 1495.01, 7.7, 7.4, 2.8, 4.65]) },
     add: [wdwPorch(.02, .3, 1.6, 'shed', 3, { postWidth: .12, roofRise: .3, colour: wdwWhite,
         postColour: wdwWhite, roofColour: '#76675e', deckColour: '#9a968c' }),
       wdwSash(.07, .8, wdwCoal, .95, 1.2), wdwDoor(.16, wdwWhite, .45), wdwLamp(.2),
@@ -211,6 +212,7 @@ wdwSurvey('Woodward Street', [846.27, 1513.15], [
     planting: [wdwBush(.33, 1.1, .7, '#4f6d36', .6), wdwBed(.1, 1.4, .5, 3, '#e1a3b4', .4)],
     driveway: wdwDrive([[859.6, 1495], [854, 1495], [848.6, 1495]], 3.4),
     entryWalk: wdwFootpath([[856.3, 1482.6], [855.2, 1484.5], [855.2, 1493.3]]),
+    outline: [[866.58, 1479.33], [866.78, 1491.33], [868.58, 1491.3], [868.7, 1498.7], [861.7, 1498.82], [861.58, 1491.42], [859.28, 1491.45], [859.08, 1479.46]],
   }],
 ]);
 

@@ -27,8 +27,10 @@ export const DAY_GRADE = Object.freeze({
 });
 
 // Clear-day aerial extinction per metre (r, g, b) in the WebGPU pass. A strongly blue
-// extinction turned the far farmland into blue hills; the photos show grey-white haze.
-export const AERIAL_EXTINCTION = Object.freeze([2.5e-5, 2.9e-5, 3.5e-5]);
+// extinction turned the far farmland into blue hills; the photos show grey-white haze. In them the
+// darkest leaves lift steadily from 60 m on (local/next/light/farstats.py: 473 photos), where the
+// materials' squared fog does nothing yet; past 350 m that fog is already the stronger of the two.
+export const AERIAL_EXTINCTION = Object.freeze([9e-5, 1e-4, 1.2e-4]);
 
 // Narkowicz's ACES fit: y = x(ax+b) / (x(cx+d)+e).
 export const ACES = Object.freeze({ a: 2.51, b: .03, c: 2.43, d: .59, e: .14 });

@@ -58,7 +58,8 @@ export const SERVICE_VENUES = Object.freeze({
 const buildingKeys = new Map(Object.entries(SERVICE_VENUES).map(([key, venue]) => [venue.building, key]));
 
 export function serviceVenue(key) {
-  return Object.hasOwn(SERVICE_VENUES, key) ? SERVICE_VENUES[key] : null;
+  if (Object.hasOwn(SERVICE_VENUES, key ?? '')) return SERVICE_VENUES[key];
+  return Object.hasOwn(SQUARE_VENUES, key ?? '') && SQUARE_VENUES[key].place ? SQUARE_VENUES[key] : null;
 }
 
 export function counterVenue(key) {

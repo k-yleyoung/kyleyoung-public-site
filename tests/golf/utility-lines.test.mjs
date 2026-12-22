@@ -61,7 +61,18 @@ test('each surveyed street has its line on the photographed side, and none where
   // reads them; the photographed compass side is taken against the street where the pole stands.
   let checked = 0;
   const wrong = [], unwanted = [];
+  // A pole measured in a street photo (survey 'street-photos') answers to that photo instead, since lines do change
+  // sides within a block: it stands on the side of its street its own row names.
   for (const p of poles) {
+    if (p.survey === 'street-photos') {
+      const hit = nearest(p.x, p.z, 30);
+      if (!hit || hit.road.id !== p.road && hit.road.name !== p.street) continue;
+      const [nx, nz] = [-hit.dir[1], hit.dir[0]], away = -p.toRoad[0] * nx - p.toRoad[1] * nz;
+      if (Math.abs(away) < 0.4) continue;
+      checked++;
+      if (Math.sign((p.x - hit.p[0]) * nx + (p.z - hit.p[1]) * nz) !== Math.sign(away)) wrong.push(`${p.photo} ${p.street}`);
+      continue;
+    }
     const near = samples.filter(s => s.road && s.known && (s.road.id === p.road || (p.street && s.road.name === p.street)));
     if (!near.length) continue;
     const s = near.reduce((a, b) => Math.hypot(a.x - p.x, a.z - p.z) <= Math.hypot(b.x - p.x, b.z - p.z) ? a : b);
@@ -141,7 +152,8 @@ test('pole wires stay in the tile mesh, so a felled pole takes its own spans wit
 });
 
 test('corner cobra heads hang from the line poles and davit lights mark the underground streets', () => {
-  const lights = items.filter(i => i.type === 'light' && i.source === 'utility-lines');
+  // Where a measured pole replaced a planned one the corner light moved over with it (source 'street-photos').
+  const lights = items.filter(i => i.type === 'light' && ['utility-lines', 'street-photos'].includes(i.source));
   const cobras = lights.filter(l => l.mount === 'pole');
   assert.ok(cobras.length > 200, `${cobras.length} cobra heads`);
   for (const l of cobras) assert.ok(poles.some(p => p.x === l.x && p.z === l.z));

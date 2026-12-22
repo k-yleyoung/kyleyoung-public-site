@@ -22,7 +22,7 @@ import { wallAlong, vehicleAlong, vehicleRoot, hostVehicles } from './gore-surfa
 import { GoreTracks } from './gore-tracks.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 
-export const GORE_BUDGET = Object.freeze({ drops: 520, mist: 140, stains: 760, pools: 48, smears: 190, spatter: 320, prints: 240 });
+export const GORE_BUDGET = Object.freeze({ drops: 900, mist: 260, stains: 1200, pools: 64, smears: 280, spatter: 480, prints: 320, gibs: 240 });
 const G = 9.81;
 const MAX_FLIGHT = 3;
 const LIFT = .018; // metres above the visual floor
@@ -143,6 +143,8 @@ export class HitEffects {
     this.spareDrops = [];
     this.spareMarks = [];
     this.spareMists = [];
+    this.gibBits = [];
+    this.gibSpare = [];
     this.profile = {};
     this.frame = 0;
     this.last = 0;
@@ -188,6 +190,18 @@ export class HitEffects {
     this.droplets.frustumCulled = false;
     this.droplets.name = 'gore-drops';
     this.mist = goreBatch('gore-mist', new THREE.PlaneGeometry(1, 1), goreMaterial({ map: null, atlas: false, billboard: true, roughness: .9, wet: .9, soft: true }), GORE_BUDGET.mist);
+    // Meat, brain and bone chunks thrown out of the worst wounds. They bounce once or twice, lie
+    // in the blood and fade after a few minutes. One instanced low-poly mesh, no per-gib objects
+    // after warm-up.
+    this.gibMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .38, metalness: 0 }), GORE_BUDGET.gibs);
+    this.gibMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.gibMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(GORE_BUDGET.gibs * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.gibMesh.count = 0;
+    this.gibMesh.frustumCulled = false;
+    this.gibMesh.castShadow = true;
+    this.gibMesh.receiveShadow = true;
+    this.gibMesh.name = 'gore-gibs';
     this.stains = goreBatch('gore-splats', new THREE.PlaneGeometry(1, 1), shade(goreMaterial({ map: art.splat, roughness: .58, wet: .08, gloss: .7, sky, clot: true })), GORE_BUDGET.stains);
     this.pools = goreBatch('gore-pools', new THREE.PlaneGeometry(1, 1), shade(goreMaterial({ map: art.pool, roughness: .5, wet: .03, gloss: 1, sky, clot: true })), GORE_BUDGET.pools);
     this.smears = goreBatch('gore-smears', new THREE.PlaneGeometry(1, 1), shade(goreMaterial({ map: art.smear, roughness: .6, wet: .1, nudge: .012, gloss: .5, sky })), GORE_BUDGET.smears);
@@ -200,7 +214,7 @@ export class HitEffects {
     for (const mesh of [this.stains, this.pools, this.smears, this.spatter, this.prints, this.droplets]) mesh.receiveShadow = true;
     this.slots = new Map([this.stains, this.pools, this.smears, this.spatter, this.prints, this.mist].map((m) => [m, new Slots(m)]));
     this.slotList = [...this.slots.values()];
-    parent.add(this.pools, this.stains, this.smears, this.prints, this.spatter, this.droplets, this.mist);
+    parent.add(this.pools, this.stains, this.smears, this.prints, this.spatter, this.droplets, this.mist, this.gibMesh);
     this.wounds = people ? new GoreWounds(parent, { people, shadows, weather, random, player: this.playerOf, mirror: !host,
       onDrip: (x, y, z, vx, vz, time, size) => this.#drip(x, y, z, vx, vz, time, size) }) : null;
     // Footprints and tyre tracks through wet pools.
@@ -289,6 +303,23 @@ export class HitEffects {
       }
     }
     const origin = exit ?? entry;
+    // Overkill pass: fatal hits, headshots and centre-fire rifle/buckshot wounds throw an arterial
+    // fountain, a wide radial red cloud and meat / brain / bone gibs in addition to the normal
+    // entry and exit spray above.
+    const head = part === 'head';
+    if (!pr.blunt) {
+      const gore = intense || head || pr.kind === 'shotgun' || pr.kind === 'rifle';
+      if (gore) {
+        const power = (intense ? 1.35 : 1) * (head ? 1.35 : 1) * (pr.kind === 'rifle' ? 1.25 : pr.kind === 'shotgun' ? 1.15 : .85);
+        const fountain = Math.round((intense ? 26 : 13) * power);
+        this.#spray(origin, d.x * .65, .9, d.z * .65, fountain, 4.8 * Math.sqrt(power), .72, .004, .038 * pr.size, time, 'drop', 0);
+        this.#mists(origin, d.x * .3, .55, d.z * .3, Math.min(18, 7 + Math.round(pr.mist * .5 * power)), time, 1.2);
+        if (head || pr.kind === 'shotgun') {
+          for (let i = 0; i < 3; i++) this.#mists(origin, (random() - .5) * 1.7, .25 + random() * .55, (random() - .5) * 1.7, 5, time, 1.05);
+        }
+      }
+    }
+    this.#gibs(origin, d, pr, time, { part, intense });
     const reach = exit ? pr.reach : pr.blunt ? 1.6 : 1.1;
     const first = this.drops.length - Math.min(this.drops.length, this.spawned - c0);
     this.#resolveWalls(origin, d, reach, first);
@@ -506,14 +537,14 @@ export class HitEffects {
   // A dense splash on an upright surface (normal n, horizontal), with a halo and runs.
   #splash(x, y, z, n, dist, pr, time, out, glass) {
     const near = 1 - .5 * Math.min(1, dist / 2.6);
-    const size = clamp((.17 + .013 * pr.exitMist) * near * (.85 + .3 * this.random()), .14, .45);
+    const size = clamp((.25 + .016 * pr.exitMist) * near * (.85 + .3 * this.random()), .18, .64);
     const born = time + dist / Math.max(1, pr.exitSpeed);
     const halo = this.#planeMark(this.spatter, 'wall', born, x + n.x * out, y, z + n.z * out, n, this.random() * 6.28, size * 1.6, 1, 2);
     if (halo) halo.alpha = .85;
     const core = this.#planeMark(this.spatter, 'wall', born, x + n.x * (out + .0015), y, z + n.z * (out + .0015), n, this.random() * 6.28, size, 1, 3);
     if (!core) return;
     // Satellite drops flung round the splash, elongated outward.
-    for (let i = 0, k = 5 + Math.floor(5 * this.random()); i < k; i++) {
+    for (let i = 0, k = 8 + Math.floor(8 * this.random()); i < k; i++) {
       const a = this.random() * Math.PI * 2, r = size * (.55 + .6 * this.random());
       const sx = Math.cos(a) * r, sy = Math.sin(a) * r;
       this.#planeMark(this.spatter, 'wall', born, x - n.z * sx + n.x * (out + .001), y + sy, z + n.x * sx + n.z * (out + .001), n,
@@ -521,12 +552,12 @@ export class HitEffects {
     }
     // Heavy blood runs down: further on smooth glass, never past the floor.
     const floor = this.heightAt(x + n.x * .3, z + n.z * .3, y);
-    const room = Number.isFinite(floor) ? Math.max(0, y - size * .2 - floor - .03) : 1.2;
-    for (let i = 0, runs = 3 + Math.floor(3 * this.random() * near); i < runs; i++) {
+    for (let i = 0, runs = 4 + Math.floor(4 * this.random() * near); i < runs; i++) {
       const sx = (this.random() - .5) * size * .8;
       const rx = x - n.z * sx, rz = z + n.x * sx;
       const top = y - size * (.1 + .2 * this.random());
-      const run = this.#planeMark(this.smears, 'run', born + .3 + i * .25, rx + n.x * (out + .002), top, rz + n.z * (out + .002), n, 0, .045 + .05 * this.random(), 1, i % 2 ? 3 : 0);
+      const room = Number.isFinite(floor) ? Math.max(.01, top - floor - .025) : 1.2;
+      const run = this.#planeMark(this.smears, 'run', born + .3 + i * .25, rx + n.x * (out + .002), top, rz + n.z * (out + .002), n, 0, .05 + .055 * this.random(), 1, i % 2 ? 3 : 0);
       if (run) { run.run = Math.min(room, (.45 + .9 * this.random() * near) * (glass ? 1.5 : 1)); run.top = top; run.grow = 3 + 5 * this.random(); run.aspect = 1; }
     }
   }
@@ -626,7 +657,8 @@ export class HitEffects {
     const bx = Number.isFinite(body?.x) ? body.x : point[0], bz = Number.isFinite(body?.z) ? body.z : point[2];
     s = { body, x: point[0], y: point[1], z: point[2], heading: Math.atan2(d.z, d.x), at: time + .8, bleed: pr.bleed, kill: intense,
       lastX: bx, lastZ: bz, drips: 0, smearX: bx, smearZ: bz, smears: 0, seed: Math.floor(this.random() * 997), pool: null, lobes: [],
-      still: 0, px: bx, pz: bz, until: time + 150, part: pr.part, heavy: pr.kind === 'shotgun' || pr.kind === 'rifle' || pr.kind === 'vehicle' || pr.part === 'head' };
+      still: 0, px: bx, pz: bz, until: time + 150, part: pr.part, heavy: pr.kind === 'shotgun' || pr.kind === 'rifle' || pr.kind === 'vehicle' || pr.part === 'head',
+      born: time, nextSpurt: time + .1, spurts: 0 };
     this.settling.push(s);
     if (this.settling.length > 24) this.settling.shift();
   }
@@ -657,9 +689,9 @@ export class HitEffects {
       }
       dx = body.x - s.lastX; dz = body.z - s.lastZ; dist = Math.hypot(dx, dz);
     }
-    if (!s.kill || !(s.bleed > .6) || s.smears >= 8) return;
+    if (!s.kill || !(s.bleed > .55) || s.smears >= 14) return;
     dx = body.x - s.smearX; dz = body.z - s.smearZ; dist = Math.hypot(dx, dz);
-    while (dist >= SMEAR_STEP && s.smears < 8) {
+    while (dist >= SMEAR_STEP && s.smears < 14) {
       const ux = dx / dist, uz = dz / dist;
       const x = s.smearX + ux * SMEAR_STEP * .5, z = s.smearZ + uz * SMEAR_STEP * .5;
       s.smearX += ux * SMEAR_STEP;
@@ -690,7 +722,7 @@ export class HitEffects {
     // A fatal wound empties a litre or two across the ground: 1.3 to 2.4 m by where the wound is
     // and what made it; a knock-down a palm or two.
     const part = POOL_PART[s.part] ?? 1;
-    const size = kill ? (1.3 + .5 * Math.min(1, s.bleed) + .3 * random()) * part * (s.heavy ? 1.15 : 1) : (.25 + .32 * Math.min(1, s.bleed)) * part;
+    const size = kill ? (1.65 + .65 * Math.min(1.2, s.bleed) + .35 * random()) * part * (s.heavy ? 1.22 : 1) : (.22 + .22 * Math.min(1, s.bleed)) * part;
     const main = this.stain(x, floor, z, random() * Math.PI * 2, size, time, true, { flowing: true, grow: kill ? 12 : 6 });
     if (!main) { s.pool = { cap: 1, dead: true }; return; }
     s.pool = main;
@@ -702,7 +734,7 @@ export class HitEffects {
   #growPool(s, time) {
     // A second fatal hit on someone already bleeding: the pool reaches further.
     const p = s.pool;
-    if (p?.batch && !p.cap) { p.size = Math.min(2.6, p.size * 1.15); p.next = time; }
+    if (p?.batch && !p.cap) { p.size = Math.min(3.8, p.size * 1.2); p.next = time; }
   }
 
   // Stops a pool growing where it is (the person got up or was taken away).
@@ -730,6 +762,12 @@ export class HitEffects {
       if (s.pool) { this.settling[live++] = s; continue; }
       if (gone || (!down && time >= s.at)) continue; // got up before bleeding much: drips only
       if (body) this.#trail(s, time);
+      while (s.kill && s.spurts < 4 && time >= s.nextSpurt) {
+        // Launch at the scheduled time, not the frame time, so the spurts land identically at any fps.
+        this.#spurt(s, s.nextSpurt);
+        s.spurts++;
+        s.nextSpurt += .15;
+      }
       if (time < s.at) { this.settling[live++] = s; continue; }
       if (body) {
         const moved = Math.hypot(body.x - s.px, body.z - s.pz);
@@ -1050,7 +1088,125 @@ export class HitEffects {
     this.#drawDrops(time);
     this.#drawMists(time);
     this.#drawMarks(time);
+    this.#drawGibs(time, dt);
     for (const s of this.slotList) s.flush();
+  }
+
+  // A dying body's arterial spurts: short upward fountains while the heart is still going.
+  #spurt(s, time) {
+    const body = s.body;
+    const x = Number.isFinite(body?.x) ? body.x : s.x;
+    const z = Number.isFinite(body?.z) ? body.z : s.z;
+    const base = Number.isFinite(body?.y) ? body.y : s.y;
+    const y = base + (body && isDown(body) ? .38 : 1.05);
+    // A per-pulse generator keeps the arterial pulses identical at any frame rate and leaves the
+    // shared random stream (and every other drop's landing) untouched.
+    const shared = this.random;
+    let seed = (Math.imul(((s.seed ?? 1) + s.spurts * 131 + 17) >>> 0, 2654435761) >>> 0) || 1;
+    this.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    try {
+      const random = this.random;
+      this.#spray([x, y, z], (random() - .5) * .35, 1, (random() - .5) * .35, 12 + Math.floor(random() * 9), 3.8 + random() * 1.5, .48, .004, .024, time, 'drop', 0);
+      this.#mists([x, y, z], (random() - .5) * .25, .8, (random() - .5) * .25, 2 + Math.floor(random() * 2), time, .7);
+    } finally {
+      this.random = shared;
+    }
+  }
+
+  // Meat, brain and bone chunks for a gory hit. Quiet hits on limbs only leave a few; fatal hits,
+  // headshots, close buckshot and centre-fire rifle wounds throw a proper spray of chunks.
+  #gibs(o, d, pr, time, { part = null, intense = false } = {}) {
+    const random = this.random;
+    const head = part === 'head';
+    let count = 0;
+    if (pr.blunt) {
+      if (intense) count = pr.kind === 'vehicle' ? 6 + Math.floor(random() * 5) : 2 + Math.floor(random() * 3);
+    } else if (pr.kind === 'shotgun') {
+      count = intense ? 11 + Math.floor(random() * 6) : (pr.energy > .72 ? 5 + Math.floor(random() * 3) : 0);
+    } else if (pr.kind === 'rifle') {
+      count = intense ? 12 + Math.floor(random() * 7) : (head ? 9 + Math.floor(random() * 4) : 2 + Math.floor(random() * 3));
+    } else if (intense) {
+      count = 6 + Math.floor(random() * 4);
+    } else if (head) {
+      count = 5 + Math.floor(random() * 3);
+    }
+    if (head && count) count += 5 + Math.floor(random() * 4);
+    if (!count) return;
+    const speed = pr.blunt ? 2.6 + (Number.isFinite(pr.energy) ? pr.energy : 1) * 2.0 : Math.max(3.0, pr.exitSpeed * .82);
+    const dl = Math.hypot(d.x, d.z) || 1;
+    const px = -d.z / dl, pz = d.x / dl;
+    for (let i = 0; i < count; i++) {
+      if (this.gibBits.length >= GORE_BUDGET.gibs) this.gibSpare.push(this.gibBits.shift());
+      const g = this.gibSpare.pop() ?? { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: .02, rx: 0, ry: 0, rz: 0, ax: 0, ay: 0, az: 0,
+        sx: 1, sy: 1, sz: 1, kind: 'meat', dark: 0, born: 0, bounces: 0, settled: false, until: 0 };
+      const a = random() * Math.PI * 2, rad = random() * .16;
+      g.x = o[0] + Math.cos(a) * rad; g.y = o[1] + (random() - .5) * .14; g.z = o[2] + Math.sin(a) * rad;
+      const cone = pr.blunt ? 1.4 : (pr.exitCone ?? .55) + .55;
+      const sp = speed * (.32 + .82 * random()) * (head ? 1.22 : 1);
+      const theta = cone * Math.sqrt(random()), phi = random() * Math.PI * 2;
+      const st = Math.sin(theta);
+      g.vx = (d.x * Math.cos(theta) + px * st * Math.cos(phi)) * sp;
+      g.vz = (d.z * Math.cos(theta) + pz * st * Math.cos(phi)) * sp;
+      g.vy = (d.y * Math.cos(theta) + st * Math.sin(phi) * .85 + .72) * sp * .72;
+      g.born = time;
+      g.bounces = 0; g.settled = false; g.until = time + 320;
+      const brain = head && random() < .55;
+      const bone = !brain && (head || pr.kind === 'rifle' || pr.kind === 'shotgun') && random() < .24;
+      g.kind = brain ? 'brain' : bone ? 'bone' : 'meat';
+      g.r = (brain ? .04 : bone ? .028 : .036) * (.65 + random() * .95) * (pr.size ?? 1) * (head ? 1.15 : 1);
+      if (bone) g.r *= 1.15;
+      g.sx = .72 + random() * .6; g.sy = .64 + random() * .62; g.sz = .72 + random() * .62;
+      g.rx = random() * 6.28; g.ry = random() * 6.28; g.rz = random() * 6.28;
+      g.ax = (random() - .5) * 26; g.ay = (random() - .5) * 26; g.az = (random() - .5) * 26;
+      g.dark = random();
+      this.gibBits.push(g);
+    }
+  }
+
+  #drawGibs(time, dt) {
+    let live = 0;
+    const mesh = this.gibMesh, tr = this.transform;
+    for (const g of this.gibBits) {
+      if (time > g.until) { this.gibSpare.push(g); continue; }
+      const age = time - g.born;
+      if (age < 0) { this.gibBits[live++] = g; continue; }
+      if (!g.settled) {
+        const step = dt;
+        // Fixed small integration steps keep the chunks frame-rate independent.
+        const sub = Math.max(1, Math.ceil(step / .012));
+        const h = step / sub;
+        for (let k = 0; k < sub && !g.settled; k++) {
+          g.vy -= G * h;
+          g.x += g.vx * h; g.y += g.vy * h; g.z += g.vz * h;
+          g.rx += g.ax * h; g.ry += g.ay * h; g.rz += g.az * h;
+          const floor = this.heightAt(g.x, g.z, g.y);
+          if (!Number.isFinite(floor) || g.y - g.r * .55 > floor + LIFT + .006) continue;
+          g.y = floor + LIFT + g.r * .55;
+          if (g.bounces < 2 && Math.abs(g.vy) > .65) {
+            g.vy = Math.abs(g.vy) * .3; g.vx *= .52; g.vz *= .52;
+            g.ax *= .45; g.ay *= .45; g.az *= .45; g.bounces++;
+          } else {
+            g.settled = true; g.vx = g.vy = g.vz = 0; g.ax = g.ay = g.az = 0;
+            g.until = time + 230 + this.random() * 50;
+            g.rx = Math.round(g.rx / 1.5708) * 1.5708; g.rz = Math.round(g.rz / 1.5708) * 1.5708;
+          }
+        }
+      }
+      tr.position.set(g.x, g.y, g.z);
+      this._euler.set(g.rx, g.ry, g.rz, 'XYZ');
+      tr.quaternion.setFromEuler(this._euler);
+      const sq = g.settled ? .62 : 1;
+      tr.scale.set(g.r * g.sx * sq, g.r * g.sy * sq, g.r * g.sz * sq);
+      tr.updateMatrix();
+      mesh.setMatrixAt(live, tr.matrix);
+      if (g.kind === 'brain') this._color.setRGB(.7 + .14 * g.dark, .4 + .12 * g.dark, .36 + .08 * g.dark);
+      else if (g.kind === 'bone') this._color.setRGB(.84, .8, .66);
+      else this._color.setRGB(.24 + .16 * g.dark, .014 + .012 * g.dark, .016);
+      mesh.setColorAt(live, this._color);
+      this.gibBits[live++] = g;
+    }
+    this.gibBits.length = mesh.count = live;
+    if (live) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; }
   }
 
   #drawDrops(time) {
@@ -1077,7 +1233,7 @@ export class HitEffects {
       if (speed > 1e-4) tr.quaternion.setFromUnitVectors(this.up, dir.multiplyScalar(1 / speed));
       tr.updateMatrix();
       mesh.setMatrixAt(live, tr.matrix);
-      this._color.setRGB(.16 + .12 * p.dark, .002 + .004 * p.dark, .004);
+      this._color.setRGB(.22 + .16 * p.dark, .003 + .005 * p.dark, .005);
       mesh.setColorAt(live, this._color);
       this.drops[live++] = p;
     }
@@ -1192,7 +1348,7 @@ export class HitEffects {
       const u = age / m.life;
       info[live * 4] = m.a * (1 - u) * (1 - u) * Math.min(1, age * 30);
       info[live * 4 + 1] = 0;
-      this._color.setRGB(.2 + .1 * m.tone, .01, .012);
+      this._color.setRGB(.25 + .12 * m.tone, .012, .014);
       mesh.setColorAt(live, this._color);
       live++;
     }
@@ -1282,8 +1438,8 @@ export class HitEffects {
     const dry = 1 - Math.exp(-age * m.dry), wet = Math.exp(-age / m.wetFor);
     const tone = .88 + .24 * m.tone;
     // Prints and tyre tread carry a thin film: darker, browner than a fresh splash.
-    const red = m.pool ? .11 + .05 * wet : m.print ? .12 + .04 * wet : .19 + .07 * wet;
-    this._color.setRGB((red * (1 - dry) + .045 * dry) * tone, (.002 * (1 - dry) + .013 * dry) * tone, (.004 * (1 - dry) + .009 * dry) * tone);
+    const red = m.pool ? .16 + .07 * wet : m.print ? .14 + .05 * wet : .26 + .09 * wet;
+    this._color.setRGB((red * (1 - dry) + .045 * dry) * tone, (.003 * (1 - dry) + .013 * dry) * tone, (.005 * (1 - dry) + .009 * dry) * tone);
     mesh.setColorAt(i, this._color);
     info[i * 4] = m.alpha * fade * Math.min(1, .35 + age * 8);
     info[i * 4 + 1] = wet;
@@ -1315,7 +1471,7 @@ export class HitEffects {
   stats() {
     const kinds = {};
     for (const m of this.marks) kinds[m.kind] = (kinds[m.kind] ?? 0) + 1;
-    return { drops: this.drops.length, mist: this.mists.length, marks: this.marks.length, kinds,
+    return { drops: this.drops.length, mist: this.mists.length, gibs: this.gibBits.length, marks: this.marks.length, kinds,
       wounds: this.wounds?.count ?? 0, settling: this.settling.length, pending: this.pending.length };
   }
 
@@ -1323,6 +1479,9 @@ export class HitEffects {
   clear() {
     for (const m of this.marks) this.#retire(m);
     this.marks.length = this.drops.length = this.mists.length = this.settling.length = this.pending.length = 0;
+    this.gibSpare.push(...this.gibBits);
+    this.gibBits.length = 0;
+    this.gibMesh.count = 0;
     for (const s of this.slots.values()) { s.clear(); s.dirty = true; s.flush(); }
     this.droplets.count = 0;
     this.roots.clear();
@@ -1331,7 +1490,7 @@ export class HitEffects {
   }
 
   dispose() {
-    for (const mesh of [this.pools, this.stains, this.smears, this.spatter, this.prints, this.droplets, this.mist]) {
+    for (const mesh of [this.pools, this.stains, this.smears, this.spatter, this.prints, this.droplets, this.mist, this.gibMesh]) {
       mesh.removeFromParent();
       mesh.dispose();
       mesh.geometry.dispose();

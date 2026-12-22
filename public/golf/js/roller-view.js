@@ -189,9 +189,8 @@ function hanging(t, glow, c, group) {
     pt.position.set(x, y, z);
     group.add(pt);
   }
-  const hemi = new THREE.HemisphereLight(0xf4f7ff, 0x8a9aa8, .55);
-  hemi.position.set(0, c.wallHeight, 0);
-  group.add(hemi);
+  // Even fill: a second sky light would give the rink shader programs of its own.
+  group.add(new THREE.AmbientLight(new THREE.Color(0xf4f7ff).lerp(new THREE.Color(0x8a9aa8), .4), .55));
 }
 
 function barrier(m, c) {

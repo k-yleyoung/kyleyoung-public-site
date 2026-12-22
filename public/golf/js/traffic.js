@@ -7,6 +7,7 @@ import { trafficRecoil } from './vehicle-impact.js';
 import { CLASS, idHash, lookOf, reactionTime, startIncident, stepIncident, doorPoint, temperOf } from './traffic-drivers.js';
 import { carModel, modelSize } from './vehicle-variants.js';
 import { inSight, SIGHT } from './despawn-sight.js';
+import { settleShape } from './object-shape.js';
 
 const LANE_W = 3.5;
 const SERVICE_OFFSET = 1.1;
@@ -158,6 +159,39 @@ function brakeToStop(speed, room, deceleration = COMFORT) {
   return STOP_RESPONSE * (target - speed);
 }
 
+// Results the step below writes over and over: a car's points, how near the car ahead is, and how far a car may still
+// roll this step (0) and whether it stands on the brake (1). New ones for every car were most of what traffic allocated.
+const AT = [0, 0], REAR = [0, 0], FRONT = [0, 0];
+const NEAREST = new Float64Array(1), LIMIT = new Float64Array(2);
+
+/** Braking to stop within `room` metres; the car then rolls no further than that. */
+function stopIn(v, room, deceleration) {
+  const space = Math.max(0, room);
+  LIMIT[0] = Math.min(LIMIT[0], space <= STOP_WINDOW && v <= STOP_SPEED ? 0 : space);
+  if (space < 0.5 && v < 0.4) LIMIT[1] = 1;
+  return brakeToStop(v, space, deceleration);
+}
+
+/** `o`, standing `s` metres along a path that starts `acc` ahead, if it is ahead of `car` and nearer than `best`. */
+function nearer(o, s, car, samePath, acc, best) {
+  if (o === car || o._aside || (samePath && (s < car._s || (s === car._s && o.id < car.id)))) return best;
+  const d = acc + s;
+  if (!(d < NEAREST[0])) return best;
+  NEAREST[0] = d;
+  return o;
+}
+
+function nearestOn(cars, car, samePath, acc, best) {
+  for (const o of cars) best = nearer(o, o._s, car, samePath, acc, best);
+  return best;
+}
+
+/** Whether nobody on the path is further along than `car`. */
+function isFirst(cars, car) {
+  for (const o of cars) if (o !== car && o._s > car._s) return false;
+  return true;
+}
+
 /** First point on the segment that reaches a vehicle footprint expanded by the approaching car's half-width. */
 function vehicleEntry(o, ax, az, dx, dz, pad) {
   const x = ax - o.x, z = az - o.z;
@@ -217,10 +251,14 @@ function segDist2(x, z, ax, az, bx, bz) {
   return px * px + pz * pz;
 }
 
-function pointAt(pts, cum, s) {
-  if (s <= 0) return [pts[0][0], pts[0][1]];
+/** The point `s` metres along a path, written into `out`. */
+function pointAt(pts, cum, s, out = [0, 0]) {
   const n = pts.length;
-  if (s >= cum[n - 1]) return [pts[n - 1][0], pts[n - 1][1]];
+  if (s <= 0 || s >= cum[n - 1]) {
+    const p = pts[s <= 0 ? 0 : n - 1];
+    out[0] = p[0]; out[1] = p[1];
+    return out;
+  }
   let lo = 0;
   let hi = n - 1;
   while (hi - lo > 1) {
@@ -229,7 +267,9 @@ function pointAt(pts, cum, s) {
     else hi = m;
   }
   const u = (s - cum[lo]) / (cum[hi] - cum[lo] || 1);
-  return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * u, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * u];
+  out[0] = pts[lo][0] + (pts[hi][0] - pts[lo][0]) * u;
+  out[1] = pts[lo][1] + (pts[hi][1] - pts[lo][1]) * u;
+  return out;
 }
 
 function unit(dx, dz) {
@@ -515,16 +555,23 @@ export function buildLanes(roads, junctions, bounds) {
 
 // ---------- paths the cars drive ----------
 
-/** A drivable polyline with arc lengths and a speed limit at every point. */
+/**
+ * A drivable polyline with arc lengths and a speed limit at every point. The town has half a million of these points,
+ * so a path keeps the points it was given (nobody moves a point in place) and makes only those in between.
+ */
 function makePath(pts, speed) {
-  const dense = [pts[0]];
+  let dense = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1];
     const [bx, bz] = pts[i];
     const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
-    for (let k = 1; k <= n; k++) dense.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+    for (let k = 1; k < n; k++) dense.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+    const x = ax + (bx - ax), z = az + (bz - az);
+    dense.push(x === bx && z === bz ? pts[i] : [x, z]);
   }
-  const cum = cumulative(dense);
+  // Copies without the spare room that pushing leaves behind; the very same line needs no copy at all.
+  dense = dense.length === pts.length && dense.every((p, i) => p === pts[i]) ? pts : dense.slice();
+  const cum = cumulative(dense).slice();
   const length = cum.at(-1);
   const vlim = new Float64Array(dense.length);
   const c = Math.min(4, length / 2);
@@ -602,12 +649,16 @@ function commits(car, laneId) {
   return false;
 }
 
+/** Something to brake for: a disc, or a vehicle once halfWidth, fx and fz are set. `kerb` is the live car parked there. */
+const obstacle = (x, y, z, r, owner) => ({ x, y, z, r, halfWidth: undefined, fx: 0, fz: -1, owner, speed: owner === undefined ? undefined : 0, empty: undefined, kerb: undefined });
+settleShape(obstacle(0, 0, 0, 0, null));
+
 /** A stopped car as an obstacle for the others (the record is kept on the car and reused). */
 /** Fastest a car moves sideways (m/s) at speed v: wheels hard over at a crawl, a gentle drift at speed. */
 const sideways = (v) => Math.min(2.5, Math.max(0.3 * v, Math.min(1.2, 0.62 * v)) + 0.05);
 
 function asideObstacle(c) {
-  const o = c._obs ??= { x: 0, y: undefined, z: 0, r: 0, halfWidth: 0, fx: 0, fz: -1, owner: c, speed: 0 };
+  const o = c._obs ??= obstacle(0, undefined, 0, 0, c);
   o.x = c.x; o.y = c.y; o.z = c.z;
   o.r = c.length / 2;
   o.halfWidth = c.width / 2;
@@ -619,7 +670,7 @@ function asideObstacle(c) {
 
 /** A driver on foot as an obstacle. */
 function walkerObstacle(d, owner) {
-  const o = d._obs ??= { x: 0, y: undefined, z: 0, r: 0.45, owner: null, speed: 0 };
+  const o = d._obs ??= obstacle(0, undefined, 0, 0.45, null);
   o.x = d.x; o.z = d.z;
   o.owner = owner;
   return o;
@@ -642,19 +693,34 @@ function driverFields(car, drivers) {
   car.temper = car.temperament.name;
   if (drivers) car.maxHealth = car.health = (CLASS[car.kind] ?? CLASS.car).health;
   car._healthSeen = car.health;
-  car._speedSeen = car.speed; car._latSeen = 0; car._fleeUntil = -1; car._limp = false; car.abandoned = false;
-  car._sirenUntil = -1; car._shiftTo = 0; car._latAccel = PASS_ACCEL; car._aside = false; car.indicator = undefined;
-  car._ds = 0; car._nv = 0;
-  car._shift = 0; car._shiftV = 0; car._evadeTo = 0; car._evadeUntil = -1; car._evadeObs = null;
-  car._hazard = -1; car._reacted = false; car._decel = 0;
-  car._blocked = 0; car._hornAt = 0; car._honked = -Infinity; car._flashUntil = -1; car._tailgate = 0; car.flashing = false;
-  car._startAt = -1; car._rtor = 0; car._rtorGo = false; car._stopArrived = null;
-  car._holdUntil = -1; car._pull = false; car._yield = false; car._reaction = 1; car._abandonAt = 0;
-  car._heldA = 0; car._lastA = 0; car._leadHard = false; car._leadId = -1; car._cutIn = false;
-  car.incident = null; car.driver = null; car.disabled = false; car._parked = false;
-  car._body = null; car.sliding = false; car._offroad = false; car.stranded = false; car._yawBack = 0;
-  car._slideAt = 0; car._slideReact = 1; car._restFor = 0;
+  car._speedSeen = car.speed;
 }
+
+/** Every property a traffic car ever has (object-shape.js says why); undefined means "not so far". */
+function carRecord(id, kind, color, size, lane, factor, route, s, back, speed) {
+  return {
+    id, x: 0, y: undefined, z: 0, heading: 0, speed, kind, color, length: size.length, width: size.width, lane, via: null,
+    _factor: factor, _route: route, _s: s, _back: back, _stuck: 0, _holds: new Set(),
+    temperament: null, temper: '', health: undefined, maxHealth: undefined, _healthSeen: undefined,
+    _speedSeen: speed, _latSeen: 0, _fleeUntil: -1, _limp: false, abandoned: false,
+    _sirenUntil: -1, _shiftTo: 0, _latAccel: PASS_ACCEL, _aside: false, indicator: undefined,
+    _ds: 0, _nv: 0,
+    _shift: 0, _shiftV: 0, _evadeTo: 0, _evadeUntil: -1, _evadeObs: null,
+    _hazard: -1, _reacted: false, _decel: 0,
+    _blocked: 0, _hornAt: 0, _honked: -Infinity, _flashUntil: -1, _tailgate: 0, flashing: false,
+    _startAt: -1, _rtor: 0, _rtorGo: false, _stopArrived: null,
+    _holdUntil: -1, _pull: false, _yield: false, _reaction: 1, _abandonAt: 0,
+    _heldA: 0, _lastA: 0, _leadHard: false, _leadId: -1, _cutIn: false,
+    incident: null, driver: null, disabled: false, _parked: false,
+    _body: null, sliding: false, _offroad: false, stranded: false, _yawBack: 0,
+    _slideAt: 0, _slideReact: 1, _restFor: 0,
+    _redStop: false, _wait: false, _waitingRed: false, _waitingStop: false, _waitingPull: false,
+    braking: false, _brakeUntil: -Infinity, _jam: 0, _jWait: 0, _stopPath: null, _stopWait: 0,
+    _obs: null, _round: null, _gives: -9, _spooked: 0, _swerveAt: -Infinity, _sideOffset: 0, _yawOffset: 0, _fit: undefined,
+    lat: undefined, crashYaw: undefined, damageZone: undefined, lastHit: undefined, wrecked: undefined,
+  };
+}
+settleShape(carRecord(0, 'car', 0, { length: 0, width: 0 }, 0, 0, null, 0, null, 0), ['id', 'color', 'lane', '_leadId']);
 
 /**
  * Cars driving the lane graph.
@@ -853,17 +919,19 @@ export class Traffic {
    *   `empty`: a vehicle left standing with nobody in it, which drivers never take for a queue
    */
   setObstacles(list) {
-    this._obstacles = (Array.isArray(list) ? list : [])
-      .filter((o) => o && Number.isFinite(o.x) && Number.isFinite(o.z) && Number.isFinite(o.r) && o.r >= 0)
-      .map((o) => {
-        const obstacle = { x: o.x, y: o.y, z: o.z, r: o.r, empty: o.empty === true };
+    const obstacles = this._obstacles = [];
+    for (const o of Array.isArray(list) ? list : []) {
+      if (o && Number.isFinite(o.x) && Number.isFinite(o.z) && Number.isFinite(o.r) && o.r >= 0) {
+        const at = obstacle(o.x, o.y, o.z, o.r);
+        at.empty = o.empty === true;
         if (Number.isFinite(o.heading) && Number.isFinite(o.width) && o.width > 0) {
-          obstacle.halfWidth = o.width / 2;
-          obstacle.fx = Math.sin(o.heading);
-          obstacle.fz = -Math.cos(o.heading);
+          at.halfWidth = o.width / 2;
+          at.fx = Math.sin(o.heading);
+          at.fz = -Math.cos(o.heading);
         }
-        return obstacle;
-      });
+        obstacles.push(at);
+      }
+    }
     // Vehicles on the move (players): drivers see them coming and get out of the way (`_dodgeThreat`).
     const fast = this._fast = [];
     for (const o of Array.isArray(list) ? list : []) {
@@ -900,8 +968,8 @@ export class Traffic {
         }
         if (!on) continue;
         if (!this._kerbOn.has(lane.id)) this._kerbOn.set(lane.id, []);
-        this._kerbOn.get(lane.id).push({ x: v.x, z: v.z, r: v.length / 2, halfWidth: v.width / 2,
-          fx: Math.sin(v.heading), fz: -Math.cos(v.heading), kerb: v.car });
+        this._kerbOn.get(lane.id).push(Object.assign(obstacle(v.x, undefined, v.z, v.length / 2), { halfWidth: v.width / 2,
+          fx: Math.sin(v.heading), fz: -Math.cos(v.heading), kerb: v.car }));
       }
     }
   }
@@ -1251,11 +1319,7 @@ export class Traffic {
     this._busy = new Set();
     this.cars = built.map((b) => {
       const size = footprint(b.spec, b.id);
-      const car = {
-        id: b.id, x: 0, z: 0, heading: 0, speed: b.speed, kind: b.kind, color: b.color, length: size.length,
-        width: size.width, lane: 0, via: null, _factor: b.factor, _route: b.route, _s: b.s, _back: b.back, _stuck: 0,
-        _holds: new Set(),
-      };
+      const car = carRecord(b.id, b.kind, b.color, size, 0, b.factor, b.route, b.s, b.back, b.speed);
       driverFields(car, this.drivers);
       if (b.route[0].lane < 0) { b.route[0].holders.add(car); car._holds.add(b.route[0]); }
       if (b.held && b.route[1] && b.route[1].lane < 0) { b.route[1].holders.add(car); car._holds.add(b.route[1]); }
@@ -1302,7 +1366,7 @@ export class Traffic {
       if (o.owner === car) continue;
       const reach = look + o.r + car.length + 10;
       const dx = o.x - car.x, dz = o.z - car.z;
-      if (Math.abs(dx) < reach && Math.abs(dz) < reach && Math.hypot(dx, dz) < reach) near.push(o);
+      if (dx * dx + dz * dz < reach * reach) near.push(o);
     }
     if (!near.length) return null;
     const route = car._route;
@@ -1316,9 +1380,9 @@ export class Traffic {
         const d1 = acc + p.cum[i + 1];
         if (d1 < 0) continue;
         if (d0 > look || (best != null && d0 > best)) break;
-        let [ax, az] = d0 < 0 ? pointAt(p.pts, p.cum, car._s) : p.pts[i];
+        const from = d0 < 0 ? pointAt(p.pts, p.cum, car._s, AT) : p.pts[i], to = p.pts[i + 1];
+        let ax = from[0], az = from[1], bx = to[0], bz = to[1];
         const start = Math.max(0, d0);
-        let [bx, bz] = p.pts[i + 1];
         if (shift) {
           const sl = Math.hypot(bx - ax, bz - az) || 1;
           const sx = (-(bz - az) / sl) * shift, sz = ((bx - ax) / sl) * shift;
@@ -1539,11 +1603,8 @@ export class Traffic {
     const palette = spec === TRUCK ? TRUCK_COLORS : COLORS;
     const id = this._id++;
     const size = footprint(spec, id);
-    const car = {
-      id, x: 0, z: 0, heading: 0, speed: 0, kind: spec.kind,
-      color: palette[Math.floor(rng() * palette.length)], length: size.length, width: size.width, lane: lane.id, via: null,
-      _factor: 0.85 + 0.25 * rng(), _route: [this._paths[lane.id]], _s: s, _back: null, _stuck: 0, _holds: new Set(),
-    };
+    const color = palette[Math.floor(rng() * palette.length)];
+    const car = carRecord(id, spec.kind, color, size, lane.id, 0.85 + 0.25 * rng(), [this._paths[lane.id]], s, null, 0);
     driverFields(car, this.drivers);
     car.speed = speed * car._factor;
     car._speedSeen = car.speed;
@@ -1785,26 +1846,26 @@ export class Traffic {
   }
 
   /** Point at a distance along the car's plan from where it is now (negative looks back). */
-  _along(car, d) {
+  _along(car, d, out) {
     let s = car._s + d;
     const route = car._route;
     if (s < 0) {
       const back = car._back;
-      if (back) return pointAt(back.pts, back.cum, Math.max(0, back.length + s));
-      return pointAt(route[0].pts, route[0].cum, 0);
+      if (back) return pointAt(back.pts, back.cum, Math.max(0, back.length + s), out);
+      return pointAt(route[0].pts, route[0].cum, 0, out);
     }
     let k = 0;
     while (k < route.length - 1 && s > route[k].length) { s -= route[k].length; k++; }
-    return pointAt(route[k].pts, route[k].cum, s);
+    return pointAt(route[k].pts, route[k].cum, s, out);
   }
 
   _pose(car, dt = 0) {
     const p = car._route[0];
-    const [x, z] = pointAt(p.pts, p.cum, car._s);
-    car.x = x;
-    car.z = z;
-    const a = this._along(car, -HALF_CHORD);
-    const b = this._along(car, HALF_CHORD);
+    pointAt(p.pts, p.cum, car._s, AT);
+    car.x = AT[0];
+    car.z = AT[1];
+    const a = this._along(car, -HALF_CHORD, REAR);
+    const b = this._along(car, HALF_CHORD, FRONT);
     if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.3) car.heading = Math.atan2(b[0] - a[0], -(b[1] - a[1]));
     car.via = p.conn ?? null;
     car.lane = p.lane >= 0 ? p.lane : p.toLane;
@@ -1892,27 +1953,22 @@ export class Traffic {
     let acc = -car._s;
     for (let k = 0; k < route.length && acc < 150; k++) {
       const p = route[k];
-      let best = null;
-      let bestD = Infinity;
-      const consider = (o, s = o._s) => {
-        if (o === car || o._aside || (k === 0 && (s < car._s || (s === car._s && o.id < car.id)))) return;
-        const d = acc + s;
-        if (d < bestD) { bestD = d; best = o; }
-      };
-      for (const o of p.cars) consider(o);
-      if (p.siblings) for (const sib of p.siblings) for (const o of sib.cars) consider(o);
+      NEAREST[0] = Infinity;
+      let best = nearestOn(p.cars, car, k === 0, acc, null);
+      if (p.siblings) for (const sib of p.siblings) best = nearestOn(sib.cars, car, k === 0, acc, best);
       if (p.merge) {
         for (const o of p.merge.other.cars) {
           const left = p.merge.other.length - o._s;
-          if (left < p.merge.len) consider(o, p.length - left);
+          if (left < p.merge.len) best = nearer(o, p.length - left, car, k === 0, acc, best);
         }
       }
       if (best) {
+        const lead = this._lead ??= { d: 0, car: null };
+        lead.car = best;
         // Ahead on the same way the distance along it is the gap; the straight line is shorter round a tight turn
         // and would close in on a car that is pulling away. On a diverging sibling turn the straight line is the gap.
-        if (best._route[0] === p) return { d: bestD, car: best };
-        const euclid = Math.hypot(best.x - car.x, best.z - car.z);
-        return { d: Math.min(bestD, euclid), car: best };
+        lead.d = best._route[0] === p ? NEAREST[0] : Math.min(NEAREST[0], Math.hypot(best.x - car.x, best.z - car.z));
+        return lead;
       }
       acc += p.length;
     }
@@ -1923,8 +1979,11 @@ export class Traffic {
     const cars = this.cars;
     const D = this.drivers;
     const clock = this._clock;
-    for (const p of this._busy ?? []) { p.cars.length = 0; p.approach.length = 0; }
-    const busy = new Set();
+    // Two sets of paths take turns: the last step's is emptied, then holds the next one's.
+    const busy = this._idle ??= new Set();
+    if (this._busy) for (const p of this._busy) { p.cars.length = 0; p.approach.length = 0; }
+    busy.clear();
+    this._idle = this._busy ?? new Set();
     // Cars pulled over or stopped after a crash, and drivers on foot, are things to pass rather than cars to follow.
     const extra = this._extra;
     extra.length = 0;
@@ -1970,19 +2029,21 @@ export class Traffic {
       const f = car._factor * pace * (1 - 0.13 * wetness);
       const bend = tp ? Math.sqrt(tp.bend / LAT_ACCEL) : 1;
       const v0 = Math.max(0.5, p0.speed * f);
+      const wetGrip = 1 - 0.08 * wetness;
       let vcap2 = Infinity;
       const horizon = (v * v) / (2 * BEND_DECEL) + 12;
       let acc = -car._s;
       for (let k = 0; k < route.length && acc < horizon; k++) {
-        const p = route[k];
-        for (let i = firstStation(p.cum, -2 - acc); i < p.pts.length; i++) {
-          const d = acc + p.cum[i];
+        const { cum, vlim, speed, length } = route[k], top = speed * f;
+        for (let i = firstStation(cum, -2 - acc); i < cum.length; i++) {
+          const d = acc + cum[i];
           if (d < -2) continue;
-          if (d > horizon) break;
-          const lim = Math.min(p.vlim[i] * (1 - 0.08 * wetness) * bend, p.speed * f);
-          vcap2 = Math.min(vcap2, lim * lim + 2 * BEND_DECEL * Math.max(0, d));
+          // Too far off to matter, or for anything there to ask for less than what is already asked.
+          if (d > horizon || 2 * BEND_DECEL * d >= vcap2) break;
+          const lim = Math.min(vlim[i] * wetGrip * bend, top), cap2 = lim * lim + 2 * BEND_DECEL * Math.max(0, d);
+          if (cap2 < vcap2) vcap2 = cap2;
         }
-        acc += p.length;
+        acc += length;
       }
       const vcap = Math.sqrt(vcap2);
       const free = accel * (1 - (v / v0) ** 4);
@@ -1990,8 +2051,8 @@ export class Traffic {
       if (v > vcap) a = Math.min(a, -Math.min(MAX_DECEL, 2 * (v - vcap) + 0.5));
       else a = Math.min(a, 2 * (vcap - v));
       const lead = this._leader(car);
-      let maxDs = Infinity;
-      let heldBrake = false;
+      LIMIT[0] = Infinity; // how far it may roll this step, and whether it stands on the brake
+      LIMIT[1] = 0;
       // What the car ahead and things in the road ask for: a driver needs time to notice when it is sudden.
       let hazard = Infinity;
       const standstill = tp ? tp.standstill : STANDSTILL;
@@ -2001,16 +2062,8 @@ export class Traffic {
         const want = standstill + Math.max(0, v * ((tp ? tp.headway : HEADWAY) + 0.33 * wetness)
           + (v * closingSpeed) / (2 * Math.sqrt(accel * comfort)));
         hazard = free - accel * (want / Math.max(gap, 0.1)) ** 2;
-        maxDs = lead.d - Math.max(MIN_CENTRES, (car.length + lead.car.length) / 2 + 1.2);
-        heldBrake = v < 0.4 && lead.car.speed < 0.4 && gap < standstill + 0.5;
-      }
-      function stopAt(room, deceleration = comfort, sudden = false) {
-        const space = Math.max(0, room);
-        const atRest = space <= STOP_WINDOW && v <= STOP_SPEED;
-        if (sudden) hazard = Math.min(hazard, brakeToStop(v, space, deceleration));
-        else a = Math.min(a, brakeToStop(v, space, deceleration));
-        maxDs = Math.min(maxDs, atRest ? 0 : space);
-        heldBrake ||= space < 0.5 && v < 0.4;
+        LIMIT[0] = lead.d - Math.max(MIN_CENTRES, (car.length + lead.car.length) / 2 + 1.2);
+        LIMIT[1] = v < 0.4 && lead.car.speed < 0.4 && gap < standstill + 0.5 ? 1 : 0;
       }
       const next = route[1];
       const frontBumper = car.length / 2;
@@ -2044,7 +2097,7 @@ export class Traffic {
       }
       if (this._sirens.length && !car.incident) {
         const crossing = this._sirenCheck(car, clock);
-        if (crossing && p0.lane >= 0 && next && next.lane < 0 && !next.holders.has(car)) { wait = true; stopAt(laneRoom); }
+        if (crossing && p0.lane >= 0 && next && next.lane < 0 && !next.holders.has(car)) { wait = true; a = Math.min(a, stopIn(v, laneRoom, comfort)); }
       }
       if (!car.incident && (car._sirenUntil > clock || car._pull)) {
         wait = true;
@@ -2083,7 +2136,7 @@ export class Traffic {
         // Right on red (legal in Missouri): stop at the line first, then go when the way is clear.
         let rightOnRed = reserved && car._rtorGo;
         if (D && !rightOnRed && next.lane < 0 && next.turn > STRAIGHT && signalSeconds >= SIGNAL_GREEN + SIGNAL_AMBER) {
-          const first = !p0.cars.some((o) => o !== car && o._s > car._s);
+          const first = isFirst(p0.cars, car);
           if (first && laneRoom <= STOP_WINDOW + 0.3 && v < 0.05) car._rtor += h;
           else car._rtor = 0;
           if (car._rtor >= RTOR_STOP && !wait && this._tryHold(car, next, true)) rightOnRed = car._rtorGo = true;
@@ -2091,7 +2144,7 @@ export class Traffic {
         if (!rightOnRed && (!reserved || (!entering && !canClear))) {
           redStop = true;
           wait = true;
-          stopAt(laneRoom, deceleration);
+          a = Math.min(a, stopIn(v, laneRoom, deceleration));
           if (reserved) { next.holders.delete(car); car._holds.delete(next); }
         }
       }
@@ -2109,7 +2162,7 @@ export class Traffic {
           // Far enough behind a standing vehicle to steer out round it; close up to anything else.
           const standing = D && blocked?.halfWidth !== undefined && !(Math.abs(blocked.speed || 0) > 0.3);
           const room = block - frontBumper - OBSTACLE_BUFFER;
-          stopAt(standing ? Math.max(room - (ROUND_GAP - OBSTACLE_BUFFER), Math.min(room, 0.1)) : room, comfort, true);
+          hazard = Math.min(hazard, stopIn(v, standing ? Math.max(room - (ROUND_GAP - OBSTACLE_BUFFER), Math.min(room, 0.1)) : room, comfort));
         }
       }
       // ---- Someone driving at the car (head on, across its path or swerving into it): a long blast of the horn, and
@@ -2132,7 +2185,7 @@ export class Traffic {
       }
       if (p0.merge?.ramp) {
         const room = this._mergeRoom(car, p0, v);
-        if (room !== null) { wait = true; stopAt(room); }
+        if (room !== null) { wait = true; a = Math.min(a, stopIn(v, room, comfort)); }
       }
       // ---- A roadside stop applies before claiming a turn. The bumper stops beside the sign.
       const stop = next && p0.lane >= 0 ? this._stopAt[p0.lane] : null;
@@ -2151,12 +2204,12 @@ export class Traffic {
         const stopped = room <= window && v <= roll;
         if (car._stopWait < pause) car._stopWait = stopped ? car._stopWait + h : 0;
         if (D && stopped && car._stopArrived === null) car._stopArrived = clock;
-        const front = !p0.cars.some(o => o !== car && o._s > car._s);
+        const front = isFirst(p0.cars, car);
         const clear = !wait && car._stopWait >= pause && front && (next.lane >= 0 || this._tryHold(car, next));
         if (!clear) {
           stopSign = true;
           wait = true;
-          stopAt(room < -STOP_WINDOW ? laneRoom : room);
+          a = Math.min(a, stopIn(v, room < -STOP_WINDOW ? laneRoom : room, comfort));
         }
       }
       if (lead && lead.car._wait && lead.d < 60) wait = true;
@@ -2166,11 +2219,11 @@ export class Traffic {
       if (!redStop && !stopSign && p0.lane >= 0 && next && next.lane < 0 && !next.holders.has(car)) {
         const dEnd = p0.length - car._s;
         // The first car claims the turn; with drivers, a car close behind one already going through follows it.
-        const front = !p0.cars.some((o) => o !== car && o._s > car._s)
+        const front = isFirst(p0.cars, car)
           || (D && !!lead && lead.d < v * 2.5 + 12 && commits(lead.car, p0.lane));
         const claim = front && dEnd < (v * v) / (2 * comfort) + CLAIM_MARGIN && this._tryHold(car, next);
         if (!claim) {
-          stopAt(laneRoom);
+          a = Math.min(a, stopIn(v, laneRoom, comfort));
           if (v < 0.5 && dEnd < 16) waitingJunction = true;
         }
       }
@@ -2232,11 +2285,11 @@ export class Traffic {
       a = clamp(a, -MAX_DECEL, 0.45 + v);
       let nv = Math.max(0, v + a * h);
       let ds = 0.5 * (v + nv) * h;
-      if (ds > maxDs) {
-        ds = Math.max(0, maxDs);
+      if (ds > LIMIT[0]) {
+        ds = Math.max(0, LIMIT[0]);
         nv = Math.min(nv, ds / h);
       }
-      if (heldBrake || (v - nv) / h >= BRAKE_DECEL) car._brakeUntil = clock + BRAKE_HOLD;
+      if (LIMIT[1] || (v - nv) / h >= BRAKE_DECEL) car._brakeUntil = clock + BRAKE_HOLD;
       car.braking = car._brakeUntil > clock;
       car._decel = (v - nv) / h;
       if (car._evadeObs && car._evadeUntil <= clock) {

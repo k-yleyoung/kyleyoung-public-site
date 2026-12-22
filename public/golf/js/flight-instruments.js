@@ -1,5 +1,4 @@
 import { h } from './hud-roam.js';
-import { drawPanel } from './flight-panel.js';
 import { lineUp, takeoff } from './airshow-pilot.js';
 import { FIELD } from './municipal-ramp.js';
 
@@ -43,7 +42,6 @@ export function instruments(trip, sights) {
     gps = h('div'),
     hint = h('div', { class: 'air-hint' }),
     radio = h('div', { class: 'air-hint air-radio' }); // air traffic radio and short notes (airport-life.js)
-  const panel = h('canvas', { class: 'air-instruments', 'aria-hidden': 'true' });
   const camera = button('View', () => {
     trip.state.view = (trip.state.view + 1) % 4;
   });
@@ -76,13 +74,12 @@ export function instruments(trip, sights) {
       button('End flight', () => trip.end())
     )
   );
-  document.body.append(panel, ui);
+  document.body.append(ui);
   let last = '';
   let said = -1e9;
   radio.hidden = true;
   return {
     remove() {
-      panel.remove();
       ui.remove();
     },
     /** One radio line (or a short note) under the hint; it clears after a few seconds. */
@@ -91,14 +88,11 @@ export function instruments(trip, sights) {
       radio.hidden = false;
       said = performance.now();
     },
-    update(f, spec, night, still) {
+    update(f, spec) {
       if (!radio.hidden && performance.now() - said > 6500) radio.hidden = true;
-      // paused in the air (Esc): the strip and the cockpit panel sit above the HUD, so they step aside for the menu
+      // paused in the air (Esc): the strip sits above the HUD, so it steps aside for the menu
       const away = !!(trip.r.paused || trip.r.hud?.overlayOpen);
       if (ui.hidden !== away) ui.hidden = away;
-      const cockpit = f.view === 1 && !away;
-      panel.hidden = !cockpit;
-      if (cockpit) drawPanel(panel, f, spec, night, still);
       const mode = ['Chase', 'Cockpit', 'Overlook', 'Wing'][f.view];
       let closest = Infinity,
         current;

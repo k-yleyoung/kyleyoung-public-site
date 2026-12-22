@@ -152,8 +152,9 @@ test('factory livery and roof gear share the existing instance state and chassis
   for (const [kind, finish, triangles] of [['roadster', 8, 16], ['suv', 9, 64], ['rally', 9, 42]]) {
     const { mesh } = views.kinds[kind];
     assert.equal(mesh.count, 2);
-    const finishes = mesh.geometry.getAttribute('aFinish').array;
-    assert.equal(finishes.filter(i => i === finish).length / 3, triangles);
+    // The batch shares equal vertices (weld-vertices.js), so count the corners through its index.
+    const finishes = mesh.geometry.getAttribute('aFinish').array, corners = mesh.geometry.index.array;
+    assert.equal(corners.filter(i => finishes[i] === finish).length / 3, triangles);
     assert.deepEqual([...mesh.geometry.getAttribute('aVehicleState').array.slice(0, 4)],
       [255, VEHICLE_TRIM, 255, VEHICLE_LAMP.REVERSE]);
   }
@@ -167,8 +168,8 @@ test('driver view skips only the local shell and still draws the vehicle shadow 
   views.begin();
   const pose = { kind: 'car', x: 12, y: 20, z: 16, heading: 0, speed: 9 };
   views.add({ ...pose, id: 'mine', cockpit: true, health: 22, braking: true });
-  views.add({ ...pose, id: 'traffic:15', braking: true });
-  assert.deepEqual(shaded, ['mine', 'traffic:15']);
+  views.add({ ...pose, id: 'traffic:6', braking: true });
+  assert.deepEqual(shaded, ['mine', 'traffic:6']);
   assert.equal(views.kinds.car.mesh.count, 1);
   assert.equal(views.nWheels, 4);
   assert.equal(views.emitCount, 1, 'the first-person vehicle still produces smoke when damaged');

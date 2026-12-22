@@ -22,3 +22,31 @@ test('every traced piece of paving is drawn in a bounded number of faces', async
   }
   assert.deepEqual(failed, []);
 });
+
+test('paving spends its triangles where the ground bends and still lies on it', async () => {
+  const world = await loadCityWorld('/d/', null, async (path) => new Response(await readFile(new URL(path.slice(3), root))));
+  const LIFT = { asphalt: 0.064, concrete: 0.089, gravel: 0.058 }, rows = [];
+  planSurveyedPavement(world.course, (row) => { if (LIFT[row.material]) rows.push(row); });
+  let faces = 0, paved = 0, buried = 0, away = 0; // square metres, so that the size of the triangles does not matter
+  for (const row of rows) {
+    const lift = row.lift ?? LIFT[row.material];
+    buildSurveyedPavement({ face([a, b, c]) {
+      faces++;
+      const area = Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])) / 2;
+      const points = Math.ceil(area * 2), each = area / points;
+      for (let q = 0; q < points; q++) {
+        let u = (q * 0.754877666 + 0.5) % 1, v = (q * 0.569840291 + 0.5) % 1;
+        if (u + v > 1) { u = 1 - u; v = 1 - v; }
+        const [x, y, z] = [0, 1, 2].map((k) => a[k] + u * (b[k] - a[k]) + v * (c[k] - a[k]));
+        const above = y - world.heightAt(x, z);
+        paved += each;
+        if (above < 0) buried += each;
+        if (Math.abs(above - lift) > 0.04) away += each;
+      }
+    } }, world, row);
+  }
+  // Cutting every edge to 2.8 m took 1,542,029 triangles, with 335 square metres buried and 2,417 more than 4 cm off.
+  assert.ok(faces < 700000, `${faces} triangles`);
+  assert.ok(buried / paved < 0.0003, `${buried} of ${paved} square metres under the ground`);
+  assert.ok(away / paved < 0.002, `${away} of ${paved} square metres more than 4 cm off`);
+});

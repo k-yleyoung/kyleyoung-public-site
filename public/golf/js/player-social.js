@@ -4,6 +4,7 @@ const MAX_MESSAGES = 60;
 const MAX_CONVERSATIONS = 64;
 const MAX_SEEN = 1024;
 const MAX_PENDING = 16;
+const MAX_BLOCKED = 256;
 const REQUEST_MS = 12000;
 const RETRY = 'Reconnecting. Try again when you’re back online.';
 const DELIVERY_UNKNOWN = 'The connection changed before delivery was confirmed. Check the conversation before trying again.';
@@ -67,6 +68,8 @@ export class PlayerSocial {
     this.pending = new Map();
     this.opened = null;
     this.serial = 0;
+    /** Players I don't want to hear from. Ids last as long as a player stays in the city, so blocks do too. */
+    this.blocked = new Set();
     this.refPrefix = Math.random().toString(36).slice(2, 12);
   }
 
@@ -162,12 +165,39 @@ export class PlayerSocial {
     for (const p of members) {
       if (!isId(p?.socialId) || p.socialId === 'crew' || !isId(p.id)) continue;
       this.roster.set(p.socialId, { id: p.socialId, seat: p.id, name: displayName(p.name),
-        connected: p.connected !== false && p.socialReady !== false, me: p.id === this.session.me });
+        connected: p.connected !== false && p.socialReady !== false, me: p.id === this.session.me, ...(this.blocked.has(p.socialId) ? { blocked: true } : null) });
     }
   }
 
   players() {
     return [...this.roster.values()].sort((a, b) => Number(b.me) - Number(a.me));
+  }
+
+  isBlocked(id) { return this.blocked.has(id); }
+
+  /** Stop (or start again) hearing from a player: messages, crew and golf invitations, races, emotes, horns and rides. */
+  setBlocked(id, on = true) {
+    if (!isId(id) || id === this.me) return false;
+    if (on) {
+      if (this.blocked.size >= MAX_BLOCKED) this.blocked.delete(this.blocked.values().next().value);
+      this.blocked.add(id);
+      this.threads.delete(id);
+      if (this.opened === id) this.opened = null;
+      if (this.invite?.from === id) this.#refuse(this.invite);
+    } else this.blocked.delete(id);
+    const peer = this.roster.get(id);
+    if (peer) peer.blocked = on;
+    this.onBlocked?.(id, on); // the relay then keeps the two from hurting each other (together.js)
+    this.changed();
+    return true;
+  }
+
+  /** Turn down a blocked player's crew invitation without showing it. */
+  #refuse(invite) {
+    this.#setInvite(null);
+    if (this.refused === invite.id) return;
+    this.refused = invite.id;
+    void this.#request('crew-reply', { id: invite.id, accept: false });
   }
 
   conversations() {
@@ -231,7 +261,9 @@ export class PlayerSocial {
       if (this.opened === 'crew') this.opened = null;
     }
     this.crew = crew;
-    const notice = this.#setInvite(invite);
+    const unwanted = invite && this.blocked.has(invite.from) ? invite : null;
+    const notice = this.#setInvite(unwanted ? null : invite);
+    if (unwanted) this.#refuse(unwanted);
     this.changed();
     if (notice) this.notify?.(notice);
   }
@@ -252,6 +284,7 @@ export class PlayerSocial {
     const text = clean(msg.text, MAX_TEXT);
     if (!text || !isId(msg.id) || !isId(msg.from)) return;
     const mine = msg.from === this.me;
+    if (this.blocked.has(msg.from)) return;
     let id, thread;
     if (msg.channel === 'crew' && this.crew && msg.crewId === this.crew.id) {
       id = 'crew';
@@ -316,6 +349,7 @@ export class PlayerSocial {
     text = clean(text, MAX_TEXT);
     if (!text) return fail('Enter a message with 1 to 200 characters.');
     if (this.online && (!this.roster.get(peer)?.connected || peer === this.me)) return fail('Choose another player who is online.');
+    if (this.blocked.has(peer)) return fail('Unblock this player to send a message.');
     return this.#request('dm', { to: peer, text });
   }
 

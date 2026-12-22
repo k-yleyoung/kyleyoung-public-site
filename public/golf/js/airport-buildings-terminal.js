@@ -12,7 +12,9 @@ const BRICK = -1; // surface codes understood by the airport material (negative 
 const SHINGLE = -2;
 const BLOCK = -3;
 
-const brick = hex(0x8c4f3a);
+const BLINDS = -6;
+
+const brick = hex(0x95583d);
 const shingles = hex(0x51463d);
 const bronze = hex(0x3b3128);
 const glass = hex(0x34424d);
@@ -58,20 +60,17 @@ export function hipRoof(g, x0, x1, z0, z1, eave, pitch, col, over = 0.5, gutter 
 }
 
 /** Window with a bronze frame and a brick sill, set into the wall plane facing `n` ([+-1,0,0] or [0,0,+-1]). */
-function windowIn(g, x, z, n, w, y0, y1, lit = true) {
+function windowIn(g, x, z, n, w, y0, y1, lit = true, open = 0.36) {
   const along = Math.abs(n[2]) > 0.5;
   const e = 0.012;
   const px = x + n[0] * e, pz = z + n[2] * e;
   const P = (u, y) => (along ? [px + u, y, pz] : [px, y, pz + u]);
   g.finish(0, 0.05, 0.95);
-  // lit windows: mini-blinds half drawn over the top third, glowing softer than the clear glass below
-  const yb = lit ? y1 - (y1 - y0) * 0.34 : y1;
-  if (lit) g.glow(WARM);
-  g.quad(P(-w / 2, y0), P(w / 2, y0), P(w / 2, yb), P(-w / 2, yb), glass, n);
-  if (lit) {
-    g.finish(0, 0.2, 0.2).glow(BLIND);
-    g.quad(P(-w / 2, yb), P(w / 2, yb), P(w / 2, y1), P(-w / 2, y1), hex(0xcfc8b8), n);
-  }
+  // Mini-blinds let most of the way down in the lit rooms, all the way in the others; clear glass below them.
+  const yb = lit ? y0 + (y1 - y0) * open : y0;
+  if (yb > y0) g.glow(WARM).quad(P(-w / 2, y0), P(w / 2, y0), P(w / 2, yb), P(-w / 2, yb), glass, n);
+  g.finish(BLINDS, 0, 0.55).glow(lit ? BLIND : null);
+  g.quad(P(-w / 2, yb), P(w / 2, yb), P(w / 2, y1), P(-w / 2, y1), hex(0xb9b4a6), n);
   g.glow(null);
   g.finish(0, 0.2, 0.3);
   const f = 0.06;
@@ -79,6 +78,14 @@ function windowIn(g, x, z, n, w, y0, y1, lit = true) {
   fx(0, y1 + f / 2, w + 2 * f, f);
   fx(-w / 2 - f / 2, (y0 + y1) / 2, f, y1 - y0);
   fx(w / 2 + f / 2, (y0 + y1) / 2, f, y1 - y0);
+  fx(0, y0 + f / 2, w, f);
+  if (w > 1) fx(0, (y0 + y1) / 2, 0.045, y1 - y0);
+  // Shade of the reveal under the lintel: a soldier course stands over the opening.
+  g.finish(0, 0, 0.02);
+  g.quad(P(-w / 2, y1 - 0.07), P(w / 2, y1 - 0.07), P(w / 2, y1), P(-w / 2, y1), hex(0x1d1a17), n);
+  g.finish(BRICK, 0.3, 0.05);
+  if (along) g.box(px, y1 + 0.17, pz + n[2] * 0.012, w + 0.3, 0.2, 0.03, tint(brick, 0.82), 'b');
+  else g.box(px + n[0] * 0.012, y1 + 0.17, pz, 0.03, 0.2, w + 0.3, tint(brick, 0.82), 'b');
   // rowlock brick sill
   g.finish(BRICK, 0.3, 0.05);
   if (along) g.box(px, y0 - 0.06, pz + n[2] * 0.07, w + 0.25, 0.12, 0.16, tint(brick, 0.92), 'b');
@@ -136,7 +143,7 @@ export function terminal(g, b, lod, signs) {
   windowIn(g, w, -1.8, [1, 0, 0], 1.2, 0.95, 2.25, false);
   windowIn(g, -w, 2.2, [-1, 0, 0], 1.2, 0.95, 2.25);
   // SW (car park) side: tall narrow window on the wing, entrance door at its SE end
-  windowIn(g, wing.x1 - 1.1, zw, [0, 0, -1], 0.85, 0.75, 2.4);
+  windowIn(g, wing.x1 - 1.1, zw, [0, 0, -1], 0.85, 0.75, 2.4, true, 0);
   storefront(g, wing.x0 + 1.35, zw, [0, 0, -1]);
   wallPack(g, wing.x0 + 1.35, 2.85, zw, [0, 0, -1], LAMP);
   wallPack(g, w - 1.0, 2.75, -d, [0, 0, -1], LAMP);
@@ -157,7 +164,29 @@ export function terminal(g, b, lod, signs) {
   g.finish(0, 0.6, 0.05).box(w + 1.0, 0.05, -2.6, 1.3, 0.1, 1.3, concrete, 'b');
   // downspouts at the corners
   g.finish(0, 0.2, 0.3);
-  for (const [x, z] of [[w + 0.05, d + 0.05], [w + 0.05, -d - 0.05], [-w - 0.05, d + 0.05], [wing.x0 - 0.05, zw - 0.05]]) g.box(x, E / 2, z, 0.08, E, 0.08, gutter, 'b');
+  for (const [x, z] of [[w + 0.05, d + 0.05], [w + 0.05, -d - 0.05], [-w - 0.05, d + 0.05], [wing.x0 - 0.05, zw - 0.05]]) {
+    g.box(x, E / 2 + 0.1, z, 0.08, E - 0.2, 0.08, gutter, 'b');
+    g.quad([x - 0.04, 0.24, z], [x + 0.04, 0.24, z], [x + 0.04, 0.08, z + Math.sign(z) * 0.24], [x - 0.04, 0.08, z + Math.sign(z) * 0.24], gutter, [0, 1, 0]);
+    g.finish(0, 0.7, 0.05).box(x, 0.03, z + Math.sign(z) * 0.5, 0.3, 0.07, 0.6, concrete, 'b').finish(0, 0.2, 0.3);
+  }
+  // On the roof: plumbing stacks, a furnace flue and ridge caps.
+  const top = E - 0.5 * pitch + (d + 0.5) * pitch;
+  g.finish(0, 0.35, 0.3);
+  for (const [x, z, h, r] of [[-3.4, 1.6, 0.4, 0.05], [2.8, 2.1, 0.4, 0.05], [4.6, 1.2, 0.75, 0.11]]) {
+    const y = top - z * pitch;
+    g.rod([x, y - 0.15, z], [x, y + h, z], r, r, hex(0x4d4843), 7);
+    if (r > 0.1) g.rod([x, y + h + 0.05, z], [x, y + h + 0.16, z], r * 1.9, r * 0.5, hex(0x4d4843), 8);
+  }
+  const ridge = w - d;
+  g.finish(SHINGLE, 0.3, 0.08);
+  for (const s of [-1, 1]) g.quad([-ridge, top + 0.03, 0], [ridge, top + 0.03, 0], [ridge, top - 0.03, s * 0.16], [-ridge, top - 0.03, s * 0.16], tint(shingles, 0.88), [0, 1, s]);
+  // Airside: the field's name and elevation over the door, where taxiing pilots read it; mats, and an OPEN sign.
+  g.sign({ text: 'CHILLICOTHE  KCHT  ELEV 783', at: [-3.9, 2.62, d + 0.05], width: 3.6, height: 0.3, colour: '#f3f1ea', back: '#26435f', font: 'bold' });
+  g.sign({ text: 'OPEN', at: [0.15, 1.62, d + 0.03], width: 0.44, height: 0.17, colour: '#ff5a3c', back: '#1a1416', font: 'bold' });
+  g.sign({ text: 'PULL', at: [wing.x0 + 1.75, 1.2, zw - 0.03], normal: [0, 0, -1], width: 0.16, height: 0.06, colour: '#f3f1ea', back: '#2b2622' });
+  g.finish(0, 0.35, 0.02);
+  g.box(0.6, 0.03, d + 0.75, 1.7, 0.03, 0.95, hex(0x2c2b2a), 'b');
+  g.box(wing.x0 + 1.35, 0.03, zw - 0.75, 1.7, 0.03, 0.95, hex(0x2c2b2a), 'b');
 }
 
 /** Aluminium storefront door with sidelite and transom (dark bronze), lit by night. */

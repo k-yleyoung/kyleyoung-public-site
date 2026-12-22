@@ -9,12 +9,12 @@ const SMALL_GAP = 6;
 const DASH = 3 * MIN_TOUCH + 5; // the narrowest dash: three signal switches and its border
 
 export const TOUCH_BUTTONS = Object.freeze(['interact', 'jump', 'run', 'gas', 'brake', 'handbrake', 'horn', 'camera',
-  'beams', 'fire', 'aim', 'reload', 'weapon']);
+  'beams', 'fire', 'aim', 'reload', 'weapon', 'emote']);
 
 /** What the player is doing, as far as the thumbs are concerned. */
 export function touchScheme(mode, vehicleKind = null) {
   if (mode === 'vehicle') return vehicleKind === 'heli' || vehicleKind === 'plane' || vehicleKind === 'boat' ? vehicleKind : 'drive';
-  if (mode === 'foot' || mode === 'interior' || mode === 'swim' || mode === 'chute') return mode;
+  if (mode === 'foot' || mode === 'interior' || mode === 'swim' || mode === 'chute' || mode === 'rider') return mode;
   return 'none';
 }
 
@@ -27,7 +27,7 @@ export const steersOnly = (scheme) => scheme === 'drive' || scheme === 'boat' ||
  * Is this button useful now?
  * @param {string} name one of TOUCH_BUTTONS
  * @param {{scheme: string, prompt?: string|null, beams?: boolean, turbo?: boolean, fire?: boolean, guns?: boolean,
- *   drawn?: boolean, canReload?: boolean, seatGun?: boolean, aiming?: boolean}} s
+ *   drawn?: boolean, canReload?: boolean, seatGun?: boolean, aiming?: boolean, emotes?: boolean}} s
  */
 export function buttonShown(name, s) {
   const walk = s.scheme === 'foot' || s.scheme === 'interior';
@@ -38,12 +38,13 @@ export function buttonShown(name, s) {
     case 'gas': case 'brake': return drives(s.scheme);
     case 'handbrake': return s.scheme === 'drive' || s.scheme === 'plane';
     case 'horn': return s.scheme === 'drive';
-    case 'camera': return s.scheme === 'interior' || steersOnly(s.scheme);
+    case 'camera': return s.scheme === 'interior' || s.scheme === 'rider' || steersOnly(s.scheme);
     case 'beams': return s.scheme === 'drive' && !!s.beams;
     case 'fire': return walk ? !!s.fire : s.scheme === 'drive' && !!s.seatGun && !!s.aiming;
     case 'aim': return walk ? !!s.fire && !!s.guns && !!s.drawn : s.scheme === 'drive' && !!s.seatGun;
     case 'reload': return walk && !!s.fire && !!s.guns && !!s.drawn && !!s.canReload;
     case 'weapon': return walk && !!s.guns;
+    case 'emote': return s.scheme === 'foot' && !!s.emotes && !s.drawn; // in the place of Aim and Reload
     default: return false;
   }
 }
@@ -78,7 +79,7 @@ export function touchLayout({ width: W, height: H, safe = {}, scheme, lefty = fa
 
   const col = (n, w = unit) => n * (w + GAP);
   const steer = steersOnly(scheme);
-  const stick = scheme === 'none' ? null : steer ? onStick(0, 0, size, Math.round(size * 0.6)) : onStick(0, 0, size, size);
+  const stick = scheme === 'none' || scheme === 'rider' ? null : steer ? onStick(0, 0, size, Math.round(size * 0.6)) : onStick(0, 0, size, size);
   const across = 3 * unit + 2 * GAP; // the three columns of the walking buttons
   let top = 0; // height of the button block
   let beside = 0; // its width where the dash sits next to it
@@ -92,6 +93,7 @@ export function touchLayout({ width: W, height: H, safe = {}, scheme, lefty = fa
     buttons.fire = onButtons(0, up, fire, unit);
     buttons.aim = onButtons(fire + GAP, up, aim, unit);
     buttons.reload = onButtons(fire + aim + 2 * GAP, up, reload, unit);
+    if (scheme === 'foot') buttons.emote = onButtons(fire + GAP, up, aim + GAP + reload, unit); // up while no weapon is
     const row = up + unit + GAP;
     const inside = scheme === 'interior';
     buttons.interact = onButtons(0, scheme === 'swim' ? 0 : row, inside ? 2 * unit + GAP : across, 50);
@@ -100,6 +102,11 @@ export function touchLayout({ width: W, height: H, safe = {}, scheme, lefty = fa
   } else if (scheme === 'chute') {
     buttons.interact = onButtons(0, 0, across, 66);
     top = 66;
+  } else if (scheme === 'rider') { // somebody else drives: look around, change the view, get out
+    buttons.interact = onButtons(0, 0, 2 * unit + GAP, 50);
+    buttons.camera = onButtons(col(2), 0, unit, 50);
+    top = 50;
+    beside = across;
   } else if (drives(scheme)) {
     const slim = Math.max(MIN_TOUCH, unit - 14), tall = unit + 6, mid = 48;
     // On a narrow phone the pedals give way so the dash's three signal switches still fit a finger each.

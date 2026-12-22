@@ -231,7 +231,7 @@ export class InteriorFx {
     tri.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, -0.3, 0.5, 0, -0.4, 0.05, 0, 0.55], 3));
     tri.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
     const glass = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.06, metalness: 0.35, transparent: true, opacity: 0.78,
-      side: THREE.DoubleSide, depthWrite: false });
+      side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }); // flat, as the cracks are: two passes are two programs
     this.shards = new Bits(batch(tri, glass, SHARDS, 'Glass shards'), SHARDS);
     this.items = new Bits(batch(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), ITEMS, 'Fallen stock'), ITEMS);
     this.debris = new Bits(batch(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), SHARDS / 2, 'Debris chips'), SHARDS / 2);
@@ -243,7 +243,7 @@ export class InteriorFx {
     this.holes = new Marks(batch(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: holeTexture(), transparent: true,
       depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), HOLES, 'Bullet holes'), HOLES);
     this.cracks = new Marks(batch(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: crackTexture(), transparent: true,
-      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide }), CRACKS, 'Glass cracks'), CRACKS);
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide, forceSinglePass: true }), CRACKS, 'Glass cracks'), CRACKS);
     this.stains = new Marks(batch(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: stainTexture(), transparent: true,
       depthWrite: false, roughness: 0.12, metalness: 0.1, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), STAINS, 'Spills'), STAINS);
     this.textures = [soft, this.holes.mesh.material.map, this.cracks.mesh.material.map, this.stains.mesh.material.map];

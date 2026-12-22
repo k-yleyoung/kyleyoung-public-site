@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import './three-register.mjs';
+import { ownFeatures } from './photo-fence-helpers.mjs';
 
 const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const { GeoBuffer, buildBuilding } = await import('../../public/golf/js/houses.js');
@@ -27,7 +28,7 @@ test('east residential survey registers distinct fronts on the full atlas and pr
     assert.equal(fitted.poly, src.poly);
     assert.equal(fitted.roofParts, src.roofParts);
     assert.equal(fitted.front, src.front);
-    assert.deepEqual(fitted.fit, b.fit);
+    assert.deepEqual(fitted.fit, { ...b.fit, features: ownFeatures(b) });
     assert.ok(b.entryWalk || b.driveway);
     assert.equal(fitEastSide(b), b);
     for (const variant of [{ id: -1 }, { poly: [[0, 0], [0, 1], [1, 1]] }, { door: [0, 1] },

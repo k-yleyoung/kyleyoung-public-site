@@ -75,3 +75,16 @@ test('a golf swing on the player\'s own body keeps both hands on the club and th
   for (const name of ['golfer pelvis', 'golfer torso', 'lead shoe']) assert.equal(golfer.group.getObjectByName(name).visible, false, `${name}: the plain figure is put away`);
   assert.ok(golfer.group.visible, 'the club stays');
 });
+
+test('a rider opens the door by their own seat, and the driver stays at the wheel meanwhile', () => {
+  const v = car('car');
+  for (const [place, door] of [[1, 1], [2, 2], [3, 3]]) {
+    const m = getIn(v, beside(v, place === 2 ? -2.2 : 2.2), 5, place), [sx, , sz] = seatPosition(v, place);
+    const open = boardingDoor(m, 'c', 5 + m.walk + .1);
+    assert.deepEqual(open.map((u) => u > 0), [0, 1, 2, 3].map((n) => n === door), `seat ${place}`);
+    assert.equal(stillOutside(m, 'c', 5.05), false, 'the driver’s seat is taken all along');
+    let last = null;
+    for (let t = 5; t < m.until; t += 1 / 60) last = boardingPose(m, t) ?? last;
+    assert.ok(Math.hypot(last.x - sx, last.z - sz) < .25, `ends on seat ${place}`);
+  }
+});

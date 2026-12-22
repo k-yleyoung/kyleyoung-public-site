@@ -5,7 +5,7 @@
 // WebGPU path without the shadow cascades, aerial perspective and temporal passes.
 import * as THREE from 'three';
 import { ACES_GLSL, GRADE_GLSL, postParameters } from './gfx-post.js';
-import { FXAA_FUNCTION } from './gfx-canvas-aa.js';
+import { FXAA_FUNCTION, compileFor } from './gfx-canvas-aa.js';
 
 const VERTEX = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
@@ -195,9 +195,16 @@ export function webglPost(renderer, settings) {
     uTexel: { value: new THREE.Vector2() }, uAoSize: { value: new THREE.Vector2(1, 1) }, uFocus: { value: new THREE.Vector2() },
   });
   final.defines = { ...(settings.samples === 0 ? { FXAA: 1 } : {}), ...(ao ? { AO: 1 } : {}) };
+  // The same pass with depth of field, on the same uniforms.
+  const finalFocus = material(FINAL, final.uniforms);
+  finalFocus.defines = { ...final.defines, DOF: 1 };
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), final);
   quad.frustumCulled = false;
   const camera = new THREE.Camera();
+  // The first frame, behind the loading screen, makes the other programs. This one would wait for the first cutscene
+  // or phone photo and freeze it.
+  compileFor(renderer, null, quad, camera, finalFocus);
+  quad.material = final;
   const size = new THREE.Vector2();
   let presented = 0;
   function pass(mat, target, clear = true) {
@@ -254,12 +261,7 @@ export function webglPost(renderer, settings) {
       u.uTexel.value.set(1 / size.x, 1 / size.y);
       if (ao) u.uAoSize.value.set(ao.width, ao.height);
       u.uFocus.value.set(focus.distance, focus.strength);
-      const dof = focus.strength > 0;
-      if (!!final.defines.DOF !== dof) {
-        if (dof) final.defines.DOF = 1; else delete final.defines.DOF;
-        final.needsUpdate = true;
-      }
-      pass(final, null);
+      pass(focus.strength > 0 ? finalFocus : final, null);
       presented++;
     } finally {
       renderer.info.autoReset = autoReset;
@@ -278,7 +280,7 @@ export function webglPost(renderer, settings) {
       scene.dispose();
       ao?.dispose();
       for (const level of levels) level.dispose();
-      for (const m of [down, up, final, contact]) m?.dispose();
+      for (const m of [down, up, final, finalFocus, contact]) m?.dispose();
       quad.geometry.dispose();
     },
     canvas: null,

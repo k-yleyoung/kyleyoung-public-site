@@ -31,15 +31,15 @@ export function normalSignal(v) {
  */
 export function pathBend(pts, start = 0) {
   if (!Array.isArray(pts) || pts.length < 3) return 0;
-  let bend = 0, run = 0, prev = null;
+  let bend = 0, run = 0, px = 0, pz = 0, turning = false;
   for (let i = 1; i < pts.length; i++) {
     const dx = pts[i][0] - pts[i - 1][0], dz = pts[i][1] - pts[i - 1][1];
     const len = Math.hypot(dx, dz);
     if (!(len > 1e-6)) continue;
-    const u = [dx / len, dz / len];
+    const ux = dx / len, uz = dz / len;
     run += len;
-    if (prev && run > start) bend += Math.atan2(prev[0] * u[1] - prev[1] * u[0], prev[0] * u[0] + prev[1] * u[1]);
-    prev = u;
+    if (turning && run > start) bend += Math.atan2(px * uz - pz * ux, px * ux + pz * uz);
+    px = ux; pz = uz; turning = true;
   }
   return bend;
 }

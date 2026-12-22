@@ -69,7 +69,7 @@ export class TheftView {
     const scene = this.roam.scene;
     const glass = new THREE.MeshBasicMaterial({ color: 0xc9dfe4, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
     this.glassMesh = new THREE.InstancedMesh(chipGeometry(0.024, 0.02), glass, GLASS_CAP);
-    const spark = new THREE.MeshBasicMaterial({ color: 0xffd486, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+    const spark = new THREE.MeshBasicMaterial({ color: 0xffd486, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
     this.sparkMesh = new THREE.InstancedMesh(chipGeometry(0.014, 0.05), spark, SPARK_CAP);
     const mist = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false });
     this.mistMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mist, MIST_CAP);

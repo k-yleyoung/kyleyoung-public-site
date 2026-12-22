@@ -8,8 +8,8 @@ const FOOT_L = 14, FOOT_R = 15, PELVIS = 1, HEAD = 3;
 const pos = (m) => new THREE.Vector3().setFromMatrixPosition(m);
 const meshes = (g) => { const out = []; g.traverse((o) => { if (o.isMesh) out.push(o); }); return out; };
 
-test('both themes build a batched, budgeted group', () => {
-  for (const nightclub of ['rail', 'glow']) {
+test('all themes build a batched, budgeted group', () => {
+  for (const nightclub of ['rail', 'glow', 'gilt']) {
     const p = createNightPatrons({ nightclub });
     assert.equal(typeof p.update, 'function');
     const ms = meshes(p.group);

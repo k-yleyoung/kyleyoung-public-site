@@ -9,14 +9,16 @@
  * The first is the base model, which is drawn and driven at its kind's size (vehicle.js VEHICLES).
  */
 export const CAR_MODELS = Object.freeze({
-  car: Object.freeze([['compact', 0.3, 4.63, 1.8, 1.435, 2.7], ['midsize', 0.3, 4.9, 1.85, 1.445, 2.84],
-    ['smallcross', 0.26, 4.35, 1.8, 1.6, 2.61], ['sedan2000', 0.14, 4.85, 1.83, 1.46, 2.76]]),
+  car: Object.freeze([['compact', 0.22, 4.63, 1.8, 1.435, 2.7], ['midsize', 0.23, 4.9, 1.85, 1.445, 2.84],
+    ['smallcross', 0.19, 4.35, 1.8, 1.6, 2.61], ['sedan2000', 0.11, 4.85, 1.83, 1.46, 2.76],
+    ['hatchback', 0.15, 4.37, 1.79, 1.46, 2.64], ['evsedan', 0.1, 4.72, 1.85, 1.44, 2.88]]),
   police: Object.freeze([['police', 1, 4.9, 1.85, 1.56, 2.84]]),
-  suv: Object.freeze([['midsuv', 0.38, 4.95, 1.97, 1.76, 2.87], ['crossover', 0.46, 4.6, 1.86, 1.69, 2.69],
-    ['minivan', 0.16, 5.17, 1.99, 1.78, 3.03]]),
-  pickup: Object.freeze([['crewcab', 0.36, 5.89, 2.03, 1.96, 3.68], ['extcab', 0.18, 5.75, 2.0, 1.88, 3.645],
-    ['van', 0.2, 5.72, 2.02, 2.12, 3.44], ['lifted', 0.1, 5.89, 2.03, 2.06, 3.68], ['service', 0.09, 5.85, 2.0, 1.98, 3.6],
-    ['flatbed', 0.07, 5.85, 2.0, 1.98, 3.6]]),
+  suv: Object.freeze([['midsuv', 0.27, 4.95, 1.97, 1.76, 2.87], ['crossover', 0.31, 4.6, 1.86, 1.69, 2.69],
+    ['minivan', 0.11, 5.17, 1.99, 1.78, 3.03], ['offroad', 0.13, 4.88, 1.9, 1.85, 3.01],
+    ['fullsize', 0.18, 5.35, 2.05, 1.93, 3.07]]),
+  pickup: Object.freeze([['crewcab', 0.27, 5.89, 2.03, 1.96, 3.68], ['extcab', 0.14, 5.75, 2.0, 1.88, 3.645],
+    ['van', 0.15, 5.72, 2.02, 2.12, 3.44], ['lifted', 0.08, 5.89, 2.03, 2.06, 3.68], ['service', 0.07, 5.85, 2.0, 1.98, 3.6],
+    ['flatbed', 0.06, 5.85, 2.0, 1.98, 3.6], ['pickup_mid', 0.23, 5.39, 1.91, 1.88, 3.24]]),
 });
 
 function fnv(s) {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { webglPost } from '../../public/golf/js/gfx-webgl-post.js';
 import { GFX_TIERS } from '../../public/golf/js/gfx-quality.js';
+import { createCanvasAA } from '../../public/golf/js/gfx-canvas-aa.js';
 import { DAY_GRADE, postParameters } from '../../public/golf/js/gfx-post.js';
 
 // Keep the real render targets and materials. Snapshot uniforms at draw time
@@ -20,6 +21,8 @@ function fixture(t, tier) {
     getPixelRatio() { return 1.5; },
     getRenderTarget() { return this.target; },
     setRenderTarget(target) { this.target = target; },
+    compiled: [],
+    compile(object) { this.compiled.push({ mat: object.material, target: this.target }); },
     render(object, camera) {
       const mat = object.material;
       const u = Object.fromEntries(Object.entries(mat?.uniforms ?? {}).map(([key, { value }]) =>
@@ -102,21 +105,38 @@ for (const tier of ['medium', 'high']) {
   });
 }
 
-test('focus distance changes reuse the shader until depth of field switches on or off', t => {
-  const { post, draw } = fixture(t, 'high');
-  const mat = draw().at(-1).mat, initial = mat.version;
-  assert.equal(mat.defines.DOF, undefined);
+test('depth of field has its shader from the start: switching it never builds one', t => {
+  const { post, draw, renderer } = fixture(t, 'high');
+  assert.equal(renderer.compiled.length, 1);
+  const [made] = renderer.compiled;
+  assert.equal(made.target, null, 'made for the canvas, where it is drawn');
+  assert.equal(made.mat.defines.DOF, 1);
+  const plain = draw().at(-1).mat, versions = [plain.version, made.mat.version];
+  assert.equal(plain.defines.DOF, undefined);
   post.setFocus(4.2, 2);
-  assert.deepEqual(draw().at(-1).u.uFocus, [4.2, 1]);
-  assert.equal(mat.defines.DOF, 1);
-  assert.equal(mat.version, initial + 1);
+  let last = draw().at(-1);
+  assert.equal(last.mat, made.mat);
+  assert.deepEqual(last.u.uFocus, [4.2, 1]);
+  assert.equal(last.u.tScene, draw()[0].target.texture, 'both draw the same frame');
   post.setFocus(15, .35);
-  assert.deepEqual(draw().at(-1).u.uFocus, [15, .35]);
-  assert.equal(mat.version, initial + 1);
+  last = draw().at(-1);
+  assert.deepEqual(last.u.uFocus, [15, .35]);
   post.setFocus(Infinity);
-  assert.deepEqual(draw().at(-1).u.uFocus, [0, 0]);
-  assert.equal(mat.defines.DOF, undefined);
-  assert.equal(mat.version, initial + 2);
+  last = draw().at(-1);
+  assert.equal(last.mat, plain);
+  assert.deepEqual(last.u.uFocus, [0, 0]);
+  assert.deepEqual([plain.version, made.mat.version], versions, 'nothing is rebuilt');
+  assert.equal(renderer.compiled.length, 1);
+});
+
+test('the edge blend for cockpits and rooms has its shader before the first such frame', () => {
+  const compiled = [], target = {};
+  const renderer = { target, getRenderTarget() { return this.target; }, setRenderTarget(t) { this.target = t; },
+    compile(quad) { compiled.push([quad.material, this.target]); }, render() {} };
+  createCanvasAA(renderer).dispose();
+  assert.equal(compiled.length, 1);
+  assert.equal(compiled[0][1], null);
+  assert.equal(renderer.target, target, 'the caller target is put back');
 });
 
 test('draw errors restore the caller target and clear flags, and the next frame can present', t => {

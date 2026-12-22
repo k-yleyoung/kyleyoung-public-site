@@ -38,6 +38,7 @@
 //   hiding the front, or seen only obliquely.
 import { frame, group } from './corridor-photo-fronts.js';
 import { frontage as dsFrontage, applyStreetFit as dsApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: dsWhite, door: dsDoor, drain: dsDrain, cladding: dsCladding, bush: dsBush } = dsFrontage;
 
@@ -88,18 +89,18 @@ dsSurvey('Conn Street', [584.24, 2524.0], [
   [1026501641, [1950, 1953], {
     kind: 'industrial',
     style: dsSteel('#7e7777', '#c9cbca', '#7e7777'),
-    fit: { ...dsBase(.12, '#a8a49c'), blankFaces: dsAll, noSign: true },
+    fit: { ...dsBase(.12, '#a8a49c'), blankFaces: dsAll, noSign: true, parts: sections(-1.609, 230.67, [574.13, 2554.42, 8.5, 11.7, 4.7, 5.8, 'gable', 'd', { stepWalls: true }], [573.72, 2543.87, 8.5, 9.6, 3.7, 4.7, 'gable', 'd', { stepWalls: true }], [567.87, 2550.4, 3.9, 19.8, 2, 3, 'shed', 'd', { eaves: [3.0, 2.0] }], [567.47, 2540.06, 4.3, 2.9, 2.2, 3.1, 'gable', 'd']) },
     add: [
       dsWin(.028, .42, 1.25, .65), dsWin(.131, .42, 1.25, .65),
       dsWin(.339, 1.2, .98, 1.33, 'front', '#f2f2ee', [2, 1]),
-      dsOverhead(.632, 3.25, 2.85, 'front', '#f1f1ec', { panels: [1, 8] }),
+      dsOverhead(.54, 3.25, 2.85, 'front', '#f1f1ec', { panels: [1, 8] }),
       ...dsBoard('front', .425, .588, 2.95, 4.05, '#f3f2ec'),
       dsWin(.843, .78, .95, .85),
       { kind: 'door', u: .104, w: 1.4, h: 2.1, face: 'right', double: true, glass: true, colour: '#3b3d40' },
       dsWin(.212, .45, 1.16, .78, 'right'),
       { ...dsDoor(.29, '#f2f2ee', 1.0, 'right'), w: .9, h: 2.05 },
-      dsLight(.622, 1.9, 'right'),
-      dsWin(.29, .8, .94, .87, 'back'), dsWin(.59, .8, 1.05, .95, 'back'), dsLight(.504, 2.9, 'back')],
+      dsWin(.16, .8, .94, .87, 'back'), dsWin(.59, .8, 1.05, .95, 'back'), dsLight(.504, 2.9, 'back')],
+    outline: [[578.39, 2559.91], [570.09, 2560.22], [570.08, 2559.92], [566.39, 2560.07], [565.59, 2539.18], [569.29, 2539.04], [569.3, 2539.44], [577.59, 2539.12]],
   }],
 ]);
 

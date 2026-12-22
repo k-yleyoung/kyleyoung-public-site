@@ -144,8 +144,9 @@ survey('West 3rd Street', [1029.93, 2144.15], [
 // The reverse view of 3017 shows the drive beside the broad picture
 // window, on the west side of the little tan house. Retain the scan roof.
 survey('West 3rd Street', [939.47, 2145.48], [
+  // White siding since the 2013 pictures (4524, July 2023).
   [366739833, [3019,3021,3017], {
-    style: siding('#c6a98d', '#a78b6e'), fit: base(.36),
+    style: siding('#e4e4e1', '#a78b6e'), fit: base(.36),
     add: [picture(.22, 2.82, .6, 1.44), door(.464, white, .69), lamp(.526), sash(.641,.83),
       sash(.853,1.38), drain(.014), drain(.985),
       porch(.392,.537,.93,'none',0,{ concreteColour:'#a19a89', treadWidth:1.41 }),

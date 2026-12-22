@@ -7,13 +7,13 @@ import { buildNightclub, NIGHTCLUB_POLES } from '../../public/golf/js/nightclub-
 const meshesOf = (g) => { const out = []; g.traverse((o) => { if (o.isMesh) out.push(o); }); return out; };
 const tris = (m) => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
 
-for (const style of ['rail', 'glow']) {
+for (const style of ['rail', 'glow', 'gilt']) {
   test(`${style}: builds a batched room with cutaway ceiling and update hook`, () => {
     const g = buildNightclub({ nightclub: style });
     assert.ok(g instanceof THREE.Group);
     assert.equal(typeof g.userData.updateNight, 'function');
     assert.equal(g.userData.theme, style);
-    assert.equal(g.userData.bpm, style === 'rail' ? 102 : 122);
+    assert.equal(g.userData.bpm, style === 'rail' ? 102 : style === 'glow' ? 122 : 112);
     const ceiling = g.getObjectByName('Cutaway ceiling');
     assert.ok(ceiling && meshesOf(ceiling).length > 0, 'ceiling group with meshes');
     const meshes = meshesOf(g);
@@ -69,16 +69,18 @@ for (const style of ['rail', 'glow']) {
 }
 
 test('themes are distinct and builds share no GPU resources', () => {
-  const r = buildNightclub({ nightclub: 'rail' }), g = buildNightclub({ nightclub: 'glow' }), r2 = buildNightclub({ nightclub: 'rail' });
+  const r = buildNightclub({ nightclub: 'rail' }), g = buildNightclub({ nightclub: 'glow' }), gg = buildNightclub({ nightclub: 'gilt' }), r2 = buildNightclub({ nightclub: 'rail' });
   assert.notEqual(r.userData.clubName, g.userData.clubName);
+  assert.notEqual(gg.userData.clubName, r.userData.clubName);
+  assert.notEqual(gg.userData.clubName, g.userData.clubName);
   const tint = (grp) => { const c = grp.getObjectByName('Nightclub walls').geometry.attributes.color; return [c.getX(0), c.getY(0), c.getZ(0)]; };
   const [rr, , rb] = tint(r), [gr, , gb] = tint(g);
   assert.ok(rr > rb && gb > gr * 0.6, 'rail walls warm, glow walls cool');
   const geos = new Set(), mats = new Set();
-  for (const m of [...meshesOf(r), ...meshesOf(g)]) { geos.add(m.geometry); mats.add(m.material); }
+  for (const m of [...meshesOf(r), ...meshesOf(g), ...meshesOf(gg)]) { geos.add(m.geometry); mats.add(m.material); }
   for (const m of meshesOf(r2)) { assert.ok(!geos.has(m.geometry)); assert.ok(!mats.has(m.material)); }
   // Mirrors disposeInterior: dispose everything without throwing.
-  for (const grp of [r, g, r2]) grp.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); o.userData.ownedTexture?.dispose(); });
+  for (const grp of [r, g, gg, r2]) grp.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); o.userData.ownedTexture?.dispose(); });
 });
 
 test('defaults to rail for missing layout', () => {

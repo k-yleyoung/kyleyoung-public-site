@@ -5,6 +5,8 @@
 // 26 Nov 2026), MoDOT project 22-015A-1 plans (2023), OpenStreetMap taxiway/apron/boundary ways, MSDIS 2023–24
 // 0.15 m leaf-off and NAIP 2024 orthophotos (PAPI, hold lines, markings), USGS 3DEP 1 m DEM (runway profile).
 
+import { KIND, PAVED } from './airport-ground-paved.js';
+
 export const FT = 0.3048;
 /** Airport reference point and field elevation (FAA: 39-46-55.2556N 093-29-46.4499W, 783.3 ft). */
 export const ARP = { x: 5056.96, z: 3033.73, y: 238.75 };
@@ -49,8 +51,8 @@ export const TAXIWAYS = [
     [4704.4, 2587], [4703.4, 2592.3], [4704.3, 2597.8], [4707.4, 2605.1], [5017.7, 3024.5], [5161.1, 3217.3], [5222.4, 3316.5],
     [5321.3, 3452.8], [5344.3, 3484.5], [5365.6, 3513.9], [5373.4, 3524.5], [5378.9, 3530.1], [5385.5, 3532.8], [5392.7, 3533.6],
     [5400.5, 3531.4], [5440.7, 3501.5], [5443.1, 3492.8], [5444.5, 3480.3]] },
-  { id: 'N', width: 35 * FT, surface: 'concrete', pts: [[5143.4, 3230.9], [5161.1, 3217.3], [5219.4, 3175.2]] },
-  { id: 'M', width: 35 * FT, surface: 'concrete', pts: [[5199.7, 3333.1], [5222.4, 3316.5], [5287.4, 3267.4]] },
+  { id: 'N', width: 35 * FT, surface: 'concrete', pts: [[5143, 3229], [5161.1, 3215.7], [5218.5, 3173.6]] },
+  { id: 'M', width: 35 * FT, surface: 'concrete', pts: [[5199.7, 3331.3], [5205.9, 3326.6], [5221.6, 3314.9], [5240, 3300.9], [5264.7, 3283.3], [5287.4, 3267.4]] },
   { id: 'X', width: 40 * FT, surface: 'concrete', pts: [[5015.53, 3027.89], [5053.51, 2950.66]] },
   { id: 'TL1', width: 25 * FT, surface: 'asphalt', pts: [[5344.3, 3484.5], [5273.4, 3534.9]] },
   { id: 'TL2', width: 25 * FT, surface: 'asphalt', pts: [[5365.6, 3513.9], [5315.4, 3552.1]] },
@@ -59,30 +61,16 @@ export const TAXIWAYS = [
 
 /** Runway holding positions on the orthophoto, with the runway they protect. */
 export const HOLDS = [
-  { id: 'H14', at: [4707, 2580], runway: '14/32', taxiway: 'A' },
-  { id: 'HN', at: [5171, 3207], runway: '14/32', taxiway: 'N' },
+  { id: 'H14', at: [4708.1, 2581.7], runway: '14/32', taxiway: 'A' },
+  { id: 'HN', at: [5169.5, 3207.5], runway: '14/32', taxiway: 'N' },
   { id: 'HM', at: [5239, 3301], runway: '14/32', taxiway: 'M' },
-  { id: 'H32', at: [5405, 3527], runway: '14/32', taxiway: 'A' },
+  { id: 'H32', at: [5405.7, 3528], runway: '14/32', taxiway: 'A' },
   { id: 'HT2N', at: [4977, 2970], runway: '2/20', taxiway: 'A' },
   { id: 'HT2S', at: [5056, 3078], runway: '2/20', taxiway: 'A' },
 ];
 
-/** Concrete aprons and hangar pads. The main apron is OSM 116656736. The north apron (OSM 116656557 also takes in the
- * grass south of it) and the three hangar-front pads were traced on the 0.15 m orthophoto. */
-export const APRONS = [
-  { id: 'north', poly: [[5110.2, 3200.2], [5119.5, 3199], [5132.3, 3202.8], [5139.8, 3209.5], [5145, 3216.3], [5149.5, 3226],
-    [5148, 3233.5], [5139, 3239.5], [5126.3, 3245.5], [5119.5, 3249.3], [5115, 3244], [5111.3, 3230.5]] },
-  { id: 'main', poly: [[5193.1, 3322.9], [5199.7, 3333.1], [5202.6, 3338.4], [5182.7, 3353.6], [5181.9, 3357], [5183, 3360.6],
-    [5251.2, 3453.6], [5290.4, 3425], [5314.8, 3458.1], [5316.9, 3461], [5251, 3509.2], [5259.2, 3520.4], [5239.1, 3535.2],
-    [5220.5, 3509.9], [5237.2, 3497.7], [5226.1, 3482.5], [5217.1, 3470.3], [5210.8, 3472.2], [5211.4, 3488.5], [5180, 3488.4],
-    [5179.9, 3483.7], [5180.2, 3463.6], [5180.5, 3455.4], [5193.5, 3454.8], [5201.8, 3449.6], [5164, 3398.1], [5150, 3379.3],
-    [5141.7, 3368.2], [5163.9, 3352], [5154.4, 3339.6], [5149, 3332.6], [5150.5, 3324], [5187.9, 3323.1]] },
-  // Jointed concrete from the hangar doors to the taxilane edge (row hangar on TL1, storage hangars on TL2; the outer
-  // edges sit on the taxilane edge lines) and the maintenance hangar's door apron.
-  { id: 'pad-row', poly: [[5264.3, 3525], [5301.8, 3497.3], [5311.24, 3503.3], [5269.92, 3532.66]] },
-  { id: 'pad-storage', poly: [[5305, 3546], [5331, 3525.8], [5335.77, 3531.81], [5312.04, 3549.87]] },
-  { id: 'pad-maint', poly: [[5290, 3570], [5305.6, 3559.4], [5320.6, 3579.4], [5305.6, 3590.6]] },
-];
+/** Concrete aprons, hangar pads and drives, from the traced outlines (airport-ground-paved.js). */
+export const APRONS = PAVED.filter((p) => p.kind === KIND.APRON || p.kind === KIND.PAD || p.kind === KIND.OLD).map(({ id, poly }) => ({ id, poly }));
 
 /** Property line (OSM aerodrome way 199023549, MoDOT "property line fence"): four-strand farm fence. */
 export const FENCE = [[5316.2, 3653.6], [5318.1, 3639.8], [5421.6, 3573.9], [5466.3, 3629], [5583.2, 3546.1], [5120.8, 2922.3],
@@ -127,6 +115,16 @@ export const TERMINAL_CARS = [
   [5159.5, 3405.6, 5.585, 'car', 0xb3242b],
   [5155.0, 3408.7, 5.672, 'car', 0x9ea3a6],
   [5152.6, 3410.6, 5.672, 'car', 0xeceeed],
+  // By the maintenance shop's office door and at the end of the row hangar.
+  [5273.2, 3555.4, 0.937, 'pickup', 0x23262a],
+  [5277.6, 3561.1, 0.937, 'suv', 0x2c3036],
+  [5279.5, 3564.4, 0.937, 'car', 0xb4b8ba],
+  [5252.2, 3514.6, 0.785, 'pickup', 0xe8e8e4],
+];
+
+/** Electrical cabinets on pads by the taxiways and thresholds, from the 0.15 m orthophoto: [x, z, bearing of the long side]. */
+export const CABINETS = [
+  [5160, 3196.5, 143.6], [5231, 3292.5, 143.6], [5398, 3519, 53.6], [5445.5, 3520.5, 143.6], [4699.5, 2572.5, 143.6], [4725.5, 2545, 53.6],
 ];
 
 /** Object name of the parked N5807R in the open world (airport-ground-view.js); river-air.js hides it while it flies. */

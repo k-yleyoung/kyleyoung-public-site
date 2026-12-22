@@ -5,6 +5,7 @@ import { dataFiles, makeCourse } from './helpers.mjs';
 import { readMapFiles, WorldLoadError } from '../../public/golf/js/map-files.js';
 import { World, assembleWorld } from '../../public/golf/js/world.js';
 const { normalTexture } = await import('../../public/golf/js/terrain.js');
+const THREE = await import('three');
 const { surfaceStream } = await import('../../public/golf/js/worldview.js');
 
 test('the independent reader fetches the admitted city once, before world assembly', async () => {
@@ -74,6 +75,36 @@ test('the clubhouse skips distant surfaces, approaches request once and late res
   assert.deepEqual(requests, ['west', 'fields', 'airport']);
   assert.deepEqual(disposed, requests);
   assert.deepEqual(painted, ['west', 'fields']);
+});
+
+test('strips that arrive together upload their atlas once, and the atlas is free when none is left', async () => {
+  const waiting = new Map(), painted = [], settle = () => new Promise(resolve => setImmediate(resolve));
+  const stream = surfaceStream(file => new Promise((resolve, reject) => {
+    waiting.set(file, ok => (ok ? resolve({ image: file, dispose() {} }) : reject(new Error('offline'))));
+  }));
+  const cover = new THREE.Texture(), finish = new THREE.Texture(), far = { minX: 9000, seam: 9000, minZ: 0, maxZ: 10 };
+  for (const name of ['west', 'east']) stream.add(far, name, img => painted.push(img), cover);
+  stream.add(far, 'lots', img => painted.push(img), finish);
+  assert.ok(!stream.update(0, 0));
+  assert.equal(waiting.size, 0);
+  assert.ok(!stream.update(0, 0, Infinity));
+  assert.equal(waiting.size, 3);
+  waiting.get('west')(true);
+  waiting.get('lots')(false);
+  await settle();
+  assert.deepEqual([painted, cover.version, stream.busy(cover), stream.busy(finish)], [['west'], 0, true, true]);
+  waiting.get('east')(true);
+  await settle();
+  assert.deepEqual([painted, cover.version, stream.busy(cover)], [['west', 'east'], 1, false]);
+  assert.ok(!stream.update(0, 0, Infinity), 'the strip that failed is asked for once more, later');
+  const now = performance.now;
+  performance.now = () => now.call(performance) + 16000;
+  try { stream.update(0, 0, Infinity); } finally { performance.now = now; }
+  waiting.get('lots')(false);
+  await settle();
+  assert.deepEqual([finish.version, stream.busy(finish)], [1, false], 'without it the atlas goes up as it is, and can be let go');
+  assert.ok(stream.update(0, 0, Infinity));
+  stream.dispose();
 });
 
 test('Dale retains a 60 m skyline rocket and paired fins before the large stack arrives', async () => {

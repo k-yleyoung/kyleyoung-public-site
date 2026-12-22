@@ -43,7 +43,9 @@ float matWetness(inout vec3 albedo, inout float rough, inout float f0, float por
   #endif
   float wet = clamp(uWetness, 0.0, 1.0);
   if (wet <= 0.001) return 0.0;
-  float soak = wet * (0.55 + 0.45 * smoothstep(0.15, 0.55, pool));
+  // As it dries the crown and the high spots go pale first; hollows, ruts and gutters stay dark longest.
+  float damp = clamp((1.5 * wet - 0.55 * (1.0 - clamp(1.4 * pool, 0.0, 1.0))) / 0.95, 0.0, 1.0) * smoothstep(0.0, 0.1, wet);
+  float soak = damp * (0.55 + 0.45 * smoothstep(0.15, 0.55, pool));
   albedo *= 1.0 - porosity * soak;
   rough = mix(rough, min(rough, 0.13 + 0.22 * (1.0 - pool)), soak);
   f0 = max(f0, 0.02);

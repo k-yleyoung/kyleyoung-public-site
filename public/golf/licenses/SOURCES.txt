@@ -135,14 +135,15 @@ https://www.stcolumbanchurch.com/about-us-history
 
 An owner supplied exterior reference photographs for one custom house model.
 
-Grass 001 by ambientCG and asphalt_01, concrete_floor_01 and gravel_floor_02
-by Poly Haven are CC0 materials. Their albedo, normal and occlusion maps were
-resized, relit and packed into the game's street-level ground textures.
+Grass 001 by ambientCG is a CC0 material. Its albedo, normal and occlusion maps
+were resized, relit and packed into the game's street-level ground textures.
 https://ambientcg.com/view?id=Grass001
-https://polyhaven.com/a/asphalt_01
-https://polyhaven.com/a/concrete_floor_01
-https://polyhaven.com/a/gravel_floor_02
 https://creativecommons.org/publicdomain/zero/1.0/
+
+Asphalt, concrete, gravel and brick paving use no scans: their one shared
+texture is computed at start by paving-texture.js. Painted crossings, arrows and
+lane lines round the square, and how bleached each street is, were measured on
+the public orthophoto; only the numbers are in the game.
 
 The turf detail texture packs leaf light from ambientCG Grass 001 and Grass 005,
 with ambient occlusion and the lawn normal map for small-scale relief. Both

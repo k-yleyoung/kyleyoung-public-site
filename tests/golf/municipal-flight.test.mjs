@@ -29,13 +29,13 @@ test('dealer special order saves, repaints, drives and renders with its own shel
   for (const car of [v,stock]) for (let i=0;i<120;i++) vehicleStep(car,{throttle:1},world,1/60);
   assert.ok(v.speed > stock.speed && v.speed < 1.2*stock.speed);
   const views = new VehicleViews(VEHICLES, {max: 4});
-  views.begin();
+  views.begin({ x: 0, y: 1, z: 0 }); // close by, at the detail the studio shows
   views.add(v);
   views.add(stock);
   views.end(0);
-  assert.equal(views.kinds.coupe.mesh.count, 1);
-  assert.equal(views.kinds.vesper.mesh.count, 1);
-  const body = views.kinds.vesper.mesh.geometry;
+  assert.equal(views.kinds.coupe.close.count, 1);
+  assert.equal(views.kinds.vesper.close.count, 1);
+  const body = views.kinds.vesper.close.geometry;
   assert.ok(body.attributes.position.count < 3000*3);
   const studio = garageStudio(saved);
   assert.equal(studio.scene.children[0].geometry.attributes.position.count,body.attributes.position.count);

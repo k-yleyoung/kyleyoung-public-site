@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import './three-register.mjs';
+import { ownFeatures } from './photo-fence-helpers.mjs';
 
 const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const { buildBuilding, GeoBuffer } = await import('../../public/golf/js/houses.js');
@@ -79,7 +80,7 @@ test('the street-view hook applies every east fit in the loaded city', () => {
     assert.ok(b, `${id} is in the loaded city`);
     assert.equal(b.style.source, 'seen', String(id));
     assert.deepEqual(b.fit.streetReference, byId(id).fit.streetReference, String(id));
-    assert.equal(b.fit.features.length, byId(id).fit.features.length, String(id));
+    assert.equal(ownFeatures(b).length, byId(id).fit.features.length, String(id));
   }
 });
 
@@ -92,7 +93,9 @@ test('east photo details: roofs, porches, doors and chimneys', () => {
   assert.equal(kinds(1050285738, 'garage-door').length, 1);
   assert.equal(kinds(604219732, 'garage-door').length, 1);
   for (const id of [447099922, 808980431, 1015718968, 828733634, 911670222]) assert.equal(kinds(id, 'chimney').length, 1, String(id));
-  assert.equal(kinds(119067928, 'dormer').length, 1);
+  // A wide shed dormer on each side: photo 2769 shows the left one, 4264 the right one.
+  assert.deepEqual(kinds(119067928, 'dormer').map(f => f.face).sort(), ['left', 'right']);
+  assert.ok(kinds(119067928, 'dormer').every(f => f.style === 'shed' && f.w > 8));
   assert.equal(kinds(249774141, 'porch').length, 2);
   assert.ok(kinds(211937646, 'porch')[0].postBase);
   assert.ok(kinds(808980431, 'porch')[0].postBase);

@@ -17,7 +17,11 @@ const stock=drivewayParking(world,env);
 
 const byId=new Map(world.course.buildings.map(b=>[b.id,b]));
 const homeOf=v=>byId.get(Number(v.id.slice(5))-1000000);
-const surveyed=v=>{ const h=homeOf(v); return !!(h.driveway||h.driveways?.length); };
+// A likely drive (paving-survey.js) stands where neither a photo nor the aerial shows one: nobody surveyed it.
+const known=h=>!!(h.driveway&&!h.driveway.likely||h.driveways?.length);
+const surveyed=v=>known(homeOf(v));
+// Either way it is paving, and the car on it leaves along it.
+const laid=v=>{ const h=homeOf(v); return !!(h.driveway||h.driveways?.length); };
 // Body corners and mid-sides, 0.2 m out.
 const outline=v=>{
   const spec=VEHICLES[v.kind],c=Math.cos(v.heading),s=Math.sin(v.heading),out=[];
@@ -40,9 +44,10 @@ test('residential fleet is deterministic, address based and leaves existing lots
   // About every other house with a drive drawn for it: surveyed drives and the aprons and carports houses.js draws.
   assert.ok(stock.length>=300 && stock.length<=700,`${stock.length} cars`);
   assert.ok(stock.filter(surveyed).length>=250);
-  // Drives nobody surveyed get fewer as photos match more houses, so count them against the houses still unmatched.
-  const guessed=world.course.buildings.filter(b=>b.kind==='house' && !b.style?.source && !b.driveway && !b.driveways).length;
-  assert.ok(stock.filter(v=>!surveyed(v)).length>=Math.max(1,guessed*.008),`${guessed} houses without a surveyed drive`);
+  // Drives nobody surveyed get fewer as the photos and the aerial show more of them (67 before 22 Dec, then 19), so
+  // count the cars on them against those drives: a house with no drive at all can have no car on it.
+  const guessed=world.course.buildings.filter(b=>b.kind==='house' && b.driveway?.likely).length, cars=stock.filter(v=>!surveyed(v)).length;
+  assert.ok(cars>=Math.max(1,guessed*.05),`${cars} cars on ${guessed} guessed drives`);
   assert.deepEqual(original,world.course.parked);
   assert.deepEqual(drivewayParking(world,env),stock);
   assert.equal(new Set(stock.map(v=>v.id)).size,stock.length);
@@ -74,16 +79,16 @@ test('a driver can stand outside every car, start it and drive off its drive wit
     const [x,z]=doorPosition(v,'left');
     assert.equal(env.blocked(x,z,.55),false,v.id);
     assert.equal(env.waterAt(x,z),null,v.id);
-    // On the surveyed drive (paving), or on a drawn apron or carport: never on a road or sidewalk.
-    if(surveyed(v)) assert.equal(world.streetSurfaceAt(v.x,v.z),SURFACE.PATH,v.id);
+    // On the house's own drive (paving), or on a drawn apron or carport: never on a road or sidewalk.
+    if(laid(v)) assert.equal(world.streetSurfaceAt(v.x,v.z),SURFACE.PATH,v.id);
     else for(const [px,pz] of outline(v)) assert.ok(![SURFACE.ROAD,SURFACE.PATH].includes(world.streetSurfaceAt(px,pz)),v.id);
     const origin=[v.x,v.z];
     assert.deepEqual(vehicleStep(v,{},world,1/60).hits,[],v.id);
     assert.ok(Math.abs(v.speed)<.05 && Math.abs(v.lat)<.05 && !v.wrecked,v.id);
     assert.ok(Math.hypot(v.x-origin[0],v.z-origin[1])<.001,v.id);
-    // Toward the street: down the surveyed drive, or backing off the apron (the nose faces the garage).
+    // Toward the street: down the drive, or backing off the apron (the nose faces the garage).
     let throttle=-1;
-    if(surveyed(v)) {
+    if(laid(v)) {
       const [px,pz]=(home.driveways?.[0]??home.driveway).path[0];
       throttle=Math.sign((px-v.x)*Math.sin(v.heading)-(pz-v.z)*Math.cos(v.heading));
     }

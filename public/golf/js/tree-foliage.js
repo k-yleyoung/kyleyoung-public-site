@@ -13,16 +13,10 @@ const CROWN_TAPS = [
   [0.5, 0.5, 0.65], [0.5, -0.5, 0.65], [-0.5, 0.5, 0.65], [-0.5, -0.5, 0.65],
 ];
 
-/** Match the foliage hue to leaf-on imagery where several crown samples are green. */
-export function crownColour(sample, x, z, radius, conifer, random) {
-  const hue = conifer ? 0.30 + 0.052 * random() : 0.22 + 0.064 * random();
-  const saturation = 0.26 + 0.12 * random();
-  const lightness = conifer ? 0.28 + 0.061 * random() : 0.345 + 0.075 * random();
-  const fallback = new THREE.Color().setHSL(hue, saturation, lightness, THREE.SRGBColorSpace);
-  if (!sample || radius < 1.8) return fallback;
-
+/** What the photo shows of one crown, written into out[at...] as hue, saturation, lightness and how much was green. */
+export function readCrown(sample, x, z, radius, out, at = 0) {
   let weight = 0, observedHue = 0, observedLight = 0, observedSat = 0;
-  for (const [dx, dz, w] of CROWN_TAPS) {
+  if (sample && radius >= 1.8) for (const [dx, dz, w] of CROWN_TAPS) {
     const rgb = sample(x + radius * dx, z + radius * dz);
     if (!rgb) continue;
     const [r, g, b] = rgb;
@@ -34,6 +28,22 @@ export function crownColour(sample, x, z, radius, conifer, random) {
     observedSat += w * (chroma / 255) / (1 - Math.abs(2 * l - 1));
     weight += w;
   }
+  out[at] = observedHue; out[at + 1] = observedSat; out[at + 2] = observedLight; out[at + 3] = weight;
+  return out;
+}
+
+const reading = [0, 0, 0, 0];
+
+/**
+ * Match the foliage hue to leaf-on imagery where several crown samples are green. `seen` (readCrown) stands in for the
+ * photo when it was read before.
+ */
+export function crownColour(sample, x, z, radius, conifer, random, seen = null) {
+  const hue = conifer ? 0.30 + 0.052 * random() : 0.22 + 0.064 * random();
+  const saturation = 0.26 + 0.12 * random();
+  const lightness = conifer ? 0.28 + 0.061 * random() : 0.345 + 0.075 * random();
+  const fallback = new THREE.Color().setHSL(hue, saturation, lightness, THREE.SRGBColorSpace);
+  const [observedHue, observedSat, observedLight, weight] = seen ?? readCrown(sample, x, z, radius, reading);
   if (weight < 2.5) return fallback;
   const { clamp, smoothstep } = THREE.MathUtils;
   const aerialColour = new THREE.Color().setHSL(

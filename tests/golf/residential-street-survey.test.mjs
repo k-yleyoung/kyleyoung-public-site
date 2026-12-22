@@ -86,7 +86,8 @@ test('the Ryan walk reaches two tactile ramps and five painted bars across the e
   const ramps = crossing.filter(p => p.type === 'crosswalk-ramp');
   const paint = crossing.filter(p => p.type === 'parking-paint');
   assert.equal(ramps.length, 2);
-  assert.equal(paint.length, 20);
+  assert.equal(paint.length, 5);
+  assert.ok(paint.every(bar => bar.road && bar.width === .536), 'drawn with the road under them');
   assert.ok(ramps[0].edge[0] < paint[0].x && ramps[1].edge[0] > paint.at(-1).x);
   for (const [x, z] of [[614.8, 2200], [614.8, 2226], [611, 2231.1], [633, 2231], [645, 2231.1]]) {
     assert.equal(world.streetSurfaceAt(x, z), SURFACE.PATH);
@@ -94,7 +95,7 @@ test('the Ryan walk reaches two tactile ramps and five painted bars across the e
   for (const bar of paint) assert.equal(world.streetSurfaceAt(bar.x, bar.z), SURFACE.ROAD);
   const buf = new GeoBuffer();
   buildStreetItems(buf, world, [...ramps, ...paint]);
-  assert.ok(buf.pos.every(Number.isFinite) && buf.mat.includes(MAT.CONCRETE) && buf.mat.includes(MAT.PARKING_PAINT));
+  assert.ok(buf.pos.every(Number.isFinite) && buf.mat.includes(MAT.CONCRETE));
   assert.ok(buf.triangles < 340);
 });
 
@@ -178,10 +179,12 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
   assert.deepEqual(renderedAt(transition), new Set(['3,0', '3,1']));
   const atJunction = renderedAt(junction);
   assert.ok(atJunction.has('3,0') && atJunction.has('3,1') && atJunction.has('4,0'));
-  for (const point of [[854.2, 1986], [903.9, 1985.3]]) {
-    const styles = renderedAt(point);
-    assert.ok(styles.has('3,0') && styles.has('4,0') && !styles.has('2,0'), coordinate(point));
-  }
+  // Woodward is concrete down to Herriman (photos 4268, 4272 and 4289; 4517 shows this last block), and their corner with it.
+  const corner = renderedAt([854.2, 1986]);
+  assert.ok(corner.has('3,0') && corner.has('3,1') && corner.has('4,1'), [...corner].join(' '));
+  assert.ok(!corner.has('2,0') && !corner.has('2,1'), [...corner].join(' '));
+  const edgerton = renderedAt([903.9, 1985.3]);
+  assert.ok(edgerton.has('3,0') && edgerton.has('4,0') && !edgerton.has('2,0'), [...edgerton].join(' '));
   for (const point of [[586.5, 2062.6], [586.4, 2148.2], [715.8, 2146.7], [806.6, 2145.8],
     [906, 2144.7], [809.1, 2237.9], [621.1, 2239.6]]) {
     const styles = renderedAt(point);

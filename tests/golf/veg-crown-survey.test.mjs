@@ -1,0 +1,119 @@
+// The survey's crowns at their real reach (veg-crown-survey.js), crown starts and closed woods (veg-trees.js).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { SURFACE } from '../../public/golf/js/config.js';
+import { loadCityWorld } from '../../public/golf/js/world.js';
+import { crownStart, residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
+import { CROWN_REACH, MEASURED_REACH, ROADSIDE_UNKNOWN, SURVEYED_POLES, WALL_RETURNS, WOODS_GAPS, trueCrowns } from '../../public/golf/js/veg-crown-survey.js';
+
+const { leafAlbedo, woodsGrid } = await import('../../public/golf/js/veg-trees.js');
+const { Color } = await import('three');
+const data = new URL('../../public/golf/data2/', import.meta.url);
+const city = () => loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
+const { floor } = CROWN_REACH;
+CROWN_REACH.floor = 0;
+const before = await city();
+CROWN_REACH.floor = floor;
+const after = await city();
+const list = w => Array.from({ length: w.trees.length / 5 }, (_, i) => ({ id: w.treeSourceIds[i], row: [...w.trees.subarray(i * 5, i * 5 + 5)] }));
+const old = list(before), now = list(after), at = (rows, step) => new Set(Array.from({ length: rows.length / step }, (_, i) => rows[i * step] + ',' + rows[i * step + 1]));
+const spot = ({ row: [x, z] }) => Math.floor(x) + ',' + Math.floor(z);
+const poles = at(SURVEYED_POLES, 2), profile = residentialCrownLookup(after.course);
+
+// Metres from a point to the nearest building wall, and that building's ridge.
+const beside = (x, z) => {
+  let near = [Infinity, 0];
+  for (const b of after.course.buildings) for (const [i, [ax, az]] of (b.poly ?? []).entries()) {
+    if (Math.abs(ax - x) > 400 || Math.abs(az - z) > 400) break;
+    const [bx, bz] = b.poly[(i + 1) % b.poly.length], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    const d = Math.hypot(x - ax - t * dx, z - az - t * dz);
+    if (d < WALL_RETURNS.reach && (d < near[0] || b.ridge > near[1])) near = [d, Math.max(near[1], b.ridge)];
+  }
+  return near;
+};
+
+test('poles and roof edges go, every other tree keeps its place, height, type, order and id, and no crown shrinks', () => {
+  const left = new Map(now.map(t => [t.id, t]));
+  let last = -1, wasPole = 0, wasRoof = 0;
+  for (const t of old) {
+    const u = left.get(t.id);
+    if (!u) {
+      if (poles.has(spot(t))) { wasPole++; continue; }
+      // Within a stride of a wall, small, and no higher than its roof.
+      const [d, ridge] = beside(t.row[0], t.row[1]);
+      assert.ok(d < WALL_RETURNS.reach && t.row[3] <= WALL_RETURNS.radius && t.row[2] <= ridge + WALL_RETURNS.above, String(t.row));
+      wasRoof++;
+      continue;
+    }
+    assert.deepEqual([u.row[0], u.row[1], u.row[2], u.row[4]], [t.row[0], t.row[1], t.row[2], t.row[4]]);
+    assert.ok(u.row[3] >= t.row[3], String(t.row));
+    const k = now.indexOf(u, last + 1);
+    assert.ok(k > last, 'order');
+    last = k;
+  }
+  assert.ok(wasPole > poles.size * .8, `${wasPole} of ${poles.size}`);
+  assert.ok(wasRoof > 900 && wasRoof < 1300, String(wasRoof));
+});
+
+test('trees that a photo module placed, shaped or named are left alone', () => {
+  const theirs = new Set([before.course.treeCrownProfiles, before.course.treeSpecies, before.course.photoTrees].flatMap(r => r ?? []).map(r => Math.floor(r[0]) + ',' + Math.floor(r[1])));
+  const was = new Map(old.map(t => [t.id, t.row]));
+  let checked = 0;
+  for (const t of now) if (theirs.has(spot(t))) { assert.deepEqual(t.row, was.get(t.id)); checked++; }
+  assert.ok(checked > 1500, String(checked));
+  // A laser crown profile is found by its tree's listed radius: every one that matched still does.
+  const fitted = old.filter(t => profile(...t.row) && !poles.has(spot(t))), here = new Map(now.map(t => [t.id, t.row]));
+  assert.ok(fitted.length > 9000, String(fitted.length));
+  for (const t of fitted) assert.deepEqual(here.get(t.id), t.row);
+  // The scan's own fits reach .23 of the height at least; rows of a photo module or of the airport sheet are as given.
+  const thin = fitted.filter(t => !theirs.has(spot(t))).filter(({ row }) => { const c = profile(...row); return row[2] >= 9 && !c.colour && Math.sqrt(c.major * c.minor) < row[2] * .2; });
+  assert.ok(thin.length < 40, String(thin.length));
+});
+
+test('the crowns of the outer woods cover their ground as the town survey does', () => {
+  // Share of 2 m squares under a crown, in the wood west of National Street (photo 0629), and the town's thin tall trees.
+  const cover = trees => {
+    const near = trees.map(t => t.row).filter(([x, z]) => x > 1770 && x < 1830 && z > 3240 && z < 3320);
+    let under = 0, all = 0;
+    for (let x = 1781; x < 1820; x += 2) for (let z = 3251; z < 3310; z += 2) { all++; if (near.some(t => Math.hypot(t[0] - x, t[1] - z) < t[3])) under++; }
+    return under / all;
+  };
+  assert.ok(cover(now) > cover(old) * 1.5, `${cover(old)} to ${cover(now)}`);
+  const thin = trees => trees.filter(({ row }) => !row[4] && row[2] >= 14 && row[3] < row[2] * .16 && !profile(...row)).length;
+  assert.ok(thin(now) < thin(old) * .12, `${thin(old)} to ${thin(now)}`);
+});
+
+test('the trees that close the woods have their own ids and stand on open ground away from the runways', () => {
+  const known = new Set(old.map(t => t.id)), added = now.filter(t => !known.has(t.id));
+  assert.equal(added.length, WOODS_GAPS.length / 3);
+  assert.equal(new Set(now.map(t => t.id)).size, now.length);
+  const runway = [[4752.4, 2540.6, 5457.1, 3496.9], [4768.3, 3530.7, 5239.2, 2573]];
+  for (const { row: [x, z, h, r] } of added) {
+    assert.equal(after.buildingAt(x, z), null, `${x},${z}`);
+    assert.equal(after.streetSurfaceAt(x, z), SURFACE.ROUGH, `${x},${z}`);
+    assert.ok(h >= 5 && h <= 20 && r <= h * .42, `${x},${z}`);
+    for (const [ax, az, bx, bz] of runway) {
+      const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+      assert.ok(Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)) > 100, `${x},${z}`);
+    }
+  }
+});
+
+test('the measured tables hold each tree once, at a believable size', () => {
+  assert.equal(poles.size * 2, SURVEYED_POLES.length);
+  assert.equal(at(MEASURED_REACH, 3).size * 3, MEASURED_REACH.length);
+  assert.equal([...at(ROADSIDE_UNKNOWN, 2)].filter(k => poles.has(k)).length, 0);
+  for (let i = 2; i < MEASURED_REACH.length; i += 3) assert.ok(MEASURED_REACH[i] >= 2 && MEASURED_REACH[i] <= 11);
+  const given = { trees: new Float32Array(5), treeSourceIds: new Uint32Array(1) };
+  assert.equal(trueCrowns({}, given), given, 'other courses are left alone');
+});
+
+test('tall town trees fork low, woods hang to the ground, and no leaf is greener than the photos show', () => {
+  assert.ok(crownStart(10) >= 2.2 && crownStart(24) <= 4.2);
+  const grove = Float32Array.from(Array.from({ length: 9 }, (_, i) => [i % 3 * 8, Math.floor(i / 3) * 8, 12, 4, 0]).flat());
+  assert.ok(woodsGrid(grove, () => ({ town: false }))(8, 8));
+  assert.ok(!woodsGrid(grove, () => ({ town: true }))(8, 8));
+  assert.ok(!woodsGrid(grove, () => ({ town: false }))(80, 80));
+  for (const c of [0x46692f, 0x4c7a33, 0x3f6630, 0x637f46]) { const { r, g } = leafAlbedo(new Color(c)); assert.ok(g / r < 1.42, c.toString(16) + ' ' + g / r); }
+});

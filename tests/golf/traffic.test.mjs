@@ -286,8 +286,9 @@ test('Traffic: empty optional controls do not change a seeded run', () => {
   // the car-looks Street View survey (more pickups and SUVs, mostly white, black, silver, grey, red and dark blue).
   // 21 Dec 2026: drivers on blocks longer than their 160 m plan keep planning instead of vanishing at the block's end,
   // a car following another through the same turn keeps its distance along the turn, and waiting at a junction is
-  // not a jam.
-  assert.equal(fingerprint(plain), '0fac06f3ec6abd4c');
+  // not a jam. Traffic also draws five more real models of car (hatchback, electric sedan, off-roader, full-size SUV and
+  // mid-size pickup), each at its own size; with the earlier models alone the run is still 0fac06f3ec6abd4c.
+  assert.equal(fingerprint(plain), '807cb8dede259a0a');
   const hooked = new Traffic(lanes, { rng: seeded(21), maxCars: 30, signals: [], stopSigns: [] });
   hooked.setObstacles([]);
   hooked.snapshot();
@@ -691,5 +692,26 @@ test('Traffic: snapshot and applySnapshot reproduce the cars exactly; bad snapsh
     [[1, 'boat', 0, 5, 3, 0, 0, -1, 1, 0]], [[1, 'car', 0, 5, 3, 0, -99999, -1, 1, 0]]]) {
     assert.equal(b.applySnapshot(bad), false, JSON.stringify(bad));
     assert.deepEqual(view(b), keep);
+  }
+});
+
+test('every car keeps the fields it was made with, in one order, so the step stays optimised', () => {
+  const make = Traffic.prototype._newCar, born = new Map();
+  Traffic.prototype._newCar = function (...a) { const car = make.apply(this, a); born.set(car.id, Object.keys(car).join()); return car; };
+  try {
+    const traffic = new Traffic(lanes, { rng: seeded(5), maxCars: 20 }), met = new Set();
+    for (let i = 0; i < 60 * 60; i++) {
+      // Somebody stands in front of one car after another, and now and then a siren comes up behind.
+      const c = traffic.cars[(i / 300 | 0) % traffic.cars.length], fx = Math.sin(c.heading), fz = -Math.cos(c.heading);
+      traffic.setObstacles(i % 300 < 200 ? [{ x: c.x + 9 * fx, z: c.z + 9 * fz, r: 0.45, speed: 0 }] : []);
+      traffic.setSirens?.(i % 900 > 700 ? [{ x: c.x - 25 * fx, z: c.z - 25 * fz, fx, fz, heading: c.heading, speed: 14, siren: true, length: 4.8, width: 1.9, r: 2.4 }] : []);
+      traffic.step(1 / 60);
+      for (const car of traffic.cars) met.add(car);
+    }
+    assert.ok(met.size >= 20);
+    assert.equal(new Set(born.values()).size, 1, 'one order of fields for all');
+    for (const car of met) assert.equal(Object.keys(car).join(), born.get(car.id));
+  } finally {
+    Traffic.prototype._newCar = make;
   }
 });

@@ -2,31 +2,31 @@ import { galleryRenderer } from './gallery-renderer.js';
 
 // A still per selected model or angle. Reuse a single device and keep the snapshot in
 // the 2D canvas so idle menus need no render loop or persistent GPU resources.
-let studio;
-let idle;
+// Models with GLSL of their own (aircraft-skin.js) need the WebGL renderer: `shaders`.
+const studios = new Map(), waiting = new Map(), timers = new Map();
 function retire(renderer) {
-  if (studio !== renderer) return;
-  studio = null;
+  const kind = [...studios].find(([, r]) => r === renderer)?.[0];
+  if (kind === undefined) return;
+  studios.delete(kind);
   renderer.dispose();
   renderer.forceContextLoss?.();
 }
 
-let opening;
-async function getStudio() {
-  if (studio) return studio;
-  opening ??= galleryRenderer().then(renderer => {
-    studio = renderer;
+async function getStudio(shaders) {
+  if (studios.has(shaders)) return studios.get(shaders);
+  if (!waiting.has(shaders)) waiting.set(shaders, galleryRenderer(shaders ? { useGPU: false } : undefined).then(renderer => {
+    studios.set(shaders, renderer);
     renderer.onDeviceLost = () => retire(renderer);
     return renderer;
-  }).finally(() => { opening = null; });
-  return opening;
+  }).finally(() => { waiting.delete(shaders); }));
+  return waiting.get(shaders);
 }
 
-export function renderModel(canvas, scene, camera) {
+export function renderModel(canvas, scene, camera, { shaders = false } = {}) {
   let closed = false;
-  getStudio().then(renderer => {
-    clearTimeout(idle);
-    idle = setTimeout(() => retire(renderer), 30000);
+  getStudio(shaders).then(renderer => {
+    clearTimeout(timers.get(shaders));
+    timers.set(shaders, setTimeout(() => retire(renderer), 30000));
     if (closed) return;
     renderer.setSize(canvas.width, canvas.height, false);
     renderer.render(scene, camera);

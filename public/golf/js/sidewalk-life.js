@@ -262,8 +262,9 @@ export class SidewalkFlow {
     }
     this.scores.fill(0);
     this.base = lane;
+    const near = p._pace > 2 && !p._friend ? 12 ** 2 : 25; // how far neighbour() looks
     for (const q of crowd.peds) {
-      if (q === p || q.state === 'down' || q.state === 'gone') continue;
+      if (!((q.x - p.x) ** 2 + (q.z - p.z) ** 2 < near) || q === p || q.state === 'down' || q.state === 'gone') continue;
       this.neighbour(p, q, rx, rz, offset, false);
     }
     for (const q of crowd._ctx.passers ?? crowd._ctx.players) {

@@ -106,7 +106,7 @@ test('automatic garage doors and trim fit under a measured low eave', () => {
   const buf = new GeoBuffer();
   const built = buildBuilding(buf, b, { ground: flatGround });
   const doors = verticesFor(buf, MAT.GARAGE);
-  const trim = verticesFor(buf, MAT.PLAIN).filter(([, , z]) => Math.abs(z - 7.02) < 1e-6);
+  const trim = verticesFor(buf, MAT.PLAIN).filter(([, , z]) => Math.abs(z - 7.052) < 1e-6);
   const wallTop = built.floor + built.eave;
   assert.ok(doors.length >= 4 && trim.length >= 4);
   assert.ok(Math.max(...doors.map(([, y]) => y)) <= wallTop - 0.15 + 1e-6);

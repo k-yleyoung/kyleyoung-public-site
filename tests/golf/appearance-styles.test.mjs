@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import './three-register.mjs';
 import { Color, Matrix4, Vector3 } from 'three';
-import { DEFAULT_LOOK, HAIR_COLOURS, HAIRCUTS, hairColour, haircut, hairIndex, validLook } from '../../public/golf/js/appearance.js';
+import { starterLook, DEFAULT_LOOK, HAIR_COLOURS, HAIRCUTS, hairColour, haircut, hairIndex, validLook } from '../../public/golf/js/appearance.js';
 import { LOOKS, People } from '../../public/golf/js/people.js';
 import { RoamNet } from '../../public/golf/js/roam-net.js';
 
@@ -63,4 +63,18 @@ test('cut changes leave body proportions intact and batch each silhouette indepe
       assert.ok(triangles < 3600, String(triangles));
     }
   } finally { people.dispose(); }
+});
+
+test('a new player gets a look of their own once, and keeps it on that device', t => {
+  const kept = new Map(), before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const use = value => Object.defineProperty(globalThis, 'localStorage', { value, configurable: true, writable: true });
+  t.after(() => before ? Object.defineProperty(globalThis, 'localStorage', before) : delete globalThis.localStorage);
+  use({ getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) });
+  const first = starterLook(() => .99);
+  assert.ok(validLook(first));
+  assert.deepEqual(starterLook(() => 0), first, 'not drawn again');
+  kept.clear();
+  assert.notDeepEqual(starterLook(() => 0), first);
+  use({ getItem() { throw new Error('blocked'); } });
+  assert.equal(starterLook(() => .99), DEFAULT_LOOK, 'a browser that keeps nothing gets the plain one');
 });

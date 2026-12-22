@@ -1,5 +1,5 @@
-// Nightclub interiors: "The Velvet Rail" (layout.nightclub === 'rail') and
-// "Afterglow" (=== 'glow'). Architecture, furnishings, signage and lighting only.
+// Nightclub interiors: "The Velvet Rail" (layout.nightclub === 'rail'),
+// "Afterglow" (=== 'glow') and "The Gilt" (=== 'gilt'). Architecture, furnishings, signage and lighting only.
 // Everything is batched per material; all resources are created fresh per room.
 import * as THREE from 'three';
 
@@ -27,6 +27,15 @@ export const NIGHTCLUB_THEMES = {
     a: 0x26e6ff, b: 0xff2fb8, c: 0x8b3cff, cone: [0x8a4cff, 0x26d8ff], amb: 0.42,
     neon: ['#ff36c0', '#3ae8ff'], font: '800 {s}px "Helvetica Neue", Arial, sans-serif',
     text: { main: 'AFTERGLOW', sub: 'NIGHTLY SHOWS · LIVE DJ', marq: 'AFTER HOURS · AFTERGLOW SESSIONS', bar: 'BAR' },
+  },
+  gilt: {
+    name: 'The Gilt', bpm: 112,
+    wall: 0x17372c, wain: 0x0c1a14, trim: 0xd9b45a, floor: 0x111a14, carpet: 0x0b2a1e, ceil: 0x0a1410,
+    stage: 0x0b1711, stageTop: 0x12291f, booth: 0x2c6b4f, boothBase: 0x0e1b15, table: 0x101c16, tableTop: 0x1e3527,
+    metal: 0xd9b45a, pole: 0xf0cc70, backdrop: 0x123d2c, barFront: 0x11251c, dance: 0x070d0a, mirror: 0x3a4438,
+    a: 0xffd27a, b: 0x3ddb8a, c: 0xf8e6b0, cone: [0xffd27a, 0x39d98a], amb: 0.44,
+    neon: ['#f5c45a', '#39d98a'], font: 'italic 700 {s}px Georgia, "Times New Roman", serif',
+    text: { main: 'THE GILT', sub: 'BURLESQUE · COCKTAILS · NIGHTLY', marq: '★ TONIGHT · THE GILDED REVUE ★', bar: 'COCKTAILS' },
   },
 };
 
@@ -185,7 +194,7 @@ function pool(B, x, y, z, r, c, strength = 1) {
 }
 
 export function buildNightclub(layout = {}) {
-  const style = layout && layout.nightclub === 'glow' ? 'glow' : 'rail';
+  const style = layout && NIGHTCLUB_THEMES[layout.nightclub] ? layout.nightclub : 'rail';
   const T = NIGHTCLUB_THEMES[style];
   const rail = style === 'rail';
   const group = new THREE.Group(); group.name = `Nightclub ${T.name}`;
@@ -526,7 +535,7 @@ export function buildNightclub(layout = {}) {
   // ---------- Materials + meshes ----------
   const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
   const basic = (o) => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, ...o });
-  const additive = (o) => basic({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, ...o });
+  const additive = (o) => basic({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...o });
   const wallTex = makeTexture(wallCanvas(style), true);
   const signTex = makeTexture(signAtlas(T), false);
   const meshes = [

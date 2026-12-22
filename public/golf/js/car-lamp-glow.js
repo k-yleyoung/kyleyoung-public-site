@@ -2,11 +2,13 @@
 // One instanced draw per batch. Each halo faces along its lamp, so it fades as the camera moves
 // round to the side and vanishes from behind, and it dims in daylight (uNight) without changing size.
 import * as THREE from 'three';
+import { uploadPrefix } from './upload-prefix.js';
 
 const VERT = /* glsl */ `
   uniform float uNight;
   varying vec2 vUv;
   varying vec3 vTint;
+  varying float vFar;
   #include <fog_pars_vertex>
   void main() {
     vUv = position.xy * 2.0;
@@ -28,7 +30,9 @@ const VERT = /* glsl */ `
     #endif
     vTint *= facing * mix(.16, 1.0, uNight);
     // Lift the sprite off the lens towards the eye and keep a few pixels of halo at range.
-    float grow = size * (1.0 + dist * .01);
+    // Close to, the lens itself is seen shining and the halo is only a haze round it.
+    vFar = smoothstep(2.0, 15.0, dist);
+    float grow = size * (mix(.6, 1.0, vFar) + dist * .01);
     vec4 mvPosition = viewMatrix * vec4(centre + toEye * min(.32, dist * .4), 1.0);
     mvPosition.xy += position.xy * grow;
     gl_Position = projectionMatrix * mvPosition;
@@ -38,12 +42,13 @@ const VERT = /* glsl */ `
 const FRAG = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vTint;
+  varying float vFar;
   #include <fog_pars_fragment>
   void main() {
     float r = length(vUv);
     if (r > 1.0) discard;
-    float glow = exp(-r * r * 16.0) * 1.15 + exp(-r * 3.8) * .3;
-    glow += exp(-abs(vUv.y) * 34.0) * exp(-abs(vUv.x) * 2.6) * .22;
+    float glow = exp(-r * r * 16.0) * mix(.12, 1.15, vFar) + exp(-r * 3.8) * mix(.2, .3, vFar);
+    glow += exp(-abs(vUv.y) * 34.0) * exp(-abs(vUv.x) * 2.6) * mix(.06, .22, vFar);
     glow *= 1.0 - smoothstep(.7, 1.0, r);
     vec3 colour = vTint * glow;
     #ifdef USE_FOG
@@ -65,6 +70,9 @@ export const LAMP_GLOW = Object.freeze({
   reverse: Object.freeze({ colour: [.75, .78, .85], size: .5 }),
   signal: Object.freeze({ colour: [1, .46, .04], size: .55 }),
 });
+
+const UP = new THREE.Vector3(0, 1, 0);
+const AHEAD = new THREE.Quaternion().setFromAxisAngle(UP, Math.PI), BEHIND = new THREE.Quaternion().setFromAxisAngle(UP, 0);
 
 export class LampGlow {
   /**
@@ -90,11 +98,8 @@ export class LampGlow {
     this.count = 0;
     this._t = new THREE.Matrix4();
     this._m = new THREE.Matrix4();
-    this._q = new THREE.Quaternion();
     this._p = new THREE.Vector3();
     this._s = new THREE.Vector3();
-    this._up = new THREE.Vector3(0, 1, 0);
-    this._c = new THREE.Color();
   }
 
   begin() { this.count = 0; }
@@ -106,12 +111,11 @@ export class LampGlow {
   add(parent, x, y, z, forward, type, strength = 1) {
     if (this.count >= this.cap || !(strength > 0)) return this.count < this.cap;
     const look = LAMP_GLOW[type];
-    this._q.setFromAxisAngle(this._up, forward ? Math.PI : 0);
-    this._t.compose(this._p.set(x, y, z), this._q, this._s.setScalar(look.size));
+    this._t.compose(this._p.set(x, y, z), forward ? AHEAD : BEHIND, this._s.setScalar(look.size));
     const i = this.count++;
     this.mesh.setMatrixAt(i, this._m.multiplyMatrices(parent, this._t));
-    const [r, g, b] = look.colour;
-    this.mesh.setColorAt(i, this._c.setRGB(r * strength, g * strength, b * strength));
+    const rgb = look.colour, to = this.mesh.instanceColor.array;
+    to[i * 3] = rgb[0] * strength; to[i * 3 + 1] = rgb[1] * strength; to[i * 3 + 2] = rgb[2] * strength;
     return true;
   }
 
@@ -119,11 +123,7 @@ export class LampGlow {
   end(visible = true) {
     const n = visible ? this.count : 0;
     this.mesh.count = n;
-    for (const attribute of [this.mesh.instanceMatrix, this.mesh.instanceColor]) {
-      if (!n) continue;
-      attribute.clearUpdateRanges();
-      attribute.addUpdateRange(0, n * attribute.itemSize);
-      attribute.needsUpdate = true;
-    }
+    uploadPrefix(this.mesh.instanceMatrix, n);
+    uploadPrefix(this.mesh.instanceColor, n);
   }
 }

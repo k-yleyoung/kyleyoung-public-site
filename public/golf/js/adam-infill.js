@@ -24,22 +24,6 @@ const lots=new Map([
     blankFaces:['back'],planting:[bush(.069,.96,.64,'#4c602e'),bush(.195,1.18,.7,'#536730')],
     grass:[-60,-1028,-42,-1001],
   }],
-  // Tomahawk. The driveway terminates at the north end of the hip.
-  // Keep the original playable rear entry and its small concrete pad.
-  [82,{
-    anchor:[-107.4,-927.4],context:[3422,3426],
-    style:brick('#966a53','#53625f',cream),
-    driveway:slab([[-122.22,-926.1],[-117.69,-926.06],[-112.53,-925.71],[-107.49,-924.43]],[6.32,5.36,5.21,5.93]),
-    entryWalks:[walk([[-109.75,-922.6],[-109.71,-919.16],[-108.41,-919.18]]),
-      slab([[-96.64,-919.04],[-93.74,-919.12]],[5.88,5.9])],
-    features:[garage(.163,5.07,'#e7e2d6'),lamp(.316),door(.431,'#3b4a43'),lamp(.383),
-      porch(.364,.519,1.47,'shed',2,{roofRise:.42,colour:cream}),
-      picture(.61,2.39),sash(.792,1.14,'#424a41'),sash(.91,1.14,'#424a41'),
-      drain(.018),drain(.979),door(.706,cream,.84,'back'),lamp(.641,'back'),
-      picture(.482,2.2,.72,1.32,'back'),sash(.173,1.21,null,.9,1.23,'back')],
-    planting:[bed(.62,3.05,.91,5,'#bd8661'),bush(.77,1.42,.92),bush(.91,1.63,.86,'#465d2e')],
-    grass:[-120.5,-931,-107.55,-905],
-  }],
   // Adam. Three small gables interrupt the warmer roof above a long
   // facade. Leave the lower southern hip clear of the dormers.
   [94,{

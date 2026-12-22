@@ -292,6 +292,7 @@ export class PhoneSystem {
     if (top) top.el = page;
     const dark = this.dark();
     if (dark && top && top.id !== 'call') page.classList.add('ph-dark');
+    if (top) page.classList.toggle('ph-lit', this.prefs.appearance === 'light'); // chosen, not just daytime
     const has = (sel) => page.matches(sel) || !!page.querySelector(sel);
     const light = !!top && ((!page.classList.contains('ph-dark') && has('.ph-appbar')) || has('.ph-browser'));
     const full = top?.id === 'camera' && page.classList.contains('ph-cam');

@@ -17,7 +17,7 @@ test('road cells cull distant triangles and preserve position and paint at every
   const { group, material, dispose } = buildRoads(world, {});
   try {
     assert.equal(group.children.length, 3);
-    assert.equal(group.children.reduce((n, m) => n + m.geometry.index.count / 3, 0), 3200);
+    assert.equal(group.children.reduce((n, m) => n + m.geometry.drawRange.count / 3, 0), 3200);
     assert.ok(group.children.every(m => m.material === material && m.geometry.index.array instanceof Uint16Array));
     const visible = new PerspectiveCamera(62, 1, 0.1, 190);
     visible.position.set(0, 24, 40);
@@ -74,7 +74,7 @@ test('overlapping junctions share a finish and leave local wear outside the infi
   try {
     assert.equal(group.children.length, 1);
     const { geometry } = group.children[0];
-    assert.equal(geometry.index.count / 3, 28 * 8 + 2 * 14, 'same three ribbons and two fans');
+    assert.equal(geometry.drawRange.count / 3, 28 * 8 + 2 * 14, 'same three ribbons and two fans');
     const { position, aRoad, aStyle, aJoinSurface } = geometry.attributes;
     const wear = new Set();
     let atT = 0, endCap = 0;
@@ -103,6 +103,47 @@ test('overlapping junctions share a finish and leave local wear outside the infi
     assert.ok(atT > 30 && endCap > 20);
     assert.match(material.fragmentShader, /matCorridor = roadAxis \* laneFade/);
     assert.match(material.fragmentShader, /wheelPath = mix\([^;]+laneFade\)/);
+  } finally {
+    dispose();
+  }
+});
+
+test('a far road chunk draws a fraction of its triangles over the same ground', () => {
+  const hills = (x, z) => 3 * Math.sin(x / 90) + 0.02 * z;
+  const world = {
+    heightAt: hills,
+    course: {
+      bounds: { minX: -256, maxX: 256, minZ: -256, maxZ: 256 },
+      junctions: [[0, 0]],
+      roads: [{ kind: 'residential', width: 8, pts: [[-240, -40], [-90, -40], [0, 0]], a: -1, b: 0 },
+        { kind: 'residential', width: 8, pts: [[0, 0], [240, 10]], a: 0, b: -1 }],
+    },
+  };
+  const { group, dispose } = buildRoads(world, {});
+  try {
+    const camera = new PerspectiveCamera(62, 1, 0.1, 5000), renderer = { info: { render: { frame: 0 } } };
+    for (const mesh of group.children) {
+      const { geometry } = mesh, near = geometry.drawRange.count;
+      const drawnFrom = (x) => { camera.position.set(x, 20, 0); camera.updateMatrixWorld(true); mesh.onBeforeRender(renderer, group, camera); return { ...geometry.drawRange }; };
+      assert.deepEqual(drawnFrom(0), { start: 0, count: near });
+      const far = drawnFrom(2000);
+      assert.deepEqual(far, { start: near, count: geometry.index.count - near });
+      assert.ok(far.count < near / 5, `${far.count / 3} of ${near / 3} triangles`);
+      const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+      const under = (x, z) => { ray.ray.origin.set(x, 50, z); return ray.intersectObject(mesh)[0]?.point.y; };
+      let compared = 0;
+      for (let x = -230; x <= 230; x += 3.7) for (const across of [-3.6, 0.3, 3.6]) {
+        const z = (x < -90 ? -40 : x < 0 ? -40 * -x / 90 : x / 24) + across;
+        geometry.setDrawRange(0, near); const close = under(x, z);
+        geometry.setDrawRange(far.start, far.count); const away = under(x, z);
+        if (close === undefined) continue;
+        assert.ok(away !== undefined, `still paved at ${x}, ${z}`);
+        assert.ok(Math.abs(away - close) < 0.09, `${away - close} m at ${x}, ${z}`);
+        compared++;
+      }
+      assert.ok(compared > 300);
+      assert.deepEqual(drawnFrom(0), { start: 0, count: near }, 'near again');
+    }
   } finally {
     dispose();
   }

@@ -151,7 +151,7 @@ export class AirportLife {
     this.fleet.update(dt, this.focus, this.seenXZ);
     this.buildSolids();
     const night = r.visibleWeather?.night ?? 0;
-    this.view.update(dt, this.traffic, cam, { night, viewport: r.renderer?.domElement?.height ?? 800 });
+    this.view.update(dt, this.traffic, cam, { night, viewport: r.drawnHeight ?? 800, groundAt: this.terrain });
     this.stepWrecks(dt);
     this.stepRadio();
   }
@@ -264,7 +264,7 @@ export class AirportLife {
   }
   removeWreck(w) {
     this.group.remove(w.root);
-    w.root.traverse((o) => { if (o.geometry && o.geometry !== this.flameGeo) o.geometry.dispose(); });
+    w.root.traverse((o) => { if (o.geometry && o.geometry !== this.flameGeo && !o.geometry.userData.shared) o.geometry.dispose(); });
     this.wrecks.splice(this.wrecks.indexOf(w), 1);
   }
   stepWrecks(dt) {

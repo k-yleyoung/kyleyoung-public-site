@@ -33,7 +33,10 @@ export class Indicators {
 }
 
 function text(el,value) {
-  if (el.textContent !== value) el.textContent = value;
+  const t = el.firstChild; // changed in place: a new text node makes the browser style the dash again
+  if (t && t.nodeType === 3 && !t.nextSibling) {
+    if (t.data !== value) t.data = value;
+  } else if (el.textContent !== value) el.textContent = value;
 }
 
 export function roadDisplay(h,request) {

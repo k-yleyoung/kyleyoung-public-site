@@ -1183,7 +1183,7 @@ export class TownLife {
   showroom(kind = 'roadster', notice = '') {
     if (!this.atDealer() || !Object.hasOwn(DEALER_CATALOG, kind)) return;
     this.wallet.refresh();
-    const tracked = kind === 'crawler', loan = tracked ? 'Pioneer' : 'Wren';
+    const tracked = kind === 'crawler', loan = tracked ? 'Ripsaw' : 'MX-5';
     const offer = DEALER_CATALOG[kind],
       name = carName(offer),
       r = this.r;

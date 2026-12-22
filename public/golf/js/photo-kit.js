@@ -31,6 +31,12 @@ export function box([x0, z0], [x1, z1], datum, eave, ridge, type = 'gable', run 
     d: +Math.abs(x1 - x0).toFixed(2), datum, eave, ridge, type, ridgeDir: run === 'ns' ? 0 : +(Math.PI / 2).toFixed(4), ...extra };
 }
 
+// Roof sections refitted to the laser scan: sections(heading, datum, [x, z, w, d, eave, ridge, type, run], …).
+// w runs along the heading, d across it; the ridge follows w, or d when run is 'd'.
+export const sections = (angle, datum, ...rows) => rows.map(([x, z, w, d, eave, ridge, type = 'gable', run = 'w', extra]) => ({
+  c: [x, z], w, d, angle, datum, eave, ridge, type, ridgeDir: +(run === 'd' ? angle + Math.PI / 2 : angle).toFixed(4),
+  heading: 'compass', continuous: true, ...extra }));
+
 // Roof sections in a building's own frame (u to the viewer's right facing
 // the front, v toward the street, metres from the outline's box centre):
 // frame(cx, cz, front, datum) returns (u0, u1, v0, v1, eave, ridge, type,
@@ -58,6 +64,7 @@ const LIGHT_REACH = 75;
  * light: [id, { street, camera, views, kind, from, storeys, roofType, parts, style }]: seen from up to 75 m or partly
  *   hidden. The measured outline and roof and the generated openings stay; style sets only what the photo shows.
  * gone: [id, { views, seen, at }]: the photos show a lawn or lot there. at: the outline centre.
+ * again: true on a row: the first survey had styled this building by eye; the row's clearer picture replaces that.
  */
 export function photoPass({ name, homes = [], light = [], gone = [] }) {
   const table = rows => new Map(rows);
@@ -71,24 +78,36 @@ export function photoPass({ name, homes = [], light = [], gone = [] }) {
     if (!b || b.fit?.streetReference || b.style?.source === 'seen') return b;
     const row = full.get(b.id) ?? far.get(b.id);
     if (!row || (row.from && b.kind !== row.from)) return b;
-    const { street, camera, views, kind, from, roofType, parts, storeys, extra, keepFeatures, maxDistance, ...survey } = row;
+    const { street, camera, views, kind, from, roofType, parts, storeys, extra, keepFeatures, maxDistance, again: redone, ...survey } = row;
     const facts = { ...(kind ? { kind } : {}), ...(storeys ? { storeys } : {}), ...extra };
     const measured = roof(b, row);
     if (far.has(b.id)) {
       if (!b.poly?.some(([x, z]) => Math.hypot(x - camera[0], z - camera[1]) < LIGHT_REACH)) return b;
-      return { ...b, ...(measured ? { roofParts: measured } : {}), ...facts,
+      return { ...b, ...(row.outline ? { poly: row.outline } : {}), ...(measured ? { roofParts: measured } : {}), ...facts,
         style: { ...b.style, ...row.style, source: 'seen', photoReference: { street, camera, views } } };
     }
     const fitted = applyStreetFit(b, { keep: keepFeatures ?? (() => false), ...survey,
       streetReference: { street, camera, views, ...(maxDistance ? { maxDistance } : {}) },
       ...(measured ? { fit: { ...survey.fit, parts: measured } } : {}) });
-    return fitted === b ? b : { ...fitted, ...facts };
+    if (fitted === b) return b;
+    // Photographed walls and doors replace the roll-up fronts guessed for a workshop.
+    const { workshop, ...seen } = fitted;
+    return { ...seen, ...facts };
   }
+
+  const again = new Set([...full, ...far].filter(([, row]) => row.again).map(([id]) => id));
 
   return {
     name, fit, homeIds: [...full.keys()], lightIds: [...far.keys()], goneIds: [...out.keys()],
     finish(course) {
-      if (!out.size || !Array.isArray(course.buildings)) return;
+      if (!Array.isArray(course.buildings)) return;
+      // street-view-blocks.js leaves buildings with a surveyed style alone, so these are refitted here.
+      if (again.size) course.buildings.forEach((b, i) => {
+        if (!again.has(b?.id) || b.fit?.streetReference || b.style?.photoReference) return;
+        const bare = { ...b, style: { ...b.style, source: undefined } }, fitted = fit(bare);
+        if (fitted !== bare) course.buildings[i] = fitted;
+      });
+      if (!out.size) return;
       const removed = course.buildings.filter(b => out.has(b?.id) && sameSite(b, out.get(b.id).at));
       if (!removed.length) return;
       const drop = new Set(removed);

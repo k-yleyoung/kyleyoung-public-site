@@ -406,7 +406,8 @@ export function landmarkBusinessFit(b) {
     }
   }
   const { workshop, ...rest } = b, { camera, views } = s ?? hut, street = s?.street ?? 'Birch Drive';
-  return { ...rest, ...(s?.kind ? { kind: s.kind } : {}), industrialSite: built.get(b.id), style: { ...b.style, source: 'seen' },
+  // The style names its photos too: a colours-only row for the same building in a later pass finds it already matched.
+  return { ...rest, ...(s?.kind ? { kind: s.kind } : {}), industrialSite: built.get(b.id), style: { ...b.style, source: 'seen', photoReference: { street, camera, views } },
     fit: { ...b.fit, streetReference: { street, camera, views, ...((s?.reach ?? 75) > 39 ? { maxDistance: Math.min(75, s?.reach ?? 75) } : {}) } } };
 }
 

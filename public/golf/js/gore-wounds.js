@@ -11,8 +11,8 @@ import { goreArt, goreMaterial, goreBatch } from './gore-art.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { TORSO_SECTIONS } from './person-shapes.js';
 
-const MAX_WOUNDS = 120;
-const PER_OWNER = 14;
+const MAX_WOUNDS = 180;
+const PER_OWNER = 20;
 const MAX_OWNERS = 32;
 const SOAK_PER_WOUND = 5;
 const LOST_AFTER = 1.5; // seconds unseen before a person's wounds are dropped
@@ -303,7 +303,7 @@ export class GoreWounds {
     if (!owner) return null;
     if (owner.child) return { child: true };
     if (owner.idx < 0) return null;
-    owner.bleed = Math.min(1.6, owner.bleed + profile.bleed);
+    owner.bleed = Math.min(2.4, owner.bleed + profile.bleed);
     owner.hitAt = time;
     owner.kill ||= intense;
     // Cast the shot through this person's parts: the part combat.js reported first, then any.

@@ -5,6 +5,7 @@
 // 113592257 (only seen through foliage), 557833332 and 243591894 (beyond the
 // street fit's distance guard in every frame).
 import { frontage as plkFrontage, applyStreetFit as plkApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: plkWhite, coal: plkCoal, sash: plkSash, door: plkDoor, lamp: plkLamp,
   drain: plkDrain, porch: plkPorch, cladding: plkCladding, bed: plkBed,
@@ -83,12 +84,14 @@ plkSurvey('West Polk Street', [712.88, 1339.66], [
   // porch with a ribbon of six white sashes and a brown door, timber ramp.
   [898035865, [2470, 2473, 2468], {
     style: plkMetal('#c8ccc8', '#8e989c'),
-    fit: { foundation: { height: .42, material: 'concrete', colour: '#9a978f' } },
-    add: [...[.08, .19, .3, .41].map(u => plkSash(u, .78, null, 1.05, .78)),
-      plkDoor(.54, '#7d4f3a', .42), plkSash(.64, .72, null, 1.05, .78), plkSash(.86, .95, null, .95, 1.15),
-      plkPorch(.44, .64, 1.6, 'none', 0, { railing: true, colour: '#7d6248', deckColour: '#7d6248' }),
-      plkDrain(.01), plkDrain(.99), ...plkLights('left', [.35, .7]), ...plkLights('right', [.3, .65])],
+    fit: { foundation: { height: .42, material: 'concrete', colour: '#9a978f' }, parts: sections(-1.587, 240.73, [720.22, 1359.52, 8.6, 7.3, 3.1, 5.8], [720.19, 1363.97, 8.2, 8.2, 2.6, 5.7, 'gable', 'd'], [721.3, 1355.5, 5.1, 6.7, 2.5, 4.1, 'gable', 'd']) },
+    add: [
+      
+      
+      ...plkLights('left', [.35, .7]), ...plkLights('right', [.3, .65]),
+      ...[.13, .27, .41, .56].map(u => plkSash(u, .78, null, 1.05, .78)), plkSash(.1, .8, null, 1.05, .78, 'right'), plkDoor(.72, '#7d4f3a', .42), plkSash(.88, .85, null, .95, 1.15), plkPorch(.66, .98, 1.6, 'none', 0, { railing: true, colour: '#7d6248', deckColour: '#7d6248' }), plkDrain(.99)],
     planting: [plkBush(.95, 1.4, 1.2, '#4d6b33', 1.1), plkBush(.03, 1.0, .9, '#557236', .8)],
+    outline: [[724.35, 1367.8], [716.35, 1367.93], [716.17, 1356.23], [718.96, 1356.19], [718.9, 1352.49], [723.7, 1352.41], [723.76, 1356.11], [724.16, 1356.1]],
   }],
   // Small grey-tan gable cottage with a brick chimney. Shed porch with
   // white posts across the west half, brown door, block steps.

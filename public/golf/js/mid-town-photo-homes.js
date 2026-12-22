@@ -7,6 +7,7 @@
 // heights from the scan). u runs from the viewer's left while facing each
 // wall (left wall: from the back corner, right wall: from the front corner).
 import { frontage as mtFrontage, applyStreetFit as mtApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: mtWhite, sash: mtSash, door: mtDoor, lamp: mtLamp, drain: mtDrain, porch: mtPorch,
   picture: mtPicture, garage: mtGarage, cladding: mtCladding, bed: mtBed, bush: mtBush, row: mtRow } = mtFrontage;
@@ -565,14 +566,14 @@ mtSurvey('Locust Street', [240.84, 1289.99], [
       // gable across the outline's step at the bay, so it is kept whole (`continuous`).
       { c: [257.4, 1284.78], w: 4.2, d: 6.4, angle: 1.6, eave: 7.0, ridge: 9.4, type: 'gable', ridgeDir: 1.6, datum: 242.951, continuous: true }] },
     add: [
-      mtPorch(.55, 1, 2.4, 'shed', 3, { hipped: true, roofRise: .55, colour: '#f4f2ea', postWidth: .3,
+      mtPorch(.55, 1, 2.4, 'shed', 3, { hipped: true, roofRise: 1.05, colour: '#f4f2ea', postWidth: .3,
         postBase: { colour: '#8e4434', material: 'brick', width: .5, height: .9 }, railing: true,
-        deckColour: '#8e8a82', roofColour: '#7e5646', stepAt: .22, concreteColour: '#c8c4bb' }),
+        deckColour: '#8e8a82', roofColour: '#7e5646', stepAt: .22, concreteColour: '#c8c4bb', eave: 2.5, datum: 243.9 }),
       // The side run takes the open rail (rails and posts) to keep the house inside the near
       // mesh budget; the street front keeps its balusters.
-      mtPorch(0, .66, 2.4, 'shed', 3, { face: 'right', hipped: true, roofRise: .55, colour: '#f4f2ea', postWidth: .3,
+      mtPorch(0, .66, 2.4, 'shed', 3, { face: 'right', hipped: true, roofRise: 1.05, colour: '#f4f2ea', postWidth: .3,
         postBase: { colour: '#8e4434', material: 'brick', width: .5, height: .9 }, railing: true, railPattern: 'open',
-        deckColour: '#8e8a82', roofColour: '#7e5646', stepWidth: 0 }),
+        deckColour: '#8e8a82', roofColour: '#7e5646', stepWidth: 0, eave: 2.5, datum: 243.9 }),
       mtSash(.27, 1.15, null, .35, 2.05), mtDoor(.69, '#f4f2ea', .35), mtSash(.858, .85, null, 1.6, .5),
       { ...mtSash(.31, 1.7, null, 3.6, 1.8), panes: [2, 2] }, mtSash(.75, .75, null, 3.45, 1.65),
       { kind: 'window', u: .3, face: 'front', w: .6, h: 1.1, y: 6.2, style: 'arched', gable: true },
@@ -958,10 +959,10 @@ mtSurvey('Asher Street', [380.49, 2661.28], [
   // north corner. The south side and the east end are buried in vines and
   // trees (1974, 1975).
   [129044734, [1974, 1975], {
-    style: { wall: 'wood', wallColour: '#e3e5e2', roofColour: '#7e6b5e', trim: '#eeeeea', roofMaterial: 'metal' },
+    style: { wall: 'wood', wallColour: '#e3e5e2', roofColour: '#8f8d88', trim: '#eeeeea', roofMaterial: 'metal',  },
     fit: { ...mtBase(.45, '#8f8c86'), floor: 231.95, outlineWalls: false,
       roofOutline: [[388.8, 2666.3], [409.0, 2666.3], [409.0, 2674.3], [388.8, 2674.3]],
-      parts: [{ ...mtGable([398.9, 2670.3], 20.2, 8.0, 1.5708, 231.52, 4.15, 6.85), heading: 'compass' }] },
+      parts: sections(-1.5708, 231.86, [398.89, 2670.31, 20.16, 7.96, 5.92, 8.2]), blankFaces: ['front', 'back'] },
     add: [
       { kind: 'door', u: .412, face: 'right', colour: '#efefea', w: 1.3, h: 1.84, double: true, plain: true },
       mtPorch(.108, 1.0, 1.6, 'flat', 2, { face: 'right', datum: 231.95, eave: 2.4, colour: '#ecece8', postWidth: .07,

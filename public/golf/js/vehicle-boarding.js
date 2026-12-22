@@ -19,21 +19,25 @@ function carFrame(v, x, z) {
 /** A sports car's cushion: the legs go out ahead rather than down. */
 export const lowSeat = (kind) => VEHICLES[kind].seatHeight < 0.4;
 
-/** Start getting in from `at` [x, y, z]: round to the nearer front door, then hips first onto the seat. */
-export function getIn(v, at, time) {
+/**
+ * Start getting in from `at` [x, y, z]: round to the nearer front door, then hips first onto the seat. A rider
+ * (`place` above 0, ride-along.js) goes to the door by their own seat, front or back.
+ */
+export function getIn(v, at, time, place = 0) {
   const [along, across] = carFrame(v, at[0], at[2]);
-  const [sx, , sz] = seatPosition(v, 0), seat = carFrame(v, sx, sz), side = across < 0 ? -1 : 1;
+  const [sx, , sz] = seatPosition(v, place), seat = carFrame(v, sx, sz);
+  const side = place ? (seat[1] < -0.1 || (seat[1] < 0.1 && across < 0) ? -1 : 1) : across < 0 ? -1 : 1;
   const sill = side * (VEHICLES[v.kind].width / 2 + 0.34), door = seat[0] - 0.1;
   const walk = Math.min(0.42, Math.hypot(along - door, across - sill) / RUN);
   return { car: v, vehicle: v.id, out: false, start: time, walk, until: time + walk + SIT_IN + SHUT, ground: at[1],
-    from: [along, across], door, sill, seat, side };
+    from: [along, across], door, sill, seat, side, place };
 }
 
 /** Start stepping out toward where the walker already stands. */
-export function getOut(v, walker, time) {
-  const [, across] = carFrame(v, walker.x, walker.z), [sx, sy, sz] = seatPosition(v, 0);
+export function getOut(v, walker, time, place = 0) {
+  const [, across] = carFrame(v, walker.x, walker.z), [sx, sy, sz] = seatPosition(v, place);
   return { car: v, vehicle: null, out: true, start: time, walk: 0, until: time + STEP_OUT + SHUT, seat: [sx, sy, sz],
-    side: across < 0 ? -1 : 1 };
+    side: across < 0 ? -1 : 1, place };
 }
 
 /**
@@ -60,14 +64,15 @@ export function boardingPose(m, time, walker) {
     heading: v.heading, anim: 'walk', board: e, boardSide: m.side, lowSeat: lowSeat(v.kind), hidden: !open && e > 0.96 };
 }
 
-/** How far that front door stands open, as VehicleViews takes it, or undefined. */
+/** How far that door stands open, as VehicleViews takes it, or undefined. */
 export function boardingDoor(m, id, time) {
   if (!m || m.car.id !== id || time >= m.until) return undefined;
   const t = time - m.start, swing = m.out ? 0.14 : Math.max(0.16, m.walk), done = m.out ? STEP_OUT : m.walk + SIT_IN;
   const pulledOff = clamp((Math.abs(m.car.speed) - PULLED_OFF) / 3);
   const amount = smooth(Math.min(t / swing, 1 - (t - done) / SHUT)) * (1 - pulledOff);
-  return m.side < 0 ? [amount, 0, 0, 0] : [0, amount, 0, 0];
+  const door = (m.place > 1 ? 2 : 0) + (m.side < 0 ? 0 : 1);
+  return [0, 1, 2, 3].map((n) => (n === door ? amount : 0));
 }
 
-/** Whether the seat is still empty while its driver gets in. */
-export const stillOutside = (m, id, time) => !!m && !m.out && m.car.id === id && boardingPose(m, time)?.hidden === false;
+/** Whether the driver's seat is still empty while its driver gets in. */
+export const stillOutside = (m, id, time) => !!m && !m.out && !m.place && m.car.id === id && boardingPose(m, time)?.hidden === false;

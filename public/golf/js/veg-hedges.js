@@ -27,7 +27,7 @@ function hash(n) {
 export function hedgeSamples(geometry, matrix = null, density = PER_M2) {
   const mat = geometry.attributes.aMat;
   const pos = geometry.attributes.position;
-  if (!mat || !pos) return null;
+  if (!mat || !pos || !mat.array.includes(LEAF_MAT)) return null;
   const col = geometry.attributes.color;
   const index = geometry.index?.array;
   const triangles = index ? index.length / 3 : pos.count / 3;
@@ -189,6 +189,7 @@ export function createHedgeLeaves(owner, shared, quality) {
   const matrix = new THREE.Matrix4(), q = new THREE.Quaternion(), twist = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(), p = new THREE.Vector3(), s = new THREE.Vector3();
   const colour = new THREE.Color();
+  const fresh = [];              // new meshes, not looked through yet
   let frame = 0;
   let scanned = 0;
 
@@ -201,16 +202,28 @@ export function createHedgeLeaves(owner, shared, quality) {
   function scan() {
     const scene = root();
     let added = false;
+    fresh.length = 0;
     scene.traverse((o) => {
       if (!o.isMesh || o.isInstancedMesh || o === mesh || !o.geometry?.attributes?.aMat) return;
-      if (!samples.has(o.geometry)) {
-        o.updateWorldMatrix(true, false);
-        samples.set(o.geometry, hedgeSamples(o.geometry, o.matrixWorld));
-      }
-      if (samples.get(o.geometry) && !sources.has(o)) { sources.add(o); added = true; }
+      if (!samples.has(o.geometry)) fresh.push(o);
+      else if (samples.get(o.geometry) && !sources.has(o)) { sources.add(o); added = true; }
     });
     for (const o of sources) if (!o.parent) sources.delete(o);
     scanned++;
+    return added;
+  }
+
+  // New blocks are looked through for up to a millisecond a frame: a street mesh has 30,000 triangles or more.
+  function look(limitMs) {
+    const until = performance.now() + limitMs;
+    let added = false;
+    while (fresh.length && performance.now() < until) {
+      const o = fresh.shift();
+      if (!o.parent) continue;
+      o.updateWorldMatrix(true, false);
+      samples.set(o.geometry, hedgeSamples(o.geometry, o.matrixWorld));
+      if (samples.get(o.geometry)) { sources.add(o); added = true; }
+    }
     return added;
   }
 
@@ -251,8 +264,9 @@ export function createHedgeLeaves(owner, shared, quality) {
     update(camera) {
       frame++;
       // New house blocks stream in as the player moves; look for them twice a second.
-      const fresh = frame % 30 === 1 ? scan() : false;
-      if (!fresh && last.distanceToSquared(camera) < 36) return;
+      const added = frame % 30 === 1 ? scan() : false;
+      const found = look(frame === 1 ? Infinity : 1);
+      if (!added && !found && last.distanceToSquared(camera) < 36) return;
       last.copy(camera);
       fill(camera);
     },

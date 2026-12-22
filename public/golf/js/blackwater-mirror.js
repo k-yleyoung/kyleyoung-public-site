@@ -7,7 +7,12 @@ export function blackwaterMirrors(x,centres,width,bottom,top) {
   for (const z of centres) {
     geometry.quad([x,bottom,z-width/2],[x,top,z-width/2],[x,top,z+width/2],[x,bottom,z+width/2],[1,1,1],[1,0,0]);
   }
-  const target=new THREE.WebGLRenderTarget(480,336,{type:THREE.HalfFloatType});
+  // three.js compiles every material again for a target that holds linear colour: some thirty programs, on the frame
+  // the player walks in. This target takes the canvas's own encoding, so the reflected room uses the programs the
+  // room has already; the mirror's shader decodes it. (The flag's only other effects are on tone mapping and
+  // multisampled buffers, and neither is used here.)
+  const target=new THREE.WebGLRenderTarget(480,336,{type:THREE.HalfFloatType,colorSpace:THREE.SRGBColorSpace});
+  target.isXRRenderTarget=true;
   const projection=new THREE.Matrix4();
   const crop=new THREE.Matrix4().set(.5,0,0,.5, 0,.5,0,.5, 0,0,.5,.5, 0,0,0,1);
   const material=new THREE.ShaderMaterial({
@@ -25,7 +30,8 @@ export function blackwaterMirrors(x,centres,width,bottom,top) {
       uniform sampler2D image;
       varying vec4 imageUV;
       void main() {
-        vec3 reflected = texture2DProj(image,imageUV).rgb;
+        vec3 encoded = texture2DProj(image,imageUV).rgb;
+        vec3 reflected = mix(pow((encoded + .055) / 1.055, vec3(2.4)), encoded / 12.92, vec3(lessThanEqual(encoded, vec3(.04045))));
         gl_FragColor = vec4(reflected * vec3(.73,.78,.81) + vec3(.021,.025,.028),1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

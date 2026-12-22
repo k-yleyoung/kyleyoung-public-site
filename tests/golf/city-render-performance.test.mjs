@@ -93,10 +93,33 @@ test('border strips cover the entire perimeter and retain every in-view vertex o
     assert.equal(geometry.drawRange.start, next);
     next += geometry.drawRange.count;
   }
-  assert.equal(next, index.count - 6);
+  const initial = [...apron.children.map(m => m.geometry.drawRange.start), next];
+  // After the two backstop triangles come the same four sides with a quarter of the columns, for a camera far away.
   const camera = new PerspectiveCamera(61, 16/9, .3, 9000);
   const point = new Vector3();
-  const initial = [...apron.children.map(m => m.geometry.drawRange.start), next];
+  camera.position.set(0, 40000, 0); camera.far = 90000; camera.updateProjectionMatrix();
+  camera.lookAt(0, 0, -1); camera.updateMatrixWorld();
+  const ground = (start, count) => { // its area on the map
+    let area = 0;
+    for (let k = start; k < start + count; k += 3) {
+      const [a, b, c] = [0, 1, 2].map(n => new Vector3().fromBufferAttribute(attributes.position, index.getX(k + n)));
+      area += Math.abs((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) / 2;
+    }
+    return area;
+  };
+  let coarse = next + 6;
+  const far = apron.children.map((strip) => {
+    const fine = { ...strip.geometry.drawRange };
+    strip.onBeforeRender(null, null, camera);
+    const { start, count } = strip.geometry.drawRange;
+    assert.equal(start, coarse);
+    coarse += count;
+    assert.ok(count < fine.count * .5);
+    assert.ok(Math.abs(ground(start, count) / ground(fine.start, fine.count) - 1) < 1e-4, 'no gap in the coarse side');
+    return { start, stop: coarse };
+  });
+  assert.equal(coarse, index.count);
+  camera.far = 9000; camera.updateProjectionMatrix();
   const views = [[-3,6,10,0,5,-100],[10,2,-14,-90,0,50],[2150,890,-2990,100,0,2500],[0,2600,0,0,0,-1]];
   for (const [x,y,z,tx,ty,tz] of views) {
     camera.position.set(x,y,z);
@@ -108,8 +131,8 @@ test('border strips cover the entire perimeter and retain every in-view vertex o
       strip.onBeforeRender(null,null,camera);
       const range = strip.geometry.drawRange;
       drawn += range.count;
-      const stop = initial[i + 1];
-      for (let k = start; k < stop; k++) {
+      const stop = initial[i + 1], simple = range.start >= next;
+      for (let k = simple ? far[i].start : start; k < (simple ? far[i].stop : stop); k++) {
         if (!frustum.containsPoint(point.fromBufferAttribute(attributes.position, index.getX(k)))) continue;
         visible++;
         assert.ok(frustum.intersectsObject(strip));

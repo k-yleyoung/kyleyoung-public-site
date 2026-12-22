@@ -13,6 +13,17 @@ const w = await load(), list = w.course.buildings;
 const guessed = list.filter(b => b.likely), seen = list.filter(b => b.style?.source === 'seen');
 const ground = (x, z) => w.heightAt(x, z);
 const share = (rows, test) => rows.filter(test).length / rows.length;
+// Photos leave fewer unseen homes with each round. For the checks that count over many homes, a third of the photographed ones
+// are put back to what the map knows of them, so the sample stays large; the homes unseen today are all in it.
+const mapped = ({ id, kind, poly, front, height, ridge, roof, storeys, driveway, driveways, style }) =>
+  ({ id, kind, poly, front, height, ridge, roof, storeys, driveway, driveways, style: { roofColour: style.roofColour } });
+function manyUnseen() {
+  const buildings = list.map(({ likely, ...b }) => (b.kind === 'house' && b.style?.source === 'seen' && Math.abs(b.id) % 3 === 0 ? mapped(b) : b));
+  likelyStyles({ buildings });
+  const homes = buildings.filter(b => b.kind === 'house' && b.likely), ids = new Set(homes.map(b => b.id));
+  assert.ok(guessed.every(b => b.kind !== 'house' || ids.has(b.id)) && homes.length > 1200, `${homes.length} homes`);
+  return homes;
+}
 
 test('every unseen house, outbuilding, works, shop and public building gets a finish, and nothing else does', () => {
   assert.ok(guessed.length > 0);
@@ -137,7 +148,7 @@ test('a garage in the side wall opens onto a drive', () => {
 
 test('a neighbourhood keeps its own character', () => {
   const west = b => b.poly[0][0] < -600 && b.poly[0][1] > 1200, centre = b => b.poly[0][0] > 0 && b.poly[0][0] < 1200 && b.poly[0][1] > 1300 && b.poly[0][1] < 2400;
-  const homes = guessed.filter(b => b.kind === 'house');
+  const homes = manyUnseen();
   const part = place => homes.filter(place).map(b => resolveStyle(b));
   const garage = s => s.garage.type === 'attached', porch = s => ['full', 'portico'].includes(s.porch);
   assert.ok(share(part(west), garage) > share(part(centre), garage) + .2);
@@ -150,15 +161,14 @@ test('a neighbourhood keeps its own character', () => {
     pairs++;
     if (resolveStyle(homes[i]).wallColour === resolveStyle(homes[j]).wallColour) same++;
   }
-  // Photos leave fewer unseen homes with each round, so the sample shrinks.
   assert.ok(pairs > 100 && same / pairs < .05, `${same} of ${pairs}`);
 });
 
 test('garage doors stand on the ground, not in it', () => {
   const doors = new Set([MAT.GARAGE, MAT.GARAGEWIN, MAT.SECTIONAL_GARAGE]);
   let all = 0, buried = 0;
-  for (const b of guessed) {
-    if (b.kind !== 'house' || b.likely.style.garage.type !== 'attached') continue;
+  for (const b of manyUnseen()) {
+    if (b.likely.style.garage.type !== 'attached') continue;
     const mesh = new GeoBuffer();
     buildBuilding(mesh, b, { ground, lod: 'near', yardWorld: w });
     let foot = Infinity, soil = -Infinity;

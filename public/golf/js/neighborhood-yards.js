@@ -200,7 +200,9 @@ export function finishYard(buf, world, frame, b, style, door, garage, mat) {
     const dist = (style.porch==='full' ? 3.12 : style.porch==='portico' ? 2.86 : 2.24) + ((seed >>> 10) % 5) * .143;
     if (Math.min(...path)<dist+1.5) return;
     const side = garage ? Math.sign(garage.u-door.u) : (seed%2 ? 1 : -1);
-    if (side) bed(buf,world,frame,door,side,dist,seed >>> 2,mat);
-    if (!garage && seed%4===0) bed(buf,world,frame,door,-side,dist,seed >>> 2 ^ 197,mat);
+    const planted = side && bed(buf,world,frame,door,side,dist,seed >>> 2,mat) !== false;
+    // Where the traced drive or walk takes that side of the door, the bed goes on the other.
+    const moved = side && !planted && (laid(b.driveway) || laid(b.entryWalk));
+    if (moved || !garage && seed%4===0) bed(buf,world,frame,door,-side,dist,seed >>> 2 ^ 197,mat);
   }
 }

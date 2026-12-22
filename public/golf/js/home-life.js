@@ -17,7 +17,7 @@ import {
 import { GARAGE_SPECS, bayAt, bayPose, insideSite, setDoorSolid, siteToWorld, worldToSite } from './home-sites.js';
 import { HomeScenery, interiorDetails } from './home-garage-view.js';
 import { HomePanels } from './home-view.js';
-import { buildInterior, disposeInterior } from './interior-view.js';
+import { buildInterior, disposeInterior } from './rooms.js';
 import { decorateHome } from './home-decor.js';
 import { STYLES, WALL_PAINTS, FLOORINGS, GARAGE_FLOORS, DECOR_PRICES, finishFor, styleOf, readDecor, decorCost } from './home-style.js';
 import { BUSINESSES, BUSINESS_TYPES, businessId, accrue, safeCap, paybackDays } from './home-business.js';

@@ -90,6 +90,33 @@ test('only the buttons that matter now are up', () => {
   assert.deepEqual(up('none', { prompt: 'x', fire: true, guns: true }), []);
 });
 
+test('Emote is up on foot when somebody is near and no weapon is out, clear of everything else', () => {
+  const up = (more, scheme = 'foot') => TOUCH_BUTTONS.filter((name) => buttonShown(name, { scheme, ...more }));
+  assert.deepEqual(up({ fire: true, guns: true, emotes: true }), ['jump', 'run', 'fire', 'weapon', 'emote']);
+  assert.ok(!up({ fire: true, guns: true, drawn: true, emotes: true }).includes('emote'));
+  assert.ok(!up({ emotes: true }, 'interior').includes('emote') && !up({ emotes: true }, 'drive').includes('emote'));
+  for (const [width, height, safe] of SCREENS) for (const lefty of [false, true]) {
+    const { stick, buttons } = touchLayout({ width, height, safe, scheme: 'foot', lefty }), { emote } = buttons, at = `${width}x${height}`;
+    assert.ok(Math.min(emote.w, emote.h) >= MIN_TOUCH, at);
+    for (const other of [stick, ...['jump', 'run', 'fire', 'weapon', 'interact'].map((name) => buttons[name])]) assert.ok(apart(emote, other, 4), at);
+  }
+});
+
+test('a rider has a way out and the camera, and no stick or pedals', () => {
+  assert.equal(touchScheme('rider', 'car'), 'rider');
+  assert.deepEqual(TOUCH_BUTTONS.filter((name) => buttonShown(name, { scheme: 'rider', prompt: 'Get out', fire: true, guns: true, turbo: true, beams: true, emotes: true })), ['interact', 'camera']);
+  for (const [width, height, safe] of SCREENS) for (const lefty of [false, true]) {
+    const { stick, buttons, dash } = touchLayout({ width, height, safe, scheme: 'rider', lefty }), at = `${width}x${height}`;
+    assert.equal(stick, null);
+    const speed = { x: dash.x, w: dash.w, y: height - dash.up - 90, h: 90 }, s = { t: 0, r: 0, b: 0, l: 0, ...safe };
+    for (const box of [buttons.interact, buttons.camera]) {
+      assert.ok(Math.min(box.w, box.h) >= MIN_TOUCH && apart(box, speed), at);
+      assert.ok(box.x >= s.l && box.x + box.w <= width - s.r && box.y + box.h <= height - s.b, at);
+    }
+    assert.ok(apart(buttons.interact, buttons.camera, 4), at);
+  }
+});
+
 test('the layout follows the vehicle, and steering reads only left and right', () => {
   assert.deepEqual(['foot', 'interior', 'swim', 'chute', 'down', 'golf'].map((mode) => touchScheme(mode)), ['foot', 'interior', 'swim', 'chute', 'none', 'none']);
   assert.deepEqual(['heli', 'plane', 'boat', 'pickup'].map((kind) => touchScheme('vehicle', kind)), ['heli', 'plane', 'boat', 'drive']);
