@@ -216,11 +216,11 @@ ebSurvey('Clay Street', [855.0, 1840.24], [
   // over brick piers, white baluster rails and lattice skirt, brick-cheeked
   // steps in the middle; a pair, the door and a sash under it (3158, 3156; 2013).
   [566806821, [3158, 3156, 3155], {
-    style: ebSiding('#c3cbbf', '#59615b', '#f2f3ef'),
+    style: ebSiding('#dcddd4', '#857a6b', '#f2f3ef'),
     fit: { ...ebBase(.6, '#7b4e3e', 'brick'), outlineWalls: false, parts: [
       ebPart('gable', [859.0, 1862.4], 15.4, 9.9, .024, 1.595, 3.1, 7.0, 233.106)] },
     add: [ebPorch(.03, .78, 2.4, 'gable', 4, { face: 'left', roofRise: 1.7, gableSiding: true, colour: '#f2f3ef', postWidth: .24,
-        roofColour: '#59615b', railing: true, deckColour: '#5f5a55', skirt: 'lattice', skirtColour: '#f2f3ef', stepAt: .45,
+        roofColour: '#857a6b', railing: true, deckColour: '#5f5a55', skirt: 'lattice', skirtColour: '#f2f3ef', stepAt: .45,
         stepWidth: 1.4, postBase: { colour: '#7b4e3e', material: 'brick', width: .45, height: .85, toGrade: true } }),
       { ...ebSash(.17, 1.3, null, .85, 1.4, 'left'), panes: [2, 2] }, ebDoor(.42, '#efeee8', .5, 'left'),
       ebSash(.62, .85, null, .85, 1.4, 'left'), ebSash(.9, .8, null, .85, 1.4, 'left'),

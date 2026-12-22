@@ -7,7 +7,7 @@
 // left while facing each wall (left wall: from the back corner, right wall:
 // from the front corner).
 import { frontage as csFrontage, applyStreetFit as csApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, porch as kitPorch } from './photo-kit.js';
 
 const { white: csWhite, sash: csSash, door: csDoor, drain: csDrain, porch: csPorch,
   garage: csGarage, cladding: csCladding, bed: csBed, bush: csBush } = csFrontage;
@@ -536,14 +536,14 @@ csSurvey('Clay Street', [767.0, 1838.7], [
   [830116036, [3171, 3177, 3182], {
     style: csSiding('#eeeeea', '#77746c'),
     fit: { ...csBase(.5, '#a6a39b'),
-      parts: [csBox([732.65, 1850.2], [742.45, 1866.7], 232.486, 3.4, 6.4, 'hip', 'ns', { continuous: true }),
-        csBox([737.5, 1857.5], [742.45, 1866.72], 232.486, 3.4, 6.0, 'gable')] },
-    add: [csPorch(.02, 1, 2.3, 'flat', 3, { postWidth: .12, colour: csWhite, solidRail: true, railing: [0, .62],
-        roofColour: '#d9dbd8', deckColour: '#9a968e', stepAt: .78 }),
+      parts: sections(-1.581, 232.99, [739.6, 1858.92, 5.6, 7.8, 3.6, 6.8], [736.76, 1860.15, 5.5, 13.2, 3.3, 5.7, 'gable', 'd'], [738.21, 1860.08, 8.4, 12.5, 3.2, 4.2, 'hip']) },
+    add: [
       csDoor(.62, '#efefeb', .5), csSash(.3, .9, null, .8, 1.4), csSash(.86, .9, null, .8, 1.4), csDrain(.01), csDrain(.97),
-      ...csLights('left', [.3, .6]), ...csLights('right', [.3, .6])],
+      ...csLights('left', [.3, .6]), ...csLights('right', [.3, .6]),
+      kitPorch(.02, 1, 2.9, 'flat', 3, { postWidth: .16, colour: '#eeeeea', solidRail: true, railing: [0, .62], roofColour: '#d9dbd8', deckColour: '#9a968e', stepAt: .78 })],
     driveway: csPave([[730.8, 1845.4], [730.8, 1856.0], [730.8, 1866.0]], 3.0),
     entryWalk: csWalk([[734.2, 1848.8], [734.2, 1847.0], [734.2, 1845.4]]),
+    outline: [[742.48, 1866.29], [734.08, 1866.38], [733.95, 1853.58], [742.35, 1853.49]],
   }],
   // Sage vinyl cottage under a grey side gable with a brick chimney on the
   // ridge; a gabled entry vestibule with a white storm door between two

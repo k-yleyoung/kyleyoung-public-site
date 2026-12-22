@@ -17,7 +17,7 @@
 // modules are left to them (see the notes at the end of the file).
 import { frontage as r3Frontage, applyStreetFit as r3ApplyStreetFit } from './neighborhood-photo-fits.js';
 import { officeStair } from './landmark-business-fronts.js';
-import { sections } from './photo-kit.js';
+import { sections, porch as kitPorch, door as kitDoor, sash as kitSash, gableLight, pair, lights, overhead } from './photo-kit.js';
 
 const { white: r3White, sash: r3Sash, door: r3Door, lamp: r3Lamp, drain: r3Drain, porch: r3Porch } = r3Frontage;
 
@@ -84,14 +84,14 @@ r3Scene(4396, 'Webster Street', [818.25, 1641.01], [
   // windows, the white storm door with a lantern beside it and one sash; the
   // middle of the house steps forward under a white front gable (4396, 4394).
   [459758945, [4396, 4394], {
-    style: r3Siding('#cdc5a8', '#6f645c', '#efeeea'),
+    style: r3Siding('#cbc2b0', '#6f645c', '#efeeea'),
     fit: { ...r3Base(.25, '#a29e95'),
-      parts: [r3Box([815.2, 1656.6], [839.4, 1667.0], 238.218, 2.6, 4.9, 'hip', 'ew', { continuous: true }),
-        r3Box([823.2, 1653.4], [831.3, 1656.7], 238.218, 2.6, 4.4, 'gable', 'ns')] },
-    add: [r3Grid(r3Sash(.696, .74, null, .75, 1.5), [2, 3]), r3Grid(r3Sash(.729, .74, null, .75, 1.5), [2, 3]),
+      parts: sections(-1.583, 238.59, [827.34, 1662.1, 24.1, 9.6, 2.3, 4.45], [827.32, 1660.9, 8.1, 12.2, 2.4, 5]) },
+    add: [r3Grid(r3Sash(.304, .74, null, .75, 1.5), [2, 3]), r3Grid(r3Sash(.271, .74, null, .75, 1.5), [2, 3]), { ...r3Door(.21, '#f1f1ee', .45), w: .9 }, r3Sash(.06, .9, null, .95, 1.25), r3Grid(r3Sash(.696, .74, null, .75, 1.5), [2, 3]), r3Grid(r3Sash(.729, .74, null, .75, 1.5), [2, 3]),
       { ...r3Door(.777, '#f1f1ee', .45), w: .9 }, { ...r3Lamp(.7515), y: 1.6 },
-      r3Sash(.888, .9, null, .95, 1.25), r3Sash(.38, .9, null, .95, 1.25), r3Sash(.6, .9, null, .95, 1.25),
+      r3Sash(.888, .9, null, .95, 1.25), overhead(.415, 2.6, 2.1, 'front', '#d9d2c3'), overhead(.585, 2.6, 2.1, 'front', '#d9d2c3'),
       r3Drain(.995), ...r3Lights('right', [.3, .7], .85, .95, 1.2)],
+    outline: [[839.44, 1666.75], [815.35, 1667.14], [815.23, 1657.44], [823.23, 1657.35], [823.2, 1654.75], [831.3, 1654.65], [831.33, 1657.25], [839.33, 1657.15]],
   }],
   // Small detached garage in dark green vertical boards under a green
   // standing-seam gable: its street end has a white overhead door with a row
@@ -148,7 +148,9 @@ r3Scene(4413, 'Mechanic Street', [554.63, 1453.7], [
     add: [...r3Lights('left', [.337, .58, .86], .8, 1.05, 1.05), r3Drain(.99, 'left')],
   }],
   // White lap-sided house behind the trees, drawn in red brick (4413).
-  [1053489512, [4413], { style: r3Siding('#ecece7', '#6d6f70', '#f2f2ef'), fit: r3Base(.4, '#a3a098') }],
+  [1053489512, [4413], { style: { ...r3Siding('#ecece7', '#6d6f70', '#f2f2ef'), roofColour: '#8f957f' }, fit: { ...r3Base(.4, '#a3a098'), parts: sections(-0.0088, 236.57, [577.16, 1487.18, 7.4, 9.2, 3, 6.5, 'gable', 'd'], [573.61, 1486.86, 8.1, 3.3, 3.3, 5.5], [569.26, 1487.1, 7.3, 6.6, 2.7, 5, 'gable', 'd']) },
+    add: [kitPorch(0, .92, 2.2, 'shed', 3, { hipped: true, postWidth: .24, colour: '#eeeeea', roofRise: .5, roofColour: '#8f957f', railing: true, postBase: { width: .5, height: .9, colour: '#87473a', material: 'brick', toGrade: true }, deckColour: '#8a857c', stepAt: .5 }), kitDoor(.55, '#eeeeea', .5), kitSash(.22, 1, null, .9, 1.45), kitSash(.76, 1, null, .9, 1.45), gableLight(.44, .95, 4.1, 1.35), { kind: 'dormer', face: 'left', pos: [578.18, 1489.72], style: 'gable', w: 2, wallHeight: 1.3, rise: 1 }, { ...pair(.5, 1.7, .9, 1.45, 'left'), shutters: '#7a7463' }, kitSash(.77, 1.05, '#7a7463', .9, 1.45, 'left'), kitSash(.2, .8, null, .9, 1.3, 'left'), ...lights('right', [.15, .55, .8]), ...lights('back', [.35, .7])],
+    outline: [[565.99, 1490.88], [565.93, 1483.58], [571.93, 1483.53], [571.92, 1482.83], [575.22, 1482.8], [575.23, 1483.5], [581.73, 1483.44], [581.79, 1490.74]] }],
 ]);
 
 // ========================================================== Central: Vine Street
@@ -407,22 +409,21 @@ r3Scene(2833, 'St Louis Avenue', [1533.29, 1802.7], [
   // white fascia (drawn in blue siding with a chimney): a wide window and a
   // narrower one on its street end, each under a dark brown panel (2833).
   [2395597137, [2833], {
-    parts: [r3Box([1558.19, 1783.74], [1585.07, 1795.59], 233.12, 2.6, 3.9, 'hip', 'ew')],
-    style: r3Brick('#c2ab8c', '#77695d', '#f2f1ec'),
+    parts: [r3Box([1558.19, 1783.74], [1585.07, 1795.59], 233.12, 2.6, 3.9, 'gable', 'ew')],
+    style: r3Brick('#b9a68c', '#77695d', '#f2f1ec'),
     fit: r3Base(.2, '#a29d94'),
-    add: [{ ...r3Grid(r3Sash(.28, 2.4, null, .6, 1.25), [3, 1]), frame: '#5a4636' }, { ...r3Sash(.74, 1.4, null, .6, 1.25), frame: '#5a4636' },
-      { kind: 'cladding', face: 'front', u0: .178, u1: .382, y0: 1.9, y1: 2.5, colour: '#5d4a3a', material: 'wood' },
-      { kind: 'cladding', face: 'front', u0: .68, u1: .8, y0: 1.9, y1: 2.5, colour: '#5d4a3a', material: 'wood' },
+    add: [{ ...r3Grid(r3Sash(.42, 1.7, null, .35, 2.4), [2, 1]), frame: '#5a4636' }, { ...r3Sash(.76, 1.4, null, .3, 1.9), frame: '#5a4636' },
+      { kind: 'cladding', face: 'front', u0: .17, u1: .25, y0: 0, y1: 2.6, colour: '#5d4a3a', material: 'wood' },
       { ...r3Door(.45, '#6b5442', .5, 'right'), w: .9 }, r3Sash(.3, 1.4, null, .8, 1.2, 'right'), r3Sash(.62, 1.4, null, .8, 1.2, 'right')],
   }],
   // Its twin across the walk in red-brown brick (drawn in tan siding with a
   // double garage door): windows under dark panels, the entry on its north
   // side (2833, 2829).
   [2232638049, [2833, 2829], {
-    parts: [r3Box([1558.22, 1809.78], [1585.16, 1821.6], 234.57, 2.6, 3.9, 'hip', 'ew')],
-    style: r3Brick('#8e4f3e', '#77695d', '#f2f1ec'),
+    parts: [r3Box([1558.22, 1809.78], [1585.16, 1821.6], 234.57, 2.6, 3.9, 'gable', 'ew')],
+    style: r3Brick('#7d6150', '#77695d', '#f2f1ec'),
     fit: r3Base(.2, '#a29d94'),
-    add: [{ ...r3Sash(.3, 1.6, null, .6, 1.25), frame: '#5a4636' }, { ...r3Sash(.72, 1.6, null, .6, 1.25), frame: '#5a4636' },
+    add: [{ ...r3Sash(.24, 1.2, null, .15, 1.95), frame: '#4a3a2e' }, { ...r3Sash(.53, 1.5, null, .15, 2.35), frame: '#4a3a2e' }, { ...r3Sash(.8, 1.2, null, .15, 1.95), frame: '#4a3a2e' },
       { ...r3Door(.55, '#6b5442', .5, 'left'), w: .9 }, r3Sash(.3, 1.4, null, .8, 1.2, 'left'), r3Sash(.8, 1.4, null, .8, 1.2, 'left')],
   }],
 ]);
@@ -749,13 +750,12 @@ r3Scene(4168, 'Herriman Street', [445.67, 1978.68], [
   // (its white boarded window left off) above it, and two
   // tall white sashes on the Herriman side (4168).
   [745067878, [4168], {
-    // The hipped dormer is a small hip part over the west slope.
-    reshape: parts => [...parts, r3Box([448.4, 1969.6], [450.6, 1972.4], 238.005, 5.0, 5.7, 'hip', 'ew')],
     style: r3Siding('#5c6970', '#8d8e8b', '#f1f1ee'),
-    fit: r3Base(.4, '#8d8a84'),
+    fit: { ...r3Base(.4, '#8d8a84'), parts: sections(1.6052, 238.16, [455.11, 1971.15, 14.7, 9.7, 3.6, 6.3, 'hip', 'w', { ridgeEnds: [[452.36, 1971.05], [457.76, 1971.24]] }], [462.47, 1963.7, 9.7, 5.8, 3.2, 5]) },
     add: [r3Sash(.58, .85, null, .8, 1.5, 'left'), r3Sash(.78, .95, null, .8, 1.5, 'left'),
       r3Porch(.36, .94, 2.2, 'shed', 3, { face: 'left', roofRise: .08, postWidth: .2, colour: '#f1f1ee', roofColour: '#d8d8d4', deckColour: '#9a978f' }),
-      r3Sash(.2, .85, null, .8, 1.6), r3Sash(.33, .65, null, .8, 1.6), r3Sash(.62, .85, null, .8, 1.5)],
+      r3Sash(.2, .85, null, .8, 1.6), r3Sash(.33, .65, null, .8, 1.6), r3Sash(.62, .85, null, .8, 1.5),
+      { kind: 'dormer', face: 'left', pos: [449.46, 1970.95], style: 'hip', w: 2.6, wallHeight: .95, rise: .6, windowHeight: .6 }],
   }],
 ]);
 

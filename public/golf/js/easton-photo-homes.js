@@ -3,7 +3,7 @@
 // u runs from the viewer's left along the front face. Measured footprints
 // are retained. A hip roof and two front bearings are corrected from the views.
 import { frontage as eastonKit, applyStreetFit as applyEastonFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, sash as kitSash, vent as kitVent, overhead, door as kitDoor } from './photo-kit.js';
 
 const { white, coal, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, row, siding } = eastonKit;
@@ -52,14 +52,10 @@ survey([593.92, 1249.42], [
 survey([594.13, 1309.23], [
   // Grey gable front with a tan shingle roof; centred door on a concrete stoop.
   [609472257, [2428, 2426, 2420, 2419], {
-    style: siding('#a9b0b0', '#c29a6c'),
+    style: { ...siding('#a9b0b0', '#c29a6c'), wallColour: '#bcc2c4', roofColour: '#a6a6a3' },
     fit: { foundation: found(.48, '#9d9a92') },
-    add: [sash(.24, .86, null, .9, 1.22), door(.58, white, .62), lamp(.694),
-      porch(.49, .68, 1.05, 'none', 0, { deckColour: '#a39f96' }),
-      sash(.83, .74, null, 1.05, .98), vent(.5, 3.27),
-      drain(.02), drain(.98), sash(.4, .9, null, .9, 1.18, 'right')],
-    entryWalk: walk([[602.4, 1276.6], [604.1, 1276.4], [609.6, 1276.2]]),
-  }],
+    add: [kitSash(.44, .85, null, 1.1, .95), kitVent(.5, 3.2), overhead(.58, 4.9, 2.2, 'right', '#eeeeea'), kitDoor(.2, '#eeeeea', .3, 'left')],
+    }],
   // Dark hipped ranch behind the gable garage; only the roof and street end read clearly.
   [63924921, [2423, 2426], {
     style: siding('#c3c4bc', '#364242'),
@@ -140,9 +136,9 @@ survey([593.04, 1342.39], [
 // upper floor and a continuous shed porch roof on dark posts.
 survey([592.46, 1363.69], [
   [489155911, [2435, 2440, 2441], {
-    style: siding('#8a573c', '#7f7568', '#f0ece2'),
-    fit: { floor: 237.22, foundation: found(.22, '#b4b2aa') },
-    add: [cladding(0, 1, 'brick', '#7d4535', 2.62), sash(.22, 1.38, null, .82, 1.18),
+    style: siding('#755240', '#8d7667', '#f0ece2'),
+    fit: { floor: 237.22, foundation: found(.22, '#b4b2aa'), blankFaces: ['left'] },
+    add: [cladding(0, 1, 'brick', '#6a5146', 2.62), sash(.22, 1.38, null, .82, 1.18),
       sash(.45, 1.24, null, .82, 1.18), door(.62, white, .7), lamp(.66), sash(.78, 1.18, null, .82, 1.18),
       sash(.9, 1.1, null, .82, 1.18), ...[.22, .45, .78, .91].map(u => upper(u, 1.38, 3.42, 1.12)),
       porch(.09, .97, 1.55, 'shed', 6, { colour: '#4b3226', postWidth: .16, roofRise: .38, eave:2.39, datum:237.22,

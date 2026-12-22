@@ -6,7 +6,7 @@
 // West side (x -76..-55) fronts east, east side (x -32..-9) fronts west.
 // u runs from the viewer's left while facing each wall.
 import { frontage as wnwFrontage, applyStreetFit as wnwApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, sash as kitSash, vent } from './photo-kit.js';
 
 const { white: wnwWhite, sash: wnwSash, door: wnwDoor, lamp: wnwLamp, drain: wnwDrain, porch: wnwPorch,
   garage: wnwGarage, bed: wnwBed, bush: wnwBush, siding: wnwSiding } = wnwFrontage;
@@ -88,10 +88,10 @@ wnwSurvey('Walnut Street', [-42.93, 2061.47], [
   // storm door with a lantern and a second sash; two single white garage
   // doors in the middle; the north unit's door and small sash.
   [911526859, [1169, 1163], {
-    style: wnwSiding('#c3c6c4', '#56595b'),
+    style: wnwSiding('#c3c6c4', '#9a9993'),
     fit: wnwBase('concrete', '#a19d94', .3),
     add: [wnwPorch(0, .29, 1.6, 'shed', 2, { railing: [0, .48], railPattern: 'open', postWidth: .12, roofRise: .2,
-        colour: '#a59a8a', postColour: '#a59a8a', roofColour: '#56595b', concreteColour: '#b2ada3' }),
+        colour: '#a59a8a', postColour: '#a59a8a', roofColour: '#9a9993', concreteColour: '#b2ada3' }),
       wnwSash(.06, 1.1, null, .85, 1.3), wnwDoor(.128, '#efefea', .55), wnwSash(.21, 1.3, null, .85, 1.3),
       wnwGarage(.387, 2.75, wnwWhite), wnwGarage(.566, 2.7, wnwWhite),
       wnwDoor(.745, '#efefea', .55), wnwLamp(.79), wnwSash(.845, .8, null, 1.05, 1.1),
@@ -109,16 +109,18 @@ wnwSurvey('Walnut Street', [-43.54, 2005.9], [
   // corner is the porch end; the south recess is hidden by the tree.
   [593997926, [1163, 1165], {
     style: wnwSiding('#cbc3af', '#857c71'),
-    fit: wnwBase('block', '#8b8378', .45),
-    add: [wnwPorch(.45, 1, 2.4, 'gable', 3, { postWidth: .24, postShape: 'round', colour: wnwWhite, roofRise: 1.35,
+    fit: { ...wnwBase('block', '#8b8378', .45), parts: sections(-0.0038, 235.15, [-67.06, 2027.51, 9.3, 18.4, 3, 5.5, 'gable', 'd'], [-64.91, 2029, 12.3, 8.5, 3.2, 6]) },
+    add: [wnwPorch(.3, 1, 2.4, 'gable', 3, { postWidth: .24, postShape: 'round', colour: wnwWhite, roofRise: 1.35,
         gableSiding: true, concreteColour: '#9c958b', stepAt: .2,
         postBase: { colour: '#7f766b', material: 'block', width: .5, height: .95 } }),
       wnwDoor(.62, '#f1efe8', .5), wnwSash(.86, .8, null, .95, 1.25),
       wnwSash(.111, .82, '#1f2224', .95, 1.35, 'right'), wnwSash(.42, .82, '#1f2224', .95, 1.35, 'right'),
-      wnwSash(.79, .7, '#1f2224', .95, 1.2, 'right'), wnwDrain(.01, 'right'), wnwDrain(.66, 'right')],
+      wnwSash(.79, .7, '#1f2224', .95, 1.2, 'right'), wnwDrain(.01, 'right'), wnwDrain(.66, 'right'),
+      kitSash(.35, .8, null, .95, 1.25), vent(.5, 4.3)],
     planting: [wnwBush(.5, 1.1, .7, '#4b6630', 1.2)],
     driveway: wnwDrive([[-62, 2017.5], [-54, 2017.5], [-48.2, 2017.5]], 3.4),
     entryWalk: wnwFootpath([[-53.0, 2026.0], [-50.5, 2026.0], [-48.2, 2026.0]]),
+    outline: [[-60.63, 2035.04], [-69.13, 2035.17], [-69.25, 2031.97], [-76.15, 2032.1], [-76.28, 2023.1], [-57.88, 2022.83], [-57.85, 2032.23], [-60.64, 2032.34]],
   }],
 ]);
 // Between Elm and Third, west side, from the 1172-1173 positions.

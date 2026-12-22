@@ -9,6 +9,7 @@
 // front west, u = 0 at the north end; north-facing fronts run u = 0 east.
 // Side faces read from the viewer's left while facing each wall.
 import { frontage as scwFrontage, applyStreetFit as scwApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections, sash as kitSash } from './photo-kit.js';
 
 const { white: scwWhite, sash: scwSash, door: scwDoor, lamp: scwLamp, drain: scwDrain,
   porch: scwPorch, picture: scwPicture, garage: scwGarage, bed: scwBed, bush: scwBush,
@@ -81,7 +82,7 @@ scwSurvey('Cowgill Street', [-102.19, 2999.8], [
 scwSurvey('Cowgill Street', [-102.09, 3070.41], [
   [629830434, [1434, 1436, 1438], {
     style: scwHouse('#a9b5c3', '#77797b'),
-    fit: scwBase('block', '#e3e3dd', .45),
+    fit: { ...scwBase('block', '#e3e3dd', .45), parts: sections(-0.0098, 231.36, [-125.98, 3100.11, 10.1, 10.6, 2.9, 5.1], [-126.11, 3092.46, 5.4, 8.7, 2.7, 4.6], [-132.98, 3100.18, 10.1, 4, 2.5, 3.4, 'shed', 'w', { eaves: [2.5, 3.3] }]) },
     add: [scwSash(.15, .7, scwWhite, .85, 1.25), scwDoor(.33, scwWhite, .9),
       scwPorch(.265, .395, 1.15, 'none', 0, { stepRails: true, stepRailColour: '#2a2a2a', concreteColour: '#a8a69f' }),
       scwSash(.53, 1.0, scwWhite, .85, 1.25), scwSash(.85, 1.55, scwWhite, .85, 1.25),
@@ -89,6 +90,7 @@ scwSurvey('Cowgill Street', [-102.09, 3070.41], [
       scwSash(.38, .9, null, .9, 1.15, 'right'), scwSash(.6, .9, null, .9, 1.15, 'right')],
     planting: [scwBush(.43, .7, 1.45, '#6b3d3a', .5), scwBush(.6, .7, .45), scwBush(.79, .9, .55), scwBush(.97, .9, .6)],
     entryWalk: scwWalk([[-119.6, 3100.2], [-113, 3100.2], [-106.3, 3100.2]]),
+    outline: [[-134.93, 3105.25], [-135.03, 3095.15], [-130.23, 3095.1], [-130.28, 3089.8], [-121.78, 3089.72], [-121.73, 3095.02], [-120.73, 3095.01], [-120.63, 3105.11]],
   }],
 ]);
 
@@ -272,9 +274,10 @@ scwSurvey('Samuel Street', [-202.21, 3308.45], [
 // north end. The measured outline covers only its north half (see report).
 scwSurvey('Samuel Street', [-202.17, 3267.81], [
   [331136580, [1557, 1562], {
-    style: { ...scwMetalRoof('#9fa3a7', '#a5826c'), form: 'mobile' },
+    style: { ...scwMetalRoof('#b3b7bb', '#cfc6be'), form: 'mobile' },
     fit: scwBase('metal', '#e8e8e2', .65),
-    add: [scwDoor(.35, '#efefe9', .5), scwLamp(.25), scwSash(.75, .7, null, .9, .85, 'left'), scwDrain(.01)],
+    add: [scwDoor(.35, '#efefe9', .5), scwLamp(.25), scwSash(.75, .7, null, .9, .85, 'left'), scwDrain(.01),
+      kitSash(.9, .9, null, .3, 1.6)],
   }],
 ]);
 
@@ -465,16 +468,16 @@ scwSurvey('3rd Street', [-124.58, 2159.31], [
 // chimney behind the ridge.
 scwSurvey('Curtis Street', [470.74, 2757.59], [
   [531868873, [1963], {
-    style: { ...scwBrick('#8a4b3b', '#727275'), roof: 'hip' },
+    style: { ...scwBrick('#7e5c4e', '#808184'), roof: 'gable' },
     fit: { ...scwBase('concrete', '#b9b5ab', .35),
-      parts: [scwRoof({ c: [491.56, 2738.16], w: 18.751, d: 10.502, angle: 2.068, type: 'hip', ridgeDir: 2.068, eave: 3.37, ridge: 5.43, datum: 229.11 })] },
+      parts: [scwRoof({ c: [491.56, 2738.16], w: 18.751, d: 10.502, angle: 2.068, type: 'gable', ridgeDir: 2.068, eave: 3.37, ridge: 5.43, datum: 229.11 })] },
     add: [
       { kind: 'cladding', face: 'right', u0: .29, u1: .815, material: 'wood', vertical: true, colour: '#ece4c9', y0: 1.0, y1: 3.2 },
       scwSash(.127, 2.1, '#1d1d20', .95, 1.45, 'right'), scwSash(.375, 2.0, '#1d1d20', .95, 1.45, 'right'),
       scwDoor(.546, '#202022', .5, 'right'), scwSash(.704, 1.6, '#1d1d20', .95, 1.45, 'right'),
       scwSash(.904, 1.6, '#1d1d20', .95, 1.45, 'right'),
       scwPorch(.29, .815, 1.7, 'shed', 4, { face: 'right', postWidth: .16, colour: scwWhite, postColour: scwWhite,
-        roofColour: '#727275', concreteColour: '#c4c0b6', stepAt: .5, stepRails: true, stepRailColour: '#1d1d20' }),
+        roofColour: '#808184', concreteColour: '#c4c0b6', stepAt: .5, stepRails: true, stepRailColour: '#1d1d20' }),
       scwStack(.66, '#8e4f40'), scwDrain(.005, 'right'), scwDrain(.995, 'right')],
   }],
 ]);

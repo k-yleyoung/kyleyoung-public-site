@@ -578,7 +578,7 @@ cmSurvey('Dickinson Street', [-408.2, 1480.2], [
   // Dickinson carries a paired sash with black shutters and a round louvred
   // vent near the peak; the long north side is behind a spruce.
   [759460174, [60, 59], {
-    style: cmHouse('#8f9598', '#5d6164', cmWhite, { form: 'one-and-half', storeys: 1.5 }),
+    style: cmHouse('#a5aaad', '#80817f', cmWhite, { form: 'one-and-half', storeys: 1.5 }),
     fit: cmBase('concrete', '#a3a199', .4),
     add: [{ ...cmSash(.5, 1.45, '#232325', .9, 1.25), panes: [2, 2] },
       { kind: 'window', style: 'round-louvre', face: 'front', u: .5, y: 4.3, w: .62, h: .62, gable: true },

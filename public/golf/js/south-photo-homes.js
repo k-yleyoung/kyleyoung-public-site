@@ -4,7 +4,7 @@
 import { southElmHomes } from './elm-street-homes.js';
 import { numberedStreetHomes } from './numbered-street-homes.js';
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, base as kitBase, triple, lights, gableLight } from './photo-kit.js';
 
 const { cream, white, coal, cedar, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, row, siding } = frontage;
@@ -267,9 +267,11 @@ block('Jameson Street',[-200.39,2856.83],[
     planting:[bed(.643,2.99,.87,4,'#aa6b48',2.5)],
   }],
   [721984139,[1631,1632],{
-    style:cottage('#ebebdf','#949088'),add:[sash(.23,.99),door(.56,white),lamp(.619),sash(.744,1.26),
-      porch(.461,.662,1.74,'shed',2,{postWidth:.096}),sash(.721,1.03,null,.79,1.2,'left')],
+    style:{ ...cottage('#ebebdf','#949088'), roofColour: '#c3c8ca', roofMaterial: 'metal' },add:[sash(.23,.99),door(.56,white),lamp(.619),sash(.744,1.26),
+      porch(.461,.662,1.74,'shed',2,{postWidth:.096}),sash(.721,1.03,null,.79,1.2,'left'),
+      porch(.03, .97, 1.7, 'main', 5, { face: 'left', surveyedSupports: true, eave: 2.6, datum: 233.5, colour: '#8c857b', postWidth: .14, deckColour: '#8a857c' }), door(.35, '#e4e2da', .4, 'left'), sash(.2, .9, null, .8, 1.25, 'left')],
     planting:[bush(.413,2.07,2.11,'#668236',1.63),bush(.151,2.22,2.6,'#45642b',1.38),bush(.872,1.98,1.79,'#708445',1.7)],
+    outline: [[-179.77, 2841.23], [-177.12, 2841.2], [-177.05, 2849.16], [-190.73, 2849.28], [-190.83, 2838.67], [-179.8, 2838.57]], fit: { roofOutline: [[-179.77, 2841.23], [-177.12, 2841.2], [-177.05, 2849.16], [-192.43, 2849.3], [-192.53, 2838.69], [-179.8, 2838.57]] },
   }],
 ]);
 
@@ -309,15 +311,12 @@ block('Williams Street',[-6.63,2738.45],[
     driveway:drive([[-3.04,2744.3],[2.15,2742.8],[8.42,2739.34]],[5.7,7.71,9.21]),
   }],
   [484244471,[1385,1392,1394],{
-    style:{...cottage('#cabfa5','#817c6d'),wall2:{where:'lower',material:'brick',colour:'#94694a'}},
-    fit:{floor:235.71,foundation:{height:.68,colour:'#94694a',material:'brick'}},
-    add:[slider('front',.154,1.87,null,.95,1.46),door(.413,'#8c6544'),lamp(.483),
-      picture(.786,2.72,.96,1.51),drain(.964),
-      porch(.238,.551,2.35,'gable',2,{roofRise:.69,gableColour:'#efebde',gableMaterial:'siding',postWidth:.097,
-        colour:'#a67b51',railing:[0,.332],stepRails:true,stepRailColour:cedar,railPattern:'open'}),
-      ...[.183,.312,.438,.562].map(u=>sash(u,1.42,null,.94,1.52,'left'))],
+    style:{...cottage('#cabfa5','#817c6d'),wall2:null, wallColour: '#6c705f'},
+    fit:{ floor: 235.71, ...kitBase(.6, '#8f6a50', 'brick') },
+    add:[porch(.42, .72, 2.6, 'gable', 2, { face: 'left', roofRise: .75, gableFill: true, gableColour: '#e6e4da', gableMaterial: 'siding', postWidth: .14, colour: '#eeeeea', railing: [.4, 1], deckColour: '#a67b51', stepAt: .2 }), door(.6, '#8c6544', .5, 'left'), sash(.12, 1.9, null, .9, 1.4, 'left'), triple(.32, 2.2, .85, 1.45, 'left'), triple(.83, 2.6, .85, 1.45, 'left'), sash(.25, 1, null, .95, 1.3), sash(.72, 1, null, .95, 1.3), ...lights('right', [.2, .5, .8], 1, .95, 1.3), ...lights('back', [.3, .7], 1, .95, 1.3)],
     planting:[bush(.179,1.58,.91),bush(.693,1.69,.93),bush(.863,1.47,1.03),bush(.061,1.96,2.09,'#597642',3.38)],
     driveway:drive([[-9.64,2747.76],[-23.93,2747.77],[-36.41,2747.62]],[4.03,3.4,3.19]),
+    outline: [[-37.97, 2760.75], [-38.05, 2752.85], [-20.65, 2752.68], [-20.57, 2760.57]],
   }],
 ]);
 block('Williams Street',[-6.4,2769.19],[
@@ -369,11 +368,12 @@ block('Williams Street',[-4.96,2822.01],[
 // South of Jameson, and the raised porch with a side sun deck by East Street.
 block('Jameson Street',[-5.83,2852.01],[
   [71113929,[1397,1398,1401],{
-    style:cottage('#eeeae1','#776d61'),add:[slider('front',.188,1.66,coal),sash(.493,.96,coal),
+    style:cottage('#eeeae1','#776d61'),add:[slider('front',.188,1.66,coal),sash(.44,.96,coal),
       door(.685,'#a28a6c'),lamp(.639),slider('front',.838,1.51,coal),drain(.981),
       porch(.572,.774,1.86,'gable',2,{roofRise:.86,gableMaterial:'siding',gableColour:white}),
-      slider('left',.256,1.65,coal),slider('left',.69,1.65,coal),
-      {kind:'board-fence',finish:'woven-wire',path:[[7.23,2892.96],[7.12,2870.43]],height:1.05,colour:'#afb4ae'}],
+      sash(.25,1.1,coal,null,null,'left'),door(.5,'#eeeeea',null,'left'),sash(.75,1.1,coal,null,null,'left'),
+      {kind:'board-fence',finish:'woven-wire',path:[[7.23,2892.96],[7.12,2870.43]],height:1.05,colour:'#afb4ae'},
+      porch(0, 1, 2, 'main', 4, { face: 'left', surveyedSupports: true, eave: 2.5, datum: 233.88, colour: '#eeeae1', postWidth: .18, deckColour: '#8a857c', stepAt: .5 }), { kind: 'dormer', face: 'left', pos: [20.47, 2875.26], style: 'shed', w: 2.6, wallHeight: 1, rise: .4 }, gableLight(.196, .7, 3.4, .9)], fit: { parts: sections(3.1322, 233.88, [20.09, 2877.56, 9.8, 8.2, 2.5, 5.25, 'gable', 'd'], [19.52, 2885.87, 7.2, 9.1, 2.7, 4.2]), roofOutline: [[24.14, 2872.63], [24.23, 2882.33], [24.03, 2882.33], [24.1, 2889.43], [15.0, 2889.51], [14.93, 2882.41], [16.03, 2882.4], [15.94, 2872.7]] }, outline: [[24.16, 2874.63], [24.23, 2882.33], [24.03, 2882.33], [24.1, 2889.43], [15.0, 2889.51], [14.93, 2882.41], [16.03, 2882.4], [15.96, 2874.7]],
   }],
 ]);
 block('Williams Street',[-3.97,2864.55],[

@@ -1,6 +1,6 @@
 // Corrections to homes whose photo fit is baked into the area data (data2/*/area.json, course.json), found by
 // comparing every matched home with its street photo. Homes with a row of their own are corrected in that row.
-import { sections } from './photo-kit.js';
+import { sections, boards, stack, porch, door as kitDoor, triple, sash, lights, pair, overhead, vent } from './photo-kit.js';
 
 // Nineteen homes north of the square whose mapped outline takes in the open front porch.
 // Their photo fits were measured against the enclosed rooms: every front opening names the wall it stands on
@@ -29,7 +29,7 @@ export function encloseHome(b) {
   return { ...turned, poly };
 }
 
-// id -> { views, style?, parts?, keep?: which baked features stay, add?: features the photo shows }
+// id -> { views, style?, parts?, outline?: the walls, fit?, keep?: which baked features stay, add?: features the photo shows }
 const REVISED = new Map([
   // One storey under a steep hip, with a lower gabled wing behind the porch.
   [524410793, { views: [2625, 2626], parts: sections(-1.5698, 240.58, [460.03, 1363.36, 13.9, 10.1, 3.4, 7.8, 'hip'], [451.73, 1363.26, 7.9, 8.7, 3.3, 6.2]) }],
@@ -54,13 +54,58 @@ const REVISED = new Map([
     { kind: 'window', style: 'bay', face: 'right', u: .31, w: 2.5, h: 2, y: 3.4 },
     ...[[.14, 5.3], [.48, 5.3], [.7, 5.3], [.48, 2.5], [.7, 1.4]].map(([u, y]) => ({ kind: 'window', style: 'double-hung', face: 'right', u, w: .8, h: 1.35, y })),
     { kind: 'chimney', pos: [-625.85, 1664.9], w: .85, d: .6, datum: 227.86, height: 10.6, material: 'brick', colour: '#8d5a48' }] }],
+  // Cream vertical boards round the garage, brown brick at the windows (it was all brick).
+  [341, { views: [101, 104],
+    style: { wall: 'siding', wallColour: '#cbc3b5' },
+    add: [boards('front', .02, .6, -.1, 1.05, '#8e6655', 'brick')] }],
+  // Split level with plain gables and a broad brick chimney at the end of the low wing (drawn with two hips).
+  [743, { views: [873],
+    style: { roof: 'gable' },
+    parts: sections(-3.12, 228.13, [-208.87, 872.77, 11.4, 9.9, 4.6, 6.45], [-207.79, 882.79, 9.2, 8.9, 3.5, 5.3]),
+    keep: f => f.kind !== 'chimney',
+    add: [stack([-207.53, 886.9], 228.13, 6.6, '#7a5646', 1, 1.7)] }],
+  // Low grey cottage: a gabled porch across the left half, picket rails, dark shutters at the right.
+  [430033081, { views: [64],
+    style: { porch: 'none', roofColour: '#53585b', shutters: null, columns: 0 },
+    parts: sections(-1.588, 233.84, [-621.72, 1294.62, 13.1, 7.9, 2.6, 4.15], [-620.15, 1292.99, 5.3, 4.7, 2.6, 3.8, 'gable', 'd']),
+    outline: [[-615.11, 1298.45], [-628.2, 1298.68], [-628.34, 1290.78], [-617.54, 1290.59], [-617.52, 1292.09], [-615.22, 1292.05]],
+    add: [porch(.17, .59, 2.2, 'gable', 3, { roofRise: 1.1, gableFill: true, gableColour: '#b7c1c4', gableMaterial: 'siding', colour: '#eeeeea', postWidth: .16, railing: true, stepSide: 'left' }), kitDoor(.24, '#eeeeea', .4), triple(.43, 2.1, .8, 1.35), sash(.8, .9, '#3f4a4c', .85, 1.3), ...lights('left', [.4], .9), ...lights('right', [.3, .7], .9), ...lights('back', [.2, .5, .8], .9)] }],
+  // Steep-gabled entry standing out of the front of a small tan cottage, paired sash at the left.
+  [655242324, { views: [179],
+    parts: sections(-1.58, 238.87, [-230.85, 1370.98, 8.8, 8, 3.1, 5.3], [-229.88, 1367.92, 3.4, 4.3, 3, 4.4, 'gable', 'd']),
+    outline: [[-226.42, 1374.94], [-235.22, 1375.02], [-235.29, 1367.02], [-231.59, 1366.98], [-231.6, 1365.78], [-228.2, 1365.75], [-228.19, 1366.95], [-226.49, 1366.94]],
+    keep: () => false,
+    add: [kitDoor(.385, '#4a4038', .9), porch(.28, .48, 1, 'none', 0), pair(.095, 1.3, .9, 1.25), sash(.72, .95, '#4f5a50', .85, 1.3), ...lights('right', [.3, .7], .9), ...lights('left', [.3, .7], .9), ...lights('back', [.25, .55, .8], .9)] }],
+  // Tan board walls (they were ochre).
+  [581, { views: [5246],
+    style: { wallColour: '#c8aa8d', trim: '#b9a184', roofColour: '#847a6f' } }],
+  // White house under a pale metal hip roof, picket-railed porch under it at the left, garage door with arched lights.
+  [187596463, { views: [64],
+    style: { porch: 'none', garage: { type: 'none' }, roofColour: '#c0c4c5', roofMaterial: 'metal', wallColour: '#ebebe7', details: [] },
+    parts: sections(-1.588, 233.63, [-605.7, 1294.28, 10.2, 8, 2.95, 4.35, 'hip'], [-605.79, 1289.28, 10.2, 2.8, 2.4, 3, 'shed', 'w', { eaves: [3.0, 2.4] }]),
+    outline: [[-600.54, 1298.19], [-610.73, 1298.37], [-610.91, 1288.17], [-606.11, 1288.09], [-606.07, 1290.29], [-600.67, 1290.19]],
+    fit: { roofOutline: [[-600.54, 1298.19], [-610.73, 1298.37], [-610.91, 1288.17], [-600.72, 1287.99]] },
+    add: [porch(0, .53, 2.2, 'main', 3, { surveyedSupports: true, eave: 2.4, datum: 233.6, colour: '#eeeeea', postWidth: .14, railing: true, deckColour: '#a5a29a', stepAt: .2 }), overhead(.78, 2.7, 2.1, 'front', '#eeeeea', { windows: 4 }), kitDoor(.38, '#eeeeea', .5), pair(.17, 1.7, .85, 1.35), sash(.36, .9, '#8f9492', .9, 1.25, 'right'), sash(.8, .8, '#8f9492', .9, 1.2, 'right'), ...lights('left', [.3, .7]), ...lights('back', [.25, .55, .8])] }],
+  // White siding round the gable end and the garage doors; brown brick only at the two ends of the front.
+  [850, { views: [2339],
+    style: { wall: 'siding', wallColour: '#e4e6e6', roofColour: '#9a8a7c' },
+    keep: f => f.kind !== 'cladding',
+    add: [boards('front', .005, .29, -.1, 2.7, '#6d5148', 'brick'), boards('front', .77, .995, -.1, 2.7, '#6d5148', 'brick')] }],
+  // Front gable beside a steep hip, shed-roofed porch across both with a long ramp, chimney on the ridge.
+  [620336373, { views: [62],
+    style: { porch: 'none', chimney: 'none', columns: 0, wallColour: '#e6e5e0', roofColour: '#8f7468' },
+    parts: sections(1.5532, 234.65, [-615.03, 1255.69, 8, 8, 3.2, 6.5, 'hip'], [-616.67, 1258.82, 4.6, 4.8, 3.2, 5.25, 'gable', 'd'], [-615.22, 1250.45, 7.8, 3.9, 2.7, 4, 'shed', 'w', { eaves: [2.7, 4.0] }], [-612.75, 1260.26, 3.6, 1.8, 2.9, 3.4, 'shed', 'w', { eaves: [3.4, 2.9] }]),
+    outline: [[-619.15, 1248.67], [-611.15, 1248.53], [-610.93, 1261.02], [-618.93, 1261.16]],
+    keep: () => false,
+    add: [{ ...porch(.2, .57, 1.9, 'shed', 3, { floorOffset: .44, eave: 2.6, datum: 234.65, roofRise: .3, roofColour: '#8f7468', colour: '#8f8167', deckColour: '#827b68', balusterColour: '#a09375', railing: true }), ramp: { side: 'left', length: 4.25, width: 1.12 } }, porch(.58, .985, 1.9, 'shed', 2, { steps: 0, floorOffset: .44, eave: 2.6, datum: 234.65, roofRise: .3, roofColour: '#8f7468', colour: '#8f8167', deckColour: '#827b68', balusterColour: '#a09375', railing: true }), kitDoor(.5, '#eeeeea', .5), sash(.28, 1.1, '#5d5149', .9, 1.35), pair(.72, 1.6, .9, 1.35), vent(.28, 4.1), { ...stack([-616.69, 1257.82], 234.65, 6.2, '#a5614a', .5, .5) }, ...lights('left', [.12, .5, .75]), ...lights('right', [.3, .6]), ...lights('back', [.3, .7])] }],
 ]);
 
 export function reviseHome(b) {
   const row = REVISED.get(b?.id);
   if (!row || b.style?.source !== 'seen') return b;
   const features = [...(b.fit?.features ?? []).filter(row.keep ?? (() => true)), ...(row.add ?? [])];
-  return { ...b, style: { ...b.style, ...row.style }, fit: { ...b.fit, features, ...(row.parts ? { parts: row.parts } : {}) } };
+  return { ...b, ...(row.outline ? { poly: row.outline } : {}), style: { ...b.style, ...row.style },
+    fit: { ...b.fit, ...row.fit, features, ...(row.parts ? { parts: row.parts } : {}) } };
 }
 
 export const atlasHomeFixesPass = {

@@ -9,7 +9,7 @@
 // form the scanned part does not. u runs from the viewer's left while facing
 // each wall (left wall: from the back corner, right wall: from the front).
 import { frontage as etFrontage, applyStreetFit as etApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, boards } from './photo-kit.js';
 
 const { white: etWhite, sash: etSash, door: etDoor, lamp: etLamp, drain: etDrain, porch: etPorch,
   picture: etPicture, garage: etGarage, bed: etBed, bush: etBush, row: etRow, siding: etSiding,
@@ -594,18 +594,19 @@ etSurvey('Comstock Street', [1007.31, 1265.86], [
   // brown shingles with a paired and a single sash, its north gable end
   // carrying a white glazed door and a sash. Brown gutters and downspouts.
   [414096345, [2704, 2710], {
-    style: { ...etSiding('#c4bba2', '#86684d'), form: 'split-level' },
+    style: { ...etSiding('#bcc3c2', '#86684d'), form: 'split-level' },
     fit: { ...etBase(.3, '#a29d93'), outlineWalls: false, parts: [
       { ...etPart('hip', [990.20, 1284.12], 6.37, 8.44, -0.010, 242.508, 3.9, 4.8), fasciaColour: '#6b4e38' },
       { ...etPart('gable', [990.12, 1276.15], 9.57, 8.44, -0.010, 242.508, 2.75, 4.4), fasciaColour: '#6b4e38' }] },
     add: [etClad(.03, .41, 'stone', '#8d7865', .85), etClad(.41, .56, 'stone', '#8d7865', 2.4),
-      etClad(.03, .41, 'siding', '#aca88f', 3.6, .85),
+      etClad(.03, .41, 'siding', '#bcc3c2', 3.6, .85),
       etSash(.115, .62, null, 2.05, 1.1), etSash(.285, .62, null, 2.05, 1.1),
       etSash(.15, .6, null, .05, .6), etSash(.32, .6, null, .05, .6),
       etDoor(.485, '#f3f3ef', .35), etLamp(.53),
       { ...etSash(.655, 1.6, null, .85, 1.2), panes: [2, 2] }, etSash(.88, .95, null, .85, 1.2),
       etDoor(.12, '#f3f3ef', .35, 'right'), etSash(.5, .6, null, .95, 1.0, 'right'),
-      etDrain(.59), etDrain(.99)],
+      etDrain(.59), etDrain(.99),
+      boards('front', .56, 1, -.1, 2.7, '#cdc0a6'), boards('left', 0, 1, -.1, 1.85, '#e6e6e0'), boards('right', 0, 1, -.1, 2.7, '#cdc0a6')],
     planting: [etBush(.63, 1.4, .8, '#5d7d3c', .8), etBush(.74, 1.0, 1.0, '#4f6f2e', .6),
       { ...etBush(.05, 1.4, 1.9, '#3f5f2c', 1.6), face: 'right' }],
   }],

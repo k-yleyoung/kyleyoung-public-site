@@ -25,7 +25,7 @@
 //     535909503 and the industrial 573014743.
 // A new house at about (614, 2648) on Henry (1936) has no outline in the atlas.
 import { frontage as leFrontage, applyStreetFit as leApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, boards, door as kitDoor } from './photo-kit.js';
 
 const { white: leWhite, sash: leSash, door: leDoor, lamp: leLamp, drain: leDrain, porch: lePorch,
   picture: lePicture, cladding: leCladding, bush: leBush, row: leRow, bed: leBed } = leFrontage;
@@ -311,16 +311,18 @@ leSurvey('Herriford Street', [718.45, 2724.7], [
   // and window, and a lean-to carport along the north side over numbered
   // storage doors and a corrugated lower wall (1884, 1883).
   [1057040223, [1884, 1883, 1882, 1879], {
-    style: leMetalRoof('siding', '#e8e7e1', '#8b4c36', '#eeede8', .6),
-    fit: { ...leBase(.95, '#a9a69e', 'block'), blankFaces: ['right', 'back'],
-      parts: [leGable([735.743, 2737.075], 15.913, 10.082, 1.589, 231.82, 2.99, 4.75)] },
+    style: { ...leMetalRoof('siding', '#e8e7e1', '#a87568', '#eeede8', .6), wallColour: '#868c8e' },
+    fit: { ...leBase(.95, '#a9a69e', 'block'), blankFaces: ['back'],
+      parts: sections(3.1352, 231.91, [736.03, 2738.84, 7.6, 15.6, 2.7, 4.15, 'gable', 'd']) },
     add: [lePorch(.0, 1.0, 1.9, 'shed', 3, { colour: '#dcd9d0', postWidth: .13, deckColour: '#8a8275', stepAt: .95,
-        roofColour: '#8b4c36', floorOffset: .55 }),
+        roofColour: '#a87568', floorOffset: .55 }),
       leMan(.3, 'front', '#e9e7e0'), leCladding(.66, .86, 'wood', '#ecebe5', 2.1, .65),
-      lePorch(.0, .99, 4.2, 'shed', 5, { face: 'left', colour: '#e6e4dd', postWidth: .14, floorOffset: -1.5,
-        roofColour: '#8b4c36', roofRise: .7 }),
+      lePorch(.0, .99, 3.2, 'shed', 5, { face: 'left', colour: '#e6e4dd', postWidth: .14, floorOffset: -1.5,
+        roofColour: '#a87568', roofRise: .7 }),
       leMan(.3, 'left', '#e3e1da'), leMan(.44, 'left', '#e3e1da'), leMan(.58, 'left', '#e3e1da'),
-      leCladding(.64, .99, 'metal', '#8e908c', 2.0)],
+      leCladding(.64, .99, 'metal', '#8e908c', 2.0),
+      boards('front', 0, 1, -.2, 4, '#e8e7e1'), boards('left', 0, .62, -.2, 2.6, '#e8e7e1'), ...[[.07, .15], [.38, .43], [.59, .64]].map(([a, b]) => boards('right', a, b, .9, 2.2, '#f1f1ee', 'wood')), kitDoor(.72, '#f1f1ee', .4, 'right')],
+    outline: [[743.81, 2735.09], [743.85, 2742.29], [728.35, 2742.39], [728.31, 2735.19]],
   }],
 ]);
 

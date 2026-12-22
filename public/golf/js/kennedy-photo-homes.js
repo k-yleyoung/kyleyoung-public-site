@@ -70,10 +70,10 @@ kfkSurvey('John F Kennedy Avenue', [883.23, 1227.4], [
   // left of the north gable end and a meter box on the east wall.
   [690595645, [2579, 2577, 2578], {
     front: 0,
-    style: kfkMetal('#cfc8b4', '#d5d6d2'),
-    fit: kfkBase(.12, '#a8a59c'),
-    add: [kfkGarage(.32, 2.8, '#f0f0ea'), { kind: 'gable-vent', face: 'front', u: .5, y: 2.66, w: .4, h: .36 },
-      kfkDrain(.99, 'left'), kfkSash(.5, .7, null, 1.1, .8, 'left')],
+    style: { ...kfkMetal('#b3ada3', '#d5d6d2'), trim: '#5a5350' },
+    fit: { ...kfkBase(.12, '#a8a59c'), blankFaces: ['front', 'right', 'back'] },
+    add: [{ ...kfkGarage(.42, 3.4, '#cdcac2'), face: 'left' }, { kind: 'gable-vent', face: 'front', u: .5, y: 2.66, w: .4, h: .36 },
+      kfkDrain(.99, 'left')],
   }],
 ]);
 

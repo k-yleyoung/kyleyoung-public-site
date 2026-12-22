@@ -2,6 +2,7 @@
 // the local street survey. Preserve the original footprints and scan data.
 // Rear openings and paths that disappear behind buildings are interpolated.
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white, cream, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, siding, brick } = frontage;
@@ -114,8 +115,8 @@ survey(871125722, 'Linn Street', [1375, 1876.42], [2813, 593, 594, 2806], {
 // Collier at Herriman. A shaded, railed porch projects from the short
 // southern bay. The lane to its left passes the house, clear of the tree.
 survey(20776239, 'Collier Street', [1300.06, 1975.84], [2933], {
-  style: siding('#d1cdc2', '#857f71'),
-  fit: base(.3, 236.61),
+  style: { ...siding('#d1cdc2', '#857f71'), wallColour: '#aab1b5', roofColour: '#8b8e91' },
+  fit: { ...base(.3, 236.61), parts: sections(1.5412, 236.61, [1283.37, 1963.95, 9.8, 8.4, 3, 5.25, 'gable', 'w', { eaves: [2.7, 3.4], ridgeAt: [1283.4, 1965.05] }], [1273.95, 1963.18, 9.4, 6.3, 2.95, 4.1], [1282.39, 1969.53, 7.5, 3.1, 2.8, 3.4, 'shed', 'w', { eaves: [3.4, 2.8] }]) },
   add: [sash(.131, 1.14, null, .63, 1.07), sash(.392, 1.13, null, .63, 1.07),
     porch(.535, .852, 1.62, 'shed', 3, { colour: '#968773', postWidth: .11, railing: true,
       roofRise: .24, eaveDrop: .21, deckColour: '#817260', skirtColour: '#6a625a', stepAt: .345 }),

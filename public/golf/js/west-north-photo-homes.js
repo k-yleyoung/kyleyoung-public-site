@@ -20,7 +20,7 @@
 //     the frame edge of 89 behind a tree; its brick east gable, raised
 //     siding block and upper gable cannot be placed from one oblique view).
 import { frontage as wnFrontage, applyStreetFit as wnApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, door as kitDoor } from './photo-kit.js';
 
 const { white: wnWhite, door: wnDoor, lamp: wnLamp, bed: wnBed } = wnFrontage;
 
@@ -788,11 +788,12 @@ wnSurvey('1st Street', [-207.39, 2339.78], [
   // the south front, a stove pipe through the roof (1221). The 2013 walk
   // door near the east end is not seen in 2023 and is left out.
   [157723555, [1221, 1222], {
-    style: { wall: 'metal', wallColour: '#d9d2b4', metalPanelWidth: .3, roof: 'gable', roofColour: '#5d876c',
+    style: { wall: 'metal', wallColour: '#e6e6e1', metalPanelWidth: .3, roof: 'gable', roofColour: '#5d876c',
       roofMaterial: 'metal', trim: '#2f6b4f' },
     fit: { ...wnBase(.1, '#aaa59b'), blankFaces: ['back'] },
-    add: [wnOverhead(.493, 4.3, 2.6, '#ece8d6', [1, 6], { panel: 'flush' }),
-      { kind: 'chimney', pos: [-186.7, 2306.0], aboveRoof: 1.2, w: .25, d: .25, colour: '#55585a' }],
+    add: [wnOverhead(.3, 4.6, 2.5, '#f0f0ec', [1, 6], { panel: 'flush' }),
+      { kind: 'chimney', pos: [-186.7, 2306.0], aboveRoof: 1.2, w: .25, d: .25, colour: '#55585a' },
+      kitDoor(.62, '#eeeeea', 1)],
   }],
 ]);
 

@@ -2,7 +2,7 @@
 // Kennedy south to Clay, between Vine and Montgomery. Photo numbers are in the comments; u runs from the viewer's
 // left while facing each wall. A row's extra.front turns a building toward the street its photos show it facing.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, wainscot, sash, door, lamp, drain,
-  porch, bush, frame, at } from './photo-kit.js';
+  porch, bush, frame, at, boards } from './photo-kit.js';
 
 const seen = (street, camera, views, style, rest) => ({ street, camera, views, style, ...rest });
 const plain = { garage: { type: 'none' }, shutters: null, chimney: 'none' };
@@ -376,7 +376,8 @@ const light = [
   [114054573, seen('Clinefelter Lane', [653.73, 1458.75], [2450, 2449], { ...siding('#e4e0d0', '#8e939b'), ...plain, porch: 'stoop' })],
   // Small pale cream vinyl house with a blank gable toward Mechanic Street (2449, 2450); its door is out of view, so it is put on the Clinefelter Lane side.
   [409591853, seen('Mechanic Street', [629.12, 1458.48], [2449, 2450],
-    { ...siding('#e3e6d3', '#7f8288'), ...plain, form: 'ranch', porch: 'none', windows: 'small', shrubs: 'none' }, { extra: { front: Math.PI / 2 } })],
+    { ...siding('#d6cfb4', '#7f8288'), ...plain, form: 'ranch', porch: 'none', windows: 'small', shrubs: 'none' }, { extra: { front: Math.PI / 2 }, fit: { blankFaces: ['right'] },
+    add: [overhead(.5, 5.2, 2.05, 'front', '#d9d1b6'), boards('right', 0, 1, -.1, 2.25, '#bcc5ca'), door(.3, '#eeeeea', .3, 'left')] })],
   // Tan vinyl ranch under brown shingles, small white sashes to the north (2450, 2449).
   [1035616204, seen('Clinefelter Lane', [653.73, 1458.75], [2450, 2449],
     { ...siding('#b3a78f', '#8c6f5b', '#eeeeea'), ...plain, form: 'ranch', dormers: { count: 0 }, porch: 'none', windows: 'small', frontWindows: 3, shrubs: 'none' })],
@@ -399,7 +400,7 @@ const light = [
   // Pale grey lap garage with a white overhead door to the east; the scan caught a flat cover (4329, 4405).
   [167199686, seen('Calhoun Street', [738.56, 1546.57], [4329, 4405],
     { ...siding('#d3d4d2', '#9b9a98', '#e6e6e2'), garage: { type: 'none', colour: '#eeeeea' } },
-    { parts: [calhounGarage(-2.5, 2.5, -3.44, 3.44, 2.6, 4.5, 'gable', 'v')] })],
+    { parts: [calhounGarage(-2.5, 2.5, -3.44, 3.44, 2.2, 3.8, 'hip', 'v')] })],
   // Blue-grey lap garage with white corners (4405, 4329).
   [663417522, seen('Jefferson Street', [772.7, 1575.83], [4405, 4329], { ...siding('#aeb7c4', '#8f9298'), garage: { type: 'none', colour: '#eeeeea' } })],
   // Long white ribbed shed under a rusting silver roof, open at its street end; mapped as a house (4296).

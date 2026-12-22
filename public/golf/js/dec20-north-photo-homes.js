@@ -5,6 +5,7 @@
 // (left wall: from the back corner, right wall: from the front corner). Opening
 // positions were found by casting the photo's pixel rays onto the measured walls.
 import { frontage as nFrontage, applyStreetFit as nApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: nWhite, sash: nSash, door: nDoor, lamp: nLamp, drain: nDrain, porch: nPorch,
   picture: nPicture, bed: nBed, bush: nBush } = nFrontage;
@@ -291,7 +292,7 @@ nSurvey('10th Street', [655.53, 1117.67], [
   // window in its gable (2359).
   [1007709076, [2359, 2651], {
     style: nSiding('#c06a62', '#a3a8ab', '#4d6a8f'),
-    fit: nBase(.7, '#cfc9b8', 'stone'),
+    fit: { ...nBase(.7, '#cfc9b8', 'stone'), parts: sections(-0.0208, 242.22, [682.82, 1140.99, 15, 12.3, 2.9, 3.7, 'hip'], [683.36, 1140.58, 10.6, 10.6, 3.4, 8.2, 'hip'], [679.02, 1140.97, 4.8, 5.1, 3.2, 5.7, 'gable', 'd'], [678.27, 1136.08, 5, 3.4, 3.2, 5.4], [684.27, 1135.96, 5, 3.4, 3.2, 5.9], [687.08, 1138.8, 4.4, 4.1, 3.2, 5.9, 'gable', 'd']) },
     add: [nPorch(0, .835, 2.4, 'shed', 3, { face: 'right', colour: '#4d6a8f', postColour: '#c06a62', postWidth: .16,
         roofColour: '#a3a8ab', railing: true, railPattern: 'open', stepAt: .42, deckColour: '#8d6e5c' }),
       { ...nDoor(.79, '#6b4a3a', .55, 'right'), w: .9 }, nSash(.58, .75, null, .8, 1.45, 'right'), nSash(.64, .75, null, .8, 1.45, 'right'),
@@ -301,7 +302,7 @@ nSurvey('10th Street', [655.53, 1117.67], [
       { ...nSash(.39, .85, null, .85, 1.2, 'back'), frame: '#4d6a8f' },
       { ...nSash(.56, 1.5, null, .8, 1.3, 'back'), panes: [2, 2], frame: '#4d6a8f' },
       { ...nSash(.70, .6, null, .85, 1.2, 'back'), frame: '#4d6a8f' },
-      { kind: 'window', face: 'back', u: .26, w: .55, y: 4.0, h: .8, gable: true, style: 'double-hung', panes: [1, 2], frame: '#4d6a8f' }],
+      { kind: 'window', face: 'back', u: .49, w: .55, y: 4.0, h: .8, gable: true, style: 'double-hung', panes: [1, 2], frame: '#4d6a8f' }],
   }],
 ]);
 

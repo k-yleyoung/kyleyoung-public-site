@@ -5,7 +5,7 @@
 // 113592257 (only seen through foliage), 557833332 and 243591894 (beyond the
 // street fit's distance guard in every frame).
 import { frontage as plkFrontage, applyStreetFit as plkApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, glass, sash as kitSash, door as kitDoor, lights, stack } from './photo-kit.js';
 
 const { white: plkWhite, coal: plkCoal, sash: plkSash, door: plkDoor, lamp: plkLamp,
   drain: plkDrain, porch: plkPorch, cladding: plkCladding, bed: plkBed,
@@ -96,14 +96,11 @@ plkSurvey('West Polk Street', [712.88, 1339.66], [
   // Small grey-tan gable cottage with a brick chimney. Shed porch with
   // white posts across the west half, brown door, block steps.
   [48558875, [2470, 2473], {
-    style: plkSiding('#b9b4a2', '#4f524e'),
-    fit: { foundation: { height: .36, material: 'concrete', colour: '#8c897f' } },
-    add: [plkPorch(.04, .55, 1.7, 'shed', 2, { postWidth: .12, roofRise: .3, colour: plkWhite,
-        roofColour: '#d2d4d0', deckColour: '#8b867c' }),
-      plkDoor(.36, '#6a4636', .3), plkSash(.14, .8, null, .95, 1.2), plkSash(.76, .82, null, .95, 1.2),
-      plkVent(.5, 3.6), plkStack([745.6, 1356.8], 241.85, 6.2, .6),
-      plkDrain(.01), plkDrain(.99), ...plkLights('left', [.5]), ...plkLights('right', [.4])],
+    style: { ...plkSiding('#b9b4a2', '#4f524e'), wallColour: '#e6e5df', roofColour: '#6d5a4e' },
+    fit: { foundation: { height: .36, material: 'concrete', colour: '#8c897f' }, parts: sections(-1.587, 241.96, [744.42, 1359.54, 8.3, 9.9, 3.4, 5.25, 'gable', 'd'], [745.94, 1354.56, 4.7, 4.2, 3.1, 4.3, 'gable', 'd']) },
+    add: [glass('front', .31, 4, 1, 1.35, '#e9e8e2', [6, 3]), kitSash(.77, 1.1, '#8a3a2c', .95, 1.25), glass('left', .91, 1.7, 1, 1.35, '#e9e8e2', [3, 3]), glass('left', .68, 2.2, 1, 1.35, '#e9e8e2', [4, 3]), kitSash(.42, .8, null, 1, 1.5, 'left'), kitDoor(.09, '#efefe8', .5, 'right'), ...lights('right', [.35, .65], .9), ...lights('back', [.3, .7], .9), stack([744.91, 1362.18], 241.85, 6.2, '#7c4a3c', .6)],
     planting: [plkBush(.9, 1.1, .9, '#4a6633', .9)],
+    outline: [[748.65, 1364.42], [740.35, 1364.55], [740.19, 1354.65], [743.59, 1354.6], [743.55, 1352.5], [748.25, 1352.42], [748.29, 1354.52], [748.49, 1354.52]],
   }],
 ]);
 
