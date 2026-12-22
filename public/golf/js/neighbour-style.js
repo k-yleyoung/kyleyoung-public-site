@@ -188,13 +188,13 @@ class Evidence {
 
 /**
  * One matched building to copy a trait from: near and alike, or from the district in proportion as those are few.
- * The district weighs as much as one identical house next door: of the weights from .1 to 8, about 1 best foretells the
- * porch, door, siding, brick, shutters and chimney of matched homes from the others around them.
+ * The district weighs as much as two identical houses next door: of the weights from .1 to 8, 1 and 2 best foretell the
+ * porch, door, siding, brick, shutters and chimney of matched homes from the others around them, and 2 keeps the town's shares.
  */
 function pick({ near, weights, pool, all }, id, salt, fits = null) {
   let total = 0;
   for (let i = 0; i < near.length; i++) if (!fits || fits(near[i])) total += weights[i];
-  let at = chance(id, salt) * (total + 1);
+  let at = chance(id, salt) * (total + 2);
   if (at < total) for (let i = 0; i < near.length; i++) {
     if (fits && !fits(near[i])) continue;
     at -= weights[i];
@@ -238,10 +238,8 @@ function likelyHome(b, s, town) {
   const dormers = streetSlope(b, s) ? clamp(pick(around, id, 14, e => e.slope && e.dormers !== undefined)?.dormers ?? 0, 0, 3) : 0;
   out.form = s.trailer && build.form === 'mobile' ? 'mobile' : two ? 'two-storey' : build.form === 'duplex' && s.wide > 13 ? 'duplex'
     : dormers ? 'one-and-half' : build.form === 'bungalow' || (!build.form || build.form === 'one-and-half') && s.rise >= 2.6 ? 'bungalow' : 'ranch';
-  // The wall behind a full porch would rise through a hip roof that has no measured parts.
-  // Ten or more corners under one roof, or two large storeys, leave no triangles to spare for it either.
-  const intricate = b.poly.length > 9 && b.roofParts?.length === 1 || busy && two;
-  const narrow = b.roof === 'hip' && !b.roofParts?.length || big || intricate;
+  // Ten or more corners under one roof, or two large storeys, leave no triangles to spare for a full porch.
+  const intricate = b.poly.length > 9 && b.roofParts?.length === 1 || busy && two, narrow = big || intricate;
   out.porch = build.porch === 'full' && narrow ? 'portico' : build.porch ?? 'stoop';
   if (intricate) out.shutters = out.wall2 = null;
   out.dormers = { count: dormers, style: 'gable' };
@@ -271,7 +269,7 @@ function likelyHome(b, s, town) {
   out.windows = two && s.height < 5.35 ? 'small' : glass?.windows === 'plain' || !glass ? 'bay'
     : glass.windows === 'tall' && out.form === 'ranch' ? 'bay' : glass.windows;
   const free = s.wide - (out.garage.type === 'attached' ? out.garage.wide ? 6.4 : 3.5 : 0);
-  out.frontWindows = clamp(Math.round((glass?.lights ?? .22) * free), 1, big || intricate ? 2 : busy ? 3 : 6);
+  out.frontWindows = clamp(Math.round((glass?.lights ?? .22) * free), 1, big || intricate || busy && out.porch === 'full' ? 2 : busy ? 3 : 6);
   if (two) out.upperWindows = clamp(Math.round(.2 * s.wide), 1, busy ? 2 : 4);
   if (b.roof !== 'flat' && (out.form === 'mobile' || out.wall === 'metal' && paint.metalRoof || chance(id, 12) < metalRoof(around, b.style?.roofColour, .13))) out.roofMaterial = 'metal';
   return out;
