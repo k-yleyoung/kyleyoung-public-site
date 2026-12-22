@@ -119,14 +119,13 @@ export class FlightFx {
     if ((f.phase === 'brake' && last.phase !== 'brake' && last.phase !== 'parked') || (f.touchdownAt != null && f.touchdownAt !== last.touchdownAt)) {
       const k = Math.min(1, 0.45 + (f.speed ?? 30) / 90);
       this.chirp(k);
-      const track = Math.max(1.3, spec.span * 0.11), back = spec.prop ? 0.4 : spec.span * 0.05;
-      for (const side of [-1, 1]) {
-        const x = f.x + c * track * side - s * back, z = f.z + s * track * side + c * back;
-        for (let n = 0; n < 9; n++) {
-          this.spawn(x, ground + 0.25, z, s * f.speed * rand(0.15, 0.35) + c * side * rand(0, 0.8), rand(0.3, 1.1), -c * f.speed * rand(0.15, 0.35) + s * side * rand(0, 0.8),
-            rand(1.2, 2.2), 0.35, rand(2.2, 3.8) * k, 0.55 * k, 0.95);
-        }
-      }
+      const mains = env.mains ?? [[Math.max(1.3, spec.span * 0.11), spec.prop ? 0.4 : spec.span * 0.05]];
+      for (const [track, back] of mains) for (const side of [-1, 1]) this.tyreSmoke(f, spec, ground, track * side, back, k, Math.max(5, Math.round(12 / mains.length)), 1);
+    }
+    // A hop comes back down lighter: a chirp and a wisp.
+    if (f.bounceAt !== undefined && f.bounceAt !== last.bounceAt && f.speed > 12) {
+      this.chirp(0.35);
+      for (const [track, back] of env.mains ?? []) for (const side of [-1, 1]) this.tyreSmoke(f, spec, ground, track * side, back, 0.55, 3, 0.8);
     }
     // Prop wash (jet blast for the jets) on the ground with the engine running: dust thrown back along the fuselage.
     const onGround = f.altitude < 0.4 && GROUND_PHASES.includes(f.phase);
@@ -148,10 +147,20 @@ export class FlightFx {
       }
     } else this.carry = 0;
     const last2 = this.last ?? (this.last = {});
-    last2.phase = f.phase; last2.startT = f.startT ?? 0; last2.engine = f.engine; last2.touchdownAt = f.touchdownAt;
+    last2.phase = f.phase; last2.startT = f.startT ?? 0; last2.engine = f.engine; last2.touchdownAt = f.touchdownAt; last2.bounceAt = f.bounceAt;
     this.uniforms.uLight.value = 1 - 0.72 * (env.night ?? 0);
     this.uniforms.uViewport.value = env.viewport ?? 800;
     this.step(dt);
+  }
+
+  /** Rubber smoke from one main wheel, `x` to the right of and `aft` behind the aircraft's origin: it spins up and trails. */
+  tyreSmoke(f, spec, ground, x, aft, k, count, fresh) {
+    const s = Math.sin(f.heading), c = Math.cos(f.heading), px = f.x + c * x - s * aft, pz = f.z + s * x + c * aft, big = spec.prop && spec.id === 'sky' ? 0.62 : 1;
+    for (let n = 0; n < count; n++) {
+      const drag = f.speed * rand(0.12, 0.38), side = rand(-0.5, 0.5) + Math.sign(x) * 0.3;
+      this.spawn(px - s * rand(0, 1.4), ground + rand(0.05, 0.3), pz + c * rand(0, 1.4), s * drag + c * side, rand(0.25, 1.0) * fresh, -c * drag + s * side,
+        rand(1.1, 2.3), 0.28 * big, rand(1.9, 3.8) * k * big, 0.5 * k, 0.9);
+    }
   }
 
   step(dt) {

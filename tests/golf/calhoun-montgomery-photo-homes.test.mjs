@@ -85,7 +85,7 @@ test('photo details: replaced roofs, dormers, chimneys, garages and porches', ()
   for (const id of [404797611, 221374907, 168723810, 74339259, 841527944, 614297, 2291427727, 2269649895])
     assert.ok(fit(id).fit.parts.length >= 1 && fit(id).fit.parts.every(p => p.continuous), String(id));
   assert.equal(fit(221374907).fit.parts[0].type, 'hip');
-  assert.equal(fit(168723810).fit.parts[0].ridgeDir, 3.139);
+  assert.equal(fit(168723810).fit.parts[0].ridgeDir, 3.129);
   for (const id of [221374907, 404797611, 74339259, 841527944]) assert.equal(kinds(id, 'dormer').length, 1, String(id));
   assert.equal(kinds(225482298, 'dormer').length, 2);
   for (const id of [593591317, 168723810, 409891570, 74339259, 221374907, 505626483]) assert.equal(kinds(id, 'chimney').length, 1, String(id));

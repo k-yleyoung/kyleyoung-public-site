@@ -1,4 +1,4 @@
-// Overhead wires without jaggies. A wire is 2-3 cm thick: from 25 m on it is thinner than a pixel, and drawn as plain
+// Overhead wires without jaggies. A wire is 2-5 cm thick: from 25 m on it is thinner than a pixel, and drawn as plain
 // triangles it breaks into crawling dashes. Here every wire turns to the camera, is never thinner than a pixel, and
 // fades by the share of that pixel it really covers, so it thins out with distance the way it does in a photo.
 //
@@ -8,29 +8,41 @@ import * as THREE from 'three';
 import { GeoBuffer } from './houses.js';
 import { ATMOSPHERE_GLSL } from './terrain.js';
 
-const THICKEST = 0.035;
-// Beyond this a wire covers less than a tenth of a pixel, even on a large screen.
+// Beyond this even the thickest cable covers less than a fifth of a pixel; it has faded out by then.
 export const WIRE_RANGE = 260;
+const THICKEST = 0.055, SHORTEST = 0.5, DARK = 0.07;
 
-// streetkit.js hangs a wire as upright quads: [from, to, to lowered by the thickness, from lowered by the thickness].
-function wireThickness(pts, color) {
-  if (pts.length !== 4 || Math.max(...color) > 0.03) return 0;
-  const [a, b, c, d] = pts, t = a[1] - d[1];
-  if (!(t > 0.005 && t <= THICKEST) || Math.abs(b[1] - c[1] - t) > 1e-6) return 0;
-  if (a[0] !== d[0] || a[2] !== d[2] || b[0] !== c[0] || b[2] !== c[2]) return 0;
-  return Math.hypot(b[0] - a[0], b[2] - a[2]) > 0.5 ? t : 0;
+/**
+ * The thickness of a wire, or 0 for anything else. streetkit.js, transmission-poles.js and utility-lines.js all hang a
+ * wire as long, thin, dark ribbons without texture coordinates: [from, to, to across the wire, from across the wire].
+ */
+function wireThickness([a, b, c, d], color) {
+  const across = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], along = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const t = Math.hypot(...across), l = Math.hypot(...along);
+  if (!(t > 0.005 && t < THICKEST && l > SHORTEST) || Math.max(...color) > DARK) return 0;
+  if (across.some((v, k) => Math.abs(c[k] - b[k] - v) > 1e-6)) return 0;
+  return Math.abs(across[0] * along[0] + across[1] * along[1] + across[2] * along[2]) < 0.7 * t * l ? t : 0;
 }
 
 /** A GeoBuffer for street furniture that keeps the wires' triangles apart in `wires`. */
 export class StreetBuffer extends GeoBuffer {
-  constructor() { super(); this.wires = []; }
+  constructor() { super(); this.wires = []; this.hung = []; }
 
   face(pts, color, mat, uvs, eaveY = null) {
-    const t = wireThickness(pts, color);
+    const t = uvs || pts.length !== 4 ? 0 : wireThickness(pts, color);
     if (!t) return super.face(pts, color, mat, uvs, eaveY);
-    const [a, b] = pts, dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz), base = this.pos.length / 3;
+    const [a, b, c, d] = pts, up = d[1] - a[1];
+    const middle = [a[0] + d[0], a[1] + d[1], a[2] + d[2], b[0] + c[0], b[1] + c[1], b[2] + c[2]].map(v => v / 2);
+    if (Math.abs(up) < 0.2 * t) {
+      // The flat one of two crossed ribbons: the other is this wire already, turned to the camera.
+      if (this.hung.some(m => m.every((v, k) => Math.abs(v - middle[k]) < 1e-3))) return;
+      return super.face(pts, color, mat, uvs, eaveY);
+    }
+    // A span comes in up to eight pieces, first all of them on edge, then all of them flat.
+    if (this.hung.push(middle) > 8) this.hung.shift();
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), base = this.pos.length / 3, upper = up < 0 ? 1 : -1;
     // The normal holds the direction of the wire, uv its radius and the edge (+1 upper, -1 lower).
-    pts.forEach((p, i) => this.vertex(p, dx / l, (b[1] - a[1]) / l, dz / l, color, mat, [t / 2, i < 2 ? 1 : -1]));
+    pts.forEach((p, i) => this.vertex(p, (b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l, color, mat, [t / 2, i < 2 ? upper : -upper]));
     this.wires.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 }
@@ -45,7 +57,7 @@ export function wireMaterial(weather) {
     vertexShader: /* glsl */ `
       uniform float uPixels, uFogDensity;
       varying vec3 vLight;
-      varying float vAcross, vRadius, vHaze;
+      varying float vAcross, vRadius, vHaze, vReach;
       ${ATMOSPHERE_GLSL}
       void main() {
         vec3 centre = position - vec3(0.0, uv.y * uv.x, 0.0);
@@ -58,6 +70,7 @@ export function wireMaterial(weather) {
         vAcross = uv.y * reach;
         view.xyz += side * (vAcross / pixels);
         vLight = color;
+        vReach = 1.0 - smoothstep(${(0.6 * WIRE_RANGE).toFixed(1)}, ${WIRE_RANGE.toFixed(1)}, d);
         vHaze = aerialHaze(d, cameraPosition.y, centre.y, uFogDensity);
         gl_Position = projectionMatrix * view;
       }`,
@@ -65,9 +78,9 @@ export function wireMaterial(weather) {
       uniform vec3 uFogColor;
       uniform float uNight;
       varying vec3 vLight;
-      varying float vAcross, vRadius, vHaze;
+      varying float vAcross, vRadius, vHaze, vReach;
       void main() {
-        float cover = clamp(max(vRadius, 0.5) + 0.5 - abs(vAcross), 0.0, 1.0) * min(1.0, vRadius * 2.0);
+        float cover = clamp(max(vRadius, 0.5) + 0.5 - abs(vAcross), 0.0, 1.0) * min(1.0, vRadius * 2.0) * vReach;
         gl_FragColor = vec4(mix(vLight * mix(1.2, 0.12, uNight), uFogColor, vHaze), cover);
         #include <colorspace_fragment>
       }`,

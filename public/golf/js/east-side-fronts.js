@@ -228,10 +228,11 @@ survey('3rd Street', [1262.36, 2136.63], [
 ]);
 survey('3rd Street', [1225.66, 2139.79], [
   [747518214, [2968, 2969, 2967], {
-    style: siding('#b4aa93', '#90806e'), fit: { ...base(.24), blankFaces: ['right'] },
-    add: [porch(.12, .918, 1.83, 'shed', 4, { roofRise: .35, colour: '#efe8d4', postWidth: .104, stepAt: .386 }),
+    style: siding('#a69e90', '#8f8070'), fit: { ...base(.24), blankFaces: ['right'] },
+    add: [
       sash(.223, 1.03), door(.429, white, .78), lamp(.483), picture(.752, 2.36, .81, 1.3),
-      drain(.017), drain(.974), ...side('left', .3, .75), ...side('back', .21, .46, .82)],
+      drain(.017), drain(.974), ...side('left', .3, .75), ...side('back', .21, .46, .82),
+      porch(.38,.5,1.2,'none',0,{colour:'#b9b2a4',deckColour:'#8e7f6c',stepAt:.5})],
     planting: [bed(.637, 7.8, 1.96, 6, '#d3a76e', 3.22), ...row([.53, .63, .718], 1.49, 1.27, '#48642f', 2.46)],
     driveway: pavement([[1227.36, 2168.71], [1216.23, 2168.8], [1207.37, 2168.94]], 3.43),
     entryWalk: pavement([[1221.23, 2168.71], [1221.21, 2160.02], [1217.91, 2160.02]]),

@@ -228,9 +228,9 @@ csSurvey('Clay Street', [767.0, 1838.7], [
     fit: { ...csBase(1.0, '#8f8370', 'block'),
       parts: [csBox([780.28, 1811.37], [789.47, 1826.72], 234.312, 4.2, 7.3, 'hip'),
         csBox([780.16, 1807.3], [785.68, 1811.38], 234.312, 3.6, 4.6, 'hip')] },
-    add: [csPorch(.05, 1, 2.3, 'shed', 3, { postWidth: .24, postShape: 'round', roofRise: .4, eaveDrop: .3, colour: csWhite, roofColour: '#6f7274',
+    add: [csPorch(.05, 1, 2.3, 'shed', 3, { postWidth: .24, postShape: 'round', roofRise: 0.37, colour: csWhite, roofColour: '#6f7274',
         railing: [0, .78], deckColour: '#8f8a80', skirt: 'lattice', skirtColour: csWhite, stepAt: .9, stepRails: true,
-        stepRailColour: csWhite, postBase: { colour: '#8f8370', material: 'block', width: .5, height: .95, toGrade: true } }),
+        stepRailColour: csWhite, postBase: { colour: '#8f8370', material: 'block', width: .5, height: .95, toGrade: true }, eave: 2.45, datum: 235.31 }),
       csSash(.25, .9, null, .85, 1.45), csDoor(.52, '#f0eee8', .5), csSash(.72, .9, null, .85, 1.45),
       csDormer([784.8, 1824.0], 2.0, 'hip', 'front', { windowPanes: [2, 1] }),
       csStack([782.0, 1812.0], 234.312, 8.3), csDrain(.01), csDrain(.99),
@@ -454,10 +454,10 @@ csSurvey('Jackson Street', [687.2, 1738.4], [
   // shutters, a blue-roofed porch on white posts with a white rail, a
   // blue-framed lattice skirt and blue steps at the west end (4220, 4222, 4231).
   [889407119, [4220, 4222, 4231], {
-    style: { ...csMetal('#efefeb', '#4b6a98', csWhite, .45), roofColour: '#a7b1b8' },
+    style: csMetal('#efefeb', '#4b6a98', csWhite, .45),
     fit: { ...csBase(.7, '#a6a39b'), parts: sections(-1.5708, 235.7, [689.28, 1765.21, 7.1, 10.6, 6.9, 9.75, 'hip', 'd']) },
     add: [csPorch(0, 1, 2.3, 'shed', 4, { hipped: true, postWidth: .16, roofRise: .8, colour: csWhite, railing: [0, .88],
-        roofColour: '#b6bfc4', skirt: 'lattice', skirtColour: '#e9e9e4', deckColour: '#8f8a80', stepAt: .94, stepRailColour: '#e9e9e4', eave: 2.75, datum: 235.7 }),
+        roofColour: '#3f62a3', skirt: 'lattice', skirtColour: '#e9e9e4', deckColour: '#8f8a80', stepAt: .94, stepRailColour: '#e9e9e4', eave: 2.75, datum: 235.7 }),
       csSash(.16, .85, '#2a3a5e', .8, 1.4), csDoor(.45, '#efefeb', .6), csSash(.74, .85, '#2a3a5e', .8, 1.4),
       csSash(.3, .85, '#2a3a5e', 3.2, 1.25), csSash(.75, .85, '#2a3a5e', 3.2, 1.25),
       csDrain(.01), csDrain(.99), ...csLights('left', [.3, .65], .8, 3.2, 1.25), ...csLights('right', [.3, .65], .8, 3.2, 1.25)],
@@ -565,16 +565,16 @@ csSurvey('Clay Street', [797.5, 1838.5], [
   // up and down, and a lower east wing under a side gable with a white
   // low-roofed enclosed porch and its door (3173, 3165, 3170).
   [157494382, [3173, 3165, 3170], {
-    style: csSiding('#efefeb', '#5f5d5a'),
+    style: { ...csSiding('#efefeb', '#5f5d5a'), form: 'two-storey', storeys: 2 },
     fit: { ...csBase(.5, '#a6a39b'),
-      parts: [csBox([775.35, 1854.9], [781.2, 1863.15], 232.996, 5.7, 7.7, 'gable'),
-        csBox([781.2, 1854.85], [786.3, 1863.1], 232.996, 3.5, 6.0, 'gable', 'ew')] },
-    add: [csPorch(.03, .42, 1.8, 'gable', 0, { enclosed: true, roofRise: .5, stepAt: .5, doorColour: '#8a4a3a' }), { ...csSash(.72, 1.2, null, .8, 1.45), panes: [2, 2] },
-      { ...csSash(.72, 1.2, null, 3.4, 1.35), panes: [2, 2] },
-      csDrain(.01), csDrain(.99), ...csLights('right', [.3, .75]), ...csLights('right', [.3, .75], .8, 3.4, 1.3),
-      csSash(.5, .7, null, 1.0, 1.2, 'left')],
+      parts: sections(-1.581, 233.5, [783.62, 1860.83, 5.5, 4.7, 5.1, 7, 'gable', 'w', { stepWalls: true }], [779.55, 1859.17, 4.4, 8.1, 5.1, 7.1, 'gable', 'd'], [783.98, 1857.02, 4.7, 2.9, 2.5, 3.1, 'shed', 'w', { eaves: [3.1, 2.5] }]), wallEaves: 'split' },
+    add: [
+      
+      csDrain(.01), csDrain(.99),
+      { ...csSash(.76, 1.3, null, .8, 1.5), panes: [2, 2] }, { ...csSash(.76, 1.3, null, 3.4, 1.4), panes: [2, 2] }, ...csLights('right', [.3, .75]), ...csLights('right', [.3, .75], .8, 3.4, 1.3), csSash(.3, .75, null, 1.0, 1.4, 'left'), csSash(.3, .75, null, 3.5, 1.4, 'left'), csDoor(.8, '#8a4a3a', .3, 'left')],
     driveway: csPave([[788.5, 1845.2], [788.5, 1856.0], [788.5, 1866.0]], 3.2),
     entryWalk: csWalk([[784.0, 1852.8], [784.0, 1849.0], [784.0, 1845.2]]),
+    outline: [[786.39, 1863.15], [777.39, 1863.24], [777.31, 1855.14], [781.61, 1855.1], [781.61, 1855.6], [786.31, 1855.55]],
   }],
   // Grey-green vinyl cottage under a brown-grey side gable: a paired sash
   // toward the east, a white storm door over a low concrete stoop and a sash

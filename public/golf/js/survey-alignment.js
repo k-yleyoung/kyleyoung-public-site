@@ -1,4 +1,5 @@
 import { fitCedarPond } from './cedar-pond.js';
+import { fitLandWater } from './land-water.js';
 import { freightIds, freightTrailers } from './edgerton-freight.js';
 // A geographically registered outline drives rendering, surface codes and collision.
 // Restrict the overlay to the assembled atlas. The original and partial game maps
@@ -98,6 +99,7 @@ export function alignSurvey(course, land, contains, heights) {
     || course.origin?.e !== 452450 || course.origin.n !== 4406715 || course.origin.zone !== 15) return;
   extendSouthMitchell(course, land, contains, heights);
   fitCedarPond(course, land, contains, heights);
+  fitLandWater(course, land, contains, heights);
   const byId = new Map(course.buildings.map((b,i) => [b.id,i]));
   const next = [], old = [];
   for (const row of cityFootprints) {

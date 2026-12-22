@@ -40,3 +40,42 @@ test('a wire knows its direction and thickness, and shares the buffers of its ti
   const sample = wireSample(material);
   assert.ok(!sample.visible && sample.material === material, 'compiled with the rest while the city loads');
 });
+
+// The surveyed wooden lines (utility-lines.js) hang every wire as two crossed ribbons, in several greys and widths.
+const surveyed = { type: 'pole', source: 'utility-lines', x: 4, z: 38, heading: 0, drops: [[14, 25.5, 44]] };
+const line = { ...surveyed, prev: { type: 'pole', source: 'utility-lines', x: 0, z: 0, heading: 0 } };
+const wood = (buf, item) => { buildStreetItems(buf, world, [item]); return buf; };
+
+test('every wire of a surveyed line is drawn once, turned to the camera', () => {
+  const plain = wood(new GeoBuffer(), line), street = wood(new StreetBuffer(), line);
+  const bare = wood(new GeoBuffer(), { ...surveyed, drops: [] }), bareStreet = wood(new StreetBuffer(), { ...surveyed, drops: [] });
+  assert.equal(bareStreet.wires.length, 0, 'the pole itself is solid');
+  assert.deepEqual(bareStreet.idx, bare.idx);
+  // Six wires in five pieces, and the service drop in four.
+  assert.equal(street.wires.length / 6, 6 * 5 + 4);
+  // Their flat twins are gone; what is left besides them is the pole and the drop's clamp and small loop.
+  assert.equal(plain.idx.length - street.idx.length, 2 * street.wires.length);
+  const widths = new Set(), up = new Set();
+  for (const i of street.wires) { widths.add((2 * street.uv[2 * i]).toFixed(3)); up.add(street.uv[2 * i + 1]); }
+  assert.deepEqual([...widths].sort(), ['0.020', '0.022', '0.024', '0.042', '0.050']);
+  assert.deepEqual([...up].sort(), [-1, 1]);
+  for (let i = 0; i < street.wires.length; i += 6) {
+    const [a, , c] = street.wires.slice(i, i + 3), y = k => street.pos[3 * k + 1];
+    const d = street.wires[i + 5];
+    assert.equal(street.uv[2 * a + 1], y(a) > y(d) ? 1 : -1, 'the upper edge is the upper one');
+    assert.equal(street.uv[2 * a + 1], -street.uv[2 * c + 1]);
+  }
+  // destruct-fixtures.js takes the wires of a fallen pole out by position.
+  const known = corners(plain.pos);
+  for (const at of corners(street.pos)) assert.ok(known.has(at), at);
+});
+
+test('thin dark strips that are no wires stay solid', () => {
+  const buf = new StreetBuffer(), dark = [.01, .01, .01];
+  buf.face([[0, 0, 0], [4, 0, 0], [4, 0, .03], [0, 0, .03]], dark, 0); // a joint in the pavement: nothing hangs above it
+  buf.face([[0, 1, 0], [4, 1, 0], [4, 1.03, 0], [0, 1.03, 0]], dark, 0, [[0, 0], [4, 0], [4, .03], [0, .03]]); // a box's side
+  buf.face([[0, 1, 0], [4, 1, 0], [4, 1.03, 0], [0, 1.03, 0]], [.3, .3, .3], 0); // a light strip
+  buf.face([[0, 1, 0], [.3, 1, 0], [.3, 1.03, 0], [0, 1.03, 0]], dark, 0); // a short one
+  assert.equal(buf.wires.length, 0);
+  assert.equal(buf.idx.length, 4 * 6);
+});

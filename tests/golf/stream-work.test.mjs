@@ -9,6 +9,7 @@ const THREE = await import('three');
 const { StreamJob, Lead, UploadFeed, finish } = await import('../../public/golf/js/stream-work.js');
 const { GeoBuffer } = await import('../../public/golf/js/houses.js');
 const { createGround } = await import('../../public/golf/js/tiles.js');
+const { releaseGeometry } = await import('../../public/golf/js/gpu-release.js');
 const { buildSurveyedPavement, pavementSteps } = await import('../../public/golf/js/surveyed-pavement.js');
 
 const quiet = async run => {
@@ -147,11 +148,43 @@ test('blocks out of range leave the feed, and nothing waits for a scene that is 
   assert.equal(done, 'b!', 'no renderer: at once');
 });
 
+test('main memory is let go when the graphics chip really has the numbers, and not before', () => {
+  const feed = new UploadFeed({ initTexture() {} }, { bytes: 50000 });
+  const mesh = block(4000, 'far'), { position, normal } = mesh.geometry.attributes;
+  releaseGeometry(mesh.geometry);
+  const { frame } = screen(feed, mesh);
+  let done = 0;
+  feed.add([mesh], 1, () => { done++; });
+  feed.step();
+  assert.deepEqual([position.array.length, normal.array.length], [12000, 12000], 'planned is not uploaded');
+  frame();
+  assert.deepEqual([position.array.length, normal.array.length], [0, 12000]);
+  while (feed.pending) { feed.step(); if (feed.pending) frame(); }
+  assert.deepEqual([normal.array.length, mesh.geometry.index.array.length, mesh.geometry.index.count, done], [0, 0, 4000, 1]);
+
+  // Not drawn at all: shown whole, and still in main memory until three.js uploads it by itself.
+  const other = block(4000, 'other');
+  releaseGeometry(other.geometry);
+  feed.add([other], 1, () => { done++; });
+  feed.flush();
+  assert.deepEqual([done, other.geometry.attributes.position.array.length], [2, 12000]);
+
+  // Lost graphics while a block is part way up: all of it goes up again.
+  const near = block(4000, 'near'), again = screen(feed, near);
+  feed.add([near], 1, () => { done++; });
+  feed.step();
+  again.frame();
+  again.up.clear();
+  feed.lost();
+  while (feed.pending) { feed.step(); if (feed.pending) assert.ok(again.frame() <= 50000); }
+  assert.ok([...Object.values(near.geometry.attributes), near.geometry.index].every(a => again.up.has(a)));
+});
+
 test('ground on its way to the graphics chip leaves no hole', () => {
   const feed = new UploadFeed({ initTexture() {} });
   const ground = createGround(makeWorld(), {}, QUALITY.high, { dataUrl: '/golf/data2/', feed });
   const meshes = () => ground.group.children.filter(o => o !== feed.mesh && o.name.startsWith('ground '));
-  const covered = () => ground.tiles.every(t => t.scenic || t.far.visible !== t.chunks.every(c => c.meshes.filter(m => m?.visible).length === 1));
+  const covered = () => ground.tiles.every(t => t.far.visible !== t.chunks.every(c => c.meshes.filter(m => m?.visible).length === 1));
   try {
     for (let i = 0; i < 400; i++) {
       ground.update(0, 0, 1 / 60);
@@ -239,7 +272,8 @@ test('crossing a town at speed: every building is there in every frame, once', a
   const trees = new Float32Array(buildings.flatMap(({ poly: [[x, z]] }) => [x - 5, z - 5, 9, 3, 0]));
   const world = makeWorld({ buildings, trees }), scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 7000);
-  const renderer = { initTexture() {}, capabilities: { getMaxAnisotropy: () => 1 } };
+  const page = new EventTarget();
+  const renderer = { initTexture() {}, capabilities: { getMaxAnisotropy: () => 1 }, domElement: page };
   let view = null;
   try {
     view = await createWorldView({ world, scene, renderer, camera, quality: 'high', dataUrl: '/d/' });
@@ -262,12 +296,20 @@ test('crossing a town at speed: every building is there in every frame, once', a
       }
       return near.size;
     };
-    const drawn = new Set();
+    let up = new WeakSet();
+    const send = attribute => {
+      if (!attribute || up.has(attribute)) return;
+      if (attribute.count) assert.ok(attribute.array.length, 'nothing is let go before it is up');
+      up.add(attribute);
+      attribute.onUploadCallback?.();
+    };
     const draw = () => scene.traverseVisible(mesh => {
       if (!mesh.isMesh || mesh.isInstancedMesh) return;
-      const shown = mesh.name === 'upload feed';
-      for (const attribute of Object.values(mesh.geometry.attributes)) if (!drawn.has(attribute)) { drawn.add(attribute); attribute.onUploadCallback?.(); }
-      if (!shown) { mesh.onBeforeRender(renderer, scene, camera, mesh.geometry, mesh.material); mesh.onAfterRender(renderer, scene, camera, mesh.geometry, mesh.material); }
+      for (const attribute of Object.values(mesh.geometry.attributes)) send(attribute);
+      if (mesh.name === 'upload feed' || !/^(buildings|ground|street|signs)/.test(mesh.name)) return;
+      mesh.onBeforeRender(renderer, scene, camera, mesh.geometry, mesh.material);
+      send(mesh.geometry.index);
+      mesh.onAfterRender(renderer, scene, camera, mesh.geometry, mesh.material);
     });
     const frame = (x, z) => {
       camera.position.set(x, 12, z);
@@ -288,6 +330,17 @@ test('crossing a town at speed: every building is there in every frame, once', a
     for (let i = 0; i < 400 && view.stats().pending; i++) frame(185, 185);
     assert.equal(view.stats().pending, 0);
     check('at rest');
+
+    // The browser takes the graphics away and gives them back: what was let go is built again.
+    const far = () => group.children.filter(mesh => mesh.name.startsWith('buildings far'));
+    const old = far();
+    assert.ok(old.length && old.some(mesh => !mesh.geometry.attributes.position.array.length), 'distant buildings were let go');
+    up = new WeakSet();
+    page.dispatchEvent(new Event('webglcontextrestored'));
+    for (let i = 0; i < 400 && (i < 2 || view.stats().pending); i++) frame(185, 185);
+    assert.equal(view.stats().pending, 0);
+    assert.ok(far().length === old.length && far().every(mesh => !old.includes(mesh)));
+    check('after lost graphics');
   } finally {
     view?.dispose();
     THREE.TextureLoader.prototype.load = load;

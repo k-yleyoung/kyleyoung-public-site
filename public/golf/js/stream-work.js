@@ -270,6 +270,17 @@ export class UploadFeed {
     if (--entry.group.left === 0) entry.group.done();
   }
 
+  /** The graphics chip has forgotten everything: what was part way up starts again. */
+  lost() {
+    this.up = new WeakSet();
+    this.waiting = this.stalled = 0;
+    this.mesh.geometry.attributes = {};
+    for (const entry of this.queue) {
+      if (entry.mesh) entry.attributes = Object.values(entry.mesh.geometry.attributes);
+      entry.sent = [];
+    }
+  }
+
   /** Everything that is left counts as done; it goes up when it is first in view, as three.js does by itself. */
   flush() {
     this.waiting = this.stalled = 0;
