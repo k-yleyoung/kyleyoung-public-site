@@ -8,7 +8,7 @@ import { buildLanes } from '../../public/golf/js/traffic.js';
 import { buildRoads, styleOf, pavementSections } from '../../public/golf/js/roads.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { washingtonCrosswalks } from '../../public/golf/js/washington-crossings.js';
-import { KERBS, BAY_DEPTH, PARKING_LINE, outside, withKerbParking } from '../../public/golf/js/kerb-parking.js';
+import { KERBS, BAY_DEPTH, PAINTED_STALLS, PARKING_LINE, inside, outside, withKerbParking } from '../../public/golf/js/kerb-parking.js';
 import { WIDTH_SURVEY } from '../../public/golf/js/street-widths.js';
 import { kerbParking } from '../../public/golf/js/parked-streets.js';
 import { VEHICLES } from '../../public/golf/js/vehicle.js';
@@ -167,4 +167,22 @@ test('stall lines lie just above the paving they are painted on', () => {
       assert.ok(above > .07 && above < .15, `${above.toFixed(3)} at ${line.x.toFixed(1)},${line.z.toFixed(1)}`);
     }
   }
+});
+
+test('cars reach the painted stalls on Webster straight off the street, and people pass along the shop fronts', () => {
+  const lots = PAINTED_STALLS.filter((lot) => lot.open);
+  assert.equal(lots.length, 2);
+  for (const lot of lots) for (let x = lot.open[0] + 1; x < lot.open[1] - 1; x += 2) {
+    const beside = (pts) => pts.slice(1).map((b, i) => [pts[i], b]).find(([a, b]) => (a[0] - x) * (b[0] - x) <= 0 && Math.abs(a[1] - lot.z) < 13);
+    const road = course.roads.find((r) => r.id === 18570239 && beside(r.pts));
+    const piece = pavementSections(road).find((s) => beside(s.pts)), [a, b] = beside(piece.pts), z = a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
+    const right = Math.sign(b[0] - a[0]) * Math.sign(lot.z - z); // an eastward line has the south on its right
+    assert.ok(!(piece.kerbSides ?? [-1, 1]).includes(right), `a kerb before the stalls at ${x}`);
+    const edge = z + Math.sign(lot.z - z) * (road.width / 2 + .1);
+    assert.ok((course.features.surveyedPavement ?? []).some((row) => row.poly?.length >= 3 && inside(x, edge, row.poly)), `grass between street and stalls at ${x}`);
+    const walk = beside(road.sidewalkSurvey[right < 0 ? 'left' : 'right'].pts), at = walk[0][1] + (walk[1][1] - walk[0][1]) * (x - walk[0][0]) / (walk[1][0] - walk[0][0]);
+    assert.ok(Math.abs(at - z) > road.width / 2 + 5, `the walk lies in the stalls at ${x}`);
+  }
+  const lamps = [...planStreets(world, () => 'all').values()].flat().filter((it) => it.type === 'light' && it.x > 200 && it.x < 232 && it.z > 1636.6 && it.z < 1656);
+  assert.deepEqual(lamps.map((p) => [p.x, p.z]), [], 'no lamp in a stall');
 });

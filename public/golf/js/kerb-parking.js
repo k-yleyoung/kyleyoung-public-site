@@ -92,12 +92,14 @@ export const KERBS = Object.freeze([
 /**
  * Stalls already painted by the area surveys, between their lines: beside the county building on Cherry (1118-1120)
  * and in front of Kingdom Coffee on Webster (2174). `x`, `z` the first stall, `dx`, `dz` the step to the next; `walk`
- * how far (m) from the middle of the street people pass, between the cars' tails and the traffic.
+ * how far (m) from the middle of the street people pass: on Cherry between the cars' tails and the traffic, on Webster
+ * along the shop fronts, because the street's edge is at the tails there; `open`: from
+ * where to where cars pull in straight off the street, over no kerb.
  */
 export const PAINTED_STALLS = Object.freeze([
   { id: 40, street: 'Cherry', x: 41.9, z: 1600.28, dx: 0, dz: 3.16, count: 9, heading: -Math.PI / 2, share: .6, walk: 4.2 },
-  { id: 41, street: 'Webster', x: 229.58, z: 1639.1, dx: 3.127, dz: 0, count: 1, heading: 0, share: 1, walk: 4.2 },
-  { id: 42, street: 'Webster', x: 202.99, z: 1639.1, dx: 3.127, dz: 0, count: 5, heading: 0, share: .7, walk: 4.2, paint: [1636.54, 1641.52] },
+  { id: 41, street: 'Webster', x: 229.58, z: 1639.1, dx: 3.127, dz: 0, count: 1, heading: 0, share: 1, walk: 11.9, open: [217.8, 231.2] },
+  { id: 42, street: 'Webster', x: 202.99, z: 1639.1, dx: 3.127, dz: 0, count: 5, heading: 0, share: .7, walk: 11.9, open: [200.9, 217.8], paint: [1636.54, 1641.52] },
 ]);
 
 const near = (a, b, d = 0.3) => Math.hypot(a[0] - b[0], a[1] - b[1]) < d;
@@ -238,6 +240,12 @@ function project(line, x, z) {
     if (!best || Math.abs(l) < Math.abs(best.l)) best = { s: line.cum[i] + t, l };
   }
   return best;
+}
+
+/** From where to where, in x, a piece of street lies beside an open row of painted stalls. */
+function openPart({ open }, pts) {
+  const xs = pts.map(([x]) => x), from = Math.max(open?.[0], Math.min(...xs) + .01), to = Math.min(open?.[1], Math.max(...xs) - .01);
+  return to - from > 1 ? [from, to] : null;
 }
 
 /** The free runs of [s0, s1] outside the closed ones, at least `least` long. */
@@ -445,6 +453,23 @@ export function withKerbParking(course) {
   }
   if (!stalls.length) return course;
 
+  for (const lot of PAINTED_STALLS.filter((q) => q.open)) {
+    const row = paving.find(({ poly }) => poly?.length >= 3 && inside(lot.x, lot.z, poly));
+    roads.forEach((road, index) => { // each block of the street takes its part of the opening
+      if (SMALL.has(road.kind) || !road.pts?.some(([x, z]) => Math.hypot(x - lot.x, z - lot.z) < 90)) return;
+      const part = openPart(lot, road.pts);
+      if (!part) return;
+      const line = frame(road.pts), hits = part.map((x) => project(line, x, lot.z));
+      if (hits.some((h) => !h || Math.abs(h.l) > 13)) return;
+      const [s0, s1] = hits.map((h) => h.s).sort((a, b) => a - b);
+      const sign = Math.sign(hits[0].l), edge = (l) => [s0, ...line.cum.filter((s) => s > s0 && s < s1), s1].map((s) => line.at(s, sign * l));
+      cuts.set(index, [...(cuts.get(index) ?? []), { sign, s0, s1 }]);
+      // The stalls' paving goes on to the street over the width of the kerb.
+      if (row) paving.push({ ...row, poly: [...edge(road.width / 2 - .02), ...edge(road.width / 2 + .2).reverse()] });
+      lampsAt.add(index); // the surveys have the lamps of these fronts
+    });
+  }
+
   // Cut the carriageway's own kerb along each bay: extra vertices on the straight line, then a kerb change at each.
   for (const [index, runs] of cuts) roads[index] = { ...openKerb(roads[index], runs), lights: lampsAt.has(index) ? false : roads[index].lights };
   // The walk follows the bay's kerb for the whole block, for the slabs and for the people on them.
@@ -457,16 +482,20 @@ export function withKerbParking(course) {
   }
   // Past the head-in stalls the walk swings out behind the parked cars.
   for (const lot of PAINTED_STALLS) {
-    const ends = [0, lot.count - 1].map((i) => [lot.x + lot.dx * i, lot.z + lot.dz * i]);
+    const row = [0, lot.count - 1].map((i) => [lot.x + lot.dx * i, lot.z + lot.dz * i]);
     roads.forEach((road, index) => {
       if (SMALL.has(road.kind) || !road.pts?.some(([x, z]) => Math.hypot(x - lot.x, z - lot.z) < 90)) return;
-      const line = frame(road.pts), hits = ends.map(([x, z]) => project(line, x, z));
+      const part = openPart(lot, road.pts);
+      if (lot.open && !part) return;
+      const ends = part?.map((x) => [x, lot.z]) ?? row, room = part ? 0 : 2.5, line = frame(road.pts), hits = ends.map(([x, z]) => project(line, x, z));
       if (hits.some((h) => !h || Math.abs(h.l) > 13)) return;
       const sign = Math.sign(hits[0].l), side = sign < 0 ? 'left' : 'right';
       const plain = (way) => ({ width: 1.5, pts: line.cum.map((s) => line.at(s, way * (road.width / 2 + 1.6))) });
       const survey = { left: plain(-1), right: plain(1), ...road.sidewalkSurvey }, { pts } = survey[side];
-      const from = Math.max(1, Math.min(hits[0].s, hits[1].s) - 2.5), to = Math.min(line.length - 1, Math.max(hits[0].s, hits[1].s) + 2.5);
-      survey[side] = { ...survey[side], pts: [pts[0], line.at(from, sign * lot.walk), line.at(to, sign * lot.walk), pts.at(-1)] };
+      const from = Math.max(part ? 0 : 1, Math.min(hits[0].s, hits[1].s) - room), to = Math.min(line.length - (part ? 0 : 1), Math.max(hits[0].s, hits[1].s) + room);
+      // The rest of the walk stays: there can be two rows of stalls on one block.
+      const along = pts.map(([x, z], i) => (i ? i < pts.length - 1 ? project(line, x, z)?.s ?? 0 : line.length : 0));
+      survey[side] = { ...survey[side], pts: [...pts.filter((_, i) => along[i] < from - .5), line.at(from, sign * lot.walk), line.at(to, sign * lot.walk), ...pts.filter((_, i) => along[i] > to + .5)] };
       roads[index] = { ...road, sidewalkSurvey: survey };
     });
   }
@@ -477,7 +506,7 @@ export function withKerbParking(course) {
       const hit = project(line, x, z);
       if (!hit || hit.s < .5 || hit.s > line.length - .5) continue;
       const l = Math.abs(hit.l), sign = hit.l < 0 ? -1 : 1;
-      const run = (cuts.get(index) ?? []).find((r) => r.sign === sign && hit.s > r.s0 - .5 && hit.s < r.s1 + .5);
+      const run = (cuts.get(index) ?? []).find((r) => r.bay && r.sign === sign && hit.s > r.s0 - .5 && hit.s < r.s1 + .5);
       const inBay = run && hit.s > run.bay[0] - .5 && hit.s < run.bay[1] + .5, half = road.width / 2;
       const kerb = inBay ? run.outer : run ? run.lip : half;
       if (l > kerb + (inBay ? .4 : .15) || l < half - 2.4) continue;
