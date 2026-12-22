@@ -1,0 +1,18 @@
+// Buildings, roads and the paving maps, by position.
+import { M, px, resample, median, TOWN, tileAt, leafOff, W } from './base.mjs';
+export const r1 = v => Math.round(v * 10) / 10;
+export const P = (x, z) => px('p', x, z, 0) / 255, L = (x, z) => px('l', x, z, 0), S = (x, z) => px('s', x, z, 255);
+// building lookup
+export const bgrid = new Map(), bk = (i, j) => i * 100003 + j;
+M.buildings.forEach((b, n) => { const xs = b.poly.map(p => p[0]), zs = b.poly.map(p => p[1]); b.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]; b.n = n;
+  for (let i = Math.floor(b.box[0] / 24); i <= Math.floor(b.box[2] / 24); i++) for (let j = Math.floor(b.box[1] / 24); j <= Math.floor(b.box[3] / 24); j++) { const k = bk(i, j); if (!bgrid.has(k)) bgrid.set(k, []); bgrid.get(k).push(b); } });
+export const inside = (x, z, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [d, e] = poly[j]; if ((b > z) !== (e > z) && x < (d - a) * (z - b) / (e - b) + a) c = !c; } return c; };
+export const buildingAt = (x, z) => { for (const b of bgrid.get(bk(Math.floor(x / 24), Math.floor(z / 24))) ?? []) if (x >= b.box[0] && x <= b.box[2] && z >= b.box[1] && z <= b.box[3] && inside(x, z, b.poly)) return b; return null; };
+export const edgeDistance = (x, z, poly) => { let m = 1e9; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[j], [c, d] = poly[i], u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); m = Math.min(m, Math.hypot(x - a - u * t, z - b - v * t)); } return m; };
+export function nearestBuilding(x, z, reach, want = () => true) { let best = null, bd = reach; const n = Math.ceil(reach / 24); for (let i = Math.floor(x / 24) - n; i <= Math.floor(x / 24) + n; i++) for (let j = Math.floor(z / 24) - n; j <= Math.floor(z / 24) + n; j++) for (const b of bgrid.get(bk(i, j)) ?? []) { if (!want(b)) continue; const d = inside(x, z, b.poly) ? 0 : edgeDistance(x, z, b.poly); if (d < bd) { bd = d; best = b; } } return best && { b: best, d: bd }; }
+const rgrid = new Map(); M.roads.forEach((r, ri) => { if (r.kind === 'service' && !r.name) { /* lanes count too */ } for (const p of resample(r.pts, 4)) { const k = bk(Math.floor(p.x / 16), Math.floor(p.z / 16)); if (!rgrid.has(k)) rgrid.set(k, []); rgrid.get(k).push([p.x, p.z, p.tx, p.tz, r.width / 2, ri]); } });
+/** Distance outside the nearest other road's edge. */
+export function otherRoad(x, z, ri, names) { let m = 99; const i = Math.floor(x / 16), j = Math.floor(z / 16); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const [px, pz, tx, tz, h, q] of rgrid.get(bk(a, b)) ?? []) if (q !== ri && !(names && M.roads[q].name === names)) { const dx = x - px, dz = z - pz, al = Math.max(-2.2, Math.min(2.2, dx * tx + dz * tz)); m = Math.min(m, Math.hypot(dx - tx * al, dz - tz * al) - h); } return m; }
+export const smooth = (a, k) => a.map((_, i) => { const v = a.slice(Math.max(0, i - k), i + k + 1).filter(x => x != null); return v.length >= .35 * (Math.min(a.length, i + k + 1) - Math.max(0, i - k)) ? median(v) : null; });
+/** Douglas-Peucker on a function of station: indices kept. */
+export function dp(xs, ys, tol) { const keep = new Set([0, xs.length - 1]), go = (a, b) => { let m = 0, k = -1; for (let i = a + 1; i < b; i++) { const y = ys[a] + (ys[b] - ys[a]) * (xs[i] - xs[a]) / (xs[b] - xs[a]), e = Math.abs(ys[i] - y); if (e > m) { m = e; k = i; } } if (m > tol) { keep.add(k); go(a, k); go(k, b); } }; if (xs.length > 2) go(0, xs.length - 1); return [...keep].sort((a, b) => a - b); }

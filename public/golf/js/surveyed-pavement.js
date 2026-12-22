@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { MAT } from './houses.js';
 import { finish } from './stream-work.js';
-import { outside } from './kerb-parking.js';
+import { broadPaving } from './paving-mesh.js';
 
 const SURFACES = {
   asphalt: { tint: '#717277', mat: MAT.ASPHALT, lift: 0.064, paving: true },
@@ -31,17 +31,6 @@ export function planSurveyedPavement(course, add) {
   }
 }
 
-/** Whether the boxes of two convex shapes share ground. */
-function meets(p, q) {
-  for (const k of [0, 1]) {
-    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
-    for (const v of p) { a = Math.min(a, v[k]); b = Math.max(b, v[k]); }
-    for (const v of q) { c = Math.min(c, v[k]); d = Math.max(d, v[k]); }
-    if (b <= c || d <= a) return false;
-  }
-  return true;
-}
-
 // Three times the largest surveyed lot. A shape that would split for ever stops here and lies a little flatter.
 const MOST_PIECES = 120000;
 
@@ -52,15 +41,19 @@ export function* pavementSteps(buf, world, item) {
   const style = SURFACES[item.material];
   const lift = item.lift ?? style.lift;
   const colour = new THREE.Color(item.colour ?? style.tint).toArray();
+  if (item.venueLot && item.driveable || item.broad) {
+    const edge = colour.map(c => c * 0.8);
+    broadPaving((points, uvs, down) => buf.face(points, down ? edge : colour, style.mat, uvs), world, item.poly, item.holes ?? [], lift);
+    return;
+  }
   const at = ([x, z], offset = lift) => [x, world.heightAt(x, z) + offset, z];
   const dist = (a, b) => (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
   // Pieces split at the middle of their edges, so that neighbours share the new corners, and only where the ground
-  // bends under an edge: a centimetre for ordinary paving, three for broad lots. Paint and kerbs lie on top of the
-  // paving with little room below them, so they keep following the ground in short steps.
-  const broadLot = item.venueLot && item.driveable || item.broad;
+  // bends under an edge by a centimetre. Paint and kerbs lie on top of the paving with little room below them, so they
+  // keep following the ground in short steps.
   const follows = style.paving && item.material !== 'kerb';
-  const short = broadLot ? 2.2 : style.paving ? 2.8 : 1.4, long = follows ? 12 : short;
-  const bend = broadLot ? 0.033 : 0.01;
+  const short = style.paving ? 2.8 : 1.4, long = follows ? 12 : short;
+  const bend = 0.01;
   // A long edge can lie flat while two thirds of it crosses a bump, and halving would then swap between the same few
   // shapes for ever: a sliver follows the ground well enough.
   const needsSplit = (a, b, d2, sliver) => {
@@ -105,23 +98,12 @@ export function* pavementSteps(buf, world, item) {
       left.push([mid, b, c], [a, mid, c]);
     }
   }
-  // The last `cuts` holes may cross the rim and each other (paving-clear.js): they are cut from the triangles instead.
-  const { poly } = item, all = item.holes ?? [], loose = item.cuts ?? 0;
-  const holes = all.slice(0, all.length - loose);
+  const { poly, holes = [] } = item;
   const contour = poly.map(p => new THREE.Vector2(...p));
   const islands = holes.map(ring => ring.map(p => new THREE.Vector2(...p)));
   const faces = THREE.ShapeUtils.triangulateShape(contour, islands);
   const vertices = islands.length ? [contour, ...islands].flat().map(p => p.toArray()) : poly;
-  if (!loose) for (const [a, b, c] of faces) yield* drape(vertices[a], vertices[b], vertices[c]);
-  else {
-    const cuts = all.slice(-loose).flatMap(ring => THREE.ShapeUtils.triangulateShape(ring.map(p => new THREE.Vector2(...p)), [])
-      .map(corners => corners.map(i => ring[i])));
-    for (const face of faces) {
-      let left = [face.map(i => vertices[i])];
-      for (const cut of cuts) left = left.flatMap(part => meets(part, cut) ? outside(part, cut) : [part]);
-      for (const part of left) for (let i = 2; i < part.length; i++) yield* drape(part[0], part[i - 1], part[i]);
-    }
-  }
+  for (const [a, b, c] of faces) yield* drape(vertices[a], vertices[b], vertices[c]);
 
   if (item.material !== 'kerb') return;
   const edge = colour.map(c => c * 0.85);

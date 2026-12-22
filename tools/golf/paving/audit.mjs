@@ -1,0 +1,24 @@
+// Where traced paving breaks a rule, by kind of row. Same checks as tests/golf/paving-survey.test.mjs, with places.
+import { city } from './load.mjs';
+const J = new URL('../../../public/golf/js/', import.meta.url).href;
+const { pointInPolygon } = await import(J + 'world.js'), { pavingSurvey } = await import(J + 'paving-survey.js'), { SURFACE } = await import(J + 'config.js');
+const { streetEdge, streetFirst } = await import(J + 'drive-direction.js');
+const area = p => Math.abs(p.reduce((a, [x, z], i) => { const [u, v] = p[(i + 1) % p.length]; return a + x * v - u * z; }, 0) / 2);
+const odd = {}; const note = (k, v) => (odd[k] ??= []).push(v);
+for (const r of pavingSurvey()) { if (r.poly) { if (r.poly.length < 3) note('ring short ' + r.kind, r.poly[0]); else if (area(r.poly) <= .5) note('ring tiny ' + r.kind, [r.poly[0], area(r.poly)]); } else { if (r.path.length < 2 || r.path.length > 12) note('path points ' + r.kind, [r.path[0], r.path.length]); if (r.path.length !== r.widths.length) note('widths count ' + r.kind, r.path[0]); if (r.widths.some(w => w < .7 || w > 14)) note('width ' + r.kind, [r.path[0], ...r.widths]); } }
+const w = await city(), rows = w.course.features.surveyedPavement.filter(r => r.source === 'paving-survey');
+const kind = r => r.lane ? 'lane' : r.venueLot ? 'lot' : r.lift === .045 ? 'sidewalk' : r.driveable ? 'drive' : 'walk';
+const ins = (x, z, r) => pointInPolygon(x, z, r.poly) && !(r.holes ?? []).some(h => pointInPolygon(x, z, h));
+const ed = (x, z, ring) => { let m = 1e9; ring.forEach(([a, b], i) => { const [c, e] = ring[(i + 1) % ring.length], u = c - a, v = e - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); m = Math.min(m, Math.hypot(x - a - u * t, z - b - v * t)); }); return m; };
+const cell = new Map(); w.trees; for (let i = 0; i < w.trees.length; i += 5) { const k = Math.floor(w.trees[i] / 8) * 100003 + Math.floor(w.trees[i + 1] / 8); if (!cell.has(k)) cell.set(k, []); cell.get(k).push([w.trees[i], w.trees[i + 1]]); }
+rows.forEach((r, n) => { const xs = r.poly.map(p => p[0]), zs = r.poly.map(p => p[1]), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...zs), d = Math.max(...zs), k = kind(r), here = [Math.round((a + b) / 2), Math.round((c + d) / 2)]; let road = 0, wall = 0, grass = 0, all = 0;
+  for (let x = a + .75; x < b; x += 1.5) for (let z = c + .75; z < d; z += 1.5) if (ins(x, z, r)) { all++; const s = w.surfaceAt(x, z); if (s === SURFACE.ROUGH && w.streetSurfaceAt(x, z) !== SURFACE.PATH && ed(x, z, r.poly) > .3) grass++; if ((s === SURFACE.ROAD || w.buildingAt(x, z)) && [r.poly, ...(r.holes ?? [])].every(q => ed(x, z, q) >= .45)) s === SURFACE.ROAD ? road++ : wall++; }
+  if (road) note('road ' + k, [...here, road, all]); if (wall) note('wall ' + k, [...here, wall, all]); if (grass) note('reads as grass ' + k, [...here, grass, all]);
+  for (let i = Math.floor(a / 8); i <= Math.floor(b / 8); i++) for (let j = Math.floor(c / 8); j <= Math.floor(d / 8); j++) for (const t of cell.get(i * 100003 + j) ?? []) if (ins(...t, r)) note('tree ' + k, [t[0].toFixed(1), t[1].toFixed(1), ed(...t, r.poly).toFixed(2)].join(' ')); });
+// The table itself, the drives and walks of houses included, as the test reads it.
+const { stripPolygon } = await import(J + 'paving-survey.js'), own = new Map(w.course.buildings.map(b => [b.id, b]));
+for (const r of pavingSurvey()) { const q = r.poly ? r : { ...r, poly: stripPolygon(r.path, r.widths) }, m = r.widths ? Math.max(...r.widths) / 2 + .6 : -1, xs = q.poly.map(p => p[0]), zs = q.poly.map(p => p[1]); let wall = 0, road = 0, at;
+  for (let x = Math.min(...xs) + .75; x < Math.max(...xs); x += 1.5) for (let z = Math.min(...zs) + .75; z < Math.max(...zs); z += 1.5) if (ins(x, z, q) && [q.poly, ...(q.holes ?? [])].every(h => ed(x, z, h) > .45)) { if (w.buildingAt(x, z)) { wall++; at = [x, z]; } if (w.surfaceAt(x, z) === SURFACE.ROAD && !(m > 0 && Math.hypot(x - r.path[0][0], z - r.path[0][1]) <= m)) { road++; at = [x, z]; } }
+  if (wall || road) note(`table ${r.kind} ${wall ? 'wall' : 'road'}`, [...at.map(Math.round), wall + road, r.id, w.buildingAt(...at)?.id, own.get(r.id)?.kind, JSON.stringify(r.path), JSON.stringify(r.widths)]); }
+const edge = streetEdge(w.course.roads); for (const b of w.course.buildings) for (const d of b.driveways ?? [b.driveway]) if (d?.path && streetFirst(d, edge) !== d) note('drive backwards ' + (d.source ?? 'older'), [b.id, d.path[0]]);
+for (const [k, v] of Object.entries(odd)) console.log(k, v.length, JSON.stringify(v.slice().sort((p, q) => (q[2] ?? 0) - (p[2] ?? 0)).slice(0, 5)));

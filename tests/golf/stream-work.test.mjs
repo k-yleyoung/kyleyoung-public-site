@@ -181,6 +181,16 @@ test('main memory is let go when the graphics chip really has the numbers, and n
   assert.ok([...Object.values(near.geometry.attributes), near.geometry.index].every(a => again.up.has(a)));
 });
 
+test('a ground photo is on the graphics chip before its picture is closed, also when no frame is drawn', () => {
+  for (const give of [feed => feed.flush(), feed => { while (feed.pending) feed.step(); }]) {
+    const seen = [], picture = { width: 512, height: 512, open: true }, texture = { image: picture };
+    const feed = new UploadFeed({ initTexture: t => seen.push(t.image.open) }, { bytes: 50000 });
+    feed.addTexture(texture, 1, () => { picture.open = false; });
+    give(feed);
+    assert.deepEqual([seen, picture.open, feed.pending], [[true], false, 0]);
+  }
+});
+
 test('signs share a sheet without touching each other, and it stays small enough for a phone', () => {
   const sign = (text, width, height, more) => ({ text, corners: [[0, 0, 0], [width, 0, 0], [width, height, 0], [0, height, 0]], ...more });
   const sheet = signs => {
