@@ -7,6 +7,7 @@ import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
 import { FIELD_GLSL, hasLandFields, landFields, paintFields, rowSpans } from '../../public/golf/js/land-fields.js';
 import { LAND_GRADE_GLSL } from '../../public/golf/js/land-grade.js';
 
+import { createFieldCrops } from '../../public/golf/js/field-crops.js';
 import { SCENIC_GLSL } from '../../public/golf/js/terrain.js';
 import { createTallGrass, groundContext, tallPlant } from '../../public/golf/js/grass.js';
 
@@ -86,6 +87,32 @@ test('a row is cut to the stretches inside its field', () => {
   assert.deepEqual(rowSpans(u, true, 40), [0, 30, 70, 100]);
   assert.deepEqual(rowSpans(u, false, 50), [0, 20]);
   assert.deepEqual(rowSpans(u, true, 80), []);
+});
+
+const playable = f => world.inBounds(...middle(f)); // on playable land
+
+test('crops stand in their own field, along its rows, with leaves across them near the player', () => {
+  for (const kind of ['corn', 'soybeans']) for (const way of [true, false]) {
+    const field = landFields().filter(f => f.kind === kind && f.eastWest === way && playable(f)).sort((a, b) => (b.maxX - b.minX) * (b.maxZ - b.minZ) - (a.maxX - a.minX) * (a.maxZ - a.minZ))[0];
+    const crops = createFieldCrops(world, { uVegSeason: { value: { x: 1.25 } } }, { hash: (i, j) => Math.abs(Math.sin(i * 12.9 + j * 78.2)) % 1 });
+    const [x, z] = middle(field);
+    crops.update(x, z);
+    const { count, instanceMatrix: { array: m }, geometry } = crops.mesh, a = geometry.attributes.aCrop.array;
+    assert.ok(count > 500 && count < 8600, `${count} cards in ${kind}`);
+    let along = 0, across = 0;
+    for (let i = 0; i < count; i++) {
+      const px = m[i * 16 + 12], pz = m[i * 16 + 14], short = a[i * 4 + 2] < 0.5;
+      const eastWest = Math.abs(m[i * 16]) > Math.abs(m[i * 16 + 2]);
+      const own = landFields().find(f => (f.kind === 'corn' || f.kind === 'soybeans') && pointInPolygon(px, pz, f.poly));
+      if (!own) continue; // the last card of a row may reach 2 m past the edge
+      assert.equal(a[i * 4], own.kind === 'soybeans' ? 1 : 0);
+      assert.equal(eastWest, short ? !own.eastWest : own.eastWest);
+      if (short) { across++; assert.ok(Math.hypot(px - x, pz - z) < 32); } else along++;
+    }
+    assert.ok(along > 400 && across > 200, `${along} along, ${across} across`);
+    assert.ok(along + across > count * 0.96);
+    crops.dispose();
+  }
 });
 
 test('one grade colours the tiles, the scenic land and the ends of the roads, without a texture', () => {
