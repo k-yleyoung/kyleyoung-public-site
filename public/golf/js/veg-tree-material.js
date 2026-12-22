@@ -271,7 +271,7 @@ void main() {
       float cut = max(1. - solid, smoothstep(.35, .95, 1. - abs(dot(massNormal, V))) * (band ? .6 : 1.));
       if (!band) cut = max(cut, .8 * (1. - smoothstep(0., .5, edge)));
       if (id < cut * 1.05 || leaf.r < cut * .9) discard;
-    } else if (leaf.r < mix(.5, .45, smoothstep(20., 90., dist)) + 1.3 * (1. - smoothstep(.05, .24, abs(dot(faceN, V))))) discard;  // sky between the leaves; no edge-on streaks
+    } else if (leaf.r < (twig ? mix(.22, .45, vSeason.x) : mix(.5, .45, smoothstep(20., 90., dist))) + 1.3 * (1. - smoothstep(.05, .24, abs(dot(faceN, V))))) discard;  // sky between the leaves; no edge-on streaks
     float alive = vSeason.x;
     float kept = flagBit(vFlags, 8.) > .5 ? (1. - alive) * .4 * (1. - vBurn) : 0.;
     bool flowering = flagBit(vFlags, 2.) + flagBit(vFlags, 4.) > .5;
@@ -283,8 +283,7 @@ void main() {
     float relief = hull ? .9 : clamp(.12 + 1.45 * leaf.b, .3, 1.75);
     if (twig) {
       // Bare twigs read as a fine grey-brown haze, not black specks.
-      if (alive < .5 && leaf.r < .62) discard;
-      pigment = vBark * .95 * relief;
+      pigment = vBark * mix(1.05, .6, alive);
     } else if (bloom) {
       // Redbud magenta, crabapple pink, and white for the pears (both flags).
       vec3 flower = flagBit(vFlags, 2.) < .5 ? vec3(.92, .74, .8) : flagBit(vFlags, 4.) > .5 ? vec3(.9, .9, .84) : vec3(.62, .12, .38);
@@ -310,6 +309,8 @@ void main() {
       ao = .06 + .24 * ao;
       translucent *= .3;
     } else {
+      // A bare or budding crown lets the light in.
+      ao = mix(1., ao, .2 + .8 * alive);
       leafId = id;
       // Every leaf is tipped its own way. Close up that is what the light finds; from afar
       // it is the roundness of the crown.
