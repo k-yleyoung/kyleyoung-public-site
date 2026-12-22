@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises';
 import './three-register.mjs';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { buildBuilding, GeoBuffer } from '../../public/golf/js/houses.js';
+import { STREET_VIEW_PASSES } from '../../public/golf/js/street-view-blocks.js';
+import { landmarkBusinessIds } from '../../public/golf/js/landmark-business-fronts.js';
 import { dec21cRoute14Pass } from '../../public/golf/js/dec21c-route14-photo-homes.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -28,9 +30,17 @@ test('each added building stands in the city once, solid and within budget', () 
 });
 
 test('the scan trees on them are out, and running the pass again adds nothing', () => {
-  const out = w.course.photoTreeExclusions.map(String);
-  for (const at of ['-314.5,1875.5,', '-1021.5,-2629.5,', '-1021.5,-2623.5,', '-1019.5,-2626.5,']) assert.ok(out.some(c => c.startsWith(at)), at);
+  // The trees really planted, not the list of what should go: a wrong crown radius in that list leaves the tree standing.
+  const planted = new Set(); for (let i = 0; i < w.trees.length; i += 5) planted.add(w.trees[i] + ',' + w.trees[i + 1]);
+  for (const at of ['-314.5,1875.5', '-1021.5,-2629.5', '-1021.5,-2623.5', '-1019.5,-2626.5']) assert.ok(!planted.has(at), at);
   const course = { buildings: [...w.course.buildings], photoTreeExclusions: w.course.photoTreeExclusions };
   dec21cRoute14Pass.finish(course);
   assert.equal(course.buildings.length, w.course.buildings.length);
+});
+
+test('no other pass claims a building of this one', () => {
+  const mine = new Set([...dec21cRoute14Pass.homeIds, ...dec21cRoute14Pass.lightIds]);
+  assert.ok(mine.size > 60);
+  assert.deepEqual([...landmarkBusinessIds].filter(id => mine.has(id)), []);
+  for (const p of STREET_VIEW_PASSES) if (p !== dec21cRoute14Pass) assert.deepEqual([...(p.homeIds ?? []), ...(p.lightIds ?? [])].filter(id => mine.has(id)), [], p.name);
 });

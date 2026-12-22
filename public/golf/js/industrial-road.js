@@ -17,6 +17,10 @@ const sites = new Map([
 const bins = new Set([836831201,286887748,639680210,1058533416,135454654,
   376918877,561283787,947729457,259924903,533006134,684078752,509289731]);
 
+// End bins with an outside downspout: centre and the side it stands on.
+const SPOUTS = new Map([[509289731,[933.9,3296.1,-.88,.47]],[836831201,[933.8,3315.2,-.76,-.65]],
+  [376918877,[992.8,3295,.94,.34]],[135454654,[993.7,3314.1,.79,-.61]]]);
+
 const parked = [
   [991.4,3353.1,0,2,0x92989c], [987.8,3353.3,3.12,1,0xeeeeec],
   [984.6,3353.4,0,1,0x252930], [981,3353.5,0,2,0xf3eee4], [977.7,3353.6,0,0,0x873328],
@@ -322,7 +326,7 @@ function metalShop({W,b,M,detail,paint,base,cx,cz,fill,P,wall,grade,beam,steel,z
 // warehouse (0525, 1845). Heights of the two heads follow local roof returns.
 function grainBin({W,b,M,detail,paint,base,cx,cz,fill,P,grade,beam,steel,zinc,pad}) {
   const y=grade(cx,cz), top=y+b.height, cap=y+b.ridge, r=4.76;
-  const bright=paint('#c5ced0'), shadow=paint('#808e92');
+  const bright=paint('#a4aeb5'), shadow=paint('#8a969c'), cone=paint('#c6cac8'), rusty=paint('#b7a090'), blue=paint('#8fb4d2');
   const count=detail?32:16;
   const polar=(i,r,h)=>P(cx+r*Math.sin(i*2*Math.PI/count),h,cz+r*Math.cos(i*2*Math.PI/count));
   function strip(y0,y1,r0,r1,col,m=M.PLAIN) {
@@ -334,7 +338,7 @@ function grainBin({W,b,M,detail,paint,base,cx,cz,fill,P,grade,beam,steel,zinc,pa
   }
   strip(base,y+.39,r+.037,r+.037,pad,M.CONCRETE);
   strip(y+.39,top,r,r,bright,M.ROLL_UP);
-  strip(top,cap,r+.12,.54,bright,M.METALROOF);
+  strip(top,cap,r+.12,.54,cone,M.METALROOF);
   strip(cap,cap+.3,.55,.54,shadow);
   strip(cap+.3,cap+.47,.61,0,bright);
   if (detail) {
@@ -350,7 +354,6 @@ function grainBin({W,b,M,detail,paint,base,cx,cz,fill,P,grade,beam,steel,zinc,pa
       for(let j=0;j<26;j++)fill(x,cz+.005,y+.64+j*.335,.054,.57,.039,steel);
     }
   }
-  if (b.id!==947729457) return .31;
   // Map increments in world coordinates so the irregular bin bearings do
   // not rotate the walkways away from the other bin centres.
   function at(x,h,z) {
@@ -358,6 +361,15 @@ function grainBin({W,b,M,detail,paint,base,cx,cz,fill,P,grade,beam,steel,zinc,pa
     return [u+cx,y+h,v+cz];
   }
   const line=(a,b,width,c)=>beam(at(...a),at(...b),width,c);
+  // The four end bins: a pale blue downspout on the outside and rust running down some roof sheets (5019, 5314, 5353).
+  const spout=SPOUTS.get(b.id);
+  if(spout){
+    const [x,z,dx,dz]=spout, p=(d,h)=>[x+dx*d,h,z+dz*d];
+    line(p(r+.3,.9),p(r+.3,b.height+.5),.27,blue);line(p(r+.3,b.height+.5),p(r-1.9,b.ridge+.6),.27,blue);
+  }
+  if(detail&&spout)for(const i of [1,4,5,9,14,20,21,27])
+    W.face([polar(i+.15,r+.05,top+.05),polar(i+.85,r+.05,top+.05),polar(i+.6,2,top+(cap-top)*.6+.05),polar(i+.4,2,top+(cap-top)*.6+.05)],rusty,M.METALROOF,[[0,0],[1,0],[1,1],[0,1]]);
+  if (b.id!==947729457) return .31;
   function walk(x,z,x1,z1,h) {
     const n=Math.ceil(Math.hypot(x1-x,z1-z)/2.24), yaw=Math.atan2(z1-z,x1-x);
     const point=(t,k,u)=>[x+(x1-x)*t-Math.sin(yaw)*u,h+k,z+(z1-z)*t+Math.cos(yaw)*u];

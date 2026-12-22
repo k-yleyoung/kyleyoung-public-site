@@ -1,11 +1,12 @@
 // The grain elevator on Industrial Road: a row of round steel bins either side of a gallery shed, two rusty bucket legs with their
 // spouts, the white headhouse over its drive-through, and the tall bins and tanks behind. The map has five squares and one box there.
 // Photos 5765, 5844 and 5396 (June 2026) give the shapes and colours. The 2020 laser scan gives every bin's centre, radius, eave and peak
-// (cone fits within 0.04 m), the leg heads and the runs of the spouts. Heights are metres above the yard, which is level (229.0).
+// (cone fits within 0.04 m), the leg heads and the runs of the spouts. Guys, yard poles and the auger are triangulated from the photos.
+// Heights are metres above the yard, which is level (229.0).
 import { group, frame, rect } from './north-washington-fronts.js';
 import { bin, binRings, ring } from './dec21-south-photo-scenes.js';
 
-const YARD = [1060, 3641], WALL = '#b6bcbc', CAP = '#d3d8d7', SEAM = '#97a0a2', RUST = '#7d4c38', PALE = '#cfccc0', TIN = '#b4babc', WHITE = '#e5e3da', RAIL = '#8d9294', DARK = '#33363a';
+const YARD = [1060, 3641], WALL = '#a3adb4', CAP = '#c9cecd', SEAM = '#8d989f', RUST = '#7d4c38', PALE = '#cfccc0', TIN = '#b4babc', WHITE = '#e5e3da', RAIL = '#8d9294', DARK = '#33363a';
 const REF = { street: 'Industrial Road', camera: [1009.7, 3615.13], views: [5765, 5844, 5396], maxDistance: 110 };
 const box4 = (x0, z0, x1, z1) => ({ south: frame([x0, z1], [x1, z1]), north: frame([x1, z0], [x0, z0]), west: frame([x0, z0], [x0, z1]), east: frame([x1, z1], [x1, z0]) });
 const plan = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
@@ -57,7 +58,7 @@ function oval(g, [x, z, r, eave], n) {
   g.label(o, .3, eave - 1.05, 1.6, .4, .08, 'BUTLER', '#4c5968');
 }
 function binSite(id) {
-  const [, [x, z, r, eave, peak]] = BINS.find(b => b[0] === id), near = group({ near: true }), far = group({ far: true }), tall = eave > 15, wall = tall ? '#a3abae' : WALL;
+  const [, [x, z, r, eave, peak]] = BINS.find(b => b[0] === id), near = group({ near: true }), far = group({ far: true }), tall = eave > 15, wall = tall ? '#98a3ab' : WALL;
   bin(near, [x, z], r, eave, peak, { wall, roof: CAP, n: 24, from: -.4 }); bin(far, [x, z], r, eave, peak, { wall, roof: CAP, n: 12, from: -.4 });
   binRings(near, [x, z], r, Array.from({ length: Math.floor(eave / 2.4) }, (_, i) => 1.1 + 2.4 * i), SEAM, 24);
   bin(near, [x, z], .55, peak, peak + .35, { wall: CAP, roof: CAP, n: 6, mat: 'METAL', from: peak - .4 });
@@ -89,14 +90,14 @@ function frontLeg() {
   bin(near, [lx, lz], .62, 17.7, 18.9, { wall: '#7d7060', roof: '#6d6254', n: 8, mat: 'METAL', from: 16.9 });
   tube(near, [[lx, 32.2, LEG[1] - .9], [lx, 18.7, lz]], .26, PALE);
   // Spouts to the bins, and the two that feed the roof conveyors of the back rows.
-  for (const [to, c] of [[[1039.35, 10.4, 3627.75], '#e2dfd5'], [[1039.6, 10.4, 3637.5], PALE], [[1054.9, 10.3, 3627.3], RUST], [[1054.95, 10.3, 3637.1], RUST], [[1060.2, 10.3, 3628], PALE]]) tube(both, [hub, to], .3, c);
-  near.prism(rect([1039.9, 3637.3], .5, .4, .4), 10.7, 11.7, '#a98f77', 'METAL', { bottom: true });
+  for (const [to, c] of [[[1039.35, 10.4, 3627.75], '#e2dfd5'], [[1039.55, 10.6, 3637.5], PALE], [[1054.9, 10.3, 3627.3], RUST], [[1054.95, 10.3, 3637.1], RUST], [[1060.2, 10.3, 3628], PALE]]) tube(both, [hub, to], .3, c);
+  near.prism(rect([1039.75, 3637.45], .5, .4, .4), 10.7, 11.7, '#a98f77', 'METAL', { bottom: true });
   // The long white conveyor from the head down to the big bin by the road.
   const a = [1048.3, 31.2, 3633.2], b = [1030.3, 17.5, 3643], n = [-.478, 0, -.878], shift = (p, s, y) => [p[0] + n[0] * s, p[1] + y, p[2] + n[2] * s];
   tube(both, [a, b], .42, '#dcdad2');
   for (const s of [-.6, .6]) tube(near, [shift(a, s, .75), shift(b, s, .75)], .07, '#dcdad2');
   for (let i = 0; i <= 10; i++) { const p = a.map((v, k) => v + (b[k] - v) * i / 10); for (const s of [-.6, .6]) tube(near, [shift(p, s, -.1), shift(p, s, .75)], .06, '#dcdad2'); tube(near, [shift(p, -.6, -.1), shift(p, .6, -.1)], .06, '#dcdad2'); }
-  oval(near, [1039.6, 3637.2, 3.9, 8], [-.95, -.32]);
+  oval(near, [1039.55, 3637.5, 4.34, 7.88], [-.95, -.32]);
   // On the big bin by the road (storage-bins.js): the caged ladder with its landing. At its foot a half-round tank lies on the gravel.
   const [bx, bz, br] = [1029.79, 3643.13, 6.6], [nx, nz] = [-.79, .613], face = d => { const c = [bx + nx * (br + d), bz + nz * (br + d)]; return frame([c[0] - nz, c[1] + nx], [c[0] + nz, c[1] - nx]); }, L = face(.12).n[0] * nx > 0 ? face(.12) : frame([bx + nx * 6.72 + nz, bz + nz * 6.72 - nx], [bx + nx * 6.72 - nz, bz + nz * 6.72 + nx]);
   for (const u of [.75, 1.2]) near.box(L, u, 1.4, .05, 11.7, .05, .05, RAIL, 'PLAIN', { back: true });
@@ -104,10 +105,29 @@ function frontLeg() {
   for (let y = 3.4; y < 13; y += 1.2) near.walls(ring(L.p(1, 0, .42).filter((_, i) => i !== 1), .4, 7), y, y + .07, RAIL, 'PLAIN');
   for (const d of [.1, .75]) for (const u of [.62, 1.36]) near.box(L, u, 3.4, .04, 9.5, d, .04, RAIL, 'PLAIN', { back: true });
   near.box(L, 1.4, 8.7, 1.1, 1.35, .75, .72, '#a3a9a8', 'METAL', { back: true, bottom: true }).box(L, 0, 1.35, 2.2, .08, .9, .8, RAIL, 'METAL', { back: true, bottom: true });
-  const [a0, a1] = [frame([1026.1, 3652.3], [1029, 3651.3]), 1.25];
+  const [a0, a1] = [frame([1024.9, 3651.1], [1028.6, 3650.9]), 1.1];
   for (let i = 0; i < 6; i++) { const q = k => [a0.p(0, a1 * Math.sin(k * Math.PI / 6), a1 * Math.cos(k * Math.PI / 6)), a0.p(a0.L, a1 * Math.sin(k * Math.PI / 6), a1 * Math.cos(k * Math.PI / 6))], [m, o] = q(i), [v, w] = q(i + 1), t = (i + .5) * Math.PI / 6; near.face([m, o, w, v], i === 3 ? '#a08a78' : '#a9adab', 'ROLL_UP', [a0.n[0] * Math.cos(t), Math.sin(t), a0.n[2] * Math.cos(t)]); }
   for (const [u, k] of [[0, -1], [a0.L, 1]]) near.face(Array.from({ length: 7 }, (_, i) => a0.p(u, a1 * Math.sin(i * Math.PI / 6), a1 * Math.cos(i * Math.PI / 6))), '#a06a50', 'METAL', a0.t.map(v => v * k));
+  // Four guys from the head: two down to the yard, north and by the big bin, and two that end on the shed's roof (5765, 5844).
+  for (const to of [[1050.2, -.2, 3620.7], [1036.4, -.2, 3646.3], [1048.9, 6.2, 3626.5], [1047, 6.7, 3636.9]]) tube(near, [[lx, 32.2, LEG[1]], to], .035, '#6d7072');
+  // Two short poles that bring the power in. The tall one by the road is the street's own (utility-lines.js).
+  near.post(1028.4, 3616.2, .3, -.8, 8.4, '#7d6d5d', 'WOOD').post(1030.4, 3616.9, .24, -.8, 6.2, '#7d6d5d', 'WOOD').box(frame([1030.25, 3616.7], [1030.55, 3616.7]), 0, 5.2, .3, .6, .25, .25, '#6f7577', 'METAL', { back: true, bottom: true });
+  auger(near);
   return { floorAt: YARD, step: 0, groups: [both.data(), near.data()] };
+}
+
+/** The portable auger by the road (5396): a red tube from the half-round tank up to its red head, the grey drive tube on it, and a frame on two wheels. */
+function auger(g) {
+  const at = (s, y, o = 0) => [1032.67 + .981 * s - .194 * o, y + .15, 3651.75 + .194 * s + .981 * o], on = s => .82 + .4376 * (s + 4.2), red = '#b4483f', wheels = [-1, 1];
+  tube(g, [at(-4.9, on(-4.9)), at(5.35, on(5.35))], .26, red); tube(g, [at(-2.1, on(-2.1) + .3), at(5.1, on(5.1) + .3)], .2, '#b9c2c9');
+  g.prism(rect(at(5.45, 0).filter((_, i) => i !== 1), .3, .3, .3), 4.75, 5.5, '#a83a35', 'METAL', { bottom: true }).prism(rect(at(-2.2, 0).filter((_, i) => i !== 1), .2, .2, .2), 1.9, 2.4, '#6f8896', 'METAL', { bottom: true });
+  for (const o of wheels) {
+    tube(g, [at(0, .32, o), at(2.4, on(2.4) - .1, o * .25)], .09, red); tube(g, [at(0, .32, o), at(-3, on(-3) - .1, o * .15)], .07, red);
+    const hub = at(0, .32, o), rim = (k, d) => { const a = k * Math.PI / 5; return [hub[0] + .981 * .32 * Math.cos(a) - .194 * d, hub[1] + .32 * Math.sin(a), hub[2] + .194 * .32 * Math.cos(a) + .981 * d]; };
+    for (const d of [-.1, .1]) g.face(Array.from({ length: 10 }, (_, k) => rim(k, d)), DARK, 'PLAIN', [-.194 * d, 0, .981 * d]);
+    for (let k = 0; k < 10; k++) g.face([rim(k, -.1), rim(k, .1), rim(k + 1, .1), rim(k + 1, -.1)], DARK, 'PLAIN', [Math.cos((k + .5) * Math.PI / 5), Math.sin((k + .5) * Math.PI / 5), 0]);
+  }
+  tube(g, [at(0, .32, -1), at(0, .32, 1)], .08, red);
 }
 
 /** The headhouse: white louvred bins over grey steel, a drive-through in its south half and a small office on red legs. */
@@ -140,10 +160,13 @@ function headhouse() {
   return { floorAt: YARD, step: 0, groups: [both.data(), near.data()] };
 }
 
-/** Behind: the white tank block with its own tall leg, whose pipes run to the two tall bins, the back rows, the headhouse and the flat store. */
+/** Behind: three small white tanks over a low shed and two big ones, with their own tall leg, whose pipes run to the two tall bins, the back rows, the headhouse and the flat store. */
 function backLeg() {
   const both = group(), near = group({ near: true }), far = group({ far: true }), white = '#d5d6d2', at = [1092.8, 3634.45];
-  both.prism(plan(TANKS[0], TANKS[1], 1099, TANKS[3]), -.4, 6.45, '#c3c5c2', 'METAL', { topColour: '#b5b7b3' }).prism(plan(1094.2, 3629, 1098.6, 3642.3), 6.45, 16.1, white, 'METAL', { topColour: '#c9cac5' });
+  both.prism(plan(TANKS[0], TANKS[1], 1099, TANKS[3]), -.4, 6.45, '#c3c5c2', 'METAL', { topColour: '#b5b7b3' });
+  // Three round tanks side by side (the scan shows the shed's roof between them); from afar they are one block.
+  for (const z of [3631.3, 3636.1, 3640.8]) bin(near, [1096.2, z], 2.1, 16, 16.25, { wall: white, roof: '#c9cac5', n: 14, mat: 'METAL', from: 6.3 });
+  far.prism(plan(1094.2, 3629.2, 1098.2, 3642.8), 6.45, 16.1, white, 'METAL', { topColour: '#c9cac5' });
   for (const c of [[1102.6, 3631.1], [1102.75, 3640.4]]) { bin(near, c, 3.33, 17.35, 17.75, { wall: white, roof: '#cdcec9', n: 20, mat: 'METAL', from: -.4 }); bin(far, c, 3.33, 17.35, 17.75, { wall: white, roof: '#cdcec9', n: 6, mat: 'METAL', from: -.4 }); binRings(near, c, 3.33, [3.4, 6.8, 10.2, 13.6], '#b7b9b5', 20); }
   both.prism(plan(1098.6, 3633.1, 1105.2, 3637.4), -.4, 25.2, '#cdcfcb', 'METAL', { topColour: '#bcbeb9' });
   for (const f of Object.values(box4(1098.6, 3633.1, 1105.2, 3637.4))) for (const y of [18.2, 21.6]) near.quad(f, 0, y, f.L, .1, .03, '#a8aba7');
@@ -173,11 +196,11 @@ const ADDED = [
   [-2112410, 'elevator-front-leg', frontLeg, { poly: plan(...SHED), height: 5.95, ridge: 34, roof: 'gable', front: 0 }],
   [-2112411, 'elevator-back-leg', backLeg, { poly: plan(...TANKS), height: 17.4, ridge: 37, roof: 'flat', front: 0 }],
 ];
-// Scan returns of the legs, spouts and bin roofs that had been taken for trees, the tallest of them 37 m.
-const CROWNS = [[1093.5, 3633.5, 37.1160431, 8.5366898, 0], [1100.5, 3635.5, 29.3527985, 8, 0], [1101.5, 3647.5, 24.8885956, 5.7243772, 0], [1100.5, 3623.5, 23.8511353, 5.4857612, 0],
-  [1048.5, 3632.5, 33.8773346, 11.5182934, 0], [1067.5, 3648.5, 16.0196476, 3, 0], [1035.5, 3641.5, 20.5605011, 4.7289152, 0], [1043.5, 3635.5, 27.7484741, 6.3821492, 0], [1061.5, 3627.5, 10.3048401, 6, 0],
-  [1068.5, 3627.5, 10.2635651, 6, 0], [1072.5, 3627.5, 10.2179413, 6, 0], [1086.5, 3626.5, 11.2082672, 6, 0], [1071.5, 3637.5, 9.5583649, 5, 0], [1079.5, 3636.5, 9.4641571, 5.5, 0], [1064.5, 3637.5, 9.4385834, 5, 0],
-  [1057.5, 3625.5, 9.3468018, 3.5, 0], [1085.5, 3636.5, 9.4650421, 5, 0], [1042.5, 3625.5, 9.3258667, 5, 0], [1043.5, 3628.5, 14.3914185, 4, 0]];
+// Scan returns of the legs, spouts, bin roofs and the roadside pole that had been taken for trees, the tallest of them 37 m: raw survey records
+// [x, z, height, radius, kind if not 0]. The radius has to be the raw one, not the fuller crown the city plants.
+const CROWNS = [[1093.5, 3633.5, 37.116, 4], [1100.5, 3635.5, 29.3528, 7], [1101.5, 3647.5, 24.8886, 5], [1100.5, 3623.5, 23.8511, 5], [1048.5, 3632.5, 33.8773, 2.5], [1067.5, 3648.5, 16.0196, 2, 1], [1035.5, 3641.5, 20.5605, 3], [1043.5, 3635.5, 27.7485, 4], [1028.5, 3635.5, 12.8101, 1.5], [1061.5, 3627.5, 10.3048, 6],
+  [1068.5, 3627.5, 10.2636, 6], [1072.5, 3627.5, 10.2179, 6], [1086.5, 3626.5, 11.2083, 6], [1071.5, 3637.5, 9.5584, 5], [1079.5, 3636.5, 9.4642, 5.5], [1064.5, 3637.5, 9.4386, 5], [1057.5, 3625.5, 9.3468, 3.5], [1085.5, 3636.5, 9.465, 5], [1042.5, 3625.5, 9.3259, 5], [1043.5, 3628.5, 14.3914, 4],
+  [1028.5, 3648.5, 13.622, 2], [1056.5, 3632.5, 8.5178, 1.5, 1], [1019.5, 3616.5, 11.4748, 2], [1054.5, 3640.5, 8.9187, 2]];
 const byId = new Map(BINS.filter(b => b[2]).map(b => [b[0], b]));
 
 export const elevatorIds = [...BINS.map(b => b[0]), ...ADDED.map(a => a[0]), 352521364];

@@ -934,17 +934,7 @@ picture(4770, 'West Calhoun Street', [376.71, 1546.3], [
 
 P = lot(127.09, 3144.87, 4.707, 228.72, 228.48, 23.25);
 Q = lot(136.66, 3173.89, 4.71, 227.927, 227.92, 32.75);
-picture(4771, 'Graves Street', [101.74, 3171.11], [
-  // Diamond Vogel Paint: white-painted block, a green hood over the long sign,
-  // dark shutters, a small domed awning on the side door and a loading door behind.
-  [674446778, {
-    kind: 'commercial', from: 'house', style: { ...siding('#e9e7e1', '#c6c6c2', '#a9adab'), wall: 'block' },
-    fit: { ...base(.12), ...shop, signText: ['PAINT AND DECORATING CENTER', 'Diamond Vogel'], signAt: { face: 'front', u0: .02, u1: .98, y0: 2.3, y1: 3.05, board: '#e3dfd6', ink: '#3b3a3a', out: .75 } }, driveway: P.drive(0, 12.2, 9),
-    add: [boards('front', 0, 1, 3.05, 3.3, '#5cc47d', 'plain', { projection: .8 }), boards('front', 0, 1, 2.2, 2.3, '#5cc47d', 'plain', { projection: .8 }), boards('front', 0, 1, 3.32, 3.85, '#a9adab', 'plain'),
-      shuttered(glass('front', .2, 2.3, .75, 1.25), '#4b4a4d'), { ...man(.43, 'front', '#e4e2dc', 1), glazedPanel: .9 }, shuttered(sash(.86, 1, null, 1.1, 1), '#4b4a4d'),
-      { ...pair(.06, 1.2, .95, 1.15, 'right'), panes: [2, 2] }, { ...man(.15, 'right', '#cfd4d6'), awning: { colour: '#e9dcae', stripe: '#8fd0a0', depth: 1, drop: .8 } }, sash(.24, .9, null, 1, 1, 'right'), overhead(.86, 3, 2.7, 'right', '#e6e6e2')],
-  }],
-]);
+// The paint centre (4771) is drawn whole in photo-yards.js.
 picture(4772, 'Graves Street', [101.74, 3171.11], [
   // Tan ribbed-metal warehouse on a concrete footing, white eave trim; a low tan
   // link and an older red-brick block beyond the yard.

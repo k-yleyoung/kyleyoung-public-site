@@ -45,7 +45,7 @@ const missing = [];
 // Steel building behind Wilson Street, put up after 2020: cream ribbed walls over a dark red foot, brown edges and roof (5778 and the
 // aerial picture), and a concrete yard to Clay Street in front of its north end.
 P = lot(-313.4, 1869.2, 1.5708, 233.8, 233.8, 30);
-missing.push([606508278, { id: -2114001, kind: 'garage', name: '', height: 5.2, ridge: 6.9, roof: 'gable', storeys: 1, front: 1.5708, ...P.outline([-7.2, -4.8], [7.2, -4.8], [7.2, 4.8], [-7.2, 4.8]) }, [[-314.5, 1875.5, 20.2730865, 8, 0]]]);
+missing.push([606508278, { id: -2114001, kind: 'garage', name: '', height: 5.2, ridge: 6.9, roof: 'gable', storeys: 1, front: 1.5708, ...P.outline([-7.2, -4.8], [7.2, -4.8], [7.2, 4.8], [-7.2, 4.8]) }, [[-314.5, 1875.5, 20.2731, 8, 0]]]);
 picture(5778, 'Wilson Street', [-275.02, 1886.92], [
   [-2114001, {
     parts: [P(-7.2, 7.2, -4.8, 4.8, 5.2, 6.9, 'gable', 'u')], style: steel('#d3cdb4', '#94675e', '#6b463c'), fit: { ...inside(base(.12)), ...shop }, driveway: { path: [P.world(7.2, .6), P.world(15, .6), P.world(24, .6)], widths: [8, 8, 8], material: 'concrete' },
@@ -68,7 +68,7 @@ function staveSilo() {
   return { industrialSite: { district: 'street-view', model: 'farm-stave-silo', floorAt: c, step: 0, groups: [near.data(), far.data()] }, poly: ring(c, r, 14).map(p => p.map(v => +v.toFixed(2))) };
 }
 missing.push([88542186, { id: -2114002, kind: 'industrial', name: '', height: 20.1, ridge: 22.5, roof: 'cone', style: { source: 'seen', wall: 'concrete' }, fit: { streetReference: { street: 'Liv 237', camera: [-1085.72, -2661.12], views: [5787], maxDistance: 110 } }, ...staveSilo() },
-  [[-1021.5, -2629.5, 20.4425659, 6.9504724, 0], [-1021.5, -2623.5, 20.6692352, 7.0275402, 0], [-1019.5, -2626.5, 20.5209198, 6.9771128, 0]]]);
+  [[-1021.5, -2629.5, 20.4426, 2, 0], [-1021.5, -2623.5, 20.6692, 2, 0], [-1019.5, -2626.5, 20.5209, 2, 0]]]);
 // The school's red barn-shaped shed by the tennis courts (5801): shingled barn roof, white gable tops, a white roll-up door in the south end
 // and black letters on the road side.
 P = lot(1281.4, 377, 1.5708, 243.72, 243.72, 20);
@@ -115,22 +115,6 @@ picture(5728, 'Graves Street', [105.85, 3789.5], [
   [759264141, {
     extra: { front: 6.2527, workshop: undefined }, maxDistance: 60, parts: [P(-11.8, 11.8, -21.1, 21.1, 6.3, 6.3, 'flat', 'u')], style: brick('#8c4637', '#8b8478', '#7a4a3e'), fit: { ...inside(base(.15)), ...shop },
     add: [glass('front', .754, 1.9, .7, 1.5, '#d8d8d2', [2, 1]), glass('front', .559, .9, .8, 1.1, '#6d4a40'), overhead(.908, 3.6, 3.5, 'left', '#4a4744'), overhead(.799, 3.6, 3.5, 'left', '#4a4744'), ...[.855, .955, .751].map(u => boards('left', u - .004, u + .004, 0, 3.7, '#e4e4de', 'metal', { projection: .1 }))],
-  }],
-]);
-P = lot(-9.82, 3902.42, 3.1071, 212.07, 212.07, 20);
-picture(5655, 'Ramp to Hamilton', [18.77, 3962.68], [
-  // Long red-brick dock building under a white metal roof: brick end wall on a concrete base with a patched-in square of
-  // paler brick, rusty grey ribbed steel in the gable, white dock doors all down the east side with bumpers under them.
-  [870747610, {
-    extra: { front: 3.1071, workshop: undefined }, maxDistance: 60, parts: [P(-11.7, 10.5, -8.1, 42.8, 4.6, 7.4, 'gable', 'v'), P(-6.2, 6.7, -43.1, -8.1, 4.4, 6.6, 'gable', 'v')],
-    style: { ...brick('#a5604f', '#e3e5e3', '#dfe1de'), roofMaterial: 'metal', metalPanelWidth: .42, wall2: { material: 'metal', colour: '#b9bdba', where: 'gables' } },
-    fit: { ...inside(P.raise(.75, '#b3ab9b')), ...shop, streetDetails: [side(P, 'right', 10.52, -8.1, 42.8, (g, f) => {
-      for (const [v, w, h] of [[41.3, 2.3, 2.6], [38.6, 2.4, 2.6], [35.7, 2.3, 2.6], [32.4, 3, 2.6], [28.4, 2, 2.6], [25.3, 1.8, 2.5], [22.4, 1.5, 2.1], [19.5, 1.5, 2.1], [16.5, 1.5, 2.1], [13.5, 1.5, 2.1], [10.6, 1.5, 2.1], [7.6, 1.5, 2.1], [4.7, 1.5, 2.1], [2.2, 1.5, 2.1]]) {
-        const u = 42.8 - v - w / 2; g.box(f, u - .08, .92, w + .16, h + .1, .04, .05, '#6f5a50', 'PLAIN'); g.box(f, u, .95, w, h, .07, .05, '#ecedeb', 'METAL'); g.box(f, u + .1, .5, w - .2, .3, .3, .3, '#6b4a3c', 'WOOD', { back: true });
-      }
-      g.box(f, 41.6, .8, 8.6, 3.1, .03, .05, '#4b3f39', 'PLAIN'); for (let i = 0; i < 5; i++) g.box(f, 42 + i * 1.95, .3, .16, 4, .75, .16, '#6a6058', 'WOOD', { back: true });
-    })] },
-    add: [boards('front', .41, .581, .02, 3.82, '#a98272', 'brick', { projection: .03 })],
   }],
 ]);
 
@@ -544,7 +528,7 @@ picture(5778, 'Wilson Street', [-275.02, 1886.92], [
   // Blue-grey board garage for two cars, teal edges on its gable: two white doors of different makes with a board between them, and a
   // pale green side door at the right end.
   [606508278, {
-    extra: { front: 1.617, ...P.outline([-3.2, -4.8], [5.2, -4.8], [5.2, 3.7], [-3.2, 3.7]) }, parts: [P(-3.2, 5.2, -4.8, 3.7, 2.6, 4.55, 'gable', 'v')], style: { ...siding('#76818e', '#8d8a88', '#5fa3a0'), wall: 'wood' }, fit: inside(base(.2)), driveway: P.drive(.5, 3.7, 7),
+    extra: { front: 1.617, ...P.outline([-3.2, -4.8], [5.2, -4.8], [5.2, 3.7], [-3.2, 3.7]) }, parts: [P(-3.2, 5.2, -4.8, 3.7, 2.6, 4.55, 'gable', 'v')], style: { ...siding('#76818e', '#8d8a88', '#5fa3a0'), wall: 'wood' }, fit: inside(base(.2)),
     add: [overhead(.244, 2.45, 2, 'front', '#e7ebec', { panel: 'flush' }), overhead(.696, 2.5, 1.95, 'front', '#eceff0'), man(.923, 'front', '#cfd8d2', .85), boards('front', .423, .464, 1.35, 1.8, '#7a4a35', 'wood')],
   }],
 ]);
@@ -659,7 +643,7 @@ P = lot(-508.16, 1813.12, 3.1576, 231.17, 231.17, 26.25);
 picture(5791, 'Clay Street', [-504.86, 1841.8], [
   // One-car garage at the end of the gravel tracks: ribbed white steel, dark brown roof edges, one wide door filling its low gable front.
   [920990704, {
-    kind: 'garage', from: 'shed', extra: { front: 3.1576, ...P.outline([-1.7, -3.4], [2.1, -3.4], [2.1, 3.4], [-1.7, 3.4]) }, parts: [P(-1.7, 2.1, -3.4, 3.4, 2.3, 2.9, 'gable', 'v')], style: steel('#e9ecee', '#bcc5ca', '#75665c'), fit: { ...inside(base(.06)), ...shop }, driveway: P.gravel(.2, 3.4, 2.6),
+    kind: 'garage', from: 'shed', extra: { front: 3.1576, ...P.outline([-1.7, -3.4], [2.1, -3.4], [2.1, 3.4], [-1.7, 3.4]) }, parts: [P(-1.7, 2.1, -3.4, 3.4, 2.3, 2.9, 'gable', 'v')], style: steel('#e9ecee', '#bcc5ca', '#75665c'), fit: { ...inside(base(.06)), ...shop },
     add: [overhead(.5, 3, 2.08, 'front', '#eef0f0')],
   }],
 ]);
@@ -667,7 +651,7 @@ P = lot(511.85, 874.5, 1.5964, 239.57, 239.57, 25.75);
 picture(5794, 'Burnam Road', [539.65, 864.49], [
   // Pale green lap garage behind the pale green house: cream roof edges and one cream door right of the wall's middle.
   [741, {
-    kind: 'garage', from: 'garage', extra: { front: 1.5964, ...P.outline([-1.9, -3.9], [2.35, -3.9], [2.35, 3.9], [-1.9, 3.9]) }, parts: [P(-1.9, 2.35, -3.9, 3.9, 2.4, 3.45, 'gable', 'v')], style: siding('#bfc18c', '#93847a', '#efe9da'), fit: inside(base(.1)), driveway: P.drive(.6, 3.9, 3.2),
+    kind: 'garage', from: 'garage', extra: { front: 1.5964, ...P.outline([-1.9, -3.9], [2.35, -3.9], [2.35, 3.9], [-1.9, 3.9]) }, parts: [P(-1.9, 2.35, -3.9, 3.9, 2.4, 3.45, 'gable', 'v')], style: siding('#bfc18c', '#93847a', '#efe9da'), fit: inside(base(.1)),
     add: [overhead(.576, 2.5, 2.05, 'front', '#eadfca')],
   }],
 ]);
@@ -761,7 +745,7 @@ picture(5795, 'East Bridge Street', [1674.68, 1432.6], [
 empty(614832029, 5793, 'open lawn, June 2026', [1144.82, 930.18]);
 
 // Buildings the map calls houses or garages that are pictured from farther off than a house may be: their real kind is put right first.
-const realKind = new Map([[829285725, 'industrial'], [759264141, 'industrial'], [870747610, 'industrial'], [167564247, 'industrial'], [339525867, 'commercial'], [84559002, 'commercial']]);
+const realKind = new Map([[829285725, 'industrial'], [759264141, 'industrial'], [167564247, 'industrial'], [339525867, 'commercial'], [84559002, 'commercial']]);
 const pass = photoPass({ name: 'Route 14 homes (round five)', homes, light, gone });
 export const dec21cRoute14Pass = { ...pass, fit: b => pass.fit(['house', 'garage'].includes(b?.kind) && realKind.has(b.id) ? { ...b, kind: realKind.get(b.id) } : b),
   finish(course) {

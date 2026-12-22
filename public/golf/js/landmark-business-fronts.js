@@ -10,8 +10,11 @@ import { courtRow, EAST_ROW, WEST_ROW } from './third-street-court.js';
 import { ELEVATOR, LEG, elevator, mill, pumpHouse, grainLeg, office, steelStore } from './milbank-mills.js';
 import { V_PLAN, TALL_PLAN, vBillboard, century21 } from './washington-billboards.js';
 import { hospitalLink, technicalSchool, airfieldOffice, freeMethodist, youthHall, whiteShed } from './county-photo-fronts.js';
-import { SHOP_DETAILS, shopDetails, blueShed } from './shop-photo-details.js';
+import { SHOP_DETAILS, shopDetails, blueShed, washingtonStrip } from './shop-photo-details.js';
 import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
+import { PHOTO_HALLS, HALL_RETURNS } from './photo-halls.js';
+import { PHOTO_YARDS } from './photo-yards.js';
+import { GRAIN_YARDS } from './grain-yards.js';
 
 const UP = [0, 1, 0];
 /** Lettering stretched to fill its board, as the wide block capitals on the photographed boards are. */
@@ -274,6 +277,7 @@ const BARN = [[-438.7, 1695], [-438.7, 1692], 2.6], LOW_SHED = [[-349.3, 2056.1]
 
 // Small structures the map lacks. `by` and `at` name the house whose yard they stand in.
 const ADDED = [
+  ...GRAIN_YARDS,
   { id: -2112011, poly: OVEN, height: 2.3, ridge: 2.3, roof: 'flat', front: Math.PI, by: 921, at: [-626.2, 1160.6], model: 'country-lane', build: countryLane,
     ref: { street: 'Springhill Street', camera: [-601.2, 1181.1], views: [4685] } },
   // Foot of the Hornets water tower (hornets-tower.js draws the steel): a concrete ring, and something solid to walk and drive into.
@@ -378,12 +382,14 @@ add(2392287810, 'Liv 247', [2993.55, 3572.66], [942, 939, 5079], 'airfield-offic
 add(546731676, 'Jackson Street', [-467.91, 1742.43], [4754, 4670, 4671], 'free-methodist', freeMethodist, 75);
 add(105, 'Adam Drive', [168.52, -967.9], [3417], 'youth-hall', youthHall, 125);
 add(120, 'Adam Drive', [168.52, -967.9], [3417], 'white-shed', whiteShed, 150);
+add(806135876, 'Ann Street', [149.75, 2035.22], [1338], 'shop-strip', washingtonStrip, 75);
 add(823002658, 'Leeper Street', [94.89, 2575], [1370, 1373], 'steel-shed', blueShed, 45);
 add(612433118, 'Morningside Drive', [845, 267], [5162], 'steel-store', careStore, 39, 'shed');
 add(639948248, 'Brunswick Street', [808.75, 2382.57], [5190, 1905], 'feed-mill', mill, 75);
 add(874833649, 'Brunswick Street', [808.75, 2382.57], [5190], 'pump-house', pumpHouse);
 add(149892152, 'Brunswick Street', [889.73, 2548.3], [1905], 'mill-office', office, 75);
 add(383339612, 'Brunswick Street', [889.73, 2548.3], [1905], 'steel-store', steelStore, 75);
+for (const row of [...PHOTO_HALLS, ...PHOTO_YARDS]) add(...row);
 const HUTS = [
   [2201991693, 3.65, [991, 939], [2993.6, 3572.7], [[3053.3, 3585.5], [3059.6, 3585.7], [3059.4, 3594.1], [3053.05, 3593.9]]], [2261643583, 5.1, [991, 939], [2993.6, 3572.7]], [2304844490, 5.1, [991, 939], [2993.6, 3572.7]],
 ];
@@ -441,7 +447,7 @@ function finish(course) {
     course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...LIBRARY_RETURNS]; }
   course.buildings.forEach((b, i) => { if (SHOP_DETAILS.has(b?.id)) course.buildings[i] = shopDetails(b); });
   const have = new Map(course.buildings.map(b => [b?.id, b]));
-  for (const [id, model, rows] of [[130922980, 'sonic-stalls', ROOF_RETURNS], [639948248, 'feed-mill', MILL_RETURNS], [961, 'first-baptist', CHURCH_RETURNS], [240976059, 'school-gym', GYM_RETURNS], [962449709, 'classroom-block', CLASS_RETURNS]])
+  for (const [id, model, rows] of [[130922980, 'sonic-stalls', ROOF_RETURNS], [639948248, 'feed-mill', MILL_RETURNS], ...HALL_RETURNS, [961, 'first-baptist', CHURCH_RETURNS], [240976059, 'school-gym', GYM_RETURNS], [962449709, 'classroom-block', CLASS_RETURNS]])
     if (have.get(id)?.industrialSite?.model === model && !course.photoTreeExclusions?.includes(rows[0])) course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...rows];
   for (const { by, at, reach = 18, model, build, ref, ...row } of ADDED) {
     if (have.has(row.id) || !have.get(by)?.poly?.some(([x, z]) => Math.hypot(x - at[0], z - at[1]) < reach)) continue;
