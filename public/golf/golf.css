@@ -560,7 +560,8 @@ body.touch .nh-emotes kbd { display: none; }
 body:not(.touch):has(.nh :is(.nh-panel, .nh-card):not([hidden])) .city-banner { left: auto !important; right: 12px; transform: none !important; max-width: min(640px, calc(100vw - 420px)) !important; }
 body.touch .city-banner { max-width: 330px !important; } /* between the messages and the map */
 body.touch:has(.nh :is(.nh-panel, .nh-card):not([hidden])) .city-banner { top: 130px !important; left: auto !important; right: 12px; transform: none !important; }
-body:not(.touch):has(.city-banner[style*="display: block"]) .rh-toasts { top: calc(max(15%, 104px) + 76px); }
+@media (min-width: 1000px) { body:not(.touch):has(.rh-job:not([hidden])):not(:has(.nh :is(.nh-panel, .nh-card):not([hidden]))) .city-banner { left: max(384px, calc(50% - 320px)) !important; transform: none !important; max-width: min(640px, calc(100vw - 590px)) !important; } } /* beside the objective */
+body:not(.touch):has(.city-banner.on) .rh-toasts { top: calc(max(15%, 104px) + 76px); }
 .nh-count-in { top: 26%; color: var(--cream); font: 800 clamp(72px, 16vh, 132px) / 1 system-ui, sans-serif; text-shadow: 0 3px 18px rgba(0, 0, 0, .55); pointer-events: none; }
 
 body:has(.rh-overlay:not([hidden]), #hud > .overlay:not([hidden])) :is(.nh, .nh-emotes, .nh-place, .nh-count-in, .ph-touch), body.touch:has(.nh-panel:not([hidden])) .ph-touch { display: none; }
