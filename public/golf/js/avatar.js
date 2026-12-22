@@ -11,6 +11,7 @@ import { collisionBuildings } from './simpson-pavilions.js';
 import { pointInPolygon } from './world.js';
 import { hypot } from './object-shape.js';
 import { climbStep, planClimb } from './climb.js';
+import { coverStep, enterCover, findCover } from './cover.js';
 
 /** Body size (metres) and speeds (m/s; jump is the take-off speed). */
 export const AVATAR = Object.freeze({ radius: 0.35, height: 1.8, walk: 2.45, run: 5.6, swim: 1.6, jump: 4.6, step: 0.45 });
@@ -118,6 +119,8 @@ const trunkRadius = (h) => 0.07 + 0.016 * h;
  * @property {number} rise 0..1 progress getting back up
  * @property {number} crouch 0 standing .. 1 crouched; `crouched` is what the player chose
  * @property {object|null} climb going over or onto something (climb.js); it takes no input meanwhile
+ * @property {object|null} cover {nx, nz, high, peek, ..}: the back to something (cover.js). (nx, nz) points from it to
+ *   the player; high: too tall to shoot over; peek: 0 hidden, -1 round its left end, 1 its right, 2 over it
  * @property {{t: number, T: number}|null} slide sliding on the ground out of a sprint
  * @property {{t: number, T: number, x: number, z: number}|null} dodge rolling aside (see dodgeAvatar)
  */
@@ -136,7 +139,7 @@ export function newAvatar([x, z], heading = 0, env, elevation) {
     anim: 'idle', air: 0, impact: 0, waterLevel: null, stuck: false,
     landing: 0, recover: 0, recoverFor: 0, rolling: false,
     knocked: false, knockT: 0, knockSpeed: 0, knockX: 0, knockZ: 0, knockFront: false, knockHeading: 0, restT: 0, rise: 0,
-    jumpAsk: 0, edge: 0, leapY: null, leapExtra: 0, crouched: false, crouch: 0, slide: null, dodge: null, dodgeWait: 0, climb: null,
+    jumpAsk: 0, edge: 0, leapY: null, leapExtra: 0, crouched: false, crouch: 0, slide: null, dodge: null, dodgeWait: 0, climb: null, cover: null,
   };
   if (env) {
     a.y = env.floorAt(x, z, elevation);
@@ -636,7 +639,7 @@ export function knockAvatar(a, [vx, vy, vz]) {
     return a;
   }
   a.knocked = true;
-  a.slide = a.dodge = a.leapY = a.climb = null;
+  a.slide = a.dodge = a.leapY = a.climb = a.cover = null;
   a.crouched = false;
   a.crouch = a.leapExtra = 0;
   a.knockT = 0;
@@ -707,7 +710,7 @@ export function bodyHeight(a) {
 export function dodgeAvatar(a, [dx, dz]) {
   const l = hypot(dx, dz);
   if (!(l > 0.1) || !a.onGround || a.swimming || a.knocked || a.sliding || a.dodge || a.dodgeWait > 0) return false;
-  a.slide = null;
+  a.slide = a.cover = null;
   a.recover = 0;
   a.rolling = false;
   a.dodge = { t: 0, T: FEEL.dodgeTime, x: dx / l, z: dz / l };
@@ -718,19 +721,26 @@ export function dodgeAvatar(a, [dx, dz]) {
 }
 
 /** The crouch control: a slide out of a sprint, otherwise down or up again. */
-function askCrouch(a) {
+function askCrouch(a, env) {
   const v = hypot(a.vx, a.vz);
-  if (a.swimming || a.knocked || a.dodge || a.slide || !a.onGround) return;
+  if (a.swimming || a.knocked || a.dodge || a.slide || a.climb || !a.onGround) return;
+  if (a.cover) { a.cover = null; return; }
   if (v >= FEEL.slideFrom && !a.sliding) {
     a.slide = { t: 0, T: FEEL.slideTime };
     a.crouched = false;
     a.vx *= Math.max(1, FEEL.slide / v);
     a.vz *= Math.max(1, FEEL.slide / v);
-  } else a.crouched = !a.crouched;
+  } else if (!takeCover(a, env)) a.crouched = !a.crouched;
+}
+
+/** The back to whatever is in reach to hide behind, if anything is. */
+function takeCover(a, env, ahead) {
+  const found = !a.sliding && findCover(a, env, AVATAR.radius, ahead);
+  return found ? enterCover(a, found) : null;
 }
 
 /** Velocity while sliding or rolling aside: the move carries itself, the stick only bends a slide. */
-function carriedVelocity(a, mx, mz, h) {
+function carriedVelocity(a, env, mx, mz, h) {
   const v = hypot(a.vx, a.vz);
   if (a.dodge) {
     const d = a.dodge;
@@ -750,6 +760,7 @@ function carriedVelocity(a, mx, mz, h) {
   a.heading = wrapAngle(dir);
   if (s.t < s.T && next > FEEL.slideEnd) return;
   a.slide = null;
+  if (s.t < s.T && takeCover(a, env, true)) return; // it ended against something
   a.crouched = hypot(mx, mz) < 0.1; // still pushing on: straight back up into the run
 }
 
@@ -786,7 +797,7 @@ function substep(a, input, env, h) {
     }
   }
 
-  if (a.swimming || !a.onGround) a.slide = a.dodge = null;
+  if (a.swimming || !a.onGround) a.slide = a.dodge = a.cover = null;
   if (a.swimming) a.crouched = false;
 
   // Target velocity from the input.
@@ -796,6 +807,16 @@ function substep(a, input, env, h) {
   if (ml > 1) { mx /= ml; mz /= ml; }
   const assist = !!input?.assist;
   if (assist && input.sprint && ml > 0.1) a.crouched = false; // sprinting stands up
+  let past = null;
+  if (a.cover) {
+    if (a.jumpAsk > 0) { past = [-a.cover.nx, -a.cover.nz]; a.cover = null; } // over it, if it is low enough
+    else coverStep(a, { move: [mx, mz], ml, sprint: !!input.sprint, aim: !!input.aim, blind: !!input.blind, look: input.look ?? a.heading }, env, AVATAR.radius, h);
+    if (a.cover) {
+      a.stuck = false;
+      a.recover = Math.max(0, a.recover - h);
+      return;
+    }
+  }
   const low = a.crouched ? 1 : 0;
   a.crouch += Math.max(-h / FEEL.crouchTime, Math.min(h / FEEL.crouchTime, low - a.crouch));
   a.dodgeWait = Math.max(0, a.dodgeWait - h);
@@ -828,7 +849,7 @@ function substep(a, input, env, h) {
   const slope = a.onGround && !a.swimming ? steepAt(env, a.x, a.z, a.y) : null;
   a.sliding = Boolean(slope);
   const carried = !slope && (a.slide || a.dodge);
-  if (carried) carriedVelocity(a, mx, mz, h);
+  if (carried) carriedVelocity(a, env, mx, mz, h);
   else if (rolling && !slope) {
     // Tucked and rolling: momentum carries on along the ground, the input waits.
     const s = v > 0 ? Math.max(0, v - 3 * h) / v : 0;
@@ -881,7 +902,7 @@ function substep(a, input, env, h) {
   const absorbing = a.recover > 0 && !(assist && a.landing < 0.35);
   const free = wants && stands && !a.swimming && !a.sliding && !a.dodge && !absorbing;
   // Something in the way that can be got over: over it, rather than a jump against it.
-  const climb = free && assist && env.topAt && planClimb(a, ml > 0.3 ? [mx / Math.min(1, ml), mz / Math.min(1, ml)] : [Math.sin(a.heading), -Math.cos(a.heading)], env, AVATAR.radius);
+  const climb = free && assist && env.topAt && planClimb(a, past ?? (ml > 0.3 ? [mx / Math.min(1, ml), mz / Math.min(1, ml)] : [Math.sin(a.heading), -Math.cos(a.heading)]), env, AVATAR.radius);
   if (climb) {
     a.climb = climb;
     a.crouched = false;
@@ -1005,7 +1026,7 @@ export function avatarStep(a, input, env, dt) {
   const h = span / n;
   a.impact = 0;
   if (input?.assist && input.jump) a.jumpAsk = FEEL.ask;
-  if (input?.crouch) askCrouch(a);
+  if (input?.crouch) askCrouch(a, env);
   if (a.onGround || a.swimming) a.air = 0;
   for (let i = 0; i < n; i++) substep(a, input, env, h);
   a.anim = animFor(a);

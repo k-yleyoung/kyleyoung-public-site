@@ -36,7 +36,7 @@ import { StreetJobs } from './street-jobs-view.js';
 import { RoadsideAssist } from './roadside-assist-view.js';
 import { SURFACE, graphicsQuality, saveGraphicsQuality } from './config.js';
 import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR, struckByVehicle } from './avatar.js';
-import { footCamera, footInput } from './foot-moves.js';
+import { crouchLabel, footCamera, footInput } from './foot-moves.js';
 import { footEnv } from './foot-solids.js';
 import { readPad, PadEdges, firstPad } from './gamepad.js';
 import { padMenuButtons } from './input.js';
@@ -1149,7 +1149,7 @@ export class Roam {
     if (this.aiming && ride) this.cam.idle = 0; // the chase camera holds still while aiming from a seat
     gunplay.stepAim(this, i, dt); // the aim coming up, the camera for hip fire, no sprint while fighting (combat-play.js)
     const hands = this.arms?.brawl.step(i, dt, !!block); // blows, the block and takedowns (combat-brawl.js)
-    if (!block && seatReady && !hands) {
+    if (!block && seatReady && !hands && !(p.mode === 'foot' && this.avatar.climb)) { // both hands are on the wall while climbing
       const r = cmb.pullTrigger(l, { pressed: i.firePressed, held: i.fire });
       if (r.fired) this.shoot();
       else if (r.empty) this.combatFx.dry();
@@ -1339,7 +1339,7 @@ export class Roam {
     const heading = opts.dir ? Math.atan2(opts.dir[0], -opts.dir[2]) : c.yaw;
     a.heading = heading;
     p.heading = heading;
-    const origin = cmb.muzzleFrom(a, heading);
+    const origin = gunplay.muzzleAt(a, heading);
     let dir = opts.dir ?? gunplay.shotLine(this, origin, w.range, CAM.foot.pitch); // through the crosshair
     const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
     dir = dir.map((d) => d / len);
@@ -1536,6 +1536,7 @@ export class Roam {
     this.hud.setFadeText(this.busted ? 'Busted' : 'Knocked out');
     // Keep conversation taps separate from touch actions, including during the greeting wave.
     const talking = this.neighbor?.tip != null || this.neighbor?.pending != null;
+    if (p.mode === 'foot') this.touch?.setCrouch(crouchLabel(this)); // foot-moves.js
     this.touch?.setCombat({ show: canFire && p.mode !== 'vehicle' && !talking, guns: guns && (p.mode === 'foot' || p.mode === 'interior') && !talking,
       drawn, canReload: w.clip > 0 && l.clip[l.weapon] < w.clip && cmb.reserveOf(l, l.weapon) > 0,
       seatGun: canFire && p.mode === 'vehicle' && !!driveby.drivebyWeapon(l, this.myVehicle()?.kind, p.seat ?? 0),

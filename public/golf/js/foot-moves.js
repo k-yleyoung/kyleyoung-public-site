@@ -2,11 +2,13 @@
 // no three.js. avatar.js moves the body; roam.js stepFoot and updateCamera call these.
 import { dodgeAvatar } from './avatar.js';
 import { cameraDistance, shoulderPoint } from './roam-core.js';
+import { findCover } from './cover.js';
 
 /**
  * This frame's input for avatarStep: run by default, Shift sprints, Alt walks. Aiming walks and squares the body to
  * the view; a shot from the hip (roam.hipAim, seconds left) squares it too, at up to a run; roam.fightBusy (seconds
- * left) holds back a sprint. Both are set by the fighting. Jump while aiming with a direction held rolls that way.
+ * left) holds back a sprint; roam.fightFace is a heading to square up to while blocking or striking, or null. All
+ * three are set by the fighting. Jump while aiming with a direction held rolls that way.
  */
 export function footInput(roam, i, move) {
   const facing = roam.fightFace ?? null, aiming = !!roam.aiming || facing !== null, hip = roam.hipAim > 0, walk = !!i.walk || aiming;
@@ -16,7 +18,7 @@ export function footInput(roam, i, move) {
     jump = false;
   }
   return { move, run: !walk, sprint: !!i.run && !walk && !hip && !(roam.fightBusy > 0), jump, crouch: !!i.crouch,
-    face: facing ?? (aiming || hip ? roam.cam.yaw : null), assist: true };
+    face: facing ?? (aiming || hip ? roam.cam.yaw : null), aim: !!roam.aiming, blind: hip && !aiming, look: roam.cam.yaw, assist: true };
 }
 
 const LOOK = Object.freeze({ step: 14, air: 22, snap: 1.4, aim: 16, hip: 9, side: 0.55, eye: 1.62, aimArm: 2.2, hipArm: 3, crouch: 0.5, low: 0.75, sprint: 4 });
@@ -31,21 +33,44 @@ const toward = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate 
  * @returns {{focus: number[], want: number, wide: number}} wide: degrees of extra view while sprinting
  */
 export function footCamera(c, a, { height, want, aiming, hip, solid, dt }) {
-  const eye = a.y + height - (a.slide || a.dodge ? LOOK.low : LOOK.crouch * (a.crouch || 0));
+  const cover = a.cover, down = a.slide || a.dodge ? LOOK.low : LOOK.crouch * (a.crouch || 0);
+  // In low cover the view stays above what hides the body.
+  const eye = a.y + Math.max(height - down, cover && !cover.high ? Math.min(height, cover.top + 0.4) : 0);
   if (c.fresh || !Number.isFinite(c.footEye) || Math.abs(eye - c.footEye) > LOOK.snap) c.footEye = eye;
   else c.footEye = toward(c.footEye, eye, a.onGround ? LOOK.step : LOOK.air, dt);
   const over = aiming || hip ? 1 : 0;
   c.shoulder = c.fresh ? over : toward(c.shoulder ?? 0, over, aiming ? LOOK.aim : LOOK.hip, dt);
   if (c.shoulder < 0.002) c.shoulder = 0;
+  c.hand = c.shoulder ? toward(c.hand ?? 1, cover?.peek === -1 ? -1 : 1, LOOK.aim, dt) : cover?.peek === -1 ? -1 : 1; // round a left end: over the left shoulder
   let focus = [a.x, c.footEye, a.z];
   if (aiming) c.aimArm = LOOK.aimArm; else if (hip) c.aimArm = LOOK.hipArm;
   if (c.shoulder > 0) {
     focus[1] += (LOOK.eye - height) * c.shoulder;
-    const out = shoulderPoint(focus, c.yaw, LOOK.side).map((v, k) => v - focus[k]);
+    const out = shoulderPoint(focus, c.yaw, LOOK.side * c.hand).map((v, k) => v - focus[k]);
     const clear = cameraDistance(focus, out, solid, { min: 0, margin: 0.2 }) / LOOK.side;
     focus = focus.map((v, k) => v + out[k] * Math.min(clear, 1) * c.shoulder);
     want += (Math.min(want, c.aimArm ?? LOOK.aimArm) - want) * c.shoulder;
   }
   const speed = Math.hypot(a.vx, a.vz);
   return { focus, want, wide: LOOK.sprint * Math.max(0, Math.min(1, (speed - 7) / 2)) };
+}
+
+/** What the crouch button does here and now, for its label on a touch screen. Looks for cover four times a second. */
+export function crouchLabel(roam) {
+  const a = roam.avatar, env = roam.footEnv;
+  if (a.cover) return 'Leave';
+  if (a.crouched) return 'Stand';
+  if (Math.hypot(a.vx, a.vz) >= 7) return 'Slide';
+  if (!(roam.time < roam.coverLookAt)) {
+    roam.coverLookAt = roam.time + 0.25;
+    roam.coverNear = !!env && !!findCover(a, env, 0.35);
+  }
+  return roam.coverNear ? 'Cover' : 'Crouch';
+}
+
+/** Another player's `crouch` (0..1) at time t, eased, from whether they are down now; `r` keeps it. */
+export function easeCrouch(r, down, t) {
+  const dt = Math.max(0, Math.min(0.1, t - (r.crouchAt ?? t)));
+  r.crouchAt = t;
+  return (r.crouch = Math.max(0, Math.min(1, (r.crouch || 0) + (down ? dt : -dt) / 0.16)));
 }

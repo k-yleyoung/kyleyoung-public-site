@@ -35,7 +35,7 @@ export class Brawl {
    * @param {object} i intent @param {number} dt @param {boolean} blocked no fighting here
    */
   step(i, dt, blocked) {
-    const r = this.roam, l = r.loadout, a = r.avatar, on = !blocked && this.armed() && !a.swimming;
+    const r = this.roam, l = r.loadout, a = r.avatar, on = !blocked && this.armed() && !a.swimming && !a.climb;
     let s = this.arms.swing;
     if (s && a.dodge && !s.struck && WEAPONS[s.weapon]?.melee) { s = this.arms.swing = null; l.cooldown = 0; } // rolling away drops the blow
     const busy = !!s && WEAPONS[s.weapon]?.melee && !s.struck, foot = r.player.mode === 'foot';

@@ -54,6 +54,7 @@ const CITY_CONTROLS = [
   ['Ask for another tip', 'J', 'D-pad right', 'Tap Ask again'],
   ['Sprint / walk / jump', 'Shift / Alt / Space', 'B / tilt the stick less / A', 'Sprint, or push the stick past its ring / tilt it less / Jump'],
   ['Crouch / slide out of a sprint', 'C / C while sprinting', 'Press left stick / the same while sprinting', 'Crouch / the same while sprinting'],
+  ['Take cover / leave it', 'C beside a wall or car', 'Press left stick beside a wall or car', 'Cover / Leave'],
   ['Vault or climb a fence, low wall or car', 'Space facing it', 'A facing it', 'Jump facing it'],
   ['Roll aside', 'Space while aiming and moving', 'A while aiming and moving', 'Jump while aiming and moving'],
   ['Use / enter / exit', 'E', 'Y', 'Use the action button'],

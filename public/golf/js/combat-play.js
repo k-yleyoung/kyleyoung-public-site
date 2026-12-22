@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { WEAPONS, fire } from './combat.js';
 import { aimDir, giveWeapon, groupHits, muzzleFrom, nearestTargetT, witnessed } from './roam-combat.js';
+import { coverMuzzle, lineBlocked } from './cover.js';
 import { VEHICLES, seatPosition } from './vehicle.js';
 import { DRIVEBY, breakOwnGlass, drivebyAim, drivebyBlock, drivebyMuzzle, drivebyPitch, drivebySway } from './combat-driveby.js';
 import { bodyHeight } from './avatar.js';
@@ -95,6 +96,9 @@ export function shotLine(roam, origin, range, level = 0) {
   return l > 0.3 && (d[0] * at.f[0] + d[1] * at.f[1] + d[2] * at.f[2]) / l > 0.5 ? d : at.f;
 }
 
+/** Where a shot leaves from: past the end or the top of what the player hides behind (cover.js), else the ordinary place. */
+export const muzzleAt = (a, yaw) => coverMuzzle(a, yaw) ?? muzzleFrom(a, yaw);
+
 /** Eight times a second: does a wall or a corner beside the player stop the round before what the crosshair shows? */
 function muzzleBlocked(roam) {
   if (roam.time - (roam.blockedAt ?? -1) < 0.12 && roam.time >= roam.blockedAt) return !!roam.blockedNow;
@@ -102,9 +106,10 @@ function muzzleBlocked(roam) {
   roam.blockedNow = false;
   const at = roam.player.mode === 'foot' ? underCrosshair(roam, NEAR) : null;
   if (!at) return false;
-  const o = muzzleFrom(roam.avatar, roam.cam.yaw), d = [at.point[0] - o[0], at.point[1] - o[1], at.point[2] - o[2]], l = Math.hypot(d[0], d[1], d[2]);
+  const o = muzzleAt(roam.avatar, roam.cam.yaw), d = [at.point[0] - o[0], at.point[1] - o[1], at.point[2] - o[2]], l = Math.hypot(d[0], d[1], d[2]);
   if (!(l > 1)) return false;
-  return (roam.blockedNow = roam.solidAlong(o, d.map((v) => v / l), Math.min(l, 6)) < l - 0.9);
+  const near = Math.min(l - 0.9, 6);
+  return (roam.blockedNow = near > 0.2 && lineBlocked(roam.footEnv ?? roam.env, o, o.map((v, k) => v + (d[k] / l) * near)) !== null);
 }
 
 /** The crosshair for a drawn gun: {gap: px, blocked}. What it opens to is where the rounds land. */

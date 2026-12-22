@@ -10,7 +10,7 @@ const smooth = (v) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3
 const mix = (a, b, t) => a + (b - a) * t;
 
 /** The way straight at what the body has met at (x, z), or null when that is a corner with no clear face. */
-function squareOn(env, x, z, r, y) {
+export function squareOn(env, x, z, r, y) {
   let nx = 0, nz = 0;
   for (let k = 0; k < 32; k++) {
     const a = (k / 32) * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a);
@@ -21,7 +21,7 @@ function squareOn(env, x, z, r, y) {
 }
 
 /** How far along (ux, uz) the body can go before it meets something, or null within `reach`. */
-function contact(env, a, ux, uz, r, reach) {
+export function contact(env, a, ux, uz, r, reach) {
   for (let d = STEP; d <= reach; d += STEP) if (env.blocked(a.x + ux * d, a.z + uz * d, r, a.y)) return d;
   return null;
 }
