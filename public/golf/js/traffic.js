@@ -7,6 +7,7 @@ import { trafficRecoil } from './vehicle-impact.js';
 import { CLASS, idHash, lookOf, reactionTime, startIncident, stepIncident, doorPoint, temperOf } from './traffic-drivers.js';
 import { carModel, modelSize } from './vehicle-variants.js';
 import { inSight, SIGHT } from './despawn-sight.js';
+import { settleShape } from './object-shape.js';
 
 const LANE_W = 3.5;
 const SERVICE_OFFSET = 1.1;
@@ -602,12 +603,16 @@ function commits(car, laneId) {
   return false;
 }
 
+/** Something to brake for: a disc, or a vehicle once halfWidth, fx and fz are set. `kerb` is the live car parked there. */
+const obstacle = (x, y, z, r, owner) => ({ x, y, z, r, halfWidth: undefined, fx: 0, fz: -1, owner, speed: owner === undefined ? undefined : 0, empty: undefined, kerb: undefined });
+settleShape(obstacle(0, 0, 0, 0, null));
+
 /** A stopped car as an obstacle for the others (the record is kept on the car and reused). */
 /** Fastest a car moves sideways (m/s) at speed v: wheels hard over at a crawl, a gentle drift at speed. */
 const sideways = (v) => Math.min(2.5, Math.max(0.3 * v, Math.min(1.2, 0.62 * v)) + 0.05);
 
 function asideObstacle(c) {
-  const o = c._obs ??= { x: 0, y: undefined, z: 0, r: 0, halfWidth: 0, fx: 0, fz: -1, owner: c, speed: 0 };
+  const o = c._obs ??= obstacle(0, undefined, 0, 0, c);
   o.x = c.x; o.y = c.y; o.z = c.z;
   o.r = c.length / 2;
   o.halfWidth = c.width / 2;
@@ -619,7 +624,7 @@ function asideObstacle(c) {
 
 /** A driver on foot as an obstacle. */
 function walkerObstacle(d, owner) {
-  const o = d._obs ??= { x: 0, y: undefined, z: 0, r: 0.45, owner: null, speed: 0 };
+  const o = d._obs ??= obstacle(0, undefined, 0, 0.45, null);
   o.x = d.x; o.z = d.z;
   o.owner = owner;
   return o;
@@ -642,19 +647,34 @@ function driverFields(car, drivers) {
   car.temper = car.temperament.name;
   if (drivers) car.maxHealth = car.health = (CLASS[car.kind] ?? CLASS.car).health;
   car._healthSeen = car.health;
-  car._speedSeen = car.speed; car._latSeen = 0; car._fleeUntil = -1; car._limp = false; car.abandoned = false;
-  car._sirenUntil = -1; car._shiftTo = 0; car._latAccel = PASS_ACCEL; car._aside = false; car.indicator = undefined;
-  car._ds = 0; car._nv = 0;
-  car._shift = 0; car._shiftV = 0; car._evadeTo = 0; car._evadeUntil = -1; car._evadeObs = null;
-  car._hazard = -1; car._reacted = false; car._decel = 0;
-  car._blocked = 0; car._hornAt = 0; car._honked = -Infinity; car._flashUntil = -1; car._tailgate = 0; car.flashing = false;
-  car._startAt = -1; car._rtor = 0; car._rtorGo = false; car._stopArrived = null;
-  car._holdUntil = -1; car._pull = false; car._yield = false; car._reaction = 1; car._abandonAt = 0;
-  car._heldA = 0; car._lastA = 0; car._leadHard = false; car._leadId = -1; car._cutIn = false;
-  car.incident = null; car.driver = null; car.disabled = false; car._parked = false;
-  car._body = null; car.sliding = false; car._offroad = false; car.stranded = false; car._yawBack = 0;
-  car._slideAt = 0; car._slideReact = 1; car._restFor = 0;
+  car._speedSeen = car.speed;
 }
+
+/** Every property a traffic car ever has (object-shape.js says why); undefined means "not so far". */
+function carRecord(id, kind, color, size, lane, factor, route, s, back, speed) {
+  return {
+    id, x: 0, y: undefined, z: 0, heading: 0, speed, kind, color, length: size.length, width: size.width, lane, via: null,
+    _factor: factor, _route: route, _s: s, _back: back, _stuck: 0, _holds: new Set(),
+    temperament: null, temper: '', health: undefined, maxHealth: undefined, _healthSeen: undefined,
+    _speedSeen: speed, _latSeen: 0, _fleeUntil: -1, _limp: false, abandoned: false,
+    _sirenUntil: -1, _shiftTo: 0, _latAccel: PASS_ACCEL, _aside: false, indicator: undefined,
+    _ds: 0, _nv: 0,
+    _shift: 0, _shiftV: 0, _evadeTo: 0, _evadeUntil: -1, _evadeObs: null,
+    _hazard: -1, _reacted: false, _decel: 0,
+    _blocked: 0, _hornAt: 0, _honked: -Infinity, _flashUntil: -1, _tailgate: 0, flashing: false,
+    _startAt: -1, _rtor: 0, _rtorGo: false, _stopArrived: null,
+    _holdUntil: -1, _pull: false, _yield: false, _reaction: 1, _abandonAt: 0,
+    _heldA: 0, _lastA: 0, _leadHard: false, _leadId: -1, _cutIn: false,
+    incident: null, driver: null, disabled: false, _parked: false,
+    _body: null, sliding: false, _offroad: false, stranded: false, _yawBack: 0,
+    _slideAt: 0, _slideReact: 1, _restFor: 0,
+    _wait: undefined, _redStop: undefined, _jWait: 0, _jam: 0, _waitingRed: undefined, _waitingStop: undefined, _waitingPull: undefined,
+    braking: undefined, _brakeUntil: undefined, _stopPath: undefined, _stopWait: undefined, _round: undefined, _gives: undefined,
+    _swerveAt: undefined, _spooked: undefined, _obs: undefined, _fit: undefined,
+    lat: undefined, crashYaw: undefined, _sideOffset: undefined, _yawOffset: undefined, damageZone: undefined, lastHit: undefined, wrecked: undefined,
+  };
+}
+settleShape(carRecord(0, 'car', 0, { length: 0, width: 0 }, 0, 0, null, 0, null, 0), ['id', 'color', 'lane', '_leadId']);
 
 /**
  * Cars driving the lane graph.
@@ -856,13 +876,14 @@ export class Traffic {
     this._obstacles = (Array.isArray(list) ? list : [])
       .filter((o) => o && Number.isFinite(o.x) && Number.isFinite(o.z) && Number.isFinite(o.r) && o.r >= 0)
       .map((o) => {
-        const obstacle = { x: o.x, y: o.y, z: o.z, r: o.r, empty: o.empty === true };
+        const at = obstacle(o.x, o.y, o.z, o.r);
+        at.empty = o.empty === true;
         if (Number.isFinite(o.heading) && Number.isFinite(o.width) && o.width > 0) {
-          obstacle.halfWidth = o.width / 2;
-          obstacle.fx = Math.sin(o.heading);
-          obstacle.fz = -Math.cos(o.heading);
+          at.halfWidth = o.width / 2;
+          at.fx = Math.sin(o.heading);
+          at.fz = -Math.cos(o.heading);
         }
-        return obstacle;
+        return at;
       });
     // Vehicles on the move (players): drivers see them coming and get out of the way (`_dodgeThreat`).
     const fast = this._fast = [];
@@ -900,8 +921,8 @@ export class Traffic {
         }
         if (!on) continue;
         if (!this._kerbOn.has(lane.id)) this._kerbOn.set(lane.id, []);
-        this._kerbOn.get(lane.id).push({ x: v.x, z: v.z, r: v.length / 2, halfWidth: v.width / 2,
-          fx: Math.sin(v.heading), fz: -Math.cos(v.heading), kerb: v.car });
+        this._kerbOn.get(lane.id).push(Object.assign(obstacle(v.x, undefined, v.z, v.length / 2), { halfWidth: v.width / 2,
+          fx: Math.sin(v.heading), fz: -Math.cos(v.heading), kerb: v.car }));
       }
     }
   }
@@ -1251,11 +1272,7 @@ export class Traffic {
     this._busy = new Set();
     this.cars = built.map((b) => {
       const size = footprint(b.spec, b.id);
-      const car = {
-        id: b.id, x: 0, z: 0, heading: 0, speed: b.speed, kind: b.kind, color: b.color, length: size.length,
-        width: size.width, lane: 0, via: null, _factor: b.factor, _route: b.route, _s: b.s, _back: b.back, _stuck: 0,
-        _holds: new Set(),
-      };
+      const car = carRecord(b.id, b.kind, b.color, size, 0, b.factor, b.route, b.s, b.back, b.speed);
       driverFields(car, this.drivers);
       if (b.route[0].lane < 0) { b.route[0].holders.add(car); car._holds.add(b.route[0]); }
       if (b.held && b.route[1] && b.route[1].lane < 0) { b.route[1].holders.add(car); car._holds.add(b.route[1]); }
@@ -1539,11 +1556,8 @@ export class Traffic {
     const palette = spec === TRUCK ? TRUCK_COLORS : COLORS;
     const id = this._id++;
     const size = footprint(spec, id);
-    const car = {
-      id, x: 0, z: 0, heading: 0, speed: 0, kind: spec.kind,
-      color: palette[Math.floor(rng() * palette.length)], length: size.length, width: size.width, lane: lane.id, via: null,
-      _factor: 0.85 + 0.25 * rng(), _route: [this._paths[lane.id]], _s: s, _back: null, _stuck: 0, _holds: new Set(),
-    };
+    const color = palette[Math.floor(rng() * palette.length)];
+    const car = carRecord(id, spec.kind, color, size, lane.id, 0.85 + 0.25 * rng(), [this._paths[lane.id]], s, null, 0);
     driverFields(car, this.drivers);
     car.speed = speed * car._factor;
     car._speedSeen = car.speed;

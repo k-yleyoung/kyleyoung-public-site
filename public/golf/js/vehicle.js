@@ -16,6 +16,7 @@ import { CART, cartSpeedStep } from './cartmodel.js';
 import { pointInPolygon } from './world.js';
 import { carModel, modelSize } from './vehicle-variants.js';
 import { LOOSE, looseAt, looseGround } from './ground-grip.js';
+import { settleShape } from './object-shape.js';
 import { TUMBLE, edgeTrip, flightStep, looseBody, restingFace, rollShape, rollStep, tipLift, tumbles } from './vehicle-tumble.js';
 
 const G = 9.81;
@@ -292,15 +293,32 @@ const massOf = (o) => o.mass ?? vehicleTrim(o.kind, o.trimId ?? o.id)?.handling.
  */
 export function newVehicle(kind, [x, z], heading = 0, { id = null, colour = 0xb0b4b8, variant = null } = {}) {
   if (!DRIVABLE.has(kind)) throw new Error(`Unknown vehicle kind ${kind}`);
-  const v = {
-    id, kind, x, y: 0, z, heading, speed: 0, lat: 0, slip: 0, steer: 0, pitch: 0, roll: 0, rearLock: 0, yawRate: 0,
-    health: VEHICLES[kind].health, colour, driver: null, wrecked: false,
-  };
   // The road model it is drawn as (car-body.js), so the footprint matches the body.
   const model = carModel(kind, id, variant, !!vehicleTrim(kind, id));
-  if (variantSpec(kind, model)) v.variant = model;
-  return v;
+  return vehicleRecord(id, kind, x, z, heading, VEHICLES[kind].health, colour, variantSpec(kind, model) ? model : undefined);
 }
+
+/** Every property a road vehicle ever has (object-shape.js says why); undefined means "not so far". */
+function vehicleRecord(id, kind, x, z, heading, health, colour, variant) {
+  return {
+    id, kind, x, y: 0, z, heading, speed: 0, lat: 0, slip: 0, steer: 0, pitch: 0, roll: 0, rearLock: 0, yawRate: 0,
+    health, colour, driver: null, wrecked: false, variant, moved: undefined, touching: undefined,
+    // Driving (vehicleStep).
+    boosting: undefined, boost: undefined, wheelspin: undefined, axleLoad: undefined, shiftPulse: undefined, driveGear: undefined,
+    engineRate: undefined, reverseHold: undefined, launchPull: undefined, launchCharge: undefined, pedal: undefined,
+    abs: undefined, absPhase: undefined, trackYaw: undefined,
+    // Knocks, flight and rolling over (vehicle-impact.js, vehicle-tumble.js).
+    crashYaw: undefined, impactMotion: undefined, damageZone: undefined, lastHit: undefined, air: undefined, airPitch: undefined,
+    airPitchRate: undefined, landed: undefined, tip: undefined, tipRate: undefined, rolled: undefined,
+    overturned: undefined,
+    // Tyres.
+    punctured: undefined, deflation: undefined, onRim: undefined, rimScrape: undefined, rideDrop: undefined,
+    // Other systems.
+    maxHealth: undefined, burning: undefined, burnt: undefined, scorch: undefined, remote: undefined, remoteSignal: undefined,
+    protected: undefined, engineTune: undefined, tires: undefined, brakes: undefined, trimId: undefined, garageFinish: undefined,
+  };
+}
+settleShape(vehicleRecord(null, 'car', 0, 0, 0, 0, 0));
 
 // ---------- tyres ----------
 
@@ -342,8 +360,8 @@ export function puncture(v, wheel, { blowout = false } = {}) {
 
 /** New tyres all round. */
 export function repairTyres(v) {
-  delete v.punctured;
-  delete v.deflation;
+  v.punctured = undefined;
+  v.deflation = undefined;
   v.onRim = 0;
   v.rimScrape = 0;
   v.rideDrop = 0;
@@ -1317,8 +1335,8 @@ function substep(v, s, input, world, h, ctx, hits) {
     if (!loose && ctx.assist && !v.wrecked && v.tip && Math.abs(input.steer) > 0.05) {
       const angle = Math.atan2(Math.sin(v.tip), Math.cos(v.tip));
       if (Math.abs(angle) < 0.25) {
-        delete v.tip;
-        delete v.tipRate;
+        v.tip = undefined;
+        v.tipRate = undefined;
       }
     }
   }
@@ -1450,8 +1468,8 @@ function touchdown(v, s, landed, hits) {
   // Whatever pitch it still had in the air is taken up by the springs.
   m.pitch = clamp(m.pitch + clamp(v.airPitch || 0, -0.16, 0.16), -0.2, 0.2);
   m.pitchRate -= clamp(0.035 * landed, 0, 0.9);
-  delete v.airPitch;
-  delete v.airPitchRate;
+  v.airPitch = undefined;
+  v.airPitchRate = undefined;
   const scrub = Math.min(Math.abs(v.speed), TUMBLE.landScrub * landed);
   v.speed -= Math.sign(v.speed) * scrub;
   if (landed > TUMBLE.landHard && Number.isFinite(v.health)) {
@@ -1578,7 +1596,7 @@ export function vehicleStep(v, input, world, dt,
   const hits = new Map();
   if (!Number.isFinite(v.lat)) v.lat = 0;
   if (!Number.isFinite(v.yawRate)) v.yawRate = 0;
-  if (v.damageZone && v.health >= s.health) { delete v.damageZone; delete v.lastHit; }
+  if (v.damageZone && v.health >= s.health) { v.damageZone = undefined; v.lastHit = undefined; }
   const ctx = { others: others.filter((o) => o && o !== v && (o.id == null || o.id !== v.id)), bodies,
     wetness: Number.isFinite(wetness) ? clamp(wetness, 0, 1) : 0,
     snow: Number.isFinite(snow) ? clamp(snow, 0, 1) : 0,

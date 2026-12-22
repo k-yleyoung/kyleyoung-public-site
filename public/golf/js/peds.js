@@ -14,6 +14,7 @@ import { HAIRCUTS, HAIR_COLOURS } from './appearance.js';
 import { streetRhythm, densityAt, crowdCap, lingerFactor, paceFactor, inDowntown } from './street-rhythm.js';
 import { inSight } from './despawn-sight.js';
 import { StreetVisits, seatAt } from './street-visits.js';
+import { settleShape } from './object-shape.js';
 
 /** Sidewalk centre lines lie this far beyond the edge of the carriageway. */
 const SIDEWALK_OFFSET = 1.6;
@@ -463,6 +464,25 @@ const round = (v, k) => Math.round(v * k) / k;
 const halfLength = (v) => finite(v.r) ? clamp(v.r, 0.3, 8) : 1;
 const halfWidth = (v) => finite(v.width) ? clamp(v.width * 0.5, 0.25, 4) : clamp(halfLength(v), 0.65, 1.15);
 
+/** Every property a person ever has (object-shape.js says why); undefined means "not so far". */
+function pedRecord(id, x, y, z, look, shopping) {
+  const u = (id * 0.6180339887498949) % 1;
+  return {
+    id, x, y, z, heading: 0, speed: 0, state: WALK, look, downFor: 0,
+    _w: -1, _s: 0, _dir: 1, _lat: KEEP_RIGHT, _latT: KEEP_RIGHT,
+    _pace: shopping && id % 8 === 0 ? 2.45 + .55 * u : 1.2 + 0.4 * u, _walkFor: 8, _timer: 0,
+    _errand: shopping && id % 3 === 1,
+    _why: WHY_NONE, _fx: 0, _fz: 0, _src: false, _fleeT: 0, _hard: false, _vx: 0, _vz: 0, _body: null, _bias: id % 2 ? 1 : -1,
+    _hurry: 0, _pending: -1, _waited: 0, _stuck: 0, _goneSeen: false, robbed: false,
+    _yieldX: x, _yieldZ: z, _watchHeading: null, stepSide: 1,
+    glance: 0, greeting: 0, _friend: 0, _file: 0, _cool: 0, _interest: 0, _visitor: null, _wave: false,
+    _react: 0, _aimed: 0, _wary: false, _reported: false, _callFor: undefined, _called: false, _victim: undefined, _confront: false,
+    _crime: undefined, _visit: null, _visitIn: 4 + id % 9, _seat: null, _inside: false, _heard: 0,
+    _limp: 0, _cruise: undefined, _outings: 0, _overtime: undefined, _sawBody: undefined, _display: undefined, remembers: undefined, memorySeconds: undefined,
+  };
+}
+settleShape(pedRecord(0, 0, 0, 0, null, false), ['id', '_w', '_dir', '_why', '_bias', '_pending', '_friend', '_react', '_outings']);
+
 /** Distance to the first conflict on an unmarked crossing. Clip each
  * segment to the car's swept width, then test only that part along its travel.
  * This also handles a reversing van, or a car already stopped across the path. */
@@ -521,8 +541,9 @@ function onMarkedCrossing(mark, vehicle) {
 export function pedestrianMover(vehicle, size = vehicle) {
   return { x: vehicle.x, y: vehicle.y, z: vehicle.z, heading: vehicle.heading, speed: vehicle.speed ?? 0,
     width: size.width, r: size.length / 2, airborne: vehicle.kind === 'heli' && !vehicle.landed,
-    yielding: Number.isInteger(vehicle.lane) && vehicle.braking === true, loud: loudness(vehicle) };
+    yielding: Number.isInteger(vehicle.lane) && vehicle.braking === true, loud: loudness(vehicle), empty: undefined };
 }
+settleShape(pedestrianMover({ x: 0, y: 0, z: 0, heading: 0, speed: 0, width: 0, length: 0 }));
 
 // Hard driving turns heads: 0 at town speeds, 1 for a car flat out or sliding with its tyres squealing.
 function loudness(v) {
@@ -879,19 +900,7 @@ export class Peds {
 
   /** A person with no randomness spent: pace and passing side follow from the id, so every host agrees on them. */
   _makePed(id, x, z, look) {
-    const u = (id * 0.6180339887498949) % 1;
-    return {
-      id, x, y: this.world ? this.world.heightAt(x, z) : 0, z, heading: 0, speed: 0, state: WALK, look, downFor: 0,
-      _w: -1, _s: 0, _dir: 1, _lat: KEEP_RIGHT, _latT: KEEP_RIGHT,
-      _pace: this._parking && id % 8 === 0 ? 2.45 + .55 * u : 1.2 + 0.4 * u, _walkFor: 8, _timer: 0,
-      _errand: !!this._parking && id % 3 === 1,
-      _why: WHY_NONE, _fx: 0, _fz: 0, _src: false, _fleeT: 0, _hard: false, _vx: 0, _vz: 0, _body: null, _bias: id % 2 ? 1 : -1,
-      _hurry: 0, _pending: -1, _waited: 0, _stuck: 0, _goneSeen: false, robbed: false,
-      _yieldX: x, _yieldZ: z, _watchHeading: null, stepSide: 1,
-      glance: 0, greeting: 0, _friend: 0, _file: 0, _cool: 0, _interest: 0, _visitor: null, _wave: false,
-      _react: 0, _aimed: 0, _wary: false, _reported: false, _callFor: undefined, _called: false, _victim: undefined, _confront: false,
-      _crime: undefined, _visit: null, _visitIn: 4 + id % 9, _seat: null, _inside: false, _heard: 0,
-    };
+    return pedRecord(id, x, this.world ? this.world.heightAt(x, z) : 0, z, look, !!this._parking);
   }
 
   _newPed(wi, s, dir, x, z) {

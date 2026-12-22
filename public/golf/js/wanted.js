@@ -6,6 +6,7 @@
 
 import { NO_COMBAT_ZONES, noCombatZoneAt } from './combat.js';
 import { inSight } from './despawn-sight.js';
+import { settleShape } from './object-shape.js';
 
 /**
  * Heat tuning. events: points each event adds; levels: the heat at which levels 1, 2 and 3
@@ -583,6 +584,17 @@ class RoadGraph {
 
 // --- Police ----------------------------------------------------------------------------------
 
+/** Every property a police unit ever has (object-shape.js says why); undefined means "not so far". */
+function unitRecord(id, vehicle, type) {
+  return {
+    id, vehicle, suspectId: null, state: 'chase', siren: true, path: null, cum: null, progress: 0,
+    replanIn: POLICE.replan, dest: null, leaving: 0, offRoad: false, type, maxHealth: vehicle.health,
+    parked: undefined, role: undefined, cap: undefined, slot: undefined, call: undefined, boxed: undefined, ramming: undefined,
+    blockAt: undefined, footHold: undefined, pit: undefined, pitCool: undefined, searchAim: undefined, sweep: undefined, wreckAge: undefined,
+  };
+}
+settleShape(unitRecord('', { health: 0 }, 'patrol'));
+
 /**
  * The police response. Units are police cars from the injected vehicle API, requested per
  * suspect by heat level (1, 2 or 3 cars, at most POLICE.max in all). They spawn on a road 150 to
@@ -702,8 +714,7 @@ export class Police {
   }
 
   _unit(id, vehicle, type, extra) {
-    return { id, vehicle, suspectId: null, state: 'chase', siren: true, path: null, cum: null, progress: 0,
-      replanIn: POLICE.replan, dest: null, leaving: 0, offRoad: false, type, maxHealth: vehicle.health, ...extra };
+    return Object.assign(unitRecord(id, vehicle, type), extra);
   }
 
   /**
@@ -1250,7 +1261,7 @@ export class Police {
       vehicle.health = Math.min(maxHealth, Math.max(0, scaled));
       vehicle.wrecked = vehicle.health === 0;
       if (vehicle.wrecked) vehicle.speed = 0;
-      units.push({ id, vehicle, suspectId, state: STATES[state], siren: state === 0 && !vehicle.wrecked, path: null, cum: null, progress: 0, replanIn: 0, dest: null, leaving: 0, offRoad: false, type, maxHealth });
+      units.push(this._unit(id, vehicle, type, { suspectId, state: STATES[state], siren: state === 0 && !vehicle.wrecked, replanIn: 0, maxHealth }));
       const n = Number(/^police-(\d+)$/.exec(id)?.[1]);
       if (Number.isFinite(n)) this._nextId = Math.max(this._nextId, (n % ID_BLOCK) + 1);
     }
