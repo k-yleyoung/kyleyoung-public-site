@@ -20,8 +20,28 @@ const BRICK_EDGE = new THREE.Color(0x9c6457).toArray();
 const lerp = (a, b, t) => a + (b - a) * t;
 const offset = (p, fraction) => [p.x + p.nx * p.width * fraction, p.z + p.nz * p.width * fraction];
 
+/** The entrances whose square reaches a kerb's, in their own order: the town has thousands of both. */
+function entrancesNear(entrances) {
+  const reach = m => m.radius * 2;
+  const grid = new Map(), widest = entrances.reduce((most, m) => Math.max(most, reach(m)), 0);
+  entrances.forEach((m, i) => {
+    const key = Math.floor(m.x / CELL) * 100003 + Math.floor(m.z / CELL), list = grid.get(key);
+    if (list) list.push(i); else grid.set(key, [i]);
+  });
+  return (x, z, room) => {
+    const found = [], far = room + widest;
+    for (let i = Math.floor((x - far) / CELL); i <= Math.floor((x + far) / CELL); i++) {
+      for (let j = Math.floor((z - far) / CELL); j <= Math.floor((z + far) / CELL); j++) {
+        const list = grid.get(i * 100003 + j);
+        if (list) for (const n of list) found.push(n);
+      }
+    }
+    return found.sort((a, b) => a - b).map(n => entrances[n]);
+  };
+}
+
 // Project the entrance onto the nearby rendered curb to allow for modest road-width error.
-function curbSlices(item, entrances) {
+function curbSlices(item, near) {
   const [ax, az] = item.a;
   const [bx, bz] = item.b;
   const length = Math.hypot(bx - ax, bz - az);
@@ -30,6 +50,8 @@ function curbSlices(item, entrances) {
   const tz = (bz - az) / length;
   const pieces = [];
   let cut = false;
+  const entrances = near(item.x, item.z, item.half * 2 + length);
+  if (!entrances.length) return [item];
   for (const side of item.sides ?? [-1, 1]) {
     const x0 = ax - tz * item.half * side;
     const z0 = az + tx * item.half * side;
@@ -103,10 +125,15 @@ function openKerbs(course, keyOf, streetItems) {
   const rows = (course.features?.surveyedPavement ?? []).filter(row => row.driveable && row.source === 'paving-survey');
   if (!rows.length) return;
   const lots = new Map();
+  const box = poly => {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const [x, z] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    return [[x0, z0], [x1, z1]];
+  };
   const put = (grid, poly, value) => {
-    const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);
-    for (let i = Math.floor((Math.min(...xs) - 1) / CELL); i <= Math.floor((Math.max(...xs) + 1) / CELL); i++) {
-      for (let j = Math.floor((Math.min(...zs) - 1) / CELL); j <= Math.floor((Math.max(...zs) + 1) / CELL); j++) {
+    const [[x0, z0], [x1, z1]] = box(poly);
+    for (let i = Math.floor((x0 - 1) / CELL); i <= Math.floor((x1 + 1) / CELL); i++) {
+      for (let j = Math.floor((z0 - 1) / CELL); j <= Math.floor((z1 + 1) / CELL); j++) {
         const key = i * 100003 + j;
         if (!grid.has(key)) grid.set(key, []);
         grid.get(key).push(value);
@@ -142,10 +169,14 @@ function openKerbs(course, keyOf, streetItems) {
     }));
   }
   if (!kerbed.size) return;
-  const drives = new Map();
+  const drives = new Map(), lanes = new Map();
+  for (const row of kerbed) put(lanes, row.poly, row);
   for (const building of course.buildings ?? []) {
     for (const [type, spec, minWidth] of buildingPavements(building)) {
-      if (type !== 'driveway') continue;
+      if (type !== 'driveway' || !spec.path?.length || !Array.isArray(spec.widths)) continue;
+      // Only the drives beside such a lane matter, one in a few dozen.
+      const [low, high] = box(spec.path);
+      if (!near(lanes, low, high, 1 + Math.max(...spec.widths) / 2).length) continue;
       const stations = pavementStations(spec, minWidth);
       if (!stations.length) continue;
       const edge = side => stations.map(p => [p.x + side * p.nx * p.width / 2, p.z + side * p.nz * p.width / 2]);
@@ -177,6 +208,36 @@ function openKerbs(course, keyOf, streetItems) {
   }
 }
 
+/**
+ * A drive or a walk of one building. There are 14,000 in town, so nothing is kept that can be worked out again: the
+ * stations are made when the strip is drawn, and its pieces (one per metre, in the list of their tile) only say where they lie.
+ */
+class Strip {
+  constructor(type, spec, minWidth, finish, joints, herringbone, id) {
+    Object.assign(this, { type, spec, minWidth, material: finish.material, joints, herringbone, brickEdge: spec.brickEdge, id });
+    // A plain strip is drawn in even runs (evenRuns); seams, brick edges, pavers and steps are laid metre by metre.
+    this.plain = !joints && !herringbone && !spec.brickEdge;
+    this.keys = this.ends = this.steps = null;
+    this.columns = 0;
+  }
+  get stations() {
+    if (Strip.last !== this) { Strip.last = this; Strip.lastStations = pavementStations(this.spec, this.minWidth); }
+    return Strip.lastStations;
+  }
+}
+
+class Piece {
+  constructor(strip, at) { this.type = strip.type; this.strip = strip; this.at = at; }
+  get a() { return this.strip.stations[this.at]; }
+  get b() { return this.strip.stations[this.at + 1]; }
+  get id() { return this.strip.id; }
+  get material() { return this.strip.material; }
+  get brickEdge() { return this.strip.brickEdge; }
+  get joints() { return this.strip.joints; }
+  get herringbone() { return this.strip.herringbone; }
+  get steps() { return this.strip.steps?.has(this.at); }
+}
+
 export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) {
   openKerbs(world.course, keyOf, streetItems);
   const entrances = [];
@@ -190,6 +251,8 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
       const joints = type === 'driveway' && finish.material === 'concrete' ? finish.joints : null;
       const herringbone = type === 'entry-walk' && spec.material === 'paved' && spec.finish === 'herringbone'
         ? { length: stations.at(-1).along, inlay: spec.inlay } : null;
+      const strip = new Strip(type, spec, minWidth, finish, joints, herringbone, building.id);
+      if (strip.plain) strip.keys = Array(stations.length - 1).fill(null);
       for (let i = 1; i < stations.length; i++) {
         const a = stations[i - 1];
         const b = stations[i];
@@ -209,18 +272,20 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
         // A traced walk that climbs the bank behind the sidewalk does it in steps (photos 4693, 4701).
         const steps = type === 'entry-walk' && spec.source === 'paving-survey'
           && Math.abs(world.heightAt(b.x, b.z) - world.heightAt(a.x, a.z)) > BANK_GRADE * (b.along - a.along);
-        surfaces.push([key, { type, a, b, material: finish.material, ...(steps ? { steps } : {}), brickEdge: spec.brickEdge, id: building.id, ...(joints ? { joints } : {}), ...(herringbone ? { herringbone } : {}) }]);
+        if (steps) (strip.steps ??= new Set()).add(i - 1);
+        else if (strip.plain) strip.keys[i - 1] = key;
+        surfaces.push([key, new Piece(strip, i - 1)]);
       }
     }
   }
   if (!surfaces.length && !curbCuts.length) return;
-  const openings = entrances.concat(curbCuts);
+  const openings = entrancesNear(entrances.concat(curbCuts)), mouths = entrancesNear(entrances);
   const relocated = [];
   for (const [key, items] of streetItems) {
     streetItems.set(key, items.flatMap(item => {
       if (item.type === 'kerb') return curbSlices(item, openings);
       if (item.type !== 'mailbox') return [item];
-      const mailbox = mailboxBesideApron(item, entrances, world);
+      const mailbox = mailboxBesideApron(item, mouths(item.x, item.z, 16), world);
       if (mailbox === item) return [item];
       if (mailbox) relocated.push([keyOf(mailbox.x, mailbox.z), mailbox]);
       return [];
@@ -341,7 +406,58 @@ function bankSteps(buf, world, a, b) {
   }
 }
 
-export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEdge, joints, herringbone, steps }) {
+const SNUG = 0.005; // m: how far one even run may pass over or under the ground that was measured every metre
+const RUN = 12; // m
+
+/**
+ * Where a plain strip of paving needs an edge. Stations stand every metre along it and across it, to find the bends of
+ * the ground; most of them lie on the straight line between their neighbours. `ends[i]` is the station where the run
+ * that starts with segment i ends, 0 for a segment inside a run; `columns` is the same all along, so that runs meet
+ * corner to corner. Worked out when the first of its segments is drawn.
+ */
+function evenRuns(world, strip) {
+  const { stations, keys } = strip, n = stations[0].crossSteps, last = stations.length - 1;
+  const height = stations.map(s => Array.from({ length: n + 1 }, (_, c) => world.heightAt(...offset(s, c / n - 0.5))));
+  const level = (row, step) => {
+    for (let c = 0; c < n; c++) {
+      const from = c - c % step;
+      if (Math.abs(row[c] - lerp(row[from], row[from + step], (c - from) / step)) > SNUG) return false;
+    }
+    return true;
+  };
+  // Without a middle edge the pattern would bend where the strip gets wider.
+  const steady = stations.every((s, i) => !i || Math.abs(s.width - stations[i - 1].width) < 0.04);
+  strip.columns = n;
+  for (let k = steady ? 1 : 2; k < n; k++) if (n % k === 0 && (k === 1 || k % 2 === 0) && height.every(row => level(row, n / k))) { strip.columns = k; break; }
+  const step = n / strip.columns;
+  const even = (from, to) => {
+    const a = stations[from], b = stations[to], length = b.along - a.along;
+    if (length > RUN || Math.abs(a.width - b.width) > 0.04) return false;
+    for (let c = 0; c < n; c += step) { // a twisted face bends along its diagonal
+      if (Math.abs(height[from][c] + height[to][c + step] - height[from][c + step] - height[to][c]) > 4 * SNUG) return false;
+    }
+    for (let i = from + 1; i < to; i++) {
+      const t = (stations[i].along - a.along) / length;
+      for (const side of [-0.5, 0.5]) {
+        const p = offset(a, side), q = offset(b, side), at = offset(stations[i], side);
+        if (Math.abs(lerp(p[0], q[0], t) - at[0]) > 0.01 || Math.abs(lerp(p[1], q[1], t) - at[1]) > 0.01) return false;
+      }
+      for (let c = 0; c <= n; c += step) if (Math.abs(lerp(height[from][c], height[to][c], t) - height[i][c]) > SNUG) return false;
+    }
+    return true;
+  };
+  const ends = new Uint8Array(last);
+  for (let from = 0, to; from < last; from = to) {
+    to = from + 1;
+    if (keys[from] == null) continue;
+    while (to < last && keys[to] === keys[from] && even(from, to + 1)) to++;
+    ends[from] = to;
+  }
+  strip.ends = ends;
+  strip.keys = null;
+}
+
+export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEdge, joints, herringbone, steps, strip, at }) {
   const atHeight = ([x, z], lift = SURFACE_LIFT) => [x, world.heightAt(x, z) + lift, z];
   if (steps) {
     bankSteps(buf, world, a, b);
@@ -356,7 +472,13 @@ export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEd
     : material === 'asphalt' ? MAT.ASPHALT : material === 'gravel' ? MAT.GRAVEL : MAT.PAVED;
   // Constant spacing in fractions of the width makes the stations share vertices
   // across the apron, including where it flares and crosses uneven ground.
-  const crossSteps = a.crossSteps ?? 2;
+  let crossSteps = a.crossSteps ?? 2;
+  if (strip?.plain) {
+    if (!strip.ends) evenRuns(world, strip);
+    if (!strip.ends[at]) return; // drawn with the segment its run starts at
+    crossSteps = strip.columns;
+    b = strip.stations[strip.ends[at]];
+  }
   for (let i = 0; i < crossSteps; i++) {
     const left = i / crossSteps - 0.5;
     const right = (i + 1) / crossSteps - 0.5;

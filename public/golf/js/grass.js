@@ -8,7 +8,7 @@
 // All of it bends in the weather wind and away from the player or their car, and
 // follows the season (veg-uniforms.js).
 import * as THREE from 'three';
-import { SURFACE } from './config.js';
+import { SURFACE, discard } from './config.js';
 import { GROUND_AMBIENT, GROUND_SUN, CROWN_SKY, NOISE_GLSL } from './terrain.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { weatherSurfaceLight } from './weather-light.js';
@@ -110,6 +110,7 @@ export function atlasPixels(cover, finish, { compact = false } = {}) {
       else for (let i = 0, k = 0; i < bits.length; i++, k += 4) {
         bits[i] = (bits[i] & ~(BIT_FIELD | BIT_LAWN)) | (p[k + 2] > 56 ? BIT_FIELD : 0) | (p[k] > 132 && p[k + 1] < 124 ? BIT_LAWN : 0);
       }
+      if (bits) discard(p); // 15 MB
     }
     if (!Object.is(finishRead, finish.version)) {
       finishRead = finish.version;
@@ -119,6 +120,7 @@ export function atlasPixels(cover, finish, { compact = false } = {}) {
       else for (let i = 0, k = 0; i < bits.length; i++, k += 4) {
         bits[i] = (bits[i] & (BIT_FIELD | BIT_LAWN)) | (f[k] <= 82 ? BIT_UNPAVED : 0) | (f[k + 2] >= 100 ? BIT_GRASS : 0) | (f[k + 2] > 193 ? BIT_ISLAND : 0) | (f[k] || f[k + 2] ? 0 : BIT_BLANK);
       }
+      if (bits) discard(f);
     }
   };
   return {

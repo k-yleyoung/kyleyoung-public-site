@@ -20,7 +20,7 @@ import { polkPhotoFit } from './polk-photo-homes.js';
 import { eastonPhotoFit } from './easton-photo-homes.js';
 import { northmaplePhotoFit } from './northmaple-photo-homes.js';
 import { tenthPhotoFit } from './tenth-photo-homes.js';
-import { SURFACE } from './config.js';
+import { SURFACE, groundCopy } from './config.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 
 // Easton runs north in the road graph. Use the same centrelines for the
@@ -119,7 +119,7 @@ export function clearVacantSite(grid, ring, raw, contains) {
     const n = j*grid.w+i;
     if (raw[n] !== SURFACE.BUILDING ||
         !contains(grid.x0+(i+.5)*grid.cell, grid.z0+(j+.5)*grid.cell, ring)) continue;
-    if (result===raw) result=raw.slice();
+    if (result===raw) result=groundCopy(raw);
     result[n]=SURFACE.ROUGH;
   }
   return result;

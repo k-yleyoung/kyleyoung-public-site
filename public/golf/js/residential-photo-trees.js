@@ -32,7 +32,6 @@ const LAMBERT_EVERGREEN = [-489.5, 189.5, 5.78, 2];
 // The field tree's continuous crown is visible in the registered 2024 NAIP
 // orthophoto. Its trunk and LiDAR top are the existing Woodrow record.
 const WOODROW_CROWN = [-742.5, 1908.5, 17.58, 8.5, 13.2, 11.4, 72, 4.8];
-const crownKey = (x, z) => `${x},${z}`;
 /** Least reach of a tree of 9 m and up, as a share of its height, in the survey's points (veg-crown-survey.js). */
 export const LEAST_REACH = .23;
 /**
@@ -46,15 +45,21 @@ const whole = rows => rows.map(row => {
   const [x, z, height, radius, major, minor, degrees, base] = row, short = LEAST_REACH * height / Math.sqrt(major * minor);
   return height < 9 || short <= 1 ? row : [x, z, height, radius, major * short, minor * short, degrees, Math.min(base, crownStart(height))];
 });
-function crownEntries(rows) {
-  return rows.map(([x, z, height, radius, major, minor, degrees, base, colour]) => [
-    crownKey(Math.fround(x), Math.fround(z)), {
+/** Crowns by trunk: columns by x, then by z, so that asking for every tree of the town makes no key strings. */
+function crownsAt(rows) {
+  const columns = new Map();
+  for (const [x, z, height, radius, major, minor, degrees, base, colour] of rows) {
+    const key = Math.fround(x);
+    let column = columns.get(key);
+    if (!column) columns.set(key, column = new Map());
+    column.set(Math.fround(z), {
       height, radius, major, minor, angle: degrees * Math.PI / 180, base,
       ...(colour ? { colour } : {}),
-    },
-  ]);
+    });
+  }
+  return (x, z) => columns.get(x)?.get(z);
 }
-const crowns = new Map(crownEntries([WOODROW_CROWN, ...whole(SOUTHWEST_CROWN_FITS), ...FOREST_DRIVE_CROWNS]));
+const crowns = crownsAt([WOODROW_CROWN, ...whole(SOUTHWEST_CROWN_FITS), ...FOREST_DRIVE_CROWNS]);
 
 // Ground views 2909–2927 and 2966–2983 show utility hardware in the
 // open verge at these specific high returns. Match the original dimensions
@@ -81,12 +86,11 @@ function hasSurvey(course) {
 export function residentialCrownLookup(course) {
   if (!hasSurvey(course)) return null;
   const assembled = course.outerEastAtlas && course.outerWestAtlas && course.outerSouthAtlas;
-  if (assembled) coreCrowns ??= new Map(crownEntries(whole(CORE_CROWN_FITS)));
-  const surveyed = new Map(crownEntries(course.treeCrownProfiles ?? []));
+  if (assembled) coreCrowns ??= crownsAt(whole(CORE_CROWN_FITS));
+  const surveyed = crownsAt(course.treeCrownProfiles ?? []);
   return (x, z, height, radius, kind) => {
     if (kind > 0.5) return null;
-    const key = crownKey(x, z);
-    const crown = surveyed.get(key) ?? crowns.get(key) ?? (assembled && coreCrowns.get(key));
+    const crown = surveyed(x, z) ?? crowns(x, z) ?? (assembled && coreCrowns(x, z));
     return crown && Math.abs(crown.height - height) < 0.05 && Math.abs(crown.radius - radius) < 0.05 ? crown : null;
   };
 }

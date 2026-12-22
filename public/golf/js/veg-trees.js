@@ -12,7 +12,7 @@ import { crownColour, readCrown, treeRandom } from './tree-foliage.js';
 import { crownStart, residentialCrownLookup } from './residential-photo-trees.js';
 import { SPECIES, BARK_STYLES, placeGrid, speciesFor, speciesHints, hintKey } from './veg-species.js';
 import { speciesTemplates, trunkGeometry, makeLeafDetailTexture, makeBarkTexture, shadowLeafData, ATLAS_SIZE } from './veg-tree-models.js';
-import { impostorAtlas, impostorGeometry } from './veg-tree-impostors.js';
+import { impostorGeometry, paintAtlases } from './veg-tree-impostors.js';
 import { treeMaterials } from './veg-tree-material.js';
 import { vegUniforms, applySeason, setVegWind, setVegCalendar } from './veg-uniforms.js';
 import { resolveSeason } from './veg-season.js';
@@ -84,11 +84,11 @@ export function woodsGrid(trees, place, cell = 12, least = 4) {
 // Templates and the impostor atlas depend only on the detail level. Disposing a
 // geometry or texture frees its GPU copy; three.js uploads it again on next use.
 const shared = new Map();
-function speciesKit(lowDetail) {
+/** Called as soon as the page asks for the city (main.js): a worker paints the atlases meanwhile (paintAtlases). */
+export function speciesKit(lowDetail) {
   if (!shared.has(lowDetail)) {
     const templates = speciesTemplates(lowDetail);
-    const impostor = impostorAtlas(templates);
-    shared.set(lowDetail, { templates, impostor });
+    shared.set(lowDetail, { templates, impostor: paintAtlases(templates) });
   }
   return shared.get(lowDetail);
 }
@@ -113,8 +113,10 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
   const leafAtlas = makeLeafDetailTexture();
   const bark = makeBarkTexture();
   let shadowLeaf = veg.uVegSeason.value.y;
-  const shadowLeaves = new THREE.DataTexture(shadowLeafData(shadowLeaf), ATLAS_SIZE, ATLAS_SIZE);
+  const shadowLeaves = new THREE.DataTexture(impostor.painted ? new Uint8Array(4 * ATLAS_SIZE ** 2) : shadowLeafData(shadowLeaf), ATLAS_SIZE, ATLAS_SIZE);
   shadowLeaves.needsUpdate = true;
+  // The view waits for this before anything is uploaded.
+  const painted = impostor.painted?.then(() => { shadowLeafData(shadowLeaf, shadowLeaves.image.data); });
   const materials = treeMaterials({ shadowLeaves, leafAtlas, bark, impostor: { texture: impostor.texture, columns: templates.length },
     canopyShadows, weather, veg: { uVegWind: veg.uVegWind, uVegSeason: veg.uVegSeason, uVegTime: veg.uVegTime }, bands,
     sunDirection: sunDirection() });
@@ -363,11 +365,13 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
 
   /** Makes the records that a refill around (x, z) needs, and those `ahead` metres further on. False if not finished. */
   function prepare(x, z, deadline = Infinity, ahead = 150) {
-    const missing = [];
-    for (const bucket of buckets.values()) {
-      const distance = bucket.recs ? Infinity : bucketDistance(bucket, x, z);
-      if (distance <= range + ahead) missing.push({ bucket, distance });
+    const missing = [], reach = range + ahead;
+    for (const bucket of buckets.values()) { // every frame, and nearly all are made already or far away
+      if (bucket.recs || bucket.x0 - x > reach || x - bucket.x0 - TILE > reach || bucket.z0 - z > reach || z - bucket.z0 - TILE > reach) continue;
+      const distance = bucketDistance(bucket, x, z);
+      if (distance <= reach) missing.push({ bucket, distance });
     }
+    if (!missing.length) return true;
     missing.sort((a, b) => a.distance - b.distance);
     for (const { bucket } of missing) {
       if (performance.now() >= deadline || !makeRecords(bucket, deadline)) return false;
@@ -585,7 +589,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
     isHidden: (i) => hidden.has(i), speciesOf: (i) => SPECIES[kinds[i]]?.id };
   const speciesCounts = () => Object.fromEntries(SPECIES.map((sp, s) => [sp.id, perSpecies[s]]));
   return {
-    group, update, refill, prepare, readPhoto, material: materials.near, materials, trees, hideTree, showTree, fallTree, treeModel, setTreeBurn, treeBurn,
+    group, update, refill, prepare, readPhoto, painted, material: materials.near, materials, trees, hideTree, showTree, fallTree, treeModel, setTreeBurn, treeBurn,
     setCloud: weatherSurfaceLight(materials.shared),
     setWind(wind) { setVegWind(wind?.[0] ?? wind?.x ?? 0, wind?.[1] ?? wind?.z ?? 0); },
     setSeason(value) { setVegCalendar(resolveSeason(value)); lastSnow = -1; updateSeason(); },
