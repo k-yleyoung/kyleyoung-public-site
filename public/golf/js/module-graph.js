@@ -365,6 +365,7 @@ export const CITY_MODULES = [
   './combat-shop.js',
   './street-encounters.js',
   './sunlight.js',
+  './gfx-movers.js',
   './gfx-webgl-post.js',
   './gfx-lights.js',
   './gfx-atmosphere.js',

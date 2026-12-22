@@ -126,7 +126,7 @@ export class Places {
   }
 
   _key(x, z) {
-    return `${Math.floor(x / this.cell)},${Math.floor(z / this.cell)}`;
+    return (Math.floor(x / this.cell) + 32768) * 65536 + Math.floor(z / this.cell) + 32768;
   }
 
   /** The named streets nearest (x, z), closest first: [{name, d}] within `range` m. */
@@ -135,7 +135,7 @@ export class Places {
     const r = Math.ceil(range / this.cell);
     const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
     for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
-      for (const [name, ax, az, bx, bz] of this.grid.get(`${cx + i},${cz + j}`) ?? []) {
+      for (const [name, ax, az, bx, bz] of this.grid.get((cx + i + 32768) * 65536 + cz + j + 32768) ?? []) {
         const dx = bx - ax, dz = bz - az;
         const l2 = dx * dx + dz * dz;
         const t = l2 > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
@@ -146,8 +146,27 @@ export class Places {
     return [...out].map(([name, d]) => ({ name, d })).sort((a, b) => a.d - b.d);
   }
 
+  /** The name `near` would put first within 60 m, without making the list (the chase asks on every step). */
   street(x, z) {
-    return this.near(x, z, 60)[0]?.name ?? '';
+    const range = 60, names = this._names ??= [], dists = this._dists ??= [];
+    names.length = dists.length = 0;
+    const cx0 = Math.floor(x / this.cell), cz0 = Math.floor(z / this.cell), r = Math.ceil(range / this.cell);
+    for (let i = cx0 - r; i <= cx0 + r; i++) for (let j = cz0 - r; j <= cz0 + r; j++) {
+      const list = this.grid.get((i + 32768) * 65536 + j + 32768);
+      if (!list) continue;
+      for (const seg of list) {
+        const ax = seg[1], az = seg[2], dx = seg[3] - ax, dz = seg[4] - az;
+        const l2 = dx * dx + dz * dz;
+        const t = l2 > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
+        const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+        if (!(d <= range)) continue;
+        const k = names.indexOf(seg[0]);
+        if (k < 0) { names.push(seg[0]); dists.push(d); } else if (d < dists[k]) dists[k] = d;
+      }
+    }
+    let best = 0;
+    for (let k = 1; k < names.length; k++) if (dists[k] < dists[best]) best = k; // a tie goes to the first met
+    return names.length ? names[best] : '';
   }
 
   /** "Washington St near Jackson St", "Washington St", or "" off the map's streets. */

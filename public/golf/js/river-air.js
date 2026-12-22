@@ -511,7 +511,7 @@ export class RiverAir {
     const boost = !!(this.run || shown > 0.85);
     model.update(f.angle ?? r.time * 25, shown, night, still, r.time, boost);
     this.fx?.update(dt, f, spec, { groundAt: this.ground, paved: this.paved ??= (x, z) => { const k = r.world.surfaceAt?.(x, z); return k === SURFACE.PATH || k === SURFACE.ROAD; },
-      night, viewport: r.renderer.domElement?.height ?? 800, mains: model.rig.mains });
+      night, viewport: r.drawnHeight ?? 800, mains: model.rig.mains });
     r.updateHeadlights(null, 0, true);
     r.view.update(f.x, f.z, dt);
     r.contacts.begin(f.x, f.z);
