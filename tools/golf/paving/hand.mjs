@@ -14,6 +14,7 @@ export const ADD = [
   ['gravel', 1, [[103.4, 3230.5], [117, 3230.5], [117, 3232.5], [126.2, 3232.5], [126.2, 3248], [110, 3248], [109.5, 3242], [103.4, 3240]]], // photo 5696
   ['gravel', 0, [[388.5, 2522.8], [405, 2525], [405, 2528.5], [409, 2531], [406, 2537.5], [399, 2537], [392, 2532], [387, 2526]]], // photo 5649
   ['asphalt', 0, [[270.4, 3307.5], [291.5, 3307.5], [291.5, 3347], [275.6, 3347], [275.6, 3325.6], [270.4, 3325.6]]], // the restaurant's lot behind the mapped part, photo 5000
+  ['asphalt', 0, [[160, 2108.4], [187, 2108.4], [187, 2111.8], [171.8, 2111.8], [171.8, 2121], [160, 2121]]], // between the smoke shop and the shed north of it, photos 5236 and 5237
 ];
 /** Drives trees hide from the air: finish, shade, width, path from the street, and 'tracks' for two wheel tracks with grass between. */
 export const DRIVES = [
