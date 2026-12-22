@@ -751,3 +751,28 @@ export function witnessed(peds, units, x, z, r) {
   }
   return false;
 }
+
+/**
+ * What police units drive round and brake for lies within 45 m of one of them, to the side and ahead. The answer is
+ * one function for all, good until the next call: roam.js asks it about every vehicle and person in town each step.
+ */
+export function nearUnits(units) {
+  if (unitAt.length < 2 * units.length) unitAt = new Float64Array(4 * units.length);
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < units.length; i++) {
+    const { x, z } = units[i].vehicle;
+    unitAt[2 * i] = x; unitAt[2 * i + 1] = z;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+  }
+  unitCount = units.length;
+  unitBox[0] = x0 - 46; unitBox[1] = x1 + 46; unitBox[2] = z0 - 46; unitBox[3] = z1 + 46;
+  return nearAUnit;
+}
+let unitAt = new Float64Array(16), unitCount = 0;
+const unitBox = new Float64Array(4);
+function nearAUnit(o) {
+  const { x, z } = o;
+  if (x < unitBox[0] || x > unitBox[1] || z < unitBox[2] || z > unitBox[3]) return false; // most of the town
+  for (let i = 0; i < unitCount; i++) if (Math.abs(unitAt[2 * i] - x) < 45 && Math.abs(unitAt[2 * i + 1] - z) < 45) return true;
+  return false;
+}
