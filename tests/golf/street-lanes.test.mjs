@@ -7,6 +7,7 @@ import { LANE_SURVEY, lanePaint, surveyedStretches } from '../../public/golf/js/
 import { SIDE_PAVING, sideStrips, straightenPair } from '../../public/golf/js/side-paving.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { buildLanes } from '../../public/golf/js/traffic.js';
+import { planStreets } from '../../public/golf/js/streetkit.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
@@ -142,7 +143,7 @@ test('turning bays and shoulders join the street, are road underfoot and keep th
       assert.ok((outer[0] - inner[0]) * side > 0, 'on its own side');
       if (k && k < sections.length - 1 && wide > 1.5) {
         const x = inner[0] + (outer[0] - inner[0]) * .7, z = inner[1] + (outer[1] - inner[1]) * .7;
-        assert.equal(city.surfaceAt(x, z), SURFACE.ROAD, `${road.name} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+        assert.equal(city.streetSurfaceAt(x, z), SURFACE.ROAD, `${road.name} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
       }
     }
   }
@@ -165,4 +166,12 @@ test('the pair leaves and joins the two-way street in line with its lanes', () =
   }
   const other = { id: 1, pts: [[0, 0], [0, 50]] };
   assert.equal(straightenPair([other])[0], other);
+});
+
+test('no street lamp or signal mast stands in a turning bay, a shoulder or a widened street', () => {
+  const posts = [...planStreets(city, () => 'all').values()].flat().filter(({ type }) => type === 'light' || type === 'signal');
+  assert.ok(posts.length > 500, `${posts.length} posts`);
+  // Lamps that a photo survey placed itself are that survey's own business.
+  const surveyed = new Set(city.course.surveyedStreetProps ?? []);
+  assert.deepEqual(posts.filter(p => !surveyed.has(p) && city.streetSurfaceAt(p.x, p.z) === SURFACE.ROAD).map(p => `${p.type} ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`), []);
 });

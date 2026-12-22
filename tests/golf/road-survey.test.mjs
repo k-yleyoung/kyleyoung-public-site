@@ -217,7 +217,7 @@ test('the streets the orthophoto shows wider are road from kerb to kerb, with no
         const t = (total / 2 - run) / d, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, nx = -(b[1] - a[1]) / d, nz = (b[0] - a[0]) / d;
         for (const side of [-1, 1]) {
           const [u, v] = [x + nx * side * (width / 2 - .5), z + nz * side * (width / 2 - .5)];
-          assert.equal(world.surfaceAt(u, v), SURFACE.ROAD, `${street} ${u.toFixed(1)},${v.toFixed(1)}`);
+          assert.equal(world.streetSurfaceAt(u, v), SURFACE.ROAD, `${street} ${u.toFixed(1)},${v.toFixed(1)}`);
           assert.ok(!paving.some(({ poly }) => poly?.length >= 3 && pointInPolygon(u, v, poly)), `paving on ${street} at ${u.toFixed(1)},${v.toFixed(1)}`);
         }
         seen++;

@@ -498,6 +498,10 @@ export function withKerbParking(course) {
     return { ...arm, x: at[0], z: at[1], reach: arm.reach + back };
   }) }]));
   if (course.signalPlans) course.signalPlans = plans;
+  roads.forEach((road, index) => { // the poles a street carries itself
+    if (!road.utilityPoles?.some(([x, z]) => local([[x, z]]) && behind(x, z))) return;
+    roads[index] = { ...road, utilityPoles: road.utilityPoles.map(([x, z, ...detail]) => [...((local([[x, z]]) && behind(x, z)) || [x, z]), ...detail]) };
+  });
   course.roads = roads;
   course.kerbStalls = stalls;
   course.parkingBays = bays;

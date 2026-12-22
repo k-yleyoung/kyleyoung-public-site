@@ -166,6 +166,21 @@ export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(cou
   return signs;
 }
 
+/**
+ * A signal mast that would stand in a street, a turning bay or a shoulder steps back to the nearest verge: away from
+ * the junction [dx, dz], or out to the driver's right with an arm that much longer, so its heads stay over their lane.
+ */
+function offStreet(world, signal, dx, dz) {
+  const road = (x, z) => (world.streetSurfaceAt?.(x, z) ?? world.surfaceAt?.(x, z)) === SURFACE.ROAD;
+  const clear = (x, z) => ![[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]].some(([a, b]) => road(x + a, z + b));
+  if (!road(signal.x, signal.z)) return signal;
+  for (let n = 1; n <= 16; n++) for (let aside = 0; aside <= n; aside++) {
+    const back = (n - aside) / 2, x = signal.x + dx * back + dz * aside / 2, z = signal.z + dz * back - dx * aside / 2;
+    if (back <= 5 && clear(x, z)) return { ...signal, x, z, reach: signal.reach + aside / 2 };
+  }
+  return signal;
+}
+
 function junctionNeedsCurbGap(arms) {
   if (!arms || arms.length < 2) return false;
   if (arms.length > 2) return true;
@@ -506,7 +521,7 @@ export function planStreets(world, keyOf) {
         if (d.lights && along >= nextLight) {
           const off = half + 1.2;
           const x = bx - nx * off, z = bz - nz * off;
-          const paving = world.surfaceAt?.(x, z);
+          const paving = world.streetSurfaceAt?.(x, z) ?? world.surfaceAt?.(x, z); // turning bays and shoulders too
           const near = nearest(x, z, 18);
           // A streetlight scheduled near a junction can land on the other street.
           // Keep looking along this verge until there is room for its post.
@@ -548,7 +563,7 @@ export function planStreets(world, keyOf) {
           signal.crossStreet = plan.name.split(' & ')[Math.abs(dz) > Math.abs(dx) ? 1 : 0]?.toUpperCase();
         }
       }
-      add(signal);
+      add(offStreet(world, signal, dx, dz));
     }
     if (plan?.span) add({ type: 'signal-span', x: jx, z: jz, junction: j, ...plan.span });
   }
