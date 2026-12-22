@@ -634,6 +634,8 @@ export class ParkedFleet {
     // A lookup by id (a network claim, a save, a mission) wakes a dormant car wherever it is.
     map.get = (id) => get(id) ?? this.wake(id);
     map.has = (id) => has(id) || !!this.wake(id);
+    // From the start, so that their shader program is made behind the loading screen (program-warmup.js).
+    if (roam.scene) this.batches = this.#build();
   }
 
   /** Every car of the fleet, dormant or awake. */
@@ -751,8 +753,7 @@ export class ParkedFleet {
       const c = near[i], on = !view || view.has(c.x, c.y, c.z, c.r, c.h) ? 1 : 0;
       if (this.shown[i] !== on) { this.shown[i] = on; same = false; }
     }
-    if (same || (!near.length && !this.batches)) return;
-    this.batches ??= this.#build();
+    if (same || !this.batches) return;
     for (const mesh of Object.values(this.batches)) mesh.count = 0;
     this.drawn = 0;
     for (let i = 0; i < near.length; i++) {
@@ -790,6 +791,7 @@ export class ParkedFleet {
       mesh.castShadow = shape !== 'plain';
       mesh.frustumCulled = false;
       mesh.count = 0;
+      mesh.visible = false;
       this.roam.scene.add(mesh);
       batches[shape] = mesh;
     }
