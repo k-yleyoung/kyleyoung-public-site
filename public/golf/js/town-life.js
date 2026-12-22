@@ -708,7 +708,7 @@ export class TownLife {
         h('p', { class:'town-hint', text:spec.note }),
         row(btn('Take off', () => this.r.flight.start(spec,true), !ready, true),
           btn('Fly over Chillicothe', () => this.r.flight.start(spec), !ready)),
-        h('p', {text:ready ? 'Take off for free flight or join the guided circuit over town. Bank with A / D and climb or descend with W / S. Drag to orbit. V changes view, L starts landing and E returns to town.' : 'Finish your activity and return on foot to board.'}),
+        h('p', {text:ready ? 'Take off for free flight or join the guided circuit over town. ' + (document.body.classList.contains('touch') ? 'Bank with the stick, climb and descend with Up and Down. Drag to orbit. View, Land and End flight are buttons in flight.' : 'Bank with A / D and climb or descend with W / S. Drag to orbit. V changes view, L starts landing and E returns to town.') : 'Finish your activity and return on foot to board.'}),
         h('p', {class:'town-hint',text:'Solo flight · Fictional visitor day at Chillicothe Municipal Airport. All aircraft fly unarmed.'}));
       return this.showModel('Town guide & jobs', content, 'Municipal airport', spec.name, 3,
         spec.id==='sky'?['Ramp','Side','Overhead','Tail','Hangar']:['Ramp','Side','Overhead','Tail'], (canvas,angle) => previewAircraft(canvas,angle,spec));

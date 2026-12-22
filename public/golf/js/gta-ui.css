@@ -555,7 +555,7 @@ body.gta-ui .pz-outcome::before {
   content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 15vh; transform: translateY(-50%); background: rgba(245,245,238,.2); pointer-events: none;
 }
 body.gta-ui .pz-outcome b {
-  position: relative; z-index: 1; display: block; font: 800 clamp(5.5rem, 15.5vw, 14.375rem)/.84 var(--gta-display); letter-spacing: .012em; text-transform: lowercase;
+  position: relative; z-index: 1; text-align: center; /* its note is the wider of the two on a phone */ display: block; font: 800 clamp(5.5rem, 15.5vw, 14.375rem)/.84 var(--gta-display); letter-spacing: .012em; text-transform: lowercase;
   -webkit-text-stroke: 0; paint-order: normal; color: #f4f4ee; text-shadow: 0 4px 0 rgba(0,0,0,.38); transform: scale(1.14) rotate(-2deg); transition: transform 2.4s ease-out;
 }
 body.gta-ui .pz-outcome.on b { transform: scale(1) rotate(-2deg); }
@@ -693,7 +693,7 @@ body.gta-ui .rh-drift { border-radius: 0 !important; background: rgba(8,9,9,.78)
   body.gta-ui .gta-radio-centre span, body.gta-ui .gta-radio-bigbadge { display: none; }
 }
 /* Touch: every control at least 44 px. */
-body.gta-ui.touch :is(.btn, .field, .gta-tabs button, .choice-strip button, .rh-replies button, .rh-equipment-slot) { min-height: 44px; }
+body.gta-ui.touch :is(.btn, .field, .gta-tabs button, .choice-strip button, .rh-replies button, .rh-equipment-slot, .nc-button) { min-height: 44px; }
 body.gta-ui.touch .rh-close { border-radius: 0; background: #f2f2ec; color: #0b0c0d; }
 body.gta-ui.touch .gta-pause-head { padding-top: calc(8px + var(--safe-t)); padding-right: 66px; min-height: calc(58px + var(--safe-t)); } /* clear of the notch and the close button */
 body.gta-ui.touch .gta-pause-foot { margin-inline: calc(0px - var(--safe-l)) calc(0px - var(--safe-r)); padding-inline: calc(16px + var(--safe-l)) calc(16px + var(--safe-r)); padding-bottom: max(8px, var(--safe-b)); }
@@ -726,6 +726,15 @@ body.gta-ui.touch .rh-notice { left: 50%; top: calc(64px + var(--safe-t)); max-w
   body.gta-ui.touch #roam-hud .rh-info .rh-notice { top: calc(8px + var(--safe-t)); }
   body.gta-ui.touch #roam-hud .rh-info .rh-toasts { top: calc(60px + var(--safe-t)); }
   body.gta-ui.touch #roam-hud .pz-radio { position: fixed; left: calc(250px + var(--safe-l)); top: calc(104px + var(--safe-t)); width: max-content; max-width: calc(100vw - 434px - var(--safe-l) - var(--safe-r)); }
+  /* Games and shows with a picture, on a phone held sideways: the picture on the left, what you press beside it. Under it the buttons were off the screen. */
+  body.gta-ui.touch .rh-sheet:has(.town-game, .town-panel > .sports-stage) { width: 100%; }
+  body.gta-ui.touch .town-panel:is(.town-game, :has(> .sports-stage)) { grid-template: repeat(5, auto) 1fr / minmax(0, 1fr) 216px; gap: 6px 14px; }
+  body.gta-ui.touch .town-panel > :is(.sports-stage, canvas) { grid-area: 1 / 1 / 7 / 2; align-self: center; }
+  body.gta-ui.touch .town-panel > .sports-stage canvas { max-height: calc(100dvh - 72px); }
+  body.gta-ui.touch .town-game > .tg-card { grid-area: 7 / 1; }
+  body.gta-ui.touch .town-panel:is(.town-game, :has(> .sports-stage)) > :is(.eyebrow, .title, .tg-heading) { margin: 0; padding-right: 40px; } /* clear of Close */
+  body.gta-ui.touch .town-panel:is(.town-game, :has(> .sports-stage)) > :is(.town-hint, p:not([class])) { order: 1; font-size: 0.75rem; }
+  body.gta-ui.touch .town-panel:is(.town-game, :has(> .sports-stage)) > :is(.tg-controls, .town-actions) .btn { flex: 1 1 88px; padding-inline: 8px; }
   body.gta-ui.touch .rh-heat { display: flex; align-items: center; gap: 8px; }
   body.gta-ui.touch .cw-hint { bottom: auto; top: calc(66px + var(--safe-t)); }
   /* Stick on the right: the buttons come up the left side, so the objective moves over to the right, between the radar and the stick. */

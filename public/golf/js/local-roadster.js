@@ -41,7 +41,8 @@ export class Roadster {
       show(this.help, on && !screenBusy(this.roam)); // not over the City menu or the phone
       const gas = `${this.pad ? 'THRUST' : 'THRUSTERS'} ${this.tank.toFixed(1)} s`;
       if (this.pad) this.placePad(on);
-      if (on && this.pad) this.help.textContent = this.hover > 0 ? `${gas}  ·  ${Math.round(this.hover)} m up` : gas;
+      if (on && this.pad) this.help.textContent = this.sideways ? `${this.tank.toFixed(1)} s ${this.hover > 0 ? `· ${Math.round(this.hover)} m` : 'left'}`
+        : this.hover > 0 ? `${gas}  ·  ${Math.round(this.hover)} m up` : gas;
       else if (on) this.help.textContent = this.hover > 0 ? `${gas}  ·  ${Math.round(this.hover)} m up  ·  Space thrust  Shift hold height  X boost  ·  1 2 3 flips`
         : `${gas}  ·  Space lift off  X boost`;
       // Getting out drops the car back onto the ground.
@@ -67,7 +68,8 @@ export class Roadster {
     // Beside the dash where that leaves four fingers' room, else two by two.
     const room = dash.up > plan.top / 2 ? (touch.lefty ? dash.x - x : x + w - dash.x - dash.w) - 6 : Infinity;
     const wide = Math.min(58, Math.floor((room - 18) / 4)), four = wide >= 44;
-    this.help.style.justifySelf = innerWidth > innerHeight && !touch.lefty ? 'start' : ''; // the Radio button is at the other end
+    this.sideways = innerWidth > innerHeight; // short of room: the street's name is beside it
+    Object.assign(this.help.style, { justifySelf: this.sideways && !touch.lefty ? 'start' : '', padding: this.sideways ? '7px 8px' : '7px 14px' }); // the Radio button is at the other end
     Object.assign(this.pad.style, { gridTemplateColumns: four ? `repeat(4,${wide}px)` : 'repeat(2,58px)', bottom: `${Math.round(plan.top)}px`, left: touch.lefty ? `${Math.round(x)}px` : 'auto', right: touch.lefty ? 'auto' : `calc(100% - ${Math.round(x + w)}px)` });
   }
 
