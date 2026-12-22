@@ -1,0 +1,475 @@
+// Parked cars beyond the surveyed bays, toward the densities of the 2026 captures (about 187 parked
+// vehicles in the 52 audit views: 41 on drives, 134 in lots, 12 at the kerb): cars on house drives
+// (driveway-parking.js), in the stalls of the surveyed marked lots and in the lots of shops, churches,
+// schools and other destinations.
+//
+// Placement is pure and seeded by ids, so every player sees the same cars. Lot cars stand only on
+// paving clear of every street's carriageway and sidewalk (so never in a traffic lane or on a
+// sidewalk) and of building doors; every car keeps clear of hydrants, poles, signs and mailboxes,
+// junctions, the EMS bay, the fire and police stations, street job stops and the spawn point. No new
+// kerbside cars: every residential street is 7 m wide with two traffic lanes, so a car at the kerb
+// would stand in a lane; the surveyed bays (residentialParking, thirdStreetParking) stay the only ones.
+//
+// Cost: a parked car stays dormant (out of roam.vehicles, no per-frame work) until the player comes
+// within WAKE metres (just past vehicles-view.js's mid-detail radius), when it becomes an ordinary
+// vehicle (stealable, destructible, saved by id); an untouched one goes dormant again beyond SLEEP.
+// Dormant cars within DRAW are drawn by three static instanced batches, rebuilt only when the player
+// has moved CELL/2 or a car changed state. Looking a car up by id (network claims, saves) wakes it.
+import * as THREE from 'three';
+import { SURFACE } from './config.js';
+import { drivewayParking } from './driveway-parking.js';
+import { EMS } from './ems-core.js';
+import { newVehicle, vehicleStep, VEHICLES } from './vehicle.js';
+import { M, Mesher, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.js';
+import { shadeOutdoorInstances } from './canopy-shadows.js';
+import { insideSite } from './home-sites.js';
+
+export const WAKE = 70;
+export const SLEEP = 100;
+export const DRAW = 460;
+const CELL = 64;
+
+/** Share of a destination's stalls taken by day, by building kind (2026 captures: 59 lot cars in 18 business views). */
+export const LOT_SHARE = Object.freeze({ commercial: .5, church: .3, school: .45, civic: .45, hospital: .6, apartments: .55, industrial: .2, pavilion: .45 });
+/** First save id of lot cars: below the driveway range (park:1000000 + house id) that car-theft-play.js reads as a drive. */
+export const LOT_ID = 700000;
+const LOT_SLOTS = 60;
+const LOT_KINDS = ['car', 'suv', 'car', 'pickup', 'suv', 'car', 'pickup', 'car', 'suv', 'coupe'];
+const PAINTS = [0xf2eee5, 0xbcc3c8, 0x314454, 0x296179, 0x8a3126, 0xc2bbb0, 0x282a2e, 0x415749, 0x772836, 0xe5e4df, 0x5b6168, 0x78909d, 0x9a9da0, 0x1f2c45];
+// Street job stops (street-job-plans.js STOPS: stop, contact and drive) and the stations' doors.
+const JOB_STOPS = [[169, 199], [166.5, 193.9], [179.8, 205.9], [-22.6, 333], [-28.6, 331.6], [-23, 340.5],
+  [385.98, 284.92], [389.4, 280.4], [553, -1007.5], [547.5, -1007.1], [202.27, 1576.56], [207.6, 1577.2]];
+const STATION_BUILDINGS = [104748739, 87529062]; // fire station, police department
+export const KEEP_CLEAR = 18;
+export const JUNCTION_CLEAR = 6;
+export const DOOR_CLEAR = 4;
+
+function hash(n) {
+  const a = Math.imul(n | 0, 0x9e3779b1);
+  return Math.imul(a ^ (a >>> 16), 0x85ebca6b) >>> 0;
+}
+
+/** Spatial buckets of points or segments. */
+function buckets(cell) {
+  const map = new Map();
+  const key = (i, j) => i * 100003 + j;
+  return {
+    add(x0, z0, x1, z1, item) {
+      for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) {
+        for (let j = Math.floor(z0 / cell); j <= Math.floor(z1 / cell); j++) {
+          const k = key(i, j);
+          if (!map.has(k)) map.set(k, []);
+          map.get(k).push(item);
+        }
+      }
+    },
+    *near(x, z, r) {
+      for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++) {
+        for (let j = Math.floor((z - r) / cell); j <= Math.floor((z + r) / cell); j++) yield* map.get(key(i, j)) ?? [];
+      }
+    },
+  };
+}
+
+/**
+ * Room (m) from a point to the nearest carriageway-plus-sidewalk of any street, negative inside one:
+ * kerbed streets keep 2.6 m of kerb and sidewalk beyond the carriageway, service drives 0.6 m.
+ */
+export function streetClearance(roads) {
+  const grid = buckets(40);
+  for (const r of roads) {
+    const margin = r.width / 2 + (r.kind === 'service' || r.kind === 'track' ? 0.6 : 2.6);
+    for (let i = 0; i + 1 < r.pts.length; i++) {
+      const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1];
+      grid.add(Math.min(ax, bx) - margin, Math.min(az, bz) - margin, Math.max(ax, bx) + margin, Math.max(az, bz) + margin, [ax, az, bx, bz, margin]);
+    }
+  }
+  return (x, z) => {
+    let room = Infinity;
+    for (const [ax, az, bx, bz, margin] of grid.near(x, z, 0)) {
+      const dx = bx - ax, dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      room = Math.min(room, Math.hypot(x - ax - t * dx, z - az - t * dz) - margin);
+    }
+    return room;
+  };
+}
+
+/** Whether two parked cars' bodies come within `margin` m (separating axes of the two rectangles). */
+export function bodiesOverlap(a, b, margin = 0.4) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const extent = (r, ax, az) => {
+    const spec = VEHICLES[r.kind], c = Math.cos(r.heading), s = Math.sin(r.heading);
+    return Math.abs(c * ax + s * az) * spec.width / 2 + Math.abs(s * ax - c * az) * spec.length / 2;
+  };
+  for (const r of [a, b]) {
+    for (const [ax, az] of [[Math.cos(r.heading), Math.sin(r.heading)], [Math.sin(r.heading), -Math.cos(r.heading)]]) {
+      if (Math.abs(dx * ax + dz * az) > extent(a, ax, az) + extent(b, ax, az) + margin) return false;
+    }
+  }
+  return true;
+}
+
+/** Street fixtures (streetkit.js planStreets items) and the room a parked car's body leaves round each (m). */
+export const FIXTURE_CLEAR = Object.freeze({ hydrant: 3, pole: 0.7, 'steel-pole': 0.7, light: 0.7, signal: 0.7, 'road-sign': 0.7,
+  stop: 0.7, 'stop-fixture': 0.7, mailbox: 0.5, 'storm-inlet': 0.7, 'school-crossing-sign': 0.7, 'crosswalk-ramp': 1 });
+
+/** Distance (m) from a point to a parked car's body. */
+export function bodyDistance(v, x, z) {
+  const spec = VEHICLES[v.kind], c = Math.cos(v.heading), s = Math.sin(v.heading), dx = x - v.x, dz = z - v.z;
+  const u = c * dx + s * dz, f = s * dx - c * dz;
+  return Math.hypot(Math.max(0, Math.abs(u) - spec.width / 2), Math.max(0, Math.abs(f) - spec.length / 2));
+}
+
+/**
+ * A test for parked cars: the body keeps clear of the hydrants, poles, signs and mailboxes the world
+ * view plans (streetItems: a Map of tiles to items, or an array), JUNCTION_CLEAR of every junction and
+ * KEEP_CLEAR of the EMS bay, the fire and police stations, the spawn point and street job stops.
+ */
+export function parkingClearance(course, streetItems) {
+  const grid = buckets(16);
+  for (const it of streetItems instanceof Map ? [...streetItems.values()].flat() : streetItems ?? []) {
+    const clear = FIXTURE_CLEAR[it?.type];
+    if (clear && Number.isFinite(it.x) && Number.isFinite(it.z)) grid.add(it.x, it.z, it.x, it.z, [it.x, it.z, clear]);
+  }
+  for (const j of course.junctions ?? []) {
+    if (Array.isArray(j) && Number.isFinite(j[0])) grid.add(j[0], j[1], j[0], j[1], [j[0], j[1], JUNCTION_CLEAR]);
+  }
+  const points = keyPoints(course);
+  return (v) => {
+    for (const [x, z, clear] of grid.near(v.x, v.z, 10)) if (bodyDistance(v, x, z) < clear) return false;
+    return points.every(([x, z]) => bodyDistance(v, x, z) >= KEEP_CLEAR);
+  };
+}
+
+/** The EMS bay, the fire and police stations, the spawn point and street job stops. */
+export function keyPoints(course) {
+  return [...JOB_STOPS, [...EMS.bay], course.spawn?.pos ?? [160, 215],
+    // A station without a surveyed door keeps every corner clear: its apparatus bays face the street.
+    ...(course.buildings ?? []).filter(b => STATION_BUILDINGS.includes(b.id)).flatMap(b => (Array.isArray(b.door) ? [b.door] : b.poly ?? []).map(p => [p[0], p[1]]))];
+}
+
+/** Points no parked car may stand near: doors, the EMS bay, stations, job stops and the spawn point. */
+function keepClear(course) {
+  const doors = buckets(16);
+  for (const b of course.buildings ?? []) {
+    if (Array.isArray(b.door) && Number.isFinite(b.door[0])) doors.add(b.door[0], b.door[1], b.door[0], b.door[1], [b.door[0], b.door[1]]);
+  }
+  const points = keyPoints(course);
+  return (x, z) => {
+    for (const [px, pz] of doors.near(x, z, DOOR_CLEAR)) if (Math.hypot(px - x, pz - z) < DOOR_CLEAR) return false;
+    return points.every(([px, pz]) => Math.hypot(px - x, pz - z) >= KEEP_CLEAR);
+  };
+}
+
+const FOOTPRINT = [[0, 0], [-1, -1], [1, 1], [-1, 1], [1, -1], [0, -1], [0, 1], [-1, 0], [1, 0]];
+
+/** Whether a car of `kind` at x, z with `heading` stands on clear, level lot paving. */
+function lotFits(world, env, clear, room, kind, x, z, heading) {
+  const spec = VEHICLES[kind];
+  const c = Math.cos(heading), s = Math.sin(heading);
+  const y = world.heightAt(x, z);
+  // The centre first: most stalls of the grid fall on lawn and fail at once.
+  for (const [side, end] of FOOTPRINT) {
+    {
+      const u = side * (spec.width / 2 + 0.25), f = end * (spec.length / 2 + 0.3);
+      const px = x + c * u + s * f, pz = z + s * u - c * f;
+      const surface = world.streetSurfaceAt(px, pz);
+      if ((surface !== SURFACE.ROAD && surface !== SURFACE.PATH) || room(px, pz) < 0 || world.waterAt(px, pz)
+        || env.blocked(px, pz, 0.3) || Math.abs(world.heightAt(px, pz) - y) > 0.35 || !clear(px, pz)) return false;
+    }
+  }
+  return true;
+}
+
+/** First save id of cars in the surveyed marked lots (course.parkingMarkings): 400 stalls per lot. */
+export const MARKED_ID = 690000;
+/** Share of marked stalls taken: the 2026 captures of Simpson Park's lot show it nearly full. */
+export const MARKED_SHARE = .6;
+
+/**
+ * Stalls of the surveyed marked lots: each pair of neighbouring parallel stall lines 2.3-3.5 m apart
+ * bounds one stall, a line longer than 8 m two back to back. { lot, n, x, z, heading } in a stable order.
+ */
+export function markedStalls(course) {
+  const out = [];
+  (course.parkingMarkings ?? []).forEach((lot, li) => {
+    const pieces = [];
+    for (const line of lot?.lines ?? []) {
+      if (!Array.isArray(line) || line.length < 4 || !line.every(Number.isFinite)) continue;
+      const [ax, az, bx, bz] = line, len = Math.hypot(bx - ax, bz - az);
+      if (len < 2 || len > 14) continue;
+      const dx = (bx - ax) / len, dz = (bz - az) / len, parts = len > 8 ? 2 : 1;
+      for (let k = 0; k < parts; k++) {
+        const t = (k + 0.5) / parts;
+        pieces.push({ x: ax + (bx - ax) * t, z: az + (bz - az) * t, dx, dz, len: len / parts });
+      }
+    }
+    let n = 0;
+    for (const p of pieces) {
+      let best = null;
+      for (const q of pieces) {
+        if (q === p || Math.abs(p.dx * q.dx + p.dz * q.dz) < 0.97) continue;
+        const ox = q.x - p.x, oz = q.z - p.z;
+        const across = ox * -p.dz + oz * p.dx, along = ox * p.dx + oz * p.dz;
+        if (across < 2.3 || across > 3.5 || Math.abs(along) > 1.2) continue;
+        if (!best || across < best.across) best = { q, across };
+      }
+      if (!best || p.len < 4.2 || n >= 400) continue;
+      out.push({ lot: li, n: n++, x: (p.x + best.q.x) / 2, z: (p.z + best.q.z) / 2, heading: Math.atan2(p.dx, -p.dz) });
+    }
+  });
+  return out;
+}
+
+/** Destination buildings with a car park, in a stable order (their ids index the lot cars' save ids). */
+export function lotDestinations(course) {
+  return (course.buildings ?? []).filter(b => LOT_SHARE[b.kind] && Number.isInteger(b.id) && b.poly?.length >= 3)
+    .sort((a, b) => a.id - b.id);
+}
+
+/**
+ * Cars in the surveyed marked lots, then in the lots round destination buildings: stalls 2.8 m wide in double rows 5.5 m deep with 7 m
+ * aisles, laid out square to the building's longest wall in front of, behind and beside it, kept where
+ * the paving, the streets and the doors allow, and taken by the building kind's share.
+ * `taken`: vehicles already placed ({x, z, heading, kind}), whose bodies stay 0.8 m away.
+ */
+export function lotParking(world, env, taken = []) {
+  const course = world.course;
+  if (!course?.outerEastAtlas || !world.streetSurfaceAt || !env) return [];
+  const room = streetClearance((course.roads ?? []).filter(r => !['footway', 'path', 'steps', 'cycleway'].includes(r.kind)));
+  const clear = keepClear(course);
+  const placed = buckets(16);
+  for (const v of taken) placed.add(v.x, v.z, v.x, v.z, v);
+  const crowded = (car) => { for (const u of placed.near(car.x, car.z, 7)) if (bodiesOverlap(u, car, u.lot ? 0.4 : 0.8)) return true; return false; };
+  const out = [];
+  for (const stall of markedStalls(course)) {
+    const id = MARKED_ID + stall.lot * 400 + stall.n;
+    const seed = hash(id);
+    if ((seed & 1023) >= MARKED_SHARE * 1024) continue;
+    const kind = LOT_KINDS[(seed >>> 10) % LOT_KINDS.length];
+    const heading = stall.heading + (seed & 0x100000 ? Math.PI : 0);
+    const car = { x: stall.x, z: stall.z, heading, kind };
+    if (crowded(car) || !lotFits(world, env, clear, room, kind, stall.x, stall.z, heading)) continue;
+    out.push(newVehicle(kind, [stall.x, stall.z], heading, { id: 'park:' + id, colour: PAINTS[(seed >>> 4) % PAINTS.length] }));
+    placed.add(stall.x, stall.z, stall.x, stall.z, { ...car, lot: true });
+  }
+  lotDestinations(course).forEach((b, index) => {
+    const share = LOT_SHARE[b.kind];
+    // The longest wall sets the lot's grid.
+    let ux = 1, uz = 0, best = 0;
+    for (let i = 0; i < b.poly.length; i++) {
+      const [ax, az] = b.poly[i], [bx, bz] = b.poly[(i + 1) % b.poly.length];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len > best) { best = len; ux = (bx - ax) / len; uz = (bz - az) / len; }
+    }
+    const vx = -uz, vz = ux;
+    const us = b.poly.map(([x, z]) => x * ux + z * uz), vs = b.poly.map(([x, z]) => x * vx + z * vz);
+    const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+    const rows = [1.2 + 2.75, 1.2 + 2.75 + 5.5, 1.2 + 2.75 + 18, 1.2 + 2.75 + 23.5];
+    let slot = 0;
+    const tryStall = (a, d, along) => {
+      // a: position along the wall's axis; d: depth axis. along: true when the car's length runs along u.
+      const n = slot++;
+      if (n >= LOT_SLOTS) return;
+      const id = LOT_ID + index * LOT_SLOTS + n;
+      const seed = hash(id);
+      if ((seed & 1023) >= share * 1024) return;
+      const x = a * ux + d * vx, z = a * uz + d * vz;
+      const kind = LOT_KINDS[(seed >>> 10) % LOT_KINDS.length];
+      // Nose in or backed in; the car's forward is (sin h, -cos h).
+      const [fx, fz] = along ? [ux, uz] : [vx, vz];
+      const flip = seed & 0x100000 ? 1 : -1;
+      const heading = Math.atan2(fx * flip, -fz * flip);
+      if (crowded({ x, z, heading, kind }) || !lotFits(world, env, clear, room, kind, x, z, heading)) return;
+      const v = newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: PAINTS[(seed >>> 4) % PAINTS.length] });
+      placed.add(x, z, x, z, { x, z, heading, kind, lot: true });
+      out.push(v);
+    };
+    // Front and back: cars square to the long wall, stalls along it.
+    for (const side of [1, -1]) {
+      for (const r of rows) {
+        const d = side > 0 ? v1 + r : v0 - r;
+        for (let a = u0 - 6; a <= u1 + 6; a += 2.8) tryStall(a, d, false);
+      }
+    }
+    // Ends: cars square to the end walls.
+    for (const side of [1, -1]) {
+      for (const r of rows.slice(0, 2)) {
+        const a = side > 0 ? u1 + r : u0 - r;
+        for (let d = v0; d <= v1; d += 2.8) tryStall(a, d, true);
+      }
+    }
+  });
+  return out;
+}
+
+/** Drawn shapes for dormant cars: a car, an SUV and a pickup body with wheels, scaled per kind. */
+const SHAPE_OF = (kind) => (kind === 'pickup' ? 'pickup' : kind === 'suv' ? 'suv' : 'car');
+function shapeGeometry(shape) {
+  const m = new Mesher();
+  m.geometry(vehicleGeometry(shape, VEHICLES, false), null);
+  // Plain eight-sided tyres: past WAKE the rims are a pixel or two (vehicles-view.js drops them at 20 m).
+  for (const w of vehicleWheelMounts(shape, VEHICLES)) {
+    m.geometry(new THREE.CylinderGeometry(1, 1, 1, 8), TYRE, M(w.x, w.y, w.z, 0, 0, Math.PI / 2, w.r, w.w, w.r));
+  }
+  return m.build();
+}
+const TYRE = [0.07, 0.07, 0.075];
+
+/** The dormant parked cars of a roam session, and the batches that draw them. */
+export class ParkedFleet {
+  /**
+   * @param {object} roam needs world, vehicles (Map), addVehicle; uses scene, view, vviews, dropVehicle,
+   *   stolen and carTheft when present
+   * @param {object[]} cars vehicles from newVehicle, each with a unique id
+   */
+  constructor(roam, cars) {
+    this.roam = roam;
+    this.cars = new Map(cars.map(v => [v.id, v]));
+    this.awake = new Set();
+    this.spot = new Map(); // where each woken car settled
+    this.grid = buckets(CELL);
+    for (const v of this.cars.values()) this.grid.add(v.x, v.z, v.x, v.z, v);
+    this.at = null;
+    this.drawnAt = null;
+    this.dirty = true;
+    this.batches = null;
+    const map = roam.vehicles, get = map.get.bind(map), has = map.has.bind(map);
+    this.has = has;
+    // A lookup by id (a network claim, a save, a mission) wakes a dormant car wherever it is.
+    map.get = (id) => get(id) ?? this.wake(id);
+    map.has = (id) => has(id) || !!this.wake(id);
+  }
+
+  /** Every car of the fleet, dormant or awake. */
+  all() { return [...this.cars.values()]; }
+
+  /** The cars not in roam.vehicles now. */
+  dormant() { return [...this.cars.values()].filter(v => !this.awake.has(v.id)); }
+
+  /**
+   * Whether a car stands on the drive or plot of one of the player's homes, where home-life.js
+   * clearDriveway removes the occupants' cars: such a car leaves the fleet.
+   */
+  #cleared(v) {
+    for (const home of this.roam.homes?.homes ?? []) {
+      if (v.id === 'park:' + (1000000 + home.buildingId) || (home.site && insideSite(home.site, v.x, v.z, -2))) {
+        this.cars.delete(v.id);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Make a dormant car an ordinary vehicle; returns it, or undefined for ids not in the fleet. */
+  wake(id) {
+    const v = this.cars.get(id);
+    if (!v || (!this.awake.has(id) && this.#cleared(v))) return undefined;
+    if (!this.awake.has(id)) {
+      if (!this.spot.has(id)) {
+        vehicleStep(v, {}, this.roam.world, 1 / 60);
+        this.spot.set(id, [v.x, v.z, v.heading]);
+      }
+      this.awake.add(id);
+      this.roam.addVehicle(v);
+      this.dirty = true;
+    }
+    return v;
+  }
+
+  /** Whether a car has changed in any way the game keeps: then it never goes dormant again. */
+  touched(v) {
+    const r = this.roam, theft = r.carTheft?.cars?.get?.(v.id), [x, z, heading] = this.spot.get(v.id) ?? [v.x, v.z, v.heading];
+    return !!(Math.abs(v.x - x) > 0.05 || Math.abs(v.z - z) > 0.05 || Math.abs(v.heading - heading) > 0.01 || v.speed
+      || v.driver || v.remote || v.wrecked || v.burning || v.burnt || v.glassBroken || v.damageZone || v.lastHit
+      || v.punctured?.some?.(Boolean) || v.deflation?.some?.(d => d > 0) || v.health < VEHICLES[v.kind].health
+      || r.stolen?.has?.(v.id) || r.lastRide === v.id || r.carHeatAt?.has?.(v.id)
+      || (theft && (theft.broken || theft.hotwired || theft.alarm || theft.tripped || theft.occupied
+        || theft.glass?.left || theft.glass?.right || theft.doors?.some(d => d))));
+  }
+
+  /**
+   * Per frame, from roam's render: a few comparisons unless the focus has moved 6 m since the last
+   * check, then wake cars within WAKE, put untouched ones beyond SLEEP to sleep and, after 32 m or a
+   * change, rebuild the dormant batches out to DRAW.
+   */
+  update(x, z) {
+    if (this.at && Math.abs(x - this.at[0]) < 6 && Math.abs(z - this.at[1]) < 6 && !this.dirty) return;
+    this.at = [x, z];
+    for (const v of this.grid.near(x, z, WAKE)) {
+      if (!this.awake.has(v.id) && Math.hypot(v.x - x, v.z - z) < WAKE) this.wake(v.id);
+    }
+    for (const id of this.awake) {
+      const v = this.cars.get(id);
+      if (!this.has(id)) { this.awake.delete(id); this.cars.delete(id); this.dirty = true; continue; } // dropped by the game
+      if (Math.hypot(v.x - x, v.z - z) <= SLEEP) continue;
+      if (this.touched(v)) { this.awake.delete(id); this.cars.delete(id); continue; } // an ordinary vehicle from now on
+      this.awake.delete(id);
+      if (this.roam.dropVehicle) this.roam.dropVehicle(id); else this.roam.vehicles.delete(id);
+      this.dirty = true;
+    }
+    if (this.dirty || !this.drawnAt || Math.hypot(x - this.drawnAt[0], z - this.drawnAt[1]) > CELL / 2) this.#draw(x, z);
+  }
+
+  #draw(x, z) {
+    this.dirty = false;
+    this.drawnAt = [x, z];
+    const scene = this.roam.scene;
+    if (!scene) return;
+    if (!this.batches) {
+      const textures = this.roam.view?.textures;
+      // The far paint of vehicles-view.js (vehicle-paint.js) without its per-car state: these cars are untouched.
+      const material = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xabaeaf, shininess: 58 });
+      shadeOutdoorInstances(material, textures?.canopyShadows ?? null, textures?.weatherUniforms ?? null);
+      const counts = { car: 0, suv: 0, pickup: 0 };
+      for (const v of this.cars.values()) counts[SHAPE_OF(v.kind)]++;
+      this.batches = {};
+      for (const shape of Object.keys(counts)) {
+        const mesh = new THREE.InstancedMesh(shapeGeometry(shape), material, Math.max(1, counts[shape]));
+        mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, counts[shape]) * 3), 3);
+        mesh.name = 'parked-' + shape;
+        mesh.castShadow = true;
+        mesh.frustumCulled = false;
+        mesh.count = 0;
+        scene.add(mesh);
+        this.batches[shape] = mesh;
+      }
+    }
+    for (const mesh of Object.values(this.batches)) mesh.count = 0;
+    this.drawn = 0;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
+    const lift = this.roam.vviews?.streetLift;
+    for (const v of this.grid.near(x, z, DRAW)) {
+      if (this.awake.has(v.id) || !this.cars.has(v.id) || Math.hypot(v.x - x, v.z - z) > DRAW || this.#cleared(v)) continue;
+      const shape = SHAPE_OF(v.kind), mesh = this.batches[shape];
+      const a = VEHICLES[v.kind], b = VEHICLES[shape];
+      p.set(v.x, this.roam.world.heightAt(v.x, v.z) + (lift?.(v.x, v.z) ?? 0), v.z);
+      q.setFromEuler(e.set(0, -v.heading, 0, 'YXZ'));
+      s.set(a.width / b.width, a.height / b.height, a.length / b.length);
+      mesh.setMatrixAt(mesh.count, m.compose(p, q, s));
+      mesh.setColorAt(mesh.count, c.setHex(Number.isFinite(v.colour) ? v.colour : 0xb0b4b8));
+      mesh.count++;
+      this.drawn++;
+    }
+    for (const mesh of Object.values(this.batches)) {
+      mesh.visible = mesh.count > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  /** Draw calls the dormant batches add this frame. */
+  get drawCalls() { return this.batches ? Object.values(this.batches).filter(m => m.visible).length : 0; }
+}
+
+/**
+ * roam.js buildVehicles: the drive and lot cars, dormant until the player comes near, kept clear of
+ * street fixtures, junctions and the places parkingClearance names.
+ */
+export function parkStreets(roam) {
+  const clear = parkingClearance(roam.world.course, roam.view?.streetItems);
+  const drives = drivewayParking(roam.world, roam.env).filter(clear);
+  const lots = lotParking(roam.world, roam.env, [...roam.vehicles.values(), ...drives]).filter(clear);
+  return new ParkedFleet(roam, [...drives, ...lots]);
+}

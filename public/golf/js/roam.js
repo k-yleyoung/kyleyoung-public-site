@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { roadCamera } from './drive-motion.js';
 import { ChassisLean, DriftChain, surfaceGrip, gearLabel } from './drive-dynamics.js';
 import { hasCafe, WEBSTER_BAYS } from './webster-square.js';
-import { drivewayParking } from './driveway-parking.js';
+import { parkStreets } from './parked-streets.js';
 import { RiverAir } from './river-air.js';
 import { LakeTrip } from './lake-trip.js';
 import { TownLife } from './town-life.js';
@@ -314,7 +314,7 @@ export class Roam {
     const shadows = view?.textures?.canopyShadows;
     const weather = view?.textures?.weatherUniforms;
     this.people = new People(Math.max(64, WORLD_PLAYER_LIMIT + this.systems.peds.max), shadows, weather);
-    this.vviews = new VehicleViews(VEHICLES, { max: 80, shadows, weather });
+    this.vviews = new VehicleViews(VEHICLES, { max: 128, shadows, weather });
     this.circuitView = this.circuit ? new CircuitView(scene, world, this.vviews) : null;
     this.contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight);
     this.people.contacts = this.vviews.contacts = this.contacts;
@@ -424,7 +424,7 @@ export class Roam {
     ]) {
       this.addVehicle(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour, variant }));
     }
-    for (const v of drivewayParking(w, this.env)) this.addVehicle(v);
+    this.parkedFleet = parkStreets(this); // drive and lot cars, dormant until near (parked-streets.js)
     // Local test cars in a row beside the spawn point.
     const sp = this.course.spawn ?? { pos: [160, 215], heading: 0 };
     // The downloaded cars live in the parking tower by the Dale Drive house.
@@ -3081,6 +3081,7 @@ export class Roam {
     const vv = this.vviews;
     const tower = this.local?.extras?.tower;
     vv.begin(this.camera.position, this.camera.quaternion, tower?.open ? tower.previewId : v?.id);
+    this.parkedFleet?.update(fx, fz);
     if (p.mode !== 'interior') {
       for (const u of this.vehicles.values()) {
         if (Math.abs(u.x - fx) > 360 || Math.abs(u.z - fz) > 360) continue;
