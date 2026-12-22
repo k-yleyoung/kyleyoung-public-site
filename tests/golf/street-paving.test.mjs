@@ -14,26 +14,33 @@ import { loadCityWorld } from '../../public/golf/js/world.js';
 
 const city = await loadCityWorld(new URL('../../public/golf/data2/', import.meta.url).href, null, async url => new Response(await readFile(new URL(url))));
 
-test('the paving tile is seamless, neutral and has no tone of its own to repeat', () => {
-  const size = 256, texels = pavingTexels(size);
+// Phones and light settings use the small tile, all others the large one: different lines, so both are checked.
+for (const size of [256, 512]) test(`the ${size} paving tile is seamless, neutral and has no tone of its own to repeat`, () => {
+  const texels = pavingTexels(size);
   assert.equal(texels.length, size * size * 4);
   const at = (x, y, c) => texels[(((y + size) % size) * size + (x + size) % size) * 4 + c];
   for (let c = 0; c < 4; c++) {
-    let sum = 0, inside = 0, across = 0;
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) sum += at(x, y, c);
-    assert.ok(Math.abs(sum / size / size / 255 - 0.5) < 0.02, `channel ${c} averages ${sum / size / size / 255}`);
-    // The step over the tile's edge is no larger than a step anywhere else.
-    for (let i = 0; i < size; i++) {
-      across += Math.abs(at(size - 1, i, c) - at(0, i, c)) + Math.abs(at(i, size - 1, c) - at(i, 0, c));
-      inside += Math.abs(at(99, i, c) - at(100, i, c)) + Math.abs(at(i, 99, c) - at(i, 100, c));
-    }
-    assert.ok(across < inside * 1.35 + size, `channel ${c}: ${across} over the edge, ${inside} inside`);
+    let sum = 0, above = 0;
+    for (let i = c; i < texels.length; i += 4) { sum += texels[i]; above += texels[i] > 127.5; }
+    // The crack channel is a distance with a sign, not a tone: its two signs, which shade old and new asphalt, share the tile.
+    if (c < 3) assert.ok(Math.abs(sum / size / size / 255 - 0.5) < 0.02, `channel ${c} averages ${sum / size / size / 255}`);
+    else assert.ok(Math.abs(above / size / size - 0.5) < 0.06, `${above / size / size} of the crack channel is positive`);
+    // The step over the tile's edge is no larger than the average step between two lines inside it.
+    const step = (k) => {
+      let total = 0;
+      for (let i = 0; i < size; i++) total += Math.abs(at(k - 1, i, c) - at(k, i, c)) + Math.abs(at(i, k - 1, c) - at(i, k, c));
+      return total;
+    };
+    let inside = 0;
+    for (let k = 1; k < size; k++) inside += step(k) / (size - 1);
+    assert.ok(step(size) < inside * 1.35, `channel ${c}: ${step(size)} over the edge, ${inside} inside`);
   }
   // Stones: any eighth of the tile has the same tone, so a street shows no grid of blotches.
+  const eighth = size / 8;
   for (const c of [0, 2]) for (let by = 0; by < 8; by++) for (let bx = 0; bx < 8; bx++) {
     let sum = 0;
-    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) sum += at(bx * 32 + x, by * 32 + y, c);
-    assert.ok(Math.abs(sum / 1024 / 255 - 0.5) < 0.03, `channel ${c}, block ${bx},${by}`);
+    for (let y = 0; y < eighth; y++) for (let x = 0; x < eighth; x++) sum += at(bx * eighth + x, by * eighth + y, c);
+    assert.ok(Math.abs(sum / eighth / eighth / 255 - 0.5) < 0.03, `channel ${c}, block ${bx},${by}`);
   }
   // Cracks are where the signed distance crosses zero: both signs, a small part of the tile.
   let near = 0;
@@ -49,8 +56,10 @@ test('each block keeps its measured tone, old and pale unless the street was lai
   const asphalt = streets.filter(road => surfaceOf(road) === 0 && roadTone(road) !== null);
   const dark = new Set(asphalt.filter(road => roadTone(road) < 0.28).map(road => road.id));
   assert.deepEqual([...dark].sort((a, b) => a - b), [18569633, 18570115, 18570528, 550181764], 'only downtown Washington, Saint Louis Avenue north of Bridge, MO 190 and Old Highway 190 are dark');
-  const blocks = city.course.roads.filter(road => road.id === 845498153).map(roadTone);
-  assert.ok(Math.max(...blocks) - Math.min(...blocks) > 0.2, '3rd Street changes from block to block');
+  // Saint Louis Avenue: black north of Bridge (photos 4707, 5592), grey south of it (4708), bare chip seal further on (4824).
+  const avenue = z => roadTone(city.course.roads.find(road => road.id === 18570115 && Math.min(...road.pts.map(p => p[1])) <= z && Math.max(...road.pts.map(p => p[1])) >= z));
+  assert.equal(avenue(1400), 0);
+  assert.ok(Math.abs(avenue(1500) - 0.42) < 0.03 && avenue(1700) > 0.8, `${avenue(1500)}, ${avenue(1700)}`);
   assert.equal(roadTone({ id: 550181764 }), null, 'the tone is data on the block, not on the name');
   assert.equal(roadTone({ id: -5, tone: 0.7 }), 0.7);
   const given = [{ id: 45 }, { id: 9 }, { id: 45 }, { id: 45, tone: 0.2 }, { id: 46 }];
@@ -115,7 +124,7 @@ test('surface, tone and stone survive packing into the vertex data', () => {
 });
 
 test('downtown crossings, stop lines and arrows are painted on the drawn streets only', () => {
-  const shapes = streetMarkings(city.course);
+  const ribbon = [...drawnRoads(city.course), ...city.course.parkingBays], shapes = streetMarkings(city.course, ribbon); // as buildRoads draws them
   assert.ok(shapes.length > 300, `${shapes.length} painted pieces`);
   assert.ok(shapes.some(({ yellow }) => yellow) && shapes.some(({ yellow }) => !yellow));
   for (const { poly } of shapes) {
@@ -127,6 +136,9 @@ test('downtown crossings, stop lines and arrows are painted on the drawn streets
     }
     assert.ok(area > 0, 'every piece is wound the same way, so it faces up');
   }
+  // An arrow has all its heads (the only triangles) or is absent, as the one on the unbuilt turning lane.
+  const heads = ARROWS.map(({ x, z }) => shapes.filter(({ poly }) => poly.length === 3 && Math.hypot(poly[0][0] - x, poly[0][1] - z) < 2).length);
+  assert.deepEqual(heads, [0, 2, 2]);
   // Nothing lies across North Washington's own crossings.
   for (const { minX, maxX, minZ, maxZ } of washingtonMarkings(city.course).flatMap(({ crossings }) => crossings ?? []).filter(row => row?.minX !== undefined)) {
     assert.ok(!shapes.some(({ poly }) => poly.some(([x, z]) => x > minX && x < maxX && z > minZ && z < maxZ)));
@@ -135,13 +147,14 @@ test('downtown crossings, stop lines and arrows are painted on the drawn streets
   assert.ok(CROSSINGS.length > 12 && STOP_BARS.length && LANE_LINES.length && ARROWS.length === 3);
 
   const { group, dispose } = buildRoads(city, {});
-  const ribbons = drawnRoads(city.course).flatMap(road => road.pts.slice(1).map((b, i) => [...road.pts[i], ...b, road.width / 2 + 0.3]));
+  const ribbons = ribbon.flatMap(road => road.pts.slice(1).map((b, i) => [...road.pts[i], ...b, road.width / 2 + 0.3]));
   const onStreet = (x, z) => ribbons.some(([ax, az, bx, bz, reach]) => {
     const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 || 1)));
     return Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)) < reach;
   });
-  let painted = 0, up = 0, off = 0;
-  for (const { geometry: { index, attributes: { position, aStyle } } } of group.children) {
+  let painted = 0, off = 0;
+  const up = [0, 0]; // near and far: each chunk holds an index list for either, and draws one of them
+  for (const { geometry: { index, userData, attributes: { position, aStyle } } } of group.children) {
     for (let i = 0; i < position.count; i++) if (aStyle.getX(i) === 12) {
       painted++;
       const x = position.getX(i), z = position.getZ(i);
@@ -151,13 +164,14 @@ test('downtown crossings, stop lines and arrows are painted on the drawn streets
       const [a, b, c] = [0, 1, 2].map(k => index.getX(i + k));
       if (aStyle.getX(a) !== 12) continue;
       const ny = (position.getZ(b) - position.getZ(a)) * (position.getX(c) - position.getX(a)) - (position.getX(b) - position.getX(a)) * (position.getZ(c) - position.getZ(a));
-      up += ny > 0 ? 1 : -1;
+      up[i < userData.near ? 0 : 1] += ny > 0 ? 1 : -1;
     }
   }
   dispose();
   assert.equal(off, 0, 'no paint beside a street');
   assert.equal(painted, shapes.reduce((n, { poly }) => n + poly.length, 0));
-  assert.equal(up, shapes.reduce((n, { poly }) => n + poly.length - 2, 0), 'all paint faces up');
+  const triangles = shapes.reduce((n, { poly }) => n + poly.length - 2, 0);
+  assert.deepEqual(up, [triangles, triangles], 'all paint faces up, near and far');
 });
 
 test('the shared paving code reads one texture, and the cheap path skips it', () => {
