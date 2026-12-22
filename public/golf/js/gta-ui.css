@@ -248,7 +248,7 @@ body.gta-ui .rh-replies button {
 body.gta-ui .rh-replies button:first-child { background: #f2f2ec; color: #0b0c0d; border-color: #f2f2ec; }
 body.gta-ui .rh-replies button:hover, body.gta-ui .rh-replies button:focus-visible { background: #f2f2ec; color: #0b0c0d; }
 /* Menu and Social share the top left corner; the objective sits under them and messages have the middle to themselves. */
-body.gta-ui .rh-menu, body.gta-ui:not(.touch) .nh > .nh-btn {
+body.gta-ui .rh-menu.rh-menu, body.gta-ui:not(.touch) .nh > .nh-btn.nh-btn {
   min-height: 34px; padding: 5px 12px; border: 1px solid rgba(255,255,255,.3); border-radius: 0; background: rgba(8,9,9,.74); color: #f4f4ee;
   font: 600 0.75rem/1.2 var(--gta-condensed); letter-spacing: .1em; text-transform: uppercase;
 }
@@ -446,6 +446,8 @@ body.gta-ui .btn:not(:disabled):hover, body.gta-ui .btn:not(:disabled):focus-vis
 body.gta-ui .btn.primary { background: #f2f2ec; border-color: #fff; color: #0b0c0d; font-weight: 700; }
 body.gta-ui .btn.primary:not(:disabled):hover, body.gta-ui .btn.primary:not(:disabled):focus-visible { background: #8fd284; border-color: #8fd284; color: #0b0c0d; }
 body.gta-ui .btn.ghost { background: rgba(255,255,255,.04); }
+/* The same button over the city or the course (Menu, Social, Scorecard) needs its own dark ground to be read. */
+body.gta-ui .btn.ghost:not(:is(.overlay, .rh-overlay, .sheet, .panel, .nh-panel, .nh-card) *):not(:hover, :focus-visible) { background: rgba(8,9,9,.74); color: #f4f4ee; }
 body.gta-ui .btn.text-btn { background: transparent; border-color: transparent; color: #d7d7d0; }
 body.gta-ui .btn.text-btn:hover, body.gta-ui .btn.text-btn:focus-visible { background: #f2f2ec; color: #0b0c0d; }
 body.gta-ui .btn:disabled { opacity: .5; }
