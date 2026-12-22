@@ -415,6 +415,39 @@ function project(pts, cum, x, z, sMin = -Infinity, sMax = Infinity) {
   return best;
 }
 
+/** Graph nodes to look at next, the least priority first and of equals the lowest number (a binary heap). */
+class NodeHeap {
+  constructor() { this.keys = []; this.nodes = []; this.size = 0; }
+
+  clear() { this.size = 0; }
+
+  push(node, key) {
+    const { keys, nodes } = this;
+    let i = this.size++;
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if (keys[up] < key || keys[up] === key && nodes[up] <= node) break;
+      keys[i] = keys[up]; nodes[i] = nodes[up];
+      i = up;
+    }
+    keys[i] = key; nodes[i] = node;
+  }
+
+  /** The first node, or -1 when none is left. */
+  pop() {
+    if (!this.size) return -1;
+    const { keys, nodes } = this, first = nodes[0], n = --this.size, key = keys[n], node = nodes[n];
+    for (let i = 0; ;) {
+      let c = 2 * i + 1;
+      if (c < n && c + 1 < n && (keys[c + 1] < keys[c] || keys[c + 1] === keys[c] && nodes[c + 1] < nodes[c])) c++;
+      if (c >= n || key < keys[c] || key === keys[c] && node <= nodes[c]) { keys[i] = key; nodes[i] = node; break; }
+      keys[i] = keys[c]; nodes[i] = nodes[c];
+      i = c;
+    }
+    return first;
+  }
+}
+
 class RoadGraph {
   constructor(course, zoneAt) {
     const junctions = course?.junctions ?? [];
@@ -505,39 +538,37 @@ class RoadGraph {
     const ea = this.edges[from.edge];
     const eb = this.edges[to.edge];
     const N = this.nodes.length;
-    const g = new Float64Array(N).fill(Infinity);
-    const came = new Int32Array(N).fill(-1); // edge index used to reach the node
-    const closed = new Uint8Array(N);
-    const h = (n) => Math.hypot(this.nodes[n].x - to.x, this.nodes[n].z - to.z);
+    // Searches never overlap, so they share their notes. `came`: edge used to reach the node.
+    const { g, came, closed, priority, open } = this._notes ??= {
+      g: new Float64Array(N), came: new Int32Array(N), closed: new Uint8Array(N), priority: new Float64Array(N), open: new NodeHeap() };
+    g.fill(Infinity); came.fill(-1); closed.fill(0); open.clear();
+    const h = (n) => hypot(this.nodes[n].x - to.x, this.nodes[n].z - to.z);
     g[ea.a] = Math.min(g[ea.a], from.s);
     g[ea.b] = Math.min(g[ea.b], ea.length - from.s);
-    const open = new Set([ea.a, ea.b]);
-    const priority = new Float64Array(N);
-    for (const n of open) priority[n] = g[n] + h(n);
-    const goalExtra = new Map([[eb.a, to.s]]);
-    goalExtra.set(eb.b, Math.min(goalExtra.get(eb.b) ?? Infinity, eb.length - to.s));
+    for (const n of [ea.a, ea.b]) open.push(n, priority[n] = g[n] + h(n));
+    const goalA = eb.a, goalB = eb.b;
+    const extraB = goalA === goalB ? Math.min(to.s, eb.length - to.s) : eb.length - to.s;
+    const extraA = goalA === goalB ? extraB : to.s;
     let best = limit;
     let bestNode = -1;
     for (;;) {
-      let n = -1;
-      let f = Infinity;
-      for (const i of open) {
-        const score = priority[i];
-        if (score < f || score === f && i < n) { f = score; n = i; }
-      }
-      if (n < 0 || f >= best) break;
-      open.delete(n);
+      const n = open.pop(); // the least priority, and of equals the lowest number
+      if (n < 0) break;
+      if (closed[n]) continue; // reached again by a shorter way since
+      if (priority[n] >= best) break;
       closed[n] = 1;
-      if (goalExtra.has(n) && g[n] + goalExtra.get(n) < best) { best = g[n] + goalExtra.get(n); bestNode = n; }
+      if (n === goalA || n === goalB) {
+        const whole = g[n] + (n === goalA ? extraA : extraB);
+        if (whole < best) { best = whole; bestNode = n; }
+      }
       for (const e of this.adj[n]) {
         const edge = this.edges[e];
         if ((edge.zoned && !allowZoned) || (limit !== Infinity && !edge.searchable)) continue;
         const m = edge.a === n ? edge.b : edge.a;
         if (!closed[m] && g[n] + edge.length < g[m]) {
           g[m] = g[n] + edge.length;
-          priority[m] = g[m] + h(m);
           came[m] = e;
-          open.add(m);
+          open.push(m, priority[m] = g[m] + h(m));
         }
       }
     }
@@ -855,10 +886,11 @@ export class Police {
   _pickDest(u, players) {
     let best = null;
     let bestD = -1;
+    // The junction whose nearest player is furthest away. One player nearer than the best so far rules a junction out.
     for (const n of this.graph.nodes) {
-      if (this._zoneAt(n.x, n.z)) continue;
-      const d = players.length ? Math.min(...players.map((p) => hypot(p.x - n.x, p.z - n.z))) : 0;
-      if (d > bestD) { bestD = d; best = n; }
+      let d = players.length ? Infinity : 0;
+      for (let i = 0; i < players.length && d > bestD; i++) d = Math.min(d, hypot(players[i].x - n.x, players[i].z - n.z));
+      if (d > bestD && !this._zoneAt(n.x, n.z)) { bestD = d; best = n; }
     }
     u.dest = best ? [best.x, best.z] : [u.vehicle.x, u.vehicle.z];
   }
