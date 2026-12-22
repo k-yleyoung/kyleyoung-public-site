@@ -1430,7 +1430,7 @@ export class FireSystem {
     const w = r.visibleWeather ?? {};
     const night = clamp(w.night ?? 0, 0, 1);
     const wind = [clamp(w.windX ?? 0, -8, 8), clamp(w.windZ ?? 0, -8, 8)];
-    fx.frame(t, { wind, night, scene: r.scene, camera: r.camera, height: r.renderer?.domElement?.height ?? 800, sky: r.view?.textures?.weatherUniforms });
+    fx.frame(t, { wind, night, scene: r.scene, camera: r.camera, height: r.drawnHeight ?? 800, sky: r.view?.textures?.weatherUniforms });
     fx.group.visible = r.player?.mode !== 'interior';
     fx.glows.begin();
     fx.shimmer.begin();
