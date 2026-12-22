@@ -14,6 +14,7 @@ import { hospitalLink, technicalSchool, airfieldOffice, freeMethodist, youthHall
 import { SHOP_DETAILS, shopDetails, blueShed } from './shop-photo-details.js';
 import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
 import { LIV_243_DRIVE, LIV_243_HOUSE, porticoHouse } from './liv-243-house.js';
+import { withCourthouseLawn } from './courthouse-lawn.js';
 
 const UP = [0, 1, 0];
 /** Lettering stretched to fill its board, as the wide block capitals on the photographed boards are. */
@@ -454,6 +455,7 @@ function finish(course) {
     course.buildings.push({ kind: 'shed', name: '', ...row, industrialSite: built.get(row.id), style: { source: 'seen' }, fit: { streetReference: ref } });
     if (paving) course.features = { ...course.features, surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...paving] };
   }
+  withCourthouseLawn(course);
   const props = course.surveyedStreetProps ?? [];
   if (course.roads?.some(r => r.name === 'Southwest Drive') && !props.some(p => p?.source === PROP_SOURCE))
     course.surveyedStreetProps = [...props, ...HYDRANTS.map(({ by, ...p }) => ({ ...p, source: PROP_SOURCE }))];
