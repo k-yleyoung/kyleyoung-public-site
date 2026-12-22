@@ -14,6 +14,7 @@ import { HAIRCUTS, HAIR_COLOURS } from './appearance.js';
 import { streetRhythm, densityAt, crowdCap, lingerFactor, paceFactor, inDowntown } from './street-rhythm.js';
 import { inSight } from './despawn-sight.js';
 import { StreetVisits, seatAt } from './street-visits.js';
+import { settleShape } from './object-shape.js';
 
 /** Sidewalk centre lines lie this far beyond the edge of the carriageway. */
 const SIDEWALK_OFFSET = 1.6;
@@ -463,6 +464,25 @@ const round = (v, k) => Math.round(v * k) / k;
 const halfLength = (v) => finite(v.r) ? clamp(v.r, 0.3, 8) : 1;
 const halfWidth = (v) => finite(v.width) ? clamp(v.width * 0.5, 0.25, 4) : clamp(halfLength(v), 0.65, 1.15);
 
+/** Every property a person ever has (object-shape.js says why); undefined means "not so far". */
+function pedRecord(id, x, y, z, look, shopping) {
+  const u = (id * 0.6180339887498949) % 1;
+  return {
+    id, x, y, z, heading: 0, speed: 0, state: WALK, look, downFor: 0,
+    _w: -1, _s: 0, _dir: 1, _lat: KEEP_RIGHT, _latT: KEEP_RIGHT,
+    _pace: shopping && id % 8 === 0 ? 2.45 + .55 * u : 1.2 + 0.4 * u, _walkFor: 8, _timer: 0,
+    _errand: shopping && id % 3 === 1,
+    _why: WHY_NONE, _fx: 0, _fz: 0, _src: false, _fleeT: 0, _hard: false, _vx: 0, _vz: 0, _body: null, _bias: id % 2 ? 1 : -1,
+    _hurry: 0, _pending: -1, _waited: 0, _stuck: 0, _goneSeen: false, robbed: false,
+    _yieldX: x, _yieldZ: z, _watchHeading: null, stepSide: 1,
+    glance: 0, greeting: 0, _friend: 0, _file: 0, _cool: 0, _interest: 0, _visitor: null, _wave: false,
+    _react: 0, _aimed: 0, _wary: false, _reported: false, _callFor: undefined, _called: false, _victim: undefined, _confront: false,
+    _crime: undefined, _visit: null, _visitIn: 4 + id % 9, _seat: null, _inside: false, _heard: 0,
+    _limp: 0, _cruise: undefined, _outings: 0, _overtime: undefined, _sawBody: undefined, _display: undefined, remembers: undefined, memorySeconds: undefined,
+  };
+}
+settleShape(pedRecord(0, 0, 0, 0, null, false), ['id', '_w', '_dir', '_why', '_bias', '_pending', '_friend', '_react', '_outings']);
+
 /** Distance to the first conflict on an unmarked crossing. Clip each
  * segment to the car's swept width, then test only that part along its travel.
  * This also handles a reversing van, or a car already stopped across the path. */
@@ -521,8 +541,9 @@ function onMarkedCrossing(mark, vehicle) {
 export function pedestrianMover(vehicle, size = vehicle) {
   return { x: vehicle.x, y: vehicle.y, z: vehicle.z, heading: vehicle.heading, speed: vehicle.speed ?? 0,
     width: size.width, r: size.length / 2, airborne: vehicle.kind === 'heli' && !vehicle.landed,
-    yielding: Number.isInteger(vehicle.lane) && vehicle.braking === true, loud: loudness(vehicle) };
+    yielding: Number.isInteger(vehicle.lane) && vehicle.braking === true, loud: loudness(vehicle), empty: undefined };
 }
+settleShape(pedestrianMover({ x: 0, y: 0, z: 0, heading: 0, speed: 0, width: 0, length: 0 }));
 
 // Hard driving turns heads: 0 at town speeds, 1 for a car flat out or sliding with its tyres squealing.
 function loudness(v) {
@@ -573,6 +594,9 @@ function sameLevel(vehicle, x, y, z) {
   // Allow for sloping streets, but keep the two decks of an overpass independent.
   return Math.abs(vehicle.y - y) < 1.55 + 0.09 * Math.hypot(vehicle.x - x, vehicle.z - z);
 }
+
+/** Whether `vehicleArrival` can be finite for anybody at all. */
+const canArrive = (v) => finite(v?.x) && finite(v.z) && finite(v.heading) && finite(v.speed) && Math.abs(v.speed) >= VEHICLE_SPEED && !v.airborne;
 
 /** Seconds until a moving bumper reaches the person; infinity when their paths do not meet. */
 function vehicleArrival(ped, vehicle, horn = false) {
@@ -643,6 +667,8 @@ export class Peds {
     this._spawnWait = 0;
     this._pt = { x: 0, z: 0, nx: 0, nz: 0, tx: 0, tz: 0 };
     this._ctx = { players: EMPTY, threats: EMPTY, vehicles: EMPTY };
+    this._moving = []; // the vehicles of _ctx that could run into someone, and those worth looking round at
+    this._rushing = [];
     this._ww = [];
     this._grid = new Map();
     this._marked = [];
@@ -758,17 +784,19 @@ export class Peds {
   appendCrossingObstacles(out) {
     for (const mark of this._marked) {
       const { west, east, z, halfWidth, obstacles, walkway } = mark;
-      const occupied = this.peds.some(p => {
-        if (p.state === GONE) return false;
-        if (p.x >= west && p.x <= east && Math.abs(p.z - z) < halfWidth + 0.35) return true;
-        // Keep the gap open while a committed walker is still on the entry ramp.
-        return p.state === WALK && p._hurry <= 0 && p._w === walkway
-          && (p._dir > 0 ? p.x <= east + 0.35 : p.x >= west - 0.35);
-      });
-      const waiting = this.peds.some(p => p.state === STAND && p._why === WHY_CROSS
-        && p._waited >= MARKED_YIELD_WAIT && (p._pending >> 1) === walkway);
+      let occupied = false, waiting = false;
+      for (const p of this.peds) {
+        if (p.state === GONE) continue;
+        if ((p.x >= west && p.x <= east && Math.abs(p.z - z) < halfWidth + 0.35)
+            // Keep the gap open while a committed walker is still on the entry ramp.
+            || (p.state === WALK && p._hurry <= 0 && p._w === walkway && (p._dir > 0 ? p.x <= east + 0.35 : p.x >= west - 0.35))) {
+          occupied = true; // whoever waits as well changes nothing
+          break;
+        }
+        waiting ||= p.state === STAND && p._why === WHY_CROSS && p._waited >= MARKED_YIELD_WAIT && (p._pending >> 1) === walkway;
+      }
       // A driver already on the paint needs to clear it before anyone asks the next car to yield.
-      const blocked = waiting && this._ctx.vehicles.some(v => onMarkedCrossing(mark, v)
+      const blocked = !occupied && waiting && this._ctx.vehicles.some(v => onMarkedCrossing(mark, v)
         && sameLevel(v, (west + east) / 2, obstacles[0]?.y, z));
       if (occupied || (waiting && !blocked)) out.push(...obstacles);
     }
@@ -879,19 +907,7 @@ export class Peds {
 
   /** A person with no randomness spent: pace and passing side follow from the id, so every host agrees on them. */
   _makePed(id, x, z, look) {
-    const u = (id * 0.6180339887498949) % 1;
-    return {
-      id, x, y: this.world ? this.world.heightAt(x, z) : 0, z, heading: 0, speed: 0, state: WALK, look, downFor: 0,
-      _w: -1, _s: 0, _dir: 1, _lat: KEEP_RIGHT, _latT: KEEP_RIGHT,
-      _pace: this._parking && id % 8 === 0 ? 2.45 + .55 * u : 1.2 + 0.4 * u, _walkFor: 8, _timer: 0,
-      _errand: !!this._parking && id % 3 === 1,
-      _why: WHY_NONE, _fx: 0, _fz: 0, _src: false, _fleeT: 0, _hard: false, _vx: 0, _vz: 0, _body: null, _bias: id % 2 ? 1 : -1,
-      _hurry: 0, _pending: -1, _waited: 0, _stuck: 0, _goneSeen: false, robbed: false,
-      _yieldX: x, _yieldZ: z, _watchHeading: null, stepSide: 1,
-      glance: 0, greeting: 0, _friend: 0, _file: 0, _cool: 0, _interest: 0, _visitor: null, _wave: false,
-      _react: 0, _aimed: 0, _wary: false, _reported: false, _callFor: undefined, _called: false, _victim: undefined, _confront: false,
-      _crime: undefined, _visit: null, _visitIn: 4 + id % 9, _seat: null, _inside: false, _heard: 0,
-    };
+    return pedRecord(id, x, this.world ? this.world.heightAt(x, z) : 0, z, look, !!this._parking);
   }
 
   _newPed(wi, s, dir, x, z) {
@@ -960,6 +976,9 @@ export class Peds {
   /** Cosmetic only. A guest can animate attention between authoritative snapshots. */
   socialStep(dt, players = EMPTY) {
     if (!this._parking || !(dt > 0)) return;
+    const rushing = this._rushing;
+    rushing.length = 0;
+    for (const v of this._ctx.vehicles) if (v && finite(v.x) && finite(v.z) && Math.abs(v.speed) > 7) rushing.push(v);
     for (const p of this.peds) this._attention(p, Math.min(.1, dt), players);
   }
 
@@ -1042,8 +1061,7 @@ export class Peds {
       }
     }
     let best = Infinity, yaw = 0;
-    for (const v of this._ctx?.vehicles ?? EMPTY) {
-      if (!v || !finite(v.x) || !finite(v.z) || !(Math.abs(v.speed) > 7)) continue;
+    for (const v of this._rushing) {
       const dx = v.x - p.x, dz = v.z - p.z, d = dx * dx + dz * dz;
       // A loud one is heard from further off, and from behind.
       const loud = v.loud || 0;
@@ -1062,6 +1080,9 @@ export class Peds {
     const players = this._ctx.players;
     let anyPlayer = false;
     for (const pl of players) if (pl && finite(pl.x) && finite(pl.z)) { anyPlayer = true; break; }
+    const moving = this._moving;
+    moving.length = 0;
+    for (const v of this._ctx.vehicles) if (canArrive(v)) moving.push(v);
 
     // Remove those who faded away last step and those far from every player.
     let k = 0;
@@ -1652,7 +1673,7 @@ export class Peds {
   _vehicleComing(p) {
     let first = null;
     let earliest = VEHICLE_WARNING_TIME;
-    for (const v of this._ctx.vehicles) {
+    for (const v of this._moving) {
       const arrival = vehicleArrival(p, v);
       if (arrival >= earliest || this.world?.buildingAt?.((p.x + v.x) / 2, (p.z + v.z) / 2)) continue;
       first = v;

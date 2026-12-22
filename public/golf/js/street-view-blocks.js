@@ -4,6 +4,7 @@
 // frontage records once every building has been visited.
 import { turnDrives } from './drive-direction.js';
 import { mapCorrectionsPass } from './map-corrections.js';
+import { atlasHomeFixesPass } from './atlas-home-fixes.js';
 import { storageBinsPass } from './storage-bins.js';
 import { walnutWestPass } from './walnut-west-photo-homes.js';
 import { locustElmPass } from './locust-elm-photo-homes.js';
@@ -62,7 +63,7 @@ import { dec21cRoute8Pass } from './dec21c-route8-photo-homes.js';
 
 // Map corrections come first: their finish step removes demolished buildings and
 // adds missing ones before any other pass's finish step looks at the list.
-export const STREET_VIEW_PASSES = [mapCorrectionsPass, storageBinsPass, walnutWestPass, locustElmPass, cherryWilliamsPass, samuelCowgillPass,
+export const STREET_VIEW_PASSES = [mapCorrectionsPass, atlasHomeFixesPass, storageBinsPass, walnutWestPass, locustElmPass, cherryWilliamsPass, samuelCowgillPass,
   northCentralPass, northWashingtonPass, southGreenOlivePass, southJamesonWaplesPass, calhounMontgomeryPass,
   landmarkFrontsPass, corridorFrontsPass, landmarkBusinessPass, westNorthPass, westSouthPass, eastNorthPass, eastSouthPass,
   midTownPass, eastTownPass, dec20DowntownPass, dec20CentralNorthPass, dec20CentralSouthPass,

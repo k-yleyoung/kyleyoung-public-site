@@ -2,9 +2,11 @@
 // of the open world (airport-ground-*.js, airport-buildings-*.js); this module puts the air-show flights on them:
 // takeoffs and landings on runway 32, N5807R taxiing out of its hangar bay, and the visiting fleet parked on the apron.
 import * as THREE from 'three';
-import { rampService } from './municipal-flight.js';
+import { rampServiceMesh } from './municipal-flight.js';
 import { Mesher } from './vehicles-view.js';
-import { aircraft, disposeAircraft, FLEET } from './airshow-fleet.js';
+import { aircraft, disposeAircraft, FLEET, prepare } from './airshow-fleet.js';
+import { clearMaterial, sunSlant } from './aircraft-skin.js';
+import { SHADOWS } from './aircraft-designs.js';
 import { renderModel } from './garage-renderer.js';
 import { FAMILY_HANGAR, FAMILY_PLANE, RUNWAY, STANDS, TAXI_OUT, runwayFrame, runwayLevel } from './airport-ground-layout.js';
 
@@ -246,21 +248,54 @@ function ground(m) {
     m.box(12, 0.015, 0.181, x, 0.013, -102, safety);
   }
 }
+const flat = new Map();
+/** One type's shadow outlines (aircraft-designs.js) with their left halves: rows of height, rounding, four corners. */
+function outlines(id) {
+  if (!flat.has(id)) {
+    const { mid, both } = SHADOWS[id];
+    flat.set(id, [...mid, ...both.flatMap((r) => [r, r.map((v, i) => (i > 1 && i % 2 === 0 ? -v : v))])]);
+  }
+  return flat.get(id);
+}
+let pad = null;
+/** The soft shadow under an aircraft: one flat patch of ground on which the shader draws its outlines (aircraft-skin.js). */
 export function shadow(model) {
-  const mesh = new THREE.Mesh(
-    model.body.geometry,
-    new THREE.MeshBasicMaterial({
-      color: 0x505861,
-      side: THREE.DoubleSide,
-    })
-  );
+  if (!pad) {
+    pad = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    pad.setAttribute('aPaint', new THREE.BufferAttribute(new Uint8Array(16), 4));
+    pad.setAttribute('aSkin', new THREE.BufferAttribute(new Uint8Array([3, 0, 0, 255, 3, 0, 0, 255, 3, 0, 0, 255, 3, 0, 0, 255]), 4));
+    pad.userData.shared = true;
+  }
+  const material = clearMaterial(model.state, { shade: true });
+  Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  const mesh = new THREE.Mesh(pad, material);
+  mesh.name = `${model.spec.name} on the ground`;
   mesh.matrixAutoUpdate = false;
   return mesh;
 }
-export function project(shade, model, level) {
-  model.root.updateMatrix();
-  // the sun's slant applies to the height above the ground (level), not above sea level
-  shade.matrix.set(1, 0.61, 0, -0.61 * level, 0, 0, 0, level + 0.031, 0, 0.77, 1, -0.77 * level, 0, 0, 0, 1).multiply(model.root.matrix);
+const corner = new THREE.Vector3();
+/** Lay the shadow of a model where it falls on ground at `level` (sloping by `slope` metres per metre east and south). */
+export function project(shade, model, level, slope = null) {
+  const { root, spec } = model, u = shade.material.uniforms, out = u.uShapes.value, rows = outlines(spec.id), [sx, sz] = sunSlant();
+  root.updateMatrix();
+  const { x: cx, z: cz } = root.position, gx = slope?.[0] ?? 0, gz = slope?.[1] ?? 0, k = root.scale.x;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  out.fill(0);
+  rows.forEach((r, i) => {
+    let mean = 0;
+    for (let c = 0; c < 4; c++) {
+      corner.set(r[2 + c * 2], r[0], r[3 + c * 2]).applyMatrix4(root.matrix);
+      const h = Math.max(0, corner.y - level - gx * (corner.x - cx) - gz * (corner.z - cz)), x = corner.x + sx * h, z = corner.z + sz * h, wide = 0.6 + h * 0.75;
+      out[i * 12 + c * 2] = x; out[i * 12 + c * 2 + 1] = z;
+      mean += h / 4;
+      x0 = Math.min(x0, x - wide, corner.x - wide); x1 = Math.max(x1, x + wide, corner.x + wide);
+      z0 = Math.min(z0, z - wide, corner.z - wide); z1 = Math.max(z1, z + wide, corner.z + wide);
+    }
+    out[i * 12 + 8] = r[1] * k; out[i * 12 + 9] = mean; out[i * 12 + 11] = 1;
+  });
+  u.uShade.value.set(1, sx, sz);
+  const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, hx = (x1 - x0) / 2, hz = (z1 - z0) / 2;
+  shade.matrix.set(hx, 0, 0, mx, gx * hx, 1, gz * hz, level + 0.03 + gx * (mx - cx) + gz * (mz - cz), 0, 0, hz, mz, 0, 0, 0, 1);
   shade.matrixWorldNeedsUpdate = true;
 }
 /**
@@ -281,9 +316,7 @@ export function municipalField(chosen, groundAt) {
     plane.root.rotation.y = -(nose * Math.PI) / 180;
     plane.root.position.set(x, y, z);
     if (spec.id === 'jumbo') {
-      const services = new Mesher();
-      rampService(services);
-      plane.root.add(new THREE.Mesh(services.build(), plane.body.material));
+      plane.root.add(rampServiceMesh(plane));
     }
     project(shade, plane, y);
     group.add(plane.root, shade);
@@ -293,7 +326,7 @@ export function municipalField(chosen, groundAt) {
 
 export function previewAircraft(canvas, index, spec) {
   const scene = new THREE.Scene(),
-    plane = aircraft(spec, true);
+    plane = aircraft(spec, true, { studio: true });
   scene.background = new THREE.Color(0xacd3ee);
   scene.fog = new THREE.FogExp2(0xd8e6f1, 0.0028);
   const sun = new THREE.DirectionalLight(0xfff0d9, 2.26);
@@ -304,9 +337,7 @@ export function previewAircraft(canvas, index, spec) {
   const side = index === 0 || index === 1 ? -1 : 1;
   if (index === 4) familyHangar(m, 0, -100);
   else if (spec.id === 'jumbo' && index === 0) {
-    const services = new Mesher();
-    rampService(services);
-    plane.root.add(new THREE.Mesh(services.build(), plane.body.material));
+    plane.root.add(rampServiceMesh(plane));
   }
   if (index !== 4)
     for (const i of [-1, 0, 1])
@@ -362,9 +393,22 @@ export function previewAircraft(canvas, index, spec) {
     camera.position.set(2.18, 1.672, -82.359);
     camera.lookAt(0, 1.899, -98);
   }
-  const cancel = renderModel(canvas, scene, camera);
+  // one still, drawn as soon as the near model is there
+  let closed = false, cancel = null;
+  plane.update(0, 0, 0, true);
+  plane.rig.write();
+  plane.body.onBeforeRender = () => {};
+  const draw = () => {
+    if (closed) return;
+    if (!prepare(spec.id, 2)) return void setTimeout(draw, 30);
+    plane.detail(2);
+    plane.rig.write();
+    cancel = renderModel(canvas, scene, camera, { shaders: true });
+  };
+  draw();
   return () => {
-    cancel();
+    closed = true;
+    cancel?.();
     disposeAircraft(scene);
   };
 }

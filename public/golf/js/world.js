@@ -59,6 +59,7 @@ import { southWorkshops } from './south-workshops.js';
 import { greenStreet } from './green-street.js';
 import { fitSouthHomes } from './south-photo-homes.js';
 import { alignSurvey, clearRoofReturns, reconcileSurveyLots } from './survey-alignment.js';
+import { clearWetTrees } from './land-water.js';
 import { southGroves } from './south-groves.js';
 import { mergeSouthArea } from './south-area.js';
 // Course data: loading, and height / surface queries shared by rendering and physics.
@@ -98,6 +99,7 @@ import { withKerbParking } from './kerb-parking.js';
 import { likelyStyles } from './neighbour-style.js';
 
 import { readMapFiles, sampleGrid, WorldLoadError } from './map-files.js';
+import { SurfaceTiles } from './surface-tiles.js';
 export { WorldLoadError, loadScenicHeight } from './map-files.js';
 
 /** Load the entire shared city using the map release named by the game page. */
@@ -261,6 +263,7 @@ export class World {
     // veg-crown-survey.js: it took poles and roof edges for trees and gave many crowns too small a radius
     const vegetation = trueCrowns(this.course, clearSurveyedDrives(this.course, settleUnseenConifers(this.course, planted)));
     this.trees = vegetation.trees;
+    clearWetTrees(this.trees, this.course.surface, this.surface); // land-water.js
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
     this.treeSourceIds = vegetation.treeSourceIds;
     applyPavingSurvey(this); // paving-survey.js: traced lots, lanes, walks and drives, once the buildings and trees are settled
@@ -426,7 +429,7 @@ export class World {
     const i = Math.floor((x - s.x0) / s.cell);
     const j = Math.floor((z - s.z0) / s.cell);
     if (i < 0 || j < 0 || i >= s.w || j >= s.h) return SURFACE.OB;
-    return this.surface[j * s.w + i];
+    return this.surface instanceof SurfaceTiles ? this.surface.at(i, j) : this.surface[j * s.w + i];
   }
 
   /** Driving surface including surveyed frontage detail down to the pavement edge. */

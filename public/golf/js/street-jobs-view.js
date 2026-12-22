@@ -436,6 +436,7 @@ export class StreetJobs {
       this.remarkAt = r.time + 6;
     } else if (run.jolt && run.plan.type === 'ride' && r.time >= this.remarkAt && this.remarks < REMARKS) {
       this.remarkAt = r.time + 14;
+      this.lineAt = Math.max(this.lineAt, r.time + 4.5); // heard out before the next thing they had to say
       r.hud.showJobLine(run.plan.rider + ': “' + rideRemark(run.jolt, this.remarked + this.remarks++) + '”', 4);
     }
   }
@@ -504,6 +505,7 @@ export class StreetJobs {
       const result = await r.wallet.updateTown(action);
       if (result.status !== 'street-job-paid') return;
       r.hud.setCash(r.wallet.cash);
+      r.emit?.('job-paid', { delta: result.delta }); // crew riding along earn too (together.js)
       const { plan } = this.run;
       const title = plan.name;
       if (plan.type === 'ride') {

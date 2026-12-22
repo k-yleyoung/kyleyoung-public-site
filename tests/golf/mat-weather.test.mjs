@@ -108,8 +108,10 @@ test('weathering, snow and night glow live in the material chunks, not the geome
   const brick = MAT_FACADE_GLSL.slice(MAT_FACADE_GLSL.indexOf('void mfBrick('), MAT_FACADE_GLSL.indexOf('void mfStone('));
   assert.match(brick, /vec3 body = base;/);
   assert.doesNotMatch(brick, /\/ \(0\.81 \* lb\)/);
-  // Residential seal coat with crack sealant bands and a ravelled edge.
-  assert.match(MAT_ROAD_GLSL, /style > 2\.5 && style < 3\.5/);
+  // Every street has crack sealant bands by its age and, without a kerb, a ravelled edge.
+  assert.match(MAT_ROAD_GLSL, /seal = max\(seal, matSeal\(/);
+  assert.match(MAT_ROAD_GLSL, /matLaneCracks\([^;]*age \* \(1\.0 - 0\.6 \* sound\)/);
+  assert.match(MAT_ROAD_GLSL, /float ravel = [^;]*fray/);
   // Reflected facades are lit by the current sky, so dusk puddles are never daylight orange.
   assert.match(PUDDLE_REFLECTION_GLSL, /uHorizon \/ \.76/);
   assert.match(PUDDLE_REFLECTION_GLSL, /smoothstep\(\.55, \.9, uNight\)/);
