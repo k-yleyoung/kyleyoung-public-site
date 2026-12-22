@@ -231,16 +231,20 @@ function clearAt(strip, path, world, joined) {
   return { ...strip.spec, path, widths };
 }
 
-/** The drive with its first point on the road's edge, when there is a road within VERGE metres of its mouth. */
-export function reachRoad(path, world) {
-  const [[x, z], [a, b]] = path, l = Math.hypot(x - a, z - b) || 1, u = (x - a) / l, v = (z - b) / l;
-  const road = (r) => world.surfaceAt(x + u * r, z + v * r) === SURFACE.ROAD;
-  if (road(.5)) return path;
-  for (let r = .6; r <= VERGE + .5; r += .1) {
-    if (world.buildingAt(x + u * r, z + v * r)) return path;
-    if (road(r)) return [[x + u * (r - .45), z + v * (r - .45)], ...path.slice(1)];
+/** Metres from the mouth of a drive to the road, straight on or `bend` radians to the side; null when a building or nothing but verge is there. */
+export function roadAhead([[x, z], [a, b]], world, verge = VERGE, bend = 0) {
+  const at = Math.atan2(z - b, x - a) + bend, u = Math.cos(at), v = Math.sin(at);
+  for (let r = .5; r <= verge + .5; r += .1) {
+    if (world.buildingAt(x + u * r, z + v * r)) return null;
+    if (world.surfaceAt(x + u * r, z + v * r) === SURFACE.ROAD) return { r, point: [x + u * (r - .45), z + v * (r - .45)] };
   }
-  return path;
+  return null;
+}
+
+/** The drive with its first point on the road's edge, when there is a road within VERGE metres of its mouth. */
+function reachRoad(path, world) {
+  const road = roadAhead(path, world);
+  return road?.r > .5 ? [road.point, ...path.slice(1)] : path;
 }
 
 /**

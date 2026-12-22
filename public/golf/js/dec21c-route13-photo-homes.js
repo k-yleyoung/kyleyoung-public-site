@@ -268,7 +268,7 @@ picture(5667, 'Hawthorne Avenue', [2666.05, 3509.18], [
   // Brown-orange brick ranch, light grey hips: picture windows between dark curtains, a pale stucco entry set back between the wings, a broad brick stack,
   // and three white doors in the garage end facing the drive.
   [2255464113, {
-    extra: { front: -.2631 }, parts: [P(-11.4, -1.9, -6.8, 7.6, 2.8, 4.7, 'hip', 'v'), P(2.5, 11.4, -6.5, 6.9, 2.8, 4.6, 'hip', 'v'), P(-6, 6.5, -5, 3.7, 2.68, 4.55, 'hip', 'u'), P(-5.2, 3.1, -9.8, -4, 2.7, 4, 'hip', 'v')], style: brick('#98735c', '#b0aaa1', trim), fit: { ...inside(base(.2)), blankFaces: ['front', 'right'] }, driveway: P.drive(16.5, 1.5, 7, undefined, 13),
+    extra: { front: -.2631 }, parts: [P(-11.4, -1.9, -6.8, 7.6, 2.8, 4.7, 'hip', 'v'), P(2.5, 11.4, -6.5, 6.9, 2.8, 4.6, 'hip', 'v'), P(-6, 6.5, -5, 3.7, 2.68, 4.55, 'hip', 'u'), P(-5.2, 3.1, -9.8, -4, 2.7, 4, 'hip', 'v')], style: brick('#98735c', '#b0aaa1', trim), fit: { ...inside(base(.2)), blankFaces: ['front', 'right'] }, driveway: { path: [[2671.5, 3508.3], [2676, 3519.6], [2681, 3529.6]], widths: [6.6, 6.6, 7], material: 'concrete' },
     add: [boards('front', .43, .59, -.1, 2.7, '#c9c9c3', 'stucco', { wallAt: P.world(.3, 3.7) }), framed(triple(.18, 2.4, .6, 1.5), '#d6cfc0'), framed(triple(.815, 2.6, .5, 1.65), '#d6cfc0'), door(.525, '#6d3f33', .5, 'front', { wallAt: P.world(.6, 3.7) }), overhead(.24, 4.7, 2.1, 'right', undefined, { sill: -.15 }), man(.46, 'right'), overhead(.645, 2.7, 2.1, 'right', undefined, { sill: -.3 }), P.chimney(1.4, 1, 5.3, '#86594a', 1.6, .7)],
     planting: [bush(.52, 1.2, .5, '#c08f5a', .7), bush(.46, 1.4, .6, '#6d8a45', 1)],
   }],
