@@ -1015,7 +1015,7 @@ export function buildScenery(world, tex, quality, { trees: withTrees = true, bui
   const water = buildWater(world, tex, park.managed);
   const trees = withTrees ? buildTrees(world, quality, tex.canopyShadows, tex.weatherUniforms, tex.samplePhoto) : null;
   const furniture = buildCourseFurniture(world, tex.weatherUniforms);
-  const jet = world.course.outerEastAtlas ? buildFlyover() : null;
+  const jet = world.course.outerEastAtlas ? buildFlyover(false, tex.weatherUniforms) : null;
   const boats = jet ? buildLakeBoats(world) : null;
   const wildlife = jet ? buildWildlife(world) : null;
   if (jet) group.add(jet, boats.group, wildlife.group);

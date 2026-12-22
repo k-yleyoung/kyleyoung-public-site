@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { Mesher } from './vehicles-view.js';
 import { aircraft, FLEET } from './airshow-fleet.js';
+import { linkAircraftSky } from './aircraft-skin.js';
 import { byId as buildingById, rectangle } from './airport-buildings-data.js';
 import {
   APRON_TAXILANE, APRONS, ARP, FAMILY_HANGAR, FAMILY_PLANE, FENCE, GATES, HOLDS, RUNWAY, TAXIWAYS, TURF, TURF_CONES, runwayFrame,
@@ -1101,7 +1102,7 @@ export function buildAirportGround(world, options = {}) {
   const family = FLEET.find((spec) => spec.id === 'sky');
   const row = buildingById(FAMILY_HANGAR.building);
   let plane = null;
-  const bayLamp = { value: 0.06 };
+  linkAircraftSky(uniforms);
   if (family && row && options.familyPlane !== false) {
     plane = aircraft(family, true);
     plane.root.name = FAMILY_PLANE;
@@ -1110,15 +1111,7 @@ export function buildAirportGround(world, options = {}) {
     const floor = Math.max(...[...rectangle(row), row.at].map(([px, pz]) => heightAt(px, pz)));
     plane.root.position.set(x - ORIGIN[0], floor + 0.07, z - ORIGIN[1]);
     plane.root.rotation.y = -(FAMILY_HANGAR.heading * Math.PI) / 180;
-    // The bay's strip lights keep the livery readable after dark.
-    const paint = plane.body.material;
-    paint.onBeforeCompile = (shader) => {
-      shader.uniforms.uBayLamp = bayLamp;
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uBayLamp;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uBayLamp;');
-    };
-    paint.customProgramCacheKey = () => 'airport-ground-family-plane';
+    plane.state.uAir.value.set(0.06, 1, 0, 0); // under a roof: lit by the bay's strip lights, out of the rain
     plane.update(0, 0, 0, true);
     plane.root.traverse((o) => {
       own(o.geometry);
@@ -1133,7 +1126,7 @@ export function buildAirportGround(world, options = {}) {
     if (!view.active) return;
     const night = uniforms.uNight?.value ?? 0, rain = uniforms.uRain?.value ?? 0;
     if (plane?.root.visible) {
-      bayLamp.value = 0.06 + 0.42 * night;
+      plane.state.uAir.value.x = 0.06 + 0.42 * night;
       plane.update(0, 0, night, true, time);
     }
     // Pilot-controlled lighting: on through dusk and night, and in rain (low ceilings).

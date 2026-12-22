@@ -1,5 +1,6 @@
 // Instanced vehicle meshes and shared wheel, lamp, rotor and smoke batches.
 import * as THREE from 'three';
+import { RotorBlur, heliBody, heliRotor } from './aircraft-heli.js';
 import { markFinishes, packCabin, vehiclePaint, VEHICLE_LAMP, VEHICLE_TRIM, VEHICLE_ROOF, VEHICLE_DRIVER, VEHICLE_BURNT, VEHICLE_FIRE } from './vehicle-paint.js';
 import { buildCloseBody, addTruckDetail, closeBodies, hasSunroof, ROOF_PANE, MIRROR_GLASS, LIVERY_WHITE } from './fleet-detail.js';
 import { addWheelBrake } from './car-detail.js';
@@ -1246,33 +1247,13 @@ const DESIGNS = {
   heli: {
     ref: [9.0, 2.2, 2.9],
     build(m) {
-      // Cabin: lofted along the nose direction (loft +Y becomes world -Z; loft Z becomes world Y).
-      const cabin = M(0, 0, -1.6, -Math.PI / 2);
-      m.loft([[0, 0.5, 0.5, 1.25], [0.5, 0.66, 0.68, 1.3], [1.25, 0.7, 0.72, 1.3]], 12, PAINT, cabin);
-      m.loft([[1.25, 0.7, 0.72, 1.3], [2.0, 0.63, 0.62, 1.22], [2.55, 0.42, 0.42, 1.1], [2.9, 0.08, 0.1, 1.0]], 12, GLASS, cabin);
-      m.box(1.0, 0.18, 1.5, 0, 0.62, -2.55, PAINT); // belly
-      for (const s of [-1, 1]) {
-        m.box(0.035, 0.8, 0.06, s * 0.69, 1.3, -2.85, PAINT);
-        m.box(0.07, 0.07, 3.3, s * 1.065, 0.035, -2.45, TRIM);
-        m.box(0.07, 0.07, 0.32, s * 1.065, 0.13, -4.2, TRIM, 0.6);
-        m.beam([s * 1.065, 0.05, -3.4], [s * 0.45, 0.66, -3.3], 0.03, 0.03, TRIM);
-        m.beam([s * 1.065, 0.05, -1.75], [s * 0.4, 0.8, -1.75], 0.03, 0.03, TRIM);
-      }
-      m.box(0.7, 0.45, 1.3, 0, 1.75, -1.4, PAINT);
-      m.geometry(new THREE.CylinderGeometry(0.1, 0.3, 0.35, 8), PAINT, M(0, 2.1, -2.35));
-      m.beam([0, 1.95, -2.4], [0, 2.78, -2.4], 0.07, 0.07, DARK, 8);
-      m.geometry(new THREE.CylinderGeometry(0.14, 0.14, 0.12, 10), DARK, M(0, 2.84, -2.4));
-      m.beam([0, 1.45, -1.6], [0, 1.62, 4.2], 0.2, 0.08, PAINT, 8);
-      m.extrude([[3.75, 1.6], [4.3, 2.45], [4.5, 2.45], [4.32, 1.6]], -0.035, 0.035, PAINT);
-      m.extrude([[4.15, 1.62], [4.35, 1.62], [4.5, 1.12], [4.38, 1.1]], -0.035, 0.035, PAINT);
-      m.box(1.1, 0.04, 0.32, 0, 1.6, 3.55, PAINT);
-      m.geometry(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 8), DARK, M(0.08, 2.0, 4.25, 0, 0, Math.PI / 2));
+      heliBody(m, { PAINT, GLASS, DARK, TRIM }); // aircraft-heli.js
     },
     wheels: [],
-    glows: [[0, 2.48, 4.4, 0.08, 0.06, 0.08, 'beacon'], [0, 0.5, -2.6, 0.1, 0.06, 0.1, 'beacon'], [0, 0.9, -4.42, 0.14, 0.08, 0.04, 'head']],
+    glows: [[0, 2.55, 4.45, 0.08, 0.06, 0.08, 'beacon'], [0, 0.58, -2.3, 0.1, 0.06, 0.1, 'beacon'], [0, 0.72, -4.39, 0.12, 0.09, 0.04, 'head']],
     seats: [[-0.35, 0.98, -2.85], [0.35, 0.98, -2.85], [-0.35, 1.02, -2.05], [0.35, 1.02, -2.05]],
     smoke: [0, 2.0, -1.4],
-    rotors: { main: [0, 2.8, -2.4, 9.4], tail: [0.17, 2.0, 4.25, 1.3] },
+    rotors: { main: [0, 2.83, -2.4, 9.4], tail: [0.19, 2.0, 4.25, 1.3] },
   },
 };
 
@@ -1729,10 +1710,11 @@ export class VehicleViews {
     this.#prepare(this.wheels, wheelCap);
     this.wheels.castShadow = true;
     this.wheels.name = 'vehicle-wheels';
-    const blade = new Mesher().box(1, 1, 1, 0, 0, 0, [0.03, 0.03, 0.035]).build();
+    const blade = heliRotor(new Mesher()).build();
     this.rotors = new THREE.InstancedMesh(blade, material, this.kinds.heli.cap * 2);
     this.#prepare(this.rotors, this.kinds.heli.cap * 2);
     this.rotors.name = 'vehicle-rotors';
+    this.rotorBlur = indoor || !globalThis.document ? null : new RotorBlur(this.group, this.kinds.heli.cap, this.kinds.heli.rotors);
     this.glow = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), glowCap);
     this.#prepare(this.glow, glowCap);
     this.glow.name = 'vehicle-lamps';
@@ -2180,9 +2162,10 @@ export class VehicleViews {
       else a = (t * 24 * rotor) % (Math.PI * 2);
       const [mx, my, mz, md] = K.rotors.main;
       const [tx, ty, tz, td] = K.rotors.tail;
-      if (this.nRotors + 2 <= this.rotors.instanceMatrix.count) {
-        // Main rotor: a two-blade bar spinning about the mast with a slight droop at rest.
-        this.#setMatrix(this.rotors, this.nRotors++, root, mx, my - 0.04 * (1 - rotor), mz, 0, a, 0, md, 0.045, 0.26);
+      this.rotorBlur?.place(root, rotor, a);
+      if (this.nRotors + 2 <= this.rotors.instanceMatrix.count && !(this.rotorBlur && RotorBlur.at(rotor) > 0.95)) {
+        // Main rotor: two blades spinning about the mast with a slight droop at rest; at speed only their blur shows.
+        this.#setMatrix(this.rotors, this.nRotors++, root, mx, my - 0.04 * (1 - rotor), mz, 0, a, 0, md, 0.045, 0.3);
         // Tail rotor: spins in the y-z plane on the left of the fin.
         this._e.set(a * 2.7, 0, Math.PI / 2, 'XYZ');
         this._q.setFromEuler(this._e);
@@ -2517,6 +2500,7 @@ export class VehicleViews {
     this.lampGlow.end();
     this.signalGlow.end(signalLit(time));
     this.rotors.count = this.nRotors;
+    this.rotorBlur?.end();
     for (const mesh of this.extras) {
       mesh.visible = mesh.count > 0;
       uploadPrefix(mesh.instanceMatrix, mesh.count);
