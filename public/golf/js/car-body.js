@@ -34,7 +34,7 @@ export const curve = spline;
 
 const paintOf = (shade) => (shade === PAINT ? FINE.PAINT : shade === LIVERY_WHITE ? FINE.WHITE : 0);
 const LOD_ROWS = { near: [0, 1, 2, 3, 4, 5, 6, 7], mid: [0, 1, 3, 5, 7], far: [0, 3, 5, 7] };
-const ARCH_STEPS = { near: 8, mid: 6, far: 4 };
+const ARCH_STEPS = { near: 8, mid: 6 };
 const SHOULDER = { near: [1.5, 2], mid: [2], far: [2] };
 const SIDE_ROWS = [0, .07, .16, .36, .58, .73, .82, 1];
 
@@ -51,6 +51,8 @@ const TURNS = { near: [0, 13, 27, 42, 57, 72], mid: [0, 24, 48, 70], far: [0, 45
  */
 function columns(B, shell, arches, fixed, seams) {
   const { near, far } = B, lod = near ? 'near' : far ? 'far' : 'mid', list = [];
+  // Far off two columns make the opening: a straight top between them and sides that just clear the tyre.
+  if (far) arches = arches.map(([za, R, ya]) => [za, R * 1.05, ya]);
   const archY = (z) => {
     for (const [za, R, ya] of arches) if (Math.abs(z - za) < R - 1e-4) return ya + Math.sqrt(R * R - (z - za) ** 2);
     return null;
@@ -64,7 +66,8 @@ function columns(B, shell, arches, fixed, seams) {
   const n = ARCH_STEPS[lod];
   for (const [za, R, ya] of arches) {
     for (const d of [-R, R]) put(za + d, 9.2, 1, ya);
-    for (let k = far ? 1 : 0; k <= (far ? n - 1 : n); k++) put(za - (R - .003) * Math.cos(Math.PI * k / n), far ? 3 : 9.1);
+    if (far) for (const k of [-.6, .6]) put(za + k * R, 9.1);
+    else for (let k = 0; k <= n; k++) put(za - (R - .003) * Math.cos(Math.PI * k / n), 9.1);
   }
   for (const z of fixed) put(z, 7);
   if (near) for (const z of seams) { put(z, 10, 0); put(z - .014, 9.5); put(z + .014, 9.5); }
@@ -472,7 +475,7 @@ function* buildBody(B) {
   yield;
   (S.open ? openTop : greenhouse)(B);
   yield;
-  const n = ARCH_STEPS[B.near ? 'near' : far ? 'far' : 'mid'];
+  const n = ARCH_STEPS[B.near ? 'near' : 'mid'];
   for (const [za, R, ya] of arches) {
     arch(B, za, R, ya, shell.low(za), n);
     if (S.flare) flare(B, za, R, ya, shell.low(za), n, S.flare);

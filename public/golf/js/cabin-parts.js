@@ -179,7 +179,10 @@ export function bonnet(spec) {
   ].map(([z, y, w]) => [[-1, -.05], [-.82, .004], [-.6, .022], [-.52, .034], [0, .046], [.52, .034], [.6, .022], [.82, .004], [1, -.05]].map(([u, dy]) => [u * w, y + dy, z]));
   const m = new Mesher();
   sheet(m, rows, [1, 1, 1], UP);
-  return m.build();
+  const g = m.build(), part = new Float32Array(g.attributes.position.count * 2);
+  for (let i = 0; i < part.length; i += 2) part[i] = CABIN_PART.SOFT; // paint has no grain
+  g.setAttribute('aCabin', new THREE.BufferAttribute(part, 2));
+  return g;
 }
 
 export const wheelRadius = (spec) => (spec.wideWheel ? .2 : .176);
