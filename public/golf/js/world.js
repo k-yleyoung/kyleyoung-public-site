@@ -5,6 +5,7 @@ import { nightBuilding, nightApproaches } from './nightlife.js';
 import { clubBuilding } from './golf-clubhouses.js';
 import { fitStreetViewBlocks } from './street-view-blocks.js';
 import { clearSurveyedDrives, correctPhotoTrees, settleUnseenConifers } from './dec21b-trees.js';
+import { trueCrowns } from './veg-crown-survey.js';
 import { fitDaleNeighbors } from './dale-neighbors.js';
 import { fitDaleDrive } from './dale-drive.js';
 import { fitArcadiaHomes } from './arcadia-homes.js';
@@ -253,8 +254,9 @@ export class World {
     withRoadSurvey(this.course); // road-survey.js (roads agent): photo-surveyed markings, paving and kerbs; gravel lots
     correctPhotoTrees(this.course); // dec21b-trees.js: scanned trees checked against the street photos; last, so other modules' trees keep their ids
     const planted = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
-    // dec21b-trees.js: the survey called too many broadleaf trees conifers, and marked some on driveways
-    const vegetation = clearSurveyedDrives(this.course, settleUnseenConifers(this.course, planted));
+    // dec21b-trees.js: the survey called too many broadleaf trees conifers, and marked some on driveways.
+    // veg-crown-survey.js: it took poles and roof edges for trees and gave many crowns too small a radius
+    const vegetation = trueCrowns(this.course, clearSurveyedDrives(this.course, settleUnseenConifers(this.course, planted)));
     this.trees = vegetation.trees;
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
     this.treeSourceIds = vegetation.treeSourceIds;
