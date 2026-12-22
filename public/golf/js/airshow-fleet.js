@@ -187,6 +187,31 @@ const JET_PLUMES = {
   dart: { nozzles: [[-4.2, 2.1, 14.45], [4.2, 2.1, 14.45]], r: 0.7 },
   falcon: { nozzles: [[-1.05, 2.05, 7.7], [1.05, 2.05, 7.7]], r: 0.49 },
 };
+/**
+ * The near skin as the pilot can see it past the cockpit: the faces turned toward the seat, as far round as the head goes.
+ * The aircraft's own back, belly and tail are most of its triangles, and none of them ever show from there.
+ */
+export function fromSeat(id) {
+  const g = shape(id, 2).body;
+  if (g.userData.seat) return g.userData.seat;
+  const p = g.attributes.position.array, k = g.attributes.aSkin.array, all = g.index.array, [ex, ey, ez] = SEATS[id].eye, keep = [];
+  const ahead = (i) => { const x = p[i] - ex, y = p[i + 1] - ey, z = p[i + 2] - ez; return z < 0 || z * z < 0.52 * (x * x + y * y + z * z); }; // to 136 degrees from straight ahead
+  for (let t = 0; t < all.length; t += 3) {
+    const part = k[all[t] * 4 + 1], a = all[t] * 3, b = all[t + 1] * 3, c = all[t + 2] * 3;
+    if (part === PART.DECK || !(ahead(a) || ahead(b) || ahead(c))) continue;
+    if (part === PART.BODY) { // what moves may turn its other side
+      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, side = nx * (ex - p[a]) + ny * (ey - p[a + 1]) + nz * (ez - p[a + 2]);
+      if (side < 0 && side * side > 1e-6 * (nx * nx + ny * ny + nz * nz)) continue; // a millimetre of doubt stays in
+    }
+    keep.push(all[t], all[t + 1], all[t + 2]);
+  }
+  const seat = g.userData.seat = new THREE.BufferGeometry();
+  Object.assign(seat, { attributes: g.attributes, index: new THREE.BufferAttribute(all.constructor.from(keep), 1), boundingBox: g.boundingBox, boundingSphere: g.boundingSphere });
+  seat.userData.shared = true;
+  return seat;
+}
+
 const cones = new Map();
 function cone(id, r, inner) {
   const key = id + inner;
@@ -231,17 +256,18 @@ export function aircraft(spec, parked = false, { studio = false } = {}) {
   state.uSpin.value.z = props === 4 ? 4 : 2;
   state.uAir.value.w = parked ? 1 : 0.4;
 
-  let level = 0;
-  /** Put on the skin of the level now drawn, without the gear once that is folded away. */
+  let level = 0, skin = far.body;
+  let seat = null; // the cockpit, once somebody has sat in it
+  /** Put on the skin of the level now drawn: without the gear once that is folded away, and from the seat only what shows. */
   function dress() {
-    const skin = shape(id, level).body, up = rig.folded;
-    body.geometry = (up && skin.userData.clean) || skin;
+    const up = rig.folded;
+    body.geometry = seat?.on && !SEATS[id].room ? fromSeat(id) : (up && skin.userData.clean) || skin;
     caster.geometry = (up && far.body.userData.clean) || far.body;
   }
   /** Draw this level of detail (0 far, 1 middle, 2 near). */
   function show(next) {
     const s = shape(id, next);
-    level = next;
+    level = next; skin = s.body;
     clear.geometry = s.clear;
     dress();
     rig.use(s.hinges);
@@ -257,10 +283,9 @@ export function aircraft(spec, parked = false, { studio = false } = {}) {
     let next = d < near * (parked ? 1 : 0.45) * (level === 2 ? 1.25 : 1) ? 2 : d < middle * (level >= 1 ? 1.12 : 1) ? 1 : 0;
     while (next > level && !prepare(id, next)) next--;
     if (next !== level) show(next);
-    else if (rig.folded !== (body.geometry !== shape(id, level).body)) dress();
+    else dress();
   };
 
-  let seat = null; // the cockpit, once somebody has sat in it
   /**
    * Seat the pilot (or let them out). True when the cockpit is drawn; it is asked for, so call it every frame. The
    * outside of the aircraft stays in view through the windows where the type shows any of it from the seat.
@@ -283,7 +308,7 @@ export function aircraft(spec, parked = false, { studio = false } = {}) {
     caster.visible = !on; // nobody aboard sees their own aircraft's shadow from outside
     glass.uniforms.uShade.value.x = on ? 1 : 0; // the panes are now seen from within
     rig.hide(PART.DECK, on);
-    if (on && !SEATS[id].room) show(2);
+    if (on && !SEATS[id].room) show(2); else dress();
     return on;
   }
 

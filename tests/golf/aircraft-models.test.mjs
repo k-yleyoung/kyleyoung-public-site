@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { FLEET, aircraft, disposeAircraft, shape } from '../../public/golf/js/airshow-fleet.js';
+import { FLEET, aircraft, disposeAircraft, fromSeat, shape } from '../../public/golf/js/airshow-fleet.js';
 import { AirMesh, PART } from '../../public/golf/js/aircraft-geo.js';
 import { COCKPIT, HAND, SEATS } from '../../public/golf/js/aircraft-cockpit.js';
 import { FlightMotion } from '../../public/golf/js/aircraft-motion.js';
@@ -243,5 +243,43 @@ test('gear that has folded away is not drawn, and comes back as it swings out', 
     assert.equal(m.body.geometry.attributes, shape(spec.id, 1).body.attributes, 'no second copy of the shape');
     m.rig.gear = 0.5; m.detail(1);
     assert.ok(legs(m.body.geometry) > 0, `${spec.id}: half way out`);
+  }
+});
+
+test('from the seat the lighter skin shows exactly what the whole one would', () => {
+  for (const spec of FLEET.filter((f) => !SEATS[f.id].room)) {
+    const whole = shape(spec.id, 2).body, seen = fromSeat(spec.id), eye = SEATS[spec.id].eye;
+    assert.ok(tris(seen) < tris(whole) * 0.5, `${spec.id}: ${tris(seen)} of ${tris(whole)}`);
+    const p = whole.attributes.position.array, k = whole.attributes.aSkin.array;
+    // the first face that a sight line meets from its front, out of reach of the elbows
+    const first = (g, d) => {
+      let best = Infinity;
+      const ix = g.index.array;
+      for (let t = 0; t < ix.length; t += 3) {
+        if (k[ix[t] * 4 + 1] === PART.DECK) continue;
+        const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3, u = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]], v = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
+        const h = [d[1] * v[2] - d[2] * v[1], d[2] * v[0] - d[0] * v[2], d[0] * v[1] - d[1] * v[0]], det = u[0] * h[0] + u[1] * h[1] + u[2] * h[2];
+        if (det < 1e-9) continue; // edge on, or its back
+        const s = [eye[0] - p[a], eye[1] - p[a + 1], eye[2] - p[a + 2]], m = (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]) / det;
+        if (m < 0 || m > 1) continue;
+        const q = [s[1] * u[2] - s[2] * u[1], s[2] * u[0] - s[0] * u[2], s[0] * u[1] - s[1] * u[0]], n = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det;
+        if (n < 0 || m + n > 1) continue;
+        const far = (v[0] * q[0] + v[1] * q[1] + v[2] * q[2]) / det;
+        if (far > 0.02 && far < best) best = far;
+      }
+      return best;
+    };
+    let hits = 0;
+    for (let yaw = -124; yaw <= 124; yaw += 8) for (let pitch = -46; pitch <= 34; pitch += 8) {
+      const a = (yaw * Math.PI) / 180, b = (pitch * Math.PI) / 180, d = [Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b)];
+      const one = first(whole, d), two = first(seen, d);
+      if (one < Infinity) hits++;
+      assert.ok(one === two || Math.abs(one - two) < 1e-6, `${spec.id} at ${yaw}, ${pitch}: ${one} against ${two}`);
+    }
+    assert.ok(hits > (spec.id === 'sky' ? 60 : 0), `${spec.id}: ${hits} sight lines meet the aircraft`); // a fighter's sills hide nearly all of it
+    const m = aircraft(spec, false);
+    assert.ok(m.sit(true) && m.body.geometry === seen);
+    m.sit(false);
+    assert.ok(m.body.geometry !== seen);
   }
 });

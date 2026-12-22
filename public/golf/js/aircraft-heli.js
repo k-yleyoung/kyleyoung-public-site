@@ -127,7 +127,7 @@ export class RotorBlur {
     this.used = 0;
   }
   discs() {
-    const a = new AirMesh(2), seg = 56, tone = [0.1, 0.1, 0.11];
+    const a = new AirMesh(2), seg = 56, tone = [0.01, 0.01, 0.011]; // as black as the blades
     a.with({ finish: 1, wear: 1 }, () => {
       const [mx, my, mz, md] = this.main, [tx, ty, tz, td] = this.tail;
       a.grid(2, seg + 1, (i, j) => { const t = (TAU * j) / seg, k = i ? 1 : 0.1; return [mx + Math.cos(t) * md * 0.5 * k, my + 0.05 * k, mz - Math.sin(t) * md * 0.5 * k, k, j / seg]; }, tone, { out: [0, 1, 0] });

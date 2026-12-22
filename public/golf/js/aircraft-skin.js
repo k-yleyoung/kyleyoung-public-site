@@ -385,7 +385,7 @@ void main() {
     float tip = smoothstep(0.90, 0.915, r);
     vec3 blade = mix(tone, vAirWear.x > 0.5 ? vec3(0.72, 0.5, 0.05) : vec3(0.02), tip * 0.9);
     float nv = abs(dot(normalize(vAirNormal), normalize(vAirView)));
-    c = airOut(blade * dot(mix(uHorizon, uZenith, 0.4), vec3(0.42)) + uHorizon * 0.2 * (1.0 - nv) * clamp(tone.g * 8.0 + 0.1, 0.0, 1.0)) * a; // pale blades glint, black ones only darken
+    c = airOut(blade * dot(mix(uHorizon, uZenith, 0.4), vec3(0.42)) + uHorizon * 0.2 * (1.0 - nv) * min(tone.g * 8.0, 1.0)) * a; // pale blades glint, black ones only darken
   } else if (kind < 2.5) {
     float r2 = dot(vAirUv, vAirUv);
     if (r2 >= 1.0 || vLampOn <= 0.003) discard;
