@@ -1,6 +1,7 @@
 // Herriman and Hill, June 2026. View IDs refer to Chillicothe landscapes.
 // Rear elevations, occluded openings and setback dimensions are estimates.
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 const { white, cream, coal, door, sash, picture, lamp, drain, garage, porch, bed, bush, siding, brick } = frontage;
 const homes = new Map();
 const base = (height, floor) => ({ floor, foundation:{ height, material:'concrete', colour:'#9e9b91' } });
@@ -75,8 +76,7 @@ survey(207386063,hill,[3077,3075],{
 // shutters and iron rail. The little wood landing is on the east return.
 survey(108911535,east,[3081,3082,3083,3080],{
   style:siding('#ecece0','#bfbdb0'),fit:{...base(.42,234.24),
-    parts:[gable([605.36,1978.3],10.6,5.32,1.511,2.98,4.26,233.76),
-      gable([606.73,1974.77],7.53,5.74,1.511,2.97,4.34,233.76)]},
+    parts:sections(1.5124, 234.24, [605.2, 1976.48, 10.61, 9.02, 2.66, 4.35])},
   add:[sash(.225,2.02,coal,.7,1.43),
     { ...door(.449,white,.22), frame:cream },lamp(.376),sash(.754,1.09,coal,.63,1.52),
     porch(.311,.594,1.23,'none',0,{railing:[.806,.989],stepRailColour:'#383937',treadWidth:1.64,concreteColour:'#b2afa5'}),

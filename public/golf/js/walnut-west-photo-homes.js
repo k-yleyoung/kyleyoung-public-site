@@ -6,6 +6,7 @@
 // West side (x -76..-55) fronts east, east side (x -32..-9) fronts west.
 // u runs from the viewer's left while facing each wall.
 import { frontage as wnwFrontage, applyStreetFit as wnwApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: wnwWhite, sash: wnwSash, door: wnwDoor, lamp: wnwLamp, drain: wnwDrain, porch: wnwPorch,
   garage: wnwGarage, bed: wnwBed, bush: wnwBush, siding: wnwSiding } = wnwFrontage;
@@ -380,19 +381,17 @@ wnwSurvey('Walnut Street', [-45.51, 1855.39], [
   [686030197, [1146, 1139], {
     style: { ...wnwSiding('#9e9081', '#6a6b6c'), wall2: { where: 'gables', material: 'siding', colour: '#ab9886' } },
     fit: { ...wnwBase('block', '#a9a69e', .55),
-      parts: [{ c: [-31.4, 1823.3], w: 10.2, d: 9.2, angle: 1.55, type: 'gable', ridgeDir: 1.55,
-        eave: 3.5, ridge: 6.9, datum: 239.719, continuous: true },
-      { c: [-32.1, 1824.65], w: 2.4, d: 2.7, angle: 1.55, type: 'gable', ridgeDir: -.02,
-        eave: 3.5, ridge: 6.2, datum: 239.719, continuous: true }] },
+      parts: sections(-3.14, 239.98, [-28.98, 1823.41, 10.3, 8.4, 3.3, 7, 'hip'], [-32.03, 1824.1, 4.5, 3.7, 3.3, 5.8, 'gable', 'd']) },
     add: [wnwSash(.23, .85, null, .95, 1.15), wnwSash(.6, .7, null, .95, 1.15),
       wnwPorch(.13, .53, 2.0, 'shed', 3, { colour: wnwWhite, postWidth: .16, face: 'right', roofRise: .35,
         roofColour: '#6a6b6c', concreteColour: '#b9b5ab', stepAt: .9 }),
-      wnwSash(.29, .7, null, .95, 1.2, 'right'), wnwDoor(.42, '#e9e6dd', .5, 'right'), { ...wnwSash(.44, .55, null, 3.35, .8, 'right'), gable: true },
+      wnwSash(.29, .7, null, .95, 1.2, 'right'), wnwDoor(.42, '#e9e6dd', .5, 'right'),
       wnwSash(.79, .9, null, .95, 1.15, 'left'),
-      wnwStack([-34.5, 1823.3], .9, '#8a4c3c'), wnwStack([-33.0, 1824.4], 1.2, '#8a4c3c'),
+      wnwStack([-28.2, 1820.9], .9, '#8a4c3c'), wnwStack([-29.6, 1825.2], 1.2, '#8a4c3c'),
       wnwDrain(.01), wnwDrain(.99)],
     planting: [wnwBush(.3, 1.8, 1.0, '#4a6a30', 2.4, 'right')],
     entryWalk: wnwFootpath([[-28.7, 1830.4], [-28.7, 1834], [-28.7, 1836.6]]),
+    outline: [[-24.97, 1818.36], [-24.99, 1828.36], [-32.99, 1828.35], [-32.99, 1826.25], [-33.79, 1826.25], [-33.78, 1821.95], [-32.98, 1821.95], [-32.97, 1818.35]],
   }],
   // No. 456 on the Walnut side: white vinyl cape. A red door in a black
   // pointed surround beside a brick pier, a shuttered pair and sash, and a

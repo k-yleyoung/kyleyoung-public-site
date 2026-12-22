@@ -1,5 +1,7 @@
 // Belair and Fairlane frontage corrections. The registered leaf-off ortho locates
 // the walks, aprons, and garage thresholds; the street views identify the finishes.
+import { sections } from './photo-kit.js';
+
 export const OUTER_WEST_PHOTO_FITS = new Map([
   [1877789581, { // The brick Belair ranch north of the camera.
     facade: { wall: 'brick', wallColour: '#936449', trim: '#d9d5c7', roof: 'hip', roofColour: '#716555',
@@ -37,7 +39,7 @@ export const OUTER_WEST_PHOTO_FITS = new Map([
       { kind: 'garage-door', face: 'front', u: 0.17, w: 4.47, h: 2.14, colour: '#e6e3d9' },
       { kind: 'window', face: 'front', u: 0.63, w: 2.88, h: 1.3, y: 0.78, layout: 'triple-vertical' },
       { kind: 'window', face: 'front', u: 0.87, w: 1.44, h: 1.05, y: 0.92, layout: 'double-vertical' },
-    ] },
+    ], parts: sections(1.5452, 226.54, [-2442.89, 1583.35, 10.56, 21.04, 2.54, 4.68, 'gable', 'd'], [-2440.81, 1583.3, 7.5, 21.04, 2.54, 4.06, 'gable', 'd'], [-2442.11, 1577.95, 12.4, 10.29, 2.54, 4.63, 'hip'], [-2438.95, 1580.18, 6.2, 8.5, 2.54, 4.27]) },
   }],
   [1860397487, { // The low brick ranch south of the Fairlane driveway.
     facade: { form: 'ranch', roof: 'hip', roofColour: '#887d6e', wall: 'brick', wallColour: '#a07860',

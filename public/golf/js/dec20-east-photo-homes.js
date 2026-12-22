@@ -7,6 +7,7 @@
 // scan). u runs from the viewer's left while facing each wall (left wall:
 // from the back corner, right wall: from the front corner).
 import { frontage as e20Frontage, applyStreetFit as e20ApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: e20White, sash: e20Sash, door: e20Door, lamp: e20Lamp, drain: e20Drain, porch: e20Porch,
   picture: e20Picture, garage: e20Garage, bed: e20Bed, bush: e20Bush } = e20Frontage;
@@ -254,12 +255,11 @@ e20Survey('Jackson Street', [930.2, 1735.2], [
   // (2768, 2775, 2767).
   [928806961, [2768, 2775, 2767], {
     style: { ...e20Siding('#efefea', '#e4e6e4', '#f4f4f0'), roofMaterial: 'metal', metalPanelWidth: .42 },
-    fit: { ...e20Base(.55, '#a4a097'), parts: [
-      { n: 1, c: [939.2, 1761.2], w: 16.4, d: 10.2, angle: 3.139, type: 'gable', ridgeDir: 3.139, eave: 3.4, ridge: 6.6, datum: 234.874 }] },
+    fit: { ...e20Base(.55, '#a4a097'), parts: sections(1.5683, 235.12, [939.2, 1761.21, 10.2, 16.35, 2.62, 6.11], [939.95, 1761.21, 8.5, 16.35, 3.62, 5.41, 'gable', 'd']) },
     add: [e20Porch(.02, .9, 2.2, 'shed', 3, { colour: '#f2f2ee', postWidth: .2, roofRise: .3, railing: true, stepAt: .42,
         roofColour: '#e4e6e4', deckColour: '#8f8a82', concreteColour: '#a19d95', stepRailColour: '#f2f2ee' }),
       e20Sash(.2, 1.1, null, .9, 1.4), e20Door(.5, '#efeee8', .5), e20Lamp(.44), e20Lamp(.57), e20Sash(.72, .9, null, .9, 1.4),
-      e20Vent(.5, 4.9, 'front', .45, .5),
+      e20Vent(.5, 4.2, 'front', .45, .5),
       ...e20Lights('right', [.2, .45, .75], .75, .9, 1.3), ...e20Lights('left', [.3, .65], .75, .9, 1.3),
       e20Drain(.01), e20Drain(.99)],
     planting: [e20Bed(.2, 3.0, .8, 4, '#d8414b'), e20Bush(.06, 1.2, 1.1, '#4b6a31', 2.8)],

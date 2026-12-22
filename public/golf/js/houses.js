@@ -288,6 +288,8 @@ export function resolveStyle(b, given = b.style, { roofColourAt } = {}) {
     else if (town) { const r = rng(); form = r < 0.3 && rise > 1.8 ? 'one-and-half' : r < 0.55 ? 'bungalow' : r < 0.62 && h > 4.6 ? 'two-storey' : 'ranch'; }
     else if (area < 55 && Math.abs(polyArea(b.poly)) > 0 && elongation(b.poly) > 3.2) form = 'mobile';
     else form = rng() < 0.08 ? 'raised-ranch' : 'ranch';
+    // A photo-matched row that names no form keeps what was measured: no chance raised floor or steep upper storey.
+    if (s.source === 'seen' && (form === 'raised-ranch' || (form === 'one-and-half' && rise < 3.4))) form = 'ranch';
   }
   out.form = form;
   out.storeys = [1, 1.5, 2].includes(s.storeys) ? s.storeys : form === 'two-storey' || form === 'raised-ranch' || form === 'split-level' ? 2 : form === 'one-and-half' ? 1.5 : 1;
@@ -355,7 +357,7 @@ export function resolveStyle(b, given = b.style, { roofColourAt } = {}) {
   out.shutters = isHex(s.shutters) ? s.shutters : s.shutters === null || given ? null : residential && rng() < 0.3 ? pick(rng, SHUTTERS) : null;
   out.windows = ['small', 'picture', 'bay', 'tall', 'mixed'].includes(s.windows) ? s.windows : treat === 'church' ? 'tall' : residential ? pick(rng, ['mixed', 'mixed', 'picture', 'small']) : 'picture';
   out.dormers = s.dormers && typeof s.dormers === 'object' ? { count: clamp(Math.round(s.dormers.count ?? 0), 0, 4), style: ['gable', 'shed', 'arched', 'hip'].includes(s.dormers.style) ? s.dormers.style : 'gable' }
-    : { count: form === 'one-and-half' ? 2 : 0, style: 'gable' };
+    : { count: form === 'one-and-half' && s.source !== 'seen' ? 2 : 0, style: 'gable' };
   out.frontWindows = Number.isFinite(s.frontWindows) ? clamp(Math.round(s.frontWindows), 0, 10) : null;
   out.upperWindows = Number.isFinite(s.upperWindows) ? clamp(Math.round(s.upperWindows), 0, 10) : null;
   out.doorPos = ['left', 'centre', 'right'].includes(s.doorPos) ? s.doorPos : null;
@@ -3353,7 +3355,9 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   const fittedPorches = features.filter(f => f.kind === 'porch' && f.roof !== 'main');
   const isEntryGable = f => f.roof === 'gable' && f.roofOnly === true;
   const isElevatedLanding = f => f.roof === 'none' && Number.isFinite(f.elevation) && f.elevation > 0;
-  const fittedLandings = fittedPorches.filter(f => !isEntryGable(f));
+  // `roofOnly` on any roof: a hood on the wall, with no deck, steps or landing under it.
+  const isHood = f => f.roofOnly === true && f.roof !== 'none' && f.kind !== 'balcony';
+  const fittedLandings = fittedPorches.filter(f => !isHood(f));
   const fittedPorchOn = face => fittedLandings.some(f => fitFace(f) === face);
   const porchRange = f => {
     const t0 = clamp(Number.isFinite(f.u0) ? f.u0 : 0.4, 0, 1);
@@ -4392,7 +4396,8 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       stepAt = (lo + hi) / 2;
       stepWidth = Math.min(stepWidth, hi - lo);
     }
-    slab(P, s0, s1, -footingInset, depth, dy, wood, paint, WALL_MAT[spec.stepMaterial]);
+    const hood = isHood(spec);
+    if (!hood) slab(P, s0, s1, -footingInset, depth, dy, wood, paint, WALL_MAT[spec.stepMaterial]);
     // A short angled staff clips to the porch post. The cloth hangs in
     // folds along the staff and droops toward the lower outside corner.
     for (const flag of spec.postFlags ?? []) {
@@ -4485,17 +4490,17 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
           column(R(run * t, 0, side), y - 0.08, y + 0.84, i % 3 === 0 ? 0.037 : 0.019, col);
         }
       }
-    } else if (!elevated && (stepSide === 'left' || stepSide === 'right')) {
+    } else if (!elevated && !hood && (stepSide === 'left' || stepSide === 'right')) {
       const left = stepSide === 'left';
       const start = left ? s1 : s0;
       const sign = left ? 1 : -1;
       const sideDepth = Math.min(1.25, depth - 0.18);
       const sideStep = (across, y, out) => P(start + sign * out, y, depth * 0.56 - sign * across);
       steps(sideStep, 0, sideDepth, dy, 0, wood, false, paint);
-    } else if (!elevated && stepWidth > 0.2) {
+    } else if (!elevated && !hood && stepWidth > 0.2) {
       steps(P, stepAt, stepWidth, dy, depth, wood, stepRail, paint);
     }
-    if (wood && !elevated && !skirt) {
+    if (wood && !elevated && !hood && !skirt) {
       const decks = Math.max(2, Math.ceil(pw / 2.1));
       for (let i = 0; i < decks; i++) {
         const s = s0 + 0.14 + (pw - 0.28) * i / (decks - 1);

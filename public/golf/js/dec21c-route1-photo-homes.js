@@ -1,6 +1,7 @@
 // Round five: buildings along capture route 1, matched to the December 2026 street pictures, one by one.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, shrub, wainscot, frame,
   at, sash, door, lamp, drain, porch, bush, fence } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const homes = [], light = [], gone = [];
 const white = '#eeeeea', trim = '#f2f2ee';
@@ -462,7 +463,7 @@ picture(4562, 'Jackson Street', [-326.72, 1743.29], [
   }],
 ], [
   // White board-sided cottage, grey-brown roof.
-  [345412837, { ...plain, wall: 'siding', wallColour: '#e9e9e6', roofColour: '#96908b', trim, porch: 'full', porchPosts: trim }],
+  [345412837, { ...plain, wall: 'siding', wallColour: '#e9e9e6', roofColour: '#96908b', trim, porch: 'full', porchPosts: trim }, { parts: sections(-1.5613, 230.24, [-363.39, 1765, 9.75, 11.25, 2.23, 5.15], [-363.24, 1767.81, 8.5, 5.63, 2.23, 4.43, 'gable', 'd']) }],
 ]);
 
 P = lot(-331.8, 1713.38, 3.148, 230.108, 230.14, 24); Q = lot(-350.09, 1712.78, 3.148, 230.115, 230.16, 24.5);
@@ -643,7 +644,7 @@ picture(4571, 'Walnut Street', [-46.93, 1597.36], [
   // Small white outbuilding with a white metal roof behind the fence.
   [935454045, { ...plain, wall: 'siding', wallColour: '#e9e9e5', roofColour: '#e2e4e5', roofMaterial: 'metal', trim }, {}, 4570],
   // White low-gabled two-storey bungalow with blue-grey window frames and a tall sided chimney.
-  [766173153, { ...plain, wall: 'siding', wallColour: white, roofColour: '#8f8379', trim: '#90a1af', chimney: 'stone' }, { parts: [A(-5, 5.1, -6.3, 6.3, 5.9, 7, 'gable', 'u')] }, 4595],
+  [766173153, { ...plain, wall: 'siding', wallColour: white, roofColour: '#8f8379', trim: '#90a1af', chimney: 'stone', form: 'two-storey', storeys: 2 }, { parts: sections(-1.573, 237.38, [-70.59, 1568.73, 10, 10.5, 5.7, 6.6], [-70.46, 1562.48, 10.5, 3, 2.9, 3.9, 'gable', 'd']), outline: [[-65.78, 1573.87], [-75.38, 1573.89], [-75.41, 1561.19], [-65.81, 1561.17]] }, 4595],
 ]);
 
 // ================================================= Cooper Street, east end
