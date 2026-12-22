@@ -727,7 +727,7 @@ const POLICE = derive(MIDSIZE, {
     licence: [.56, .58], tail: [{ at: [[0, .8], [2.24, .8], [2.2, .945], [0, .945]], style: LAMP.GUIDE }],
     reverse: [[.6, .6], [.76, .6], [.76, .645], [.6, .645]],
     mirror: { at: [.85, 1.01, -.56] }, handles: [[.02, .85], [.86, .885]],
-    fin: null, handle: BLACK, pipes: [-.56, .56], extra: policeKit,
+    fin: null, handle: BLACK, pipes: [-.56, .56], outline: policeKit,
   },
 });
 
@@ -773,8 +773,8 @@ const MIDSUV = {
     extra: (B) => {
       roofRails(B, { s0: 1.08, s1: 1.94, h: .028 }, B.S.rail ?? BLACK);
       rearWiper(B);
-      if (B.S.kit) trailKit(B, B.roofLid.at(B.cab.sz(2, .6), 1, [0, 0, 0])[1]);
     },
+    outline: (B) => { if (B.S.kit) trailKit(B, Math.min(B.roofLid.at(B.cab.sz(2, .6), 1, [0, 0, 0])[1], B.far ? B.S.H - .059 : 9)); },
   },
   kit: true,
 };
@@ -1461,7 +1461,7 @@ const ROMA = {
   doors: [-.68, .56],
   front: { rows: [.19, .25, .33, .41, .48, .54], shade: { 0: BLACK }, to: .9 }, rear: { rows: [.3, .38, .48, .58, .68, .75], shade: { 0: BLACK, 1: BLACK }, to: .92 },
   rocker: BLACK, sunroof: null,
-  seats: { front: .12, rear: null, cushion: .28, floor: .19, half: .72, size: .84 },
+  seats: { front: .12, rear: null, cushion: .37, floor: .19, half: .72, size: .84 },
   lines: { hood: .62, back: [[0, .5, .52, .52]], fuel: [1.36, .72] },
   face: {
     head: [{ at: [[.55, .5], [-1.84, .575], [-1.72, .65], [.54, .562]], style: LAMP.GUIDE }],
@@ -1516,7 +1516,7 @@ const MIATA = {
   },
   glass: { screen: .86, panes: [] }, doors: [-.62, .42],
   front: { rows: [.21, .27, .34, .42, .48, .53], shade: { 0: BLACK }, to: .9 }, rear: { rows: [.32, .4, .48, .57, .66, .73], shade: { 0: BLACK }, to: .92 },
-  rocker: BLACK, sunroof: null, seats: { front: .1, rear: null, cushion: .36, floor: .22, half: .66, size: .84 },
+  rocker: BLACK, sunroof: null, seats: { front: .1, rear: null, cushion: .395, floor: .22, half: .66, size: .84 },
   lines: { hood: .6, back: [[0, .52, .52, .52]], fuel: [1.24, .72] },
   face: {
     head: [{ at: [[.5, .49], [-1.66, .56], [-1.54, .635], [.52, .56]], style: LAMP.PROJECTOR }],
