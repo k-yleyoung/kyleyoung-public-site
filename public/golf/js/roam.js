@@ -60,6 +60,7 @@ import { NeighborGreeting } from './neighbor.js';
 import { GroundContacts } from './ground-contacts.js';
 import { TireTrails } from './tire-trails.js';
 import { VehicleViews, vehicleHoodMount, vehicleSeatOffsets } from './vehicles-view.js';
+import { InView } from './view-cull.js';
 import { buildVehicleCockpit, vehicleCockpitMount } from './vehicle-cockpit.js';
 import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
@@ -319,6 +320,7 @@ export class Roam {
     const weather = view?.textures?.weatherUniforms;
     this.people = new People(Math.max(64, WORLD_PLAYER_LIMIT + this.systems.peds.max), shadows, weather);
     this.vviews = new VehicleViews(VEHICLES, { max: 128, shadows, weather });
+    this.inView = new InView();
     this.circuitView = this.circuit ? new CircuitView(scene, world, this.vviews) : null;
     this.contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight);
     this.people.contacts = this.vviews.contacts = this.contacts;
@@ -3007,8 +3009,9 @@ export class Roam {
     // People.
     const people = this.people;
     this.contacts.begin(fx, fz);
+    const inView = this.cam.cockpitActive ? this.inView.off() : this.inView.set(this.camera, this.visibleWeather); // view-cull.js; a car's mirrors look back
     if (p.mode === 'golf') for (const golfer of this.game.players.values()) this.contacts.vehicle(golfer.cart, VEHICLES.cart);
-    people.begin(this.time, this.camera.position, { tier: this.tier, rain: this.visibleWeather?.rain, reducedMotion: this.reducedMotion?.matches });
+    people.begin(this.time, this.camera.position, { tier: this.tier, rain: this.visibleWeather?.rain, reducedMotion: this.reducedMotion?.matches, view: inView });
     if (p.mode === 'golf') for (const g of this.game.players.values()) g.golfer.person(people, g === this.game.me ? { ...this.wardrobe, id: 'local-avatar', look } : null); // golfer.js
     const motion = this.seatMotion && this.seatMotion.until > this.time ? this.seatMotion : null;
     const boarding = motion && motion.out === (p.mode === 'foot') ? boardingPose(motion, this.time, a) : null; // vehicle-boarding.js
@@ -3082,8 +3085,9 @@ export class Roam {
     // Vehicles.
     const vv = this.vviews;
     const tower = this.local?.extras?.tower;
-    vv.begin(this.camera.position, this.camera.quaternion, tower?.open ? tower.previewId : v?.id);
+    vv.begin(this.camera.position, this.camera.quaternion, tower?.open ? tower.previewId : v?.id, inView);
     this.parkedFleet?.update(fx, fz);
+    this.parkedFleet?.show(inView);
     if (p.mode !== 'interior') {
       for (const u of this.vehicles.values()) {
         if (Math.abs(u.x - fx) > 360 || Math.abs(u.z - fz) > 360) continue;

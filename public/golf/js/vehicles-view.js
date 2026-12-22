@@ -1787,6 +1787,7 @@ export class VehicleViews {
     this.dt = 0;
     this.lastTime = null;
     this.time = 0;
+    this.left = []; // vehicles add() left out of the picture this frame
     this.nWheels = 0;
     this.nGlow = 0;
     this.nRotors = 0;
@@ -1893,8 +1894,10 @@ export class VehicleViews {
   }
 
   /** Start a frame. */
-  begin(eye = null, orientation = null, focus = null) {
+  begin(eye = null, orientation = null, focus = null, view = null) {
     this.eye = eye;
+    this.view = view; // view-cull.js: which bodies can be in the picture (null draws them all)
+    this.left.length = 0;
     this.exotics?.begin(eye, orientation, focus);
     for (const mesh of this.chassisBatches) mesh.count = 0;
     for (const K of Object.values(this.kinds)) K.used = 0;
@@ -1909,6 +1912,13 @@ export class VehicleViews {
     this.emitCount = 0;
     this.sparkEmitCount = 0;
     this.frame++;
+  }
+
+  /** Add this frame's vehicles that were left out of the picture, for a camera that will look at them where they stand. */
+  showAll() {
+    this.view = null;
+    for (const v of this.left.splice(0)) this.add(v);
+    this.end(this.time);
   }
 
   /** Spin accumulators for vehicles that carry an `id` (wheels and rotors stay continuous). */
@@ -1992,11 +2002,23 @@ export class VehicleViews {
       this.group.add(...this.tracks.meshes);
       this.extras.push(...this.tracks.meshes);
     }
-    const drawTracks = tracked && close && this.tracks.canAdd();
     const material = family.mesh.material;
     // Build the next detail level on an idle frame before the vehicle reaches it.
     if (!close && distance < (this.bodyRadius + WARM_AHEAD) ** 2 && !K.close && (K.variant || closeBodies.has(K.kind))) this.#want(K, family, true);
     if (K.variant && !close && !mid && distance < (this.midRadius + WARM_AHEAD) ** 2 && !K.mid) this.#want(K, family, 'mid');
+    const rank = family.used++; // its place in the batch, drawn or not: the phase its beacons flash in
+    if (this.view && K.kind !== 'heli') {
+      // Out of the picture with its shadow. What it would draw is asked for now, so turning round builds nothing.
+      const { length, height } = this.dims[v.kind] ?? DEFAULT_DIMS.car;
+      if (!this.view.has(x, y + height / 2, z, 1 + .6 * Math.max(length, v.length || 0), height + 3)) {
+        if (close && !K.close && (K.variant || closeBodies.has(K.kind))) this.#want(K, family, true);
+        else if (mid && K.variant && !K.mid) this.#want(K, family, 'mid');
+        if (closeRim && K.wheels.length && K.kind !== 'cart') this.#wheelBatch(K.wheelStyle);
+        this.left.push(v);
+        return;
+      }
+    }
+    const drawTracks = tracked && close && this.tracks.canAdd();
     let mesh;
     if (K.variant) {
       // Lofted road models: near, mid and far batches per model, each built the first time it is needed.
@@ -2007,7 +2029,6 @@ export class VehicleViews {
       mesh = drawTracks || (close && closeBodies.has(K.kind))
         ? (K.close ??= this.#chassis(K, K.cap, material, true)) : K.mesh;
     }
-    family.used++;
     const i = mesh.count++;
     mesh.setMatrixAt(i, root);
     // Paint, darkened by damage; sooty when wrecked.
@@ -2121,7 +2142,7 @@ export class VehicleViews {
       if (g.type === 1) this.glowOn[j] = braking ? 1 : v.lights ? 2 : 0;
       else if (g.type === 0) this.glowOn[j] = Number(!!v.lights);
       else this.glowOn[j] = Number(g.type <= 3 ? !!v.siren : v.rotor > 0.1);
-      this.glowPhase[j] = i * 0.37 + (g.type === 4 ? g.y * 0.2 : 0);
+      this.glowPhase[j] = rank * 0.37 + (g.type === 4 ? g.y * 0.2 : 0);
     }
     this.#queueSignals(v, K, root, back, broken);
 

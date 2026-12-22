@@ -417,6 +417,7 @@ export class RiverAir {
     }
     if (!cars) return;
     const lights = night > 0.35;
+    r.parkedFleet?.show(); // every listed one: the chase camera looks anywhere
     cars.begin(r.camera.position);
     for (const u of r.vehicles.values()) {
       if (Math.abs(u.x - fx) > 450 || Math.abs(u.z - fz) > 450) continue;
