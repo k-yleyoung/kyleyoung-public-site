@@ -263,9 +263,7 @@ const readRow = {
   ph(r) { return [r.uint(), r.f64()]; },
 };
 
-/** One row as bytes, for writing the same row to several readers. */
-export function packRow(list, e) {
-  const w = rowWriter.reset();
+function putRow(w, list, e) {
   if (Array.isArray(e) && plainRow[list](e)) {
     w.room(300);
     writeRow[list](w, e);
@@ -277,20 +275,29 @@ export function packRow(list, e) {
     w.bytes.set(text, w.at);
     w.at += text.length;
   }
-  return w.take();
+}
+
+/** One row as bytes, for writing the same row to several readers. */
+export function packRow(list, e) {
+  putRow(rowWriter.reset(), list, e);
+  return rowWriter.take();
 }
 const rowWriter = new Writer(1024);
+
+function putHead(w, { t, n }, section) {
+  w.room(32);
+  w.u8(section);
+  w.f64(t);
+  w.uint(whole(n, 1, 2 ** 31) ? n : 0);
+}
 
 /**
  * Add an entity section from rows packed with packRow.
  * @param {Writer} w @param {{t: number, n: number|null}} head the snapshot's time and next car number
  * @param {{tr: Uint8Array[], pd: Uint8Array[], mv: Uint8Array[], cp: Uint8Array[], ph: Uint8Array[]}} rows
  */
-export function writeEntities(w, { t, n }, rows, section = SECTION.entities) {
-  w.room(32);
-  w.u8(section);
-  w.f64(t);
-  w.uint(whole(n, 1, 2 ** 31) ? n : 0);
+export function writeEntities(w, head, rows) {
+  putHead(w, head, SECTION.entities);
   for (const list of LISTS) {
     const from = rows[list];
     w.room(4);
@@ -322,14 +329,20 @@ function readEntities(r) {
  * Returns the frame's bytes.
  */
 export function packUpload(e, at) {
-  const w = new Writer(8192);
-  const rows = {};
-  for (const list of LISTS) rows[list] = (e[list] ?? []).slice(0, ROW_LIMIT[list]).map((row) => packRow(list, row));
-  writeEntities(w, e, rows, SECTION.upload);
-  w.room(rows.tr.length * 4);
-  for (let i = 0; i < rows.tr.length; i++) { w.i16(metres(at[i]?.[0])); w.i16(metres(at[i]?.[1])); }
+  const w = uploadWriter.reset(); // up to eight a second from the browser that runs the city, so straight into one buffer
+  putHead(w, e, SECTION.upload);
+  for (const list of LISTS) {
+    const from = e[list] ?? [], count = Math.min(from.length, ROW_LIMIT[list]);
+    w.room(4);
+    w.uint(count);
+    for (let i = 0; i < count; i++) putRow(w, list, from[i]);
+  }
+  const cars = Math.min(e.tr?.length ?? 0, ROW_LIMIT.tr);
+  w.room(cars * 4);
+  for (let i = 0; i < cars; i++) { w.i16(metres(at[i]?.[0])); w.i16(metres(at[i]?.[1])); }
   return w.take();
 }
+const uploadWriter = new Writer(8192);
 const metres = (v) => Math.max(-32767, Math.min(32767, Math.round(v) || 0));
 
 /** Read a host's upload: `{e, at}` as given to packUpload. Throws on a broken frame. */
