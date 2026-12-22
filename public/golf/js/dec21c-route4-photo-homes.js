@@ -1338,7 +1338,7 @@ picture(5117, 'Morningside Drive', [846.37, 424.05], [
   // door and wide picture window, broad brick chimney, a row of clipped shrubs.
   [199790608, {
     parts: [P(-13.5, 13.5, -3.4, 6.2, 3, 5.4, 'hip', 'u'), P(-13.5, -4, -8.2, 0, 3, 5, 'hip', 'v')], extra: P.outline([-13.5, 6.2], [13.5, 6.2], [13.5, -3.4], [-4, -3.4], [-4, -8.2], [-13.5, -8.2]), style: brick('#776459', '#b39c8a', '#c9b496', { chimney: 'none' }), fit: { ...P.raise(.3, '#776459', 'brick'), outlineWalls: false },
-    add: [...[.08, .235, .755, .915].map(u => framed(pair(u, 1.4, .75, 1.35), '#d9cdb5')), { ...door(.365, '#4a3f38', .3), glazedPanel: { sill: .2, tint: .4 } }, framed(triple(.5, 2.9, .5, 1.6), '#d9cdb5'), porch(.31, .685, 1.6, 'shed', 5, { roofRise: .3, colour: '#bfa98c', postWidth: .2, braces: true, concreteColour: '#9a8f86', treadWidth: .2 }), P.chimney(-3, 1.2, 6.3, '#776459', 1.9, .8)],
+    add: [...[.08, .235, .755, .915].map(u => framed(pair(u, 1.4, .75, 1.35), '#d9cdb5')), { ...door(.365, '#4a3f38', .3), glazedPanel: { sill: .2, tint: .4 } }, framed(triple(.5, 2.9, .5, 1.6), '#d9cdb5'), porch(.31, .685, 1.6, 'shed', 5, { roofRise: 0.75, colour: '#bfa98c', postWidth: .2, braces: true, concreteColour: '#9a8f86', treadWidth: .2, eave: 2.15, datum: 239.14 }), P.chimney(-3, 1.2, 6.3, '#776459', 1.9, .8)],
     planting: [bush(.06, 1.7, .9, '#a58a6a', 1), bush(.13, 1.5, .7, '#8a5d5f', 1), bush(.24, 1.5, .8, '#7f9a45', 1), bush(.29, 1.6, .9, '#a58a6a', 1), bush(.46, 1.6, .6, '#8fa845', 2.4), bush(.6, 1.8, .8, '#7f9a45', 2.4), bush(.83, 1.4, .5, '#8a5d5f', 1), bush(.95, 2, .9, '#a5866a', 1)],
   }],
 ]);

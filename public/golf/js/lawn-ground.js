@@ -58,7 +58,7 @@ float mtLotLevel(float t) { return 0.5 * smoothstep(0.18, 0.32, t) + 0.5 * smoot
 vec3 mtLawnTone(vec3 wide, vec3 close, float lot, out float clover, out float thin) {
   float condition = 0.56 + 0.85 * (wide.r - 0.5) + 0.60 * (close.r - 0.5) - 0.20 * lot;
   vec3 tone = mix(${v3(LAWN.cured)}, ${v3(LAWN.lush)}, smoothstep(0.12, 0.88, condition));
-  tone = mix(tone, ${v3(LAWN.dry)}, lot * (0.10 + 0.25 * lot + 0.45 * lot * smoothstep(0.3, 0.7, wide.b)));
+  tone = mix(tone, ${v3(LAWN.dry)}, lot * (0.10 + 0.12 * lot + 0.45 * lot * smoothstep(0.3, 0.7, 0.6 * wide.b + 0.4 * close.b)));
   clover = smoothstep(0.60, 0.78, 0.50 * wide.g + 0.50 * close.g);
   thin = smoothstep(0.54, 0.76, 0.45 * wide.b + 0.55 * close.b + 0.10 * lot);
   tone = mix(tone, ${v3(LAWN.clover)}, 0.62 * clover);

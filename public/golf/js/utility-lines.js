@@ -372,6 +372,7 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
   for (const list of items.values()) for (const it of list) {
     if (!Number.isFinite(it.x) || !Number.isFinite(it.z)) continue;
     if (it.type === 'pole' || it.type === 'steel-pole') { fitted.add(it); if (it.type === 'pole') fittedPoles.push(it); }
+    if (it.source === 'utility-lines' && it.drops) it.drops = null; // kept with the course: a second plan hangs its own
     if (it.type === 'light' || it.type === 'signal') lamps.add(it);
     if (['stop', 'stop-fixture', 'mailbox', 'hydrant', 'street-name', 'signal', 'light', 'place', 'road-sign',
       'school-crossing-sign', 'rural-speed-limit'].includes(it.type)) obstacles.add(it);
@@ -558,14 +559,16 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
     if ((p.prev || outs.length) && !p.guy && hash(p.x, p.z, 5) < 0.2) p.transformer = true;
   }
 
-  // Service drops from the nearest pole on the house's own street.
+  // Service drops from the nearest pole on the house's own street, planned here or placed from a photo
+  // (street-photo-fixtures.js), as long as buildWoodPole draws it.
   const polesOf = new Map();
-  for (const p of poles) if (p.prev || next.has(p)) {
+  const linePoles = new Grid(40);
+  for (const p of [...poles, ...fittedPoles]) {
+    if (p.source !== 'utility-lines' || !(p.prev || next.has(p))) continue;
     if (!polesOf.has(p.road)) polesOf.set(p.road, new Grid(40));
     polesOf.get(p.road).add(p);
+    linePoles.add(p);
   }
-  const linePoles = new Grid(40);
-  for (const p of poles) if (p.prev || next.has(p)) linePoles.add(p);
   for (const b of course.buildings ?? []) {
     if (b.kind !== 'house' || !Array.isArray(b.poly) || b.poly.length < 3) continue;
     const cx = b.poly.reduce((v, p) => v + p[0], 0) / b.poly.length, cz = b.poly.reduce((v, p) => v + p[1], 0) / b.poly.length;

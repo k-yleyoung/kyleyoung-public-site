@@ -581,7 +581,8 @@ function cropGeometry() {
  * `streetItems`: the planned street furniture (streetkit.js planStreets, a map of lists); grass
  * grows long round its poles and mailboxes, as it does round trunks and along walls.
  */
-export function createLawnBlades(world, tex, { compactAtlas = false, streetItems = null } = {}) {
+export function createLawnBlades(world, tex, { compactAtlas = false, tier = compactAtlas ? 'medium' : 'high', streetItems = null } = {}) {
+  const reach = REACH[tier]; // how far the blades stand, whichever copy of the atlas is read
   // One read of each atlas for both density windows.
   const atlas = tex.cover?.image && tex.finish?.image && typeof document !== 'undefined'
     ? atlasPixels(tex.cover, tex.finish, { compact: compactAtlas }) : null;
@@ -610,7 +611,6 @@ export function createLawnBlades(world, tex, { compactAtlas = false, streetItems
   const veg = vegUniforms();
   const common = { shade: { value: tex.shade }, bounds: { value: new THREE.Vector4(minX, minZ, maxX - minX, maxZ - minZ) },
     uNight: { value: 0 }, uCloud: { value: 0 }, ...tex.weatherUniforms, ...veg };
-  const reach = compactAtlas ? REACH.medium : REACH.high;
   const radius = Math.ceil(reach.far / STEP) + 1;
   // The blades stand in the ground's light, through any weather.
   const light = { uSunColor: { value: new THREE.Color(...GROUND_SUN) }, uAmbient: { value: new THREE.Color(...GROUND_AMBIENT) } };

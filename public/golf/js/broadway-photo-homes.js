@@ -5,6 +5,7 @@
 // 614297, 404797611, 580910100, 249774141 and 1018454096 (no unobstructed
 // frontal view with a confident identification), 423268321 (too distant).
 import { frontage as bwyFrontage, applyStreetFit as bwyApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: bwyWhite, coal: bwyCoal, sash: bwySash, door: bwyDoor, lamp: bwyLamp,
   drain: bwyDrain, porch: bwyPorch, cladding: bwyCladding, bed: bwyBed, bush: bwyBush,
@@ -67,8 +68,8 @@ bwySurvey('Broadway Street', [924.16, 1382.83], [
   [900620413, [2559, 2555, 2557], {
     style: bwySiding('#ebe3c2', '#5a4e46', bwyRust),
     fit: bwyBase(.6, 'brick', '#84483a'),
-    add: [bwyPorch(.02, .64, 2.1, 'shed', 3, { roofRise: .35, postWidth: .2, colour: bwyRust, postColour: '#3e3433',
-        deckColour: '#7e7469', postBase: { colour: '#84483a', material: 'brick', width: .4, height: .95, toGrade: true } }),
+    add: [bwyPorch(.02, .64, 2.1, 'shed', 3, { roofRise: 1.04, postWidth: .2, colour: bwyRust, postColour: '#3e3433',
+        deckColour: '#7e7469', postBase: { colour: '#84483a', material: 'brick', width: .4, height: .95, toGrade: true }, eave: 2.16, datum: 243.89 }),
       { ...bwyCladding(.02, .64, 'brick', '#84483a', .95), face: 'front' },
       bwyDoor(.36, '#efe7cc', .5), bwyLamp(.28), bwySash(.14, .8, null, 1.05, 1.25), bwySash(.52, .8, null, 1.05, 1.25),
       bwySash(.82, .9, null, 1.0, 1.3), bwyDrain(.64),
@@ -185,21 +186,22 @@ bwySurvey('Broadway Street', [923.35, 1310.83], [
   // slim white posts across the south part with a maroon fascia.
   [850609996, [2567, 2563, 2570], {
     front: 4.69,
-    style: bwySiding('#eeeae2', '#aa8465', '#e2dcd1'),
+    style: { ...bwySiding('#eeeae2', '#aa8465', '#e2dcd1'), form: 'two-storey', storeys: 2 },
     fit: { ...bwyBase(.2, 'concrete', '#a4a197'),
       // 2567 shows the asymmetric west gable. Transverse laser profiles
       // crest north of the footprint centre, above the upstairs sash.
-      parts: [{ c: [939, 1304.1], w: 12.9, d: 11.9, angle: 1.548, type: 'gable',
-        ridgeDir: 1.548, ridgeAt: [939, 1301.7], eave: 3.1, ridge: 7.8, datum: 244.289 }],
+      parts: sections(3.1192, 244.57, [939.32, 1302.11, 6.2, 12.2, 4.8, 7.4, 'gable', 'd'], [941.36, 1305.91, 2.5, 3.5, 4.9, 6.6]),
     },
-    add: [{...bwySash(.29, 1.04, null, .74, 1.63), frame:'#663d34'}, bwyGableLight(.29, .77, 3.4, 1.24), bwyVent(.29, 4.99),
-      bwyPorch(.46, .98, 4.3, 'shed', 2, { floorOffset: -.32, roofRise: .18, postWidth: .1, colour: bwyRust, postColour: bwyWhite, stepWidth: .2,
-        roofColour: '#d9d6cf', concreteColour: '#b3afa6' }),
-      bwyDoor(.7, bwyWhite, .5), bwyLamp(.65), bwyDrain(.01), bwyDrain(.5),
+    add: [
+      
+      bwyDrain(.01), 
       ...bwyLights('left', [.3, .7]),
-      ...bwyLights('right', [.3, .6]), ...bwyLights('back', [.5])],
+      ...bwyLights('back', [.5]),
+      { ...bwySash(.38, 1.04, null, .74, 1.63), frame: '#663d34' }, bwyVent(.38, 6.0), { ...bwyDoor(.12, bwyWhite, .5), face: 'right' }, bwyDrain(.73), ...bwyLights('right', [.3, .45], .8, .8, 1.4), ...bwyLights('right', [.2, .4], .8, 3.5, 1.3), ...bwyLights('left', [.3, .7], .8, 3.5, 1.3),
+      { ...bwySash(.38, .85, null, 3.35, 1.35), frame: '#663d34' }, bwyPorch(0, .52, 5.0, 'shed', 3, { face: 'right', eave: 2.4, datum: 244.57, roofRise: 1.0, floorOffset: -.3, postWidth: .12, colour: bwyRust, postColour: bwyWhite, roofColour: '#aa8465', concreteColour: '#b3afa6' })],
     planting: [bwyBush(.97, 1.4, 1.4, '#3e5e2c', 1.0)],
     driveway: bwyDrive([[932.4, 1307.2], [928.2, 1307.2], [923.8, 1307.2]], 4.15),
+    outline: [[945.16, 1299.07], [945.33, 1306.87], [939.73, 1307.0], [939.69, 1305.0], [933.49, 1305.14], [933.36, 1299.34]],
   }],
 ]);
 
