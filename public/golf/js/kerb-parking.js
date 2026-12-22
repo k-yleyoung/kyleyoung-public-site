@@ -162,8 +162,8 @@ export function outside(poly, hole) {
 export const inside = (x, z, ring) => {
   let hit = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [ax, az] = ring[i], [bx, bz] = ring[j];
-    if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) hit = !hit;
+    const a = ring[i], b = ring[j], ax = a[0], az = a[1], bz = b[1]; // by index: asked a million times for one big lot
+    if ((az > z) !== (bz > z) && x < (b[0] - ax) * (z - az) / (bz - az) + ax) hit = !hit;
   }
   return hit;
 };
