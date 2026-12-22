@@ -17,6 +17,16 @@ import { markDoorGlass } from './car-theft-glass.js';
 import { seatDriver } from './car-driver.js';
 import { uploadPrefix } from './upload-prefix.js';
 
+/** Models last built about twenty years ago (car-body.js): their paint has aged. */
+const OLD_MODELS = new Set(['sedan2000', 'extcab']);
+/** A car's own number from its id, 1/255 to 1: its dirt, paint type, seat trim and plate. 0 (no id) leaves these to its colour. */
+function carSeed(id) {
+  if (id === undefined || id === null) return 0;
+  let h = 2166136261;
+  for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return (1 + (h >>> 0) % 255) / 255;
+}
+
 /** Indicator lamps drawn at once (4 per hazard car); bounded for mobile. */
 const SIGNAL_LAMPS = 96;
 const SIGNAL_AMBER = [1, 0.5, 0.04];
@@ -81,6 +91,15 @@ export class Mesher {
     /** Door and glass tags per vertex ([door, hinge x, hinge z, pane + 1]), kept only once a tag is set. */
     /** @type {number[]} */ this.d = [];
     /** @type {number[] | null} */ this.tag = null;
+    /** Per-vertex details for the paint shader, [finish, a, b, c] with finish 0 for none, kept only once one is set. */
+    /** @type {number[]} */ this.x = [];
+  }
+
+  /** Give the triangle just added a finish and three details per corner (car-parts.js FINE); its colour stays its class. */
+  detail(finish, a, b, c) {
+    const { x } = this, before = (this.p.length / 3 - 3) * 4;
+    while (x.length < before) x.push(0);
+    x.push(finish, a[0], a[1], a[2], finish, b[0], b[1], b[2], finish, c[0], c[1], c[2]);
   }
 
   /** Tag the vertices just added with the current `tag` (zero-filled before the first tag). */
@@ -242,6 +261,10 @@ export class Mesher {
     if (this.d.length) {
       while (this.d.length < this.p.length / 3 * 4) this.d.push(0);
       g.setAttribute('aDoor', new THREE.Float32BufferAttribute(this.d, 4));
+    }
+    if (this.x.length) {
+      while (this.x.length < this.p.length / 3 * 4) this.x.push(0);
+      g.setAttribute('aDetail', new THREE.Float32BufferAttribute(this.x, 4)); // folded into colour and finish by markFinishes
     }
     g.computeBoundingBox();
     g.computeBoundingSphere();
@@ -1832,7 +1855,7 @@ export class VehicleViews {
     tagDoorGlass(geometry, close, kind);
     addCrumpleMask(geometry, spec);
     const attribute = n => new THREE.InstancedBufferAttribute(new Uint8Array(cap * n), n, true).setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute('aVehicleState', attribute(2));
+    geometry.setAttribute('aVehicleState', attribute(4));
     geometry.setAttribute('aDriver', attribute(4));
     geometry.setAttribute('aDentZone', attribute(4));
     // Door swing per door (front left, front right, rear left, rear right), and the latest blow with the glass:
@@ -2082,7 +2105,7 @@ export class VehicleViews {
       if (braking) appearance |= VEHICLE_LAMP.BRAKE;
       if (reversing) appearance |= VEHICLE_LAMP.REVERSE;
     }
-    mesh.geometry.attributes.aVehicleState.setXY(i, v.wrecked ? .19 : .5 + .5 * k, appearance / 255);
+    mesh.geometry.attributes.aVehicleState.setXYZW(i, v.wrecked ? .19 : .5 + .5 * k, appearance / 255, look.seed, look.age);
     // Zero in the fourth byte keeps distant cars on the simple silhouette.
     if ((appearance & VEHICLE_DRIVER) && distance < 75 ** 2) {
       seatDriver(mesh.geometry.attributes.aDriver, i, spin, v, steer, speed, this.time, distance < 16 ** 2);
@@ -2197,7 +2220,10 @@ export class VehicleViews {
     if (known && known.kind === v.kind && known.trimId === trimId && known.variant === variant && known.long === long) return known;
     const trim = vehicleTrim(v.kind, v.trimId ?? v.id);
     const family = this.kinds[trim?.model ?? v.kind] ?? this.kinds.car;
-    return { kind: v.kind, trimId, variant, long, trim, family, K: this.#model(family, v, trim),
+    const K = this.#model(family, v, trim), seed = carSeed(v.trimId ?? v.id);
+    // Older models are older cars; the newest are up to ten years old. Trims and the player's own are well kept.
+    const years = seed * 7.13 % 1, age = trim || !/^(park|traffic):/.test(v.id ?? '') ? .12 : OLD_MODELS.has(K.variant) ? .55 + .45 * years : .6 * years * years;
+    return { kind: v.kind, trimId, variant, long, trim, family, K, seed, age,
       exotic: /^exotic:(\w+)$/.exec(v.id ?? v.trimId ?? '')?.[1] };
   }
 
