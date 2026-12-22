@@ -62,6 +62,7 @@ export function navigable(world,level,x,z,heading) {
 export function cruise(b,dt,i,route,world,level) {
   const steer=i.strafe||i.dpadSteer||0;
   const thrust=Math.max(i.forward||0,i.throttle||0)-Math.max(-i.forward||0,i.brake||0);
+  b.thrust=thrust; // for the sound of the outboard
   dt=Math.min(dt,.3);
   while(dt>0) {
     const h=Math.min(dt,1/60);

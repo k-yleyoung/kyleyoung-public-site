@@ -1,7 +1,8 @@
 import { readComfort, saveComfort, tuneMovement, comfortSettings } from './player-comfort.js';
 import { trafficSignalList } from './streetscape-photo-fixtures.js';
 import { Indicators } from './road-instruments.js';
-import { trafficSignalSide } from './car-signals.js';
+import { signalLit, trafficSignalSide } from './car-signals.js';
+import { sceneOf } from './indoor-audio.js';
 import { CrossingCourtesy } from './crossing-courtesy.js';
 import { NightSession } from './night-session.js';
 import { printPortrait } from './square-activities.js';
@@ -1514,7 +1515,7 @@ export class Roam {
     else if (name === 'swing') s.noise(0.08, { type: 'highpass', freq: 1800, gain: 0.15 * g, attack: 0.03 });
     else if (name === 'empty') s.tone(1900, 0.025, { type: 'square', gain: 0.06 });
     else if (name === 'reload') { s.tone(700, 0.03, { type: 'square', gain: 0.06 }); setTimeout(() => s.tone(520, 0.04, { type: 'square', gain: 0.07 }), 90); }
-    else if (name === 'pickup') [660, 880].forEach((f, k) => setTimeout(() => s.tone(f, 0.08, { type: 'triangle', gain: 0.18 }), k * 70));
+    else if (name === 'pickup') [660, 880].forEach((f, k) => s.tone(f, 0.08, { type: 'triangle', gain: 0.18, when: k * 0.07, bus: s.alert }));
     else if (name === 'siren') { s.tone(740, 0.4, { type: 'triangle', gain: 0.05 }); setTimeout(() => s.tone(560, 0.4, { type: 'triangle', gain: 0.05 }), 450); }
     else if (name === 'busted') s.tone(330, 0.5, { type: 'sawtooth', gain: 0.1, slide: -160 });
     else if (name === 'impact') {
@@ -1525,7 +1526,6 @@ export class Roam {
       if (g > .36) s.noise(.4, { type: 'highpass', freq: wood ? 2100 : 4100, gain: .31 * g, attack: .09 });
       if (contact?.scrape > 5) s.noise(.45, { freq: wood ? 560 : 2730, q: 3, gain: .26 * g, attack: .045 });
     }
-    else if (name === 'door') s.noise(0.085, { type: 'bandpass', freq: 470, gain: 0.25 * g });
   }
 
   /** Crates, tracers and muzzle flashes. */
@@ -2220,7 +2220,7 @@ export class Roam {
     this.chassis.reset();
     this.driftChain.cancel();
     this.sinkTimer = 0;
-    this.sfx('door', 0.75);
+    this.game.sound?.board?.(v, c.traffic != null); // door and starter (audio.js)
     if (v.kind === 'heli') this.hud.showNotice(this.device === 'pad' ? 'Hold RT to spin up and lift off' : this.device === 'touch' ? 'Hold Up to spin up and lift off' : 'Hold Space to spin up and lift off');
     this.emit('enter', { vehicleId: v.id, kind: v.kind, seat: 0 });
     return true;
@@ -2289,8 +2289,7 @@ export class Roam {
     this.syncFromAvatar();
     this.seatMotion = this.avatar.onGround && v ? getOut(v, this.avatar, this.time) : null;
     this.cam.alignUntil = this.time + 0.35;
-    this.game.sound?.drive?.(null);
-    this.sfx('door', 0.75);
+    this.game.sound?.leave?.(v); // the engine runs down, then the door
     this.emit('exit', { vehicleId: v?.id ?? null, kind: v?.kind ?? null });
     return true;
   }
@@ -2848,6 +2847,7 @@ export class Roam {
     if (!sound.street) return;
     if (!outdoors) {
       sound.street(null);
+      sound.around?.(live ? sceneOf(this) : null); // a room, with the town through its walls, or the golf course
       return;
     }
     const heading = vehicle?.heading ?? p.heading;
@@ -2861,7 +2861,9 @@ export class Roam {
       x: ear?.x ?? p.x, y: ear?.y ?? p.y + (driving ? 0.7 : 1.55), z: ear?.z ?? p.z, yaw: this.cam.yaw, vx, vz,
       groundY: this.world.heightAt(p.x, p.z), cabin: driving && !VEHICLES[vehicle.kind]?.openCabin,
       weather: this.visibleWeather, world: this.world, // the town's birds, insects and bells (ambient-audio.js)
+      swim: p.mode === 'swim', fall: this.flight?.chute?.c, // strokes, and the wind of a parachute jump (audio.js)
     };
+    if (driving) sound.signals?.(this.indicators?.side, signalLit(this.time)); // the relay ticks with the lamps
     const budget = this.tier === 'low' ? 2 : this.tier === 'high' ? 4 : 3;
     sound.street(listener, this.systems.traffic.cars, this.chase ? [] : this.systems.police.units, budget);
     for (const e of this.systems.trafficEvents ?? []) if (e.type === 'horn') sound.horn?.(e, listener, e.brief);
