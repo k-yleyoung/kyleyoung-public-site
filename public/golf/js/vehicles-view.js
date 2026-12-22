@@ -19,7 +19,7 @@ import { seatDriver } from './car-driver.js';
 import { uploadPrefix } from './upload-prefix.js';
 import { forgetGroup, releaseGroup } from './gpu-release.js';
 import { weldVertices } from './weld-vertices.js';
-import { engineSmoke, strikeSparks, tailFlame } from './effect-recipes.js';
+import { coldExhaust, engineSmoke, strikeSparks, tailFlame } from './effect-recipes.js';
 
 /** Models last built about twenty years ago (car-models.js): their paint has aged. */
 const OLD_MODELS = new Set(['sedan2000']);
@@ -715,7 +715,7 @@ const WARM_AHEAD = 30;
 const WARM_SLICE = 4;
 const WARM_STEPS = 4;
 // What may smoke and strike sparks in one frame: x, y, z, rate a second, how badly hurt, the car's vx and vz, and
-// what it is (0 engine, 1 wreck, 2 tailpipe); then x, y, z, vx, vz, rate and the road under it.
+// what it is (0 engine, 1 wreck, 2 tailpipe on fire, 3 its breath in the cold); then x, y, z, vx, vz, rate and the road under it.
 const EMIT_MAX = 24, EMIT = 8;
 const SPARK_EMIT_MAX = 12, SPARK_EMIT = 7;
 /** Puffs a second over all the smoking cars in view, and how far off sparks are still struck (m). */
@@ -1039,6 +1039,7 @@ export class VehicleViews {
     if (spin) spin.look = look;
     const speed = Number.isFinite(v.speed) ? v.speed : 0;
     if (v.boosting && !v.wrecked && !v.burnt && K.kind !== 'heli' && K.kind !== 'cart') this.#queueTurbo(K, root, heading, speed);
+    else if (this.dust?.snow > 0.1) this.#queueBreath(v, K, root, heading, speed);
     if (spin && K.wheels.length) {
       const turn = (speed * this.dt) / K.wheels[0].r;
       spin.wheel = (spin.wheel + turn) % (Math.PI * 2);
@@ -1237,6 +1238,7 @@ export class VehicleViews {
       else a = (t * 24 * rotor) % (Math.PI * 2);
       const [mx, my, mz, md] = K.rotors.main;
       const [tx, ty, tz, td] = K.rotors.tail;
+      if (!this.indoor) this.dust?.wash(x, y, z, rotor, md, this.dt, this.eye);
       this.rotorBlur?.place(root, rotor, a);
       if (this.nRotors + 2 <= this.rotors.instanceMatrix.count && !(this.rotorBlur && RotorBlur.at(rotor) > 0.95)) {
         // Main rotor: two blades spinning about the mast with a slight droop at rest; at speed only their blur shows.
@@ -1409,7 +1411,8 @@ export class VehicleViews {
         n -= 1;
         // Between this frame's place and the last one's, so a fast car leaves a trail and not a row of puffs.
         const back = rnd() * dt, x = E[o] - E[o + 5] * back, z = E[o + 2] - E[o + 6] * back;
-        if (E[o + 7] === 2) tailFlame(P, rnd, E[o], E[o + 1], E[o + 2], E[o + 5], E[o + 6], time);
+        if (E[o + 7] === 3) coldExhaust(P, rnd, x, E[o + 1], z, E[o + 5], E[o + 6], time);
+        else if (E[o + 7] === 2) tailFlame(P, rnd, E[o], E[o + 1], E[o + 2], E[o + 5], E[o + 6], time);
         else engineSmoke(P, rnd, x, E[o + 1], z, E[o + 5], E[o + 6], time, E[o + 4], E[o + 7] === 1);
       }
     }
@@ -1432,7 +1435,22 @@ export class VehicleViews {
     this.emit[e + 7] = v.wrecked ? 1 : 0;
   }
 
-  #queueTurbo(K, root, heading, speed) {
+  /** In the cold an idling engine's exhaust shows; a moving car leaves it behind too thin to see. */
+  #queueBreath(v, K, root, heading, speed) {
+    if (v.wrecked || v.burnt || !occupied(v) || Math.abs(speed) > 9 || this.emitCount >= EMIT_MAX || K.kind === 'heli' || K.kind === 'cart') return;
+    const o = root.elements;
+    if (this.eye && (this.eye.x - o[12]) ** 2 + (this.eye.z - o[14]) ** 2 > 45 ** 2) return;
+    this.#tailpipe(K, root);
+    const e = this.emitCount++ * EMIT;
+    this.emit[e] = this._p.x; this.emit[e + 1] = this._p.y; this.emit[e + 2] = this._p.z;
+    this.emit[e + 3] = 7 - 0.5 * Math.abs(speed);
+    this.emit[e + 4] = 0;
+    this.emit[e + 5] = Math.sin(heading) * speed; this.emit[e + 6] = -Math.cos(heading) * speed;
+    this.emit[e + 7] = 3;
+  }
+
+  /** Where the exhaust comes out, into this._p. */
+  #tailpipe(K, root) {
     const exhaust = K.exhaust ??= (() => {
       let tailZ = 1.95;
       if (K.hitch == null && K.glows?.length) {
@@ -1447,6 +1465,10 @@ export class VehicleViews {
       return [-0.36, 0.28, tailZ];
     })();
     this._p.set(exhaust[0], exhaust[1], exhaust[2]).applyMatrix4(root);
+  }
+
+  #queueTurbo(K, root, heading, speed) {
+    this.#tailpipe(K, root);
     if (this.sparkEmitCount < SPARK_EMIT_MAX) {
       const e = this.sparkEmitCount++ * SPARK_EMIT;
       const blast = Math.max(9, Math.abs(speed) * 0.45 + 7);

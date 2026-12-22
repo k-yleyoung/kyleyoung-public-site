@@ -217,7 +217,7 @@ export class RiverAir {
     this.frame = frame ?? (manual && book ? book.take(book.frames.find((a) => a.spec === spec && a.home && a.state === 'parked')) : null);
     this.state.assist = this.assist;
     this.ground = (x, z) => r.world.terrainHeightAt(x, z);
-    this.fx = manual ? new FlightFx(r.scene, r.game.sound) : null;
+    this.fx = manual ? new FlightFx(r.scene, r.game.sound, r) : null;
     this.group = new THREE.Group();
     this.bird = aircraft(spec, false);
     prepare(spec.id, 2); prepare(spec.id, COCKPIT); // made while the engine starts
@@ -517,6 +517,7 @@ export class RiverAir {
     r.contacts.begin(f.x, f.z);
     this.drawStreets(f.x, f.z, night);
     r.contacts.end();
+    r.awayEffects?.(r.scene);
     drawFrame(r.renderer, r.lighting, r.scene, camera, r.visibleWeather, r.weatherFrame.graphicsRung); // linear-frame.js
   }
 }

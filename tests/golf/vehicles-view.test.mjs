@@ -254,6 +254,27 @@ test('a hurt engine steams, then smokes; a wreck smoulders; a burning car leaves
   assert.equal(smoke({ health: 0, wrecked: true, burning: true }).puffs, 0);
 });
 
+test('an idling car breathes white in the snow, not in summer, empty, wrecked or at speed', () => {
+  const breath = (state = {}, snow = 0.6) => {
+    const views = new VehicleViews(VEHICLES, { max: 4 }), P = new EffectParticles('high');
+    views.effects = () => P;
+    views.dust = { snow, drive() {}, wash() {} };
+    for (let f = 0; f <= 60; f++) {
+      views.begin({ x: 0, y: 2, z: 20 });
+      views.add({ id: 'a', kind: 'car', x: 0, y: 0, z: 0, heading: 0, speed: 0, maxHealth: 100, health: 100, occupied: true, ...state });
+      views.end(f / 30);
+    }
+    const out = { puffs: P.nextSoft, z: P.store[2] };
+    views.dispose();
+    P.dispose();
+    return out;
+  };
+  const idle = breath();
+  assert.ok(idle.puffs > 6 && idle.puffs < 24, `${idle.puffs}`);
+  assert.ok(idle.z > 1.5, 'behind the car');
+  for (const still of [breath({}, 0), breath({ occupied: false }), breath({ health: 0, wrecked: true, burning: true }), breath({ speed: 15 }), breath({ z: -80 })]) assert.equal(still.puffs, 0);
+});
+
 test('an indoor view builds no distant bodies, and still paints every kind of vehicle', t => {
   const views = new VehicleViews(VEHICLES, { max: 2, indoor: true });
   t.after(() => views.dispose());

@@ -18,7 +18,7 @@ function drop(P, rnd, x, y, z, vx, vy, vz, time, life, floorY) {
   P.emit(FX.DROP, x, y, z, vx, vy, vz, time, life, 0.006 + rnd() * rnd() * 0.012, 0.005, G, 0.5, 0.86, 0.90, 0.93, 0.85, rnd(), floorY);
 }
 /** White water: a torn sheet that falls (`weight` 1) or a mist that hangs (0). */
-function foam(P, rnd, x, y, z, vx, vy, vz, time, life, s0, s1, floorY, a, weight = 1, wind = 0.2) {
+export function foam(P, rnd, x, y, z, vx, vy, vz, time, life, s0, s1, floorY, a, weight = 1, wind = 0.2) {
   const v = 0.80 + rnd() * 0.12;
   P.emit(FX.PUFF, x, y, z, vx, vy, vz, time, life, s0, s1, G * weight + 0.25, weight > 0.5 ? 0.8 : 1.8, v, v * 1.02, v * 1.035, a, rnd(), floorY, 1, 0, 1, wind);
 }

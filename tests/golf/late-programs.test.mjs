@@ -14,6 +14,7 @@ const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const { Tower } = await import('../../public/golf/js/local-tower.js');
 const { WorldTradeCenter } = await import('../../public/golf/js/local-wtc.js');
 const { StreetWeatherEffects } = await import('../../public/golf/js/street-weather-effects.js');
+const { weatherParticles } = await import('../../public/golf/js/seasonal-weather.js');
 const { buildSigns } = await import('../../public/golf/js/houses.js');
 
 /** What tells programs apart here (three.js WebGLPrograms.getParameters). */
@@ -28,12 +29,13 @@ const kinds = (root, name = '') => new Set((function* () {
 test('each stand-in is of the kind it stands in for', async () => {
   const url = new URL('../../public/golf/data2/', import.meta.url);
   const world = await loadCityWorld(url.href, null, async p => new Response(await readFile(new URL(p))));
-  const lighting = { uStreetNight: { value: 0 } }, late = latePrograms(world, 'low', lighting);
+  const lighting = { uStreetNight: { value: 0 }, uNight: { value: 0 } }, late = latePrograms(world, 'low', lighting);
   assert.equal(latePrograms(world, 'low', lighting), late, 'made once, and kept');
   const rain = []; // as roam.js makes them when it first rains
   new StreetWeatherEffects({ add: (...list) => rain.push(...list) }, 'low', world, lighting);
   const source = root => { const list = []; root.traverse(o => { if (o.material?.isShaderMaterial) list.push([o.name, o.material.defines, o.material.vertexShader, o.material.fragmentShader]); }); return list; };
-  assert.equal(rain.flatMap(source).length, 3);
+  assert.equal(rain.flatMap(source).length, 2);
+  for (const funnel of [false, true]) weatherParticles({ tier: 'low', scene: { add: mesh => rain.push(mesh) }, view: { textures: { weatherUniforms: lighting } }, world, cam: { yaw: 2 }, focusXZ: () => [9, 9] }, funnel);
   assert.deepEqual(source(late), rain.flatMap(source));
   assert.ok(kinds(late.getObjectByName('police-chase')).size > 5);
   const only = name => { const [kind, ...more] = kinds(late, name); assert.ok(kind && !more.length, name); return kind; };

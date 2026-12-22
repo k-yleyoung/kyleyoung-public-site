@@ -8,7 +8,9 @@ import { buildStreetItems } from './streetkit.js';
 import { FIXTURE } from './destruct-state.js';
 import { pointInPolygon } from './destruct-collide.js';
 import { hydrantJet } from './water-fx.js';
+import { shakenLeaves } from './effect-recipes.js';
 
+const LEAF = [0.066, 0.088, 0.026]; // linear
 const TREE_LIMIT = 24;
 const SIGNS = /(^|-)(sign|stop|street-name|speed-limit|route-marker|crossbuck)(-|$)/;
 
@@ -629,6 +631,8 @@ export class FixtureView {
     if (body) this.fallen.push({ fixture: f, mesh: group, body, top: h / 2 });
     this.treeVersion = -1;
     this.dv.dust(x, g + 0.5, z, 1, 0.6);
+    const P = this.dv.roam?.combatFx?.outdoors;
+    if (P) shakenLeaves(P, Math.random, x, g + h * 0.62, z, g, this.dv.roam.time, Math.min(cr, h * 0.4), h * 0.45, 70, LEAF);
     while (this.trees.size > TREE_LIMIT) {
       const [k, old] = this.trees.entries().next().value;
       this.trees.delete(k);

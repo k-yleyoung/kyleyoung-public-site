@@ -6,6 +6,7 @@ import { buildSigns } from './houses.js';
 import { Trail } from './airport-air-view.js';
 import { PoliceView } from './police-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
+import { weatherParticles } from './seasonal-weather.js';
 
 let group = null;
 
@@ -24,9 +25,10 @@ export function latePrograms(world, tier, lighting) {
   add('tower columns', new THREE.InstancedMesh(shape, new THREE.MeshPhongMaterial(), 1));
   // Nothing but corners: the wires of a pole that was knocked over (destruct-fixtures.js).
   add('downed wires', new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', shape.attributes.position), new THREE.MeshBasicMaterial()));
-  // The real ones for the rest: rain, its splashes and the wheels' spray (roam.js makes them when it first rains), and
+  // The real ones for the rest: rain and its splashes (roam.js makes them when it first rains), and
   // the police cars' light bars, door markings, flares and searchlight (police-chase.js, once the game is on).
   new StreetWeatherEffects(group, tier, world, lighting);
+  for (const funnel of [false, true]) weatherParticles({ tier: 'low', scene: group, view: { textures: { weatherUniforms: lighting } }, world, cam: { yaw: 0 }, focusXZ: () => [0, 0] }, funnel); // the sky menu's snow and tornado
   new PoliceView({ scene: group });
   return group;
 }

@@ -162,6 +162,38 @@ export function engineSmoke(P, rnd, x, y, z, vx, vz, time, hurt, wreck = false) 
     0.14, steam ? 0.9 + rnd() * 0.4 : 1.3 + rnd() * 0.9, -0.7, 1.5, g, g, g * (steam ? 1.03 : 1), steam ? 0.26 + 0.2 * hurt : 0.34 + 0.34 * hurt, rnd(), NO_FLOOR, 1, 0, 1, 0.9);
 }
 
+/** Water turning to cloud in cold air behind an idling tailpipe; (vx, vz) is the car's own speed. */
+export function coldExhaust(P, rnd, x, y, z, vx, vz, time) {
+  const g = 0.72 + rnd() * 0.12;
+  P.emit(FX.PUFF, x, y, z, vx * 0.6 + (rnd() - 0.5) * 0.3, 0.12 + rnd() * 0.2, vz * 0.6 + (rnd() - 0.5) * 0.3, time - rnd() * 0.03, 0.9 + rnd() * 1.3, 0.05, 0.38 + rnd() * 0.35, -0.22, 1.7,
+    g, g, g * 1.02, 0.17, rnd(), NO_FLOOR, 1, 0, 1, 0.7);
+}
+
+/**
+ * One wheel's spray off a wet road at `speed` m/s, the car heading (sn, -cs): drops thrown up behind the tyre, and the
+ * mist the car drags along in its wake, thin in town and a rolling cloud on the highway. `wet` 0-1.
+ */
+export function roadSpray(P, rnd, x, floorY, z, sn, cs, side, speed, wet, time) {
+  const fast = Math.min(1, Math.max(0, speed - 5) / 22), along = 0.16 + rnd() * 0.22, out = side * (0.3 + rnd() * 0.9), v = 0.66 + rnd() * 0.1;
+  P.emit(FX.PUFF, x, floorY + 0.14, z, sn * speed * along + cs * out, 0.5 + rnd() * 0.7 + 1.1 * fast, -cs * speed * along + sn * out, time, 0.55 + rnd() * 0.5 + 1.3 * fast,
+    0.13 + 0.1 * rnd(), (0.55 + rnd() * 0.45) * (1 + 1.9 * fast), 0.5, 1.5, v, v * 1.02, v * 1.05, (0.07 + 0.20 * fast) * wet, rnd(), floorY, 1, 0, 1, 0.7);
+  for (let i = 0; i < 2; i++) {
+    const up = 0.6 + rnd() * (0.8 + 2.2 * fast), off = (rnd() - 0.35) * 0.25;
+    P.emit(FX.DROP, x + (rnd() - 0.5) * 0.12, floorY + 0.05, z + (rnd() - 0.5) * 0.12, sn * speed * off + cs * out * 1.3, up, -cs * speed * off + sn * out * 1.3, time, 0.9, 0.004 + rnd() * 0.006, 0.003, 9.8, 0.6,
+      0.72, 0.77, 0.80, 0.55 * wet, rnd(), floorY, 0.02 + 0.02 * fast);
+  }
+}
+
+/** Leaves and twigs shaken or torn loose: they flutter down slowly and lie about. `color` linear. */
+export function shakenLeaves(P, rnd, x, y, z, floorY, time, wide, high, count, color) {
+  const m = Math.max(3, Math.round(count * share(P)));
+  for (let i = 0; i < m; i++) {
+    const a = rnd() * TAU, r = Math.sqrt(rnd()) * wide, v = 0.6 + rnd() * 0.8, size = 0.014 + rnd() * 0.022, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+    P.emit(FX.CHIP, px, y + (rnd() - 0.4) * high, pz, Math.cos(a) * rnd() * 2.2, rnd() * 1.6, Math.sin(a) * rnd() * 2.2, time + rnd() * 0.5, 5 + rnd() * 7, size, size, 3.6, 2.6 + rnd() * 1.6,
+      color[0] * v, color[1] * v, color[2] * v, 1, rnd(), floorY + 0.01, 0.6 + rnd(), 0, 1, 0.8);
+  }
+}
+
 /** Unburnt fuel lighting in a tailpipe: a lick of flame that keeps up with the car and leaves a wisp. */
 export function tailFlame(P, rnd, x, y, z, vx, vz, time) {
   P.emit(FX.PUFF, x, y, z, vx * 0.86, 0.1, vz * 0.86, time - rnd() * 0.02, 0.16 + rnd() * 0.12, 0.055, 0.16 + rnd() * 0.10, 0, 3, 0.03, 0.035, 0.05, 0.8, rnd(), NO_FLOOR, 0.5, 1.5, 6);

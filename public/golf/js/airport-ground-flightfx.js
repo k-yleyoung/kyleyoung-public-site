@@ -1,89 +1,39 @@
 // Ground effects for the flyable aircraft: prop wash blowing dust back off the grass and paving while the engine runs
 // on the ground, the cough of exhaust when the engine catches after the starter, tyre smoke at touchdown, and their
 // sounds (starter whine over the compression strokes, the catch, the tyre chirp) through the game's master gain so
-// mute and the browser's audio policy apply. One pooled point batch (no per-frame allocation); river-air.js drives it.
-import * as THREE from 'three';
+// mute and the browser's audio policy apply. What it throws up goes into the town's particles; river-air.js drives it.
+import { FX } from './effect-particles.js';
 import { ENGINE_START } from './municipal-ramp.js';
 
-const MAX = 192;
 const GROUND_PHASES = ['start', 'taxi', 'roll', 'rotate', 'brake', 'parked', 'ground']; // 'ground': hand-flown taxi (airport-ground-roll.js)
-const VERTEX = /* glsl */ `
-attribute vec4 aData; // size (m), alpha, shade (0 dust .. 1 smoke), warmth (exhaust)
-uniform float uViewport;
-varying vec3 vData;
-void main() {
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = clamp(aData.x * projectionMatrix[1][1] * uViewport * 0.5 / max(-mv.z, 0.1), 1.0, 256.0);
-  vData = aData.yzw;
-  gl_Position = projectionMatrix * mv;
-  if (aData.y < 0.003) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-}`;
-const FRAGMENT = /* glsl */ `
-uniform vec3 uDust, uSmoke, uExhaust;
-uniform float uLight;
-varying vec3 vData;
-void main() {
-  vec2 d = gl_PointCoord * 2.0 - 1.0;
-  float r2 = dot(d, d);
-  if (r2 > 1.0) discard;
-  float soft = (1.0 - r2) * (1.0 - r2);
-  vec3 colour = mix(mix(uDust, uSmoke, vData.y), uExhaust, vData.z) * uLight;
-  gl_FragColor = vec4(colour, vData.x * soft);
-}`;
+// Linear colours of what is in the air: dust, white smoke, exhaust.
+const DUST = [0.36, 0.31, 0.23], SMOKE = [0.72, 0.72, 0.70], EXHAUST = [0.10, 0.11, 0.13];
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
 export class FlightFx {
-  constructor(scene, sound = null) {
+  /** `town`: whose particles it uses ({ time, combatFx }, roam.js); without one it only makes its sounds. */
+  constructor(scene, sound = null, town = null) {
     this.scene = scene;
     this.sound = sound?.ctx && sound.master ? sound : null;
-    this.p = new Float32Array(MAX * 3); // position
-    this.d = new Float32Array(MAX * 4); // size, alpha, shade, warmth
-    this.v = new Float32Array(MAX * 3);
-    this.life = new Float32Array(MAX); // remaining 0..1 (0 = free)
-    this.span = new Float32Array(MAX); // seconds
-    this.grow = new Float32Array(MAX * 2); // size from, to
-    this.fade = new Float32Array(MAX); // starting alpha
-    this.next = 0;
+    this.town = town;
     this.carry = 0;
     this.last = null; // previous {phase, startT}
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage));
-    geometry.setAttribute('aData', new THREE.BufferAttribute(this.d, 4).setUsage(THREE.DynamicDrawUsage));
-    this.uniforms = {
-      uViewport: { value: 800 },
-      uLight: { value: 1 },
-      uDust: { value: new THREE.Color(0.62, 0.58, 0.5) },
-      uSmoke: { value: new THREE.Color(0.86, 0.86, 0.84) },
-      uExhaust: { value: new THREE.Color(0.34, 0.36, 0.41) },
-    };
-    const material = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: this.uniforms, transparent: true, depthWrite: false });
-    this.points = new THREE.Points(geometry, material);
-    this.points.name = 'flight ground effects';
-    this.points.frustumCulled = false;
-    this.points.renderOrder = 2;
-    scene.add(this.points);
     this.noise = null;
   }
 
   /** One particle: position, velocity, life (s), size from/to (m), alpha, shade (0 dust, 1 white smoke), warmth (exhaust). */
   spawn(x, y, z, vx, vy, vz, life, s0, s1, alpha, shade, warmth = 0) {
-    const i = this.next;
-    this.next = (i + 1) % MAX;
-    const { p, v } = this;
-    p[i * 3] = x;
-    p[i * 3 + 1] = y;
-    p[i * 3 + 2] = z;
-    v[i * 3] = vx;
-    v[i * 3 + 1] = vy;
-    v[i * 3 + 2] = vz;
-    this.life[i] = 1;
-    this.span[i] = life;
-    this.grow[i * 2] = s0;
-    this.grow[i * 2 + 1] = s1;
-    this.fade[i] = alpha;
-    this.d[i * 4 + 2] = shade;
-    this.d[i * 4 + 3] = warmth;
+    const P = this.town?.combatFx?.outdoors;
+    if (!P) return;
+    const v = 0.88 + Math.random() * 0.2, mix = k => ((DUST[k] + (SMOKE[k] - DUST[k]) * shade) * (1 - warmth) + EXHAUST[k] * warmth) * v;
+    P.emit(FX.PUFF, x, y, z, vx, vy, vz, this.town.time - Math.random() * 0.016, life, s0 * 0.6, s1 * 0.6, -0.35, 1.8, mix(0), mix(1), mix(2), Math.min(0.95, alpha * 1.25), Math.random(), undefined, 1, 0, 1, 0.6);
+  }
+
+  /** Burning fuel torn back along an aircraft on fire, `size` metres long at its thickest. */
+  flame(x, y, z, vx, vy, vz, size) {
+    const P = this.town?.combatFx?.outdoors;
+    P?.emit(FX.TONGUE, x, y, z, vx, vy, vz, this.town.time - Math.random() * 0.016, 0.35 + Math.random() * 0.4, size * (0.5 + Math.random() * 0.4), size * (0.8 + Math.random() * 0.7), -2, 1.2, 1, 0.95, 0.9, 0.95, Math.random(), undefined, 1, 1.1 + Math.random() * 0.25, 0, 0.3);
   }
 
   /**
@@ -148,9 +98,6 @@ export class FlightFx {
     } else this.carry = 0;
     const last2 = this.last ?? (this.last = {});
     last2.phase = f.phase; last2.startT = f.startT ?? 0; last2.engine = f.engine; last2.touchdownAt = f.touchdownAt; last2.bounceAt = f.bounceAt;
-    this.uniforms.uLight.value = 1 - 0.72 * (env.night ?? 0);
-    this.uniforms.uViewport.value = env.viewport ?? 800;
-    this.step(dt);
   }
 
   /** Rubber smoke from one main wheel, `x` to the right of and `aft` behind the aircraft's origin: it spins up and trails. */
@@ -161,27 +108,6 @@ export class FlightFx {
       this.spawn(px - s * rand(0, 1.4), ground + rand(0.05, 0.3), pz + c * rand(0, 1.4), s * drag + c * side, rand(0.25, 1.0) * fresh, -c * drag + s * side,
         rand(1.1, 2.3), 0.28 * big, rand(1.9, 3.8) * k * big, 0.5 * k, 0.9);
     }
-  }
-
-  step(dt) {
-    const { p, v, d } = this;
-    for (let i = 0; i < MAX; i++) {
-      if (this.life[i] <= 0) { d[i * 4 + 1] = 0; continue; }
-      const l = (this.life[i] = Math.max(0, this.life[i] - dt / this.span[i]));
-      const drag = Math.exp(-dt * 1.8);
-      v[i * 3] *= drag;
-      v[i * 3 + 1] = v[i * 3 + 1] * drag + dt * 0.35; // warm air and dust drift up a little
-      v[i * 3 + 2] *= drag;
-      p[i * 3] += v[i * 3] * dt;
-      p[i * 3 + 1] += v[i * 3 + 1] * dt;
-      p[i * 3 + 2] += v[i * 3 + 2] * dt;
-      const age = 1 - l;
-      d[i * 4] = this.grow[i * 2] + (this.grow[i * 2 + 1] - this.grow[i * 2]) * Math.sqrt(age);
-      d[i * 4 + 1] = this.fade[i] * Math.min(1, age * 8) * l;
-    }
-    const geo = this.points.geometry;
-    geo.attributes.position.needsUpdate = true;
-    geo.attributes.aData.needsUpdate = true;
   }
 
   // ---- sounds
@@ -271,14 +197,5 @@ export class FlightFx {
     }
   }
 
-  stats() {
-    let live = 0;
-    for (let i = 0; i < MAX; i++) if (this.life[i] > 0) live++;
-    return { live, max: MAX };
-  }
-  dispose() {
-    this.points.removeFromParent();
-    this.points.geometry.dispose();
-    this.points.material.dispose();
-  }
+  dispose() { this.town = null; }
 }

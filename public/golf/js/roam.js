@@ -3005,7 +3005,7 @@ export class Roam {
     this.view.setWeather?.(weather, mode === 'golf', this.camera.position);
     this.cockpit.setCloud(weather.cloud, weather.night);
     if (!this.weatherEffects && (weather.rain > 0.02 || weather.wetness > 0.1)) {
-      this.weatherEffects = new StreetWeatherEffects(this.scene, this.tier, this.world, this.view.textures?.weatherUniforms);
+      this.weatherEffects = new StreetWeatherEffects(this.scene, this.tier, this.world, this.view.textures?.weatherUniforms, this.vviews.effects);
     }
     if (!this.weatherEffects) return;
     Object.assign(this.weatherFrame, weather);

@@ -1,11 +1,12 @@
 // What the tyres raise from the ground they run on: the long plume behind a car on a gravel road, soil and grass torn
 // out of a field, powder off a snowy street, and the smoke of rubber that spins or slides on pavement. Every car that
 // is drawn leaves its own (vehicles-view.js); the player's slides come from tire-trails.js. It all goes into the
-// town's one particle system. Wet ground holds its dust; the spray off a wet road is street-weather-effects.js.
+// town's one particle system, with what a helicopter's rotor blows off the ground. Wet ground holds its dust; the spray off a wet road is street-weather-effects.js.
 import { FX } from './effect-particles.js';
 import { SURFACE } from './config.js';
 import { LOOSE } from './ground-grip.js';
 import { looseUnder } from './vehicle.js';
+import { foam } from './water-fx.js';
 
 /** Linear colours of the dust, how much of it a wheel lifts, and how soon rain ties it down. */
 const GROUND = {
@@ -15,6 +16,8 @@ const GROUND = {
   sand: { dust: [0.56, 0.46, 0.31], stone: [0.45, 0.36, 0.23], amount: 0.8, wet: 1.6 },
   snow: { dust: [0.84, 0.88, 0.94], stone: [0.80, 0.84, 0.90], amount: 0.75, wet: 0 },
 };
+/** What lies about on a street: only a rotor lifts it. */
+const PAVED = { dust: [0.40, 0.37, 0.32], stone: [0.2, 0.19, 0.17], amount: 0.22, wet: 2.5 };
 const FIELD = new Set([SURFACE.ROUGH, SURFACE.FAIRWAY, SURFACE.FRINGE, SURFACE.TEE, SURFACE.GREEN, SURFACE.OB]);
 /** Metres of travel per puff close by, how far off a plume is still drawn, and where it gets coarser. */
 const STEP = { low: 2.2, medium: 1.35, high: 1 };
@@ -81,6 +84,31 @@ export class WheelDust {
       // The boil right behind the tyre, and now and then a stone.
       P.emit(FX.PUFF, px, floor + 0.05, pz, vx * 0.45, 0.4 + r() * 0.6, vz * 0.45, this.time, 0.35 + r() * 0.35, 0.10, 0.34 + 0.3 * amount, 0, 2.5, c[0] * v, c[1] * v, c[2] * v, 0.16 + 0.4 * amount, r(), floor, 0.8, 0, 1, 0.3);
       if (fast > 7 && r() < 0.35 * amount) this.#stone(P, ground, px, floor, pz, vx * 0.35, vz * 0.35, 1.5);
+    }
+  }
+
+  /**
+   * A rotor turning (0-1) at `y` over (x, z), `reach` metres across: from about two rotor widths down the air it throws
+   * at the ground runs out along it in all directions and takes dust, snow, cut grass or spray with it.
+   */
+  wash(x, y, z, rotor, reach, dt, eye) {
+    if (!(rotor > 0.55) || !(dt > 0) || this.reduced?.matches) return;
+    if (eye && Math.hypot(x - eye.x, z - eye.z) > RANGE) return;
+    const P = this.particles(), pond = this.world.waterAt?.(x, z) ?? null, floor = pond ? pond.level : this.world.heightAt(x, z, y), high = y - floor;
+    if (!P || !(high < reach * 1.8)) return;
+    const near = (rotor - 0.55) / 0.45 * (1 - smooth(reach * 0.5, reach * 1.8, high)), r = this.random;
+    this.blown = Math.min(5, (this.blown ?? 0) + dt * 70 * near * (STEP.high / (STEP[P.tier] ?? 1)));
+    while (this.blown >= 1) {
+      this.blown -= 1;
+      const a = r() * Math.PI * 2, from = reach * (0.35 + 0.35 * r()), cx = Math.cos(a), cz = Math.sin(a), px = x + cx * from, pz = z + cz * from, s = (6 + 8 * r()) * (0.4 + 0.6 * near);
+      if (pond) {
+        foam(P, r, px, floor + 0.05, pz, cx * s, 0.4 + r() * 1.3, cz * s, this.time - r() * dt, 0.7 + r() * 0.9, 0.2, 1.1 + r() * 1.2, floor - 0.05, 0.10 + 0.16 * near, 0.12, 0.4);
+        continue;
+      }
+      const ground = this.under(px, pz) ?? PAVED, amount = ground.amount * near * Math.max(0, 1 - ground.wet * this.wetness), c = ground.dust, lie = this.world.heightAt(px, pz, y);
+      if (amount < 0.02) continue;
+      P.emit(FX.PUFF, px, lie + 0.12, pz, cx * s, 0.2 + r() * 1.0, cz * s, this.time - r() * dt, 1.4 + r() * 2.4, 0.3, (1.6 + r() * 2) * (0.6 + 0.6 * amount), -0.05, 0.9, c[0], c[1], c[2], 0.08 + 0.34 * amount, r(), lie, 1, 0, 1, 0.5);
+      if (r() < amount) this.#stone(P, ground, px, lie, pz, cx * s * 0.8, cz * s * 0.8, 2);
     }
   }
 

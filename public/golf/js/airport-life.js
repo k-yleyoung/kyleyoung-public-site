@@ -10,7 +10,6 @@ import { FLEET, aircraft } from './airshow-fleet.js';
 import { AirportFleet, AIRPORT_CENTRE } from './airport-fleet.js';
 import { AirTraffic, FIELD_Y, KINDS, onRunwayArea } from './airport-air-traffic.js';
 import { AirTrafficView, LOOK } from './airport-air-view.js';
-import { FlightFx } from './airport-ground-flightfx.js';
 import { crashLoads, roofAt } from './airport-ground-crash.js';
 import { WEAPONS } from './combat.js';
 import { reportPoints } from './wanted.js';
@@ -39,35 +38,35 @@ class Wreck {
     this.flames = [];
     const n = Math.min(6, 2 + Math.round(spec.span / 10));
     for (let i = 0; i < n; i++) {
-      const f = new THREE.Mesh(life.flameGeo, life.flameMat);
-      f.position.set((Math.random() - 0.5) * spec.span * 0.5, 0.5, (Math.random() - 0.5) * spec.span * 0.5);
-      this.root.add(f);
-      this.flames.push(f);
+      this.flames.push([(Math.random() - 0.5) * spec.span * 0.5 * scale, (Math.random() - 0.5) * spec.span * 0.5 * scale]);
     }
     this.x = at[0]; this.y = at[1]; this.z = at[2];
     this.span = spec.span * scale;
     this.model = spec.id; this.heading = heading - 0.4; this.scale = scale; this.n = ++Wreck.count;
     this.t = 0;
-    this.carry = 0;
+    this.carry = this.lick = 0;
     life.group.add(this.root);
   }
   get burning() { return this.t < WRECK.burn; }
-  step(dt, smoke, time) {
+  /** `fire`: the fire system's flames and smoke (effect-recipes.js Burning), null where there is none. */
+  step(dt, fire, time) {
     this.t += dt;
+    if (!fire) return;
     const burn = Math.max(0, 1 - this.t / WRECK.burn);
-    for (let i = 0; i < this.flames.length; i++) {
-      const f = this.flames[i];
-      f.visible = burn > 0.02;
-      const s = (0.6 + 0.4 * Math.sin(time * 23 + i * 1.7)) * (1.5 + this.span * 0.06) * Math.sqrt(burn);
-      f.scale.set(s, s * 1.6, s);
+    // Low licks along the fuel at first, then a fire at each place that shrinks as it burns out.
+    this.lick += dt * this.flames.length * 9 * Math.sqrt(burn);
+    while (this.lick >= 1) {
+      this.lick -= 1;
+      const f = this.flames[Math.floor(Math.random() * this.flames.length)], s = (0.7 + this.span * 0.035) * (0.4 + 0.6 * Math.sqrt(burn));
+      fire.spawnFlame(this.x + f[0], this.y + 0.3, this.z + f[1], s * 0.7, s * 1.5, time, 0.8, 0, 2.2);
     }
     const rate = burn > 0 ? 7 : this.t < WRECK.smoulder ? 1.2 : 0;
     this.carry += dt * rate;
     while (this.carry >= 1) {
       this.carry -= 1;
       const r = this.span * 0.25;
-      smoke.spawn(this.x + (Math.random() - 0.5) * r, this.y + 1.5, this.z + (Math.random() - 0.5) * r, (Math.random() - 0.5) * 1.5, 3 + 3 * burn, (Math.random() - 0.5) * 1.5,
-        burn > 0 ? 9 : 6, 2 + this.span * 0.05, 10 + this.span * 0.35 * (0.4 + burn), 0.5 * (0.3 + burn), 0, 1);
+      fire.spawnSmoke(this.x + (Math.random() - 0.5) * r, this.y + 1.5, this.z + (Math.random() - 0.5) * r, 1.4 + this.span * 0.04, 5 + this.span * 0.2 * (0.4 + burn), time,
+        burn > 0 ? 14 : 8, 0, burn > 0 ? 2 + 2 * burn : 1, 0, burn > 0 ? 2.4 + 0.5 * burn : 0.35, burn > 0.2);
     }
   }
 }
@@ -84,14 +83,10 @@ export class AirportLife {
     const fallTo = (x, z) => { const roof = roofAt(r.world, x, z, terrain); return Math.max(terrain(x, z), roof?.top ?? -Infinity); };
     this.fleet = new AirportFleet({ scene: r.scene, groundAt: terrain });
     this.traffic = new AirTraffic({ rng: Math.random, groundAt: fallTo });
-    this.view = new AirTrafficView(r.scene, r.game?.sound);
+    this.view = new AirTrafficView(r.scene, r.game?.sound, r);
     this.group = new THREE.Group();
     this.group.name = 'Aircraft wrecks';
     r.scene.add(this.group);
-    this.flameGeo = new THREE.ConeGeometry(0.9, 3.2, 7).translate(0, 1.6, 0);
-    this.flameMat = new THREE.MeshBasicMaterial({ color: 0xff7a22, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.smoke = new FlightFx(r.scene, null);
-    this.smoke.points.name = 'aircraft wreck smoke';
     this.wrecks = [];
     this.health = new Map(); // fleet frame id -> hit points left
     this.solids = []; // aircraft on the ground near the player as boxes, rebuilt every step (airport-solids.js)
@@ -264,20 +259,15 @@ export class AirportLife {
   }
   removeWreck(w) {
     this.group.remove(w.root);
-    w.root.traverse((o) => { if (o.geometry && o.geometry !== this.flameGeo && !o.geometry.userData.shared) o.geometry.dispose(); });
+    w.root.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
     this.wrecks.splice(this.wrecks.indexOf(w), 1);
   }
   stepWrecks(dt) {
     for (let i = this.wrecks.length - 1; i >= 0; i--) {
       const w = this.wrecks[i];
-      w.step(dt, this.smoke, this.time);
+      w.step(dt, this.r.blaze?.burn, this.r.time);
       const far = Math.hypot(w.x - this.focus[0], w.z - this.focus[1]);
       if ((w.t > 20 && far > WRECK.clear) || (w.t > WRECK.smoulder && !this.seen(w.x, w.y + 2, w.z, w.span))) this.removeWreck(w);
-    }
-    if (this.wrecks.length) this.smokeUntil = this.time + 12;
-    if (this.time < (this.smokeUntil ?? 0)) {
-      this.smoke.uniforms.uViewport.value = this.r.renderer?.domElement?.height ?? 800;
-      this.smoke.step(Math.min(dt, 0.1));
     }
   }
 
@@ -375,7 +365,6 @@ export class AirportLife {
     this.fleet.dispose();
     this.view.dispose();
     for (const w of [...this.wrecks]) this.removeWreck(w);
-    this.smoke.dispose();
     this.r.scene.remove(this.group);
   }
 }
