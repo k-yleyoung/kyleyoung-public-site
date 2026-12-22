@@ -190,11 +190,14 @@ function cabinMesh(m, spec) {
   return g;
 }
 
-/** Trim: grained vinyl, a screen that shines by itself and hands that hold the wheel. */
+/**
+ * Trim: grained vinyl, a screen that shines by itself and hands that hold the wheel. The hood's paint is the same shader
+ * with nothing but its colour, so a cabin brings one program for all its solid parts.
+ */
 function cabinPaint(spec) {
   const uniforms = { uGrip: { value: new THREE.Vector2() }, uWheelAt: { value: new THREE.Vector3(...wheelAt(spec)) }, uDriver: { value: new THREE.Vector2(.2, .7) }, uScreen: { value: 1 } };
-  const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x343b41 });
-  material.onBeforeCompile = (shader) => {
+  const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x343b41 }), paint = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 46, specular: 0x373d47 });
+  material.onBeforeCompile = paint.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = `attribute vec2 aCabin;
       uniform vec2 uGrip;
@@ -238,8 +241,8 @@ function cabinPaint(spec) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       if (cabinPart == ${CABIN_PART.LIT.toFixed(1)}) { totalEmissiveRadiance += diffuseColor.rgb * 1.5 * uScreen; diffuseColor.rgb *= .12; }`);
   };
-  material.customProgramCacheKey = () => 'cabin-trim';
-  return { material, uniforms };
+  material.customProgramCacheKey = paint.customProgramCacheKey = () => 'cabin-trim';
+  return { material, paint, uniforms };
 }
 
 /** How far a hand has gone round with the wheel: it holds on for a while, then lets go and takes a new grip. */
@@ -311,10 +314,9 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
   const shell = new THREE.Group();
   shell.scale.set(...scale);
   group.add(shell);
-  const { material: trim, uniforms: hands } = cabinPaint(spec);
+  const { material: trim, paint: hoodPaint, uniforms: hands } = cabinPaint(spec);
   const cabin = new THREE.Mesh(cabinMesh(frame, spec), trim);
   cabin.name = 'cockpit trim';
-  const hoodPaint = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 46, specular: 0x373d47 });
   const hood = new THREE.Mesh(bonnet(spec), hoodPaint);
   hood.name = 'cockpit hood';
   shell.add(cabin, hood);

@@ -61,8 +61,8 @@ function progress(fraction) {
 // without waiting for Three and the city geometry modules to arrive.
 async function prepareWorld(dataUrl) {
   const [files, { assembleWorld }] = await Promise.all([
-    import('./map-files.js').then(async ({ readMapFiles, pictureFiles }) => {
-      const read = await readMapFiles(dataUrl, fraction => progress(0.4 * fraction));
+    Promise.all([import('./map-files.js'), import('./config.js')]).then(async ([{ readMapFiles, pictureFiles }, { usesPhoneMap }]) => {
+      const read = await readMapFiles(dataUrl, fraction => progress(0.4 * fraction), undefined, undefined, { phone: usesPhoneMap() });
       for (const [file, as] of pictureFiles(read)) {
         document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as, crossOrigin: 'anonymous', href: dataUrl + file }));
       }

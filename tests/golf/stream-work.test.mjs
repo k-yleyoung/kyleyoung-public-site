@@ -225,6 +225,36 @@ test('signs share a sheet without touching each other, and it stays small enough
   assert.ok(plain.size[0] * plain.size[1] < 384 * 24 * 64 * .8, 'side by side takes less room than one under the other');
 });
 
+test('ground photos are fetched again after lost graphics, the closed pictures are never sent twice', async () => {
+  const had = { createImageBitmap: globalThis.createImageBitmap, fetch: globalThis.fetch };
+  const asked = [], sent = [], wait = () => new Promise(resolve => setTimeout(resolve, 0));
+  globalThis.fetch = async url => { asked.push(String(url)); return { ok: true, blob: async () => ({}) }; };
+  globalThis.createImageBitmap = async () => ({ width: 64, height: 64, open: true, close() { this.open = false; } });
+  const page = new EventTarget();
+  const renderer = { capabilities: { getMaxAnisotropy: () => 1 }, domElement: page, initTexture: texture => { assert.ok(texture.image.open, 'a closed picture is black'); sent.push(texture); } };
+  const feed = new UploadFeed(renderer), world = makeWorld();
+  const ground = createGround(world, {}, QUALITY.high, { dataUrl: 'http://127.0.0.1/', renderer, feed });
+  for (const t of ground.tiles) t.path ??= 'tile-{col}-{row}.jpg';
+  const run = async until => {
+    for (let i = 0; i < 400 && !until(); i++) { ground.update(0, 0, 1 / 60); if (feed.pending) feed.flush(); await wait(); }
+    assert.ok(until());
+  };
+  const photos = () => ground.tiles.filter(t => t.state === 'loaded');
+  try {
+    await run(() => photos().length && !ground.tiles.some(t => t.state === 'loading'));
+    const before = photos(), old = before.map(t => t.tex);
+    assert.ok(old.every(texture => !texture.image.open), 'the graphics chip has them, main memory does not');
+    page.dispatchEvent(new Event('webglcontextrestored'));
+    assert.ok(before.every(t => t.tex === null && t.material.uniforms.uHasTile.value === 0 && t.material.uniforms.tTile.value === null), 'the plain ground until the photo is back');
+    const count = asked.length;
+    await run(() => before.every(t => t.state === 'loaded' && t.fade === 1));
+    assert.ok(asked.length >= count + before.length && before.every(t => !old.includes(t.tex) && sent.includes(t.tex) && t.material.uniforms.tTile.value === t.tex));
+  } finally {
+    ground.dispose();
+    Object.assign(globalThis, had);
+  }
+});
+
 test('ground on its way to the graphics chip leaves no hole', () => {
   const feed = new UploadFeed({ initTexture() {} });
   const ground = createGround(makeWorld(), {}, QUALITY.high, { dataUrl: '/golf/data2/', feed });

@@ -1,6 +1,6 @@
 import { addBatch, batchSteps, streetOrder } from './city-batches.js';
 import { Lead, StreamJob, UploadFeed, finish as atOnce } from './stream-work.js';
-import { asBuilt, forgetGroup, releaseGeometry, releaseGroup, releaseTexture, restoreGraphics } from './gpu-release.js';
+import { asBuilt, forgetGroup, releaseGeometry, releaseGroup, releasePicture, releaseTexture, restoreGraphics } from './gpu-release.js';
 // The rendered world: ground, roads, buildings, trees, water and street furniture, streamed by
 // distance around the point the camera follows.
 //
@@ -38,6 +38,7 @@ import { VehicleHeadlights } from './vehicle-headlights.js';
 import { buildAirportBuildings } from './airport-buildings-view.js';
 import { buildAirportGround } from './airport-ground-view.js';
 import { packedPhoto, redTexture, unpackPhoto } from './atlas-memory.js';
+import { phonePicture } from './phone-map.js';
 
 function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
   return new Promise((resolve, reject) => {
@@ -83,34 +84,45 @@ export function paintGrassVerges(ctx, world) {
 // The far fields and airfield keep their aerial, terrain, shadows and
 // collision map on first draw. Fetch the close-up masks on approach.
 export function surfaceStream(load) {
-  const pending = [];
+  const pending = [], loading = new Set(), painted = new Set();
   let disposed = false;
-  function add(region, file, paint) {
-    pending.push({ region, file, paint, retryAt: 0 });
+  // `texture`: the atlas a strip is painted on. It is uploaded once for all the strips that are on their way together.
+  function add(region, file, paint, texture = null) {
+    pending.push({ region, file, paint, texture, retryAt: 0 });
   }
-  function update(x, z) {
+  const busy = texture => [...pending, ...loading].some(job => job.texture === texture);
+  function arrived(job) {
+    loading.delete(job);
+    if (![...loading].some(other => other.texture === job.texture) && painted.delete(job.texture)) job.texture.needsUpdate = true;
+  }
+  function update(x, z, reach = 1050) {
     for (let i = pending.length - 1; i >= 0; i--) {
       const job = pending[i];
       const { seam, maxX, minX, minZ, maxZ } = job.region;
-      if (rectDistance(x, z, minX ?? seam, minZ, maxX ?? seam, maxZ) > 1050 ||
+      if (rectDistance(x, z, minX ?? seam, minZ, maxX ?? seam, maxZ) > reach ||
           (job.retryAt && performance.now() < job.retryAt)) continue;
       pending.splice(i, 1);
+      loading.add(job);
       load(job.file).then(texture => {
         try {
-          if (!disposed) job.paint(texture.image);
+          if (disposed) return;
+          job.paint(texture.image);
+          if (job.texture) painted.add(job.texture);
         } finally {
           texture.dispose();
         }
       }).catch(() => {
         // Keep the aerial fallback and allow one retry on a weak connection.
-        if (!disposed && !job.retryAt) {
+        if (disposed) return;
+        if (!job.retryAt) {
           job.retryAt = performance.now() + 15000;
           pending.push(job);
-        }
-      });
+        } else if (job.texture) painted.add(job.texture); // nothing more is coming: the atlas goes up as it is
+      }).finally(() => { if (!disposed) arrived(job); });
     }
+    return !pending.length && !loading.size;
   }
-  return { add, update, dispose() { disposed = true; pending.length = 0; } };
+  return { add, update, busy, dispose() { disposed = true; pending.length = 0; } };
 }
 
 async function loadAtlasTexture(dataUrl, world, file, options, stream) {
@@ -120,7 +132,7 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
     [file, westernAtlas?.files[file], eastAtlas?.[file], southAtlas?.[file], northernAtlas?.[file],
       !stream && outerWestAtlas?.files[file], outerSouthAtlas?.files[file],
       !stream && outerEastAtlas?.files[file], !stream && airportAtlas?.files[file]]
-      .map(path => path ? loadTexture(dataUrl, path, options) : null),
+      .map(path => path ? loadTexture(dataUrl, world.course.phone ? phonePicture(path) : path, options) : null),
   );
   if (!west && !east && !south && !north && !outerWest && !outerSouth && !outerEast) return core; // The fine golf masks are independent of this atlas.
   const base = world.course.westBounds ?? world.bounds;
@@ -184,8 +196,7 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
         paintGrassVerges(ctx, world);
         ctx.restore();
       } else if (file === world.course.groundCover) paintFields(ctx, world, [x, first, w, last - first]);
-      core.needsUpdate = true;
-    });
+    }, core);
   }
   band(outerWestAtlas, outerWest, 0, outerWidth);
   band(outerEastAtlas, outerEast, priorWidth, outerEastWidth);
@@ -206,13 +217,14 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
 }
 
 async function loadScenicAtlas(dataUrl, course, maxSize) {
+  const { phone } = course;
   const regions = [course.scenicTerrain, course.westernScenery, course.northernScenery,
     course.outerSouthScenery, course.outerWestScenery, course.outerEastScenery, course.airportScenery].filter(Boolean);
   if (!regions.length) return null;
   const parts = await Promise.all(regions.map(async bounds => {
     const [heightAt, photo] = await Promise.all([
-      loadScenicHeight(dataUrl, bounds.height).catch(() => null),
-      loadTexture(dataUrl, bounds.photo, { srgb: true }).catch(() => null),
+      loadScenicHeight(dataUrl, bounds.height, undefined, phone).catch(() => null),
+      loadTexture(dataUrl, phone ? phonePicture(bounds.photo) : bounds.photo, { srgb: true }).catch(() => null),
     ]);
     return { bounds, heightAt, photo };
   }));
@@ -320,15 +332,17 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const q = typeof quality === 'string' ? QUALITY[quality] ?? QUALITY.medium : quality ?? QUALITY.medium;
   const files = [['aerial', 'aerial.jpg', { srgb: true }], ['shade', 'shade.jpg', {}], ['m0', 'masks0.png', {}], ['m1', 'masks1.png', {}], ['m2', 'masks2.png', {}]];
   // The material map is optional. Older data and incomplete preview caches can use the aerial.
-  const surfaces = surfaceStream(file => loadTexture(dataUrl, file));
+  const surfaces = surfaceStream(file => loadTexture(dataUrl, world.course.phone ? phonePicture(file) : file));
   const coverFile = world.course.groundCover;
   const coverPromise = coverFile ? loadAtlasTexture(dataUrl, world, coverFile, {}, surfaces).catch(() => null) : null;
   const edges = world.course.parkingEdges;
   const edgePromise = edges?.regions?.length ? loadTexture(dataUrl, edges.file).catch(() => null) : null;
   const finishFile = world.course.groundFinish;
   const finishPromise = finishFile ? loadAtlasTexture(dataUrl, world, finishFile, {}, surfaces).catch(() => null) : null;
-  const materialUrl = new URL('./materials/', import.meta.url).href;
-  const lawnPromise = loadTexture(materialUrl, 'terrain-detail.webp').catch(() => null);
+  const { phone } = world.course;
+  const materialUrl = phone ? dataUrl + 'phone/materials/' : new URL('./materials/', import.meta.url).href;
+  const lawnFile = phone ? 'terrain-detail.jpg' : 'terrain-detail.webp';
+  const lawnPromise = loadTexture(materialUrl, lawnFile).catch(() => null);
   const courseMaterials = world.course.golfMaterials;
   const golfData = golfSurfaceData(world, courseMaterials, { holeCuts: true });
   const golfPromise = !golfData && courseMaterials ? loadTexture(dataUrl, courseMaterials.file) : null;
@@ -348,7 +362,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     return texture;
   }));
   // Build the two normal maps and the paving tile while the browser fetches the imagery.
-  const makeNormals = (world) => groundNormals(world); // again after a lost graphics context, with the same arguments
+  const makeNormals = (world) => groundNormals(world, !!phone); // again after a lost graphics context, with the same arguments
   const normals = makeNormals(world);
   const anisotropy = renderer?.capabilities?.getMaxAnisotropy?.() ?? 1;
   const paving = pavingTexture((q.terrainDetail ?? 1) < 0.8 ? 256 : 512, anisotropy);
@@ -433,6 +447,16 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   releaseTexture(normals.outer, normalsAgain, (n) => n.outer.image.data);
   releaseTexture(normals.inner, normalsAgain, (n) => n.inner.image.data);
   releaseTexture(tex.canopyShadows?.texture, () => buildCanopyShadows(built, sunDirection(), td, renderer?.capabilities?.maxTextureSize, tex.weather.cover).texture.image.data);
+  if (phone) {
+    // Phones close a tab that holds too much, so the ground's own pictures go too (about 100 MB). The two atlases wait
+    // for the outer fields, unless a chosen higher setting grows lawns, which read them.
+    const atlas = (texture, file, options = {}, finish = t => t) =>
+      releasePicture(texture, () => loadAtlasTexture(dataUrl, built, file, options).then(finish), () => surfaces.busy(texture));
+    for (const [name, file, options] of files) atlas(tex[name], file, options, name === 'shade' ? redTexture : undefined);
+    if (!grass) { atlas(cover, coverFile); atlas(finish, finishFile); }
+    releasePicture(lawn, () => loadTexture(materialUrl, lawnFile));
+    releasePicture(tex.scenic?.photo, () => loadScenicAtlas(dataUrl, course, scenicSize).then(({ photo }) => photo));
+  }
   const waterTowers = buildWaterTowers(world);
   base.group.add(trees.group, civic, waterTowers);
   onProgress?.(1);
@@ -486,6 +510,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
   let stopShapes = null; // the big still things of the town get a far list from a worker (far-shape.js)
   quietWork.push(() => { stopShapes = farShapes(bigShapes(sceneryGroup)); return true; });
+  if (phone && !grass) quietWork.push(() => surfaces.update(0, 0, Infinity)); // the outer fields, so that the atlases can go
   // Only the close building draw samples the block. Low quality and
   // distant tiles keep the original analytic sky without a texture cost.
   const reflected = td >= 1.5 ? streetReflections(world, b => optsFor(b, 'near').style) : null;
@@ -948,6 +973,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   // The browser took the graphics away and gave them back: what was let go after its upload is made again.
   function refillGraphics() {
     restoreGraphics();
+    terrain.reloadPhotos();
     for (const bt of btiles.values()) {
       dropFar(bt);
       bt.far = release(group, bt.far);

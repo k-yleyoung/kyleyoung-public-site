@@ -10,6 +10,8 @@ import { RoamHud, setText, steady } from '../../public/golf/js/hud-roam.js';
 import { WheelState } from '../../public/golf/js/combat-wheel.js';
 import { CombatArms } from '../../public/golf/js/combat-arms.js';
 import { newLoadout } from '../../public/golf/js/roam-combat.js';
+import { PhoneView } from '../../public/golf/js/phone-view.js';
+import { PhoneSystem } from '../../public/golf/js/phone-system.js';
 
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
@@ -62,7 +64,7 @@ function counter() {
   return { calls, copied, canvas };
 }
 const radar = () => {
-  const n = counter(), base = { width: Math.ceil(4000 * MAP_PX), height: Math.ceil(4000 * MAP_PX) };
+  const n = counter(), base = { width: Math.ceil(4000 * MAP_PX), height: Math.ceil(4000 * MAP_PX), looks: 0, draw() { this.looks += 1; } }; // map-sheet.js
   const r = new Radar(base, { minX: 0, minZ: 0, maxX: 4000, maxZ: 4000 }, { makeCanvas: n.canvas, makePath: () => ({ moveTo() {}, lineTo() {} }) });
   const screen = n.canvas(1, 1), marks = [{ kind: 'golf', pos: [2050, 2000] }, { kind: 'place', pos: [2600, 2100], colour: '#fff', mark: 'A' }];
   const tick = (x, z, yaw = 0, radius = 150) => r.draw(screen, marks, [{ text: 'Simpson Park', pos: [2040, 2040] }], x, z, yaw, yaw, radius, null, null, undefined, [232, 148]);
@@ -70,11 +72,11 @@ const radar = () => {
 };
 
 test('the radar copies still parts drawn once: ten seconds on foot read the big map a few times, not a hundred', () => {
-  const { r, base, tick, copied, calls } = radar();
+  const { r, base, tick, calls } = radar();
   tick(2000, 2000);
   const sprites = r.drawn.sprites, words = calls.strokeText;
   for (let i = 1; i <= 100; i++) tick(2000 + i * .7, 2000, i * .05); // 7 m a second, ten times a second, turning
-  assert.ok(copied.filter((c) => c === base).length <= 2, 'the ground tile covers the walk');
+  assert.ok(base.looks >= 1 && base.looks <= 2, 'the ground tile covers the walk');
   assert.ok(r.drawn.sprites - sprites <= 4, 'frame, arrow, names and markers are kept');
   assert.ok(calls.strokeText - words <= 1, 'a name is lettered once');
 });
@@ -171,4 +173,25 @@ test('changing numbers keep their text node, and far distances move in steps of 
   setText(el, '26');
   assert.equal(node.data, '26');
   assert.deepEqual(['617 m', '999 m', '100 m', '99 m', '1.2 km', '45 s', 'Now', ''].map(steady), ['620 m', '990 m', '100 m', '99 m', '1.2 km', '45 s', 'Now', '']);
+});
+
+test('a phone drawn small sets its small print larger, never under 12 px at 720 px high', () => {
+  const window0 = { innerHeight: globalThis.innerHeight, innerWidth: globalThis.innerWidth, document: globalThis.document };
+  try {
+    for (const [innerWidth, innerHeight, touch] of [[1280, 720, false], [1920, 1080, false], [844, 390, true], [390, 844, true]]) {
+      Object.assign(globalThis, { innerWidth, innerHeight, document: { body: { classList: { contains: () => touch } } } });
+      const vars = {}, view = { el: { style: { setProperty: (k, v) => { vars[k] = +v; } }, classList: { toggle() {} } }, holder: { style: {} }, place() {} };
+      PhoneView.prototype.fit.call(view);
+      assert.ok(12 * vars['--ph-grow'] * view.scale >= 12, `${innerWidth}x${innerHeight}: ${12 * vars['--ph-grow'] * view.scale}`);
+    }
+  } finally { Object.assign(globalThis, window0); }
+});
+
+test('Appearance, Light still gives the phone pale pages, and Automatic does not', () => {
+  for (const [appearance, lit] of [['light', true], ['auto', false], ['dark', false]]) {
+    const on = new Set(), page = { matches: () => false, querySelector: () => null, classList: { add: (c) => on.add(c), contains: (c) => on.has(c), toggle: (c, v) => (v ? on.add(c) : on.delete(c)) } };
+    PhoneSystem.prototype.render.call({ stack: [{ id: 'settings', build: () => page }], view: { show() {} }, prefs: { appearance }, dark: PhoneSystem.prototype.dark, r: {} });
+    assert.equal(on.has('ph-lit'), lit, appearance);
+    assert.equal(on.has('ph-dark'), appearance === 'dark', appearance);
+  }
 });
