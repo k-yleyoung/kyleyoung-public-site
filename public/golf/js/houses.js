@@ -6500,7 +6500,8 @@ function packSigns(rows) {
       row.y = shelf.y;
       shelf.x += Math.ceil(row.used) + SIGN_GAP;
     }
-    if (H <= 2048 || scale < .1) return [W, H];
+    // No wider than the longest shelf turned out.
+    if (H <= 2048 || scale < .1) return [Math.max(...shelves.map(shelf => shelf.x)) - SIGN_GAP, H];
   }
 }
 

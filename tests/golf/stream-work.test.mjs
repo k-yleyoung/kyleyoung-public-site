@@ -9,6 +9,7 @@ const THREE = await import('three');
 const { StreamJob, Lead, UploadFeed, finish } = await import('../../public/golf/js/stream-work.js');
 const { GeoBuffer } = await import('../../public/golf/js/houses.js');
 const { createGround } = await import('../../public/golf/js/tiles.js');
+const { buildSigns } = await import('../../public/golf/js/houses.js');
 const { releaseGeometry } = await import('../../public/golf/js/gpu-release.js');
 const { buildSurveyedPavement, pavementSteps } = await import('../../public/golf/js/surveyed-pavement.js');
 
@@ -178,6 +179,40 @@ test('main memory is let go when the graphics chip really has the numbers, and n
   feed.lost();
   while (feed.pending) { feed.step(); if (feed.pending) assert.ok(again.frame() <= 50000); }
   assert.ok([...Object.values(near.geometry.attributes), near.geometry.index].every(a => again.up.has(a)));
+});
+
+test('signs share a sheet without touching each other, and it stays small enough for a phone', () => {
+  const sign = (text, width, height, more) => ({ text, corners: [[0, 0, 0], [width, 0, 0], [width, height, 0], [0, height, 0]], ...more });
+  const sheet = signs => {
+    let size;
+    const context = new Proxy({ measureText: text => ({ width: text.length * 20 }) }, { get: (o, k) => k in o ? o[k] : () => {}, set: (o, k, v) => (o[k] = v, true) });
+    const mesh = buildSigns(signs, (width, height) => { size = [width, height]; return { width, height, getContext: () => context }; });
+    const uv = mesh.geometry.attributes.uv;
+    const rects = signs.map((_, i) => [uv.getX(i * 4) * size[0], (1 - uv.getY(i * 4 + 2)) * size[1], uv.getX(i * 4 + 1) * size[0], (1 - uv.getY(i * 4)) * size[1]]);
+    return { size, rects };
+  };
+  const apart = ({ rects, size: [width, height] }) => {
+    assert.ok(width <= 1024 && height <= 2048, `${width} x ${height}`);
+    for (const [i, a] of rects.entries()) {
+      assert.ok(a[0] >= -1e-3 && a[1] >= -1e-3 && a[2] <= width + 1e-3 && a[3] <= height + 1e-3, `sign ${i} is on the sheet`);
+      for (const b of rects.slice(i + 1)) {
+        const beside = a[2] + 7.9 <= b[0] || b[2] + 7.9 <= a[0], above = a[3] <= b[1] + 1e-3 || b[3] <= a[1] + 1e-3;
+        assert.ok(beside || above, `${a} and ${b}`);
+      }
+    }
+  };
+  const few = sheet([sign('OPEN', 1, .5), sign('CAFE', 3, .5), sign('BANK', 6, 1), sign('SHOES', 2, .4)]);
+  apart(few);
+  for (const [i, aspect] of [2, 6, 6, 5].entries()) {
+    const [x0, y0, x1, y1] = few.rects[i];
+    assert.ok(Math.abs((x1 - x0) / (y1 - y0) - aspect) < 1e-3, 'as wide as the board, not stretched');
+  }
+  // One under the other, these would need a sheet of 40 x 64 rows, 1024 wide.
+  const many = sheet(Array.from({ length: 40 }, (_, i) => sign('SHOP ' + i, 1 + i % 7, .5, i % 13 === 0 ? { mural: true } : {})));
+  apart(many);
+  const plain = sheet(Array.from({ length: 24 }, (_, i) => sign('STORE ' + i, 1 + i % 3, .5)));
+  apart(plain);
+  assert.ok(plain.size[0] * plain.size[1] < 384 * 24 * 64 * .8, 'side by side takes less room than one under the other');
 });
 
 test('ground on its way to the graphics chip leaves no hole', () => {
