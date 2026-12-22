@@ -171,7 +171,7 @@ export class Shockwave {
 
   /** The column of dark smoke that hangs over the spot: the fire system's plume puffs, fed for a few seconds. */
   smoke(point) {
-    const fx = this.roam.blaze?.fx;
+    const fx = this.roam.blaze?.burn;
     if (typeof fx?.spawnSmoke !== 'function') return false;
     const [x, y, z] = point;
     const t = this.roam.time;
@@ -182,13 +182,13 @@ export class Shockwave {
   }
 
   /** Whether the fire system's plume can carry the column (combat-fx then keeps its own smoke short). */
-  get plume() { return typeof this.roam.blaze?.fx?.spawnSmoke === 'function'; }
+  get plume() { return typeof this.roam.blaze?.burn?.spawnSmoke === 'function'; }
 
   /** Every simulation step: feed the columns, look at one queued building, break panes the wave has reached. */
   step(dt) {
     const r = this.roam, t = r.time;
     if (this.columns.length) {
-      const fx = r.blaze?.fx;
+      const fx = r.blaze?.burn;
       let live = 0;
       for (const c of this.columns) {
         const age = t - c.born;

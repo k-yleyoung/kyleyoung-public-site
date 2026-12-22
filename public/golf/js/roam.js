@@ -1123,7 +1123,7 @@ export class Roam {
     this.systems.peds.hurtOf = (q) => this.hitEffects.hurtOf(q); // wounded pedestrians limp (peds.js)
     this.crashEffects = new CrashEffects(g, surfaceHeight);
     // Muzzle flash, smoke, tracers, casings, bullet impacts, recoil and gun sounds (combat-fx.js).
-    this.combatFx = new CombatFx(g, { world: this.world, floorAt: surfaceHeight, sound: () => this.game?.sound });
+    this.combatFx = new CombatFx(g, { world: this.world, floorAt: surfaceHeight, sound: () => this.game?.sound, tier: this.tier, lamps: this.view?.textures?.weatherUniforms });
     this.scene.add(g);
     this.combatGroup = g;
   }
@@ -1554,6 +1554,14 @@ export class Roam {
       if (g > .36) s.noise(.4, { type: 'highpass', freq: wood ? 2100 : 4100, gain: .31 * g, attack: .09 });
       if (contact?.scrape > 5) s.noise(.45, { freq: wood ? 560 : 2730, q: 3, gain: .26 * g, attack: .045 });
     }
+  }
+
+  /** Sky light, wind and fog on smoke and dust (effect-particles.js surroundings). */
+  effectLight() {
+    const w = this.visibleWeather, around = this.effectAround ??= {};
+    around.night = w?.night ?? 0; around.windX = w?.windX ?? 0; around.windZ = w?.windZ ?? 0; around.cloud = w?.cloud ?? 0;
+    around.sky = this.view?.textures?.weatherUniforms; around.fog = this.scene?.fog; around.camera = this.camera; around.height = this.drawnHeight;
+    return around;
   }
 
   /** Crates, tracers and muzzle flashes. */

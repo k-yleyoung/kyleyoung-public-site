@@ -1,9 +1,9 @@
 // Gunfire effects for free roam: muzzle flash and smoke, tracers, ejected casings, per-surface
 // bullet impacts (dust, chips, sparks, splinters, glass, water) with bullet-hole decals, camera
 // recoil and shake, crosshair bloom and the gun sounds (combat-audio.js). Blood belongs to
-// hit-effects.js. Everything is pooled: one GPU-animated particle batch (the CPU only writes a
-// particle when it is born), one decal batch and one casing batch, so a frame costs a uniform
-// update plus a few casings in flight.
+// hit-effects.js. Everything is pooled: the town's particle system (effect-particles.js; the CPU only
+// writes a particle when it is born), one decal batch and one casing batch, so a frame costs a sort
+// of the living particles plus a few casings in flight.
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
 import { armoryModel, heldPoint, heldArmoryModel, ARMORY_PARTS, partMatrix } from './armory-models.js';
@@ -12,10 +12,13 @@ import { WEAPONS } from './combat.js';
 import { BlastView } from './combat-blast-view.js';
 import { RELOAD_STEPS } from './combat-gun-motion.js';
 import { CHARGE, listenerBlast } from './combat-blast.js';
+import { EffectParticles, FX, NO_FLOOR } from './effect-particles.js';
+import { groundBlast } from './effect-recipes.js';
 
-/** Particle kinds (the shader switches on these). */
-export const FX = Object.freeze({ PUFF: 0, SPARK: 1, CHIP: 2, STAR: 3, FLAME: 4, TRACER: 5, GLINT: 6, DROP: 7 });
-const PARTICLES = 1536;
+export { FX };
+/** The town's particle system (effect-particles.js), which began as this file's own batch. */
+export const CombatParticles = EffectParticles;
+const INDOORS = [384, 640]; // particles in a room: puffs, sharp ones
 const DECALS = 160;
 const CASINGS = 96;
 const CASING_LIFE = 60; // spent brass lies where it fell for a minute
@@ -24,7 +27,6 @@ const MAG_LIFE = 45;
 /** Rounds between tracers in a rifle-calibre belt or magazine (one in four, as loaded for spotting). */
 const TRACER_EVERY = 2;
 const TRACER_GUNS = new Set(['rifle', 'compact', 'smg', 'sniper', 'hunting', 'pistol', 'revolver']);
-const NO_FLOOR = -1e5;
 
 /**
  * Per weapon: flash size, smoke, casing, recoil (camera rad, gun-arm rad), bloom per shot (rad),
@@ -140,229 +142,6 @@ export function impactSurface(world, point, dir, surface) {
   return { material, normal: n, point };
 }
 
-// ---------- GPU particles ----------
-
-const VERTEX = /* glsl */ `
-attribute vec4 aStart, aVel, aSize, aColor, aMisc;
-uniform float uNow;
-varying vec2 vUv;
-varying vec4 vColor;
-varying vec3 vInfo;
-vec3 travel(float age) {
-  float k = aSize.w, g = aSize.z;
-  float s = k > 0.001 ? (1.0 - exp(-k * age)) / k : age;
-  vec3 p = aStart.xyz + aVel.xyz * s;
-  p.y -= k > 0.001 ? g * (age - s) / k : 0.5 * g * age * age;
-  p.y = max(p.y, aMisc.z);
-  return p;
-}
-vec4 streak(vec3 A, vec3 B, float width) {
-  vec4 a = modelViewMatrix * vec4(A, 1.0);
-  vec4 b = modelViewMatrix * vec4(B, 1.0);
-  vec2 d = b.xy / max(0.05, -b.z) - a.xy / max(0.05, -a.z);
-  float l = length(d);
-  vec2 dir = l > 1e-6 ? d / l : vec2(0.0, 1.0);
-  vec2 n = vec2(-dir.y, dir.x);
-  vec4 p = mix(a, b, position.y * 0.5 + 0.5);
-  p.xy += n * position.x * width + dir * position.y * width;
-  return p;
-}
-void main() {
-  float age = uNow - aStart.w;
-  float life = max(aVel.w, 1e-4);
-  float t = age / life;
-  float kind = aMisc.x;
-  vInfo = vec3(kind, aMisc.y, t);
-  vUv = position.xy;
-  vColor = aColor;
-  if (age < 0.0 || t >= 1.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
-  float grow = 1.0 - (1.0 - t) * (1.0 - t);
-  float size = mix(aSize.x, aSize.y, grow);
-  vec4 mv;
-  if (kind > 4.5 && kind < 5.5) {
-    float speed = max(length(aVel.xyz), 1e-3);
-    vec3 d = aVel.xyz / speed;
-    float head = min(speed * age, aSize.z);
-    float tail = clamp(speed * age - aMisc.w, 0.0, aSize.z);
-    mv = streak(aStart.xyz + d * tail, aStart.xyz + d * head, aSize.x);
-  } else if (kind > 3.5 && kind < 4.5) {
-    mv = streak(aStart.xyz, aStart.xyz + aVel.xyz * aMisc.w * (0.75 + 0.5 * grow), size);
-  } else if (kind > 0.5 && kind < 1.5) {
-    vec3 p = travel(age);
-    vec3 q = travel(max(0.0, age - aMisc.w));
-    mv = streak(q, p, size);
-  } else {
-    vec3 p = travel(age);
-    mv = modelViewMatrix * vec4(p, 1.0);
-    float spin = aMisc.y * 6.2831 + age * (aMisc.y - 0.5) * (kind > 1.5 ? 14.0 : 1.6);
-    vec2 c = vec2(cos(spin), sin(spin));
-    vec2 o = position.xy * vec2(kind > 1.5 && kind < 2.5 ? aMisc.w : 1.0, 1.0);
-    mv.xy += vec2(o.x * c.x - o.y * c.y, o.x * c.y + o.y * c.x) * size;
-  }
-  gl_Position = projectionMatrix * mv;
-}
-`;
-
-const FRAGMENT = /* glsl */ `
-uniform float uLight;
-varying vec2 vUv;
-varying vec4 vColor;
-varying vec3 vInfo;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-void main() {
-  float kind = vInfo.x, seed = vInfo.y, t = vInfo.z;
-  float r = length(vUv);
-  vec3 col = vColor.rgb;
-  float a = vColor.a;
-  float add = 0.0;
-  if (kind < 0.5) {
-    vec2 q = vUv * 1.7 + seed * 23.0;
-    float n = noise(q) * 0.6 + noise(q * 2.3 + 4.0) * 0.4;
-    float shape = 1.0 - smoothstep(0.3, 1.0, r + (n - 0.5) * 0.55);
-    a *= shape * smoothstep(0.0, 0.07, t) * pow(1.0 - t, 1.6);
-    col *= uLight * (0.86 + 0.28 * n);
-  } else if (kind < 1.5) {
-    float across = 1.0 - abs(vUv.x);
-    float hot = (1.0 - t);
-    a = across * across * smoothstep(1.0, 0.6, abs(vUv.y)) * hot;
-    col = mix(vec3(1.0, 0.93, 0.7), vec3(1.0, 0.42, 0.08), t) * (1.6 + 1.6 * hot);
-    add = 1.0;
-  } else if (kind < 2.5) {
-    vec2 p = abs(vUv);
-    float edge = max(p.x + p.y * 0.55, p.y + p.x * 0.35) + 0.25 * hash(floor(vUv * 3.0) + seed);
-    a *= step(edge, 0.95) * (1.0 - smoothstep(0.82, 1.0, t));
-    col *= uLight * (0.72 + 0.5 * hash(vec2(seed, 3.1)));
-  } else if (kind < 3.5) {
-    float ang = atan(vUv.y, vUv.x);
-    float petals = pow(0.5 + 0.5 * cos(ang * 5.0 + seed * 6.28), 4.0) * 0.6 + pow(0.5 + 0.5 * cos(ang * 9.0 - seed * 9.0), 6.0) * 0.4;
-    float star = 1.0 - smoothstep(0.12, 0.25 + 0.75 * petals, r);
-    float core = exp(-r * r * 14.0);
-    float fade = 1.0 - t;
-    a = (star * 0.9 + core) * fade;
-    col = mix(vec3(1.0, 0.55, 0.16), vec3(1.0, 0.92, 0.72), core) * (1.4 + 2.2 * core);
-    add = 1.0;
-  } else if (kind < 4.5) {
-    float along = vUv.y * 0.5 + 0.5;
-    float width = (1.0 - along * 0.85) * (0.35 + 0.65 * sin(min(1.0, along * 2.6) * 1.5708));
-    float flick = 0.75 + 0.25 * noise(vec2(along * 7.0, seed * 31.0));
-    float flame = (1.0 - smoothstep(width * 0.45, width, abs(vUv.x))) * smoothstep(1.0, 0.55, along) * flick;
-    a = flame * (1.0 - t);
-    col = mix(vec3(1.0, 0.88, 0.6), vec3(1.0, 0.4, 0.08), along) * 2.6;
-    add = 1.0;
-  } else if (kind < 5.5) {
-    float along = vUv.y * 0.5 + 0.5;
-    a = exp(-vUv.x * vUv.x * 5.0) * along * along * vColor.a;
-    col = vec3(1.0, 0.86, 0.6) * 2.2;
-    add = 1.0;
-  } else if (kind < 6.5) {
-    vec2 p = abs(vUv);
-    float shard = step(p.x * 1.7 + p.y, 1.0);
-    float twinkle = pow(0.5 + 0.5 * sin(t * 40.0 + seed * 50.0), 8.0);
-    a *= shard * (1.0 - smoothstep(0.8, 1.0, t));
-    col = col * uLight * (0.7 + 2.2 * twinkle);
-    add = 0.35;
-  } else {
-    a *= (1.0 - smoothstep(0.55, 1.0, r)) * (1.0 - smoothstep(0.75, 1.0, t));
-    col *= uLight;
-  }
-  if (a < 0.003) discard;
-  vec3 outc = linearToOutputTexel(vec4(col, 1.0)).rgb;
-  gl_FragColor = vec4(outc * a, a * (1.0 - add));
-}
-`;
-
-/** One pooled batch of GPU-animated particles; the CPU writes each particle once, when it is born. */
-export class CombatParticles {
-  constructor(capacity = PARTICLES) {
-    this.capacity = capacity;
-    this.next = 0;
-    this.until = -Infinity;
-    this.dirtyFrom = Infinity;
-    this.dirtyTo = -1;
-    const geometry = new THREE.InstancedBufferGeometry();
-    geometry.setIndex([0, 1, 2, 0, 2, 3]);
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-    this.attrs = ['aStart', 'aVel', 'aSize', 'aColor', 'aMisc'].map((name) => {
-      const attr = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
-      geometry.setAttribute(name, attr);
-      return attr;
-    });
-    // Born "never": every slot starts dead.
-    for (let i = 0; i < capacity; i++) this.attrs[0].array[i * 4 + 3] = -1e9;
-    geometry.instanceCount = capacity;
-    this.material = new THREE.ShaderMaterial({
-      vertexShader: VERTEX, fragmentShader: FRAGMENT,
-      uniforms: { uNow: { value: 0 }, uLight: { value: 1 } },
-      transparent: true, depthWrite: false, toneMapped: false,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-    });
-    this.mesh = new THREE.Mesh(geometry, this.material);
-    this.mesh.name = 'Gunfire particles';
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 3;
-    this.mesh.visible = false;
-  }
-
-  /** Spawn one particle. `extra`: streak seconds (spark), length (flame, tracer) or aspect (chip). */
-  emit(kind, x, y, z, vx, vy, vz, time, life, size0, size1, gravity, drag, r, g, b, a, seed, floor = NO_FLOOR, extra = 1) {
-    if (!finite(x, y, z, vx, vy, vz, time, life)) return;
-    const i = this.next;
-    this.next = (i + 1) % this.capacity;
-    const [s, v, z4, c, m] = this.attrs;
-    const k = i * 4;
-    s.array[k] = x; s.array[k + 1] = y; s.array[k + 2] = z; s.array[k + 3] = time;
-    v.array[k] = vx; v.array[k + 1] = vy; v.array[k + 2] = vz; v.array[k + 3] = life;
-    z4.array[k] = size0; z4.array[k + 1] = size1; z4.array[k + 2] = gravity; z4.array[k + 3] = drag;
-    c.array[k] = r; c.array[k + 1] = g; c.array[k + 2] = b; c.array[k + 3] = a;
-    m.array[k] = kind; m.array[k + 1] = seed; m.array[k + 2] = floor; m.array[k + 3] = extra;
-    if (i < this.dirtyFrom) this.dirtyFrom = i;
-    if (i > this.dirtyTo) this.dirtyTo = i;
-    if (time + life > this.until) this.until = time + life;
-  }
-
-  update(time, light = 1) {
-    this.material.uniforms.uNow.value = time;
-    this.material.uniforms.uLight.value = light;
-    if (this.dirtyTo >= this.dirtyFrom) {
-      for (const attr of this.attrs) {
-        attr.clearUpdateRanges();
-        attr.addUpdateRange(this.dirtyFrom * 4, (this.dirtyTo - this.dirtyFrom + 1) * 4);
-        attr.needsUpdate = true;
-      }
-      this.dirtyFrom = Infinity;
-      this.dirtyTo = -1;
-    }
-    this.mesh.visible = time < this.until;
-  }
-
-  clear() {
-    for (let i = 0; i < this.capacity; i++) this.attrs[0].array[i * 4 + 3] = -1e9;
-    this.dirtyFrom = 0;
-    this.dirtyTo = this.capacity - 1;
-    this.until = -Infinity;
-  }
-
-  /** Particles alive at `time` (tests and debugging). */
-  alive(time) {
-    let n = 0;
-    const s = this.attrs[0].array, v = this.attrs[1].array;
-    for (let i = 0; i < this.capacity; i++) if (time >= s[i * 4 + 3] && time < s[i * 4 + 3] + v[i * 4 + 3]) n++;
-    return n;
-  }
-
-  dispose() {
-    this.mesh.removeFromParent();
-    this.mesh.geometry.dispose();
-    this.material.dispose();
-  }
-}
-
 // ---------- bullet-hole decals ----------
 
 function holeTexture() {
@@ -417,9 +196,10 @@ export class CombatFx {
   /**
    * @param {THREE.Object3D} parent outdoor parent (the combat group)
    * @param {{world?: object, floorAt?: (x: number, z: number, y?: number) => number|null,
-   *   sound?: () => object|null, random?: () => number}} opts
+   *   sound?: () => object|null, random?: () => number, tier?: string, lamps?: object|null}} opts
+   *   lamps: the city's street-lamp and headlight uniforms, for lit smoke
    */
-  constructor(parent, { world = null, floorAt = null, sound = null, random = Math.random } = {}) {
+  constructor(parent, { world = null, floorAt = null, sound = null, random = Math.random, tier = 'medium', lamps = null } = {}) {
     this.world = world;
     this.floorAt = floorAt ?? ((x, z) => world?.heightAt?.(x, z) ?? 0);
     this.random = random;
@@ -429,8 +209,13 @@ export class CombatFx {
     this.spaceKey = 'outdoors';
     this.indoorFloor = null;
     parent.add(this.root);
-    this.particles = new CombatParticles();
-    this.root.add(this.particles.mesh);
+    // The town's particles stay outdoors with whatever burns there; a room has a small store of its own.
+    this.outdoors = new EffectParticles(tier, { lamps });
+    this.indoors = new EffectParticles(tier, { capacity: INDOORS, lamps: lamps && { ...lamps, uStreetNight: { value: 0 }, uHeadlightCount: { value: 0 } } });
+    this.indoors.surroundings({ still: true, cloud: 0.8 });
+    this.particles = this.outdoors;
+    parent.add(this.outdoors.mesh);
+    this.root.add(this.indoors.mesh);
     this.decals = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1),
       new THREE.MeshStandardMaterial({ map: holeTexture(), transparent: true, depthWrite: false, roughness: 0.9,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), DECALS);
@@ -472,7 +257,8 @@ export class CombatFx {
     this.wispAt = -Infinity;
     this.mags = []; // dropped magazines: {weapon, x, y, z, vx, vy, vz, q, w, born, rest}
     this.magPool = {};
-    this.blasts = null; // combat-blast-view.js, made with the first grenade
+    // Made with the rest, so that its shader programs are there before the first grenade (program-warmup.js).
+    this.blasts = new BlastView(this.root, { floorAt: (x, z, y) => this.floor(x, z, y), particles: () => this.particles, random });
   }
 
   // ---------- events ----------
@@ -520,11 +306,18 @@ export class CombatFx {
     this.spaceKey = key;
     this.indoorFloor = floorAt;
     parent.add(this.root);
-    this.clear();
+    this.indoors.clear();
+    this.particles = key === 'outdoors' ? this.outdoors : this.indoors;
+    this.settle();
   }
 
   clear() {
     this.particles.clear();
+    this.settle();
+  }
+
+  /** Holes, casings, magazines and marks are gone; what drifts outdoors drifts on. */
+  settle() {
     this.decals.count = 0;
     this.decalNext = 0;
     this.casings.length = 0;
@@ -533,7 +326,7 @@ export class CombatFx {
     this.scheduled.length = 0;
     this.mags.length = 0;
     for (const mesh of Object.values(this.magPool)) mesh.count = 0;
-    this.blasts?.clear();
+    this.blasts.clear();
     this.heat = 0;
   }
 
@@ -549,9 +342,10 @@ export class CombatFx {
    * @param {number} time roam clock
    * @param {THREE.Camera} camera
    * @param {{cam?: object, held?: {mesh: THREE.InstancedMesh, index: number, weapon: string}|null,
-   *   loadout?: object, night?: number, reducedMotion?: boolean, listener?: number[]}} [opts]
+   *   loadout?: object, night?: number, reducedMotion?: boolean, listener?: number[], around?: object}} [opts]
+   *   around: effect-particles.js surroundings (light, wind, fog) for the outdoors
    */
-  frame(time, camera, { cam = null, held = null, loadout = null, night = 0, reducedMotion = false, listener = null } = {}) {
+  frame(time, camera, { cam = null, held = null, loadout = null, night = 0, reducedMotion = false, listener = null, around = null } = {}) {
     if (!Number.isFinite(time)) return;
     const dt = this.last == null ? 0 : Math.max(0, Math.min(0.1, time - this.last));
     this.last = time;
@@ -565,9 +359,9 @@ export class CombatFx {
     this.stepRecoil(dt, cam, camera, time, reducedMotion);
     if (loadout) this.watchReload(loadout, time, held);
     this.wisp(dt, time, held);
-    const light = 1 - 0.68 * Math.max(0, Math.min(1, night ?? 0));
-    this.blasts?.frame(time, light);
-    this.particles.update(time, light);
+    this.blasts.frame(time);
+    if (this.particles === this.outdoors) this.outdoors.surroundings(around ?? { night });
+    this.particles.update(time, camera);
   }
 
   /**
@@ -1080,12 +874,11 @@ export class CombatFx {
   // ---------- explosions, gas, grenades in flight, blows ----------
 
   /**
-   * A frag going off at `point`: the flash, the fireball and the shock front's shell, the dust
-   * skirt and clods (combat-blast-view.js), flames, a ring of dust thrown out along the ground,
-   * the first roil of dark smoke, flying earth and fragments and a scorch mark. The bang and the
-   * shock through the camera reach the listener at the speed of sound. `column`: false when the
-   * fire system's plume carries the smoke that lingers (combat-shockwave.js); this pool's own
-   * column otherwise.
+   * A frag going off at `point`: the flash, the short fire, spikes of earth, the ring of dust, smoke
+   * that hangs, flying grit and fragments (effect-recipes.js groundBlast), clods and a scorch mark
+   * (combat-blast-view.js). The bang and the shock through the camera reach the listener at the
+   * speed of sound. `column`: false when the fire system's plume carries the smoke that lingers
+   * (combat-shockwave.js).
    */
   explosion(point, time, { indoor = false, column = true } = {}) {
     if (!Array.isArray(point) || !finite(...point)) return;
@@ -1094,42 +887,9 @@ export class CombatFx {
     const floorY = this.floor(x, z, y0 + 0.5) ?? y0;
     const y = Math.max(y0, floorY + 0.1);
     const ground = indoor ? 'concrete' : this.world ? impactSurface(this.world, [x, floorY, z], [0, -1, 0], 'ground').material : 'dirt';
-    this.blasts ??= new BlastView(this.root, { floorAt: (fx, fz, fy) => this.floor(fx, fz, fy), particles: P, random: rnd });
     this.blasts.blast(point, time, { indoor, ground });
-    P.emit(FX.STAR, x, y + 0.4, z, 0, 0, 0, time, 0.09, 2.6, 4.2, 0, 0, 1, 1, 1, 1, rnd());
-    for (let i = 0; i < 14; i++) {
-      const a = rnd() * Math.PI * 2, u = rnd();
-      const s = 3 + rnd() * 5;
-      P.emit(FX.FLAME, x, y + 0.3, z, Math.cos(a) * s * (1 - u), 1.5 + u * 5, Math.sin(a) * s * (1 - u), time, 0.12 + rnd() * 0.12,
-        0.6, 1.3, 0, 4, 1, 1, 1, 1, rnd(), NO_FLOOR, 1.2 + rnd());
-    }
-    // The ground shock: dust thrown out low in a ring, then rolling slowly.
     const look = MATERIALS[ground]?.dust ? MATERIALS[ground] : MATERIALS.dirt;
-    const [dr, dg, db] = look.dust;
-    for (let i = 0; i < 30; i++) {
-      const a = (i / 30) * Math.PI * 2 + rnd() * 0.2, s = 7 + rnd() * 7;
-      P.emit(FX.PUFF, x, y + 0.2, z, Math.cos(a) * s, 0.4 + rnd() * 0.8, Math.sin(a) * s, time, 1.8 + rnd() * 1.6, 0.5, 2.6 + rnd() * 1.2, 0.2, 2.2,
-        dr * 0.9, dg * 0.9, db * 0.9, 0.7, rnd(), floorY);
-    }
-    // The first roil of dark smoke out of the fireball; a lingering column unless the fire plume carries it.
-    const roil = column ? 16 : 7;
-    for (let i = 0; i < roil; i++) {
-      const g = 0.08 + rnd() * 0.12;
-      P.emit(FX.PUFF, x + (rnd() - 0.5) * 1.2, y + 0.5 + rnd(), z + (rnd() - 0.5) * 1.2, (rnd() - 0.5) * 1.6, 2.5 + rnd() * 3.5, (rnd() - 0.5) * 1.6,
-        time + rnd() * 0.15, column ? 3.5 + rnd() * 3 : 2 + rnd() * 1.5, 0.9, 3.6 + rnd() * 2, -0.35, 0.7, g, g * 0.95, g * 0.9, 0.85, rnd());
-    }
-    // Earth, grit and fragments.
-    const [cr, cg, cb] = (look.chip ?? MATERIALS.dirt.chip);
-    for (let i = 0; i < 46; i++) {
-      const a = rnd() * Math.PI * 2, u = 0.2 + rnd() * 0.8, s = 5 + rnd() * 12;
-      P.emit(FX.CHIP, x, y + 0.2, z, Math.cos(a) * s * (1 - u * 0.6), s * u, Math.sin(a) * s * (1 - u * 0.6), time, 1 + rnd() * 1.4,
-        0.014 + rnd() * 0.03, 0.012, 9.8, 0.25, cr, cg, cb, 1, rnd(), floorY + 0.004, 1 + rnd());
-    }
-    for (let i = 0; i < 30; i++) {
-      const a = rnd() * Math.PI * 2, s = 14 + rnd() * 22;
-      P.emit(FX.SPARK, x, y + 0.3, z, Math.cos(a) * s, 1 + rnd() * 8, Math.sin(a) * s, time, 0.12 + rnd() * 0.22, 0.012, 0.006, 9.8, 0.6,
-        1, 1, 1, 1, rnd(), floorY + 0.01, 0.05);
-    }
+    groundBlast(P, rnd, x, y, z, floorY, time, { dust: look.dust, chip: look.chip ?? MATERIALS.dirt.chip, indoor, column });
     if (indoor) this.hole(x, floorY + 0.004, z, 0, 1, 0, 2.6, [0.16, 0.14, 0.12]);
     const listen = this.listener;
     const d = Math.hypot(x - listen[0], y - listen[1], z - listen[2]);
@@ -1272,8 +1032,9 @@ export class CombatFx {
       this.rig.group.removeFromParent();
       this.rig = null;
     }
-    this.particles.dispose();
-    this.blasts?.dispose();
+    this.outdoors.dispose();
+    this.indoors.dispose();
+    this.blasts.dispose();
     for (const mesh of [...Object.values(this.thrownPool ?? {}), ...Object.values(this.magPool)]) {
       mesh.removeFromParent();
       mesh.geometry.dispose();

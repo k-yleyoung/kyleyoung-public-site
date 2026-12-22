@@ -15,6 +15,7 @@ import { createWorldView } from './worldview.js';
 import { SKY } from './terrain.js';
 import { groundProgramBatch, prepareGroundPrograms } from './tiles.js';
 import { latePrograms } from './late-programs.js';
+import { effectAtlas } from './effect-atlas.js';
 import { warmPrograms, within } from './program-warmup.js';
 import { warmAudio } from './audio-warmup.js';
 import { guardPrograms } from './program-guard.js';
@@ -64,6 +65,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
   const params = new URLSearchParams(location.search);
   const tier = graphicsQuality();
   const quality = QUALITY[tier];
+  const atlas = effectAtlas(tier);
   const display = new DisplayQuality(tier, quality.pixelRatio);
 
   let renderer;
@@ -140,6 +142,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     scene.add(...firelights);
     warmFor(predicted);
     scene.remove(...firelights);
+    atlas.prepare(renderer);
     // Open the city once the starting blocks are built. More distant meshes stream during play.
     await view.ready(sx, sz, 250, { farLimit: 350 });
     performance.mark('cta:city-built');
@@ -207,6 +210,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     if (!!roam.lighting !== predicted || skyChanged) warming = warmFor(!!roam.lighting, true);
     // Wait until every program has linked (or the timeout), so the first frame draws without compiling.
     const warm = await warming;
+    atlas.draw(renderer); // smoke, fire and dust are cut from it (effect-atlas.js)
     performance.mark('cta:programs-ready', { detail: warm });
     onProgress(.98);
 
