@@ -153,7 +153,7 @@ export function southElmHomes(block) {
       entryWalk:walk([[335.64,1874.48],[330.41,1874.31],[326.98,1874.27]]),
     }],
     [692344550,[2163,2161,2162],{
-      style:{...siding('#79804e','#c0bfb3'),wall:'metal',roofMaterial:'metal'},
+      style:{...siding('#9c9e6e','#c0bfb3'),wall:'metal',roofMaterial:'metal'},
       fit:{parts:[gable([310.8,1890.8],32.8,9.8,1.553,240.128,3.03,4.91)]},
       add:[garage(.246,3.25,white),{...door(.501,white,1.11),floorOffset:-.33},garage(.752,3.24,white),drain(.014),drain(.986)],
       driveway:drive([[335.98,1890.28],[331.42,1890.45],[327.08,1890.48]],[9.41,9.03,8.97],'concrete'),
@@ -194,7 +194,7 @@ export function southElmHomes(block) {
       entryWalk:walk([[336.45,1961.53],[330.52,1961.59],[325.58,1961.64]]),
     }],
     [956807624,[2157,2156,2158],{
-      style:siding('#ecebe4','#8e8981'),
+      style:siding('#bac2d2','#8e8981'),
       fit:{parts:[gable([312.9,1972.6],11.29,6.19,1.551,240.691,2.69,3.98)]},
       add:[garage(.499,3.69,white),vent(.5,3),drain(.019),drain(.976),sash(.229,1.06,null,1.11,.85,'left')],
       driveway:drive([[336.35,1973.33],[328.98,1973.21],[322.85,1972.94],[318.42,1972.65]],[4.36,3.77,4.05,4.18]),
@@ -259,7 +259,7 @@ survey(elmdale,[367.21,917.74],[
 ]);
 survey(elmdale,[397.04,925.25],[
   [787,[2317,2319,2321,2324],{
-    style:siding('#83888c','#777976'),
+    style:siding('#83888c','#9e9d96'),
     // The old roof fit already locates all three shed dormers. Retain
     // those centres and the chimney on the west gable.
     fit:{outlineWalls:false},

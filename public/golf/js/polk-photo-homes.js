@@ -47,7 +47,7 @@ plkSurvey('Maple Street', [697.31, 1383.93], [
   // 2462 shows the east gable end with a single small window; the north
   // front is inferred from the regular window rhythm.
   [560239664, [2462, 2469], {
-    style: plkSiding('#e6d7ae', '#8a6c5c'),
+    style: plkSiding('#e6d7ae', '#7c6d64'),
     fit: { foundation: { height: .26, material: 'concrete', colour: '#a29c8e' } },
     add: [plkSash(.12, 1.0, null, .95, 1.15), plkSash(.27, 1.0, null, .95, 1.15),
       plkDoor(.4, plkWhite, .3), plkLamp(.43), plkSash(.55, 1.4, null, .95, 1.15),
@@ -83,7 +83,7 @@ plkSurvey('West Polk Street', [712.88, 1339.66], [
   // Pale grey cottage under a grey standing-seam roof. Enclosed front
   // porch with a ribbon of six white sashes and a brown door, timber ramp.
   [898035865, [2470, 2473, 2468], {
-    style: plkMetal('#c8ccc8', '#8e989c'),
+    style: plkMetal('#9fa09a', '#8e989c'),
     fit: { foundation: { height: .42, material: 'concrete', colour: '#9a978f' }, parts: sections(-1.587, 240.73, [720.22, 1359.52, 8.6, 7.3, 3.1, 5.8], [720.19, 1363.97, 8.2, 8.2, 2.6, 5.7, 'gable', 'd'], [721.3, 1355.5, 5.1, 6.7, 2.5, 4.1, 'gable', 'd']) },
     add: [
       

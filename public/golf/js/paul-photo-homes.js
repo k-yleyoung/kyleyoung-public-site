@@ -93,7 +93,7 @@ survey('Paul Street', [1217.99, 1799.37], [
 ]);
 survey('Paul Street', [1218.52, 1830.55], [
   [184292005, [2915, 2916, 2917, 2910], {
-    style: siding('#c4cfd2', '#666561'),
+    style: siding('#95aebe', '#666561'),
     fit: base(.28),
     add: [sash(.157, .81, null, .62, 1.44), door(.325, '#e0e2db', .89), lamp(.392), sash(.604, .9, null, .7, 1.38),
       drain(.012), drain(.982), stack([1204.8, 1829.5], 239.859, 4.85, '#63605d'),
@@ -165,7 +165,7 @@ survey('Collier Street', [1299.8, 1954.73], [
 
 survey('East Herriman Street', [1332.32, 1979.71], [
   [731652656, [2934, 2935, 2943], {
-    style: siding('#bd8565', '#866f5e'), fit: base(.41, 237.63),
+    style: siding('#8c705d', '#866f5e'), fit: base(.41, 237.63),
     add: [sash(.122, 1.24, '#623d32'), picture(.317, 2.72), door(.531, '#6f4335'), lamp(.567), sash(.751, 1.32),
       sash(.903, .92), porch(.374, .654, 2.11, 'shed', 3, { railing: true, stepRails: true,
         deckColour: '#916548', colour: '#865f46', roofRise: .44, stepAt: .56 }),
@@ -178,7 +178,7 @@ survey('East Herriman Street', [1363.12, 1979.32], [
   [46438527, [2944, 2943, 2935], {
     // Entry steps and the bay face Herriman. The side wall runs along Linn.
     front: 3.065,
-    style: siding('#4d5f68', '#a7896d'),
+    style: siding('#4d5f68', '#978777'),
     fit: { ...base(.57, 237.58), parts: [
       gable([1356.81, 1960.43], 6.65, 10.08, 1.494, 3.11, 4.8, 3.065, 237.21),
       gable([1363.43, 1959.94], 6.62, 10.08, 1.494, 3.02, 4.48, 1.494, 237.21),

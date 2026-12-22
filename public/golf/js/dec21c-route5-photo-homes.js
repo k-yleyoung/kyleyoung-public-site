@@ -447,7 +447,7 @@ picture(5149, 'Harvester Road', [931.9, 3718.28], [
   }],
   // Olive-tan ribbed storage building, pale steel roof, one grey door panel, a round lamp; chain link with barbed wire.
   [888166901, {
-    extra: { workshop: null }, parts: [Q(-12.3, 12.3, -6.5, 6.5, 4.5, 6, 'gable', 'u')], style: steel('#a68e5b', '#cdd3d6', '#c2cad2'), fit: { ...inside(base(.1)), ...shop },
+    extra: { workshop: null }, parts: [Q(-12.3, 12.3, -6.5, 6.5, 4.5, 6, 'gable', 'u')], style: steel('#af9d70', '#cdd3d6', '#c2cad2'), fit: { ...inside(base(.1)), ...shop },
     add: [boards('front', .05, .083, .05, 4.1, '#b3bcc9', 'metal'), drain(.012), boards('front', .53, .546, 3.1, 3.5, trim, 'stucco', { projection: .14 })],
   }],
 ]);
@@ -1024,7 +1024,7 @@ picture(5201, 'Bryan Street', [-574.29, 1274.05], [
   }],
   // Cream cottage on a tall red and grey basement: a timber stair and railed landing under a gabled hood, wide twin windows.
   [194684546, {
-    extra: { front: 6.1515 }, parts: [Q(-4.2, 4.2, -5, 5, 3.75, 5.6, 'gable', 'u')], style: siding('#dfd6c6', '#85878d', trim), fit: inside(Q.raise(1.05, '#8f5144', 'brick')), driveway: Q.drive(5.8, 0, 2.8),
+    extra: { front: 6.1515 }, parts: [Q(-4.2, 4.2, -5, 5, 3.75, 5.6, 'gable', 'u')], style: siding('#dfd6c6', '#626568', trim), fit: inside(Q.raise(1.05, '#8f5144', 'brick')), driveway: Q.drive(5.8, 0, 2.8),
     add: [pair(.145, 1.35, .85, 1.3), door(.468, white, .2), pair(.85, 1.45, .85, 1.3), { ...pair(.2, 1.3, .85, 1.3), face: 'right' }, { ...sash(.66, .6, null, 1, 1), face: 'right' },
       porch(.17, .6, 1.7, 'gable', 2, { roofRise: .95, eave: 3.55, datum: 233.39, gableSiding: true, postColour: '#5f4b3d', postTrim: false, postWidth: .16, colour: trim, railing: true, railColour: '#7d6552', balusterColour: '#7d6552', deckColour: '#8a7460', skirt: 'none', stepAt: .27, stepRails: true, treadWidth: 1.3 })],
   }],

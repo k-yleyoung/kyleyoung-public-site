@@ -60,7 +60,7 @@ block('Cowgill Street',[-101.45,2671.89],[
 ]);
 block('Cowgill Street',[-106.08,2710.51],[
   [183340821,[1658,1659,1660,1661,1664],{
-    style:steel('#c3b69a','#a29583','#705744'),fit:skirt(232.98,'#744f3d'),
+    style:steel('#c3beb2','#a29583','#705744'),fit:skirt(232.98,'#744f3d'),
     add:[slider('front',.507,1.49,null,1.12,1.15),slider('left',.712,1.37),sash(.382,.67,null,.99,.88,'left'),
       door(.594,cream,.62,'left'),lamp(.547,'left'),deck('left',.493,.735,2.17,'#8e795d'),
       slider('right',.283,1.41,null,1.15,.86),slider('right',.578,.77,null,1.27,.54),door(.701,cream,.71,'right')],
@@ -291,7 +291,7 @@ block('Williams Street',[-6.32,2707.16],[
     planting:[bush(.198,2.59,2.69,'#62823f',2.58),bush(.281,1.48,1.52,'#6c8844',3.42)],
   }],
   [528172463,[1384,1386],{
-    style:{...cottage('#b4a285','#996f57','#e0d4bb'),wall:'wood',roof:'hip'},
+    style:{...cottage('#b4a285','#927668','#e0d4bb'),wall:'wood',roof:'hip'},
     add:[sash(.213,1.01),door(.508,'#ded5c4',.88),sash(.777,1.01),drain(.932),
       porch(.056,.871,1.75,'shed',3,{postColour:'#937557',postWidth:.087,roofRise:.43,chairs:[{at:.24,out:1.03}]})],
     driveway:drive([[-9.52,2722.41],[-18.4,2722.7],[-35.33,2722.44]],[3.73,3.13,3.31]),

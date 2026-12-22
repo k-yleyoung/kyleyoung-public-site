@@ -274,7 +274,7 @@ swbSurvey('East Street', [65.29, 2958.6], [
   // wood posts over its north side: a wide glazed door and a white sash; the
   // east side in grey-green siding behind a vinyl privacy fence (2059, 2060).
   [210465123, [2059, 2060], {
-    style: { ...swbMetalRoof('siding', '#b1593e', '#983a31', '#efefe9', .45) },
+    style: { ...swbMetalRoof('siding', '#ccb9ad', '#983a31', '#efefe9', .45) },
     fit: { ...swbBase(.1, '#a29f98'), blankFaces: ['left'] },
     add: [swbBand('left', 0, 1, -.08, 2.85, '#9aa59f', 'siding'),
       { kind: 'door', u: .2, face: 'front', colour: '#3a3a36', w: 1.6, h: 2.05, double: true, glazedPanel: { sill: .1, tint: .5 } },

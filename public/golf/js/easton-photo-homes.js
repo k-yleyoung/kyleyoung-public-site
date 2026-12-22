@@ -110,7 +110,7 @@ survey([593.04, 1342.39], [
   // Ranch with a front gable over the garage, dark shake gable and round vent,
   // a raised cedar deck to the south and a brick-trimmed stoop by the garage.
   [1068982003, [2430, 2433, 2434], {
-    style: { ...siding('#76808f', '#7a4e3c'), gableColour: '#47506a' },
+    style: { ...siding('#76808f', '#9c7664'), gableColour: '#47506a' },
     fit: { floor:238.41, foundation: found(.47, '#7d7466', 'stone') },
     add: [sash(.16, .74, null, .82, 1.32), sash(.27, .62, null, .82, 1.32), sash(.36, .62, null, .82, 1.32),
       door(.6, '#5b4838', .7), lamp(.66), garage(.83, 2.95, white),
@@ -127,7 +127,7 @@ survey([593.04, 1342.39], [
   }],
   // White side-gable cottage with black shutters, a railed porch at the west end, brick base.
   [737856591, [2433, 2430, 2434], {
-    style: siding('#ecebe4', '#6a604e'),
+    style: siding('#c2c3cf', '#917c6b'),
     fit: { foundation: found(.62, redBrick, 'brick') },
     add: [sash(.12, .9, coal), sash(.31, .9, coal), sash(.5, .9, coal), door(.74, white, .62),
       lamp(.8), porch(.64, .985, 1.9, 'none', 0, { colour: white, ...rails, railing: [0, 1] }),
@@ -158,7 +158,7 @@ survey([592.48, 1394.42], [
   // Grey sided house under a salmon standing-seam roof, picket-fenced front yard,
   // dark steps at the street end and a gravel drive to the south.
   [374086092, [2437, 2443, 2446], {
-    style: { ...siding('#a9a8a2', '#c98f7c'), roofMaterial: 'metal', metalPanelWidth: .42 },
+    style: { ...siding('#a9a8a2', '#b48d85'), roofMaterial: 'metal', metalPanelWidth: .42 },
     fit: { foundation: found(.55, '#8d8a83') },
     add: [sash(.24, .86, null, .9, 1.18), door(.5, '#4d4440', .66), sash(.78, .86, null, .9, 1.18),
       porch(.38, .62, 1.35, 'none', 0, { deckColour: '#3e3734', stepRailColour: coal, stepRails: true }),
@@ -189,7 +189,7 @@ survey([593.22, 1454.15], [
   // White hipped bungalow; inset corner porch with brick pier, dark railing,
   // navy base band, black-shuttered side lights.
   [342994442, [2445, 2444], {
-    style: siding('#eeeeea', '#4a514e'),
+    style: siding('#eeeeea', '#767771'),
     fit: { foundation: found(.72, navy), parts: sections(-0.2788, 236.6, [576.37, 1469.82, 10.6, 12.4, 3.55, 6.5, 'hip', 'd']), roofOutline: [[572.07, 1476.26], [569.35, 1466.74], [580.79, 1463.46], [583.51, 1472.98]] },
     add: [door(.38, white, .62), lamp(.3), sash(.2, .86, coal), sash(.75, .92, coal),
       

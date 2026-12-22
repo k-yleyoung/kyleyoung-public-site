@@ -919,7 +919,7 @@ picture(4926, 'Polk Street', [-1431.18, 1384.08], [
   // Cream vinyl ranch, brown shingles: two-window street gable whose garage door
   // faces the drive, dark red door in the corner, wine-brown shutters.
   [73257533, {
-    style: siding('#ebe7dc', '#93837b', trim), fit: base(.3), driveway: P.drive(4, 6, 6),
+    style: siding('#ebe7dc', '#645953', trim), fit: base(.3), driveway: P.drive(4, 6, 6),
     add: [shut(sash(.15, 1, null, 1, 1.05), '#77564f'), shut(sash(.36, 1, null, 1, 1.05), '#77564f'), overhead(.2, 4.9, 2.1, 'right'), man(.555, 'front', '#5a2f30'), shut(sash(.725, 1.05, null, 1.05, 1.05), '#77564f'), shut(sash(.9, 1.05, null, 1.05, 1.05), '#77564f'), stoop(.51, .6, 1.2), drain(.985)],
     planting: [bush(.02, 1.1, .7, '#4c6630', 1.3), bush(.17, 2.4, .8, '#7f9a5c', .7), bush(.38, 2.2, .8, '#7f9a5c', .7), bush(.47, 1, .7, '#4c6630', 1.4), bush(.68, 1.3, .8, '#54703a', .9), bush(.78, 1, .8, '#54703a', .7), bush(.88, 1.2, .8, '#6d8a45', .9)],
   }],

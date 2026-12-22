@@ -148,7 +148,7 @@ const homes = new Map([
     planting: [bed(.751, 5.73, 1.41, 5, '#c55969', 4.1), bed(.758, 6.72, 1.11, 4, '#9b7789')],
   }],
   [897, { camera: south, views: [1069, 1072, 1073],
-    style: { wallColour: '#acb1b5', roofColour: '#6c706e', shutters: black, form: 'two-storey' },
+    style: { wallColour: '#acb1b5', roofColour: '#959693', shutters: black, form: 'two-storey' },
     amend: stormDoor,
     add: [...[.196, .489, .806].flatMap(u => [sash(u, .94, .79, 1.52, black), sash(u, .91, 3.37, 1.48, black)]),
       sash(.23, .87, 3.47, 1.29, null, 'right'), sash(.443, .87, 3.47, 1.29, null, 'right'),
@@ -175,7 +175,7 @@ const homes = new Map([
     // ridge survey. Carry the low roof back over this corner to the eave.
     geometry: parts => [{ c: [-29.94, 1156.39], w: 3.84, d: 2.29, angle: .0348, ridgeDir: .0348,
       datum: 236.283, type: 'shed', eave: 3.78, continuous: true, eaves: [3.96, 3.78], wallBase: 238.95 }, ...parts],
-    style: { wallColour: '#b4b8af', roofColour: '#988674', trim: '#eee9da' },
+    style: { wallColour: '#b4b8af', roofColour: '#726b61', trim: '#eee9da' },
     add: [bay(.495, 2.67, .53, 2.06), entry(.862, '#655443', .5), lamp(.802),
       { kind: 'dormer', pos: [-28.34, 1156.44], w: 1.46, wallHeight: 1.27, windowPanes: [1, 2] },
       porch(.674, .99, 2.12, 'shed', 2, { eaveDrop: .20, roofRise: .7, stepAt: .58, stepRailColour: iron }),

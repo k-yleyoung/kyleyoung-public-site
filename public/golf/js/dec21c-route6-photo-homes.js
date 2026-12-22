@@ -444,8 +444,8 @@ const mansardLight = u => (g, f) => g.box(f, u, 3.35, 1.05, 1.35, .3, 1.1, '#6d5
 picture(5258, 'Fair Street', [-319.93, 1309.26], [
   // Tan brick four-flat below a tall shingled mansard: four glazed storm doors beside aluminium-framed pairs, hooded lights in the slope.
   [202532801, {
-    storeys: 2, parts: [P(-6.4, 6.4, -5.3, 5.3, 5.2, 5.2, 'flat', 'u')], style: brick('#ab876f', '#a08471', '#8d7765'),
-    fit: { ...base(.15), mansard: { height: 2.85, run: .9, overhang: .35, colour: '#a08471', fasciaColour: '#7b6656' }, streetDetails: [front(P, -6.4, 6.4, 5.3, (g, f) => { for (const u of [6.6, 11]) mansardLight(u)(g, f); })] }, driveway: P.gravel(1, 6.4, 9),
+    storeys: 2, parts: [P(-6.4, 6.4, -5.3, 5.3, 5.2, 5.2, 'flat', 'u')], style: brick('#ab876f', '#736255', '#8d7765'),
+    fit: { ...base(.15), mansard: { height: 2.85, run: .9, overhang: .35, colour: '#736255', fasciaColour: '#7b6656' }, streetDetails: [front(P, -6.4, 6.4, 5.3, (g, f) => { for (const u of [6.6, 11]) mansardLight(u)(g, f); })] }, driveway: P.gravel(1, 6.4, 9),
     add: [framed(pair(.085, 1.6, 1, 1.1), '#a39c90'), ...[.205, .455, .8].map(u => ({ ...man(u, 'front', '#4d4a46', 1), glazedPanel: .08 })), framed(pair(.59, 1.7, 1, 1.1), '#a39c90'), framed(pair(.93, 1.6, 1, 1.1), '#a39c90'), stoop(.02, .98, 1.3, { concreteColour: '#cfc6b8' }), drain(.012), drain(.99)],
   }],
 ]);

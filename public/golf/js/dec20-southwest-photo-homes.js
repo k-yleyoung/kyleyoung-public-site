@@ -275,7 +275,7 @@ swSurvey('Jameson Street', [25.53, 2857.89], [
   // gable end to the south with two side-by-side white flush overhead doors
   // (2049, 2047).
   [339927840, [2049, 2047], {
-    style: { wall: 'siding', wallColour: '#d6d3c8', roofColour: '#5a5b5c', trim: '#e2e0d8', roofMaterial: 'shingle' },
+    style: { wall: 'siding', wallColour: '#d6d3c8', roofColour: '#80807f', trim: '#e2e0d8', roofMaterial: 'shingle' },
     fit: { ...swBase(.1, '#9a978f') },
     add: [swOverhead(.266, 2.8, 2.0, 'front', '#e6e4dc', { panels: [1, 4] }),
       swOverhead(.753, 2.6, 2.0, 'front', '#e6e4dc', { panels: [1, 4] })],

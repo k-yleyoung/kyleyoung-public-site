@@ -81,7 +81,7 @@ nmSurvey('11th Street', [642.68, 1006.14], [
   // South side. Grey duplex with the vertical-siding centre gable, black
   // shutters, two wood ramps, and the east unit's recessed carport bay.
   [585479337, [2395, 2401, 2403], {
-    style: nmSiding('#d4d7d5', '#7f7b71'),
+    style: nmSiding('#919fac', '#7f7b71'),
     fit: { partsFromRoof: false, foundation: { height: .3, material: 'concrete', colour: '#a19f97' }, parts: [
       part([645.9, 1030.6], 23.4, 11.2, 1.59, 244.439, 2.8, 5.4, 1.59),
       part([647.3, 1030.4], 10.4, 11.2, 1.59, 244.439, 2.8, 5.45, .019)] },
@@ -139,12 +139,12 @@ nmSurvey('Easton Street', [593.19, 1026.58], [
   // Low mid-century gable to Easton with the clerestory band under the rake
   // and the open carport along the south wall.
   [845271306, [2403, 2401, 2395], {
-    style: nmSiding('#e5e4d9', '#3e4548'),
+    style: nmSiding('#e5e4d9', '#949696'),
     fit: { foundation: { height: .28, material: 'concrete', colour: '#a3a198' } },
     add: [...[.29, .43, .57, .71].map(u => gableLight(u, 1.15, 2.33, .36)),
       nmSash(.62, .95, null, 1.3, .68), nmSash(.79, .95, null, 1.3, .68),
       nmPorch(.02, .55, 3.2, 'shed', 4, { face: 'right', postWidth: .12, roofRise: .15, colour: '#e4e3d8',
-        roofColour: '#3e4548', soffit: true }),
+        roofColour: '#949696', soffit: true }),
       nmDoor(.3, nmWhite, .3, 'right'), nmLamp(.34, 'right'), nmDrain(.01), nmDrain(.99),
       ...lights('left', [.3, .65], 1.1, 1.3, .7)],
     planting: [nmBush(.2, 1.7, 1.15, '#4b6838', 1.0), nmBush(.42, 1.9, 1.2, '#46612f', 1.05),

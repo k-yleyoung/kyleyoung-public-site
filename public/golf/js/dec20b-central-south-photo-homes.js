@@ -97,7 +97,7 @@ cbSurvey('Clay Street', [589.31, 1837.85], [
   // showed a long side-gabled box; the porch posts sit on the outline's
   // corners there and the gable's eaves land over x 577-582.
   [830151328, [3209, 3203], {
-    style: cbSiding('#ecedea', '#6d6e6e'),
+    style: cbSiding('#ecedea', '#635f5e'),
     // Walls follow these sections (the outline's south edge is the porch front).
     fit: { ...cbBase(.7, '#9c988f'), outlineWalls: false,
       parts: [cbBox([574.36, 1806.14], [584.67, 1821.0], 232.499, 3.3, 6.6, 'hip', 'ns'),
@@ -279,7 +279,7 @@ cbSurvey('Herriman Street', [503.83, 1985.8], [
   // storm door and a sash in the recess, a paired sash to the east and two
   // small sashes down the west wall (4126, 4125).
   [721139347, [4126, 4125, 4131], {
-    style: cbSiding('#eeeeea', '#9a7a58'),
+    style: cbSiding('#eeeeea', '#9c8267'),
     fit: cbBase(.45, '#a19e96'),
     add: [cbPorch(0, .52, 1.3, 'flat', 1, { postWidth: .22, colour: '#5b3f2e', roofColour: '#eeeeea', postAt: .03,
         deckColour: '#a19e96', concreteColour: '#a19e96' }),
@@ -346,7 +346,7 @@ cbSurvey('Vine Street', [431.87, 2036.51], [
   // the door, which has a black iron rail on its steps, a paired sash, and a
   // row of rounded clipped shrubs along the front (4158, 4156, 4163).
   [444443173, [4158, 4156, 4163, 4161], {
-    style: cbSiding('#eeeeea', '#a2a6a7'),
+    style: cbSiding('#eeeeea', '#6f7677'),
     fit: cbBase(.5, '#a19e96'),
     add: [cbSash(.16, .85, null, .85, 1.35), cbDoor(.4, '#efeee8', .5),
       cbPorch(.33, .47, 1.2, 'none', 0, { railing: [0, 1], railPattern: 'open', colour: '#222222', concreteColour: '#a19e96' }),
@@ -359,7 +359,7 @@ cbSurvey('Vine Street', [431.87, 2036.51], [
   // the street wall and a stained wood stoop with steps at the north end; a
   // small sash in the north gable (4158, 4161, 4163).
   [1002726996, [4158, 4161, 4163], {
-    style: cbSiding('#ebe3bf', '#8e6a4f'),
+    style: cbSiding('#ebe3bf', '#9a7f68'),
     fit: cbBase(.5, '#a19e96'),
     add: [cbDoor(.12, '#efeee8', .5), cbPorch(.02, .24, 1.6, 'none', 0, { railing: [0, 1], colour: '#6b4a35', deckColour: '#6b4a35',
         balusterColour: '#6b4a35', stepAt: .5 }),

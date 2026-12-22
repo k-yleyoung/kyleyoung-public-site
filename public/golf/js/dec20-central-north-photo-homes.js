@@ -125,7 +125,7 @@ cnSurvey('Calhoun Street', [684.65, 1546.32], [
   // screens and a white lattice skirt at the east end; a white one-storey
   // rear wing; grey shingles and a chimney on the wing ridge (4337, 4346).
   [397882272, [4337, 4346, 4338, 4341], {
-    style: cnHouse('#a9adb1', '#6a6c6d', '#f2f2ee', { form: 'two-storey', storeys: 2 }),
+    style: cnHouse('#e7e7e7', '#6a6c6d', '#f2f2ee', { form: 'two-storey', storeys: 2 }),
     fit: { ...cnBase(.55, '#9a978f'), outlineWalls: false, useSimplifiedRoof: true, parts: [
       cnPart('gable', [668.6, 1522.05], 11.1, 4.9, .027, 238.441, 5.7, 8.4),
       cnPart('gable', [673.85, 1521.4], 9.6, 5.7, .027, 238.441, 5.7, 7.6, 1.598),
@@ -312,7 +312,7 @@ cnSurvey('Calhoun Street', [563.63, 1548.37], [
   // white door with a fan light, a dark sash beyond; a concrete patio across
   // the front (4442, 4439).
   [920797393, [4442, 4439], {
-    style: cnHouse('#e9dc9c', '#6f7070', '#f4f2ea'),
+    style: cnHouse('#e7e7e4', '#a7a49d', '#f4f2ea'),
     fit: cnBase(.2, '#9b968c'),
     add: [cnClad(.25, 1, 'variegated-brick', '#6e5547', 1.0), cnOverhead(.12, 2.6, 2.1, 'front', '#f1f0ea'),
       cnSash(.36, 1.0, '#1f1f20', 1.0, 1.0), cnPorch(.42, .6, 1.8, 'gable', 1, { postWidth: .14, roofRise: .55,
@@ -365,7 +365,7 @@ cnSurvey('Calhoun Street', [533.1, 1547.77], [
   // white side door and a small square light; a hipped porch across the
   // north front on square posts with a wood rail and steps (4434, 4435).
   [503690937, [4434, 4435, 4430], {
-    style: cnHouse('#a2a8ba', '#6e6f71', '#f2f2ee', { form: 'two-storey', storeys: 2 }),
+    style: cnHouse('#e7e7e7', '#6e6f71', '#f2f2ee', { form: 'two-storey', storeys: 2 }),
     fit: { ...cnBase(.6, '#a09b90', 'block'), parts: [
       cnPart('hip', [507, 1570], 15.8, 7.8, 3.132, 235.926, 5.6, 7.9, 3.132)] },
     add: [cnPorch(0, 1, 2.2, 'shed', 3, { hipped: true, postWidth: .16, colour: '#f2f2ee', railing: true,
@@ -562,12 +562,12 @@ cnSurvey('Webster Street', [565.42, 1642.08], [
   // and three sashes behind; sashes along both sides over a raised block
   // base with basement lights (4481, 4478, 4479).
   [133387097, [4481, 4478, 4479], {
-    style: cnHouse('#4c5571', '#776b62', '#f2f2ee'),
+    style: cnHouse('#4c5571', '#80766f', '#f2f2ee'),
     fit: { ...cnBase(1.0, '#7e8796', 'block'), outlineWalls: false, parts: [
       cnPart('gable', [547.2, 1660.95], 9.1, 7.6, .024, 234.567, 4.1, 6.0)] },
     add: [cnPorch(0, 1, 2.2, 'shed', 3, { hipped: true, postWidth: .18, colour: '#f2f2ee', postColour: '#f2f2ee',
         railing: true, balusterColour: '#f2f2ee', skirt: 'lattice', skirtColour: '#6f7a8e', deckColour: '#8c8a86',
-        roofColour: '#776b62', stepAt: .5, stepRails: true, stepRailColour: '#f2f2ee', roofRise: .4,
+        roofColour: '#80766f', stepAt: .5, stepRails: true, stepRailColour: '#f2f2ee', roofRise: .4,
         postBase: { colour: '#8d4637', material: 'brick', width: .5, height: 1.1, toGrade: true } }),
       cnDoor(.2, '#f2f2ee', .5), cnSash(.38, .8, null, .9, 1.35), { ...cnSash(.6, 1.3, null, .9, 1.35), panes: [2, 2] },
       cnSash(.8, .8, null, .9, 1.35), cnVent(.5, 5.0, 'front', .4, .3),

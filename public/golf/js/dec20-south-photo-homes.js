@@ -212,7 +212,7 @@ dsSurvey('North Washington Street', [208.92, 3543.6], [
   // white conduit at the south-west corner (1778). The measured low gable
   // runs east behind the false front.
   [570287853, [1778], {
-    style: { ...dsSteel('#7d2c27', '#c5c8c6', '#7d2c27', .3) },
+    style: { ...dsSteel('#b75f4e', '#c5c8c6', '#b75f4e', .3) },
     fit: {
       ...dsBase(.3, '#97928a'), blankFaces: dsAll, noSign: true,
       parts: [
@@ -220,7 +220,7 @@ dsSurvey('North Washington Street', [208.92, 3543.6], [
         { c: [253.2, 3534.4], w: 34.8, d: 13.9, angle: 1.556, eave: 3.5, ridge: 5.2, type: 'gable', ridgeDir: 1.556, datum: 218.794 }],
     },
     add: [
-      { kind: 'awning', roofColour: '#8b857b', roofMaterial: 'shingle', trim: '#7d2c27',
+      { kind: 'awning', roofColour: '#8b857b', roofMaterial: 'shingle', trim: '#b75f4e',
         poly: [[234.72, 3527.6], [233.82, 3527.6], [234.02, 3541.7], [234.92, 3541.7]],
         plane: { origin: [234.37, 3534.6], elevation: 222.43, gradient: [1.67, 0] } },
       ...[.1035, .2985, .501].map(u => dsWin(u, 2.2, .86, 1.7, 'front', '#f2f2ee')),
@@ -422,7 +422,7 @@ dsSurvey('Henry Street', [621.86, 2432.11], [
   // and a tall brick chimney behind (1923).
   [573014743, [1923], {
     kind: 'industrial',
-    style: { wall: 'brick', wallColour: '#9e4c35', roofColour: '#d4d7d6', trim: '#d8d7d1' },
+    style: { wall: 'brick', wallColour: '#d9704f', roofColour: '#d4d7d6', trim: '#d8d7d1' },
     fit: { ...dsBase(.15, '#8e877c'), blankFaces: dsAll, noSign: true },
     add: [
       ...[[.849, 1.1, .95, 2.65], [.9085, 1.1, .96, 1.0], [.971, 1.1, .99, 2.65]].map(([u, w, y, h]) =>

@@ -402,7 +402,7 @@ sgoSurvey('Smith Street', [-46.52, 3260.88], [
   // small sash, a navy-shuttered sash mid-front, and an open flat-roofed
   // carport on white posts filling the east end beside the main gable wall.
   [946594517, [848], {
-    style: sgoMetal('#efefea', '#5d8b5c'),
+    style: sgoMetal('#efefea', '#7d9d81'),
     fit: { ...sgoBase(.3, '#d8d8d2'), blankFaces: ['right'], parts: [
       { heading: 'compass', c: [-58.44, 3243.3], w: 7.3, d: 12.2, angle: 1.604, type: 'gable', ridgeDir: 1.604, eave: 2.44, ridge: 4.11,
         datum: 228.39, fasciaColour: '#3f6a48' },
@@ -410,7 +410,7 @@ sgoSurvey('Smith Street', [-46.52, 3260.88], [
     add: [sgoSash(.14, .6, null, .95, 1.1), sgoDoor(.25, '#f0f0ea', .45),
       sgoSash(.47, .6, '#2b3a55', .95, 1.2),
       { ...sgoGarage(.765, 4.0, '#d9d9d3', 'front', 8.0), h: 2.0, panels: [1, 1], wallAt: [-52.77, 3249.61] },
-      sgoPorch(0, .31, 2.3, 'gable', 2, { postWidth: .16, colour: '#2f4a3c', postColour: sgoWhite, roofColour: '#5d8b5c',
+      sgoPorch(0, .31, 2.3, 'gable', 2, { postWidth: .16, colour: '#2f4a3c', postColour: sgoWhite, roofColour: '#7d9d81',
         gableSiding: true, railing: true, concreteColour: '#a0685a' })],
     planting: [sgoBush(.4, .9, .7, '#557a36', .5)],
     driveway: sgoDrive([[-53.4, 3250.2], [-53.4, 3254.6], [-53.4, 3259.0]], 3.4, 'gravel'),
@@ -446,11 +446,11 @@ sgoSurvey('Smith Street', [-3.24, 3261.61], [
 // front behind the porch is red brick. Two sashes on the north side.
 sgoSurvey('Church Street', [297.32, 2483.97], [
   [246139388, [2089, 2087, 2090], {
-    style: sgoHouse('#b9bfb3', '#3f4a40'),
+    style: sgoHouse('#b9bfb3', '#8f9686'),
     fit: sgoBase(.5, '#8f8c84'),
     add: [sgoSash(.18, 1.1, null, .9, 1.4), sgoDoor(.34, '#3d3d3a', .45), sgoSash(.56, .9, null, .9, 1.4),
       sgoCladding(.74, 1.0, 'brick', '#8c4a3c', 2.45), sgoVent(.34, 3.85, 'front', .3, .35), sgoDrain(.39),
-      sgoPorch(0, .86, 2.0, 'shed', 4, { postWidth: .1, colour: sgoWhite, postColour: '#45443f', roofColour: '#3f4a40',
+      sgoPorch(0, .86, 2.0, 'shed', 4, { postWidth: .1, colour: sgoWhite, postColour: '#45443f', roofColour: '#8f9686',
         roofRise: .45, concreteColour: '#aaa79f', hipped: true }),
       ...sgoLights('left', [.25, .745], .85, .9, 1.4)],
     planting: [sgoBush(.5, .8, .5, '#5b7a3a', .3)],
@@ -502,14 +502,14 @@ sgoSurvey('Conn Street', [541.47, 2629.23], [
 // with red-painted steps and rails to a red screen door.
 sgoSurvey('Conn Street', [541.05, 2659.21], [
   [801441628, [1959, 1980], {
-    style: sgoHouse('#efefea', '#6d655d'),
+    style: sgoHouse('#efefea', '#9e968f'),
     // The porch deck stands about eight risers above the Conn Street lawn.
     fit: { ...sgoBase(.85, '#9a968c', 'block'), floor: 229.25 },
     add: [sgoDoor(.3, '#7a3a2a', .5, 'left'), { ...sgoSash(.505, .85, null, 4.55, .7, 'left'), gable: true },
       ...[[.5, 5.7, .28, .3], [.245, 3.65, .3, .35], [.79, 3.75, .3, .35]]
         .map(([u, y, w, h]) => ({ ...sgoVent(u, y, 'left', w, h), shape: 'rect' })),
       sgoPorch(0, 1, 2.4, 'shed', 4, { face: 'left', postWidth: .2, colour: '#6f8f78', postColour: '#e8e8e2',
-        roofColour: '#6d655d', roofRise: 1.0, screen: [0, 1], hipped: true,
+        roofColour: '#9e968f', roofRise: 1.0, screen: [0, 1], hipped: true,
         postBase: { colour: '#8a4a3a', material: 'brick', width: .55, height: 1.0, toGrade: true },
         stepAt: .36, stepRails: true, stepRailColour: '#8a3a2a', deckColour: '#8a3a2a' })],
   }],

@@ -143,8 +143,8 @@ const sites = new Map([
   }],
   [273,{
     anchor:[21.3,-294],street:fairway,camera:[2.03,-264.47],views:[3276,3284],
-    style:brick('#a37960','#68676b','#e8e2d4'),
-    amend:f=>f.kind==='dormer'?{quoinColour:'#e0d6c5',colour:'#a37960'}:null,
+    style:brick('#e7ae8d','#68676b','#e8e2d4'),
+    amend:f=>f.kind==='dormer'?{quoinColour:'#e0d6c5',colour:'#e7ae8d'}:null,
     add:[drain(.013),drain(.989),drain(.56,'left'),drain(.958,'left')],
     planting:[...row([.064,.119,.166],1.84,1.11),hedge(.422,9.12,.84,1.14),
       ...row([.694,.774,.887,.943],1.91,1.06),

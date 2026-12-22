@@ -31,8 +31,28 @@ export function encloseHome(b) {
 
 // id -> { views, style?, parts?, keep?: which baked features stay, add?: features the photo shows }
 const REVISED = new Map([
+  // Wall and roof colours measured in the street photos, for homes without a row of their own.
+  [65, { views: [3404], style: { roofColour: '#8f9594' } }],
+  [282, { views: [3902], style: { roofColour: '#686867' } }],
+  [297, { views: [3879], style: { roofColour: '#86776c' } }],
+  [326, { views: [100], style: { roofColour: '#675d56' } }],
+  [486, { views: [72], style: { roofColour: '#9c968a' } }],
+  [567, { views: [5865], style: { roofColour: '#a19587' } }],
+  [609, { views: [605], style: { wallColour: '#8d948f' } }],
+  [752, { views: [5457], style: { roofColour: '#99938e' } }],
+  [826, { views: [2257], style: { wallColour: '#865f3c' } }],
+  [859, { views: [2295], style: { roofColour: '#a19284' } }],
+  [882, { views: [2276], style: { roofColour: '#afada8' } }],
+  [20776239, { views: [867], style: { roofColour: '#7a7977' } }],
+  [187596463, { views: [64], style: { roofColour: '#8a908f' } }],
+  [196821727, { views: [2148], style: { wallColour: '#5d392d' } }],
+  [199723700, { views: [3112], style: { roofColour: '#c58a74' } }],
+  [311576048, { views: [57], style: { roofColour: '#959b96' } }],
+  [556236692, { views: [2801], style: { roofColour: '#9c9c93' } }],
+  [620336373, { views: [62], style: { roofColour: '#867f7b' } }],
+  [848147204, { views: [55], style: { roofColour: '#6c6a67' } }],
   // One storey under a steep hip, with a lower gabled wing behind the porch.
-  [524410793, { views: [2625, 2626], parts: sections(-1.5698, 240.58, [460.03, 1363.36, 13.9, 10.1, 3.4, 7.8, 'hip'], [451.73, 1363.26, 7.9, 8.7, 3.3, 6.2]) }],
+  [524410793, { views: [2625, 2626], style: { roofColour: '#605b52' }, parts: sections(-1.5698, 240.58, [460.03, 1363.36, 13.9, 10.1, 3.4, 7.8, 'hip'], [451.73, 1363.26, 7.9, 8.7, 3.3, 6.2]) }],
   // Grey-green standing-seam metal.
   [28126706, { views: [5527], style: { roofColour: '#8b9c98', roofMaterial: 'metal' } }],
   // Mid-blue siding.

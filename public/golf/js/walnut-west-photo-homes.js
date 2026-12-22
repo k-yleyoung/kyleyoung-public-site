@@ -32,7 +32,7 @@ wnwSurvey('Walnut Street', [-43.52, 2091.93], [
   // storm-doored entry and a small sash on the front behind a dark-stained
   // deck with black balusters; three tall sashes along the north wall.
   [305962133, [1168, 1170], {
-    style: wnwSiding('#cdc49f', '#86604f'),
+    style: wnwSiding('#cdc49f', '#a38577'),
     fit: wnwBase('block', '#77746d', .45),
     add: [wnwSash(.19, 1.05, null, .75, 1.45), wnwDoor(.44, '#ecebe6', .55), wnwLamp(.52), wnwSash(.64, .8, null, .95, 1.25),
       wnwPorch(.25, .98, 1.7, 'none', 0, { railing: [0, .86], railPattern: 'open', colour: '#2b2826', deckColour: '#4d4038',
@@ -45,12 +45,12 @@ wnwSurvey('Walnut Street', [-43.52, 2091.93], [
   // porch on three stained posts, stained balusters and a lattice skirt.
   // Paired sashes with burgundy shutters either side of the dark door.
   [774577008, [1170, 1171, 1168], {
-    style: wnwSiding('#c9cbc8', '#4f5254'),
+    style: wnwSiding('#c9cbc8', '#747577'),
     fit: { ...wnwBase('concrete', '#9a978f', .45),
       parts: [{ c: [-19.7, 2091.4], w: 16.98, d: 12.2, angle: 1.44, type: 'gable', ridgeDir: 1.44,
         eave: 3.22, ridge: 5.92, datum: 233.26, continuous: true }] },
     add: [wnwPorch(.02, .98, 2.0, 'shed', 3, { railing: [.12, 1], postWidth: .2, roofRise: .25, colour: '#86583d',
-        postColour: '#7a4c33', roofColour: '#4f5254', deckColour: '#86583d', skirt: 'lattice', skirtColour: '#8a5b40',
+        postColour: '#7a4c33', roofColour: '#747577', deckColour: '#86583d', skirt: 'lattice', skirtColour: '#8a5b40',
         stepRailColour: '#86583d' }),
       wnwSash(.24, 1.7, '#5a2a2b', .85, 1.4), wnwDoor(.39, '#5b2a25', .6), wnwLamp(.46), wnwSash(.66, 1.6, '#5a2a2b', .85, 1.4),
       wnwVent(.5, 4.25, 'front', .55, .45), wnwDrain(.01), wnwDrain(.99),
@@ -234,7 +234,7 @@ wnwSurvey('Walnut Street', [-44.99, 2278.58], [
   // Paired sash with black shutters, the black door in a brick-lined entry,
   // a narrow sash and a large single window; boxwood hedges along the front.
   [316536733, [1270, 1267], {
-    style: wnwSiding('#a7a592', '#5f5e5a'),
+    style: wnwSiding('#a7a592', '#9e9d97'),
     fit: wnwBase('brick', '#7e4434', .3),
     add: [{ kind: 'cladding', u0: 0, u1: 1, material: 'brick', colour: '#7e4434', y0: -.08, y1: .95 },
       { kind: 'cladding', u0: .43, u1: .47, material: 'brick', colour: '#7e4434', y0: .95, y1: 2.45 },
@@ -478,7 +478,7 @@ wnwSurvey('Walnut Street', [-43.2, 2394.94], [
   // Pole barn: tan steel over a green wainscot with green trim and roof, a
   // wide sliding door, a white man door and a window on the Walnut gable.
   [64999899, [1262, 1265, 1266], {
-    style: wnwSteel('#bdb49a', '#557352', '#2f5a3a'),
+    style: wnwSteel('#bdb49a', '#a1ad93', '#2f5a3a'),
     fit: { ...wnwBase('concrete', '#b3afa6', .12), blankFaces: ['right', 'back'] },
     add: [{ kind: 'cladding', u0: 0, u1: 1, material: 'metal', colour: '#3d6a45', y0: -.08, y1: 1.05 },
       { kind: 'cladding', face: 'left', u0: 0, u1: 1, material: 'metal', colour: '#3d6a45', y0: -.08, y1: 1.05 },

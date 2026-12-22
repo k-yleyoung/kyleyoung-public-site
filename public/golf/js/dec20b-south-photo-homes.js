@@ -90,7 +90,7 @@ dbSurvey('3rd Street', [385.97, 2149.3], [
   // grade; east wall: two tall upper sashes over a white-painted lean-to
   // (2143, 2139; the lean-to is outside the outline and left off).
   [851715001, [2143, 2139], {
-    style: { wall: 'siding', wallColour: '#c7c07a', roofColour: '#b6bea4', trim: '#e9e7da', roofMaterial: 'metal', metalPanelWidth: .45 },
+    style: { wall: 'siding', wallColour: '#bab394', roofColour: '#b6bea4', trim: '#e9e7da', roofMaterial: 'metal', metalPanelWidth: .45 },
     fit: { ...dbBase(.3, '#9c9a94', 'block'), blankFaces: dbAll },
     add: [
       ...[.283, .75].map(u => dbWin(u, .85, 5.15, 1.7, 'left', '#ecebe3')),
@@ -150,9 +150,9 @@ dbSurvey('Samuel Street', [-202.21, 3308.45], [
   // (1554, 1558, 1551).
   [96389598, [1554, 1558, 1551], {
     kind: 'garage',
-    style: dbSteel('#a3513d', '#a8553f', '#9a4a37'),
+    style: dbSteel('#c57d65', '#a8553f', '#9a4a37'),
     fit: { ...dbBase(.06, '#a7a399'), blankFaces: dbAll },
-    add: [{ kind: 'garage-door', face: 'front', u: .5, w: 5.7, h: 2.45, colour: '#a3513d', wallAt: [-215.9, 3298.36], openDepth: 7.7,
+    add: [{ kind: 'garage-door', face: 'front', u: .5, w: 5.7, h: 2.45, colour: '#c57d65', wallAt: [-215.9, 3298.36], openDepth: 7.7,
       soffitDepth: .2 }],
   }],
 ]);

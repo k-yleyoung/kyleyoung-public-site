@@ -196,7 +196,7 @@ nSurvey('North Washington Street', [425.09, -1515.77], [
   // shuttered picture window and a shuttered pair behind a low brick
   // planter, and a plain siding end with one shuttered window (4103, 3634).
   [9, [4103, 3634], {
-    style: { ...nSiding('#c9c0aa', '#7d6e62', '#efede6'), form: 'ranch', shutters: '#6e2f2c' },
+    style: { ...nSiding('#c9c0aa', '#4c433b', '#efede6'), form: 'ranch', shutters: '#6e2f2c' },
     fit: { ...nBase(.2, '#a19c90'), noSign: true },
     add: [{ kind: 'cladding', face: 'front', u0: .363, u1: .703, y0: -.08, y1: 2.9, material: 'brick', colour: '#86483a' },
       nShut(nSash(.095, .7, null, .8, 1.1), '#6e2f2c'), nShut(nSash(.256, .65, null, .8, 1.1), '#6e2f2c'),
@@ -397,11 +397,11 @@ nSurvey('Dorney Drive', [-426.97, 538.89], [
   // wall behind has a narrow window, a shuttered pair and a shuttered
   // single; two windows and a basement window down the west side (0089).
   [578, [89, 92], {
-    style: { ...nSiding('#e9e9e4', '#8f908b', '#f3f3ef'), shutters: '#25282c' },
+    style: { ...nSiding('#e9e9e4', '#828078', '#f3f3ef'), shutters: '#25282c' },
     fit: nBase(.3, '#c9c7c0'),
     add: [nShut({ ...nSash(.40, 1.15, null, .9, 1.2), panes: [2, 2] }, '#25282c'),
       { ...nDoor(.555, '#efefeb', .35), w: .86 },
-      nPorch(.62, .665, 1.2, 'shed', 1, { colour: '#f3f3ef', postColour: '#f3f3ef', roofColour: '#8f908b', postWidth: .14 }),
+      nPorch(.62, .665, 1.2, 'shed', 1, { colour: '#f3f3ef', postColour: '#f3f3ef', roofColour: '#828078', postWidth: .14 }),
       nSash(.645, .55, null, .9, 1.2),
       nShut({ ...nSash(.71, 1.2, null, .9, 1.2), panes: [2, 2] }, '#25282c'),
       nShut(nSash(.895, .8, null, .9, 1.2), '#25282c'), nDrain(.995),
