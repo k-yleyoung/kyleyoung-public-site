@@ -92,6 +92,7 @@ export class DebrisPhysics {
     this.cP = new Float64Array(n * 3); this.cN = new Float64Array(n * 3); this.cDepth = new Float64Array(n);
     this.cKV = new Float64Array(n * 3); this.cPn = new Float64Array(n); this.cBounce = new Float64Array(n);
     this.cMu = new Float64Array(n); this.cRef = new Array(n).fill(null);
+    this.cArm = null; this.cMass = null; // made by the first impact (solve)
     this.count = 0;
     this.grid = new Map();
     this.gridLists = [];
@@ -213,11 +214,10 @@ export class DebrisPhysics {
   }
 
   substep(h, vehicles, people) {
-    const bodies = this.bodies;
+    const bodies = this.bodies, ld = Math.exp(-0.05 * h), ad = Math.exp(-0.4 * h);
     for (const b of bodies) {
       if (b.asleep) continue;
       b.vy -= G * h;
-      const ld = Math.exp(-0.05 * h), ad = Math.exp(-0.4 * h);
       b.vx *= ld; b.vy *= ld; b.vz *= ld;
       b.wx *= ad; b.wy *= ad; b.wz *= ad;
       const sp = Math.hypot(b.vx, b.vy, b.vz);
@@ -268,33 +268,15 @@ export class DebrisPhysics {
 
   collect(vehicles, people) {
     this.count = 0;
+    let sorted = false;
     const bodies = this.bodies;
-    // Broadphase grid of every body (sleeping ones too: they are what awake ones land on).
-    for (const list of this.gridLists) list.length = 0;
-    this.grid.clear();
-    let used = 0;
-    for (let i = 0; i < bodies.length; i++) {
-      const b = bodies[i];
-      const r = b.r;
-      for (let gx = Math.floor((b.x - r) / CELL); gx <= Math.floor((b.x + r) / CELL); gx++) {
-        for (let gz = Math.floor((b.z - r) / CELL); gz <= Math.floor((b.z + r) / CELL); gz++) {
-          const key = (gx + 32768) * 65536 + (gz + 32768);
-          let list = this.grid.get(key);
-          if (!list) {
-            list = this.gridLists[used] ?? (this.gridLists[used] = []);
-            used++;
-            this.grid.set(key, list);
-          }
-          list.push(i);
-        }
-      }
-    }
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i];
       // A sleeping body only wakes when a car or a person reaches it.
       if (b.asleep && !this.touched(b, vehicles, people)) continue;
       if (b.asleep) this.wake(b);
-      const c = this.corners(b);
+      if (!sorted) { sorted = true; this.sortIntoGrid(); }
+      const c = b.world;
       // Ground and buildings (corners against the ground, every sample point against walls).
       for (let k = 0; k < b.points; k++) {
         const px = c[k * 3], py = c[k * 3 + 1], pz = c[k * 3 + 2];
@@ -348,10 +330,34 @@ export class DebrisPhysics {
     this.stats.contacts = this.count;
   }
 
+  /** Broadphase grid of every body (sleeping ones too: they are what awake ones land on), and all their sample points. */
+  sortIntoGrid() {
+    const bodies = this.bodies;
+    for (const b of bodies) this.corners(b);
+    for (const list of this.gridLists) list.length = 0;
+    this.grid.clear();
+    let used = 0;
+    for (let i = 0; i < bodies.length; i++) {
+      const b = bodies[i];
+      const r = b.r;
+      for (let gx = Math.floor((b.x - r) / CELL); gx <= Math.floor((b.x + r) / CELL); gx++) {
+        for (let gz = Math.floor((b.z - r) / CELL); gz <= Math.floor((b.z + r) / CELL); gz++) {
+          const key = (gx + 32768) * 65536 + (gz + 32768);
+          let list = this.grid.get(key);
+          if (!list) {
+            list = this.gridLists[used] ?? (this.gridLists[used] = []);
+            used++;
+            this.grid.set(key, list);
+          }
+          list.push(i);
+        }
+      }
+    }
+  }
+
   /** Corners of body A inside box B: contact on A, normal out of B. */
   boxCorners(ia, A, ib, B) {
-    const c = this.corners(A);
-    const R = B.R;
+    const c = A.world, R = B.R;
     for (let k = 0; k < A.points; k++) {
       const dx = c[k * 3] - B.x, dy = c[k * 3 + 1] - B.y, dz = c[k * 3 + 2] - B.z;
       const lx = R[0] * dx + R[3] * dy + R[6] * dz;
@@ -384,7 +390,6 @@ export class DebrisPhysics {
   }
 
   vehicleCorners(i, b, v, c) {
-    c = this.corners(b);
     const fx = Math.sin(v.heading), fz = -Math.cos(v.heading);
     const rx = -fz, rz = fx; // right
     const hl = (v.length ?? 4.5) / 2, hw = (v.width ?? 1.8) / 2;
@@ -433,19 +438,34 @@ export class DebrisPhysics {
           other: bi >= 0 ? bodies[bi] : this.cRef[i] });
       }
     }
-    const ra = [0, 0, 0], rb = [0, 0, 0];
+    // Nothing moves while the contacts are solved: the arms from both centres and the mass each contact feels are
+    // worked out once for all the passes.
+    const ra = this.armA ??= new Float64Array(3), rb = this.armB ??= new Float64Array(3);
+    const arm = this.cArm ??= new Float64Array(MAX_CONTACTS * 6), mass = this.cMass ??= new Float64Array(MAX_CONTACTS);
+    for (let i = 0; i < this.count; i++) {
+      const A = bodies[this.cA[i]], bi = this.cB[i], B = bi >= 0 ? bodies[bi] : null;
+      const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
+      for (let k = 0; k < 3; k++) {
+        const at = P[i * 3 + k];
+        ra[k] = arm[i * 6 + k] = at - (k === 0 ? A.x : k === 1 ? A.y : A.z);
+        if (B) rb[k] = arm[i * 6 + 3 + k] = at - (k === 0 ? B.x : k === 1 ? B.y : B.z);
+      }
+      mass[i] = (A.asleep ? 0 : this.effMass(A, ra, nx, ny, nz)) + (B && !B.asleep ? this.effMass(B, rb, nx, ny, nz) : 0);
+    }
     for (let it = 0; it < ITER; it++) {
       for (let i = 0; i < this.count; i++) {
+        const kn = mass[i];
+        if (kn <= 0) continue;
         const A = bodies[this.cA[i]];
         const bi = this.cB[i];
         const B = bi >= 0 ? bodies[bi] : null;
         const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
-        ra[0] = P[i * 3] - A.x; ra[1] = P[i * 3 + 1] - A.y; ra[2] = P[i * 3 + 2] - A.z;
+        ra[0] = arm[i * 6]; ra[1] = arm[i * 6 + 1]; ra[2] = arm[i * 6 + 2];
         let vx = A.vx + A.wy * ra[2] - A.wz * ra[1];
         let vy = A.vy + A.wz * ra[0] - A.wx * ra[2];
         let vz = A.vz + A.wx * ra[1] - A.wy * ra[0];
         if (B) {
-          rb[0] = P[i * 3] - B.x; rb[1] = P[i * 3 + 1] - B.y; rb[2] = P[i * 3 + 2] - B.z;
+          rb[0] = arm[i * 6 + 3]; rb[1] = arm[i * 6 + 4]; rb[2] = arm[i * 6 + 5];
           vx -= B.vx + B.wy * rb[2] - B.wz * rb[1];
           vy -= B.vy + B.wz * rb[0] - B.wx * rb[2];
           vz -= B.vz + B.wx * rb[1] - B.wy * rb[0];
@@ -453,8 +473,6 @@ export class DebrisPhysics {
           vx -= KV[i * 3]; vy -= KV[i * 3 + 1]; vz -= KV[i * 3 + 2];
         }
         const vn = vx * nx + vy * ny + vz * nz;
-        const kn = (A.asleep ? 0 : this.effMass(A, ra, nx, ny, nz)) + (B && !B.asleep ? this.effMass(B, rb, nx, ny, nz) : 0);
-        if (kn <= 0) continue;
         // Push apart a little faster when sunk in (soft Baumgarte), then the bounce.
         const bias = Math.max(0, this.cDepth[i] - SLOP) * 0.2 / h;
         let lambda = (-vn + Math.max(this.cBounce[i], bias)) / kn;

@@ -186,6 +186,7 @@ const steps = (n, times, trace, from = 0) => {
   }
 };
 const trace = traceTo ? [] : null;
+seed = 20261221; // however many dice the loading threw
 steps(1200, null, trace); // twenty seconds to fill the streets and let the engine optimise
 const times = { wall: [], cpu: [] };
 let stopProfile = null;

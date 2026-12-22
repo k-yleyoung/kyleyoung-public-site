@@ -44,7 +44,7 @@ function rampage(world, starts, seed, steps = 45) {
 
 test('cars meet the same walls, trunks, posts and cars with and without the notes on open ground', () => {
   const rng = seeded(3), starts = Array.from({ length: 160 }, () => [-190 + 380 * rng(), -190 + 380 * rng()]);
-  const quick = rampage(townWorld(), starts, 9), full = rampage(sampled(townWorld()), starts, 9);
+  const quick = rampage(townWorld().world, starts, 9, 110), full = rampage(sampled(townWorld().world), starts, 9, 110);
   assert.ok(quick.walls > 20, `${quick.walls} walls hit`);
   assert.deepEqual(quick.out, full.out);
 });
@@ -54,7 +54,7 @@ test('the same holds on the streets of the real town, rails and bridges included
   const rng = seeded(4), roads = world.course.roads.filter((r) => r.pts.length > 1);
   const starts = Array.from({ length: 140 }, () => { const p = roads[Math.floor(rng() * roads.length)].pts; return p[Math.floor(rng() * p.length)]; });
   for (const b of world.course.drivableBridges ?? []) if (b.pts?.length) starts.push(b.pts[0], b.pts.at(-1));
-  const quick = rampage(world, starts, 11, 30), full = rampage(sampled(world), starts, 11, 30);
+  const quick = rampage(world, starts, 11, 100), full = rampage(sampled(world), starts, 11, 100);
   assert.ok(quick.walls > 5, `${quick.walls} walls hit`);
   assert.deepEqual(quick.out, full.out);
 });
@@ -90,7 +90,7 @@ test('overlaps agrees with corners and edges at any angle', () => {
 });
 
 test('a vehicle has all its properties from birth: driving, crashing and repair add and remove none', () => {
-  const world = townWorld();
+  const { world } = townWorld();
   const v = newVehicle('car', [0, 20], Math.PI / 2, { id: 'v' });
   const born = Object.keys(v).join();
   v.y = world.heightAt(v.x, v.z);
