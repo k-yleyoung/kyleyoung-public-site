@@ -19,9 +19,19 @@ export const CLUBS = Object.freeze({
       {id:'tacos', name:'Midnight tacos',price:8,health:24},
     ],
   },
+  gilt: {
+    id:754552199, edge:3, anchor:[201.94,1889.1], name:'The Gilt', type:'burlesque strip club',
+    note:'21+ · Fictional downtown strip club · Gold, emerald and live burlesque',
+    sign:'THE GILT',
+    bpm:112, tracks:['Gilded Hour','Brass & Velvet','Last Encore'],
+    address:'The Gilt · Gold Room bar', food:[
+      {id:'gilt-fizz', name:'Gilt fizz',price:5,health:14},
+      {id:'gilt-bites', name:'Golden truffle bites',price:9,health:26},
+    ],
+  },
 });
 export function nightBuilding(b) {
-  const key=b.id===CLUBS.rail.id?'rail':b.id===CLUBS.glow.id?'glow':null;
+  const key=Object.keys(CLUBS).find(k=>CLUBS[k].id===b.id) ?? null;
   if (!key || b.door || b.venue || b.closed || b.name || b.fit || b.frontage || b.venueKey || b.poly?.length!==4) return b;
   const v=CLUBS[key];
   if (Math.hypot(b.poly[0][0]-v.anchor[0],b.poly[0][1]-v.anchor[1])>.08) return b;
@@ -119,13 +129,14 @@ export function nightApproaches(course) {
       surfaces.push({nightApproach:b.nightclub,material,colour,lift,driveable,
         poly:[point(a,y1),point(c,y1),point(c,y2),point(a,y2)]});
     };
-    if(b.nightclub==='glow'){
+    if(b.nightclub==='glow' || b.nightclub==='gilt'){
       // Two crowns run through the new awning. Remove those exact returns only.
-      course.photoTreeExclusions=[...(course.photoTreeExclusions??[]),
+      if(b.nightclub==='glow') course.photoTreeExclusions=[...(course.photoTreeExclusions??[]),
         [348.5,1666.5,7.25,4],[348.5,1663.5,7.11,3]];
-      slab('concrete',-9.2,9.2,-.87,2.6,'#7f7988',.056,true);
-      slab('concrete',-12,12,4.5,6.33,'#a8a6a2',.053,true);
-      slab('concrete',-2.55,2.55,2.59,4.51,'#85808a',.056,true);
+      const half=b.nightclub==='gilt'?12:9.2, wide=b.nightclub==='gilt'?14.5:12;
+      slab('concrete',-half,half,-.87,2.6,b.nightclub==='gilt'?'#7d8272':'#7f7988',.056,true);
+      slab('concrete',-wide,wide,4.5,6.33,b.nightclub==='gilt'?'#a8a894':'#a8a6a2',.053,true);
+      slab('concrete',-2.55,2.55,2.59,4.51,b.nightclub==='gilt'?'#84927e':'#85808a',.056,true);
     }else{
       slab('asphalt',-10.9,10.9,2.2,14,'#555157',.06,true);
       slab('asphalt',-3.3,3.3,13.98,21.8,'#666266',.062,true);
@@ -135,9 +146,9 @@ export function nightApproaches(course) {
         slab('stall-paint',u-.045,u+.045,2.36,7.3,'#eadabd',.102);
       }
     }
-    const rail=b.nightclub==='rail', length=rail?6.78:4.62;
-    slab('paint',-1.33,1.33,-.84,length,rail?'#812338':'#322f52',.117);
-    for (const u of [-1.25,1.25])slab('paint',u-.032,u+.032,-.84,length,rail?'#e7bb82':'#89d8da',.139);
+    const rail=b.nightclub==='rail', gilt=b.nightclub==='gilt', length=rail?6.78:4.62;
+    slab('paint',-1.33,1.33,-.84,length,rail?'#812338':gilt?'#0f3d2a':'#322f52',.117);
+    for (const u of [-1.25,1.25])slab('paint',u-.032,u+.032,-.84,length,rail?'#e7bb82':gilt?'#e3c168':'#89d8da',.139);
   }
   if (surfaces.length)course.features={...course.features,
     surveyedPavement:[...(course.features?.surveyedPavement??[]),...surfaces]};

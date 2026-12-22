@@ -10,14 +10,14 @@ const letters={
   H:'0006 0343 4046', '2':'05163645440040','1':'152620 1030','+':'2125 0343',
 };
 export function nightFront(buf,b,{ground,lod,mat:M}) {
-  const rail=b.nightclub==='rail', edge=CLUBS[b.nightclub].edge;
+  const key=b.nightclub, rail=key==='rail', glow=key==='glow', gilt=key==='gilt', edge=CLUBS[key].edge;
   const [a,c,g]=[0,1,2].map(i=>b.poly[(edge+i)%4]);
   const w=Math.hypot(c[0]-a[0],c[1]-a[1])/2, d=Math.hypot(c[0]-g[0],c[1]-g[1]);
   const floor=ground(b.door[0],b.door[1])+.025, H=b.height, top=rail?b.ridge:H;
   const co=Math.cos(b.door[2]), sn=Math.sin(b.door[2]);
   const p=(x,y,z)=>[a[0]+(x+w)*co-z*sn,floor+y,a[1]+(x+w)*sn+z*co];
-  const wall=rail?0x763f34:0x252330, trim=rail?0xc99856:0x6984a3, shade=rail?0x281925:0x111222;
-  const light=rail?0xffc475:0x59efff, neon=rail?0xff254e:0xff49bc;
+  const wall=rail?0x763f34:glow?0x252330:0x14332a, trim=rail?0xc99856:glow?0x6984a3:0xcfa954, shade=rail?0x281925:glow?0x111222:0x0b1814;
+  const light=rail?0xffc475:glow?0x59efff:0xffd27a, neon=rail?0xff254e:glow?0xff49bc:0x3ddb8a;
   const face=(points,color,mat=M.PLAIN)=>buf.face(points.map(v=>p(...v)),new Color(color).toArray(),mat,
     points.map(([x,y,z])=>points.every(q=>q[1]===points[0][1])?[x,z]:points.every(q=>q[0]===points[0][0])?[z,y]:[x,y]));
   function panel(x,y,width,h,z,col,mat){
@@ -36,7 +36,7 @@ export function nightFront(buf,b,{ground,lod,mat:M}) {
     }
   }
   const base=Math.min(-.35,...b.poly.map(([x,z])=>ground(x,z)-floor-.18));
-  const stone=rail?M.BRICK:M.BLOCK;
+  const stone=rail?M.BRICK:glow?M.BLOCK:M.BRICK;
   panel(0,(base+H)/2,2*w,H-base,0,wall,stone);
   face([[w,base,-d],[-w,base,-d],[-w,H,-d],[w,H,-d]],wall,stone);
   for(const side of [-1,1]){
@@ -54,7 +54,7 @@ export function nightFront(buf,b,{ground,lod,mat:M}) {
   }else face([[-w,H,0],[w,H,0],[w,H,-d],[-w,H,-d]],shade,M.MEMBRANE);
   ledge(0,H-.13,2*w+.14,.28,.2,shade);
   ledge(0,3.89,9.8,1.49,.32,shade);
-  panel(0,3.88,8.9,.52,.325,rail?0x661923:0x432d68);
+  panel(0,3.88,8.9,.52,.325,rail?0x661923:glow?0x432d68:0x1c3d2e);
   panel(0,1.28,2.62,2.56,.06,shade);
   for(const sign of [-1,1]){
     panel(0,3.88+sign*.65,9.61,.064,.35,neon,M.NEON);
@@ -79,9 +79,9 @@ export function nightFront(buf,b,{ground,lod,mat:M}) {
     }
   }
   panel(0,3.88,9.4,1.19,.333,shade);
-  word(rail?'VELVET RAIL':'AFTERGLOW',0,3.51,rail?.122:.132,.36,light);
+  word(CLUBS[key].sign ?? (rail?'VELVET RAIL':'AFTERGLOW'),0,3.51,rail?.122:glow?.132:.14,.36,light);
   if(rail)word('THE',0,5.52,.095,.14,light);
-  ledge(0,2.78,6.55,.46,2.12,rail?0x771d36:0x2a2450);
+  ledge(0,2.78,6.55,.46,2.12,rail?0x771d36:glow?0x2a2450:0x143329);
   for(const y of [2.61,2.92])panel(0,y,6.55,.037,2.13,neon,M.NEON);
   for(let i=-14;i<=14;i++) panel(i*.216,2.765,.067,.067,2.135,light,M.NEON);
   panel(0,1.26,2.49,2.51,.078,trim,M.METAL);
