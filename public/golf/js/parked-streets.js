@@ -16,7 +16,7 @@
 // Cost: a parked car stays dormant (out of roam.vehicles, no per-frame work) until the player comes
 // within WAKE metres (just past vehicles-view.js's mid-detail radius), when it becomes an ordinary
 // vehicle (stealable, destructible, saved by id); an untouched one goes dormant again beyond SLEEP.
-// Dormant cars within DRAW are drawn by three static instanced batches, rebuilt only when the player
+// Dormant cars within DRAW are drawn by four static instanced batches, rebuilt only when the player
 // has moved CELL/2 or a car changed state. Looking a car up by id (network claims, saves) wakes it.
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
@@ -32,6 +32,8 @@ import { streetJobPoints } from './street-job-plans.js';
 export const WAKE = 70;
 export const SLEEP = 100;
 export const DRAW = 460;
+/** Beyond this (m) every kind shares one plain shape without a shadow: a car is about 25 pixels wide there. */
+export const PLAIN = 180;
 /** Cars this near wake at once; the rest of WAKE a few per frame, nearest first, so a full lot costs no hitch. */
 export const WAKE_NOW = 32;
 export const WAKE_BATCH = 2;
@@ -541,7 +543,18 @@ function shapeGeometry(shape) {
   return m.build();
 }
 const TYRE = [0.07, 0.07, 0.075];
+const PANES = [0.035, 0.045, 0.06];
+/** The plain shape, one metre each way: a body on dark wheels, a glass cabin and its roof. */
+function plainGeometry() {
+  const m = new Mesher(), box = new THREE.BoxGeometry(1, 1, 1), cabin = new THREE.CylinderGeometry(.56, .7, 1, 4, 1, true).rotateY(Math.PI / 4);
+  m.geometry(box, TYRE, M(0, .15, 0, 0, 0, 0, .94, .3, .8));
+  m.geometry(box, [1, 1, 1], M(0, .42, 0, 0, 0, 0, 1, .36, 1));
+  m.geometry(cabin, PANES, M(0, .76, .06, 0, 0, 0, .88, .32, .56));
+  m.geometry(box, [1, 1, 1], M(0, .94, .06, 0, 0, 0, .7, .06, .45));
+  return m.build();
+}
 
+const ONE = Object.freeze({ width: 1, height: 1, length: 1 });
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** The dormant parked cars of a roam session, and the batches that draw them. */
@@ -669,12 +682,13 @@ export class ParkedFleet {
       shadeOutdoorInstances(material, textures?.canopyShadows ?? null, textures?.weatherUniforms ?? null);
       const counts = { car: 0, suv: 0, pickup: 0 };
       for (const v of this.cars.values()) counts[SHAPE_OF(v.kind)]++;
+      counts.plain = this.cars.size;
       this.batches = {};
       for (const shape of Object.keys(counts)) {
-        const mesh = new THREE.InstancedMesh(shapeGeometry(shape), material, Math.max(1, counts[shape]));
+        const mesh = new THREE.InstancedMesh(shape === 'plain' ? plainGeometry() : shapeGeometry(shape), material, Math.max(1, counts[shape]));
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, counts[shape]) * 3), 3);
         mesh.name = 'parked-' + shape;
-        mesh.castShadow = true;
+        mesh.castShadow = shape !== 'plain';
         mesh.frustumCulled = false;
         mesh.count = 0;
         scene.add(mesh);
@@ -688,8 +702,8 @@ export class ParkedFleet {
     const lift = this.roam.vviews?.streetLift;
     for (const v of this.grid.near(x, z, DRAW)) {
       if (this.awake.has(v.id) || !this.cars.has(v.id) || Math.hypot(v.x - x, v.z - z) > DRAW || this.#cleared(v)) continue;
-      const shape = SHAPE_OF(v.kind), mesh = this.batches[shape];
-      const a = VEHICLES[v.kind], b = VEHICLES[shape];
+      const shape = Math.hypot(v.x - x, v.z - z) > PLAIN ? 'plain' : SHAPE_OF(v.kind), mesh = this.batches[shape];
+      const a = VEHICLES[v.kind], b = VEHICLES[shape] ?? ONE;
       p.set(v.x, this.roam.world.heightAt(v.x, v.z) + (lift?.(v.x, v.z) ?? 0), v.z);
       q.setFromEuler(e.set(0, -v.heading, 0, 'YXZ'));
       s.set(a.width / b.width, a.height / b.height, a.length / b.length);
