@@ -98,6 +98,7 @@ import { PhoneSystem } from './phone-system.js';
 import { TrainRoam } from './train-roam.js';
 import { AmbientLife } from './ambient-life.js';
 import { inSight, nearestPlayer, SIGHT } from './despawn-sight.js';
+import { drawFrame, drawOwn } from './linear-frame.js';
 
 const PEDS_FOR = { low: 12, medium: 20, high: 30 };
 
@@ -3128,18 +3129,16 @@ export class Roam {
       const sound = this.game.sound;
       const reverse = v.speed < -0.30 || (Math.abs(v.speed) < 0.20 && this.driveLoad < -0.12);
       const gear = reverse ? 'R' : sound?.enabled && sound.roadSound?.vehicle === v ? sound.roadSound.gear + 1 : null;
-      this.lighting?.hide();
-      this.cockpit.render(r, this.scene, this.camera, {
+      // linear-frame.js: into a linear target, so the city keeps the programs it was prepared with
+      drawOwn(r, this.lighting, () => this.cockpit.render(r, this.scene, this.camera, {
         time: this.time, throttle: this.driveLoad, braking: this.driveBraking, gear, live,
         signal: this.indicators.side, handbrake: this.driveHandbrake,
         rain: this.visibleWeather.rain, reducedMotion: this.weatherFrame.reducedMotion,
         night: this.visibleWeather.night, headlights: lampStrength > 0 || this.highBeams, highBeams: this.highBeams,
-      });
-    } else if (this.lighting && (this.weatherFrame.graphicsRung ?? 0) < 2) {
-      this.lighting.render(this.scene, this.camera, this.visibleWeather);
+      }));
     } else {
-      this.lighting?.hide();
-      r.render(this.scene, this.camera);
+      // linear-frame.js: rung 2 and up keep the pipeline's programs instead of drawing straight to the canvas
+      drawFrame(r, this.lighting, this.scene, this.camera, this.visibleWeather, this.weatherFrame.graphicsRung);
     }
     this.postcards?.finishFrame();
   }

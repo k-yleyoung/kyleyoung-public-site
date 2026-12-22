@@ -11,6 +11,7 @@ import { crashLoads, crashProbe, roofAt, thrownClear } from './airport-ground-cr
 import { GROUND_BUMP, canLeave, classifyArrival, doorPoint, freeStart, groundRoll, isMilitary, onApron } from './airport-ground-roll.js';
 import { AirportLife } from './airport-life.js';
 import { Parachute } from './parachute.js';
+import { drawFrame } from './linear-frame.js';
 
 export const SIGHTS = [
   [1550, 1900, 'East Side'],
@@ -506,10 +507,6 @@ export class RiverAir {
     r.contacts.begin(f.x, f.z);
     this.drawStreets(f.x, f.z, night);
     r.contacts.end();
-    if (r.lighting && (r.weatherFrame.graphicsRung ?? 0) < 2) r.lighting.render(r.scene, camera, r.visibleWeather);
-    else {
-      r.lighting?.hide();
-      r.renderer.render(r.scene, camera);
-    }
+    drawFrame(r.renderer, r.lighting, r.scene, camera, r.visibleWeather, r.weatherFrame.graphicsRung); // linear-frame.js
   }
 }
