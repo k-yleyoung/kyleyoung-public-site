@@ -42,7 +42,7 @@ test('stall lines know the surveyed slab under them, and paint in the far south 
 });
 
 test('the building material widens a line to a pixel and paints only its share', () => {
-  const { vertexShader, fragmentShader } = buildingMaterial({});
+  const { vertexShader, fragmentShader } = buildingMaterial({ bounds: { minX: 0, maxX: 1, minZ: 0, maxZ: 1 } });
   assert.match(vertexShader, /wp\.xz \+= across \* grow;[\s\S]*vWorld = wp\.xyz;/);
   assert.match(fragmentShader, /col = mix\(ground, col, paintedShare\(vUv\.x, vLine\)\)/);
   assert.doesNotMatch(fragmentShader, /\bdiscard\b/, 'every wall in town would lose its early depth test');

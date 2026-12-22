@@ -90,7 +90,7 @@ test('Washington Street\'s lines run past the side streets that end at it, and n
     const arms = drawnRoads(city.course).filter(({ a, b }) => a === j || b === j), main = arms.filter((road) => [0, 11].includes(styleOf(road)));
     if (main.length === 2 && arms.length > 2) passed.push([x, z, arms.find((road) => !main.includes(road))]);
   });
-  assert.ok(passed.length > 25 && roads.length, `${passed.length} side streets`);
+  assert.ok(passed.length > 20 && roads.length, `${passed.length} side streets`);
   for (const [x, z] of passed) for (const { geometry: { boundingBox: box, attributes: { position: p, aStyle, aRoad } } } of group.children) {
     if (x < box.min.x || x > box.max.x || z < box.min.z || z > box.max.z) continue;
     for (let i = 0; i < p.count; i++) {

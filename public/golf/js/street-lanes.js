@@ -114,7 +114,7 @@ const ARROW_PAIRS = Object.freeze([-2442, -2310, -2176, -2044, -1768, -1631, -14
 // Where the traffic drives on the downtown blocks: the middle of each lane in world x, from the west kerb to the east.
 const LANE_CENTRES = Object.freeze([
   { ids: DOWNTOWN, from: 1346.9, to: 1548.5, south: [139.9, 143.0], north: [148.5, 152.4] },
-  { ids: DOWNTOWN, from: 1548.5, to: 1643.9, south: [140.3, 143.1], north: [149.0, 152.8] },
+  { ids: DOWNTOWN, from: 1548.5, to: 1643.9, south: [140.6, 143.3], north: [149.0, 152.8] },
   { ids: DOWNTOWN, from: 1643.9, to: 1741.4, south: [141.1, 144.2], north: [151.2, 154.7] },
   { ids: DOWNTOWN, from: 1741.4, to: 1839.4, south: [141.7, 145.0], north: [151.7, 155.3] },
 ]);

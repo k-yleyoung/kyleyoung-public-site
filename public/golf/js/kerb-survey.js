@@ -12,7 +12,7 @@ export const KERB_SURVEY = [
   { street: 'Birch Drive', ids: [18569029], kerb: 'roll', photos: [5754] },
   { street: 'Broadway Street', ids: [550186377], at: [[928.0, 1569.3]], kerb: 'low', photos: [5642] },
   { street: 'Bryan Street', ids: [18570162, 845498169], at: [[-842.8, 1279.4], [-608.6, 1274.2], [-455.6, 1270.8], [-362.8, 1268.9], [-273.1, 1267.1], [-183.0, 1265.4]], kerb: 'square', photos: [4793, 4794, 5045, 5098, 5404, 5889] },
-  { street: 'Cherry Street', ids: [18569507], at: [[48.0, 1448.6], [49.1, 1596.1], [49.8, 1693.1]], kerb: 'low', photos: [5925] },
+  { street: 'Cherry Street', ids: [18569507], at: [[48.0, 1448.6], [49.8, 1693.1]], kerb: 'low', photos: [5925] },
   { street: 'Cherry Street', ids: [18569507], at: [[49.4, 1938.5], [50.2, 1791.6]], kerb: 'square', photos: [4799, 4802, 5896, 5897] },
   { street: 'Clay Street', ids: [199051756], at: [[-204.2, 1841.8]], kerb: 'low', photos: [4701, 5207] },
   { street: 'Clay Street', ids: [199051756], at: [[-339.1, 1841.2]], kerb: 'square', photos: [4728, 5704] },

@@ -150,7 +150,7 @@ export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(cou
     if (signalSet.has(junction) || arms.length < 2 || !course.junctions[junction]) continue;
     const [jx, jz] = course.junctions[junction];
     const priority = Math.max(...arms.map(({ road }) => RANK[road.kind] ?? 1));
-    const back = Math.max(...arms.map(({ road }) => road.width)) / 2 + 2.5;
+    const back = Math.max(...arms.map(({ road }) => Math.max(road.width / 2, road.verge ?? 0))) + 2.5; // `verge`: a turning lane beside the street
     for (const { road, end, length, dir: [dx, dz] } of arms) {
       if ((RANK[road.kind] ?? 1) >= priority || length < back + 2) continue;
       // An on-ramp slides into the highway beside it: drivers merge there, nobody stops (traffic.js _buildMerges).

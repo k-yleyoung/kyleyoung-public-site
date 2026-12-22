@@ -13,11 +13,14 @@
 //   kerb      'none' | 'square' | 'roll' | 'low' (a worn square kerb, a few centimetres high)
 //   override  fields to set even where an earlier block survey already set the markings
 //             (those surveys are more detailed, so they keep precedence otherwise)
+//   width     metres from kerb to kerb (street-widths.js)
 //   photos    reference photos that show the finish
 import { gravelLotPavement } from './gravel-lots.js';
 import { KERB_SURVEY } from './kerb-survey.js';
+import { outside } from './kerb-parking.js';
 import { toneRoads } from './road-tones.js';
 import { surveyLanes } from './street-lanes.js';
+import { WIDTH_SURVEY } from './street-widths.js';
 
 export const ROAD_SURVEY = [
   // ----- State routes: the only centre lines in the photos -----
@@ -170,7 +173,8 @@ export const ROAD_SURVEY = [
     ['Harvest Drive', 1252109992, [768.3, -1642.6], [4114, 508]],
   ].map(([street, id, point, photos]) => ({ street, ids: [id], at: [point], markings: 'none', surface: 'asphalt', kerb: 'none', photos })),
   // ----- Kerbs of the other streets, block by block (22 December 2026) -----
-  ...KERB_SURVEY,
+  ...KERB_SURVEY.map(record => ({ ...record, override: ['kerb'] })),
+  ...WIDTH_SURVEY.map(([street, id, width, at]) => ({ street, ids: [id], at, width, override: ['width'] })),
 ];
 
 const MARKINGS = { none: 'none', centre: 'two-lane', rural: 'rural-two-lane' };
@@ -198,6 +202,7 @@ function finishOf(record, road) {
     finish.seal = record.surface === 'chipseal' ? 'chip' : undefined;
   }
   if (record.kerb && allowed('kerb') && KERBS.has(record.kerb)) finish.kerb = record.kerb;
+  if (record.width > 0 && allowed('width')) finish.width = record.width;
   return Object.keys(finish).length ? finish : null;
 }
 
@@ -255,10 +260,42 @@ export function surveyRoads(roads, survey = ROAD_SURVEY) {
 /** World-build hook: surveyed street finishes and gravel lots. Mutates and returns the course. */
 export function withRoadSurvey(course) {
   if (!Array.isArray(course?.roads)) return course;
-  course.roads = surveyLanes(toneRoads(surveyRoads(course.roads))); // road-tones.js: how worn each block is; street-lanes.js: Washington Street's lanes
+  const before = course.roads;
+  course.roads = surveyLanes(toneRoads(surveyRoads(before))); // road-tones.js: how worn each block is; street-lanes.js: Washington Street's lanes
   course.features = {
     ...course.features,
     surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...gravelLotPavement()],
   };
+  widen(course, before);
   return course;
+}
+
+/** A wider street is a street underfoot too, and other paving gives way to it: tyres, steps and kerbs all agree. */
+function widen(course, before) {
+  const quads = [], sections = [];
+  course.roads.forEach((road, i) => {
+    if (!(road.width > before[i].width + .2)) return;
+    const across = (half) => road.pts.map(([x, z], k) => {
+      const a = road.pts[Math.max(0, k - 1)], b = road.pts[Math.min(road.pts.length - 1, k + 1)], span = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const nx = (a[1] - b[1]) / span * half, nz = (b[0] - a[0]) / span * half;
+      return [[x + nx, z + nz], [x - nx, z - nz]];
+    });
+    sections.push(across(road.width / 2));
+    const kerb = across(road.width / 2 + .16);
+    for (let k = 1; k < kerb.length; k++) quads.push([kerb[k - 1][0], kerb[k][0], kerb[k][1], kerb[k - 1][1]]);
+  });
+  if (!quads.length) return;
+  course.surveyedRoadSurfaces = [...(course.surveyedRoadSurfaces ?? []), ...sections];
+  const box = (poly) => poly.reduce(([a, b, c, d], [x, z]) => [Math.min(a, x), Math.min(b, z), Math.max(c, x), Math.max(d, z)], [Infinity, Infinity, -Infinity, -Infinity]);
+  const boxes = quads.map(box);
+  course.features.surveyedPavement = course.features.surveyedPavement.flatMap((row) => {
+    if (row.holes || !(row.poly?.length >= 3) || /paint/.test(row.material)) return [row];
+    const [a, b, c, d] = box(row.poly);
+    let pieces = [row.poly];
+    quads.forEach((quad, i) => {
+      const [p, q, r, s] = boxes[i];
+      if (p < c && r > a && q < d && s > b) pieces = pieces.flatMap((poly) => outside(poly, quad));
+    });
+    return pieces.length === 1 && pieces[0] === row.poly ? [row] : pieces.map((poly) => ({ ...row, poly }));
+  });
 }

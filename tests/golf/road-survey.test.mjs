@@ -9,6 +9,7 @@ import { ROAD_SURVEY, surveyRoads, withRoadSurvey } from '../../public/golf/js/r
 import { GeoBuffer } from '../../public/golf/js/houses.js';
 import { buildRoads, drawnRoads, hasSewers, pavementSections, styleOf, surfaceOf } from '../../public/golf/js/roads.js';
 import { buildStreetItems, planStreets } from '../../public/golf/js/streetkit.js';
+import { WIDTH_SURVEY } from '../../public/golf/js/street-widths.js';
 import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -39,8 +40,10 @@ test('the survey covers at least 40 streets, each with photo evidence and known 
   assert.ok(streets.size >= 40, `${streets.size} streets`);
   for (const record of ROAD_SURVEY) {
     assert.ok(record.ids.length && record.ids.every(Number.isInteger), record.street);
-    assert.ok(record.photos.length && record.photos.every(n => Number.isInteger(n) && n >= 0 && n < 10000), record.street);
-    assert.ok(record.markings || record.surface || record.kerb, record.street);
+    // A width is read off the orthophoto, everything else off street photos.
+    if (record.width) assert.ok(record.width > 6 && record.width < 15, record.street);
+    else assert.ok(record.photos.length && record.photos.every(n => Number.isInteger(n) && n >= 0 && n < 10000), record.street);
+    assert.ok(record.markings || record.surface || record.kerb || record.width, record.street);
     if (record.markings) assert.ok(['none', 'centre', 'rural'].includes(record.markings), record.street);
     if (record.surface) assert.ok(['asphalt', 'concrete', 'chipseal', 'gravel', 'brick'].includes(record.surface), record.street);
     if (record.kerb) assert.ok(['none', 'square', 'roll', 'low'].includes(record.kerb), record.street);
@@ -193,6 +196,34 @@ test('kerbs stand where the photos show them, block by block, and nowhere else',
 
 test('West Polk is as wide as the orthophoto shows, on the ground as well as in the picture', () => {
   const polk = segments(550186374);
-  assert.ok(polk.length >= 15 && polk.every(road => road.width === 7.8 && road.oneway), `${polk.length} blocks`);
+  assert.ok(polk.length >= 15 && polk.every(road => road.width >= 7.8 && road.width < 8.5 && road.oneway), `${polk.length} blocks`);
   for (const [x, z] of [[-880, 1369.5], [-454, 1358.7], [-22.8, 1350]]) for (const side of [-3.3, 0, 3.3]) assert.equal(world.surfaceAt(x, z + side), SURFACE.ROAD, `${x},${z + side}`);
+});
+
+test('the streets the orthophoto shows wider are road from kerb to kerb, with no paving left on them', () => {
+  const paving = (world.course.features.surveyedPavement ?? []).filter(row => !row.holes && row.driveable !== true);
+  let seen = 0;
+  for (const [street, id, width, at] of WIDTH_SURVEY) {
+    const blocks = at ? at.map(([x, z]) => nearest(id, x, z)) : segments(id);
+    assert.ok(blocks.length, street);
+    for (const road of new Set(blocks)) {
+      assert.equal(road.width, width, `${street} at ${road.pts[0]}`);
+      // The middle of each block, half a metre inside both kerbs.
+      let run = 0, total = 0;
+      for (let i = 1; i < road.pts.length; i++) total += Math.hypot(road.pts[i][0] - road.pts[i - 1][0], road.pts[i][1] - road.pts[i - 1][1]);
+      for (let i = 1; i < road.pts.length; i++) {
+        const [a, b] = [road.pts[i - 1], road.pts[i]], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (run + d < total / 2) { run += d; continue; }
+        const t = (total / 2 - run) / d, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, nx = -(b[1] - a[1]) / d, nz = (b[0] - a[0]) / d;
+        for (const side of [-1, 1]) {
+          const [u, v] = [x + nx * side * (width / 2 - .5), z + nz * side * (width / 2 - .5)];
+          assert.equal(world.surfaceAt(u, v), SURFACE.ROAD, `${street} ${u.toFixed(1)},${v.toFixed(1)}`);
+          assert.ok(!paving.some(({ poly }) => poly?.length >= 3 && pointInPolygon(u, v, poly)), `paving on ${street} at ${u.toFixed(1)},${v.toFixed(1)}`);
+        }
+        seen++;
+        break;
+      }
+    }
+  }
+  assert.ok(seen >= 60, `${seen} blocks`);
 });

@@ -1,5 +1,5 @@
 // kerb-parking.js: downtown's surveyed kerb stalls lie outside every traffic lane, off the walks, clear of junctions,
-// alleys and marked crossings, and leave the roads' own width (and so the traffic) as it was.
+// alleys and marked crossings, and leave the roads' own width as the survey gives it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,11 +9,12 @@ import { buildRoads, styleOf, pavementSections } from '../../public/golf/js/road
 import { SURFACE } from '../../public/golf/js/config.js';
 import { washingtonCrosswalks } from '../../public/golf/js/washington-crossings.js';
 import { KERBS, BAY_DEPTH, PARKING_LINE, outside, withKerbParking } from '../../public/golf/js/kerb-parking.js';
+import { WIDTH_SURVEY } from '../../public/golf/js/street-widths.js';
 import { kerbParking } from '../../public/golf/js/parked-streets.js';
 import { VEHICLES } from '../../public/golf/js/vehicle.js';
 import { worldEnv } from '../../public/golf/js/avatar.js';
 import { GeoBuffer } from '../../public/golf/js/houses.js';
-import { buildStreetItems } from '../../public/golf/js/streetkit.js';
+import { buildStreetItems, planStreets } from '../../public/golf/js/streetkit.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(root.href, null, async (url) => new Response(readFileSync(new URL(url))));
@@ -35,7 +36,7 @@ test('every surveyed kerb has numbered stalls, and most of the downtown blocks h
 
 test('North Washington has two lanes each way between Polk and Clay, where the 2023 orthophoto and the photos show them', () => {
   // The world x of each lane's middle, west to east, block by block; the parked cars stand outside them.
-  const BLOCKS = [[1447, [139.9, 143, 148.5, 152.4]], [1600, [140.3, 143.1, 149, 152.8]], [1690, [141.1, 144.2, 151.2, 154.7]], [1790, [141.7, 145, 151.7, 155.3]]];
+  const BLOCKS = [[1447, [139.9, 143, 148.5, 152.4]], [1600, [140.6, 143.3, 149, 152.8]], [1690, [141.1, 144.2, 151.2, 154.7]], [1790, [141.7, 145, 151.7, 155.3]]];
   for (const [z, expected] of BLOCKS) {
     const found = [];
     for (const l of allLanes.filter((q) => q.roadId === 550181764)) for (let i = 0; i + 1 < l.pts.length; i++) {
@@ -47,7 +48,7 @@ test('North Washington has two lanes each way between Polk and Clay, where the 2
     found.forEach(([x], i) => assert.ok(Math.abs(x - expected[i]) < .35, `lane ${i} at z ${z}: x ${x.toFixed(2)}`));
   }
   const parked = (side, z0, z1) => stalls.filter((s) => s.street === 'Washington' && s.side === side && s.z > z0 && s.z < z1);
-  for (const [z0, z1] of [[1549, 1644], [1644, 1741], [1741, 1839]]) assert.ok(parked('w', z0, z1).every((s) => s.x < 139.6), 'the west stalls lie behind the lanes');
+  for (const [z0, z1] of [[1549, 1644], [1644, 1741], [1741, 1839]]) assert.ok(parked('w', z0, z1).every((s) => s.x < 139.75), 'the west stalls lie behind the lanes');
   assert.ok(parked('e', 1549, 1644).every((s) => Math.abs(s.x - 148.2 - PARKING_LINE) < .7));
   assert.ok(parked('e', 1644, 1741).every((s) => s.x > 159.5), 'the right-turn lane by the courthouse stays free');
   assert.equal(parked('e', 1741, 1839).length, 0, 'nobody parks on the east side south of Jackson');
@@ -95,15 +96,40 @@ test('the cars in them stand inside the bay, and no kerb is fuller than the phot
   }
 });
 
-test('the carriageway keeps its width and gives up its kerb only along the bays', () => {
+test('the carriageway keeps its surveyed width and gives up its kerb only along the bays', () => {
   for (const r of course.roads.filter((q) => q.surfaceChanges?.some((c) => c.kerbSides))) {
-    assert.ok(r.width <= 7.5 || r.id === 550181764);
+    assert.ok(r.width <= 7.5 || r.id === 550181764 || WIDTH_SURVEY.some(([, id, width]) => id === r.id && width === r.width), `${r.name} ${r.width}`);
     const open = pavementSections(r).filter((s) => s.kerbSides);
     assert.ok(open.length);
     for (const s of open) assert.ok(s.kerbSides.every((q) => q === 1 || q === -1));
   }
-  const depths = [BAY_DEPTH.parallel, BAY_DEPTH.angle, BAY_DEPTH.parallel + KERBS.find((k) => k.lane).lane];
+  const depths = [BAY_DEPTH.parallel, BAY_DEPTH.angle, ...KERBS.filter((k) => k.lane).flatMap((k) => [k.lane, BAY_DEPTH[k.style] + k.lane])];
   assert.ok(course.parkingBays.every((b) => b.markings === 'none' && depths.some((d) => Math.abs(b.width - d) < .1)));
+});
+
+test('cars park inside the width of a street with a parking lane, and traffic keeps to what they leave', () => {
+  const lanes = KERBS.filter((k) => k.style === 'lane' && k.street !== 'Washington');
+  assert.ok(lanes.length >= 12);
+  for (const k of lanes) for (const r of course.roads.filter((q) => q.id === k.road && q.travelWidth && q.pts.some(([x, z]) => Math.hypot(x - (k.from[0] + k.to[0]) / 2, z - (k.from[1] + k.to[1]) / 2) < 45))) {
+    assert.ok(r.width >= 9.5 && Math.abs(r.width - r.travelWidth - 4.8) < .01, `${r.name} ${r.width} ${r.travelWidth}`);
+    for (const s of stalls.filter((q) => q.kerb === k.id)) {
+      const [x, z] = [s.x + s.nx * (s.depth - .2), s.z + s.nz * (s.depth - .2)];
+      assert.equal(world.streetSurfaceAt(x, z), SURFACE.ROAD, `${k.street} ${k.side} ${s.n}`);
+    }
+  }
+});
+
+test('no signal mast, lamp, pole or hydrant stands in a downtown street or parking bay', () => {
+  const streets = [...course.roads.filter((r) => !['service', 'track', 'footway', 'path', 'steps', 'cycleway'].includes(r.kind)), ...course.parkingBays];
+  const inside = (x, z) => streets.find(({ pts, width }) => pts.some((b, i) => {
+    if (!i) return false;
+    const a = pts[i - 1], dx = b[0] - a[0], dz = b[1] - a[1], t = ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1);
+    return t > 0 && t < 1 && Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < width / 2 - .1;
+  }));
+  const downtown = ({ x, z }) => x > 0 && x < 450 && z > 1530 && z < 1860;
+  const posts = [...planStreets(world, () => 'all').values()].flat().filter((it) => ['signal', 'light', 'pole', 'hydrant', 'stop', 'stop-fixture', 'road-sign', 'mailbox'].includes(it.type) && downtown(it));
+  assert.ok(posts.length > 40, `${posts.length} posts`);
+  assert.deepEqual(posts.filter((p) => inside(p.x, p.z)).map((p) => `${p.type} ${p.x.toFixed(1)},${p.z.toFixed(1)} in ${inside(p.x, p.z).name ?? 'a bay'}`), []);
 });
 
 test('paving is cut round a bay without losing or doubling any of it, and other towns are left alone', () => {
