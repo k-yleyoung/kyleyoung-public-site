@@ -440,7 +440,27 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const shift = ground(edgeX, edgeZ) - sampleScenic(edgeX, edgeZ) - 0.18;
     return sampleScenic(x, z) + shift * (1 - THREE.MathUtils.smoothstep(pad, 0, 35));
   };
-  const roofColourAt = roofSampler(tex.samplePhoto);
+  // Roof and tree colours come from the aerial photo, a copy of 62 MB. They are read once, in quiet frames (readPhoto),
+  // and then the copy goes.
+  let sampleRoof = roofSampler(tex.samplePhoto);
+  const roofColours = new Map();
+  const roofColourAt = (b) => {
+    if (!roofColours.has(b.id)) roofColours.set(b.id, sampleRoof?.(b) ?? null);
+    return roofColours.get(b.id);
+  };
+  let roofsLeft = null;
+  function readPhoto(until) {
+    roofsLeft ??= byId.values();
+    for (let next = roofsLeft.next(); !next.done; next = roofsLeft.next()) {
+      roofColourAt(next.value);
+      if (performance.now() >= until) return false;
+    }
+    if (trees.readPhoto?.(until) === false) return false;
+    tex.samplePhoto = sampleRoof = null;
+    return true;
+  }
+  // Memory to give back in frames that have nothing to build, a millisecond at a time.
+  const quietWork = [readPhoto];
   // Only the close building draw samples the block. Low quality and
   // distant tiles keep the original analytic sky without a texture cost.
   const reflected = td >= 1.5 ? streetReflections(world, b => optsFor(b, 'near').style) : null;
@@ -820,7 +840,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     terrain.update(x, z, dt, Infinity, up);
     roads.update?.(x, z, terrain.ranges?.farRange);
     planStructures(x, z, Infinity, up);
-    buildGeometry(lowEnd ? 4 : 6);
+    if (!buildGeometry(lowEnd ? 4 : 6) && quietWork.length && quietWork[0](performance.now() + 1)) quietWork.shift();
     base.update(dt, probe, time);
     trees.update(camera ?? probe, time);
     airport.update(dt, camera ?? probe, time);

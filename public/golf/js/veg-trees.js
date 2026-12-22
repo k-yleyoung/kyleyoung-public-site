@@ -8,7 +8,7 @@
 // and one for every far tree, typically 20-35 in town. The WebGPU sun pass casts the
 // near crowns and trunks only.
 import * as THREE from 'three';
-import { crownColour, treeRandom } from './tree-foliage.js';
+import { crownColour, readCrown, treeRandom } from './tree-foliage.js';
 import { residentialCrownLookup } from './residential-photo-trees.js';
 import { SPECIES, BARK_STYLES, placeGrid, speciesFor, speciesHints, hintKey } from './veg-species.js';
 import { speciesTemplates, trunkGeometry, makeLeafDetailTexture, makeBarkTexture, shadowLeafData, ATLAS_SIZE } from './veg-tree-models.js';
@@ -128,6 +128,18 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
   const up = new THREE.Vector3(0, 1, 0);
   const col = new THREE.Color();
   const trunkSphere = new THREE.Sphere();
+  // What the aerial photo shows of each crown, read once (readPhoto) so that the photo itself can be let go.
+  const crowns = samplePhoto ? new Float32Array(count * 4) : null;
+  let crownsRead = 0;
+  function readPhoto(until = Infinity) {
+    while (samplePhoto && crownsRead < count) {
+      const i = crownsRead++;
+      readCrown(samplePhoto, t[i * 5], t[i * 5 + 1], t[i * 5 + 3], crowns, i * 4);
+      if (crownsRead % 64 === 0 && performance.now() >= until) return false;
+    }
+    samplePhoto = null;
+    return true;
+  }
   // Everything the instances need for one tree record, in world space.
   function makeRecord(i) {
       const [x, z, h, cr] = t.subarray(i * 5, i * 5 + 5);
@@ -153,8 +165,8 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
       // Summer colour: the species, nudged toward the registered aerial photo and the survey.
       col.set(species.summer);
       col.offsetHSL((r() - .5) * .03, (r() - .5) * .08, (r() - .5) * .06);
-      const aerial = crownColour(samplePhoto, x, z, cr, conifer, r);
-      if (samplePhoto) col.lerp(aerial, .3);
+      const aerial = crownColour(samplePhoto, x, z, cr, conifer, r, i < crownsRead ? crowns.subarray(i * 4, i * 4 + 4) : null);
+      if (crowns) col.lerp(aerial, .3);
       // A purple-leaved tree (plum, Crimson King maple) has no green to lean on: its photographed colour counts in full.
       if (fit?.colour) col.lerp(photographed.set(fit.colour), purpleLeaf(photographed) ? 1 : .5);
       leafAlbedo(col, conifer);
@@ -500,7 +512,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
     isHidden: (i) => hidden.has(i), speciesOf: (i) => SPECIES[kinds[i]]?.id };
   const speciesCounts = () => Object.fromEntries(SPECIES.map((sp, s) => [sp.id, perSpecies[s]]));
   return {
-    group, update, refill, material: materials.near, materials, trees, hideTree, showTree, fallTree, treeModel, setTreeBurn, treeBurn,
+    group, update, refill, readPhoto, material: materials.near, materials, trees, hideTree, showTree, fallTree, treeModel, setTreeBurn, treeBurn,
     setCloud: weatherSurfaceLight(materials.shared),
     setWind(wind) { setVegWind(wind?.[0] ?? wind?.x ?? 0, wind?.[1] ?? wind?.z ?? 0); },
     setSeason(value) { setVegCalendar(resolveSeason(value)); lastSnow = -1; updateSeason(); },
