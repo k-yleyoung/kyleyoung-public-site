@@ -110,7 +110,7 @@ test('photo-surveyed streets lose the centre line and take their paving in the c
   assert.equal(styleOf(nearest(18569633, -683, 711)), 3);
   assert.ok(segments(18569633).some(road => styleOf(road) === 9));
   // Concrete blocks with square kerbs (photos 3203, 4367, 1740, 1896, 2050).
-  for (const [id, x, z] of [[18568197, 599, 1765], [18568197, 597.5, 1570], [18570444, 1, 3300], [845498158, 810.5, 2799], [18569599, 49, 2965]]) {
+  for (const [id, x, z] of [[18568197, 599, 1765], [18568197, 597.5, 1570], [18570444, 1, 3300], [845498158, 810.5, 2799], [18569599, 49, 2965], [18570686, 482, 2241], [18570686, 272, 2243]]) {
     const road = nearest(id, x, z);
     assert.equal(road.surface, 'concrete', `${road.name} at ${x},${z}`);
     assert.equal(road.kerb, 'square', `${road.name} at ${x},${z}`);
@@ -119,6 +119,7 @@ test('photo-surveyed streets lose the centre line and take their paving in the c
   assert.equal(nearest(18569284, 722, 2966.5).surface, 'concrete');
   assert.equal(nearest(18569284, 722, 2966.5).kerb, 'none');
   assert.equal(nearest(18569335, 469, 2700).surface, 'gravel');
+  assert.equal(nearest(18569919, 529, 2262).surface, 'gravel'); // Slack Street below 2nd, photos 0726 and 5534
   assert.equal(nearest(18569246, 298.5, 2715).surface, 'gravel');
   // Pale slabs on 15th, Hickory, Southwest and Valley Vista (photos 4787, 4831, 4719, 4779, 4992), brick on Monroe (4590) and Vine; Hickory's
   // north end is a slab only at the junction (4850, 4723).
