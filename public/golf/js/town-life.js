@@ -581,10 +581,10 @@ export class TownLife {
     if (!this.starts.has(id)) this.starts.set(id, [door.x, door.z]);
     return { id, name: job.name, pay: job.pay, place: VENUES[job.steps[0][0]].name, pos: this.starts.get(id), distance: Math.hypot(door.x - p.x, door.z - p.z) };
   }
-  /** The closest town job, ones not done yet first. */
+  /** The closest town job, ones not done yet first. The 21+ jobs are in the list but never suggested. */
   nearestJob() {
     if (this.nearJob && this.r.time < this.nearJob.until) return this.nearJob.job; // the HUD asks every frame
-    const jobs = Object.keys(JOBS).map((id) => this.jobStart(id)).filter(Boolean);
+    const jobs = Object.keys(JOBS).filter((id) => !JOBS[id].intro.startsWith('21+')).map((id) => this.jobStart(id)).filter(Boolean);
     const fresh = jobs.filter((job) => !this.state.jobs[job.id]);
     const job = (fresh.length ? fresh : jobs).sort((a, b) => a.distance - b.distance)[0] ?? null;
     this.nearJob = { job, until: this.r.time + 5 };

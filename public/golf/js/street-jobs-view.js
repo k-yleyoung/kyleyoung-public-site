@@ -20,6 +20,7 @@ const ENDING = {
 const RETRY_SECONDS = 90;
 const LEND_REACH = 260; // m from a stop to a parked car the courier may lend you
 const PULL_OUT = 6; // m
+const NEXT_BAY = 4.5; // m between cars side by side
 const OFFER_REACH = 3.4; // m on foot from a waiting rider or parcel
 const HEAT_AFTER = 7; // s from loading a hot parcel to the call about it
 const button = (text, onclick, { disabled = false, primary = false, label } = {}) =>
@@ -140,10 +141,13 @@ export class StreetJobs {
     return this.loaner && metres(this.loaner, at) < 90 ? this.loaner : this.spareCar(type, at);
   }
 
-  /** Yours to use from now on, this session. */
+  /** Yours to use from now on, this session. In a tight row the wrong door is an honest mistake: its neighbours count too. */
   lendCar(vehicle) {
     this.lent = vehicle?.id ?? null;
-    if (vehicle) this.lentCars.add(vehicle.id);
+    if (!vehicle) return;
+    for (const v of this.r.vehicles.values()) {
+      if (v === vehicle || (String(v.id).startsWith('park:') && !v.driver && metres(v, [vehicle.x, vehicle.z]) < NEXT_BAY)) this.lentCars.add(v.id);
+    }
   }
 
   ready() {

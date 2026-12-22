@@ -44,6 +44,9 @@ test('the lent car is not stolen, is the nearest that can pull out, and the club
   jobs.lendCar(r.vehicles.get('park:4'));
   assert.equal(jobs.canBorrow('park:4'), true);
   assert.equal(jobs.canBorrow('park:1'), false);
+  r.vehicles.set('park:6', { id: 'park:6', kind: 'car', x: 30, z: 3, heading: 0 });
+  jobs.lendCar(r.vehicles.get('park:4'));
+  assert.equal(jobs.canBorrow('park:6'), true, 'the car in the next bay is an honest mistake');
   r.teePlan = { loanerId: 'park:9' };
   assert.equal(jobs.canBorrow('park:9'), false);
   r.teeFavor = { unlocked: true };
