@@ -150,12 +150,12 @@ function landPose(p, a, st, t, articulated) {
   return true;
 }
 
-/** Hold the hips high enough that no head, shoulder, hand, knee or foot of a folded body is under the ground. */
-function keepAbove(p) {
-  const back = p.bodyRx + p.torsoRx, neck = -0.5 * Math.cos(back);
+/** Hold the hips high enough that no head, shoulder, hand, knee or foot of a folded body is under ground that rises by `grade` (rad) along it. */
+export function keepAbove(p, grade = 0) {
+  const lie = p.bodyRx - grade, back = lie + p.torsoRx, neck = -0.5 * Math.cos(back);
   let need = Math.max(neck + 0.09, neck - 0.22 * Math.cos(back + p.headRx) + 0.12); // shoulders, head
   for (let side = 0; side < 2; side++) {
-    const thigh = p.bodyRx + (side ? p.legR[0] : p.legL[0]), knee = THIGH * Math.cos(thigh);
+    const thigh = lie + (side ? p.legR[0] : p.legL[0]), knee = THIGH * Math.cos(thigh);
     const arm = back + (side ? p.armR[0] : p.armL[0]);
     need = Math.max(need, neck + 0.3 * Math.cos(arm) + 0.27 * Math.cos(arm + (side ? p.elbowR : p.elbowL)) + 0.03);
     need = Math.max(need, knee + 0.06, knee + SHIN * Math.cos(thigh - (side ? p.kneeR : p.kneeL)) + ANKLE_Y - 0.01);

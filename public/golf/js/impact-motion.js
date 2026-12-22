@@ -1,6 +1,7 @@
 // Presentation only. Horizontal travel, obstacles and recovery time belong to the
 // pedestrian simulation. Use closed-form motion so a slow device sees the same fall.
 import { HIP_Y, ANKLE_Y, THIGH, SHIN } from './person-gait.js';
+import { keepAbove } from './human-body.js';
 
 const sat = x => Math.min(1, Math.max(0, x));
 const TAU = Math.PI * 2;
@@ -196,10 +197,11 @@ export function fallPose(p, state, s, time, heading, scale) {
     const bias = side ? variant : 1 - variant;
     arm[0] = .02 + (sign > 0 ? .09 : -.09) * land + (sign > 0 ? -.48 : 1.1) * bend + .72 * sit;
     arm[1] = lateral * (.08 + (.36 + .49 * bias) * land + .6 * bend + .24 * sit);
-    const elbow = .12 + (.11 + bias * .5) * land + .76 * bend + .52 * sit;
+    // On the back elbows and knees may stay bent, off the ground; face down they would be in it, so they lie straight.
+    const elbow = .12 + (sign > 0 ? .11 + bias * .5 : -.12) * land + .76 * bend + .52 * sit;
     if (side) p.elbowR = elbow;
     else p.elbowL = elbow;
-    const knee = .035 + (.14 + .46 * bias) * land + .8 * bend + .95 * sit;
+    const knee = .035 + (sign > 0 ? .14 + .46 * bias : 0) * land + .8 * bend + .95 * sit;
     const length = Math.sqrt(THIGH ** 2 + SHIN ** 2 + 2 * THIGH * SHIN * Math.cos(knee));
     const tilt = sign * Math.acos(sat((hip - ANKLE_Y) / length));
     leg[0] = tilt + Math.atan2(SHIN * Math.sin(knee), THIGH + SHIN * Math.cos(knee)) - p.bodyRx + grade;
@@ -229,5 +231,6 @@ export function fallPose(p, state, s, time, heading, scale) {
     const lowest = .14 + Math.max(0, -Math.cos(p.bodyRx)) * .6; // keep the head out of the ground
     p.bodyY = Math.max(HIP_Y + p.bodyY, lowest) + lift - HIP_Y;
   }
+  keepAbove(p, grade);
   return angle;
 }

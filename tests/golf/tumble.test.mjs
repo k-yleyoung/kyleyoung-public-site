@@ -113,3 +113,17 @@ test('a spec that is used again every frame draws the same as a new one, sliding
   }
   again.dispose(); fresh.dispose();
 });
+
+for (const v of [0, 2, 4, 5, -2, -4, -5]) test(`the version for people far away stays on the ground too, thrown at ${v} m/s`, () => {
+  const people = new People(1); let deepest = 0, where = '', floats = 0;
+  for (let i = 0; i < 240; i++) {
+    const t = i * DT, rise = Math.max(0, Math.min(1, (t - 2.4) / 1.2));
+    people.begin(t); people.add({ id: 5, anim: rise < 1 ? 'down' : 'idle', x: 0, y: 0, z: 0, heading: 0, vx: 0, vz: v, rise, t, floorAt: flat, look: [1, 2, 3, 4] }); people.end(); // no camera: as far as can be
+    let least = 9;
+    for (const [n, [r, up]] of Object.entries(TIPS)) for (let k = 0; k < people.parts[n].count; k++) { people.parts[n].getMatrixAt(k, m); const gap = new Vector3(0, up, 0).applyMatrix4(m).y - r; least = Math.min(least, gap); if (gap < deepest) { deepest = gap; where = `${n} at ${t.toFixed(2)} s`; } }
+    if (t > 1.2 && t < 2.4) floats = Math.max(floats, least);
+  }
+  people.dispose();
+  assert.ok(deepest > -.03, `${-deepest * 100} cm into the ground: ${where}`);
+  assert.ok(floats < .04, `lies ${floats * 100} cm above it`);
+});
