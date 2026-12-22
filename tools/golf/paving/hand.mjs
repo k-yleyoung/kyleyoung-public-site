@@ -15,16 +15,23 @@ export const ADD = [
   ['gravel', 0, [[388.5, 2522.8], [405, 2525], [405, 2528.5], [409, 2531], [406, 2537.5], [399, 2537], [392, 2532], [387, 2526]]], // photo 5649
   ['asphalt', 0, [[270.4, 3307.5], [291.5, 3307.5], [291.5, 3347], [275.6, 3347], [275.6, 3325.6], [270.4, 3325.6]]], // the restaurant's lot behind the mapped part, photo 5000
   ['asphalt', 0, [[160, 2108.4], [187, 2108.4], [187, 2111.8], [171.8, 2111.8], [171.8, 2121], [160, 2121]]], // between the smoke shop and the shed north of it, photos 5236 and 5237
+  ['concrete', 1, [[-21.8, 1632.5], [-0.9, 1632.5], [-0.9, 1637.6], [-21.8, 1637.6]]], ['concrete', 1, [[-10.9, 1629], [-9.2, 1629], [-9.2, 1632.6], [-10.9, 1632.6]]], // parking in front of the brick flats and the way to their steps, photo 5571
+  ['concrete', 1, [[22.8, 2120.2], [46, 2120.2], [46, 2129.3], [37.8, 2129.3], [37.8, 2127.3], [22.8, 2127.3]]], // the whole width of a garage's front, 198422229
+  ['concrete', 0, [[536.6, -2606], [544, -2606], [544, -2597], [536.6, -2597]]], // in the trees' shade south of 80216785
 ];
 /** Drives trees hide from the air: finish, shade, width, path from the street, and 'tracks' for two wheel tracks with grass between. */
 export const DRIVES = [
   ['concrete', 2, 3, [[43.5, 1382], [31, 1381]]], // Cherry Street, photo 1104
   ['gravel', 2, 2.8, [[713, -1970], [735, -1970], [757, -1971], [765, -1965]], 'tracks'], // photo 3696
   ['gravel', 2, 2.8, [[1951, 2941], [1953, 2925]], 'tracks'], ['gravel', 2, 2.8, [[1972, 2940], [1977, 2923]], 'tracks'], // photo 5556
+  ['concrete', 2, 4.5, [[-1038, 1159], [-1037, 1162.5], [-1037, 1167], [-1039, 1172.5]]], // new concrete between two houses, photo 5196
+  ['concrete', 1, 3.6, [[-1136, -394.5], [-1140.5, -398], [-1147, -405], [-1154.5, -413], [-1158, -417]]], // on from the lane to the yard beside 77746165
+  ['gravel', 2, 4.6, [[-1109, 406.6], [-1146, 406.4]]], // 72587574, as wide as the aerial shows
 ];
 /** Points in pieces the tracer should not have found: nothing is laid there. */
 export const DROP = [[779.5, 2001], [510.5, 721], // lawn in photos 3098 and 427
-  [-605.2, 1189.3], [-678.8, -574.2], [1518.7, 1773.9]]; // drives: mown grass in photo 4684, a planted bed (the real drive is on the north side), lawn before the brick wall between two front walks (photo 2837)
+  [-605.2, 1189.3], [-678.8, -574.2], [1518.7, 1773.9],
+  [-1049.5, 1166], [-1049.5, 1160], [-1166.5, -406.5], [-1111.4, 408.5], [32, 2122.9], [1074.6, -2280]]; // drives: mown grass in photo 4684, a planted bed (the real drive is on the north side), lawn before the brick wall between two front walks (photo 2837)
 /** Middles of patches the filter in pick.mjs would drop, seen to be real yards and lots on the aerial. */
 export const KEEP = [[381, 3759], [1489, 4046], [1535, 4068], [1618, 4100], [247, 3253], [-252, 3576],
 // big yards beside a building the map calls a house, a dealer's and a factory's among them; some with their finish
