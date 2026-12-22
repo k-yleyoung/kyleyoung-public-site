@@ -25,9 +25,9 @@ export function addWalks(D) {
   const paved = boxed([...D.rows.map(r => r.poly), ...D.lanes.map(l => [...l.inner, ...l.outer.slice().reverse()]), ...M.rows.filter(r => ['asphalt', 'concrete', 'gravel'].includes(r.material)).map(r => r.poly), ...M.walks]), walls = boxed(M.buildings.map(b => b.poly));
   const roads = M.roads.filter(r => r.pts.length > 1).map(r => ({ r, b: boxed([r.pts])[0] })), street = (x, z) => roads.some(({ r, b }) => x > b.x0 - 9 && x < b.x1 + 9 && z > b.z0 - 9 && z < b.z1 + 9 && reach(x, z, r.pts) < r.width / 2 + .78);
   D.sidewalks = found.filter(w => w.was >= 0).map(w => ({ path: w.path, width: w.width }));
-  for (const { path, width } of found.filter(w => w.was < 0)) {
-    const HALF = half(width), old = D.sidewalks.map(s => s.path).filter(s => s.some(([x, z]) => path.some(([a, b]) => Math.hypot(a - x, b - z) < 260))); let run = [];
-    const flush = () => { const l = run.length * STEP; if (l > 5) { D.sidewalks.push({ path: thin(run), width }); rows++; metres += l; } run = []; };
+  for (const { path, width, joined } of found.filter(w => w.was < 0)) { // `joined` (join.py) runs from one walk's end to the next one's
+    const HALF = half(width), old = joined ? [] : D.sidewalks.map(s => s.path).filter(s => s.some(([x, z]) => path.some(([a, b]) => Math.hypot(a - x, b - z) < 260))); let run = [];
+    const flush = () => { const l = run.length * STEP; if (l > (joined ? .4 : 5)) { D.sidewalks.push({ path: thin(run), width }); rows++; metres += l; } run = []; };
     for (const [x, z, nx, nz] of stations(path)) {
       const free = !old.some(s => reach(x, z, s) < 1.5) && !street(x, z) && [-HALF, 0, HALF].every(f => !holds(paved, x + nx * f, z + nz * f) && !holds(walls, x + nx * f, z + nz * f));
       if (free) run.push([x, z]); else flush();

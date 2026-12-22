@@ -8,10 +8,12 @@
 #                            of roads, walls and trees, and gives the houses no photo shows a likely drive (likely.mjs)
 #    sidewalk.py, lanewalk.py  pale lines along the streets that no row has yet
 #    kerbside.py, refine.py    each sidewalk where the aerial shows it, as wide as it is, none where there is none (hand-walks.json)
+#    join.py                   the gaps in a sidewalk where a tree or a drive hides it
 #    tidy.py                   fills what parked cars and shadows bit out of a lot, cuts it back at the lawn beside a sidewalk
 #    pack.mjs, shade.py        the same trimming for the tidied lots; parking lanes that were only a tree's shade
 # 5. encode.mjs, audit.mjs   writes the rows, then lists every place that breaks a rule of tests/golf/paving-survey.test.mjs
 # 6. share.py                paved share of the ground near buildings: aerial, before and after
+# carry.py <earlier folder> takes the rasters of step 2 over from an earlier run after the town was exported anew.
 # turf.py write clears the grey patches the 2 m ground map shows on lawns.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../../.." && pwd); export PAVING_DIR=${PAVING_DIR:-/tmp/paving}
@@ -24,6 +26,6 @@ for step in export yards; do TOWN="$PAVING_DIR/town" world $step.mjs "$PAVING_DI
 if [ "$1" = classify ]; then (cd "$HERE" && python3 classify.py && python3 classify2.py && python3 apply2.py 0 1 && python3 lum.py); fi
 node "$HERE/strips.mjs"; node "$HERE/lots.mjs"; node "$HERE/pick.mjs"
 cp "$PAVING_DIR/before/keep.json" "$PAVING_DIR/before/tidy.json"; node "$HERE/pack.mjs"
-(cd "$HERE" && for step in sidewalk lanewalk kerbside refine tidy; do python3 $step.py; done); node "$HERE/pack.mjs"; (cd "$HERE" && python3 shade.py)
+(cd "$HERE" && for step in sidewalk lanewalk kerbside refine join tidy; do python3 $step.py; done); node "$HERE/pack.mjs"; (cd "$HERE" && python3 shade.py)
 world encode.mjs
 world audit.mjs; world export.mjs "$PAVING_DIR/after"; python3 "$HERE/share.py"
