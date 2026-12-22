@@ -444,7 +444,7 @@ const homes = [
     add: [door(.62, '#e4e3dd', .4), sash(.3, 1.1, null, .8, 1.2), ...lights('left', [.13], .8, 1.0, 1.25), man(.36, 'left', '#e4e3dd')] }],
   // Raised taupe house with maroon shutters behind a big red-brown wood deck (1506, 1505).
   [570307482, { street: '5th Avenue', camera: [-543.49, 3516.5], views: [1506, 1505], style: siding('#968b81', '#9a8874', '#eeeeea', none),
-    parts: [frame(-563.68, 3522.38, 1.5249, 213)(-7.95, 7.95, -4.24, 4.24, 2.75, 4.1, 'gable', 'u')], fit: base(.3),
+    parts: [frame(-563.68, 3522.38, 1.5249, 213)(-7.95, 7.95, -4.24, 4.24, 2.75, 4.1, 'gable', 'u')], fit: { ...base(1.2), floor: 213 }, // stands high above the river bottom: a car parks under its deck
     add: [{ ...door(.14, '#eeeeea', .15), w: 1.6, double: true }, sash(.3, .95, '#6b2f33', .85, 1.2), sash(.5, .95, '#6b2f33', .85, 1.2), sash(.72, .95, '#6b2f33', .85, 1.2), sash(.9, .95, '#6b2f33', .85, 1.2), sash(.25, .95, '#6b2f33', .85, 1.2, 'right'), sash(.7, .95, '#6b2f33', .85, 1.2, 'right'),
       porch(.02, .62, 3.0, 'none', 0, { railing: true, colour: '#8a4634', deckColour: '#94573f' })] }],
   // White lap cottage with tan trim, light grey shingles, a small wood-railed porch and an awning on the left window (1997, 2094, 2000).

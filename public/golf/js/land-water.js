@@ -5,8 +5,8 @@
 // not on the map: the player walked over them. Their shores here are the edges of those flats
 // (the river's upper arm is traced on the photo). Other ponds were on the map without a bed, so
 // their water lay on the ground like a film, and four were buried: the downtown survey was
-// stored with a floor of 213 m, five metres above the river bottom, which cut the lowland off
-// flat. `fitLandWater` puts all of that right once, as the joined city loads.
+// stored with a floor of 213 m, up to five metres above the river bottom, which cut the lowland
+// off flat. Round the buildings there the laser scan gives the real ground; the rest is estimated. `fitLandWater` puts all of that right once, as the joined city loads.
 import { SURFACE } from './config.js';
 import { hasLandFields, rowSpans } from './land-fields.js';
 
@@ -43,6 +43,107 @@ const LOWLAND = Object.freeze({ minX: -1472, maxX: 1376, minZ: 2512, maxZ: 4328,
 // banks of the ponds inside it, a little above their water.
 const KNOWN = [[-1480, 2620, 210.7], [-1480, 2860, 210.2], [-1480, 3100, 210.4], [-1480, 3340, 210.2], [-1480, 3580, 209.9],
   [-1480, 3820, 209.6], [-1480, 4060, 209.2], [-645, 3731, 209.9], [-453, 4048, 209.2], [-900, 4110, 209.0], [159, 4169, 211.3]];
+// Measured ground of the river bottom: the laser scan's ground points round the buildings between
+// Gilbert Street and US 36, every 8 m, one character a node (a space is ground it does not show).
+const SCAN = Object.freeze({ x0: -688, z0: 3352, cell: 8, w: 135, h: 95, low: 208.6, step: 0.08, rows: [
+  "",
+  "",
+  "",
+  "        SVX       `bc",
+  "      MOSVXXX    ^_ab",
+  "     PONPRTUVW  [[\\^_",
+  "    RSTTTTTVVWWXY[]^_a",
+  "    RRSTUUUVVVVWWZ\\]^`",
+  "   TSTVXZehf]STTTWY\\__ab",
+  "   YY[]^lmjh]OQRSUX[]]]`be",
+  "   ZZaakmljiXKNPRTVZ[[Z]`acd",
+  "    dcajkkjhUJKNPSUWYZXZ]_`a",
+  "    dcajkkjhUIKNPQRTVVUWZ[^_`bc",
+  "     baikjjhWHJNPPQSVTTUWZ]^`abc",
+  "      eiicW_PHIKNPOPQQQSTX[^__`ace",
+  "       bYCDEGHIJKLMNOOPQRWY[[]^_ace",
+  "        JBBCDFHIJJKJKKMPQTWXYZ[\\`ac",
+  "         @@@BHIGGIIIJKLNPRTVWXY[]_bd",
+  "         >>>>@ABCEGGHJKMOPRTUUVWZ]`bf",
+  "          89;<>ADEFFIJLNPQRSUUVWY[]`ch",
+  "          779;>CEDEDHJJMPQRTTTVWYY[]ad",
+  "           68:?DEDDBFHHJOQRRRRSTVWY[^ad",
+  "           568=ACCDACEEFLOOONOQRTVWX\\_cf",
+  "           3468;=?A?BDD  LLLLMPTTUVXY]`cd",
+  "           23579;<=>BB    KJKKNUUUUTVZ\\_ci",
+  "            345789;?A      HIJMQPPQS\\X\\^ai",
+  "             45679=?        GIKLLMOQSVZ]ae",
+  "                6           FGJJKLOPRUY]_bcde",
+  "                             FIIIJMOP  cbbbcce",
+  "                               HHIP     _^]_ac",
+  "                                 J",
+  "",
+  "",
+  "",
+  "                                                       __``_ew",
+  "                                  M                 `a_^^`__ass",
+  "                                 LMKMP             \\^__^]___bop",
+  "                               HOIQNJMN       NNWZ[\\]]^]\\_^^]lm",
+  "                              JHSQINUSVV     LLMVXZ[]]]\\\\_^^[ij",
+  "                             ]citrORTVVWW   QMIKUYZZ[\\\\[[_]]Yghu",
+  "                    srpj\\   ab]dcb\\UUWXXXW QSKHITXYXY[[ZZ^]]Xdf",
+  "                  TRosreb^ bdffgcaRPPSVUUVTRPIGIUWYWXXXXY[]\\Wb",
+  "                 [[VWZoY^_b`ccccWiMMPQSRRXWPPGFIUWWSSSTXZ[[[[",
+  "                 ]Vn\\S^Vhda^ajm`WJMLQSTQVUSQPHFFVVUUTTUVYZZZ",
+  "                OQUXZ^XXde\\Z`n `YKLLVUUUTSRONGFEUVUTTTUUXXW",
+  "                NQUXZck\\]XW\\]geQNJLORRSSTSQOJGFDUTTSSSSUVVR",
+  "                ORUWXXZYXVV\\Z`ZU]XSRSSTSTTUSOHFDSSSRRRRTVO",
+  "                 RSUVXYYVUVZY\\VQMOPRPPQPRSRYYLGCSRQQPQQSM",
+  "                 RSTVYYYUUUW TQOMNRROONOPQQZZMHBSRPOOOPM",
+  "                  SSUWYZWTT   PPNXJNPOOOOOOP[NJBRRPNO",
+  "                   UUUgcY      QQTHOQPOOMLMOPPM  R                a`a",
+  "                     V          QTKOOONNMKKMOP                    `_`ce",
+  "                                KMVOOOONMKJKL                    ^`]_acefe}",
+  "                                 MWUPNNNPNK                     X\\][\\_`abao",
+  "                                  OIHGGJK                      ORXYWX\\^_`[`io",
+  "                                    667                   CGLQQKPSRSTONOOPSST",
+  "                                                         QOQRRRRSSSRSSSSTTTUVY                                              wv",
+  "                                                        TTTTTTSSSSRTTSSRSTTSTTU                                             tts",
+  "                                                       QQQQQPQQQQQSW[\\[[\\ZPRSTUV                                           rpnmn",
+  "                                                       NNNOQPQQQQRRUaWWXWXUTTTVVWYZ                                        jlmnn",
+  "                                                       LLMNOOOOPPQQT`YYZYWTTTTTUUWXZZ                                      jlmno",
+  "                                                       JJKLNMMNNOPRT`XYYWVQROPQRSUVWW                                      klmm",
+  "                                                       IIJJLLLLMNOQS`XYWVVQQPPRSTUUUTT                                    gmlmm",
+  "                                                        IJJKKKKLMNQR^XVRUVQRQRTUVVUTTUT                                   glllm",
+  "                                                         JJKJJKKL PQ\\ZRRYVQRRTUUVVTSSTSS                                 ^hllm",
+  "                                                          JJJJKK   ORIGJRRPRSTTUUUTSSSSRRR                              _^illm",
+  "                                                                    NNOPRRRRSSSSSSRRRRRRQRQ                             __ikkl",
+  "                                                                     OPPQRRSSSSSRRQQQQRQPQQ                             `aijkk",
+  "                                                                            RRRRQQPPOPOMOOP                             cdhjkk",
+  "                                                                             QQQPPOONNNLMNOO                             gijkk",
+  "                                                                              QPOONNMMLLMNNO                             Udiiji",
+  "                                                                               ONNMMMMLLLNN                               ]]ade",
+  "                                                                                MLLLLLLKLMM                                 ]`a",
+  "                                                                                 LLLLKKKKL",
+  "                                                                                  KKJJKJJ",
+  "                                                                                    IJI",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "                                        B@BDE",
+  "                                      FGGHHHHH",
+  "                                      BGHIIJJIF",
+  "                                     *@HJLMMJIGE",
+  "                                     (@HOQRQMIHE",
+  "                                     (@HPOQPMIHE",
+  "                                     'AHOOPQLIID",
+  "                                     )=INPPNJGHF",
+  "                                     -?IIIJIHFE",
+  "                                      @IJJIIGFE",
+  "                                       IJJJIGF",
+  "",
+  "",
+  "",
+] });
+const REACH = 40; // metres over which measured ground passes into the estimate
+const BANK_FALL = 0.012, BANK_RUN = 160; // how a road comes down from a bridge: slope, and metres
 const TOE = 22; // metres over which the ground eases down from higher land to the river bottom
 const DEPTH = 1.55, SHELF = 0.21; // bed depth and its slope from the shore, as in the surveyed ponds
 
@@ -64,6 +165,69 @@ export function edgeDistance(mask, w, h, cell) {
   return d;
 }
 
+/** Measured height at a node of the scan, else NaN. */
+export function scannedGround(c, r) {
+  const code = SCAN.rows[r]?.charCodeAt(c);
+  return code > 32 ? SCAN.low + (code - 35) * SCAN.step : NaN;
+}
+
+/**
+ * The scan against an estimate of the ground: at every node how far the estimate is off, and how
+ * sure that is. Both are exact on measured nodes and fade out smoothly beyond them.
+ */
+function scanCorrection(estimate) {
+  const { x0, z0, cell, w, h } = SCAN, off = new Float32Array(w * h), sure = new Float32Array(w * h);
+  for (let r = 0, i = 0; r < h; r++) for (let c = 0; c < w; c++, i++) {
+    const y = scannedGround(c, r);
+    if (y === y) { off[i] = y - estimate(x0 + c * cell, z0 + r * cell); sure[i] = 1; }
+  }
+  const fixed = sure.slice(), ease = 1 / (4 + (cell / REACH) ** 2);
+  const relax = i => {
+    if (fixed[i]) return;
+    off[i] = (off[i - 1] + off[i + 1] + off[i - w] + off[i + w]) * ease;
+    sure[i] = (sure[i - 1] + sure[i + 1] + sure[i - w] + sure[i + w]) * ease;
+  };
+  // The outermost nodes stay at zero: there the estimate stands alone.
+  for (let pass = 0; pass < 8; pass++) {
+    for (let r = 1; r < h - 1; r++) for (let c = 1; c < w - 1; c++) relax(r * w + c);
+    for (let r = h - 2; r > 0; r--) for (let c = w - 2; c > 0; c--) relax(r * w + c);
+  }
+  return { off, sure };
+}
+
+/**
+ * Roads of the river bottom that lead onto a bridge: they climb to its deck on a bank of their
+ * own. Lowest ground (m) by 4 m cell, -Infinity away from them.
+ */
+function bridgeBanks(course, w, h, step) {
+  const { minX, maxX, minZ, maxZ } = LOWLAND, bank = new Float32Array(w * h).fill(-Infinity);
+  const roads = new Map(course.roads.map(road => [road.id, road]));
+  for (const { a, b, half, deck, approaches } of course.drivableBridges ?? []) {
+    const top = Math.min(deck[0][1], deck[deck.length - 1][1]) - 0.05;
+    if (top > FLOOR + 0.5 || [a, b].some(([x, z]) => x < minX || x > maxX || z < minZ || z > maxZ)) continue;
+    for (const id of approaches ?? []) {
+      let pts = roads.get(id)?.pts;
+      if (!pts) continue;
+      const gap = p => Math.min(Math.hypot(p[0] - a[0], p[1] - a[1]), Math.hypot(p[0] - b[0], p[1] - b[1]));
+      if (gap(pts[pts.length - 1]) < gap(pts[0])) pts = pts.slice().reverse();
+      if (gap(pts[0]) > 6) continue;
+      for (let n = 1, gone = 0; n < pts.length && gone < BANK_RUN; n++) {
+        const [ax, az] = pts[n - 1], [bx, bz] = pts[n], long = Math.hypot(bx - ax, bz - az) || 1, reach = 10 + half;
+        for (let j = Math.max(0, Math.floor((Math.min(az, bz) - reach - minZ) / step)); j < h && minZ + j * step <= Math.max(az, bz) + reach; j++) {
+          for (let c = Math.max(0, Math.floor((Math.min(ax, bx) - reach - minX) / step)); c < w && minX + c * step <= Math.max(ax, bx) + reach; c++) {
+            const x = minX + c * step - ax, z = minZ + j * step - az;
+            const along = Math.max(0, Math.min(long, (x * (bx - ax) + z * (bz - az)) / long)), off = Math.hypot(x - along * (bx - ax) / long, z - along * (bz - az) / long);
+            const y = top - (gone + along) * BANK_FALL - Math.max(0, off - half - 1.5) * 0.4, i = j * w + c;
+            if (gone + along < BANK_RUN && y > bank[i]) bank[i] = y;
+          }
+        }
+        gone += long;
+      }
+    }
+  }
+  return bank;
+}
+
 /**
  * Let the cut-off river bottom down to the heights known round it. One amount per 4 m cell is
  * taken off all that stands there, streets and yards alike, so nothing is left on a step; the
@@ -75,6 +239,10 @@ function lowerBottomland(course, grid, heights, code, metres) {
   const cut = code(FLOOR + 0.12); // street and lot grading left the flat a little uneven
   // The flat itself, and south of it the strip where it was blended into the next survey.
   const known = [...KNOWN], falls = [];
+  for (let r = 0; r < SCAN.h; r += 8) for (let c = 0; c < SCAN.w; c += 8) {
+    const y = scannedGround(c, r);
+    if (y < FLOOR) known.push([SCAN.x0 + c * SCAN.cell, SCAN.z0 + r * SCAN.cell, y]);
+  }
   for (let x = minX; x < maxX; x += 32) {
     const below = metres(heights[index(x, maxZ)]);
     falls.push(below < FLOOR - 1);
@@ -97,7 +265,6 @@ function lowerBottomland(course, grid, heights, code, metres) {
       }
     }
   }
-  const away = edgeDistance(low, w, h, step);
   // The river bottom between the known points, every 64 m.
   const wide = 64, bw = Math.ceil((maxX - minX) / wide) + 1, bh = Math.ceil((maxZ - minZ) / wide) + 1, bottom = new Float32Array(bw * bh);
   for (let j = 0, i = 0; j < bh; j++) for (let c = 0; c < bw; c++, i++) {
@@ -109,14 +276,41 @@ function lowerBottomland(course, grid, heights, code, metres) {
     }
     bottom[i] = sum / weight;
   }
+  const estimate = (x, z) => {
+    const u = (x - minX) / wide, v = (z - minZ) / wide, a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b, i = b * bw + a;
+    return (bottom[i] * (1 - s) + bottom[i + 1] * s) * (1 - t) + (bottom[i + bw] * (1 - s) + bottom[i + bw + 1] * s) * t;
+  };
+  const { off, sure } = scanCorrection(estimate);
+  // Lots and streets graded on the flat left ground that is neither: where the scan shows another height it goes too.
+  for (let r = 0; r < SCAN.h - 1; r++) for (let c = 0; c < SCAN.rows[r].length - 1; c++) {
+    const mean = (scannedGround(c, r) + scannedGround(c + 1, r) + scannedGround(c, r + 1) + scannedGround(c + 1, r + 1)) / 4;
+    if (mean !== mean) continue; // not measured all round
+    const j0 = (SCAN.z0 - minZ + r * SCAN.cell) / step, c0 = (SCAN.x0 - minX + c * SCAN.cell) / step;
+    for (let j = j0; j < j0 + SCAN.cell / step; j++) for (let q = c0; q < c0 + SCAN.cell / step; q++) {
+      const y = metres(heights[index(minX + q * step, minZ + j * step)]);
+      if (y < FLOOR + 1.2 && Math.abs(y - mean) > 0.35) low[j * w + q] = 1;
+    }
+  }
+  const away = edgeDistance(low, w, h, step), bank = bridgeBanks(course, w, h, step);
   // How far each cell comes down, in steps of the height grid; one more row and column of zero.
   const drop = new Float32Array((w + 1) * (h + 1));
   for (let j = 0; j < h; j++) for (let c = 0, k = index(minX, minZ + j * step); c < w; c++, k += step / grid.cell) {
     const far = away[j * w + c];
     if (!far) continue;
-    const u = c * step / wide, v = j * step / wide, a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b, i = b * bw + a;
-    const y = (bottom[i] * (1 - s) + bottom[i + 1] * s) * (1 - t) + (bottom[i + bw] * (1 - s) + bottom[i + bw + 1] * s) * t;
-    drop[j * (w + 1) + c] = Math.max(0, heights[k] - code(y)) * (1 - Math.exp(-far / TOE));
+    const x = minX + c * step, z = minZ + j * step, y = estimate(x, z), eased = 1 - Math.exp(-far / TOE);
+    const u = (x - SCAN.x0) / SCAN.cell, v = (z - SCAN.z0) / SCAN.cell;
+    const held = bank[j * w + c];
+    let fall = Math.max(0, heights[k] - code(Math.max(y, held))) * eased;
+    if (u >= 0 && v >= 0 && u < SCAN.w - 1 && v < SCAN.h - 1) {
+      const a = Math.floor(u), b = Math.floor(v), i = b * SCAN.w + a;
+      const w1 = (u - a) * (1 - v + b), w2 = (1 - u + a) * (v - b), w3 = (u - a) * (v - b), w0 = 1 - w1 - w2 - w3;
+      const known = sure[i] * w0 + sure[i + 1] * w1 + sure[i + SCAN.w] * w2 + sure[i + SCAN.w + 1] * w3;
+      const by = off[i] * w0 + off[i + 1] * w1 + off[i + SCAN.w] * w2 + off[i + SCAN.w + 1] * w3;
+      // Measured ground needs no made-up slope at its foot, and may lie above the flat as well.
+      fall = heights[k] - code(Math.max(y + by, known > 0.99 ? -Infinity : held));
+      fall *= fall < 0 ? known : eased + (1 - eased) * known;
+    }
+    drop[j * (w + 1) + c] = fall;
   }
   const fine = step / grid.cell;
   for (let j = 0; j < h; j++) for (let c = 0; c < w; c++) {

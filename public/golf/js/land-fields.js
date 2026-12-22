@@ -225,9 +225,10 @@ const FIELDS = [
   'se 529 2300 102 -3 3 81 -142 0'
 ];
 
-// Blue of a field in the cover atlas, by kind; red is 255 where the rows run east-west.
+// Blue of a field in the cover atlas, by kind; red is 255 where the rows run east-west. The green
+// crops have the low values, which every field's soft edge passes through: no rim of bare soil.
 // Mown grassland is red alone, as everywhere in the atlas; a trace of blue marks tall grass in seed.
-const BLUE = Object.freeze({ c: 255, s: 204, t: 158, b: 122 }), SEEDED = 48;
+const BLUE = Object.freeze({ c: 122, s: 158, t: 204, b: 255 }), SEEDED = 48;
 const KINDS = Object.freeze({ c: 'corn', s: 'soybeans', b: 'tilled', t: 'stubble', p: 'pasture', h: 'hay', g: 'mown' });
 
 let parsed = null;
@@ -260,7 +261,10 @@ export const hasLandFields = course => !!course.outerEastAtlas && course.origin?
 // No aerial photo the game ships shows this strip of river bottom west of town.
 const GAP = Object.freeze({ minX: -1472, maxX: -1152, minZ: 1692, maxZ: 4496 });
 
-/** Fill it with the land on either side, mirrored so that both edges meet, and faded together in the middle. */
+/**
+ * Fill it with the land on either side, mirrored so that both edges meet and faded together in the
+ * middle. A few steps in only the colours are left: half a pond at the edge would become a whole one.
+ */
 export function fillPhotoGap(ctx, px, py, makeCanvas) {
   const left = px(GAP.minX), wide = px(GAP.maxX) - left, y = py(GAP.minZ), h = py(GAP.maxZ) - y;
   const half = makeCanvas(Math.round(wide * 0.6), h), part = half.getContext('2d', { colorSpace: 'srgb' });
@@ -280,6 +284,17 @@ export function fillPhotoGap(ctx, px, py, makeCanvas) {
   ctx.drawImage(ctx.canvas, left + wide, y, wide, h, 0, y, wide, h);
   ctx.restore();
   ctx.drawImage(half, left, y);
+  const soft = makeCanvas(8, 64), sc = soft.getContext('2d', { colorSpace: 'srgb' });
+  sc.imageSmoothingQuality = 'high';
+  sc.drawImage(ctx.canvas, left, y, wide, h, 0, 0, 8, 64);
+  const wash = makeCanvas(Math.round(wide), Math.round(h)), wc = wash.getContext('2d', { colorSpace: 'srgb' });
+  wc.drawImage(soft, 0, 0, 8, 64, 0, 0, wash.width, wash.height);
+  const inward = wc.createLinearGradient(0, 0, wash.width, 0);
+  for (const [at, colour] of [[0, '#0000'], [0.1, '#000f'], [0.9, '#000f'], [1, '#0000']]) inward.addColorStop(at, colour);
+  wc.globalCompositeOperation = 'destination-in';
+  wc.fillStyle = inward;
+  wc.fillRect(0, 0, wash.width, wash.height);
+  ctx.drawImage(wash, left, y);
 }
 
 /**
@@ -335,9 +350,9 @@ vec3 seedHeads(vec3 col, float blue, vec3 toEye, float dist, float wide, float m
 }
 vec3 landField(vec2 p, vec3 cover, float footprint, float dist, float wide, float medium, float speckle) {
   float across = cover.r > 0.5 ? p.y : p.x; // along z the rows of an east-west field follow each other
-  float bean = 1.0 - smoothstep(0.86, 0.94, cover.b);
-  float mown = 1.0 - smoothstep(0.68, 0.74, cover.b);  // stubble or bare soil
-  float bare = 1.0 - smoothstep(0.52, 0.57, cover.b);
+  float bean = smoothstep(0.52, 0.57, cover.b);
+  float mown = smoothstep(0.68, 0.74, cover.b);  // stubble or bare soil
+  float bare = smoothstep(0.86, 0.94, cover.b);
   float phase = uVegSeason.x;
   float grown = smoothstep(0.35, 1.05, phase) * (1.0 - smoothstep(2.35, 2.6, phase));
   float ripe = smoothstep(1.6, 2.15, phase);
