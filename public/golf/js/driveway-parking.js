@@ -183,14 +183,21 @@ function offWalks(course) {
 }
 
 /**
- * Whether discs along the car from f0 to f1 m ahead of its middle, together covering `half` m to each side, are all free:
- * then every smaller spot in between is, and nobody has to ask about each.
+ * Whether nothing solid stands on a strip along the car, from f0 to f1 m ahead of its middle and `half` m to each side: discs
+ * cover it without a gap a post or a slim trunk could stand in. One row of wide discs reaches out over the edges; with a
+ * `cell` (m) there are rows of small ones that keep to the strip.
  */
-export function openAlong(env,v,f0,f1,half) {
-  const n=Math.max(1,Math.ceil((f1-f0)/(half*1.2))),step=(f1-f0)/n,r=Math.hypot(half,step/2)+.01,s=Math.sin(v.heading),c=Math.cos(v.heading);
-  for(let i=0;i<n;i++) { const f=f0+(i+.5)*step; if(env.blocked(v.x+s*f,v.z-c*f,r)) return false; }
+export function openAlong(env,v,f0,f1,half,cell=half*2) {
+  const rows=Math.ceil(2*half/cell-1e-9),n=Math.max(1,Math.ceil((f1-f0)/Math.min(cell,half*1.2))),step=(f1-f0)/n,wide=2*half/rows;
+  const r=Math.hypot(wide/2,step/2)+.01,s=Math.sin(v.heading),c=Math.cos(v.heading);
+  for(let i=0;i<n;i++) for(let k=0;k<rows;k++) {
+    const f=f0+(i+.5)*step,u=(k+.5)*wide-half;
+    if(env.blocked(v.x+c*u+s*f,v.z+s*u-c*f,r)) return false;
+  }
   return true;
 }
+/** Whether nothing solid reaches into a car's body. */
+export const bodyFree=(env,v)=>openAlong(env,v,-VEHICLES[v.kind].length*.5,VEHICLES[v.kind].length*.5,VEHICLES[v.kind].width*.5,.55);
 
 /** Whether a car's place lies on its drive, clear of the front door and the entry walks: the cheap half of the questions. */
 function onDrive(b,strip,v,walks) {
@@ -389,13 +396,8 @@ function rollsFree(env,v,way,half,end) {
 
 /** Whether a car can roll 4.5 m forward (way 1) or back (way -1) without its body meeting a building or tree. */
 function clearRun(env,v,way) {
-  const spec=VEHICLES[v.kind],c=Math.cos(v.heading),s=Math.sin(v.heading);
-  // Five points across the body: a slim trunk stands between three.
-  for(let d=.5;d<=4.5;d+=.5) for(const side of [-1,-.5,0,.5,1]) for(const end of [-1,1]) {
-    const u=side*(spec.width*.5+.1),f=end*(spec.length*.5+.1)+way*d;
-    if(env.blocked(v.x+c*u+s*f,v.z+s*u-c*f,.15)) return false;
-  }
-  return true;
+  const spec=VEHICLES[v.kind],l=spec.length*.5+.1;
+  return openAlong(env,v,way>0 ? -l : -l-4.5,way>0 ? l+4.5 : l,spec.width*.5+.1,.55);
 }
 
 /** A car on a drawn apron or carport: on level ground, clear of buildings, trees, water, roads, sidewalks and the door. */
@@ -439,7 +441,7 @@ function yardCar(world,env,house,edge) {
     for(const side of seed&64 ? [1,-1] : [-1,1]) for(const back of [.4,1.8,3.2]) {
       const u=side>0 ? Math.max(...us)+spec.width*.5+1.3 : Math.min(...us)-spec.width*.5-1.3,v=Math.max(...vs)-back-spec.length*.5;
       const car=sample(name,[u*r[0]+v*f[0],u*r[1]+v*f[1]],F+Math.PI,seed);
-      if(yardFits(world,env,car,house) && wayOut(world,env,car,f,edge)) return car;
+      if(yardFits(world,env,car,house) && bodyFree(env,car) && wayOut(world,env,car,f,edge)) return car;
     }
   }
   return null;

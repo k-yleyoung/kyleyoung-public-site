@@ -217,6 +217,14 @@ test('parked cars keep clear of hydrants, junctions, doors, the EMS bay, station
   }
 });
 
+test('no post, trunk or wall reaches into a parked car: it stays where it stands when somebody gets in', () => {
+  for (const v of structuredClone(cars)) {
+    const [x, z] = [v.x, v.z], { hits } = vehicleStep(v, {}, world, 1 / 60);
+    assert.equal(hits.length, 0, `${v.id} touches something`);
+    assert.ok(Math.hypot(v.x - x, v.z - z) < .001, `${v.id} is pushed ${Math.hypot(v.x - x, v.z - z).toFixed(2)} m`);
+  }
+});
+
 test('the mix is the town\'s: nearly half cars, then SUVs and pickups, work trucks where the work is', () => {
   const share = (list, test) => list.filter(test).length / list.length, kind = (k) => (v) => v.kind === k;
   for (const [name, list, car, suv, pickup] of [['homes', cars.filter(isHome), .47, .25, .2], ['kerbs', cars.filter(isHomeKerb), .46, .31, .18], ['lots', cars.filter(isLot), .46, .2, .22]]) {

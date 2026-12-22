@@ -20,7 +20,7 @@
 // CELL/2 or a car changed state, and filled each frame with those that can be in the picture (view-cull.js). Looking a car up by id (network claims, saves) wakes it.
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
-import { bodiesOverlap, buckets, carHouse, drivewayParking, openAlong, SERVICE_LANES, streetClearance } from './driveway-parking.js';
+import { bodiesOverlap, bodyFree, buckets, carHouse, drivewayParking, openAlong, SERVICE_LANES, streetClearance } from './driveway-parking.js';
 export { bodiesOverlap, streetClearance };
 import { EMS, cumulative, pointAt, project } from './ems-core.js';
 import { newVehicle, vehicleSpec, vehicleStep, VEHICLES } from './vehicle.js';
@@ -167,6 +167,7 @@ function lotFits(world, env, clear, room, kind, x, z, heading) {
   // The cheap questions of every point first: most stalls of the grid fail one of them.
   for (const dear of [false, true]) {
     if (dear && openAlong(env, { x, z, heading }, -spec.length / 2 - 0.6, spec.length / 2 + 0.6, spec.width / 2 + 0.55)) env = null;
+    if (dear && env && !bodyFree(env, { kind, x, z, heading })) return false;
     const y = dear ? world.heightAt(x, z) : 0;
     for (const [side, end] of FOOTPRINT) {
       const u = side * (spec.width / 2 + 0.25), f = end * (spec.length / 2 + 0.3);
@@ -610,7 +611,7 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
       const car = { x, z, heading, kind };
       if (open) for (const u of placed.around(x, z, 8)) if (bodiesOverlap(u, car, .8)) { open = false; break; }
       if (open) for (const u of own.around(x, z, HOME_KERB_OPPOSITE)) if (Math.hypot(u.x - x, u.z - z) < HOME_KERB_OPPOSITE) { open = false; break; }
-      if (!open || !clear(car) || !straight(r, cx, cz, g)) continue;
+      if (!open || !clear(car) || !bodyFree(env, car) || !straight(r, cx, cz, g)) continue;
       const v = newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: PAINTS[(seed >>> 4) % PAINTS.length], variant: variant ?? localModel(kind, x, z, id) });
       out.push(v);
       own.add(x, z, x, z, v);
