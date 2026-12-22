@@ -44,6 +44,11 @@ const GONE = new Map([
   [823003518, { views: [1253, 1250], seen: 'lawn with mower displays east of Cherry (Jun 2026)', at: [81.32, 2411.87] }], // Cherry Street
   // The 2024 aerial shows bare grass inside this outline too; the 2020 LiDAR still has the house.
   [1005343658, { views: [4459, 4458], seen: 'open lawn behind the white corner house at Vine and Webster (Jun 2026)', at: [452.94, 1679.76] }],
+  // Four small outlines in front of the medical centre: mown bank, ornamental grass and the entrance drive in June 2026.
+  [106, { views: [3841, 3844, 3840], seen: 'lawn in front of the medical centre', at: [311, -858.5] }],
+  [115, { views: [3844, 3841], seen: 'lawn in front of the medical centre', at: [310.5, -844] }],
+  [123, { views: [3844, 3847], seen: 'grass bank beside the entrance drive', at: [309.5, -823] }],
+  [130, { views: [3847, 3850], seen: 'open bank below the medical plaza', at: [324.4, -802.7] }],
 ]);
 
 // id -> { from, kind, views, seen, at: outline centre [x, z] }
