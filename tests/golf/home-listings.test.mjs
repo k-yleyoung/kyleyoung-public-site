@@ -134,15 +134,17 @@ test('the custom Adam Drive build and older purchases join your homes', () => {
 test('an old save that owns a roof or a house that is a business today loses nothing', async () => {
   const fresh = await load(), env = worldEnv(fresh), safe = (b) => { const a = exteriorAccess(b, env); return a && !fresh.safeZoneAt?.(a[0], a[1]) ? a : null; };
   const changed = fresh.course.buildings.filter((b) => b.id >= 0 && (roofOnly(b) || (b.kind === 'house' && knownTrade(b))));
-  assert.ok(changed.filter(roofOnly).length > 15 && changed.filter((b) => b.kind === 'house').length === 20, 'both kinds are covered');
+  // Houses on the map that a photo showed to be shops or halls: their kind itself is another today (REAL_KIND, `from: 'house'` in the photo modules).
+  const retyped = [775221644, 317086958, 125468624, 803554956, 348810989, 165321126].map((id) => fresh.course.buildings.find((b) => b.id === id)).filter((b) => b?.kind === 'commercial');
+  assert.ok(changed.filter(roofOnly).length > 15 && changed.filter((b) => b.kind === 'house').length > 15 && retyped.length > 4, 'all three sorts are covered');
   // No job, errand or service counter is inside one of them (town-life.js finds its doors by venueKey), and nothing the game sells is one.
   assert.deepEqual(changed.filter((b) => venueKey(b) || b.serviceVenue || b.photoVenue || b.nightclub).map((b) => b.id), []);
   // No clear ground at its door, in a safe zone, or too small for a room: nobody could ever go in to buy it.
-  const skipped = changed.filter((b) => !safe(b) || !canEnter(fresh, { ...b, ownedHome: true })).map((b) => b.id), bought = changed.filter((b) => !skipped.includes(b.id));
+  const older = [...changed, ...retyped], skipped = older.filter((b) => !safe(b) || !canEnter(fresh, { ...b, ownedHome: true })).map((b) => b.id), bought = older.filter((b) => !skipped.includes(b.id));
   const extra = []; // a wallet holds twelve houses, so this is several players' worth, in one town
   for (let i = 0; i < bought.length; i += 12) extra.push(...extraHomes(readProperty({ homes: bought.slice(i, i + 12).map((b) => b.id) })));
   assert.equal(extra.length, bought.length);
-  const world = await load(), { listings } = resolveHomes(world, { extra }), now = worldEnv(world), ids = new Set(changed.map((b) => b.id));
+  const world = await load(), { listings } = resolveHomes(world, { extra }), now = worldEnv(world), ids = new Set(older.map((b) => b.id));
   assert.deepEqual(listings.filter((h) => h.market && ids.has(h.buildingId)).map((h) => h.buildingId), []);
   let kept = 0;
   for (const was of bought) {
@@ -157,7 +159,7 @@ test('an old save that owns a roof or a house that is a business today loses not
     kept++;
   }
   assert.ok(kept > 30, `${kept} homes looked at, not ${skipped}`);
-  assert.ok(changed.filter((b) => b.kind === 'house').every((b) => !skipped.includes(b.id)), 'every house that is a business was looked at');
+  assert.ok([...changed.filter((b) => b.kind === 'house'), ...retyped].every((b) => !skipped.includes(b.id)), `every house that is a business was looked at, not ${skipped}`);
   // The home record itself: where you wake up, the safe and the door colour come back as they were saved.
   const id = 'home:' + changed.at(-1).id, record = { version: 1, owned: [id], spawn: id, stash: { [id]: { pistol: [7, 30] } }, door: { [id]: 0x334455 }, decor: {}, biz: { 'biz:6309284': { cash: 90, carry: 0.5, bought: 3 } }, slept: 2, migrated: true };
   const store = new HomeStore({ getItem: () => JSON.stringify(record), setItem() {} });

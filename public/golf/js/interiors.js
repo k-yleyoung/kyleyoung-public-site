@@ -1049,6 +1049,7 @@ function reachable(layout) {
 
 function interiorKind(building) {
   const kind = building?.kind;
+  if (building?.ownedHome) return 'house'; // only houses were ever sold; some of them are shops on today's map
   if (kind === 'house' && knownTrade(building)) return 'commercial'; // the inns and a few shops are houses on the map
   if (['house', 'garage', 'shed', 'apartments', 'commercial', 'industrial', 'civic', 'clubhouse'].includes(kind)) return kind;
   if (CLOSED_KINDS.has(kind)) return 'civic';
@@ -1272,7 +1273,7 @@ export function canEnter(world, building) {
   if (!building || !validPoly(building.poly)) return false;
   if ((building.closed === true && !building.roomDoor) || CLOSED_KINDS.has(building.kind) || roofOnly(building)) return false;
   if (polyArea(building.poly) < INTERIOR.minArea) return false;
-  if (RESIDENTIAL_KINDS.has(building.kind)) return true;
+  if (building.ownedHome || RESIDENTIAL_KINDS.has(building.kind)) return true;
   const center = centroid(building.poly);
   // The United Methodist grounds clip a rear corner of this separate civic venue.
   // Check the museum's public entrance and hall center.
