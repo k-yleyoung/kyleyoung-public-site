@@ -135,38 +135,42 @@ function stepped(ctx, f, s) {
 // Porch depth taken out of the brick body along Washington; the footprint (and collision) still ends at the rail.
 export const PORCH = 2.4;
 function porch(ctx, f, s, elevation) {
-  const { L, box, panel, window } = f, M = ctx.mat, near = ctx.near, y0 = 1.2, up = 4.0, soffit = 6.65, d = -PORCH;
+  const { L, panel, window } = f, M = ctx.mat, near = ctx.near, y0 = 1.2, up = 4.0, soffit = 6.65, d = -PORCH;
+  // From afar every slab and post is one flat face.
+  const flat = (e) => (u, y, w, h, out, depth, c, m, closed) => (near ? e.box(u, y, w, h, out, depth, c, m, closed) : e.panel(u, y, w, h, out, c, m));
+  const box = flat(f);
   const posts = [[0, 0.52], [4.15, 0.52], [10.55, 0.52], [L - 0.52, 0.52]];
   // Cornice right round the street sides with the brick parapet above it.
   const south = elevation(ctx, ctx.b.poly[4], ctx.b.poly[3]), sides = [f, south];
   for (const e of sides) {
-    e.box(-0.75, 6.92, e.L + 1.5, 0.3, 0.8, 1.2, white, M.PLAIN, true);
-    e.box(0, 7.2, e.L, 0.75, 0.02, 0.32, s.tint, M.BRICK, true);
-    e.box(-0.02, soffit, e.L + 0.04, 0.28, 0.1, 0.5, pale);
+    e.box(-0.75, 6.92, e.L + 1.5, 0.3, 0.8, 1.2, white, M.PLAIN, near);
+    e.box(0, 7.2, e.L, 0.75, 0.02, 0.32, s.tint, M.BRICK, near);
+    if (near) e.box(-0.02, soffit, e.L + 0.04, 0.28, 0.1, 0.5, pale);
   }
   // Porch floor on a lattice skirt, the brick wall behind it, and the upper floor carried by the posts.
-  box(0, y0 - 0.16, L, 0.16, 0.12, PORCH + 0.1, pale, M.PLAIN, true);
+  box(0, y0 - 0.16, L, 0.16, 0.12, PORCH + 0.1, pale, M.PLAIN, near);
   panel(0, -0.7, L, 0.95, 0.03, 0x9a5a46, M.BRICK); panel(0, 0.24, L, 0.82, 0.02, 0xdadad4);
   panel(0, y0, L, soffit - y0, d + 0.02, s.tint, M.BRICK);
-  box(0, up - 0.38, L, 0.38, 0.03, PORCH, pale, M.PLAIN, true);
-  for (const [u, w] of posts) box(u, -0.2, w, soffit + 0.2, 0.06, 0.52, white, M.PLAIN, true);
+  box(0, up - 0.38, L, 0.38, 0.03, PORCH, pale, M.PLAIN, near);
+  for (const [u, w] of posts) box(u, -0.2, w, soffit + 0.2, 0.06, 0.52, white, M.PLAIN, near);
   // Glazed sunrooms on both ends of the upper floor, an open balcony between.
   const rooms = [[posts[0][0] + 0.52, posts[1][0]], [posts[2][0] + 0.52, L - 0.52]];
   for (const [a, b] of rooms) {
     panel(a, up, b - a, soffit - up, -0.05, 0xc9ccca);
     const n = 3, w = (b - a) / n;
-    for (let i = 0; i < n; i++) window(a + i * w + 0.05, up + 0.85, w - 0.1, soffit - up - 0.95, -0.03, white, 2, 2);
+    if (near) for (let i = 0; i < n; i++) window(a + i * w + 0.05, up + 0.85, w - 0.1, soffit - up - 0.95, -0.03, white, 2, 2);
+    else panel(a + 0.1, up + 0.85, b - a - 0.2, soffit - up - 0.95, -0.03, 0x2b3a44);
   }
   const inner = posts[1][0] + 0.52, end = posts[2][0];
-  for (const [u, out] of [[inner - 0.3, 1], [end + 0.3, -1]]) {
+  if (near) for (const [u, out] of [[inner - 0.3, 1], [end + 0.3, -1]]) {
     const q = [f.p(u, up, -0.05), f.p(u, up, d), f.p(u, soffit, d), f.p(u, soffit, -0.05)];
     f.face(out > 0 ? q : q.reverse(), 0xc9ccca);
   }
-  box(inner, up, end - inner, 0.95, -0.05, 0.1, white, M.PLAIN, true);
+  box(inner, up, end - inner, 0.95, -0.05, 0.1, white, M.PLAIN, near);
   // South end of the porch: post at the back, sunroom above, open below.
   south.panel(south.L - PORCH, up, PORCH - 0.4, soffit - up, 0.02, 0xc9ccca);
-  south.box(south.L - PORCH - 0.12, -0.2, 0.3, soffit + 0.2, 0.05, 0.3, white, M.PLAIN, true);
-  south.box(south.L - PORCH, up - 0.38, PORCH, 0.38, 0.04, 0.4, pale);
+  flat(south)(south.L - PORCH - 0.12, -0.2, 0.3, soffit + 0.2, 0.05, 0.3, white, M.PLAIN, near);
+  if (near) south.box(south.L - PORCH, up - 0.38, PORCH, 0.38, 0.04, 0.4, pale);
   south.panel(south.L - PORCH, -0.7, PORCH, y0 + 0.7, 0.02, 0xdadad4);
   if (!near) return;
   for (let i = 0; i < 2; i++) south.window(south.L - PORCH + 0.25 + i * 0.92, up + 0.85, 0.86, soffit - up - 0.95, 0.04, white, 2, 2);

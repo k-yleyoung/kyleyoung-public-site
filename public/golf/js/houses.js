@@ -28,7 +28,7 @@ import { buildLocustVictorian } from './locust-victorian.js';
 import { buildWashingtonFront } from './washington-fronts.js';
 import { buildSpringhillLaundry } from './springhill-laundry-frontage.js';
 import { buildBarnabasHome } from './barnabas-home.js';
-import { COURTHOUSE_ID, buildCourthouseFacade, buildCourthouseSilhouette } from './courthouse-landmark.js';
+import { COURTHOUSE_ID, COURTHOUSE_STONE, buildCourthouseFacade, buildCourthouseSilhouette } from './courthouse-landmark.js';
 import { unsurveyed, localFinish, lotSeed, landingHeight, porchGuard, porchPier, stormDoor, meter } from './residential-carpentry.js';
 import { finishYard } from './neighborhood-yards.js';
 import { buildIndustrialSite, drawStreetGroups } from './industrial-road.js';
@@ -2173,7 +2173,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     ? MAT.VARIEGATED_BRICK : WALL_MAT[S.wall] ?? MAT.SIDING;
   if (!detail) {
     const wallBounds = hasRoofOutline ? { u0: umin, u1: umax, v0: vmin, v1: vmax } : null;
-    const wallCol = lin(S.wallColour), roofCol = lin(S.roofColour);
+    const wallCol = lin(b.id === COURTHOUSE_ID ? COURTHOUSE_STONE : S.wallColour), roofCol = lin(S.roofColour);
     const roofMat = ROOF_MAT[S.roofMaterial] ?? MAT.SHINGLE;
     let farMansard = null;
     if (mansard && ring.length <= 24) {
@@ -2251,7 +2251,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   }
 
   // Colours and materials.
-  const wallCol = lin(S.wallColour);
+  const wallCol = lin(b.id === COURTHOUSE_ID ? COURTHOUSE_STONE : S.wallColour);
   const w2 = S.wall2;
   const w2Col = w2 ? lin(w2.colour) : wallCol;
   const w2Mat = w2 ? WALL_MAT[w2.material] ?? MAT.SIDING : wallMat;
@@ -2971,8 +2971,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   if (b.id === COURTHOUSE_ID && wallEdges.length === 4) {
     buildCourthouseFacade(W, {
       edges: wallEdges, floor, eave: eY,
-      stone: lin('#ded2b5'), shadow: lin('#bcb096'), sash: lin('#dadad4'), glass: lin('#77838a'),
-      dial: lin('#ebe1c6'), metal: lin('#3f403d'), mat: MAT, signs,
+      stone: lin(COURTHOUSE_STONE), shadow: lin('#9f9486'), sash: lin('#e6e6e2'), glass: lin('#77838a'),
+      dial: lin('#d8cebd'), metal: lin('#3f403d'), mat: MAT, signs,
     });
     return result({ floor, allowance: allowanceOf(S, detail, fit), faces: describeFaces(),
       eave: +(eY - floor).toFixed(2), ridge: +(ridgeY - floor).toFixed(2) });
