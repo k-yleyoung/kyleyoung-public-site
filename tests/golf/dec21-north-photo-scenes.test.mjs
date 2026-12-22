@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import './three-register.mjs';
+import { ownFeatures } from './photo-fence-helpers.mjs';
 
 const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const { buildBuilding, GeoBuffer } = await import('../../public/golf/js/houses.js');
@@ -92,7 +93,7 @@ test('the street-view hook applies every round-three north fit in the loaded cit
     assert.ok(b, `${id} is in the loaded city`);
     assert.equal(b.style.source, 'seen', String(id));
     assert.deepEqual(b.fit.streetReference, fit(id).fit.streetReference, String(id));
-    assert.equal(b.fit.features?.length, fit(id).fit.features?.length, String(id));
+    assert.equal(ownFeatures(b).length, fit(id).fit.features?.length ?? 0, String(id));
     assert.equal(b.kind, fit(id).kind, String(id));
   }
 });
