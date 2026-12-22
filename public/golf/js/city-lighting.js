@@ -8,7 +8,7 @@
 // First: registers the environment probe before any material shader is composed.
 import './gfx-environment.js';
 import * as THREE from 'three';
-import { sunlightPass, sunShader } from './sunlight.js';
+import { SHADOW_STRENGTH, SHADOW_TINT, sunlightPass, sunShader } from './sunlight.js';
 import { preferGPU } from './gallery-renderer.js';
 import { gfxPath, gfxSettings, GFX_TIERS, HALTON } from './gfx-quality.js';
 import { ACES_WGSL, GRADE_WGSL, postParameters } from './gfx-post.js';
@@ -221,6 +221,7 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
   let night = lamps.info.y > .001 && z < 90.;
   if (!sky && (sun.power > .001 || wet > .05 || night)) { normal = normalAt(p, limit, size, centre); }
   var shadow = 0.;
+  var shut = 0.;
   if (!sky && sun.power > .001) {
     // Materials already darken faces turned from the sun; only sunlit faces lose light, and
     // only the sun's share of it: steep walls under a high sun get less of their light from
@@ -228,13 +229,19 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
     let toSun = vec3f(sun.sx, sun.sy, sun.sz);
     let ndl = dot(normal, toSun);
     let ground = max((air.toWorld * vec4f(toSun, 0.)).y, .05);
+    // A clear day, not golden hour, which has its own grade below.
+    let clear = min(sun.power * ${(1 / SHADOW_STRENGTH).toFixed(4)}, 1.) * (1. - air.eye.x);
     // Grazing faces keep no shadow (acne on the ground under a low sun).
     let facing = smoothstep(0., .22, ndl) * min(1., (ndl / (ndl * ${SUN_SHARE.toFixed(2)} + 1.)) / (ground / (ground * ${SUN_SHARE.toFixed(2)} + 1.)));
-    if (facing > 0.) { shadow = cascadeShade(pos.xy, size, z) * facing; }
+    var blocked = 0.;
+    if (facing > 0.) { blocked = cascadeShade(pos.xy, size, z); shadow = blocked * facing; }
+    let lit = smoothstep(0., .25, ndl) * (1. - min(blocked / sun.power, 1.));
+    shut = clear * (1. - lit);
   }
-  // Occlusion keeps its display-space strength. Shade is lit by the blue sky: a cool fill,
-  // kept close to neutral so shaded paint and lawns keep their hue.
-  var light = colour * pow(1. - ao * vec3f(1.,.95,.87), vec3f(2.2)) * (1. - shadow * vec3f(1.,.95,.84));
+  // Occlusion keeps its display-space strength in the sun and bites deeper in shade, which only
+  // the sky lights: porches, the ground under cars and hedges. Shade is a cool fill, kept close
+  // to neutral so shaded paint and lawns keep their hue.
+  var light = colour * pow(1. - ao * vec3f(1.,.95,.87), vec3f(2.2 + 1.2 * shut)) * (1. - shadow * vec3f(1.,${SHADOW_TINT[1]},${SHADOW_TINT[2]}));
   if (!sky && air.eye.x > .01 && sun.power > .001) {
     // Golden hour: faces the low sun reaches glow orange, grazing siding catches a warm
     // rim, and everything in shade is lit by the blue sky alone (eye.x: golden amount).
@@ -259,7 +266,7 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
     let mirror = dot(reflect(v, normal), vec3f(sun.sx, sun.sy, sun.sz));
     if (level > .9 && mirror > .8) {
       let fresnel = .04 + .96 * pow(1. - max(dot(-v, normal), 0.), 5.);
-      let lobe = pow(max(mirror, 0.), mix(28., 400., wet)) * mix(.5, 5., wet);
+      let lobe = pow(max(mirror, 0.), mix(28., 400., wet)) * mix(.435, 4.35, wet);
       light += sun.tint.rgb * (lobe * fresnel * sun.power * (1. - shadow / max(sun.power, .05)) * smoothstep(.9, .97, level));
     }
   }

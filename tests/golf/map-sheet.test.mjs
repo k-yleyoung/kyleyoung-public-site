@@ -74,6 +74,22 @@ test('driving across the whole city keeps a dozen squares, not all of them', () 
   assert.ok(memory < 16e6, `${memory}`);
 });
 
+test('the squares around the view are drawn one by one in quiet moments, then it stops', () => {
+  const quiet = [], before = globalThis.requestIdleCallback;
+  globalThis.requestIdleCallback = (run) => quiet.push(run);
+  try {
+    const made = [], map = drawWorldMap(course, null, maker(made)), g = context(600, 600);
+    map.draw(g, 300 - 3000 * MAP_PX, 300 - 2000 * MAP_PX, 1);
+    const seen = made.length;
+    let turns = 0;
+    while (quiet.length && turns < 50) { quiet.shift()(); turns += 1; }
+    assert.ok(turns >= 1 && turns <= 10, `${turns}`);
+    assert.equal(made.length, seen + turns);
+    map.draw(g, 280 - 3000 * MAP_PX, 280 - 2000 * MAP_PX, 1);
+    assert.equal(made.length, seen + turns, 'a little further on everything is there');
+  } finally { globalThis.requestIdleCallback = before; }
+});
+
 test('nothing is drawn for a view beside the map', () => {
   const made = [], map = drawWorldMap(course, null, maker(made));
   map.draw(context(200, 200), 5000, 0, 1);

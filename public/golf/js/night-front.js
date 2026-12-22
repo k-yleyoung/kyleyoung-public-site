@@ -32,14 +32,14 @@ function tubing(face,M){
 export function nightFront(buf,b,options) {
   if(b.nightclub==='glow') return glowFront(buf,b,options);
   const {ground,lod,mat:M}=options;
-  const edge=CLUBS.rail.edge;
+  const gilt=b.nightclub==='gilt', club=CLUBS[gilt?'gilt':'rail'], edge=club.edge;
   const [a,c,g]=[0,1,2].map(i=>b.poly[(edge+i)%4]);
   const w=Math.hypot(c[0]-a[0],c[1]-a[1])/2, d=Math.hypot(c[0]-g[0],c[1]-g[1]);
-  const floor=ground(b.door[0],b.door[1])+.025, H=b.height, top=b.ridge;
+  const floor=ground(b.door[0],b.door[1])+.025, H=b.height, top=gilt?H:b.ridge;
   const co=Math.cos(b.door[2]), sn=Math.sin(b.door[2]);
   const p=(x,y,z)=>[a[0]+(x+w)*co-z*sn,floor+y,a[1]+(x+w)*sn+z*co];
-  const wall=0x763f34, trim=0xc99856, shade=0x281925;
-  const light=0xffc475, neon=0xff254e;
+  const wall=gilt?0x14332a:0x763f34, trim=gilt?0xcfa954:0xc99856, shade=gilt?0x0b1814:0x281925;
+  const light=gilt?0xffd27a:0xffc475, neon=gilt?0x3ddb8a:0xff254e;
   const face=(points,color,mat=M.PLAIN)=>buf.face(points.map(v=>p(...v)),new Color(color).toArray(),mat,
     points.map(([x,y,z])=>points.every(q=>q[1]===points[0][1])?[x,z]:points.every(q=>q[0]===points[0][0])?[z,y]:[x,y]));
   function panel(x,y,width,h,z,col,mat){
@@ -65,14 +65,18 @@ export function nightFront(buf,b,options) {
     const x=side*w;
     const strip=[[x,base,0],[x,base,-d],[x,H,-d],[x,H,0]];
     face(side>0?strip:strip.reverse(),wall,stone);
+    if(gilt)continue;
     const slope=[[x,H,0],[x,H,-d],[0,top,-d],[0,top,0]];
     face(side>0?slope:slope.reverse(),0x343136,M.METALROOF);
   }
-  face([[-w,H,0],[w,H,0],[0,top,0]],wall,stone);
-  face([[w,H,-d],[-w,H,-d],[0,top,-d]],wall,stone);
+  if(gilt)face([[-w,H,0],[w,H,0],[w,H,-d],[-w,H,-d]],shade,M.MEMBRANE);
+  else{
+    face([[-w,H,0],[w,H,0],[0,top,0]],wall,stone);
+    face([[w,H,-d],[-w,H,-d],[0,top,-d]],wall,stone);
+  }
   ledge(0,H-.13,2*w+.14,.28,.2,shade);
   ledge(0,3.89,9.8,1.49,.32,shade);
-  panel(0,3.88,8.9,.52,.325,0x661923);
+  panel(0,3.88,8.9,.52,.325,gilt?0x1c3d2e:0x661923);
   panel(0,1.28,2.62,2.56,.06,shade);
   for(const sign of [-1,1]){
     panel(0,3.88+sign*.65,9.61,.064,.35,neon,M.NEON);
@@ -81,9 +85,9 @@ export function nightFront(buf,b,options) {
   if(lod==='far')return;
   const {tube,word}=tubing(face,M);
   panel(0,3.88,9.4,1.19,.333,shade);
-  word('VELVET RAIL',0,3.51,.122,.36,light);
-  word('THE',0,5.52,.095,.14,light);
-  ledge(0,2.78,6.55,.46,2.12,0x771d36);
+  word(gilt?club.sign:'VELVET RAIL',0,3.51,gilt?.14:.122,.36,light);
+  if(!gilt)word('THE',0,5.52,.095,.14,light);
+  ledge(0,2.78,6.55,.46,2.12,gilt?0x143329:0x771d36);
   for(const y of [2.61,2.92])panel(0,y,6.55,.037,2.13,neon,M.NEON);
   for(let i=-14;i<=14;i++) panel(i*.216,2.765,.067,.067,2.135,light,M.NEON);
   panel(0,1.26,2.49,2.51,.078,trim,M.METAL);

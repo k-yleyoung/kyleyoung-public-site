@@ -19,6 +19,7 @@ export class MapSheet {
     this.trees = trees;
     this.relief = relief?.() ?? null; // 0.1 s, so while the city loads and not at the first look
     this.squares = new Map(); // oldest use first
+    this.next = []; // [level, column, row] to draw in quiet moments
     this.boxes = new WeakMap(); // outline -> its bounds, so a square skips what lies elsewhere
   }
 
@@ -67,14 +68,27 @@ export class MapSheet {
       this.squares.delete(key);
       canvas.width = canvas.height = 0; // Safari holds a canvas's pixels until it is collected or resized
     }
-    // The next square along, before the view reaches it, so a drive does not stutter at its edge.
-    if (this.ahead || !globalThis.requestIdleCallback) return;
+    // The next squares along, before the view reaches them, so a drive does not stutter at their edge.
+    this.next = [];
     const px = (x1 - x0) / 3, py = (y1 - y0) / 3;
     const [ni0, ni1] = range(x0 - px, x1 + px, this.width), [nj0, nj1] = range(y0 - py, y1 + py, this.height);
     for (let j = nj0; j < nj1; j++) for (let i = ni0; i < ni1; i++) {
-      if (this.squares.has(level * 4e6 + j * 1000 + i)) continue;
-      this.ahead = requestIdleCallback(() => { this.ahead = 0; this._square(level, i, j); }, { timeout: 1500 });
-      return;
+      if (this.next.length < SPARE && !this.squares.has(level * 4e6 + j * 1000 + i)) this.next.push([level, i, j]);
     }
+    this._ahead();
+  }
+
+  /** One square in each quiet moment (Safari has no idle callback: a pause then). */
+  _ahead() {
+    if (this.waiting || !this.next.length) return;
+    this.waiting = true;
+    const idle = globalThis.requestIdleCallback ?? (run => setTimeout(run, 120));
+    idle(() => {
+      this.waiting = false;
+      const square = this.next.shift();
+      if (!square) return;
+      this._square(...square);
+      this._ahead();
+    }, { timeout: 1500 });
   }
 }

@@ -1,7 +1,8 @@
 // The phone's internet browser and its fictional websites: Grand River Autos (buy any car online and
 // pick the garage that takes delivery), Hearthline Realty (homes with in-game photos and floor plans),
 // Bluestem Savings (wallet and transactions), the Finder start page and the Grand River Gazette.
-// All names are invented. Purchases go through phone-homes.js; nothing here stores ownership.
+// The cars carry the names of the real models they are based on (car-models.js); the shops are invented.
+// Purchases go through phone-homes.js; nothing here stores ownership.
 import { h } from './hud-roam.js';
 import { CAR_CLASSES, SITES, carQuote, money, specSheet } from './phone-core.js';
 

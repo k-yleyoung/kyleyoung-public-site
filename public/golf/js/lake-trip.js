@@ -177,6 +177,7 @@ export class LakeTrip {
       r.touch?.setCombat({show:false});
       r.updateCityAudio(null,false);
       this.active=true;
+      r.vviews?.showAll?.();r.parkedFleet?.show?.(); // the shore's cars stand as they were, seen from the water now
     } finally {this.pending=false;}
   }
 

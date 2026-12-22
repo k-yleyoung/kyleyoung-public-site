@@ -159,7 +159,7 @@ export function outside(poly, hole) {
   return rest.length >= 3 && Math.abs(area(rest)) > .05 ? pieces : [poly];
 }
 
-const inside = (x, z, ring) => {
+export const inside = (x, z, ring) => {
   let hit = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [ax, az] = ring[i], [bx, bz] = ring[j];

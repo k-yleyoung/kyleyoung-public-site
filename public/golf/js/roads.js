@@ -72,10 +72,51 @@ const DRAW_CELL = 512;
 
 // The entire road network shares its shader, not its visibility. Keep continuous world
 // coordinates, distances and paint across the culling cells; only the index batches change.
+// Farther than this from the camera a chunk draws its second index list: the same vertices, without the cross-sections
+// and columns that a straight line replaces to within FAR_BEND across and FAR_DIP up and down (a pixel is 30 cm there).
+const FAR_ROADS = 250;
+const FAR_BEND = 0.1;
+const FAR_DIP = 0.07; // the height the road lies above the ground
+
+/** Whether the vertices between a and b (every `step`) stay on the straight line from a to b. */
+function straightRun(pos, a, b, step) {
+  for (let v = a + step; v < b; v += step) {
+    const f = (v - a) / (b - a);
+    if (Math.abs(pos[v * 3 + 1] - pos[a * 3 + 1] - f * (pos[b * 3 + 1] - pos[a * 3 + 1])) > FAR_DIP) return false;
+    const dx = pos[b * 3] - pos[a * 3], dz = pos[b * 3 + 2] - pos[a * 3 + 2];
+    if (Math.abs((pos[v * 3] - pos[a * 3]) * dz - (pos[v * 3 + 2] - pos[a * 3 + 2]) * dx) > FAR_BEND * Math.hypot(dx, dz)) return false;
+  }
+  return true;
+}
+
+/**
+ * The far index of a ribbon of cross-sections of `columns` vertices from vertex `base`: spans as long as every column
+ * stays straight, broken where the ribbon passes into another chunk. `listAt(i)` is the index list of section i-1 to i.
+ */
+function farRibbon(pos, base, sections, columns, listAt) {
+  for (let from = 0; from < sections - 1;) {
+    const list = listAt(from + 1);
+    let to = from + 1;
+    while (to + 1 < sections && to - from < 64 && listAt(to + 1) === list) {
+      let straight = true;
+      for (let c = 0; straight && c < columns; c++) straight = straightRun(pos, base + from * columns + c, base + (to + 1) * columns + c, columns);
+      if (!straight) break;
+      to++;
+    }
+    const a = base + from * columns, b = base + to * columns, last = columns - 1;
+    const flat = straightRun(pos, a, a + last, 1) && straightRun(pos, b, b + last, 1);
+    for (let c = 0; c < last; c += flat ? last : 1) {
+      const d = c + (flat ? last : 1);
+      list.push(a + c, b + c, a + d, a + d, b + c, b + d);
+    }
+    from = to;
+  }
+}
+
 function buildRoadChunks(group, cells, material, attributes) {
   const remap = new Int32Array(attributes.position[0].length / 3).fill(-1);
-  for (const [key, indices] of cells) {
-    const vertices = [];
+  for (const [key, { near, far }] of cells) {
+    const vertices = [], indices = near.concat(far);
     for (let i = 0; i < indices.length; i++) {
       const source = indices[i];
       if (remap[source] === -1) {
@@ -94,6 +135,9 @@ function buildRoadChunks(group, cells, material, attributes) {
     }
     const IndexArray = vertices.length > 65536 ? Uint32Array : Uint16Array;
     geometry.setIndex(new THREE.BufferAttribute(IndexArray.from(indices), 1));
+    geometry.setDrawRange(0, near.length);
+    geometry.userData.near = near.length;
+    geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `roads ${key}`;
@@ -196,10 +240,10 @@ export function buildRoads(world, tex) {
   const style = [];
   const joinSurface = [];
   const cells = new Map();
-  const indicesAt = (x, z) => {
+  const cellAt = (x, z) => {
     const col = Math.floor((x - bounds.minX) / DRAW_CELL), row = Math.floor((z - bounds.minZ) / DRAW_CELL);
     const key = `${col},${row}`;
-    if (!cells.has(key)) cells.set(key, []);
+    if (!cells.has(key)) cells.set(key, { near: [], far: [] });
     return cells.get(key);
   };
   const lift = 0.07;
@@ -251,13 +295,14 @@ export function buildRoads(world, tex) {
       }
       if (i > 0) {
         const previous = pts[i - 1];
-        const index = indicesAt((p[0] + previous[0]) / 2, (p[1] + previous[1]) / 2);
+        const index = cellAt((p[0] + previous[0]) / 2, (p[1] + previous[1]) / 2).near;
         for (let c = 0; c < ACROSS.length - 1; c++) {
           const q = base + (i - 1) * ACROSS.length + c;
           index.push(q, q + ACROSS.length, q + 1, q + 1, q + ACROSS.length, q + ACROSS.length + 1);
         }
       }
     });
+    farRibbon(pos, base, pts.length, ACROSS.length, i => cellAt((pts[i][0] + pts[i - 1][0]) / 2, (pts[i][1] + pts[i - 1][1]) / 2).far);
   }
   // Discs at junctions close the wedges where road strips meet at an angle.
   for (const [j, road] of junctionWidth) {
@@ -265,7 +310,7 @@ export function buildRoads(world, tex) {
     if (deckJoins.has(j) || (junctionRoads.get(j)?.length === 2
       && junctionRoads.get(j).every(road => road.markings === 'rural-two-lane'))) continue;
     const [cx, cz] = junctions[j];
-    const index = indicesAt(cx, cz);
+    const { near: index, far } = cellAt(cx, cz);
     const surf = surfaceOf(road);
     const base = pos.length / 3;
     const segs = 14;
@@ -282,12 +327,13 @@ export function buildRoads(world, tex) {
       style.push(4, width / 2, surf, 0);
       joinSurface.push(surf, surf);
       if (s > 0) index.push(base, base + s + 1, base + s);
+      if (s > 0 && s % 2 === 0) far.push(base, base + s + 1, base + s - 1);
     }
   }
   if (washington.length) {
     const paint = (west, east, z, width) => {
       const segments = Math.ceil((east - west) / 1.25);
-      const index = indicesAt((west + east) / 2, z);
+      const { near: index, far } = cellAt((west + east) / 2, z);
       const base = pos.length / 3;
       for (let i = 0; i <= segments; i++) {
         const x = west + (east - west) * i / segments;
@@ -302,6 +348,10 @@ export function buildRoads(world, tex) {
           index.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
         }
       }
+      // The same winding as the near stripes: its two columns run the other way.
+      const start = far.length;
+      farRibbon(pos, base, segments + 1, 2, () => far);
+      for (let i = start; i < far.length; i += 3) [far[i + 1], far[i + 2]] = [far[i + 2], far[i + 1]];
     };
     for (const { west, east, crossings, stops } of washington) {
       for (const { stripes } of crossings) for (const z of stripes) paint(west, east, z, 0.16);
@@ -634,13 +684,22 @@ export function buildRoads(world, tex) {
   buildRoadChunks(group, cells, material, {
     position: [pos, 3], aRoad: [uv, 4], aStyle: [style, 4], aJoinSurface: [joinSurface, 2],
   });
+  // The chunks have their own copies, and update() below would keep these for as long as the city stands (45 MB).
+  pos.length = uv.length = style.length = joinSurface.length = 0;
+  cells.clear();
   // Rain ripples share one clock with the ground and paving materials.
   // Night reflections read the lamps nearest the camera from the scene, once per frame.
   const tick = (renderer, scene, camera) => { MAT_CLOCK.value = performance.now() / 1000; matCollectLights(renderer, scene, camera); };
+  const eye = new THREE.Vector3();
   const chunks = group.children.map((mesh) => {
     mesh.castShadow = false;
     mesh.matrixAutoUpdate = false;
-    mesh.onBeforeRender = tick;
+    mesh.onBeforeRender = function (renderer, scene, camera) {
+      tick(renderer, scene, camera);
+      const { geometry } = this, near = geometry.userData.near, far = geometry.index.count - near;
+      if (far && geometry.boundingBox.distanceToPoint(eye.setFromMatrixPosition(camera.matrixWorld)) > FAR_ROADS) geometry.setDrawRange(near, far);
+      else geometry.setDrawRange(0, near);
+    };
     const s = mesh.geometry.boundingSphere;
     return { mesh, cx: s?.center.x ?? 0, cz: s?.center.z ?? 0, r: s?.radius ?? 0 };
   });

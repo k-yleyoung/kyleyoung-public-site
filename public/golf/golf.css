@@ -541,8 +541,25 @@ body.touch .nh { --nh-left: 62px; }
 body.touch .nh :is(.btn, .nh-check) { min-height: 44px; }
 body.touch .nh :is(input.field, textarea.field, select.field) { font-size: 16px; }
 .nh .cta-links { margin-top: 4px; }
+.nh-quiet { background: transparent; color: var(--muted); }
+.nh-races { grid-template-columns: 1fr; }
+.nh-races > .btn { justify-self: start; }
+.nh-results { counter-reset: place; }
+.nh-results li { display: flex; gap: 10px; justify-content: space-between; padding: 4px 0; counter-increment: place; }
+.nh-results li::before { content: counter(place); color: var(--muted); font: 600 12px var(--mono); }
+.nh-results li > .nh-meta { flex: none; }
+.nh-results li > span:first-of-type { flex: 1; }
+.nh-emotes, .nh-place, .nh-count-in { position: fixed; z-index: 25; left: 50%; transform: translateX(-50%); }
+.nh-emotes { bottom: calc(96px + var(--safe-b)); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: max-content; max-width: calc(100vw - 24px); }
+.nh-emotes[hidden], .nh-place[hidden], .nh-count-in[hidden] { display: none; }
+:is(.nh-emotes, .nh-race) .btn kbd { margin-right: 6px; font: 600 11px var(--mono); color: inherit; opacity: .7; }
+body.touch .nh-emotes { bottom: auto; top: calc(112px + var(--safe-t)); } /* below the messages */
+body.touch .nh-emotes .btn { min-height: 44px; }
+body.touch .nh-emotes kbd { display: none; }
+.nh-place { top: calc(58px + var(--safe-t)); padding: 7px 14px; border-radius: 8px; background: rgba(13, 15, 18, .78); color: var(--cream); font: 750 19px var(--mono); pointer-events: none; }
+.nh-count-in { top: 26%; color: var(--cream); font: 800 clamp(72px, 16vh, 132px) / 1 system-ui, sans-serif; text-shadow: 0 3px 18px rgba(0, 0, 0, .55); pointer-events: none; }
 
-body:has(.rh-overlay:not([hidden]), #hud > .overlay:not([hidden])) :is(.nh, .ph-touch), body.touch:has(.nh-panel:not([hidden])) .ph-touch { display: none; }
+body:has(.rh-overlay:not([hidden]), #hud > .overlay:not([hidden])) :is(.nh, .nh-emotes, .nh-place, .nh-count-in, .ph-touch), body.touch:has(.nh-panel:not([hidden])) .ph-touch { display: none; }
 #roam-hud:has(> .rh-overlay:not([hidden])) > :not(.rh-overlay),
 #hud:has(> .overlay:not([hidden])) > :not(.overlay) { visibility: hidden; }
 

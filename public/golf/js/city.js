@@ -29,6 +29,7 @@ import { TouchControls } from './touch.js';
 import { Roam } from './roam.js';
 import { RoamNet } from './roam-net.js';
 import { NetHud, NameTags } from './hud-net.js';
+import { Together } from './together.js';
 
 const el = (id) => document.getElementById(id);
 // How long the loading screen waits for the frame pipeline, the shader programs and the first frame. Past these
@@ -184,13 +185,15 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     const net = new RoamNet(roam, { bounds: world.course.bounds ?? { minX: -960, maxX: 560, minZ: -1900, maxZ: 1240 }, tags: new NameTags(scene) });
     link.bind(net);
     addEventListener('pagehide', () => { if (net.online && net.isHost) net.publishEntities(true); });
-    const netHud = new NetHud(document.body, { net, link, roam });
+    const together = new Together(roam, net, { hash: location.hash });
+    if (together.meet) history.replaceState(history.state, '', location.pathname + location.search); // a friend's link is used once
+    const netHud = new NetHud(document.body, { net, link, roam, together });
     roamHud.on('golf-friends', ({ holes, courseId, teeId }) => {
       roamHud.close();
       netHud.setRoundChoices(holes, courseId, teeId);
       netHud.toggle(true);
     });
-    const gameControls = [canvas, hudRoot, el('hud'), netHud.el];
+    const gameControls = [canvas, hudRoot, el('hud'), netHud.el, netHud.view.emotes];
     let lastPlaying;
     let focusBeforePause;
     syncPlaying = () => {

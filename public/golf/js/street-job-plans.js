@@ -1,5 +1,6 @@
 import { CityNavigation } from './city-navigation.js';
 import { SURFACE } from './config.js';
+import { RIDERS } from './street-riders.js';
 import { STREET_JOBS } from './street-jobs.js';
 import { SITUATIONS } from './street-job-events.js';
 import { drivableStreets } from './drivable-streets.js';
@@ -18,6 +19,12 @@ const STOPS = {
   jobCenter: { name: 'Chillicothe Job Center', pos: [382, -1135], contact: [386.3, -1133.8] },
   fastLane: { name: 'The Fast Lane', pos: [162, -1275], contact: [158.8, -1271.8] },
   airport: { name: 'Chillicothe Municipal Airport', pos: [5152, 3415], contact: [5155.2, 3418.2] },
+  library: { name: 'Livingston County Library', pos: [228, 1825], contact: [229.1, 1830.5] },
+  resale: { name: 'Trader Jon’s', pos: [153, 1172], contact: [157.7, 1171.1] },
+  drivein: { name: 'Hicks Hometown Drive-In', pos: [152, 981], contact: [157.5, 979.9] },
+  caseys: { name: 'Casey’s General Store', pos: [211, -852], contact: [205.4, -852] },
+  museum: { name: 'Historical Society Museum', pos: [-230, 977], contact: [-226.9, 972.3] },
+  waples: { name: 'Waples Street', pos: [197.2, 2669.7], contact: [193.2, 2673.7] },
 };
 
 /** Every point a street job needs open: its bay, the contact and the drive in ([x, z] each). */
@@ -108,6 +115,21 @@ export function situatedPlan(world, plan, id) {
     wear: rule.wear ?? 1, hot: !!rule.hot };
 }
 
+/** True when this city has the stop, so a rider can ask for it. */
+export const hasStop = (world, id) => !!surveys.get(world)?.stops[id];
+
+/** A rider's plan for one visit (street-riders.js): its own destination, if it has one, then its situation. */
+export function visitPlan(world, plan, visit) {
+  let base = plan;
+  if (visit.to) {
+    const survey = surveys.get(world), to = survey?.stops[visit.to];
+    const drive = to ? survey.drives.get(plan.stops[0].id + '>' + visit.to) : null;
+    if (!Number.isFinite(drive)) return null;
+    base = { ...plan, stops: [plan.stops[0], to], distance: drive, limit: targetTime(plan.type, drive, 1) };
+  }
+  return { ...situatedPlan(world, base, visit.situation ?? null), visit: visit.id, share: visit.share ?? 1 };
+}
+
 export function streetJobPlans(world, env) {
   const { course } = world;
   if (course.origin?.e !== 452450 || course.origin?.n !== 4406715) return [];
@@ -116,7 +138,13 @@ export function streetJobPlans(world, env) {
     const clear = clearStop(world, env, stop);
     return [id, clear && { ...clear, id }];
   }));
-  surveys.set(world, { nav, stops });
+  // Where riders ask to go instead: measured now, so no route is searched for during play.
+  const drives = new Map();
+  for (const { job, visits, usual } of Object.values(RIDERS)) for (const { to } of [...visits, ...usual]) {
+    const from = STREET_JOBS[job].stops[0], key = from + '>' + to;
+    if (to && !drives.has(key) && stops[from] && stops[to]) drives.set(key, legLength(nav, stops[from], stops[to]));
+  }
+  surveys.set(world, { nav, stops, drives });
   return Object.entries(STREET_JOBS).flatMap(([id, spec]) => {
     const route = spec.stops.map(stop => stops[stop]);
     if (route.some(stop => !stop)) return [];

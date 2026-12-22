@@ -16,6 +16,11 @@ export function rectDistance(x, z, x0, z0, x1, z1) {
   return Math.sqrt(dx * dx + dz * dz);
 }
 
+// Nearly everything opaque stands on or over the ground, and the ground has one of the dearest shaders. Drawn after
+// the rest (the sky, 1000, still follows) its covered pixels fail the depth test and are never shaded. Tile-based
+// chips sort that out by themselves, but not under shaders that may discard: roads, leaves and grass.
+export const GROUND_ORDER = 900;
+
 // Prepare the other nearby ground programs on the first city render.
 // The pool cutout, detailed parking edges and mown lawns each use different
 // shaders. Turning to their tiles for the first time could stall for 200 ms.
@@ -223,6 +228,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       m.visible = false;
       m.matrixAutoUpdate = false;
       m.name = `ground ${t.col},${t.row}`;
+      m.renderOrder = GROUND_ORDER;
       c.meshes[level] = m;
       group.add(m);
     }
@@ -234,6 +240,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       t.far = new THREE.Mesh(gridGeometry(source, t.x0, t.z0, t.x1, t.z1, t.scenic || lowEnd ? 32 : 16, null, topology), t.material);
       t.far.visible = false;
       t.far.matrixAutoUpdate = false;
+      t.far.renderOrder = GROUND_ORDER;
       group.add(t.far);
     }
     return t.far;
@@ -241,6 +248,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   for (const t of tiles) farMesh(t);
 
   const apron = createTerrainApron(world, uniforms, tex.scenic);
+  apron.traverse(o => { o.renderOrder = GROUND_ORDER; });
   group.add(apron);
 
   // ---------- tile photos ----------
@@ -293,7 +301,8 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     }
   }
 
-  function update(x, z, dt = 0, radius = Infinity) {
+  // `up`: the viewer's height above the street, so grids coarsen with true distance from the air.
+  function update(x, z, dt = 0, radius = Infinity, up = 0) {
     queue.length = 0;
     nextChunk = 0;
     want.length = 0;
@@ -301,13 +310,14 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       const d = dist(t, x, z);
       if (d > farRange) {
         showTile(t, 'hidden');
-      } else if (t.scenic || d > chunkRange) {
+      } else if (t.scenic || Math.hypot(d, up) > chunkRange) {
         showTile(t, 'far');
       } else {
         let tileReady = true;
         for (const c of t.chunks) {
           const distance = rectDistance(x, z, c.x0, c.z0, c.x1, c.z1);
-          const level = distance < near ? 0 : distance < mid ? 1 : distance < chunkRange ? 2 : 3;
+          const seen = Math.hypot(distance, up);
+          const level = seen < near ? 0 : seen < mid ? 1 : seen < chunkRange ? 2 : 3;
           if (!c.meshes[level] && distance <= radius) queue.push({ t, c, level, distance });
           // Keep the tile's far mesh until every chunk has a cached mesh.
           let show = level;

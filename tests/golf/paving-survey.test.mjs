@@ -59,9 +59,12 @@ test('traced paving never lies on a building, a road or a surveyed tree', async 
   assert.ok(rows.length > 2500, `${rows.length} rows`);
   let points = 0;
   const wall = [], road = [], tree = [];
-  // Every row of the table, the drives of houses included. A drive's mouth meets the road's edge, often at an angle:
-  // its corners may tuck under the road there and nowhere else.
-  for (const row of pavingSurvey()) {
+  // Every piece as the town has it (paving-clear.js cuts the table back from what was built since the tracing), the
+  // drives of houses included. A drive's mouth meets the road's edge, often at an angle: its corners may tuck under the
+  // road there and nowhere else.
+  const homes = w.course.buildings.flatMap(b => [b.driveway, b.entryWalk].filter(spec => spec?.source === 'paving-survey'));
+  assert.ok(homes.length > 900, `${homes.length} drives and walks`);
+  for (const row of [...rows, ...homes]) {
     const strip = row.poly ? row : { ...row, poly: stripPolygon(row.path, row.widths) };
     const mouth = row.widths ? [...row.path[0], Math.max(...row.widths) / 2 + .6] : [0, 0, -1];
     for (const [x, z] of within(strip, 1.5, .45)) {
@@ -92,7 +95,13 @@ test('feet, tyres and lawns read every traced piece as paving', async () => {
 
 test('a house keeps the drive it had, and none gains two', async () => {
   const w = await world(), laid = w.course.buildings.filter(b => b.driveway?.source === 'paving-survey');
-  assert.ok(laid.length > 1000, `${laid.length} drives`);
+  // Photo-matched homes bring their own drives, so the count is held against the houses that still have none.
+  const byId = new Map(w.course.buildings.map(b => [b.id, b])), plain = b => !b.fit && !b.door && !b.frontage && !b.venue && !b.style?.source;
+  const owed = pavingSurvey().filter(row => 'dD'.includes(row.kind) && row.id != null).filter(row => {
+    const b = byId.get(row.id);
+    return b?.kind === 'house' && (b.driveway?.source === 'paving-survey' || !b.driveway && !b.driveways?.length && (!row.likely || plain(b)));
+  });
+  assert.ok(laid.length > 400 && laid.length > owed.length * .9, `${laid.length} drives of ${owed.length}`);
   assert.ok(laid.every(b => b.kind === 'house' && !b.driveways?.length));
   const again = await load(); // a second world from the same files is not built on the first
   assert.equal(rowsOf(again).length, rowsOf(w).length);
@@ -144,6 +153,8 @@ test('traced drives run from the street to the house, short of the walls', async
     const drive = b.driveway;
     if (drive?.source !== 'paving-survey') continue;
     assert.equal(streetFirst(drive, edge), drive, String(b.id));
-    assert.ok(drive.path.length <= 12 && drive.path.every(([x, z]) => !w.buildingAt(x, z)), `${b.id} ends in a wall`);
+    // The last half metre may meet the garage door.
+    const [[ax, az], [bx, bz]] = drive.path.slice(-2), l = Math.hypot(bx - ax, bz - az), t = 1 - Math.min(1, .5 / l);
+    assert.ok(drive.path.length <= 12 && [...drive.path.slice(0, -1), [ax + (bx - ax) * t, az + (bz - az) * t]].every(([x, z]) => !w.buildingAt(x, z)), `${b.id} ends in a wall`);
   }
 });
