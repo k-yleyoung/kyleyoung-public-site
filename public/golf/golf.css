@@ -557,10 +557,14 @@ body.touch .nh-emotes { bottom: auto; top: calc(112px + var(--safe-t)); } /* bel
 body.touch .nh-emotes .btn { min-height: 44px; }
 body.touch .nh-emotes kbd { display: none; }
 .nh-place { top: calc(58px + var(--safe-t)); padding: 7px 14px; border-radius: 8px; background: rgba(13, 15, 18, .78); color: var(--cream); font: 750 19px var(--mono); pointer-events: none; }
-body:not(.touch):has(.nh :is(.nh-panel, .nh-card):not([hidden])) .city-banner { left: auto !important; right: 12px; transform: none !important; max-width: min(640px, calc(100vw - 420px)) !important; }
+/* --ph-open is only set while the phone is out: from the window's right side to just past the phone (phone-view.js). */
+body.ph-out:not(.touch) { --ph-open: var(--ph-beside); }
+body:not(.touch):has(.nh :is(.nh-panel, .nh-card):not([hidden])) .city-banner { left: auto !important; right: var(--ph-open, 12px); transform: none !important; max-width: min(640px, calc(100vw - 408px - var(--ph-open, 12px))) !important; }
 body.touch .city-banner { max-width: 330px !important; } /* between the messages and the map */
-body.touch:has(.nh :is(.nh-panel, .nh-card):not([hidden])) .city-banner { top: 130px !important; left: auto !important; right: 12px; transform: none !important; }
-@media (min-width: 1000px) { body:not(.touch):has(.rh-job:not([hidden])):not(:has(.nh :is(.nh-panel, .nh-card):not([hidden]))) .city-banner { left: max(384px, calc(50% - 320px)) !important; transform: none !important; max-width: min(640px, calc(100vw - 590px)) !important; } } /* beside the objective */
+body.touch:not(.ph-out):has(.nh :is(.nh-panel, .nh-card):not([hidden])) .city-banner { top: 130px !important; left: auto !important; right: 12px; transform: none !important; }
+@media (min-width: 1000px) { body:not(.touch):is(.ph-out, :has(.rh-job:not([hidden]))):not(:has(.nh :is(.nh-panel, .nh-card):not([hidden]))) .city-banner { left: max(384px, min(50vw - 320px, 100vw - 640px - var(--ph-open, 206px))) !important; transform: none !important; max-width: min(640px, calc(100vw - 384px - var(--ph-open, 206px))) !important; } } /* between the objective and the open phone */
+@media (max-width: 999px) { body.ph-out:not(.touch) .city-banner { left: 24px !important; top: 140px !important; transform: none !important; max-width: calc(100vw - 24px - var(--ph-open)) !important; } } /* under the objective, left of the phone */
+@media (max-width: 700px) and (orientation: portrait) { body.ph-out:not(.touch) .city-banner { visibility: hidden; } } /* the phone fills the window: the banner waits */
 body:not(.touch):has(.city-banner.on) .rh-toasts { top: calc(max(15%, 104px) + 76px); }
 .nh-count-in { top: 26%; color: var(--cream); font: 800 clamp(72px, 16vh, 132px) / 1 system-ui, sans-serif; text-shadow: 0 3px 18px rgba(0, 0, 0, .55); pointer-events: none; }
 
