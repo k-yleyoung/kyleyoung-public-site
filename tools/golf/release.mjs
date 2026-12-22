@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stripScript } from './strip-js.mjs';
 
 export const GAME_DIR = process.env.CTA_PUBLIC_DIR ? join(resolve(process.env.CTA_PUBLIC_DIR), 'golf')
   : fileURLToPath(new URL('../../public/golf/', import.meta.url));
@@ -15,16 +16,26 @@ function files(path) {
   return readdirSync(path).filter(name => name !== '.DS_Store').sort().flatMap(name => files(join(path, name)));
 }
 
-function hash(root, entries) {
+/** What players download for a source file: scripts lose their comments and spare spaces, the rest stays as it is. */
+const stripped = new Map();
+function published(file) {
+  if (!file.endsWith('.js')) return readFileSync(file);
+  const source = readFileSync(file, 'utf8');
+  if (!stripped.has(source)) stripped.set(source, stripScript(source, relative(GAME_DIR, file)));
+  return stripped.get(source);
+}
+
+/** Stamp of a group of files: as they are on disk, or for the source tree as they will be `published`. */
+function hash(root, entries, read = readFileSync) {
   const digest = createHash('sha256');
   for (const entry of entries) for (const file of files(join(root, entry))) {
-    digest.update(relative(root, file)).update('\0').update(readFileSync(file)).update('\0');
+    digest.update(relative(root, file)).update('\0').update(read(file)).update('\0');
   }
   return digest.digest('hex').slice(0, 10);
 }
 
 export function releaseIds() {
-  return Object.fromEntries(Object.entries(groups).map(([part, entries]) => [part, hash(GAME_DIR, entries)]));
+  return Object.fromEntries(Object.entries(groups).map(([part, entries]) => [part, hash(GAME_DIR, entries, published)]));
 }
 
 export function stampedIds(html = readFileSync(join(GAME_DIR, 'index.html'), 'utf8')) {
@@ -38,7 +49,7 @@ function verify(root, id, entries) {
 }
 
 export function freeze(source, entries, id) {
-  if (hash(source, entries) !== id) throw new Error('Source does not match release ' + id);
+  if (hash(source, entries, published) !== id) throw new Error('Source does not match release ' + id);
   const root = join(GAME_DIR, 'r');
   mkdirSync(root, { recursive: true });
   const dest = join(root, id);
@@ -46,6 +57,9 @@ export function freeze(source, entries, id) {
     const tmp = mkdtempSync(join(root, '.stage-'));
     try {
       for (const entry of entries) cpSync(join(source, entry), join(tmp, entry), { recursive: true, filter: p => basename(p) !== '.DS_Store' });
+      for (const entry of entries) for (const file of files(join(source, entry))) {
+        if (file.endsWith('.js')) writeFileSync(join(tmp, relative(source, file)), published(file));
+      }
       verify(tmp, id, entries);
       chmodSync(tmp, 0o755);
       renameSync(tmp, dest);

@@ -1,4 +1,4 @@
-// Night-club patrons for the two fictional adult venues ("The Velvet Rail" / "Afterglow").
+// Night-club patrons for the three fictional adult venues ("The Velvet Rail" / "Afterglow" / "The Gilt").
 // Clothed, visibly adult (25-55) guests, bartender, DJ and two dance-floor guests. No performers, no lights.
 // All characters are rigid-part rigs batched into 6 InstancedMeshes (6 draw calls). Fresh resources per call;
 // update() is allocation-free.
@@ -13,6 +13,7 @@ const STAGE = [0, -6.3];
 const THEMES = {
   rail: { a: '#7a1426', b: '#c9a45a', c: '#2a0f14', d: '#e8dcc4', e: '#5b2a1e', f: '#3d0d1a', liq: ['#b3541e', '#8e1b2a', '#d9a441', '#c46a2c'] },
   glow: { a: '#6a2bd9', b: '#19c9d8', c: '#14121f', d: '#f2f0fa', e: '#e0268f', f: '#2b2350', liq: ['#2fd6e8', '#d63bb5', '#8f5bff', '#e8f0ff'] },
+  gilt: { a: '#145c3a', b: '#d9b45a', c: '#2a2114', d: '#f5e6c0', e: '#7a5a1e', f: '#0b2a1e', liq: ['#d9b45a', '#2fa36b', '#f0cc70', '#8a5a2a'] },
 };
 const INK = '#141318', DENIM = '#2c3a55', CHAR = '#2b2b31', TAN = '#8a6a4a';
 
@@ -157,7 +158,7 @@ export function createNightPatrons(layout = {}) {
   });
   makeChar({ name: 'Theo', role: 'bartender', age: 36, f: 0, s: 1.01, skin: '#9a6748', hair: 'fade', hairC: '#16100d', beard: true,
     top: P.d, jacket: '#1b1a1f', sleeve: 'long', bottom: INK, belt: '#2a2018', shoe: INK, shaker: true, x: 7.43, z: 3.35, yaw: -Math.PI / 2, phase: .7 });
-  makeChar({ name: 'Nadia', role: 'dj', age: 30, f: 1, s: .97, skin: '#c99872', hair: 'pony', hairC: theme === 'glow' ? '#3b1f63' : '#2a1410',
+  makeChar({ name: 'Nadia', role: 'dj', age: 30, f: 1, s: .97, skin: '#c99872', hair: 'pony', hairC: theme === 'glow' ? '#3b1f63' : theme === 'gilt' ? '#4a3414' : '#2a1410',
     top: P.c, sleeve: 'short', bottom: CHAR, shoe: '#ecebe6', headphones: true, x: -3.85, z: 9.98, yaw: Math.PI, phase: 1.9 });
   makeChar({ name: 'Inez', role: 'dancer', age: 26, f: 1, s: .96, skin: '#a8714c', hair: 'long', hairC: '#3a2216', top: P.e, sleeve: 'none',
     bottom: INK, skirt: 'c', tights: '#1d1a22', shoe: INK, x: -1.68, z: 3.45, yaw: Math.PI - .45, phase: 0, side: 1 });

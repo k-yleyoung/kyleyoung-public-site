@@ -6,7 +6,7 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { GRAVEL_LOTS, gravelLotPavement } from '../../public/golf/js/gravel-lots.js';
 import { MAT_ROAD_GLSL } from '../../public/golf/js/mat-road.js';
 import { ROAD_SURVEY, surveyRoads, withRoadSurvey } from '../../public/golf/js/road-survey.js';
-import { drawnRoads, hasSewers, styleOf, surfaceOf } from '../../public/golf/js/roads.js';
+import { drawnRoads, hasSewers, pavementSections, styleOf, surfaceOf } from '../../public/golf/js/roads.js';
 import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -40,7 +40,7 @@ test('the survey covers at least 40 streets, each with photo evidence and known 
     assert.ok(record.photos.length && record.photos.every(n => Number.isInteger(n) && n >= 0 && n < 10000), record.street);
     assert.ok(record.markings || record.surface || record.kerb, record.street);
     if (record.markings) assert.ok(['none', 'centre', 'rural'].includes(record.markings), record.street);
-    if (record.surface) assert.ok(['asphalt', 'concrete', 'chipseal', 'gravel'].includes(record.surface), record.street);
+    if (record.surface) assert.ok(['asphalt', 'concrete', 'chipseal', 'gravel', 'brick'].includes(record.surface), record.street);
     if (record.kerb) assert.ok(['none', 'square', 'roll'].includes(record.kerb), record.street);
     // Every surveyed way is in the city.
     assert.ok(record.ids.every(id => segments(id).length), record.street);
@@ -74,6 +74,14 @@ test('survey records apply per segment, keep earlier block surveys and map chip 
   assert.equal(out[0].surface, 'asphalt');
 });
 
+test('a surveyed surface can end part way along a road, and the rest keeps its own', () => {
+  const road = { id: 1, kind: 'residential', surface: 'asphalt', kerb: 'none', pts: [[0, 0], [100, 0], [200, 0]] };
+  const [out] = surveyRoads([road], [{ street: 'A', ids: [1], at: [[10, 0]], until: [40, 3], surface: 'concrete', photos: [1] }]);
+  assert.deepEqual(out.pts, [[0, 0], [40, 0], [100, 0], [200, 0]]);
+  assert.deepEqual(pavementSections(out).map(part => [part.surface, part.pts.length]), [['concrete', 2], ['asphalt', 3]]);
+  assert.equal(road.pts.length, 3);
+});
+
 test('markings map to the painted styles; county roads have no sewers', () => {
   assert.equal(styleOf({ kind: 'tertiary' }), 2);
   assert.equal(styleOf({ kind: 'tertiary', markings: 'none' }), 3);
@@ -102,7 +110,7 @@ test('photo-surveyed streets lose the centre line and take their paving in the c
   assert.equal(styleOf(nearest(18569633, -683, 711)), 3);
   assert.ok(segments(18569633).some(road => styleOf(road) === 9));
   // Concrete blocks with square kerbs (photos 3203, 4367, 1740, 1896, 2050).
-  for (const [id, x, z] of [[18568197, 599, 1765], [18568197, 597.5, 1570], [18570444, 1, 3300], [845498158, 810.5, 2799], [18569599, 49, 2965]]) {
+  for (const [id, x, z] of [[18568197, 599, 1765], [18568197, 597.5, 1570], [18570444, 1, 3300], [845498158, 810.5, 2799], [18569599, 49, 2965], [18570686, 482, 2241], [18570686, 272, 2243]]) {
     const road = nearest(id, x, z);
     assert.equal(road.surface, 'concrete', `${road.name} at ${x},${z}`);
     assert.equal(road.kerb, 'square', `${road.name} at ${x},${z}`);
@@ -111,7 +119,15 @@ test('photo-surveyed streets lose the centre line and take their paving in the c
   assert.equal(nearest(18569284, 722, 2966.5).surface, 'concrete');
   assert.equal(nearest(18569284, 722, 2966.5).kerb, 'none');
   assert.equal(nearest(18569335, 469, 2700).surface, 'gravel');
+  assert.equal(nearest(18569919, 529, 2262).surface, 'gravel'); // Slack Street below 2nd, photos 0726 and 5534
   assert.equal(nearest(18569246, 298.5, 2715).surface, 'gravel');
+  // Pale slabs on 15th, Hickory, Southwest and Valley Vista (photos 4787, 4831, 4719, 4779, 4992), brick on Monroe (4590) and Vine; Hickory's
+  // north end is a slab only at the junction (4850, 4723).
+  for (const [id, x, z] of [[18569530, 747, 697], [18569529, 641, 727], [18569869, 627, 620], [18570417, -881, 2253], [18569395, -2153, 1544]]) assert.equal(nearest(id, x, z).surface, 'concrete', `${x},${z}`);
+  assert.equal(nearest(18570000, -138, 1310).surface, 'brick');
+  assert.equal(nearest(18570350, 431, 1300).surface, 'brick'); // photos 4973 and 4974; asphalt again south of Polk (5215)
+  assert.equal(nearest(18570350, 431, 1420).surface, 'asphalt');
+  assert.deepEqual(pavementSections(nearest(18569869, 630, 240)).map(part => part.surface), ['concrete', 'asphalt']);
   // Only the photographed block changes: the asphalt block of Liberia Street stays.
   assert.equal(nearest(18569335, 469, 2600).surface, 'asphalt');
   // Only South Mitchell (2008 captures only) and a 21 m stub of North Mitchell kept by the block survey

@@ -2,6 +2,7 @@
 // Each pass lists its own building ids, returns any other building unchanged,
 // and never replaces an earlier photo fit. finish() may add yard, tree or
 // frontage records once every building has been visited.
+import { turnDrives } from './drive-direction.js';
 import { mapCorrectionsPass } from './map-corrections.js';
 import { storageBinsPass } from './storage-bins.js';
 import { walnutWestPass } from './walnut-west-photo-homes.js';
@@ -15,6 +16,7 @@ import { southJamesonWaplesPass } from './south-jameson-waples-photo-homes.js';
 import { calhounMontgomeryPass } from './calhoun-montgomery-photo-homes.js';
 import { landmarkFrontsPass } from './landmark-photo-fronts.js';
 import { corridorFrontsPass } from './corridor-photo-fronts.js';
+import { landmarkBusinessPass } from './landmark-business-fronts.js';
 import { streetscapeFixturesPass } from './streetscape-photo-fixtures.js';
 import { westNorthPass } from './west-north-photo-homes.js';
 import { westSouthPass } from './west-south-photo-homes.js';
@@ -62,7 +64,7 @@ import { dec21cRoute8Pass } from './dec21c-route8-photo-homes.js';
 // adds missing ones before any other pass's finish step looks at the list.
 export const STREET_VIEW_PASSES = [mapCorrectionsPass, storageBinsPass, walnutWestPass, locustElmPass, cherryWilliamsPass, samuelCowgillPass,
   northCentralPass, northWashingtonPass, southGreenOlivePass, southJamesonWaplesPass, calhounMontgomeryPass,
-  landmarkFrontsPass, corridorFrontsPass, westNorthPass, westSouthPass, eastNorthPass, eastSouthPass,
+  landmarkFrontsPass, corridorFrontsPass, landmarkBusinessPass, westNorthPass, westSouthPass, eastNorthPass, eastSouthPass,
   midTownPass, eastTownPass, dec20DowntownPass, dec20CentralNorthPass, dec20CentralSouthPass,
   dec20SouthwestPass, dec20EastPass, dec20WestPass, dec20SouthPass, dec20NorthPass,
   dec20bCentralNorthPass, dec20bCentralSouthPass, dec20bSouthwestPass, dec20bEastPass, dec20bWestPass, dec20bSouthPass, dec20bNorthPass,
@@ -83,6 +85,7 @@ export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {
     }
   }
   for (const pass of passes) pass.finish?.(course);
+  turnDrives(course);
   // Outlines the photos corrected or added: reconcileSurveyLots (survey-alignment.js) redraws the ground map there.
   const redrawn = course.buildings.filter(b => b.poly && outlines.get(b.id) !== b.poly);
   if (redrawn.length) course.redrawnLots = [...(course.redrawnLots ?? []), ...redrawn.map(b => ({ id: b.id, from: outlines.get(b.id) ?? null }))];

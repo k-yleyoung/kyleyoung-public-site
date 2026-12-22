@@ -11,6 +11,7 @@
 // onto the outline, with the pano offset solved from photographed corners
 // where the index pose was off.
 import { frontage as dbFrontage, applyStreetFit as dbApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: dbWhite, drain: dbDrain, cladding: dbCladding } = dbFrontage;
 
@@ -275,8 +276,7 @@ dbSurvey('Samuel Street', [-201.74, 3201.45], [
   // its east front (1570, 1576).
   [320825353, [1570, 1576], {
     style: { wall: 'siding', wallColour: '#d8ccb3', roofColour: '#7b6a5c', trim: '#f2f2ee' },
-    fit: { ...dbBase(.1, '#a39f96'), blankFaces: dbAll, parts: [
-      { c: [-231.405, 3197.855], w: 8.493, d: 8.493, angle: 3.113, ridgeDir: 3.113, type: 'hip', eave: 2.53, ridge: 3.88, datum: 226.61 }] },
+    fit: { ...dbBase(.1, '#a39f96'), blankFaces: dbAll, parts: sections(1.5431, 226.73, [-231.4, 3197.86, 8.49, 8.49, 2.55, 3.75, 'gable', 'd']) },
     add: [dbOverhead(.235, 2.55, 2.05, 'front', '#f3f3ef', { panel: 'flush' }), dbOverhead(.575, 2.55, 2.05, 'front', '#f3f3ef', { panel: 'flush' }),
       dbLight(.035, 1.9)],
   }],
@@ -407,14 +407,12 @@ dbSurvey('3rd Street', [625.58, 2145.68], [
 
 // North Washington at Curtis, from the 2078 position (2026 and 2025 south of it).
 dbSurvey('North Washington Street', [199.46, 2795.12], [
-  // Old fuel canopy: a flat white canopy with a deep rounded white fascia on
-  // six round columns over the empty pump islands (2078, 2026, 2025). The
-  // red stripe along the fascia's foot is not drawn, and the columns, dark
-  // grey in the photos, take the fascia's white (a carport's posts and cover
-  // share the trim colour).
+  // Old fuel canopy: a flat white canopy with a deep fascia, a dark strip along its top
+  // edge, on six dark grey columns over the empty pump islands (2078, 2026, 2025).
+  // The red stripe along the fascia's foot is not drawn.
   [430583175, [2078, 2026, 2025], {
     style: { roofColour: '#efefec', wallColour: '#efefec', trim: '#ecece8', roofMaterial: 'metal' },
-    cover: { coverThickness: .95, coverPostWidth: .34, coverPosts: [
+    cover: { coverThickness: .95, coverPostWidth: .34, coverPostColour: '#3d434b', coverCapColour: '#454b54', coverPosts: [
       [173.79, 2784.93], [173.63, 2787.92], [180.78, 2785.30], [180.62, 2788.30], [187.77, 2785.68], [187.61, 2788.68]] },
   }],
 ]);

@@ -1,6 +1,7 @@
 // Round five: buildings along capture route 1, matched to the December 2026 street pictures, one by one.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, shrub, wainscot, frame,
-  at, sash, door, drain, porch, bush, fence } from './photo-kit.js';
+  at, sash, door, lamp, drain, porch, bush, fence } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const homes = [], light = [], gone = [];
 const white = '#eeeeea', trim = '#f2f2ee';
@@ -462,7 +463,7 @@ picture(4562, 'Jackson Street', [-326.72, 1743.29], [
   }],
 ], [
   // White board-sided cottage, grey-brown roof.
-  [345412837, { ...plain, wall: 'siding', wallColour: '#e9e9e6', roofColour: '#96908b', trim, porch: 'full', porchPosts: trim }],
+  [345412837, { ...plain, wall: 'siding', wallColour: '#e9e9e6', roofColour: '#96908b', trim, porch: 'full', porchPosts: trim }, { parts: sections(-1.5613, 230.24, [-363.39, 1765, 9.75, 11.25, 2.23, 5.15], [-363.24, 1767.81, 8.5, 5.63, 2.23, 4.43, 'gable', 'd']) }],
 ]);
 
 P = lot(-331.8, 1713.38, 3.148, 230.108, 230.14, 24); Q = lot(-350.09, 1712.78, 3.148, 230.115, 230.16, 24.5);
@@ -643,7 +644,7 @@ picture(4571, 'Walnut Street', [-46.93, 1597.36], [
   // Small white outbuilding with a white metal roof behind the fence.
   [935454045, { ...plain, wall: 'siding', wallColour: '#e9e9e5', roofColour: '#e2e4e5', roofMaterial: 'metal', trim }, {}, 4570],
   // White low-gabled two-storey bungalow with blue-grey window frames and a tall sided chimney.
-  [766173153, { ...plain, wall: 'siding', wallColour: white, roofColour: '#8f8379', trim: '#90a1af', chimney: 'stone' }, { parts: [A(-5, 5.1, -6.3, 6.3, 5.9, 7, 'gable', 'u')] }, 4595],
+  [766173153, { ...plain, wall: 'siding', wallColour: white, roofColour: '#8f8379', trim: '#90a1af', chimney: 'stone', form: 'two-storey', storeys: 2 }, { parts: sections(-1.573, 237.38, [-70.59, 1568.73, 10, 10.5, 5.7, 6.6], [-70.46, 1562.48, 10.5, 3, 2.9, 3.9, 'gable', 'd']), outline: [[-65.78, 1573.87], [-75.38, 1573.89], [-75.41, 1561.19], [-65.81, 1561.17]] }, 4595],
 ]);
 
 // ================================================= Cooper Street, east end
@@ -1410,6 +1411,1142 @@ P = lot(-526.34, 1246.42, 1.577, 234.917, 235.09, 18);
 picture(4619, 'Miller Street', [-504.75, 1263.71], [], [
   // Weathered yellow house deep under the cedars, faded red-brown roof.
   [380749688, { ...plain, wall: 'siding', wallColour: '#ddd2b0', roofColour: '#93776f', trim, porch: 'stoop' }, { storeys: 1.5 }],
+]);
+
+picture(4614, 'Jackson Street', [-184.42, 1741.25], [], [
+  // Pale grey-green cottage with crossed gables under the trees.
+  [1041734245, { ...plain, wall: 'siding', wallColour: '#dfe3da', roofColour: '#b9b6b0', trim, porch: 'full', porchPosts: trim }],
+]);
+
+// ================================================= Webster Street at Dickinson
+
+P = lot(-333.33, 1620.56, 3.14, 234.21, 234.25, 20.75); Q = lot(-351.38, 1619.13, 3.14, 234.28, 234.33, 22);
+picture(4629, 'Webster Street', [-354.43, 1645.27], [
+  // White cottage: a very wide low porch gable on slim posts, black iron rail, grey block base with a clipped hedge; drive down the left side.
+  [627474011, {
+    parts: [P(-5.6, 5.6, -4.5, 2.1, 3.7, 5.5, 'gable', 'u')],
+    style: siding(white, '#8d9095', trim), fit: inside(P.raise(.65, '#8b9396', 'block')), driveway: P.drive(-8.4, -3, 3), entryWalk: P.walk(4.4, 5.6),
+    add: [porch(.2, 1, 2.4, 'gable', 3, { roofRise: .8, gableSiding: true, postWidth: .15, colour: trim, railing: [.02, .66], railPattern: 'open', stepAt: .83, concreteColour: '#8b9396' }),
+      sash(.29, .9, null, .75, 1.35), door(.5, white, .8), sash(.7, .8, null, .75, 1.35), ...lights('left', [.2, .55, .85], .75, .8, 1.3), lamp(.42), lamp(.58)],
+    planting: [.33, .45, .57, .69].map(u => bush(u, 1.5, 1.1, '#2f4a24', 3)),
+  }],
+  // White pyramid-roofed cottage: hipped porch across the front, white balusters over a boarded grey-blue base, navy shutters, wide wooden steps at the right.
+  [363289426, {
+    parts: [Q(-5.7, 5.7, -9.8, 7.5, 3.4, 7.1, 'hip', 'v')],
+    style: siding('#ebe9e1', '#7b7c80', trim), fit: inside(Q.raise(.75, '#93a0a5', 'block')), entryWalk: Q.walk(4.2, 12.4, 1.3),
+    add: [porch(0, 1, 2.3, 'shed', 4, { hipped: true, roofRise: .45, colour: trim, postWidth: .16, railing: true, stepAt: .84, treadWidth: 1.7, stepRails: true, skirt: 'boards', skirtColour: '#9aa6aa', deckColour: '#8d999d' }),
+      { ...sash(.25, 1.15, '#232c4b', .6, 1.5) }, door(.52, '#2b2c30', .9), { ...sash(.79, 1.05, '#232c4b', .6, 1.5) }, sash(.7, .8, null, .8, 1.3, 'right'), sash(.3, .8, null, .8, 1.3, 'right')],
+    planting: [bush(.1, 2.6, 1.7, '#4a6630', 3.2), bush(.6, 1.2, .9, '#5f7f35', 3)],
+  }],
+]);
+
+P = lot(-332.1, 1664.33, 6.281, 232.71, 232.28, 16.5);
+picture(4630, 'Webster Street', [-354.43, 1645.27], [
+  // Long white cottage with slate-blue shutters down the side, black porch posts at the front behind a big clipped shrub.
+  [136048458, {
+    parts: [P(-5.8, 6.2, -6, 6, 3.5, 5.9, 'hip', 'v')],
+    style: siding(white, '#9b9d9f', trim), fit: P.raise(.7, '#a7a196', 'block'), entryWalk: P.walk(-2.5, 7.6),
+    add: [porch(.12, .46, 1.5, 'shed', 2, { roofRise: .4, colour: '#2e3033', trim, postWidth: .1, railing: [0, .5], railPattern: 'open', stepAt: .7 }), sash(.06, 1, null, .8, 1.3), sash(.22, .9, null, .8, 1.3), door(.35, white, .7), sash(.56, 1, '#5e6c78', .8, 1.3), sash(.84, 1, '#5e6c78', .8, 1.3),
+      ...[.24, .5, .71].map(u => sash(u, .85, '#5e6c78', .8, 1.45, 'right'))],
+    planting: [bush(.7, 3.4, 2.4, '#3a5a2a', 2.2), bush(.52, 1.8, 1.3, '#4a6630', 1.6)],
+  }],
+], [
+  // White front-gabled cottage, tan shingles, flag by the porch.
+  [185397736, { ...plain, wall: 'siding', wallColour: white, roofColour: '#a79b90', trim, porch: 'stoop', frontGable: true }],
+]);
+
+P = lot(-369.93, 1666.79, 6.281, 232.627, 232.58, 18.75);
+picture(4631, 'Webster Street', [-354.43, 1645.27], [
+  // Blue-grey lap-sided bungalow: broad side gable with a louvre, white-railed porch on white brick piers with rose caps, long blue-grey steps at the right.
+  [322292766, {
+    parts: [P(-5.4, 5.4, -8.6, 6.3, 3.5, 6.1, 'hip', 'v'), P(-5.4, .4, -1.7, 6.3, 3.5, 5.6, 'gable', 'u')],
+    style: siding('#a7b1bb', '#807f80', trim), fit: inside(P.raise(.65, '#d9d8d3', 'block')), entryWalk: P.walk(3.9, 11.6),
+    add: [sash(.12, 1.25, null, .7, 1.45), porch(.25, 1, 2.2, 'shed', 3, { roofRise: .45, colour: trim, postWidth: .3, railing: true, stepAt: .82, treadWidth: 1.7, stepRails: true, postBase: { colour: '#dcd5cf', material: 'brick', width: .75, height: .95, toGrade: true }, concreteColour: '#8b9cab' }),
+      sash(.4, 1, null, .7, 1.45), door(.6, white, .7), sash(.82, 1, null, .7, 1.45), sash(.157, .85, null, .85, 1.4, 'left'), sash(.36, .75, null, 1.25, 1, 'left'), pair(.537, 1.7, .8, 1.5, 'left'), sash(.771, 1.05, null, .8, 1.5, 'left'), vent(.64, 3.85, 'left', .35, .6), drain(.02)],
+    planting: [bush(.1, 2.6, .9, '#5a7a33', 1.1), bush(.35, 2.8, 1, '#4a6630', 3), shrub(.8, .9, 1.3, 'left', '#3a5a34', .7), shrub(.3, 1.4, .8, 'left', '#5a7a33', .9), shrub(.58, 1, .7, 'left', '#5a7a33', .7)],
+  }],
+], [
+  // Tan bungalow next door, dark hipped roof, white tapered porch posts on brick.
+  [502161216, { ...plain, wall: 'siding', wallColour: '#a99d88', roofColour: '#7a797c', trim, porch: 'full', porchPosts: trim }],
+]);
+
+P = lot(-370.61, 1621.81, 3.14, 234.19, 234.09, 19.5);
+picture(4632, 'Webster Street', [-354.43, 1645.27], [
+  // Cream clapboard Craftsman, brown-red shingles and deep white eaves: porch gable with a big bracket, red-brick piers and brown rail, attic pair, long shed dormer on the side.
+  [33957598, {
+    storeys: 1.5, parts: [P(-4.9, 4.9, -1.8, 8.5, 3.85, 7.3, 'gable', 'v'), P(-4.9, 4.9, -8.6, -1.8, 3.6, 5, 'gable', 'u')],
+    style: siding('#e9dcb9', '#7e5f57', trim), fit: P.raise(.95, '#b9b2a4', 'block'), entryWalk: P.walk(.6, 12.4, 1.2),
+    add: [porch(.29, .97, 2.5, 'gable', 2, { roofRise: 1.05, gableSiding: true, gableColour: '#e9dcb9', colour: trim, balusterColour: '#7b3f31', trim, postWidth: .42, postColour: '#e9dcb9', railing: [.42, 1], stepAt: .22, treadWidth: 1.6, stepRails: true, concreteColour: '#7d8287', postBase: { colour: '#8d4636', material: 'brick', width: .62, height: .95, toGrade: true } }),
+      porch(0, .29, 2.5, 'flat', 1, { postAt: 0, colour: '#7b3f31', trim, postWidth: .42, postColour: '#e9dcb9', railing: [.1, 1], concreteColour: '#7d8287', postBase: { colour: '#8d4636', material: 'brick', width: .62, height: .95, toGrade: true } }),
+      pair(.3, 1.6, .7, 1.5), door(.53, '#5a3a2c', .4), pair(.77, 1.6, .7, 1.5), { ...framed(pair(.5, 1.7, 3.75, 1.05), '#ece8dc'), gable: true },
+      ...[[.064, .6, .75], [.145, .55, .75], [.36, .55, 1.15], [.466, .55, 1.4]].map(([u, w, h]) => sash(u, w, null, 2.65 - h, h, 'right')), sash(.28, 1.15, null, 1.1, 1.6, 'right'),
+      { kind: 'dormer', face: 'right', pos: P.world(3.5, 4.6), style: 'shed', w: 3.6, wallHeight: 1.05, rise: .45, layout: 'triple-vertical', windowHeight: .75 }],
+    planting: [bush(.62, 1.7, 1.2, '#33552a', 3.4), bush(.8, 1.7, 1.2, '#33552a', 3.4), bush(.12, .9, 2.1, '#2f4a24', 3.2), bush(.98, 1.8, 1.5, '#6a4038', 2), shrub(.2, 2.6, 1.3, 'right', '#3f5c2c', 1.2), shrub(.33, 2, 1.6, 'right', '#3a5a2a', 1.4)],
+  }],
+], [
+  // White corner house with columned porch on rough stone; the rest of it is blurred.
+  [94133477, { ...plain, wall: 'siding', wallColour: white, trim, porch: 'full', porchPosts: trim }],
+]);
+
+// ================================================= Sunset Avenue at Webster
+
+P = lot(-1070.64, 1614.45, -1.583, 226.427, 226.52, 19.25); Q = lot(-1061.37, 1623.55, -1.611, 225.383, 225.65, 28.25); A = lot(-1069.54, 1639.1, 3.087, 225.266, 225.37, 16);
+picture(4634, 'Sunset Avenue', [-1092.24, 1616.4], [
+  // Taupe lap-sided ranch with a front gable, broad white casings and a low brick-edged flower bed under the windows.
+  [1566973115, {
+    parts: [P(-6.4, 6.6, -4.4, 3.9, 2.9, 4.6, 'gable', 'u'), P(.2, 6.6, -.5, 4.35, 2.9, 4.4, 'gable', 'v')],
+    style: siding('#91867b', '#8c7871', trim), fit: base(.3, '#8f877c', 'block'),
+    add: [sash(.08, .9, null, 1.15, 1.2), pair(.315, 1.45, 1.15, 1.2), pair(.63, 1.7, .65, 1.75), door(.83, white, .7), sash(.94, .8, null, 1, 1.3), stoop(.78, .9, 1.1), ...lights('left', [.3, .7], .85, 1.1, 1.2)],
+    planting: [...[.05, .17, .26, .37, .45].map((u, i) => bush(u, .9, i % 2 ? .5 : .7, i % 2 ? '#5b6b3a' : '#3f5c2c', .8)), bush(.57, 1, .6, '#4a6630', .8), bush(.7, 1, .7, '#5b6b3a', .8)],
+  }, 4633],
+  // Its garage at the end of the drive, same taupe siding, white door.
+  [1558822000, {
+    kind: 'garage', from: 'house', parts: [Q(-3.3, 3.3, -5.2, 5.2, 2.7, 4.4, 'gable', 'v')], style: siding('#91867b', '#8c7871', trim), fit: base(.1), driveway: Q.drive(3.5, 5.3, 4.4),
+    add: [overhead(.64, 2.9, 2.1), man(.15)],
+  }],
+  // Cream ranch with a mauve-brown hipped roof, end-on to Sunset: triple window over a planter shelf, long wall of dark sashes, garage wing at the right.
+  [1512282869, {
+    style: siding('#e6e0cb', '#8d7a77', trim), fit: base(.35, '#dcd7c6', 'block'),
+    add: [...[.567, .71].map(u => sash(u, .8, null, .95, 1.35, 'back')), pair(.44, 1.4, .95, 1.35, 'back'), sash(.852, .9, null, 1.35, .9, 'back'), framed(three(.18, 3.6, 1.15, 1.15, 'left'), '#d9d3c4'), { ...overhead(.92, 1.9, 2, 'left'), wallAt: A.world(-9, 4.6) },
+      sash(.2, .9, null, .9, 1.3), door(.53, white, .7), sash(.88, 1.1, null, .9, 1.3), ...lights('right', [.3, .7])],
+    planting: [shrub(.9, 1.7, 1.6, 'back', '#4a5c30', 1.1), shrub(.18, 1.2, .8, 'left', '#2f3f24', 1), shrub(.27, 1.2, .8, 'left', '#2f3f24', 1), shrub(.36, 1.2, .9, 'left', '#2f3f24', 1)],
+  }],
+]);
+picture(4633, 'Sunset Avenue', [-1092.24, 1616.4], [], [
+  // Cream ranch seen from behind: red-brown roof, timber deck.
+  [1572185838, { ...plain, wall: 'siding', wallColour: '#e4e1d4', roofColour: '#8f5a51', trim }],
+]);
+
+P = lot(-1116.44, 1642.43, 3.111, 226.56, 226.58, 14.75); Q = lot(-1117.12, 1626.85, 1.53, 226.97, 227.11, 21.75);
+picture(4635, 'Sunset Avenue', [-1092.24, 1616.4], [
+  // White cottage facing Sunset: gabled entry porch at the left, two wide windows, garage door with four small lights, brick chimney.
+  [1638859513, {
+    style: siding(white, '#8f8f94', trim, { details: ['garage-windows'] }), fit: P.raise(.3, '#d9d8d2', 'block'),
+    add: [{ ...porch(.1, .42, 1.1, 'gable', 2, { roofRise: .8, gableSiding: true, colour: trim, postWidth: .13 }), face: 'right' }, sash(.2, 1.2, null, .85, 1.3, 'right'), door(.35, white, .7, 'right'), sash(.615, 1.35, null, .95, 1.3, 'right'), overhead(.825, 2.5, 2.05, 'right'),
+      ...lights('front', [.65, .88]), sash(.2, .9), ...lights('left', [.3]), stack(P.world(3, 1.5), 226.56, 4.9, '#8a4f3e', .5, .5)],
+    planting: [shrub(.27, 3.4, .8, 'right', '#33552a', 1.8)],
+  }],
+  // Butter-yellow ranch, near-black roof: recessed picture window over an oxblood panel, pale blue door, one red-brown shutter, white garage door and cracked concrete drive.
+  [1711439163, {
+    parts: [Q(-6.6, 6.5, -5.8, 5.6, 2.95, 4.5, 'gable', 'u')],
+    style: siding('#e9d9a4', '#4c4e56', trim), fit: base(.25), driveway: Q.drive(3.9, 5.5, 3.4),
+    add: [sash(.105, .75, null, 1.25, 1.35), boards('front', .14, .16, 1.2, 2.65, '#8d4a3c', 'panel'), door(.28, '#b4ccd1', .8), boards('front', .4, .455, 0, 2.55, '#c4b68b', 'siding'), boards('front', .455, .655, 0, 1.2, '#7a2f2c', 'panel', { vertical: true }), boards('front', .455, .655, 1.2, 2.55, '#8f4a40', 'panel'), framed(three(.56, 2.1, 1.3, 1.15), '#d9d8d2'), overhead(.808, 2.45, 2.1), sash(.35, .8, null, 1, 1.2, 'right')],
+    planting: [bush(.1, 2.6, 1.2, '#4b3a36', 1.3), bush(.25, 2.4, 1, '#5a4a3a', 1.4)],
+  }],
+]);
+picture(4636, 'Sunset Avenue', [-1092.24, 1616.4], [], [
+  // Pale yellow house behind a clipped hedge, rose-brown roof, screened porch.
+  [1550234771, { ...plain, wall: 'siding', wallColour: '#ece2bd', roofColour: '#93695f', trim, porch: 'recessed', shutters: null }],
+  // Cream house with a mottled stone garage end, rust-brown hipped roof, white porch posts.
+  [1645088544, { ...plain, wall: 'siding', wallColour: '#e8e0c9', roofColour: '#a5705c', trim, porch: 'full', porchPosts: trim }],
+]);
+
+// ================================================= Peacher Street at Webster
+
+P = lot(-1156.91, 1732.36, -1.523, 225.887, 225.92, 21.5);
+picture(4637, 'Peacher Street', [-1183.02, 1741.07], [
+  // White lap-sided house, russet shingles: gabled room with a wood-framed triple window, garage and porch door set back at the left, railway-tie bed in front.
+  [1556201830, {
+    parts: [P(-2.6, 7.8, -8.3, 6.9, 3, 5.6, 'hip', 'u'), P(-2, 3.6, 2, 8.2, 2.94, 4.3, 'gable', 'v'), P(-7.7, -2.6, -1.4, 5.4, 2.9, 4, 'gable', 'u')],
+    style: siding(white, '#a0685a', trim), fit: inside(base(.4, '#d8d6cf', 'block')), driveway: P.drive(-5.6, 5.4, 4.4),
+    add: [overhead(.115, 2.5, 2, 'front', '#e4e3de', { sill: -.3 }), door(.292, white, .5), framed(three(.555, 3.2, .95, 1.55), '#b79a86'), framed(sash(.86, .85, null, .95, 1.45), '#b79a86'), ...lights('right', [.25, .7], .9, .9, 1.35),
+      { kind: 'site-wall', poly: [[-1.6, 9.6], [7.4, 9.6], [7.4, 9.85], [-1.6, 9.85]].map(p => P.world(...p)), height: .3, colour: '#6b5143', material: 'wood', nearOnly: true }],
+    planting: [bush(.88, 2.4, 1.8, '#5f7f35', 3.6), bush(.96, 2.4, 2.3, '#5f7f35', 2.6)],
+  }, 4606],
+], [
+  // Blue-grey cottage behind the oak, pale grey shingles, white casings.
+  [1718810795, { ...plain, wall: 'siding', wallColour: '#8595a7', roofColour: '#a3a5a9', trim, porch: 'stoop' }],
+]);
+
+P = lot(-1160.07, 1750.45, -1.523, 225.17, 225.27, 19.25); Q = lot(-1163.78, 1764.19, -1.456, 224.976, 225.01, 16.75);
+picture(4638, 'Peacher Street', [-1183.02, 1741.07], [
+  // Bright white ranch, grey shingles: a wide front gable with triple window and octagonal louvre, dark glass door in the corner, garage at the left, broad white concrete drive.
+  [1560302293, {
+    parts: [P(-6.6, 6.6, -5.7, 3.9, 2.9, 4.9, 'gable', 'u'), P(.2, 6.6, -1, 5.7, 2.84, 5, 'gable', 'v')],
+    style: siding('#f3f3ef', '#94959a', trim, { details: ['garage-windows'] }), fit: inside(base(.25)), driveway: P.drive(-3.4, 3.9, 6),
+    add: [overhead(.125, 2.6, 2.05), door(.31, '#3a3436', .25), porch(.27, .5, 1.7, 'none', 0, { concreteColour: '#a86a55' }), three(.655, 2.8, .85, 1.45), sash(.89, .75, null, .9, 1.35), vent(.755, 3.9, 'front', .5, .5, '#dfe0dd'), lamp(.255), ...lights('left', [.6]), stack(P.world(-2.6, -.3), 225.17, 5.6, '#e9e8e4', .4, .4, 'block')],
+    planting: [bush(.58, 1.1, .9, '#5f7f35', .9), bush(.7, .9, .6, '#8aa04c', .9)],
+  }],
+  // Long white garage next door, grey-brown hipped roof, blank lap-sided flank.
+  [1646743698, {
+    kind: 'garage', from: 'house', style: siding(white, '#827873', trim), fit: base(.12), driveway: Q.gravel(-.2, 7.4, 3.4),
+    add: [overhead(.4, 2.6, 2.05), man(.88)],
+  }],
+]);
+
+P = lot(-1207.3, 1751.07, 1.618, 227.18, 227.2, 21.5);
+picture(4639, 'Peacher Street', [-1183.02, 1741.07], [
+  // White ranch, tan shingles, navy shutters: picture window and door at the left, clipped hedge, lower garage wing at the right with a row of lights, long concrete drive.
+  [1505032818, {
+    parts: [P(-7.2, 3.35, -3.6, 3.6, 3, 4.75, 'gable', 'u'), P(3.35, 7.2, -3.6, 3.3, 2.85, 4.5, 'gable', 'u')],
+    style: siding(white, '#a4958d', trim, { details: ['garage-windows'] }), fit: P.raise(.45, '#cfccc3', 'block'), driveway: P.drive(5.3, 3.4, 3.4),
+    add: [glass('front', .075, 1.5, .55, 1.65, '#ecebe6', [2, 1]), sash(.175, .7, null, .9, 1.25), door(.255, '#dfe5de', .8), sash(.443, .85, '#39455a', 1.05, 1.2), sash(.633, .85, '#39455a', 1.2, 1), overhead(.86, 2.5, 2.05, 'front', '#f1f0eb', { sill: -.35 }), stoop(.21, .3, 1.2),
+      ...lights('right', [.5]), ...lights('left', [.35, .7]), stack(P.world(.4, .2), 227.18, 5.5, '#4a4548', .5, .4)],
+    planting: [bush(.09, 2.2, .7, '#3a4a2c', .9), ...[.37, .48, .59, .68].map(u => bush(u, 1.9, .85, '#33472a', .9))],
+  }],
+], [
+  // Pale grey-blue house deep behind the spreading tree, white ramp rail.
+  [1611066662, { ...plain, wall: 'siding', wallColour: '#d9dfe4', roofColour: '#a5a6a9', trim, porch: 'stoop' }],
+]);
+
+P = lot(-1206.82, 1727.16, 1.618, 227.68, 227.7, 22.25);
+picture(4640, 'Peacher Street', [-1183.02, 1741.07], [
+  // Red-brown brick ranch, taupe hipped roof: white triple window, glazed entry in a shadowed recess, garage door with a row of lights at the right.
+  [1753624520, {
+    parts: [P(-8.2, 8.4, -4.5, 4.5, 2.85, 4.4, 'hip', 'u'), P(1.2, 5, 1, 4.8, 2.85, 3.9, 'hip', 'v')],
+    style: { ...redBrick('#8d6355', { roofColour: '#978982', trim }), roof: 'hip', details: ['garage-windows'] }, fit: P.raise(.4, '#875647', 'brick'), driveway: P.drive(6.6, 4.6, 3.2),
+    add: [sash(.14, .9, null, .95, 1.35), three(.465, 2.45, .95, 1.35), boards('front', .6, .785, 0, 2.5, '#6e4538', 'brick'), door(.635, '#e6e9e4', .15), sash(.592, .3, null, .15, 1.85), overhead(.875, 2.6, 2.05, 'front', '#f1f0eb', { sill: -.3 }), stoop(.6, .785, .7), drain(.02), ...lights('left', [.3, .7])],
+    planting: [bush(.02, 2.4, 2.2, '#5f7f35', .8)],
+  }],
+], [
+  // Grey-brown ranch, rust shingles, white casings and garage door.
+  [1763966998, { ...plain, wall: 'siding', wallColour: '#857e7a', roofColour: '#93604f', trim, garage: { type: 'attached', doors: 1, wide: false, side: 'right', faces: 'street', colour: '#efeee9' }, porch: 'recessed', porchPosts: trim }],
+]);
+
+// ================================================= Hillcrest Street
+
+P = lot(-1054.33, 2121.31, -1.586, 225.115, 225.26, 20.25);
+picture(4641, 'Hillcrest Street', [-1079.12, 2124.07], [
+  // Greige vinyl ranch, mottled grey shingles, cedar plank shutters round dark windows: low front gable, white door up steps, lower garage wing at the left, flower beds.
+  [1562146929, {
+    parts: [P(-7.7, -4.2, -1.3, 7, 2.75, 4.1, 'hip', 'u'), P(-4.2, 7.6, -1.3, 7, 3.1, 4.9, 'hip', 'u'), P(-4.7, 2.3, -7.2, -1.3, 2.9, 3.9, 'hip', 'u')],
+    style: siding('#d6d3c9', '#929197', trim), fit: P.raise(.5, '#b7b2a7', 'block'), driveway: P.drive(-6, 7, 3.4), entryWalk: P.walk(.8, 8.3),
+    add: [overhead(.12, 2.6, 2.05, 'front', '#f1f0eb', { sill: -.35 }), { ...framed(glass('front', .37, 2.3, .55, 1.75, '#2b2b2e', [3, 1]), '#2b2b2e'), shutters: '#b06a3c' }, door(.55, white, .95), { ...framed(sash(.665, .85, '#b06a3c', .85, 1.25), '#2b2b2e') }, { ...framed(sash(.9, .85, '#b06a3c', .85, 1.25), '#2b2b2e') },
+      peak(.625, 1, 1.25, .2), stoop(.49, .61, 1.2, { railing: [0, .12], colour: trim, concreteColour: '#8f8a80' }), lamp(.51), ...lights('right', [.3, .7]), stack(P.world(3.2, 1.5), 225.115, 5.7, '#e9e8e4', .6, .5, 'block')],
+    planting: [bush(.26, 1.6, 1.3, '#6f9038', 1), ...[.64, .71, .78, .85, .93].map((u, i) => bush(u, .8, i % 2 ? .4 : .55, i % 2 ? '#8f6a52' : '#5f7f35', 1.2))],
+  }, 4642],
+], [
+  // Tan ranch at the bend, russet roof, posts along a back porch.
+  [1751875851, { ...plain, wall: 'siding', wallColour: '#b8ad9f', roofColour: '#9c6f5d', trim, chimney: 'brick', porch: 'full', porchPosts: trim }],
+]);
+
+P = lot(-1056.47, 2139.44, -1.549, 225.696, 225.77, 18.5); Q = lot(-1055.16, 2157.32, -1.583, 225.991, 226.13, 19.75);
+picture(4642, 'Hillcrest Street', [-1079.12, 2124.07], [
+  // White ranch, pale grey hipped roof: garage thrust forward at the left, a wall of four tall lights, brick wainscot and tan porch slab, buff brick chimney.
+  [1694204597, {
+    parts: [P(-8.3, 8.3, -5.3, 4.1, 2.85, 4.7, 'hip', 'u'), P(-8.3, -3.8, -.5, 5.35, 2.85, 4.3, 'hip', 'v')],
+    style: siding('#f1f1ed', '#b1afac', trim), fit: inside(base(.35, '#c2ab88', 'block')), driveway: P.drive(-6, 5.4, 3.8), entryWalk: undefined,
+    add: [overhead(.13, 2.6, 2.05, 'front', '#f1f0eb', { sill: -.25 }), { ...glass('front', .37, 3, .65, 1.75, '#ecebe6', [4, 1]) }, wainscot('front', .5, 1, .75, '#a5644f'), door(.565, white, .95), sash(.66, .85, null, 1.05, 1), pair(.86, 1.7, .85, 1.4), porch(.28, .72, 1.4, 'none', 0, { concreteColour: '#d3bd97' }),
+      boards('front', .28, .46, 0, .55, '#a5644f', 'brick'), ...lights('left', [.18], .8, .9, 1.3), stack(P.world(.6, 0), 225.696, 5.4, '#c0a27a', .7, .5)],
+    planting: [bush(.76, .9, .7, '#5f7f35', .9), bush(.84, .8, .6, '#5f7f35', .9), bush(.94, 1, .8, '#5f7f35', .9)],
+  }],
+  // Slate-blue ranch, russet hipped roof, white garage front at the left and a brick chimney; the right half is behind maples.
+  [1526073288, {
+    style: siding('#8d9ca2', '#97685a', trim), fit: base(.3), driveway: Q.drive(-5.6, 6.2, 3.4),
+    add: [boards('front', 0, .28, 0, 2.7, '#efefeb', 'siding'), overhead(.14, 2.4, 2.05), door(.42, white, .5), pair(.62, 1.8, .8, 1.45), sash(.85, .9, null, .8, 1.35), ...lights('left', [.4], .8, .9, 1.2), stack(Q.world(-1.6, .4), 225.991, 5.3, '#8f4f3f', .6, .5)],
+    planting: [...[.36, .48, .6].map(u => bush(u, 2.2, .9, '#4a6630', 1)), bush(.75, 2, 1.4, '#3f5c2c', 1.1)],
+  }],
+]);
+
+P = lot(-1097.15, 2140.17, 1.593, 223.694, 223.77, 16);
+picture(4643, 'Hillcrest Street', [-1079.12, 2124.07], [
+  // Peach lap-sided ranch, warm grey hipped roof and brick chimney: open garage at the left, weathered deck rail with flower pots, white windows and door.
+  [1559044016, {
+    parts: [P(-8.8, 8.8, -4.9, 5, 3, 4.8, 'hip', 'u')],
+    style: siding('#d6ab92', '#9b9693', trim), fit: base(.35, '#b79681', 'block'), driveway: P.drive(-5.8, 5.2, 4.6),
+    add: [overhead(.15, 2.5, 2.05, 'front', '#3a3638', { openDepth: 5, sill: -.2 }), boards('front', .27, .37, 0, 2.55, '#a47862', 'siding'), three(.5, 2.5, .95, 1.4), door(.64, white, .8), sash(.755, 1, null, 1.1, 1.2), sash(.955, 1.1, null, .85, 1.5), sash(.11, 1, null, .85, 1.5, 'right'), sash(.75, .8, null, 1.3, .9, 'right'),
+      porch(.43, .8, 1.9, 'none', 0, { colour: '#8d857c', deckColour: '#8d857c', railing: true, stepAt: .84 }), stack(P.world(-.9, 1.6), 223.694, 5.5, '#93503f', .9, .5),
+      ...fences([[8.8, 1], [12, 1]].map(p => P.world(...p)), 1.6, '#8a7b69')],
+    planting: [bush(.4, .8, .6, '#6b8440', 1), bush(.56, .9, .5, '#a0605c', 2.4), bush(.86, .9, .7, '#5f7f35', .9), bush(.98, 1.2, .8, '#4a6630', 1)],
+  }],
+], [
+  // White ranch beyond the parked trucks, grey-brown shingles.
+  [1707627973, { ...plain, wall: 'siding', wallColour: white, roofColour: '#a09893', trim, porch: 'recessed' }],
+]);
+
+P = lot(-1097.44, 2121.55, 1.556, 223.13, 223.24, 16.5); Q = lot(-1097.78, 2103.48, 1.647, 222.312, 222.46, 16.75);
+picture(4644, 'Hillcrest Street', [-1079.12, 2124.07], [
+  // White ranch, tan shingles, black casings with cedar shutters: gabled garage at the left with a black door, long recessed porch, corner window at the right.
+  [1728240324, {
+    parts: [P(-7.6, 7.5, -4.6, 3.6, 2.95, 4.8, 'gable', 'u'), P(-7.6, -3.7, -1, 5.4, 2.9, 4.4, 'gable', 'v'), P(3, 7.5, -1, 4.55, 2.95, 4.65, 'gable', 'u')],
+    style: siding(white, '#ab9b8e', trim, { details: ['garage-windows'] }), fit: inside(base(.2)), driveway: P.drive(-5.6, 5.4, 4.6),
+    add: [overhead(.128, 2.7, 2.1, 'front', '#3b4046'), door(.305, '#e4e3dd', .25), boards('front', .345, .362, 1.3, 1.75, '#a9683c', 'panel'), { ...framed(three(.54, 2.5, .75, 1.45), '#2f3431'), shutters: '#a9683c' }, { ...framed(pair(.92, 1.4, .8, 1.45), '#2f3431'), shutters: '#a9683c' }, framed(sash(.12, .8, null, .8, 1.4, 'right'), '#2f3431'), sash(.7, .85, null, .9, 1.3, 'right'),
+      porch(.265, .7, 1.1, 'main', 2, { surveyedSupports: true, colour: trim }), drain(.705)],
+    planting: [bush(.86, 1.5, 1.6, '#5f8a2e', 1), bush(.76, .7, .35, '#a8503f', .7)],
+  }, 4643],
+  // Grey ranch, brown shingles: white garage door at the left, triple window, pale green storm door, stone veneer low on the projecting right-hand room.
+  [1687075972, {
+    parts: [Q(-8.3, 8.2, -4.7, 4, 3, 4.9, 'hip', 'u'), Q(3.2, 8.2, -1, 4.7, 3, 4.5, 'hip', 'v')],
+    style: siding('#979a9c', '#93807a', trim), fit: inside(base(.25)), driveway: Q.drive(-1, 4.6, 4.4),
+    add: [overhead(.105, 2.6, 2.05), three(.32, 2.6, .85, 1.35), door(.51, '#cfe0d8', .2), sash(.605, .85, null, 1.2, .95), pair(.855, 1.7, .85, 1.35), wainscot('front', .7, 1, .85, '#a9a59c', 'stone'), stoop(.46, .58, .9), ...lights('left', [.4])],
+  }],
+]);
+
+// ================================================= Grandview Street
+
+P = lot(-1265.86, 1742.58, -1.58, 229.201, 229.18, 19.25);
+picture(4645, 'Grandview Street', [-1290.97, 1767.51], [
+  // Greige lap-sided house, slate-blue shingles: small gabled entry with a dark door at the left, white window pair, maples in front.
+  [1692075563, {
+    parts: [P(-6.8, 6.8, -4, 4.4, 2.75, 5.1, 'hip', 'u'), P(-6.8, -3, .5, 6.1, 2.69, 4.2, 'gable', 'v'), P(-2.4, 2.6, -6.1, -4, 2.7, 3.5, 'hip', 'u')],
+    style: siding('#b7b1a9', '#5a6070', trim), fit: inside(P.raise(.35, '#8f8b84', 'block')), driveway: P.gravel(-3.6, 6.4, 3.4),
+    add: [door(.14, '#2c2e33', .5), stoop(.08, .2, 1), pair(.42, 1.7, .7, 1.5), sash(.72, .95, null, .8, 1.35), sash(.94, .85, null, .8, 1.35), ...lights('right', [.3, .55]), vent(.14, 3.1, 'front', .3, .4)],
+    planting: [bush(.02, 1.3, .9, '#c8cf5a', 1)],
+  }],
+], [
+  // Slate-blue house deep under the maples, white porch columns.
+  [1613836991, { ...plain, wall: 'siding', wallColour: '#97a1aa', trim, porch: 'full', porchPosts: trim }],
+]);
+
+P = lot(-1267.02, 1762.27, -1.58, 228.635, 228.82, 18); Q = lot(-1265.32, 1785.35, -1.58, 227.729, 227.77, 19.5);
+picture(4646, 'Grandview Street', [-1290.97, 1767.51], [
+  // Sea-green ranch under a ribbed grey metal roof, white casings: wide three-light window, dark glazed door, lower garage end with a screened opening, cracked concrete drive.
+  [1605846073, {
+    parts: [P(-9.4, 5.2, -4.7, 4.7, 2.85, 4.6, 'gable', 'u'), P(5.2, 9.4, -4.7, 4.5, 2.7, 4.3, 'gable', 'u')],
+    style: steelRoof(siding('#5b957f', '#a3a8b2', trim)), fit: base(.3, '#d4d5d0', 'block'), driveway: P.drive(7.2, 4.6, 4.6),
+    add: [sash(.07, .8, null, .95, 1.35), sash(.235, .8, null, 1.3, .9), glass('front', .48, 3.1, .85, 1.45, trim, [3, 1]), door(.715, '#33353a', .2), boards('front', .655, .672, .7, 2, '#e9e8e2', 'panel'), overhead(.89, 2.8, 2.15, 'front', '#4a4643', { panels: [1, 1] }), stoop(.67, .76, .9), ...lights('right', [.5])],
+    planting: [bush(.17, 1, .6, '#6b8440', .8), bush(.36, .9, .5, '#6b8440', .8)],
+  }, 4645],
+  // Grey-green ranch, weathered grey shingles: garage set back at the left, charcoal-shuttered triple window, small porch with a flag on the rail, gabled end room.
+  [1558589046, {
+    parts: [Q(-7.9, -3.6, -5.1, 3.4, 2.6, 3.9, 'gable', 'u'), Q(-3.6, 8, -5.1, 4.9, 2.75, 4.7, 'gable', 'u')],
+    style: siding('#a9b6b4', '#a09f98', trim), fit: inside(Q.raise(.4, '#9aa29f', 'block')), driveway: Q.drive(-4.4, 3.6, 5),
+    add: [overhead(.12, 2.6, 2.05, 'front', '#f1f0eb', { sill: -.25 }), { ...triple(.4, 2.5, .8, 1.45), shutters: '#6b7070' }, door(.605, white, .85), { ...sash(.775, .85, '#6b7070', .95, 1.25) }, sash(.88, .85, null, .95, 1.25), peak(.69, 1, 1, .4), porch(.53, .69, 1.2, 'none', 0, { colour: '#5d6262', railing: [0, .4], stepAt: .7 }),
+      { ...sash(.91, .6, null, .85, 1.35, 'left'), wallAt: Q.world(-3.6, 4.2) }, sash(.35, .7, null, 1.1, 1, 'left'), ...lights('right', [.3, .7]),
+      ...Array.from({ length: 7 }, (_, i) => boards('front', .72, .83, .06 + i * .11, .17 + i * .11, i % 2 ? '#eeeae4' : '#b0444a', 'panel', { out: .12 })), boards('front', .72, .765, .45, .83, '#34466f', 'panel', { out: .14 })],
+    planting: [bush(.33, 1, .7, '#6b8440', .9), bush(.52, 1.2, .8, '#6b8440', .9), bush(.95, .8, .5, '#5f7f35', .8)],
+  }],
+]);
+
+P = lot(-1315.99, 1782.3, 1.562, 227.889, 227.67, 23.75);
+picture(4647, 'Grandview Street', [-1290.97, 1767.51], [
+  // Barn-red house, rose-brown shingles, white shutters: broad gabled wing forward at the right, garage and white-railed ramp in the corner, brick chimney.
+  [1707600843, {
+    parts: [P(-8.9, 8.8, -4.2, 4.2, 3.3, 4.6, 'hip', 'u'), P(-.5, 8.9, -4, 8.1, 3.24, 5.2, 'gable', 'v'), P(1.3, 6.7, -8, -4.1, 3.2, 3.35, 'flat', 'u')],
+    style: siding('#83403a', '#ad9288', trim), fit: inside(P.raise(.4, '#6f3531', 'block')), driveway: P.drive(-5.3, 4.3, 3.6),
+    add: [overhead(.2, 2.5, 2.05, 'front', '#ecebe6', { sill: -.25 }), door(.42, white, .7), { ...sash(.61, 1.1, white, 1.05, 1.1) }, { ...pair(.85, 1.6, 1.05, 1.1), shutters: white }, porch(.31, .47, 1.7, 'none', 0, { colour: trim, railing: [0, 1], deckColour: '#a9a69e' }),
+      sash(.07, .7, null, 1.1, 1.15, 'right'), pair(.175, 1.6, 1.1, 1.15, 'right'), sash(.33, .7, null, 1.1, 1.15, 'right'), stack(P.world(5, .5), 227.889, 6, '#6e4a42', .7, .6)],
+    planting: [bush(.8, 1.6, .9, '#4a4a35', .9), bush(.93, .9, .8, '#4a6630', .8)],
+  }],
+], [
+  // Sage board-and-batten ranch, white gable, rust-tinted shingles.
+  [1735611447, { ...plain, wall: 'siding', wallColour: '#a7b8ae', roofColour: '#b09184', trim, garage: { type: 'attached', doors: 1, wide: false, side: 'right', faces: 'street', colour: '#eceae4' }, porch: 'recessed', porchPosts: trim }, {}, 4990],
+]);
+
+P = lot(-1313.32, 1760.22, 1.562, 228.7, 228.85, 21); Q = lot(-1310.82, 1735.08, 1.562, 229.003, 229.41, 18.25);
+picture(4648, 'Grandview Street', [-1290.97, 1767.51], [
+  // Long white shake ranch, salmon hipped roof, fretted brown shutters: big clipped hedge, three-light window, blue-grey door and a white double garage at the right.
+  [1568149572, {
+    parts: [P(-9.8, 9.8, -5.1, 4.3, 3, 5, 'hip', 'u'), P(3.2, 9.8, -2, 5.15, 2.94, 4.7, 'hip', 'v')],
+    style: siding('#ebeae2', '#bb867b', trim), fit: inside(P.raise(.45, '#dcdedd', 'block')), driveway: P.drive(6.6, 5.2, 5.6),
+    add: [sash(.085, .95, '#5d463f', .95, 1.25), sash(.235, .95, '#5d463f', .95, 1.25), glass('front', .372, .8, 1.35, .85, trim, [1, 1]), glass('front', .52, 3.2, .7, 1.55, '#e2e4de', [3, 1]), boards('front', .428, .436, .8, 2.3, '#5d463f', 'panel'), door(.632, '#6f8288', .45), overhead(.835, 4.8, 2.1, 'front', '#f1f0eb', { sill: -.3 }), stoop(.6, .66, .8), ...lights('left', [.3, .7], .85, .95, 1.25)],
+    planting: [...[.2, .265, .33, .395, .455].map(u => bush(u, 2.1, 1.75, '#33552a', 1.5)), bush(.98, 1.4, 1.6, '#5a5a3a', .8), bush(.69, .5, .5, '#a0605c', .6)],
+  }],
+  // Red-brown brick ranch, pale grey hipped roof: high strip window, a wall of four white-framed lights, deep porch recess beside the forward brick wing.
+  [1567171738, {
+    parts: [Q(-8.7, 8.7, -5.7, 4, 2.9, 4.9, 'hip', 'u'), Q(3.7, 8.7, -2, 5.8, 2.84, 4.4, 'hip', 'v')],
+    style: { ...redBrick('#8f6051', { roofColour: '#b7b4ad', trim }), roof: 'hip' }, fit: inside(Q.raise(.2, '#7d5346', 'brick')), driveway: Q.gravel(-3, 4.6, 3),
+    add: [glass('front', .15, 2.6, 1.45, .75, '#e9e8e2', [3, 1]), door(.3, '#e4e6e0', .25), glass('front', .45, 3, .75, 1.4, '#ecebe6', [4, 1]), boards('front', .56, .7, 0, 2.5, '#6a463b', 'brick'), door(.64, white, .6), sash(.85, .9, null, 1, 1.2)],
+    planting: [...[.06, .16, .27, .38, .48].map(u => bush(u, 2, 1, '#4a6630', 1)), bush(.75, 1.7, 1.6, '#7d9a34', 1.2)],
+  }],
+]);
+
+// ================================================= Rosewood Lane
+
+P = lot(-805.33, 2036.78, 3.146, 232.375, 232.46, 23.5);
+picture(4649, 'Rosewood Lane', [-816.23, 2062.35], [
+  // Pale blue-grey ranch, grey shingles: white double garage at the left, raised porch with white newels and red flower boxes, dark-shuttered windows behind a big maple.
+  [553237192, {
+    parts: [P(-11.4, -5.7, -2, 7.6, 2.75, 4.3, 'gable', 'u'), P(-5.7, 11.4, -2.2, 6.6, 3.1, 4.9, 'gable', 'u'), P(2.4, 11.3, -7.7, -2.2, 3, 4.6, 'gable', 'v')],
+    style: siding('#c9d0d6', '#a7a8a8', trim), fit: inside(P.raise(.6, '#a9a69e', 'block')), driveway: P.drive(-8.4, 7.6, 5.8),
+    add: [overhead(.125, 4.7, 2.1, 'front', '#efeee9', { sill: -.5 }), sash(.285, .85, null, .85, 1.25), door(.355, '#4a3f3c', .3), { ...triple(.455, 2.3, .75, 1.4), shutters: '#454b58' }, { ...pair(.615, 1.5, .75, 1.4), shutters: '#454b58' }, sash(.82, .95, '#454b58', .75, 1.35),
+      porch(.255, .45, 1.8, 'none', 0, { colour: trim, railing: true, stepAt: .5, stepRails: true, concreteColour: '#a9a498' }), lamp(.32), ...[.28, .42].map(u => ({ kind: 'cladding', face: 'front', u0: u - .016, u1: u + .016, y0: .82, y1: .98, colour: '#a0483c', material: 'panel', out: 1.72 })), ...lights('right', [.3, .7]), vent(.66, 3, 'left', .4, .5)],
+    planting: [bush(.48, 1.4, .6, '#6b8440', 1.2), bush(.86, 1.2, .8, '#4a6630', .9)],
+  }],
+], [
+  // Orange-red brick ranch on the corner, grey hipped roof and tall brick chimney.
+  [189236264, { ...plain, wall: 'brick', wallColour: '#a9664f', roofColour: '#a6a29d', trim, chimney: 'brick', windows: 'picture' }],
+]);
+
+P = lot(-804.7, 2084.11, 1.562, 231.759, 231.86, 39.25);
+picture(4650, 'Rosewood Lane', [-816.23, 2062.35], [
+  // Greige lap-sided ranch, grey hipped roof, navy shutters; it faces Rosewood with the garage forward at the left, white glazed door and a low timber rail.
+  [960749326, {
+    parts: [P(-5.8, 3.2, -7.8, 7.7, 3, 4.9, 'hip', 'v'), P(-1, 5.8, 2.9, 7.7, 2.94, 4.1, 'hip', 'u')],
+    style: siding('#bcb4a7', '#a5a3a1', trim), fit: base(.3, '#b3ab9c', 'block'),
+    driveway: { path: [P.world(6, 5.3), P.world(14, 5.3), P.world(20, 6.5)], widths: [3.4, 3.6, 4], material: 'concrete' },
+    add: [overhead(.13, 2.4, 2.05, 'right', '#e9e6de'), { ...three(.52, 2.4, .85, 1.35, 'right'), shutters: '#44586e' }, door(.695, white, .5, 'right'), sash(.92, .9, '#44586e', .85, 1.35, 'right'), wainscot('right', .77, 1, .55, '#b7ab8f'), { ...porch(.33, .74, 1.5, 'none', 0, { colour: '#8d7c66', railing: [0, .82], railPattern: 'horizontal', stepAt: .88, concreteColour: '#aaa69c' }), face: 'right' },
+      sash(.3, .9, null, .85, 1.3), sash(.7, .9, null, .85, 1.3), ...lights('back', [.3, .7]), ...lights('left', [.25, .5, .75])],
+    planting: [shrub(.8, 2.1, 1.7, 'right', '#4a7030', 1.5), shrub(.95, 1.9, .8, 'right', '#5f7f35', 1.2)],
+  }],
+], [
+  // Rust-roofed brick house behind the parked camper.
+  [948131536, { ...plain, wall: 'brick', wallColour: '#ad7a63', roofColour: '#9b6c5b', trim, chimney: 'brick' }],
+]);
+
+P = lot(-829.66, 2087.61, 1.562, 231.579, 231.61, 30);
+picture(4651, 'Rosewood Lane', [-816.23, 2062.35], [
+  // Cream-white ranch along Rosewood, taupe shingles: lower garage wing with a door and slider at the left, dark triple window, iron storm door, brick chimney.
+  [37280617, {
+    parts: [P(-5.2, 4.7, 2.3, 9.9, 2.75, 4.2, 'gable', 'v'), P(-5.2, 5.3, -9.9, 2.3, 3, 4.9, 'gable', 'v')],
+    style: siding('#ebe8dc', '#ac9d90', trim), fit: inside(P.raise(.3, '#a9a498', 'block')),
+    driveway: { path: [P.world(5.4, 1.2), P.world(11, 1), P.world(17.5, .2)], widths: [6.5, 6, 5], material: 'asphalt' },
+    add: [sash(.07, .8, null, .95, 1.2, 'right'), man(.2, 'right', '#e4e2da'), pair(.29, 1.5, 1.05, 1, 'right'), { ...framed(three(.47, 2.6, .65, 1.6, 'right'), '#e9e6dc') }, door(.625, '#e9e9e4', .2, 'right'), { ...pair(.85, 1.6, .85, 1.35, 'right'), shutters: '#5a5450' }, { ...porch(.38, .7, 1.2, 'none', 0, { concreteColour: '#b5a99c' }), face: 'right' },
+      sash(.3, .9, null, .95, 1.2), sash(.7, .9, null, .95, 1.2), vent(.5, 3.5, 'front', .3, .5), ...lights('left', [.2, .5, .8]), ...lights('back', [.3, .7]), stack(P.world(.4, .4), 231.579, 5.9, '#8f5a49', .5, .5)],
+    planting: [...[.76, .82, .88, .94].map(u => shrub(u, 1.2, .8, 'right', '#8fa63e', 1.2))],
+  }],
+], [
+  // White house behind the oaks, pale roof.
+  [834468955, { ...plain, wall: 'siding', wallColour: '#ecebe6', roofColour: '#bfc0c0', trim }],
+]);
+
+P = lot(-827.15, 2039.3, 3.146, 231.451, 231.39, 21);
+picture(4652, 'Rosewood Lane', [-816.23, 2062.35], [
+  // Cream vinyl ranch, very pale shingles, two front gables with scalloped peaks: recessed porch with a blue fan-light door and red bench, white garage door at the right.
+  [655812821, {
+    parts: [P(-7.8, 7.8, -5.2, 3.7, 3.05, 5, 'gable', 'u'), P(-7.8, -3.1, -1, 5.3, 2.99, 4.1, 'gable', 'v'), P(3.3, 7.8, -1, 5.3, 2.99, 4.2, 'gable', 'v')],
+    style: siding('#e6e1ca', '#c9c8c3', trim), fit: inside(P.raise(.4, '#a9a498', 'block')), driveway: P.drive(5.5, 5.3, 3.4), entryWalk: undefined,
+    add: [framed(pair(.15, 1.4, .95, 1.35), '#dfe0dc'), door(.49, '#456699', 1.2), three(.63, 2.1, .85, 1.35), overhead(.86, 2.6, 2.05, 'front', '#f1f0eb', { sill: -.2 }), porch(.305, .71, 1.5, 'none', 0, { concreteColour: '#b8ae9d', stepAt: .3 }),
+      boards('front', .585, .685, .32, .42, '#a83a36', 'panel', { out: .55 }), boards('front', .585, .685, .55, .98, '#a83a36', 'panel', { out: .3 }), lamp(.535), ...lights('right', [.3, .7]), stack(P.world(3.6, -.8), 231.451, 5.7, '#7d7a76', .5, .4)],
+    planting: [bush(.08, 1.1, .6, '#7d5a4a', 1), bush(.24, 1.8, .7, '#a9b84a', 1.1), bush(.72, .8, .5, '#6b8440', 2), bush(.97, 1.4, .8, '#a9b84a', 1.1), bush(.45, .8, .5, '#a0605c', 2), shrub(.2, 3, 2.4, 'right', '#4a7030', 1.6)],
+  }],
+], [
+  // Taupe ranch, brown shingles and shutters, white ramp rail.
+  [162255546, { ...plain, wall: 'siding', wallColour: '#b0a294', roofColour: '#a29387', trim, shutters: '#66534a', porch: 'recessed' }],
+]);
+
+// ================================================= Bryan Street
+
+P = lot(-996.77, 1218.87, 3.14, 233.648, 234.02, 19.75); Q = lot(-976.12, 1217.9, 3.273, 233.831, 234.11, 21.25);
+picture(4653, 'Bryan Street', [-1002.7, 1240.15], [
+  // Pale blue-grey vinyl ranch, silver shingles: big picture window, white door, red-brick planter wall, two beige garage doors in a slightly lower wing.
+  [75593287, {
+    parts: [P(-9.6, 3, -4.9, 4.9, 3.35, 5.2, 'gable', 'u'), P(3, 9.5, -4.9, 4.8, 3.25, 4.9, 'gable', 'u')],
+    style: siding('#c8d0d6', '#c5c8cb', trim), fit: P.raise(.35, '#8d8a85', 'block'), driveway: P.drive(6, 4.9, 6), entryWalk: P.walk(-1.8, 6),
+    add: [glass('front', .148, 3.1, .85, 1.5, '#ecebe6', [1, 1]), door(.41, white, .75), sash(.615, .85, null, 1.45, .95), wainscot('front', .465, .66, 1.3, '#a05a48'), overhead(.715, 1.9, 2.1, 'front', '#cdc4af', { sill: -.25 }), overhead(.885, 2.7, 2.1, 'front', '#cdc4af', { sill: -.25 }), porch(.3, .47, 1.6, 'none', 0, { concreteColour: '#c9b795', stepAt: .7 }), lamp(.36),
+      ...lights('right', [.4]), ...lights('left', [.3, .7]), stack(P.world(-4.4, -.8), 233.648, 6.1, '#a05a48', 1.2, .6), { kind: 'site-wall', poly: [[-5.2, 6], [-3.9, 6], [-3.9, 6.8], [-5.2, 6.8]].map(p => P.world(...p)), height: .45, colour: '#9c5a4a', material: 'brick', nearOnly: true }],
+    planting: [bush(.24, 1.1, 1.1, '#8aa04c', 1.5), bush(.5, 1.6, .4, '#5f7f35', .8)],
+  }, 4656],
+  // White lap-sided house, russet shingles: side gable, broad front gable over a cluttered porch recess, two sashes at the right.
+  [74750724, {
+    parts: [Q(-8.3, 8.7, -3, 4.9, 3.3, 4.8, 'gable', 'u'), Q(-8.2, 1.2, -1, 5.8, 3.24, 4.8, 'gable', 'v'), Q(-9, -2.2, -5.1, -3, 3.1, 3.7, 'hip', 'u')],
+    style: siding(white, '#9a7468', trim), fit: inside(Q.raise(.35, '#c9c7c0', 'block')), driveway: Q.drive(5.4, 5, 3.2),
+    add: [boards('front', .36, .55, 0, 2.55, '#b9bab8', 'panel'), door(.4, white, .7), sash(.47, 1, null, .75, 1.4), boards('front', .53, .542, 0, 2.6, '#6a4a42', 'panel', { out: .1 }), pair(.61, 1.3, .8, 1.4), sash(.75, .9, null, 1.05, 1.15), sash(.89, .85, null, .85, 1.4), vent(.62, 3.3, 'left', .45, .5, '#6d6f74'), sash(.8, .7, null, 1.2, 1, 'left'), sash(.3, .85, null, .9, 1.3, 'left')],
+    planting: [bush(.13, 2, 2.4, '#8aa04c', 1.3), bush(.25, 2.5, 1.9, '#3f6630', 1.8)],
+  }],
+]);
+
+P = lot(-996.54, 1264.53, 6.281, 235.107, 235.11, 19.25);
+picture(4654, 'Bryan Street', [-1002.7, 1240.15], [
+  // White ranch over a tan brick base, grey-green shingles: charcoal front gable with a white louvre, oval-light door, dark shutters, brick garage end, black iron rail.
+  [71906595, {
+    parts: [P(-7.2, 7.2, -6.2, 4.8, 3.1, 4.9, 'gable', 'u'), P(-7.2, -1.1, -1, 6.2, 3.04, 4.7, 'gable', 'v')],
+    style: siding(white, '#929c98', trim, { wall2: { material: 'siding', colour: '#353841', where: 'gables' } }), fit: inside(P.raise(.45, '#9c7a6a', 'brick')), driveway: P.drive(5.5, 5, 4),
+    add: [glass('front', .135, 2.7, 1, 1.45, trim, [2, 1]), door(.472, '#3b3f42', .55), { ...pair(.615, 1.6, 1.05, 1.15), shutters: '#383b42' }, boards('front', .735, 1, -.05, 2.75, '#b38f7a', 'brick'), overhead(.87, 2.9, 2.15, 'front', '#f1f0eb', { sill: -.35 }), wainscot('front', 0, .42, .65, '#8f7265'), wainscot('front', .5, .735, .85, '#ad8570'), vent(.21, 3.1, 'front', .6, .7),
+      stoop(.43, .54, 1.5, { concreteColour: '#b5ad9d', colour: '#2b2b2d', railing: [0, .18] }), stack(P.world(.6, -1), 235.107, 5.6, '#8a6152', 1.3, .7), ...lights('right', [.4]), ...lights('left', [.3, .7])],
+  }],
+], [
+  // Tan brick ranch behind the spreading redbud, light brown hipped roof, tall brick chimney.
+  [70214660, { ...plain, wall: 'brick', wallColour: '#b08b70', roofColour: '#b28f79', trim, chimney: 'brick' }],
+]);
+
+P = lot(-1019.69, 1263.01, 6.281, 234.76, 234.99, 17.75);
+picture(4655, 'Bryan Street', [-1002.7, 1240.15], [
+  // Cream-white ranch, brown shingles, navy shutters: gabled garage at the left with ivy up its side, crimson door, triple window, broken concrete drive.
+  [78720640, {
+    parts: [P(-7.5, 7.5, -4.5, 3.9, 2.95, 4.7, 'gable', 'u'), P(-7.5, -3.4, -1, 4.6, 2.89, 4.3, 'gable', 'v')],
+    style: siding('#eae7dc', '#958179', trim), fit: inside(P.raise(.3, '#a9a498', 'block')), driveway: P.drive(-5.6, 4.6, 3.4),
+    add: [overhead(.12, 2.5, 2.05, 'front', '#f3f2ee', { sill: -.2 }), door(.31, '#a03238', 1.4), triple(.475, 2.4, .8, 1.4), sash(.725, .85, '#3b4358', 1.05, 1.05), sash(.875, .85, '#3b4358', .75, 1.35), porch(.275, .62, 1.3, 'none', 0, { concreteColour: '#a08a7a', stepAt: .2 }), ...lights('right', [.3, .7]), ...lights('left', [.3])],
+    planting: [shrub(.85, 2.6, 2.7, 'left', '#4a6630', .7), bush(.02, 1.2, 1.6, '#4a6630', .7)],
+  }],
+], [
+  // White ranch, tan-rose shingles, dark shutters, long shrub bed.
+  [71214321, { ...plain, wall: 'siding', wallColour: white, roofColour: '#b08c7b', trim, shutters: '#454a58', porch: 'stoop', shrubs: 'row' }, {}, 4688],
+]);
+
+P = lot(-1017.87, 1219.7, 3.14, 232.958, 233.36, 19);
+picture(4656, 'Bryan Street', [-1002.7, 1240.15], [
+  // Pale grey vinyl ranch, grey shingles: gabled room with a high strip window, shadowed porch, garage wing at the right, broad concrete apron, brick chimney.
+  [70659936, {
+    parts: [P(-9.2, 5.3, -4.4, 3.9, 3.5, 5, 'gable', 'u'), P(5.3, 9.2, -4.4, 4.2, 3.4, 4.8, 'gable', 'u'), P(-9.2, -3.3, -1, 4.4, 3.44, 4.7, 'gable', 'v')],
+    style: siding('#c9ced1', '#a9a6a7', trim), fit: inside(P.raise(.3, '#a3a19b', 'block')), driveway: P.drive(4, 4.4, 8),
+    add: [glass('front', .165, 1.8, 1.65, .7, trim, [3, 1]), boards('front', .325, .53, 0, 2.6, '#a9adae', 'siding'), door(.39, white, .7), sash(.475, .85, null, 1.05, 1.15), glass('front', .605, .95, 1.5, .7, trim, [2, 1]), sash(.72, 1, null, 1.05, 1.2), overhead(.905, 2.5, 2.1, 'front', '#f1f0eb', { sill: -.2 }), stoop(.33, .53, .6), lamp(.815),
+      sash(.38, .85, null, 1.05, 1.1, 'right'), vent(.5, 3.5, 'right', .35, .5), stack(P.world(-1.6, .2), 232.958, 6, '#9c5542', .5, .5)],
+  }],
+], [
+  // White hipped ranch next door, grey shingles, black shutters, juniper bed and ramp.
+  [76497411, { ...plain, wall: 'siding', wallColour: white, roofColour: '#a9a9ab', trim, shutters: '#33383a', porch: 'recessed', shrubs: 'row' }, {}, 4687],
+]);
+
+// ================================================= Jansen Street
+
+P = lot(-1499.67, 1404.31, -.0296, 217.79, 217.79, 15.75); Q = lot(-1498.97, 1425.88, -1.5957, 217.8, 217.8, 19.5);
+picture(4657, 'Jansen Street', [-1522.77, 1436.49], [
+  // Powder-blue ranch, weathered brown roof; its long side faces Jansen Street: glazed door, maroon-shuttered triple window, garage at the near end under a higher gable.
+  [2062869633, {
+    parts: [P(-4.2, 4.1, -2.6, 9, 2.75, 4.1, 'gable', 'v'), P(-4.3, 4.3, -9, -2.6, 2.85, 4.4, 'gable', 'v')],
+    style: siding('#bccbd2', '#8f8a86', trim), fit: base(.3, '#9aa3a6', 'block'),
+    driveway: { path: [P.world(4.4, -6.3), P.world(9.5, -5.6), P.world(17.6, -1.5)], widths: [3, 2.8, 2.8], material: 'concrete' },
+    add: [sash(.12, .9, null, .85, 1.35, 'right'), door(.245, '#3c4145', .2, 'right'), { ...three(.45, 2.6, .85, 1.35, 'right'), shutters: '#5c3540' }, { ...pair(.63, 1.3, .85, 1.35, 'right'), shutters: '#5c3540' }, overhead(.855, 2.6, 2.1, 'right', '#f1f0eb', { sill: -.15 }),
+      pair(.36, 1.7, .9, 1.05, 'back'), vent(.5, 3, 'back', .6, .75, '#5d6b75'), ...lights('front', [.3, .7]), ...lights('left', [.3, .7])],
+    planting: [shrub(.35, 1, .5, 'right', '#8a4a50', 1), shrub(.7, 1.1, .5, 'right', '#4a4a45', 1)],
+  }],
+  // White vinyl ranch, pale grey hipped shingles: charcoal shutters, recessed grey door beside a wide double garage under a higher hip, and a broad concrete apron.
+  [1835864167, {
+    parts: [Q(-10.05, 10.05, -5.9, 4, 2.95, 4.5, 'hip', 'u'), Q(-1, 10.05, -5, 6, 2.89, 5, 'hip', 'u')],
+    style: siding(white, '#c0c1c2', trim), fit: inside(Q.raise(.35, '#cfcec8', 'block')), driveway: Q.drive(6, 6, 6.6),
+    add: [{ ...pair(.135, 1.6, 1.15, 1), shutters: '#5b5d62' }, { ...glass('front', .35, 3, .85, 1.45, trim, [3, 1]) }, boards('front', .268, .28, .8, 2.35, '#5b5d62', 'panel'), door(.585, '#8f979d', .5), overhead(.81, 5, 2.15, 'front', '#f3f2ee', { sill: -.3 }), boards('front', .515, .525, .2, 1.3, '#4a3d38', 'panel', { out: .1 }), stoop(.47, .625, 1.5, { concreteColour: '#cbb99a', stepAt: .4 }), lamp(.635),
+      sash(.35, .9, null, .95, 1.2, 'left'), sash(.7, .9, null, .95, 1.2, 'left'), ...lights('right', [.4])],
+    planting: [bush(.985, .9, .9, '#a0505c', 1.2)],
+  }],
+]);
+
+P = lot(-1499.56, 1448.08, -1.5957, 217.71, 217.71, 18.25);
+picture(4658, 'Jansen Street', [-1522.77, 1436.49], [
+  // White ranch over a whitewashed brick base, charcoal hipped roof, black shutters: half-glazed grey door, triple window, two garage doors at the right behind a pear tree.
+  [1980820913, {
+    parts: [P(-10.2, 10.2, -4.9, 4.9, 3, 4.6, 'hip', 'u')],
+    style: siding(white, '#868b91', trim), fit: P.raise(.35, '#e3e1dc', 'brick'), driveway: P.drive(7, 5, 5.6),
+    add: [sash(.075, 1, '#3a3c40', 1, 1.35), sash(.25, 1.1, '#3a3c40', 1, 1.35), door(.4, '#77807f', .45), { ...triple(.555, 2.6, .85, 1.5), shutters: '#3a3c40' }, overhead(.735, 2.5, 2.1, 'front', '#f3f2ee', { sill: -.25 }), overhead(.885, 2.5, 2.1, 'front', '#f3f2ee', { sill: -.25 }), wainscot('front', 0, .37, 1, '#e3e1dc'), wainscot('front', .43, .665, .8, '#e3e1dc'), lamp(.445), stoop(.36, .45, .9),
+      sash(.55, .6, '#3a3c40', 1, 1.3, 'left'), sash(.82, .6, '#3a3c40', 1, 1.3, 'left'), ...lights('right', [.4])],
+    planting: [bush(.1, 1.6, .4, '#5f7f35', .9), bush(.33, 1.5, .5, '#5f7f35', .9), bush(.5, 1, .5, '#6b8440', .9)],
+  }],
+], [
+  // Cream ranch, brown shingles, black shutters, brick chimney, garage recess at the right.
+  [2027753620, { ...plain, wall: 'siding', wallColour: '#e8e2cd', roofColour: '#9b9288', trim, shutters: '#3e4044', chimney: 'brick' }],
+]);
+
+P = lot(-1541.43, 1449.16, 1.5459, 216.29, 216.29, 17.25);
+picture(4659, 'Jansen Street', [-1522.77, 1436.49], [
+  // White lap-sided ranch, grey-green shingles, dark green shutters: iron-railed
+  // steps, triple window under a small gable with a diamond light, two garage doors and a red maple at the right.
+  [1917769990, {
+    parts: [P(-9.8, 9.8, -5.2, 5.1, 3.05, 4.8, 'gable', 'u')],
+    style: siding(white, '#98a09a', trim), fit: P.raise(.45, '#d9d8d2', 'block'), driveway: P.drive(6.9, 5.2, 6),
+    add: [{ ...pair(.145, 1.7, .95, 1.25), shutters: '#46574f' }, door(.31, white, .7), { ...three(.505, 2.7, .9, 1.35), shutters: '#46574f' }, peak(.4, .64, 1, .5), overhead(.765, 2.45, 2.1, 'front', '#f3f2ee', { sill: -.35 }), overhead(.905, 2.45, 2.1, 'front', '#f3f2ee', { sill: -.35 }), stoop(.24, .37, 1.3, { railing: true, railPattern: 'open', colour: '#2b2b2d', stepAt: .75, stepRails: true }),
+      sash(.42, .95, null, .85, 1.25, 'right'), ...lights('left', [.3, .7]), vent(.5, 3.2, 'right', .5, .5)],
+    planting: [bush(.21, .8, .8, '#5a4a45', 1), bush(.985, 1.8, 2.2, '#7a3a40', 1.4)],
+  }],
+], [
+  // Mid-grey ranch, white casings, being re-roofed in the picture.
+  [1882548628, { ...plain, wall: 'siding', wallColour: '#a7abb0', roofColour: '#929396', trim }],
+]);
+
+P = lot(-1542.58, 1427.16, 1.5459, 216.02, 216.02, 17.75);
+picture(4660, 'Jansen Street', [-1522.77, 1436.49], [
+  // Cream-yellow ranch, brown shingles, blue-grey shutters: garage and side door at the left, a shadowed porch recess with a blue lattice gate, triple window, cracked concrete apron.
+  [2016004446, {
+    parts: [P(-9.6, -1.8, -5.4, 5.4, 3, 4.6, 'gable', 'u'), P(-1.8, 9.6, -5.4, 5.4, 3, 4.75, 'gable', 'u')],
+    style: siding('#e9e1c8', '#8f776a', trim), fit: P.raise(.35, '#d6ceb6', 'block'), driveway: P.drive(-5.6, 5.4, 6.6),
+    add: [overhead(.18, 4.9, 2.15, 'front', '#eee8d6', { sill: -.3 }), man(.355, 'front', '#e8e1cc'), boards('front', .41, .545, 0, 2.55, '#6f665a', 'panel'), sash(.445, .9, null, 1.2, .9), door(.51, '#8a7f6c', .5), triple(.7, 2.7, .95, 1.4), boards('front', .608, .625, .85, 2.4, '#8ba2ae', 'panel'), boards('front', .775, .792, .85, 2.4, '#8ba2ae', 'panel'), sash(.905, .85, '#8ba2ae', .95, 1.4),
+      stoop(.41, .545, 1.3, { concreteColour: '#cfc0a0', railing: [.55, 1], colour: '#86a8b8', stepAt: .3 }), ...lights('right', [.3, .7]), ...lights('left', [.4])],
+    planting: [bush(.58, 1.6, .5, '#5f7050', 1)],
+  }],
+], [
+  // White ranch behind the maples, rose-brown shingles, dark shutters.
+  [2045977358, { ...plain, wall: 'siding', wallColour: white, roofColour: '#93807a', trim, shutters: '#5a514c', porch: 'stoop' }],
+]);
+
+// ================================================= Peacher Street
+
+P = lot(-1149.55, 1949.04, -1.595, 218.626, 218.73, 19.75); Q = lot(-1147.33, 1972.66, -1.595, 217.758, 217.76, 21.5);
+picture(4661, 'Peacher Street', [-1172.79, 1977.31], [
+  // Greige lap-sided ranch, dark grey shingles, crimson shutters: long clipped hedge across the front, white door at the left end, two sashes in the gable wall.
+  [1758654103, {
+    parts: [P(-8.3, 8.2, -4.6, 4.6, 2.95, 4.4, 'gable', 'u')],
+    style: siding('#cbc6b9', '#87868a', trim), fit: P.raise(.35, '#b9b5ac', 'block'), driveway: P.drive(-6, 4.6, 5),
+    add: [door(.12, white, .6), { ...triple(.51, 2.6, .85, 1.35), shutters: '#8a3038' }, { ...pair(.845, 1.7, .85, 1.35), shutters: '#8a3038' }, sash(.11, .8, null, .8, 1.35, 'right'), sash(.82, .75, null, .9, 1.1, 'right'), vent(.5, 3.1, 'right', .35, .4), stoop(.06, .18, 1), ...lights('left', [.4])],
+    planting: [...[.27, .37, .47, .57, .67, .77, .87].map(u => bush(u, 1.9, 1.15, '#3f6630', 1.2))],
+  }],
+  // Pale blue ranch under a white ribbed metal roof, red brick below the sills: one open garage bay and one shut, oval-light door, wide window, pairs at the right.
+  [1504860309, {
+    parts: [Q(-10, 10, -6.2, 6.2, 2.9, 4.6, 'gable', 'u')],
+    style: steelRoof(siding('#cbd9e1', '#f0f1f1', trim)), fit: base(.3, '#a8604d', 'brick'), driveway: Q.drive(-6.9, 6.2, 6),
+    add: [overhead(.108, 2.3, 2.2, 'front', '#3a3631', { openDepth: 5.5, sill: -.2, wallAt: Q.world(-7.84, 6.2) }), overhead(.248, 2.5, 2.15, 'front', '#f3f2ee', { sill: -.2 }), door(.39, '#eceae4', .15), triple(.535, 2.4, .8, 1.45), pair(.715, 1.6, .75, 1.4), pair(.95, 1.2, .75, 1.35), wainscot('front', .325, .362, .7, '#a8604d'), wainscot('front', .418, 1, .65, '#a8604d'), lamp(.345), stoop(.32, .44, 1.3, { concreteColour: '#c9b9a2' }),
+      wainscot('right', 0, 1, .65, '#a8604d'), ...lights('right', [.3, .6]), ...lights('left', [.6]), stack(Q.world(3, -.8), 217.758, 5.2, '#a5604c', .5, .5)],
+    planting: [bush(.47, 1.8, 1, '#4a7030', 1.2), bush(.56, 1.8, 1, '#4a7030', 1.2), bush(.49, .8, 1.4, '#8aa04c', .8), bush(.67, 1.8, .7, '#7a9a4a', 1), bush(.78, 1.8, .7, '#7a9a4a', 1), bush(.88, 1.2, 1, '#6b9440', 1), bush(.985, 1.5, 2, '#6b9440', .9)],
+  }, 4662],
+]);
+
+P = lot(-1150.28, 2000.33, -1.583, 217.391, 217.43, 18);
+picture(4662, 'Peacher Street', [-1172.79, 1977.31], [
+  // Big blue-painted block house, sage ribbed metal roof: weathered white boards fill the gable over a screened back porch, white doors at the left, brick below the sliding windows.
+  [1603156905, {
+    parts: [P(-10.8, 10.7, -8.1, 8.2, 2.7, 6, 'gable', 'u')],
+    style: steelRoof(siding('#6288a8', '#9aa89f', '#dcdcd6', { wall2: { material: 'siding', colour: '#c6c8c3', where: 'gables' } })), fit: base(.15), driveway: P.drive(-3, 8.2, 6.5),
+    add: [door(.13, white, .3), overhead(.25, 2.9, 2.1, 'front', '#efeee9'), glass('front', .43, 3.2, .85, 1.3, '#a9a59c', [2, 1]), wainscot('front', .335, .53, .8, '#a8604d'), boards('front', .545, .69, 0, 2.45, '#5f5a52', 'panel'), door(.62, '#8a6f58', .4), glass('front', .84, 2.2, .85, 1.3, '#a9a59c', [2, 1]), porch(.545, .69, 1.1, 'none', 0, {}),
+      glass('left', .16, 2, .75, 1.55, '#d9d8d2', [3, 1]), glass('left', .34, 2.2, .75, 1.55, '#d9d8d2', [3, 1]), wainscot('left', .08, .43, .7, '#c9cac6', 'panel'), sash(.6, .7, null, 1, 1.2, 'left'), sash(.87, .85, null, .85, 1.35, 'left'), gableLight(.5, .6, 3.2, 1.4, 'left'), ...lights('right', [.3, .7])],
+    planting: [bush(.04, 1.5, .5, '#c9c4ba', .9), shrub(.02, 1.4, 1.1, 'left', '#6b9440', 1)],
+  }],
+]);
+
+P = lot(-1190.94, 2004.77, 1.558, 218.578, 218.48, 16.5); Q = lot(-1190.96, 1985.46, 1.546, 219.112, 219.15, 16);
+picture(4663, 'Peacher Street', [-1172.79, 1977.31], [
+  // White ranch in two steps under russet shingles: dark-shuttered slider and sash, glazed entry, garage door at the right end.
+  [1708811626, {
+    parts: [P(-6.9, 1.2, -5, 5.1, 2.6, 4.4, 'gable', 'u'), P(1.2, 6.9, -4.9, 3.3, 2.5, 4.1, 'gable', 'u')],
+    style: siding(white, '#96786c', trim), fit: base(.2), driveway: P.drive(4.6, 3.3, 5),
+    add: [glass('front', .24, 2.2, 1, 1.05, trim, [2, 1]), boards('front', .13, .155, .95, 2.1, '#4a4648', 'panel'), boards('front', .325, .35, .95, 2.1, '#4a4648', 'panel'), sash(.49, .75, '#4a4648', 1, 1.05), door(.635, white, .5), overhead(.83, 2.5, 2.05, 'front', '#eceae4'), vent(.5, 3.1, 'right', .4, .4), ...lights('left', [.3, .7]), ...lights('right', [.4])],
+    planting: [bush(.45, 1.2, .8, '#7a9a4a', 5), bush(.62, 1.6, .7, '#7a9a4a', 6)],
+  }],
+  // Butter-yellow ranch, broad white shutters, grey-brown shingles: brown porch rail over a clipped hedge, triple window, brick chimney where the garage steps back.
+  [1716217094, {
+    parts: [Q(-8.4, 4.4, -5, 4.9, 2.75, 4.9, 'gable', 'u'), Q(4.4, 8.5, -4.9, 3.1, 2.7, 4.6, 'gable', 'u')],
+    style: siding('#eed48c', '#aba299', trim), fit: base(.35, '#d9c07c', 'block'), driveway: Q.drive(6.4, 3.1, 5),
+    add: [sash(.07, .85, white, .95, 1.3), sash(.31, .85, white, .95, 1.3), door(.47, white, .6), { ...three(.665, 2.5, .95, 1.3), shutters: white }, overhead(.885, 2.5, 2.1, 'front', '#eceae4', { sill: -.2 }), porch(.36, .53, 1.4, 'none', 0, { colour: '#7a5a48', railing: true, stepAt: .97, stepRails: true, concreteColour: '#8a6c58' }), lamp(.51),
+      ...lights('right', [.4]), ...lights('left', [.3, .7]), stack(Q.world(4.8, -.4), 219.112, 6, '#8f6d5d', .8, .7), stack(Q.world(.4, -1.6), 219.112, 5.2, '#8f5a49', .5, .5)],
+    planting: [bush(.03, 1.3, 1, '#4a6630', .9), bush(.17, 1.6, 1.1, '#4a6630', .9), bush(.27, 1.6, 1, '#4a6630', .9), bush(.38, 1.7, .9, '#7a9a4a', 2.4), bush(.47, 1.7, .9, '#7a9a4a', 2.4), bush(.68, 1.5, 1.15, '#c23a4a', 1)],
+  }],
+], [
+  // Yellow garage behind the board fence, pale shingles.
+  [823002687, { ...plain, wall: 'siding', wallColour: '#e6cf8d', roofColour: '#aaa39c', trim }],
+]);
+picture(4664, 'Peacher Street', [-1172.79, 1977.31], [], [
+  // Cream lap-sided house behind the redbud: red shutters, dark porch rail and steps.
+  [1603781218, { ...plain, wall: 'siding', wallColour: '#ebe4cf', roofColour: '#8f8884', trim, shutters: '#8f4540', porch: 'stoop', shrubs: 'row' }],
+  // Taupe ranch, rust-brown shingles, dark shutters.
+  [1741896020, { ...plain, wall: 'siding', wallColour: '#beb8ad', roofColour: '#a5796a', trim, shutters: '#4a4a4c' }],
+]);
+
+// ================================================= Cooper Street at Dickinson
+
+picture(4665, 'Cooper Street', [-461.97, 1461.31], [], [
+  // Pale blue-grey two-storey house glimpsed through the oak, white casings.
+  [522167572, { ...plain, wall: 'siding', wallColour: '#bcc5d0', trim }],
+]);
+P = lot(-450.75, 1483.42, 6.278, 232.02, 232.24, 19.75);
+picture(4666, 'Cooper Street', [-461.97, 1461.31], [
+  // Weathered cream workshop garage: white overhead door, dark slider high at the right, brick-edged flower beds.
+  [553603176, {
+    parts: [P(-4, 4, -4, 4.1, 2.75, 4.15, 'gable', 'v')], style: siding('#eae5d6', '#a59d94', '#a59b8c'), fit: base(.15), driveway: undefined,
+    add: [overhead(.4, 2.6, 2.1, 'front', '#f1f0eb'), glass('front', .84, 1.1, 1.45, .65, '#4a4540', [2, 1]), glass('right', .72, .8, 1.45, .65, '#4a4540', [1, 1]), ...lights('left', [.4]),
+      { kind: 'site-wall', poly: [[1.6, 5.2], [4.6, 5.2], [4.6, 6.6], [1.6, 6.6]].map(p => P.world(...p)), height: .4, colour: '#9c5a4a', material: 'brick', nearOnly: true }],
+    planting: [bush(.8, 1.9, 1.3, '#7f9a5a', 1.9), bush(.5, .9, .8, '#c2483f', 1.6), shrub(.35, 2.4, .5, 'right', '#7f9a5a', .9), shrub(.75, 2, .5, 'right', '#8aa04c', .9)],
+  }],
+]);
+P = lot(-476.31, 1479.9, 6.278, 231.75, 231.44, 16);
+picture(4667, 'Cooper Street', [-461.97, 1461.31], [
+  // White cottage, warm grey shingles: triple window and storm door on the left, front gable at the right with a round louvre, sheltering a slip of porch.
+  [1010743277, {
+    parts: [P(-5.8, 5.8, -5.8, 4, 3, 5, 'gable', 'u'), P(1.4, 5.8, -1, 5.8, 2.94, 4.9, 'gable', 'v')],
+    style: siding(white, '#b6b0aa', trim), fit: inside(P.raise(.4, '#c9c7c0', 'block')), driveway: P.drive(5.6, 5.8, 5.4),
+    add: [sash(.13, .85, null, .85, 1.35), triple(.375, 1.8, .75, 1.5), door(.555, white, .25), sash(.94, .5, null, .5, 1.7), boards('front', .625, .735, 0, 2.6, '#cfcfd0', 'siding'), { ...vent(.81, 3.3, 'front', .7, .75), style: 'round' }, lamp(.487), stoop(.49, .62, 1.4), ...lights('right', [.3, .7]), ...lights('left', [.3, .7])],
+    planting: [bush(.9, 1.5, .9, '#8aa04c', 1), bush(.99, 2.3, 1.7, '#4f7038', 1.4)],
+  }],
+], [
+  // White hipped cottage, rose-tan shingles half stripped in the picture; small gabled porch, dark rail and steps.
+  [1044537751, { ...plain, wall: 'siding', wallColour: white, roofColour: '#b39a8c', trim, porch: 'portico', porchPosts: trim }, {}, 4548],
+]);
+P = lot(-485.46, 1442.24, 3.137, 232.71, 232.67, 15); Q = lot(-467.03, 1436.13, 3.137, 232.481, 232.55, 21);
+picture(4668, 'Cooper Street', [-461.97, 1461.31], [
+  // Khaki lap-sided house, tan-brown shingles, hipped end to the drive: a dark corner porch behind a red-brown rail, white-cased pair, big shrubs in front.
+  [646048642, {
+    parts: [P(-6.8, 1, -5.2, 4.3, 2.7, 4.6, 'gable', 'u'), P(1, 6.7, -5.2, 5.3, 2.64, 4.3, 'hip', 'v')],
+    style: siding('#bfb7a2', '#a88c77', trim), fit: inside(base(.35)),
+    add: [sash(.15, .9, null, .8, 1.35), door(.36, white, .4), sash(.5, .85, null, .8, 1.35), boards('front', .62, .98, 0, 2.3, '#4f463e', 'panel'), porch(.6, .99, .8, 'none', 0, { colour: '#8a4a38', railing: true, concreteColour: '#8a5a48' }), { ...framed(pair(.24, 1.7, .8, 1.35, 'right'), trim) }, sash(.86, .7, null, .8, 1.35, 'right'), ...lights('left', [.3, .7])],
+    planting: [bush(.45, 3, 2.3, '#7f8a4a', 3.4), bush(.72, 2.6, 2, '#7a9a4a', 5)],
+  }, 4548],
+  // White vinyl house, tan shingles, black shutters: gabled wing at the left with a broad pair, posts before the shuttered picture window, gabled carport over the garage door.
+  [480878133, {
+    parts: [Q(-7.7, 7.8, -6, 2.4, 2.8, 4.6, 'gable', 'u'), Q(-6.7, -1.7, -1, 9.1, 2.74, 4.2, 'gable', 'v')],
+    style: siding(white, '#b8aa9d', trim), fit: inside(base(.2)), driveway: Q.drive(5.7, 2.4, 3.6),
+    add: [{ ...pair(.215, 1.7, .75, 1.45), shutters: '#3b3c40' }, vent(.215, 3.1, 'front', .4, .5), { ...glass('front', .6, 1.7, .75, 1.35, trim, [2, 1]) }, boards('front', .515, .535, .75, 2.1, '#3b3c40', 'panel'), boards('front', .665, .685, .75, 2.1, '#3b3c40', 'panel'), door(.71, white, .3), overhead(.86, 2.7, 2.1, 'front', '#f1f0eb', { sill: -.1 }),
+      { ...porch(.735, .985, 6, 'gable', 2, { colour: trim, postWidth: .16, roofRise: .8, gableSiding: true, concreteColour: '#c9c4b8' }) }, porch(.44, .73, 1.6, 'none', 2, { colour: trim, postWidth: .12 }), ...lights('right', [.3, .7]), ...lights('left', [.3, .7])],
+    planting: [bush(.45, 1.3, .8, '#4a5a30', .9), bush(.53, 1.3, .8, '#8a6a58', .9), bush(.71, 1.5, .9, '#8fb050', 2.4)],
+  }, 4665],
+]);
+
+// ================================================= Webster Street at Cherry
+
+P = lot(-547.62, 1620.12, 3.136, 228.034, 227.93, 22);
+picture(4669, 'Webster Street', [-554.55, 1645.9], [
+  // Grey-green shake house, broad front gable, weathered cream casings; behind it a two-storey flat-roofed addition, lavender-grey in front and faded teal at the side.
+  [150683369, {
+    parts: [P(-6.8, 2.2, -2.3, 11.1, 3, 5.2, 'gable', 'v'), P(-8.2, -.4, -11, -2.3, 5, 5.05, 'flat', 'u'), P(-.4, 8.2, -11, -2.3, 2.94, 4.4, 'gable', 'u')],
+    style: siding('#aeb7a8', '#8f9190', '#dddbcf'), fit: inside(base(.3, '#8f938a', 'block')), entryWalk: undefined,
+    add: [sash(.235, 1, null, .85, 1.35), { ...pair(.4, 1.6, .85, 1.4) }, sash(.575, 1, null, .85, 1.3), vent(.363, 3.9, 'front', .45, .5), boards('front', .515, .521, 0, 3.2, '#c9c8bb', 'panel'),
+      { ...sash(.05, .7, null, 3.4, .85), wallAt: P.world(-7.5, -2.3) }, sash(.58, .8, null, .8, 1.3, 'left'), sash(.76, .8, null, .8, 1.3, 'left'), boards('left', 0, .39, .1, 4.9, '#93b0aa', 'siding'), ...lights('right', [.75])],
+    planting: [bush(.26, 1.9, 1.4, '#6b9440', 1), shrub(.5, 2.2, 1, 'left', '#6b8440', 1), bush(.12, 1.2, .7, '#6b9440', .7)],
+  }],
+], [
+  // Two-tone grey house down the block: rose-tan shingles, white casings.
+  [149684166, { ...plain, wall: 'siding', wallColour: '#aeb0b8', roofColour: '#ac9f9a', trim, porch: 'stoop' }],
+]);
+
+P = lot(-528.89, 1665.33, 6.277, 228.57, 228.42, 16.5); Q = lot(-545.4, 1663.01, 6.277, 227.783, 227.82, 14.25);
+picture(4670, 'Webster Street', [-554.55, 1645.9], [
+  // Barn-red house, mauve-brown hipped roof: open garage bay in the middle, shadowed entry at the left.
+  [150991560, {
+    parts: [P(-4.9, 4.9, -4.9, 4.9, 2.9, 4.4, 'hip', 'u')],
+    style: siding('#9a5257', '#8b757a', '#6f4a4a'), fit: base(.15), driveway: P.drive(.6, 4.9, 3.6),
+    add: [overhead(.57, 3, 2.15, 'front', '#3a3033', { openDepth: 5, wallAt: P.world(.7, 4.9) }), boards('front', .03, .36, 0, 2.5, '#5d3c41', 'siding'), sash(.27, .8, null, .8, 1.4), door(.12, '#4a3a3c', .4), stoop(.03, .36, 1), ...lights('left', [.3, .7]), ...lights('right', [.3, .7])],
+    planting: [bush(.93, 2, 1, '#6b9440', 1.6), bush(.78, 1.6, .8, '#7a9a4a', 1.9)],
+  }],
+  // Mint-green shake cottage, tall grey-brown roof: storm door, white-shuttered front window behind a redbud, block base, gravel drive to the back.
+  [866103978, {
+    parts: [Q(-6.2, 6.2, -4.9, 5, 3.15, 5.9, 'gable', 'u')],
+    style: siding('#cfdec8', '#969493', trim), fit: Q.raise(.55, '#a39f95', 'block'), entryWalk: Q.walk(-4, 5.5), driveway: undefined,
+    add: [door(.177, white, .15), { ...three(.42, 2.2, .8, 1.35), shutters: white }, sash(.8, .9, white, .8, 1.35), { ...sash(.31, .85, white, .75, 1.4, 'right') }, sash(.58, .8, null, .9, 1.2, 'right'), stoop(.03, .27, 1.3, { railing: [0, .35], railPattern: 'open', colour: '#3b3d3f', stepAt: .6 }), wainscot('right', 0, 1, .06, white, 'panel'), ...lights('left', [.4])],
+    planting: [bush(.03, 2.2, .9, '#5f7f35', 2.2), bush(.33, 1.2, .8, '#4a5a30', .9), bush(.56, 1.4, .9, '#7a9a4a', .8), bush(.78, 2.4, 2.4, '#5f8040', 2.4)],
+  }, 4671],
+]);
+
+P = lot(-556.45, 1676.34, 6.277, 227.349, 227.46, 24);
+picture(4671, 'Webster Street', [-554.55, 1645.9], [
+  // White one-car garage at the end of the gravel, dark green roof edge.
+  [108875678, {
+    from: 'shed', kind: 'garage', parts: [P(-2.7, 2.8, -3.7, 3.75, 2.4, 3.2, 'gable', 'v')], style: siding('#ecebe7', '#5d6a66', '#4a5a55'), fit: inside(base(.08)), driveway: P.gravel(0, 3.75, 6.5),
+    add: [overhead(.5, 4, 2.05, 'front', '#f3f2ee'), ...fences([[-2.8, 3.4], [-9, 3.5]].map(p => P.world(...p)), 1.8, '#9c8468')],
+  }],
+]);
+P = lot(-582.69, 1663.7, 6.194, 228.01, 227.72, 16.5);
+picture(4672, 'Webster Street', [-554.55, 1645.9], [
+  // Rustic red-brown brick ranch, warm grey shingles, white soffits: blank brick gable with one small window, open double garage, posts along the porch.
+  [623144712, {
+    parts: [P(-10.4, 10.4, -5.8, 5.8, 2.75, 5.6, 'gable', 'u')],
+    style: brick('#94695a', '#aa9b90', trim), fit: base(.2), driveway: P.drive(-6.6, 5.8, 6.4),
+    add: [overhead(.165, 4.9, 2.2, 'front', '#3a3633', { openDepth: 5.5, wallAt: P.world(-6.97, 5.8) }), door(.42, white, .5), triple(.6, 2.4, .8, 1.4), pair(.85, 1.6, .8, 1.35), porch(.32, .98, 1.4, 'none', 4, { colour: trim, postWidth: .12 }), { ...framed(sash(.62, .75, null, 1, 1.2, 'left'), trim) }, ...lights('right', [.3, .7])],
+    planting: [bush(.03, .9, .6, '#c9c4ba', .7)],
+  }],
+]);
+P = lot(-584.56, 1622.56, 3.136, 228.86, 228.83, 21); Q = lot(-563.47, 1623.86, 3.136, 228.34, 228.34, 19.5);
+picture(4673, 'Webster Street', [-554.55, 1645.9], [
+  // White ranch, slate-mauve shingles, black shutters: oxblood deck rail across the left half, garage door at the right end.
+  [203542015, {
+    parts: [P(-5, 5, -5.8, 5.8, 2.9, 4.6, 'gable', 'u')],
+    style: siding(white, '#8d8d95', trim), fit: base(.4), driveway: P.drive(3.4, 5.8, 3),
+    add: [{ ...sash(.17, .85, '#3b3c40', .9, 1.3) }, sash(.31, .85, '#3b3c40', .9, 1.3), door(.45, '#5a4a48', .3), sash(.6, .8, null, 1.1, 1.1), overhead(.82, 2.4, 2.05, 'front', '#f1f0eb', { sill: -.2 }), porch(.01, .5, 2.2, 'none', 0, { colour: '#7a3a3a', railing: true, deckColour: '#7a3a3a', stepAt: .9 }),
+      sash(.27, .85, '#3b3c40', .95, 1.2, 'right'), sash(.7, .85, null, .95, 1.2, 'right'), ...lights('left', [.3, .7])],
+    planting: [bush(.62, 1.8, 2.2, '#7f9a4a', 2.6)],
+  }],
+  // Cream-pink vinyl house, burgundy ribbed roof, maroon shutters: open garage under a lower hip, broad gable running over a railed porch at the right.
+  [37766400, {
+    parts: [Q(-6.4, -2.8, -.8, 8, 2.75, 3.9, 'hip', 'u'), Q(-3.6, 6.4, -5.7, 8.2, 2.8, 4.7, 'gable', 'v'), Q(-2.7, 2, -8.3, -5.6, 2.6, 3.2, 'gable', 'v')],
+    style: steelRoof(siding('#e6dacc', '#80525a', trim)), fit: inside(base(.35, '#cfc4b4')), driveway: Q.drive(-4.4, 8.2, 4.6),
+    add: [overhead(.16, 2.8, 2.1, 'front', '#3a3033', { openDepth: 5.5, sill: -.2, wallAt: Q.world(-4.35, 8.1) }), sash(.445, .95, '#7f3a46', 1.1, 1.05), boards('front', .64, .985, 0, 2.5, '#cdbfae', 'siding'), door(.75, '#3f4144', .1), boards('front', .8, .822, .6, 2.2, '#7f3a46', 'panel'), pair(.9, 1.5, .7, 1.5),
+      porch(.64, .985, 1.1, 'none', 2, { colour: '#4a3a38', railing: [.35, 1], railPattern: 'open', postWidth: .12, concreteColour: '#cbbda6', stepAt: .12 }), ...lights('right', [.12, .3, .5, .72], .75, .9, 1.25), ...lights('left', [.3])],
+    planting: [bush(.3, .5, .4, '#dfe0d8', .5), bush(.42, .5, .4, '#dfe0d8', .5), bush(.55, .5, .4, '#8aa04c', .5), bush(.985, 1.4, 1.9, '#5f4a68', 1.5)],
+  }],
+]);
+
+// ================================================= 11th Street
+
+A = lot(972.67, 939.51, 2.66, 241.93, 241.93, 19.5); P = lot(994.68, 943.33, 3.191, 241.124, 241.14, 18);
+picture(4674, '11th Street', [972.26, 960.93], [
+  // Taupe board-sided house, tan shingles: wide low gable over a timber-railed porch, pair of windows and storm door, garage door in a lower wing, broken concrete strip.
+  [330059265, {
+    extra: { front: 2.66 }, parts: [A(-6.6, 2.1, -6, 6.3, 2.75, 4.1, 'gable', 'u'), A(2.1, 6.7, -4.3, 5.6, 2.65, 3.9, 'gable', 'u')],
+    style: { ...siding('#928a7a', '#ab9f92', trim), wall: 'wood' }, fit: base(.35, '#8d8577', 'block'), driveway: A.drive(4.4, 5.6, 3.2),
+    add: [sash(.12, .95, null, .85, 1.3), pair(.445, 2.1, .85, 1.3), door(.58, white, .1), overhead(.815, 2.7, 2.1, 'front', '#f1f0eb', { sill: -.2 }), { ...porch(.27, .655, 1.7, 'gable', 2, { colour: '#6f6456', roofRise: .7, gableSiding: true, railing: true, railColour: '#8a7a66', stepAt: .8, deckColour: '#a98a68' }) }, lamp(.67), ...lights('right', [.4]), ...lights('left', [.3, .7])],
+    planting: [bush(.33, 1.6, 1.1, '#8a5a54', 2.3), bush(.42, 1.4, 1.1, '#8a5a54', 2.3), bush(.2, 1.6, 1.6, '#4a6630', 1.2)],
+  }],
+  // White board-and-batten modern house, charcoal low gables: blank garage wing with clerestory lights in its end gable, cedar posts and deck across the entry.
+  [911071339, {
+    parts: [P(-9.9, -3.3, -7, 5.3, 2.5, 3.8, 'gable', 'u'), P(-3.3, 10, -3.3, 7, 2.5, 4, 'gable', 'u')],
+    style: { ...siding(white, '#737780', trim), wall: 'wood' }, fit: base(.2), driveway: P.drive(-1.4, 7, 4.4),
+    add: [door(.395, '#35363a', .3), glass('front', .47, 1.8, .15, 2.1, trim, [2, 2]), pair(.675, 1.7, .9, 1.35), pair(.88, 1.6, .9, 1.35), porch(.42, .8, 1.9, 'gable', 4, { colour: '#b57f55', trim, postWidth: .16, roofRise: .9, gableSiding: true, concreteColour: '#b57f55', stepAt: .06 }),
+      glass('left', .44, 2.6, 1.8, .4, trim, [4, 1]), ...lights('right', [.3, .7])],
+    planting: [bush(.55, 1, .5, '#a0503c', 1.5), bush(.65, 1, .5, '#b5483c', 1.5), bush(.74, .9, .5, '#6b8440', 1.5)],
+  }],
+]);
+A = lot(972.51, 986.92, -.009, 241.615, 241.56, 22.25);
+picture(4675, '11th Street', [972.26, 960.93], [
+  // Pale grey ranch, blue-grey shingles, white trim: cream storm door, a ribbon of three sliders, stepped-back right half with a pair and a garage door with slot lights.
+  [1038343471, {
+    extra: { front: -.009 }, parts: [A(-8.5, 2.6, -3.6, 6.1, 2.65, 4.1, 'gable', 'u'), A(2.6, 8.5, -6.1, 5.6, 2.6, 4.05, 'gable', 'u')],
+    style: { ...siding('#c9ccce', '#a5aab5', trim), details: ['garage-windows'] }, fit: base(.25, '#bfc0be', 'block'), driveway: A.drive(6.1, 5.6, 3.6),
+    add: [sash(.1, .95, null, .9, 1.25), door(.3, '#dcdcae', .15), ...[.37, .443, .516].map(u => glass('front', u, 1.1, 1.3, .85, trim, [2, 1])), glass('front', .665, 1.1, 1.1, 1, '#d9dad6', [1, 2]), glass('front', .735, 1.1, 1.1, 1, '#d9dad6', [1, 2]), overhead(.87, 2.5, 2.05, 'front', '#f3f2ee', { sill: -.1 }),
+      ...lights('right', [.4]), ...lights('left', [.4]), stoop(.27, .34, .9)],
+    planting: [bush(.01, 2.4, 1.5, '#5f8a40', 1), bush(.69, 1.8, .4, '#8a7a66', .8)],
+  }, 4676],
+], [
+  // Cream ranch deep under the maples, brown-grey hipped roof.
+  [764014510, { ...plain, wall: 'siding', wallColour: '#e0ddd0', roofColour: '#a1948b', trim, windows: 'small' }, {}, 4963],
+]);
+picture(4676, '11th Street', [972.26, 960.93], [], [
+  // Flat-roofed red brick block with a pale coping.
+  [212238831, { ...plain, wall: 'brick', wallColour: '#a35d47', roofColour: '#9a9a96', trim: '#d9cdbd' }],
+  // Tan ribbed-metal shed under the copper maple.
+  [20532413, { wall: 'metal', wallColour: '#d3c6b2', trim: '#8f5a45' }],
+  // White-sided house behind it, maroon shutters.
+  [200717514, { ...plain, wall: 'siding', wallColour: '#eaeae6', trim, shutters: '#6a3f40' }],
+]);
+picture(4677, '11th Street', [972.26, 960.93], [], [
+  // Beige lap-sided house, rust-tan shingles in three steps, white casings, timber deck.
+  [78305426, { ...plain, wall: 'siding', wallColour: '#d3ccb8', roofColour: '#bd9581', trim }],
+]);
+
+// ================================================= Webster Street at Monroe
+
+P = lot(-162.68, 1618.85, 3.14, 234.7, 234.7, 22); Q = lot(-146.03, 1615.88, 3.14, 234.966, 235.11, 25);
+picture(4678, 'Webster Street', [-170.03, 1644.81], [
+  // White Victorian cottage, mottled grey-tan shingles, rough limestone base: steep front gable over a boxed bay with two tall sashes, side wing, small corner porch.
+  [536052483, {
+    parts: [P(-4.5, -2.2, -3.4, 2.5, 3.55, 5.9, 'gable', 'u'), P(2.7, 4.4, -3.4, 3.4, 3.4, 5, 'gable', 'u'), P(-2.3, 2.8, -6, 6.1, 3.6, 6.3, 'gable', 'v')],
+    style: siding('#efeee8', '#a79f96', trim), fit: inside(P.raise(.75, '#c4b592', 'stone')), entryWalk: P.walk(3.6, 6), driveway: P.gravel(6.6, 0),
+    add: [sash(.46, .85, null, .45, 1.9), sash(.62, .85, null, .45, 1.9), vent(.53, 4.2, 'front', .4, .5, '#6d7478'), sash(.12, .85, null, .6, 1.7), door(.895, white, .3), porch(.83, .99, 2.1, 'shed', 1, { postAt: 1, colour: trim, roofRise: .5, railing: true, stepAt: .5, concreteColour: '#b3a58e' }),
+      ...lights('left', [.3, .6], .85, .6, 1.6), ...lights('right', [.35, .6], .85, .6, 1.6)],
+  }],
+  // White clapboard cottage, grey shingles: side gable, front gable with a boxed pair, stone base, brick-red steps at the right.
+  [1011492754, {
+    parts: [Q(-1.6, 5, -7.9, 7.9, 3.55, 5.9, 'gable', 'v'), Q(-5.2, -1.5, -1.1, 3.9, 3.49, 5.8, 'gable', 'u'), Q(-3.6, -1.5, -7.9, -1.1, 3.2, 4.2, 'shed', 'u')],
+    style: siding(white, '#9d9fa1', trim), fit: inside(Q.raise(.7, '#b9ab90', 'stone')), driveway: undefined,
+    add: [{ ...pair(.6, 1.7, .95, 1.5) }, boards('front', .5, .7, .35, .9, '#eeeeea', 'siding', { out: .1 }), door(.9, white, .4), porch(.8, .99, 1.5, 'shed', 1, { postAt: 1, colour: trim, roofRise: .5, railing: true, stepAt: .5, concreteColour: '#8a4a3c' }), sash(.585, .75, null, 1, 1.4, 'left'), sash(.2, .8, null, .9, 1.4, 'left'), ...lights('right', [.3, .6])],
+  }, 4596],
+]);
+
+P = lot(-144.99, 1667.77, 1.556, 234.446, 234.53, 11.25); Q = lot(-160.09, 1664.74, 6.127, 233.82, 233.82, 17);
+picture(4679, 'Webster Street', [-170.03, 1644.81], [
+  // White story-and-a-half house, charcoal cross gables: shallow porch roof with a small gable along Webster Street, brown-red deck and rail, big lilac at the corner.
+  [959825128, {
+    parts: [P(-7.1, 7.1, -5.4, 5.4, 3.9, 8, 'gable', 'u'), P(-.6, 5.8, -5.6, 0, 3.84, 7.6, 'gable', 'v')],
+    style: siding(white, '#787c84', trim), fit: inside(P.raise(.6, '#a7a49c', 'block')),
+    add: [{ ...pair(.5, 1.7, 4.4, 1.6, 'right'), gable: true }, { ...pair(.22, 1.8, .85, 1.4, 'right') }, door(.61, '#4a3a34', .3, 'right'), pair(.83, 1.8, .85, 1.4, 'right'), { ...porch(.03, .97, 1.9, 'shed', 3, { colour: '#8a5248', postColour: trim, trim, roofRise: .6, railing: [0, .7], concreteColour: '#8a5248', stepAt: .06 }), face: 'right' },
+      { ...pair(.32, 1.6, 4.3, 1.5, 'back'), gable: true }, sash(.09, .85, null, 1, 1.4, 'back'), sash(.3, .9, null, .9, 1.4, 'back'), sash(.65, .85, null, .9, 1.4, 'back'), ...lights('front', [.25, .75]), ...lights('left', [.3, .7]), stack(P.world(2.6, -1.4), 234.446, 8.6, '#7a6a66', .5, .5)],
+    planting: [shrub(.72, 4.4, 2.8, 'right', '#6f9038', 3.4), shrub(.96, 3.4, 2.7, 'right', '#6f9038', 3.4)],
+  }],
+  // White lap-sided cottage, brown-maroon shingles, black shutters: front gable with a tall pair, metal awnings on the drive side, flat-roofed side porch on iron posts.
+  [599796976, {
+    parts: [Q(-2.3, 2.2, -1, 7.4, 3.35, 5.6, 'gable', 'v'), Q(-4.2, -2.2, -3.8, 3.2, 3.29, 5.5, 'gable', 'u'), Q(2.1, 3.7, -3.8, 2.8, 3.29, 5.4, 'gable', 'u'), Q(-1.1, 3.7, -7.5, -3.7, 2.8, 3.6, 'shed', 'u')],
+    style: siding(white, '#806058', trim), fit: inside(Q.raise(.5, '#b3aea2', 'stone')), entryWalk: Q.walk(-3.2, 7), driveway: Q.gravel(6.6, -3, 3.2),
+    add: [{ ...pair(.525, 1.6, .5, 1.85), shutters: '#34363a' }, vent(.525, 3.6, 'front', .45, .5, '#9aa0a4'), door(.125, white, .4), porch(.01, .235, 3.1, 'flat', 2, { colour: trim, trim, postWidth: .07, postColour: '#3b3d3f', concreteColour: '#b3aea2' }),
+      ...[.14, .4, .575].map(u => ({ ...sash(u, .85, '#34363a', .65, 1.5, 'right'), awning: { colour: '#efefeb', stripe: '#c9cbcc' } })), ...lights('left', [.45])],
+    planting: [shrub(.06, .8, .5, 'right', '#6b8440', .5), shrub(.62, 1.2, .8, 'right', '#6b8440', .7)],
+  }, 4680],
+], [
+  // White ribbed-metal garage at the end of the gravel.
+  [457102505, { ...plain, wall: 'metal', wallColour: '#eeeeec', trim, roofColour: '#dfe1e2' }, {}, 4680],
+]);
+
+P = lot(-175.23, 1682.68, 6.281, 233.611, 233.54, 35); Q = lot(-183.9, 1662.45, 6.281, 233.27, 233.23, 14.75);
+picture(4680, 'Webster Street', [-170.03, 1644.81], [
+  // White two-car garage under a white ribbed roof, the right-hand bay standing open.
+  [1071213846, {
+    parts: [P(-4.7, 4.7, -5.9, 5.8, 2.75, 4.2, 'gable', 'v')], style: steelRoof(siding(white, '#e9ebeb', trim)), fit: base(.1), driveway: P.gravel(0, 5.8, 6.5),
+    add: [overhead(.26, 2.9, 2.15, 'front', '#f1f0eb'), overhead(.735, 2.8, 2.15, 'front', '#3a3633', { openDepth: 6, wallAt: P.world(2.21, 5.8) }), ...lights('right', [.4]), ...lights('left', [.4]), ...fences([[4.8, 2], [13, 2]].map(p => P.world(...p)), 1.6, '#a08a6e')],
+  }, 4612],
+  // Pale grey bungalow, brown-grey shingles, mauve shutters: gabled porch on tapered white posts over brick piers, brown rail and lattice, small gabled bump on the drive side.
+  [1041436438, {
+    parts: [Q(-4.5, 4.5, -3.7, 3.7, 3.35, 5.9, 'gable', 'v'), Q(-5, -3, -3.2, .3, 3.29, 4.9, 'gable', 'u')],
+    style: siding('#e3e4e2', '#938b88', trim), fit: inside(Q.raise(.75, '#8f8d88', 'block')), entryWalk: Q.walk(3, 6.2), driveway: undefined,
+    add: [sash(.142, 1.2, null, .7, 1.5), door(.375, '#3b3a40', .3), sash(.875, .85, '#75606a', .6, 1.6), boards('front', .53, .54, 0, 2.5, '#cfd0ce', 'panel'),
+      porch(.02, .86, 1.95, 'gable', 2, { colour: '#7a5648', trim, postColour: '#f0efea', postTrim: false, postWidth: .42, roofRise: 1.7, gableSiding: true, railing: true, stepAt: .84, skirt: 'lattice', stepRails: true, concreteColour: '#8f7468', postBase: { colour: '#9c5746', material: 'brick', width: .62, height: .85, toGrade: true } }), vent(.5, 4.2, 'front', .45, .6, '#8a8078'),
+      sash(.1, .5, null, 1.1, .9, 'left'), { ...pair(.33, 1.3, .8, 1.4, 'left'), shutters: '#75606a' }, sash(.8, .85, '#75606a', .8, 1.4, 'left'), ...lights('right', [.3, .7])],
+    planting: [bush(.58, 1.1, 1.3, '#c0454f', 2.8)],
+  }],
+]);
+P = lot(-569.85, 1159.55, 3.137, 235.92, 235.92, 18.5);
+picture(4682, 'Springhill Street', [-601.22, 1181.09], [
+  // Cream vinyl house under pale tan ribbed metal: two-door garage gable to the street, smaller entry gable, long shrub hedge on the left.
+  [922, {
+    parts: [P(-10.2, -1.4, -1.1, 8.5, 2.9, 4.3, 'gable', 'v'), P(-1.5, 6.4, -8.4, 8.4, 2.84, 4.1, 'gable', 'v'), P(6.3, 10.2, -8.4, 8.4, 2.6, 3.2, 'gable', 'v')],
+    style: steelRoof(siding('#ebe5d3', '#e3d3ae', '#f1efe8')), fit: base(.1), driveway: P.drive(-5.8, 8.5, 7),
+    add: [overhead(.095, 3, 2.2), overhead(.285, 3, 2.2), lamp(.19), lamp(.395), door(.6, white, .1), porch(.545, .7, 1.5, 'gable', 2, { trim, roofRise: .6, gableSiding: true, concreteColour: '#d8d2c2' }), vent(.62, 3.2, 'front', .4, .45, '#cfc8b4'), glass('left', .6, 1.1, 1, 1.1, trim, [2, 1]), glass('left', .79, 1.1, 1, 1.1, trim, [2, 1])],
+    planting: [bush(.48, 1.4, 1, '#6d8440', 1), ...[.5, .62, .74, .86].map(u => shrub(u, 2.6, 1.1, 'left', '#5c7a3c', 3.2))],
+  }],
+]);
+
+P = lot(-578.2, 1202.4, 6.268, 235.169, 235.18, 17.25); Q = lot(-592.45, 1203.65, 6.262, 235.04, 235.04, 18.25);
+picture(4683, 'Springhill Street', [-601.22, 1181.09], [
+  // White lap-sided ranch, brown-grey shingles, green shutters: red brick panel around the living-room pair, flue pipe at the drive end.
+  [943, {
+    parts: [P(-6.5, 6.5, -4.6, 4.6, 3, 4.9, 'gable', 'u')], style: siding('#efeeea', '#8d8078', trim), fit: P.raise(.3, '#cfcbc2', 'block'), driveway: P.drive(3.9, 4.8, 3.4),
+    add: [sash(.2, .9, '#3f6b51', .85, 1.2), sash(.47, .9, '#3f6b51', .85, 1.2), door(.66, white, .2), boards('front', .712, .998, -.1, 2.45, '#ad5c43', 'brick'), { ...pair(.855, 1.75, .8, 1.3), shutters: '#3f6b51' }, stoop(.58, .73, 1.1), sash(.68, .8, null, 1, 1, 'right'), stack(P.world(5.6, 1.2), 235.169, 5.6, '#75594e', .3, .3, 'metal')],
+    planting: [bush(.56, .9, .5, '#5d7a45', .7)],
+  }],
+  // Pale blue-grey ribbed-metal garage with green trim and roof, broad white door.
+  [945, {
+    parts: [Q(-4.3, 4.3, -4.6, 4.6, 3, 4.4, 'gable', 'v')], style: steelRoof({ ...siding('#d3dbdc', '#4a7563', '#35604f'), wall: 'metal' }), fit: base(.05), driveway: Q.gravel(-.4, 4.6, 3.6),
+    add: [overhead(.46, 4.1, 2.5), glass('right', .5, .6, 1.2, .8, '#e8ebea')],
+  }],
+], [
+  // White ranch beyond, brown-grey shingles.
+  [944, { ...plain, wall: 'siding', wallColour: '#efeeea', roofColour: '#8d8078', trim, shutters: '#5a4f49', porch: 'stoop' }],
+]);
+
+P = lot(-635.2, 1204.8, 6.271, 235.763, 235.5, 18.5);
+picture(4684, 'Springhill Street', [-601.22, 1181.09], [], [
+  // White hip-roofed ranch, tan-brown shingles, garage wing toward the street.
+  [948, { ...plain, wall: 'siding', wallColour: '#ecedea', roofColour: '#b98f73', trim, garage: { type: 'attached', doors: 1, wide: true, side: 'right', faces: 'street', colour: '#ecedea' }, porch: 'recessed', shrubs: 'row' }],
+]);
+
+P = lot(-626.25, 1160.6, 3.134, 236.293, 236.28, 18.75);
+picture(4685, 'Springhill Street', [-601.22, 1181.09], [
+  // White ranch under weathered beige-grey shingles: shallow entry gable, railed wood deck, single garage door at the right, stockade fence behind.
+  [921, {
+    parts: [P(-6.7, 6.6, -4.6, 6.9, 2.75, 4.4, 'gable', 'u'), P(-6.7, 3.3, -6.9, .5, 2.7, 4.3, 'gable', 'v')], style: siding('#efeee8', '#beb6a9', trim), fit: base(.2), driveway: P.drive(4, 7, 5.6),
+    add: [three(.18, 2, .65, 1.45), door(.31, '#4c4f55', .2), pair(.49, 1.4, .8, 1.25), sash(.7, .95, null, .8, 1.25), overhead(.885, 2.4, 2.1), peak(.09, .55, 1.2, .5),
+      porch(.01, .37, 2, 'none', 0, { colour: '#a87b58', concreteColour: '#a87b58', railing: true, stepAt: .72 }), glass('right', .37, .85, 1.1, .95, trim, [1, 2]), ...fences([[6.8, .3], [13.4, .3]].map(p => P.world(...p)), 1.8, '#7a5a45')],
+  }],
+]);
+
+P = lot(-603.25, 1150.75, 3.112, 236.21, 236.21, 28.25);
+picture(4686, 'Springhill Street', [-601.22, 1181.09], [
+  // White split-entry flats, dark ribbed-metal roof, slate shutters: four pairs above four half-sunk pairs, gabled portico on square posts.
+  [910, {
+    parts: [P(-10.2, 10.2, -5, 5.1, 4.2, 6.1, 'gable', 'u')], style: steelRoof(siding('#e9ede9', '#6d6e75', trim)), fit: base(.1), entryWalk: P.walk(0, 6.4), driveway: undefined,
+    add: [...[.097, .324, .677, .903].flatMap(u => [{ ...pair(u, 1.75, 2.75, 1.05), shutters: '#3d454d' }, { ...pair(u, 1.75, .25, .9), shutters: '#3d454d' }]), door(.5, white, .05), glass('front', .462, .3, 1.05, .9), glass('front', .538, .3, 1.05, .9), boards('front', .428, .446, .15, 2.15, '#3d454d', 'panel'), boards('front', .554, .572, .15, 2.15, '#3d454d', 'panel'),
+      porch(.394, .607, 1.4, 'gable', 2, { trim, roofRise: 1.1, gableSiding: true, postWidth: .26, height: 2.35, concreteColour: '#c5c0b5' })],
+  }],
+]);
+
+P = lot(-1079.41, 1218.15, 4.714, 230.466, 230.6, 17.75);
+picture(4687, 'Sunset Avenue', [-1100.46, 1241.99], [
+  // Tan-grey brick ranch, red-brown hip roof, navy shutters: the long side faces Bryan Street over a curved concrete drive.
+  [72880202, {
+    parts: [P(-6.4, 6.4, -7.2, 7.2, 2.9, 4.7, 'hip', 'v')], style: brick('#b7a899', '#a8664f', trim), fit: base(.2),
+    driveway: { path: [[-1074.5, 1236.5], [-1082, 1230], [-1087.5, 1219]], widths: [5, 4.4, 4], material: 'concrete' },
+    add: [door(.2, white, .15, 'right'), { ...stoop(.14, .26, 1.2), face: 'right' }, { ...pair(.5, 1.8, .8, 1.35, 'right'), shutters: '#2f3642' }, { ...pair(.83, 1.5, .8, 1.35, 'right'), shutters: '#2f3642' }, ...lights('front', [.3, .7])],
+    planting: [shrub(.29, 1, .8, 'right', '#4d6638', .8), shrub(.38, 1, .8, 'right', '#4d6638', .8), shrub(.67, .9, .6, 'right', '#5a7340', .8)],
+  }],
+], [
+  // Red-brown brick ranch, pale grey roof, deep recessed entry behind a cedar.
+  [70631845, { ...plain, wall: 'brick', wallColour: '#99584a', roofColour: '#b5b6b6', trim, porch: 'recessed', shrubs: 'row' }, {}, 4656],
+]);
+
+P = lot(-1072.33, 1266.74, 6.064, 232.289, 232.7, 21.25);
+picture(4688, 'Sunset Avenue', [-1100.46, 1241.99], [
+  // Long rose-brick ranch, brown shingles: broad grey-brown chimney on the front, slot windows, wooden garage door in the west gable.
+  [70899102, {
+    parts: [P(-13.2, 12, -5.4, 5.1, 3.1, 4.9, 'gable', 'u')], extra: { front: 6.064 }, style: brick('#b9806a', '#a97861', '#e9e2d6'), fit: base(.1), driveway: { path: [P.world(12, -1), P.world(18, -1), P.world(24.5, -.5)], widths: [4.8, 4.8, 4.8], material: 'concrete' },
+    add: [pair(.085, 1.8, .6, 1.5), three(.225, 2.1, .7, 1.4), door(.425, '#8a5f4a', .15), pair(.51, 1.7, .9, 1.2), sash(.71, .95, null, .9, 1.2), ...[.8, .87, .935].map(u => glass('front', u, 1, 1.35, .45, '#5e4a40')), overhead(.5, 4.8, 2.1, 'right', '#9d7657'), boards('front', .295, .37, 0, 2.95, '#8e8480', 'stone'), stack(P.world(-4.4, 4.7), 232.289, 5.4, '#8e8480', 1.9, .7, 'stone')],
+    planting: [...[.06, .16, .26].map(u => bush(u, 2.4, .8, '#3f5733', 1.1)), ...[.72, .81, .9].map(u => bush(u, 2.2, .8, '#3f5733', 1.1))],
+  }],
+]);
+
+P = lot(-1120.93, 1251.06, 1.564, 229.924, 230.04, 18.75);
+picture(4689, 'Sunset Avenue', [-1100.46, 1241.99], [
+  // Pale yellow lap siding, light grey roof: open two-car garage gable, railed entry between the wings, slot windows in the right gable, taller flat-roofed rear.
+  [75166524, {
+    parts: [P(-10.4, 7.7, -5.8, 4.8, 2.7, 4.3, 'gable', 'u'), P(-10.4, -3.3, -1, 8.6, 2.7, 4.3, 'gable', 'v'), P(.7, 7.7, 0, 4.9, 2.66, 4.1, 'gable', 'v'), P(3.1, 10.5, -8.6, -.4, 3.9, 4.1, 'flat', 'u')],
+    style: siding('#ead9a2', '#b9bdc4', trim), fit: base(.15), driveway: P.drive(-6.8, 8.6, 5), entryWalk: { path: [P.world(-4.3, 11.5), P.world(-2.6, 8.6), P.world(-1.6, 6.5)], widths: [1, 1, 1], material: 'concrete' },
+    add: [overhead(.172, 4.9, 2.2, 'front', '#403c3a', { openDepth: 6, wallAt: P.world(-6.8, 8.55) }), door(.42, white, .2), sash(.49, .8, null, 1, 1, 'front'), porch(.35, .53, 1.7, 'flat', 1, { trim, railing: true, postAt: 1, stepAt: .5 }), glass('front', .628, 1, 1.45, .5), glass('front', .778, 1, 1.45, .5), stack(P.world(9.8, -5), 229.924, 4.9, '#7d4438', .9, .7)],
+    planting: [bush(.57, 1.3, .8, '#4a6438', 1), bush(.655, 1.3, .8, '#4a6438', 1), bush(.75, 1.1, .6, '#4a6438', 1), shrub(.5, 1.6, 1.4, 'right', '#4a6438', .9)],
+  }],
+], [
+  // Red brick ranch, grey roof, tall front chimney beside a broad picture window.
+  [70147983, { ...plain, wall: 'brick', wallColour: '#9c4c3e', roofColour: '#8d909b', trim, chimney: 'brick', windows: 'picture', porch: 'recessed' }],
+]);
+
+P = lot(-1121.64, 1223.88, 1.591, 228.264, 227.9, 19);
+picture(4690, 'Sunset Avenue', [-1100.46, 1241.99], [
+  // White ranch, maroon shingles, dark shutters: single garage door at the near end, triple window beside the door.
+  [74177108, {
+    parts: [P(-7.9, 7.9, -1.8, 5.8, 3.5, 5.1, 'gable', 'u'), P(-4.4, 2.9, -5.8, -1.3, 3.4, 4, 'hip', 'u')], style: siding(white, '#7b4440', trim), fit: P.raise(1.1, '#a8a59d', 'block'), driveway: P.drive(-5.9, 5.9, 3.2),
+    add: [overhead(.12, 2.9, 2.1), door(.335, white, .15), three(.5, 2.4, .75, 1.4), { ...sash(.72, 1.1, '#3f3538', .95, 1.2) }, { ...sash(.905, 1.1, '#3f3538', .95, 1.2) }, stoop(.27, .5, 1.5), sash(.7, 1, '#3f3538', .85, 1.4, 'left')],
+  }],
+], [
+  // Pale yellow ranch, grey-brown shingles, garage at the near end.
+  [71315146, { ...plain, wall: 'siding', wallColour: '#e6dfb6', roofColour: '#918b84', trim, garage: { type: 'attached', doors: 1, wide: false, side: 'left', faces: 'street', colour: '#e6dfb6' }, porch: 'recessed', shrubs: 'few' }, {}, 4765],
+]);
+
+P = lot(-240.16, 1720.31, 3.173, 232.03, 232.11, 17.75); Q = lot(-256.965, 1715.125, 4.71, 231.48, 231.54, 14);
+picture(4691, 'Jackson Street', [-255.93, 1742.4], [
+  // White Dutch colonial, dark grey gambrel with a full-width upper storey, black shutters: arched hood over the door, red-brown deck, brick chimney.
+  [896810639, {
+    parts: [{ ...P(-4.9, 3.9, -3.9, 3.9, 3, 7.6, 'gambrel', 'u'), gambrelBreak: [.3, .74] }, P(-4.6, 3.8, -2.6, 3.68, 5.5, 7.5, 'gable', 'u'), P(-7.7, 7.7, -3.85, 0, 2.6, 2.7, 'flat', 'u')],
+    style: siding('#eceeec', '#74757a', trim), fit: inside(P.raise(.5, '#dcdcd8', 'block')), driveway: undefined, storeys: 2,
+    add: [{ ...pair(.292, 1.5, .85, 1.5), shutters: '#2c3037' }, { ...pair(.62, 1.5, .85, 1.5), shutters: '#2c3037' }, ...[.292, .62].map(u => ({ ...pair(u, 1.5, 3.55, 1.25), shutters: '#2c3037', wallAt: P.world((u - .5) * 15.36, 3.68) })), door(.45, '#dfe2e4', .3), peak(.405, .53, .8, .7),
+      porch(.365, .7, 2.2, 'none', 0, { colour: '#a5623f', concreteColour: '#a5623f', railing: true, stepAt: .72 }), ...[[.27, 3.3], [.66, 3.3], [.66, .85]].map(([u, y]) => ({ ...sash(u, .8, '#2c3037', y, 1.3, 'left'), gable: y > 3, wallAt: P.world(-4.9, u * 7.8 - 3.9) })), stack(P.world(2.2, -.4), 232.03, 8.6, '#9b4f3d', .9, .7), ...fences([[-7.8, -.4], [-14.5, -.4]].map(p => P.world(...p)), 1.7, '#98876f')],
+  }, 4615],
+  // Pale lavender-grey bungalow end-on to Jackson Street: black-shuttered pair of windows, corner porch under the tail of the roof, red-stained steps.
+  [823002897, {
+    parts: [Q(-7.1, 7.1, -2.1, 4.8, 3, 4.75, 'gable', 'u'), Q(-7.1, 1.6, -4.8, -2, 2.6, 3.1, 'flat', 'u')],
+    style: siding('#bfc3cb', '#8f9094', trim), fit: inside(Q.raise(.45, '#a5a39d', 'block')), driveway: { path: [[-267.6, 1739.5], [-266.4, 1727], [-265.8, 1712]], widths: [3.6, 3.4, 3.2], material: 'concrete' },
+    entryWalk: { path: [Q.world(8.8, -3.4), Q.world(9.2, 2), Q.world(8.8, 7.2)], widths: [1, 1, 1], material: 'concrete' },
+    add: [sash(.19, 1.05, '#33363d', .8, 1.3, 'right'), sash(.52, 1.05, '#33363d', .8, 1.3, 'right'), vent(.36, 3.15, 'right', .35, .4, '#ddd5b4'), { ...porch(.01, .38, 2.6, 'none', 0, { colour: '#a4583c', deckColour: '#9a4a34', concreteColour: '#9a4a34', railing: true, stepSide: 'right' }), face: 'back', wallAt: Q.world(4.4, -2.1) }, { kind: 'awning', roofColour: '#8f9094', trim, poly: [[7.6, -5.2], [1.6, -5.2], [1.6, -2], [7.6, -2]].map(p => Q.world(...p)), plane: { origin: Q.world(4.4, -3.6), elevation: 234.3, gradient: [0, 0] }, supports: [[6.9, -4.6], [4.2, -4.6]].map(p => Q.world(...p)) }, ...lights('front', [.25, .7])],
+  }],
+]);
+
+P = lot(-241.11, 1768.28, 6.265, 232.997, 233.01, 23); Q = lot(-256.43, 1770.63, 6.267, 232.706, 232.68, 25.5);
+picture(4692, 'Jackson Street', [-255.93, 1742.4], [
+  // Cream house with red-brown roofs: two-storey block with brown shutters at the drive end, low cat-slide roof over a trellised porch behind a big maple.
+  [823494094, {
+    parts: [P(.1, 5.8, -1.4, 4.7, 5.2, 7, 'gable', 'u'), P(.1, 5.8, -6.8, -1.3, 2.7, 2.9, 'flat', 'v'), P(-5.8, .2, -6.8, 6.8, 2.7, 5.6, 'gable', 'u')], style: siding('#ebe5d3', '#a5594c', trim), fit: inside(P.raise(.3, '#a9a59b', 'block')), storeys: 2,
+    driveway: { path: [P.world(7.6, 22.8), P.world(9, 8), P.world(8.6, -6)], widths: [3, 2.7, 2.7], material: 'concrete' },
+    add: [{ ...pair(.765, 1.5, 3.55, 1.35), shutters: '#574846' }, sash(.765, 1.05, '#574846', .8, 1.35), door(.25, white, .3), porch(.05, .5, 1.9, 'shed', 3, { colour: trim, trim, deckColour: '#8d8478', roofRise: .5, stepAt: .5 }), boards('front', .455, .508, .3, 2.4, '#8d4a3b', 'panel'),
+      sash(.33, .9, null, 3.6, 1.3, 'right'), pair(.245, 1.25, .8, 1.35, 'right'), pair(.37, 1.25, .8, 1.35, 'right'), sash(.47, .5, null, 1.3, .7, 'right'), sash(.66, .8, null, .7, 1.2, 'right'), stack(P.world(3, .8), 232.997, 7.7, '#8a5b4e', .9, .6)],
+    planting: [bush(.77, 1.8, 1.1, '#9d7078', 1.1), bush(.9, 1.2, .7, '#6f8c46', 1)],
+  }, 4614],
+]);
+
+P = lot(-272.29, 1776.22, -.2, 232.8, 232.8, 31.25);
+picture(4693, 'Jackson Street', [-255.93, 1742.4], [
+  // White gabled cottage, green metal roof: gabled porch on white posts over dark brick piers, steps cut through the bank to the sidewalk.
+  [1003222633, {
+    parts: [Q(-4.6, 4.6, 1.5, 7.9, 3.2, 5.2, 'gable', 'u'), Q(-1.6, 4.6, 0, 8, 3.2, 5.6, 'gable', 'v'), Q(-4.6, 4.6, -8, 1.6, 3.1, 4.6, 'gable', 'v')], style: steelRoof(siding('#eff0ee', '#93b092', '#e9ebe7')), fit: Q.raise(.6, '#a9a69e', 'block'), entryWalk: Q.walk(.3, 11, 1.4), driveway: undefined,
+    add: [boards('front', .2, .33, .5, 2.1, '#e3d5ab', 'panel'), man(.53, 'front', '#f0f0ee', .95), porch(.0, .72, 2.4, 'gable', 2, { trim, postColour: '#f0f0ec', postTrim: false, postWidth: .3, colour: trim, deckColour: '#7a6655', skirtColour: '#5d4d42', concreteColour: '#8f7c6a', roofRise: 1.35, gableSiding: true, railing: [0, .55], stepAt: .73, skirt: 'lattice', postBase: { colour: '#6f3f38', material: 'brick', width: .55, height: .8, toGrade: true } }),
+      sash(.84, 1.15, null, .85, 1.45), ...lights('left', [.25, .6]), ...lights('right', [.35, .7])],
+    planting: [bush(.22, 2.6, .5, '#5f8f3c', 2.8)],
+  }, 4692],
+  // Storybook cottage in weathered blue shingle, grey roofs: twin steep front gables, arched red door, pale brick chimney half lost in shrubs.
+  [595365112, {
+    parts: [P(-5.6, 4.9, -5.4, 5.7, 2.8, 5.9, 'gable', 'u'), P(-.7, 4.9, -9.1, 9.5, 2.74, 5.7, 'gable', 'v'), P(-3.1, .4, 3, 9.4, 2.4, 4.6, 'gable', 'v', { continuous: true })], extra: { front: -.2 },
+    style: siding('#8ea3c4', '#80818a', '#dfe3e6'), fit: base(.25, '#7f8a99', 'block'), driveway: undefined,
+    add: [sash(.07, .95, null, .8, 1.4), door(.41, '#97403c', .15), pair(.74, 1.9, .75, 1.4), vent(.735, 4.3, 'front', .35, .6, '#dfe3e6'), stoop(.36, .47, 1), pair(.72, 1.4, .8, 1.35, 'left'), sash(.4, .9, null, .8, 1.35, 'left'), { kind: 'chimney', at: 'front', u: .21, w: 1.2, d: .7, material: 'stone', colour: '#b3aeab', height: 7, datum: 232.8 }],
+    planting: [bush(.12, 2.8, 2.6, '#5b7f3e', 1.2), bush(.6, 1.2, 1.1, '#6d9147', 1), shrub(.86, 2, 1.7, 'left', '#4d6e38', 1.6)],
+  }, 4561],
+]);
+
+P = lot(-274.73, 1717.11, 3.086, 231.2, 231.2, 20.75);
+picture(4694, 'Jackson Street', [-255.93, 1742.4], [
+  // Cream Cape cottage, slate-grey roof: gabled box bay with three lights, blue door in the corner porch, chimney behind the ridge.
+  [136152786, {
+    parts: [P(-7.1, 3, -2, 7.3, 2.9, 6.6, 'gable', 'u'), P(2.9, 6.8, -2, 7.3, 2.9, 6.6, 'gable', 'u', { open: true }), P(2.8, 6.75, -1.95, 4, 2.84, 2.9, 'flat', 'u'), P(-3.3, 3, -7.5, -1.9, 2.8, 4.6, 'gable', 'v')], extra: { front: 3.086 }, style: siding('#e8dfbd', '#8b8993', trim), fit: inside(base(.4, '#b5ab93', 'stone')), entryWalk: P.walk(3, 9.5), driveway: P.drive(9, -5, 3),
+    add: [sash(.147, 1.2, '#68746e', .65, 1.5), { ...glass('front', .49, 3.6, .55, 1.65, trim, [3, 2]), style: 'bay' }, peak(.28, .7, 1.9, .4), { ...porch(.73, .99, 3.2, 'flat', 1, { postAt: 1, colour: trim, trim, stepAt: .2, concreteColour: '#cbbfa3' }), wallAt: P.world(4.9, 4) }, { ...door(.765, '#5f82a5', .35), wallAt: P.world(3.5, 4) }, { ...sash(.9, 1, null, .8, 1.3), wallAt: P.world(5.4, 4) },
+      { ...sash(.31, .85, '#3f4a48', 3.8, 1.3, 'right'), gable: true, wallAt: P.world(6.8, 2.7) }, sash(.5, .9, '#3f4a48', .75, 1.4, 'right'), ...lights('left', [.7, .85]), stack(P.world(2.4, 1.6), 231.2, 7.6, '#d8cfb2', .9, .7)],
+    planting: [bush(.15, 1.6, .6, '#a0634a', .9), bush(.33, 1.4, .6, '#c08a3e', 1.6), bush(.6, 1.6, .7, '#8c5a4a', 1.4)],
+  }, 4560],
+]);
+
+P = lot(-475.6, 246.2, 4.744, 232.478, 232.79, 17.75); Q = lot(-476.25, 270.4, 4.707, 231.62, 231.7, 17);
+picture(4695, 'Fairchild Street', [-497.39, 274.56], [
+  // Pale ranch, warm grey roof: garage gable forward at the right with a white door, porch wall set back beside it, big shrub at the corner.
+  [402, {
+    parts: [P(-9.6, 9.6, -4.8, 4.8, 2.9, 4.6, 'hip', 'u'), P(3.3, 9.6, .5, 4.85, 2.86, 4, 'gable', 'v')], style: siding('#dfe1dc', '#aaa49c', trim), fit: base(.15), driveway: P.drive(6.4, 4.8, 4.4),
+    add: [sash(.12, 1, null, .9, 1.2), sash(.31, 1.1, null, .9, 1.2), door(.4, '#b9a37c', .2), pair(.59, 1.7, .9, 1.2), overhead(.845, 4, 2.1), stoop(.36, .56, 1.3), ...lights('right', [.7])],
+    planting: [shrub(.12, 2.4, 1.9, 'right', '#6f8b4b', 1.3)],
+  }],
+  // Charcoal vinyl ranch, pale grey roof, white windows: cedar garage door and cedar-lined entry at the left.
+  [413, {
+    parts: [Q(-9.9, 9.9, -5, 4.9, 2.8, 4.7, 'gable', 'u')], style: siding('#5b5d63', '#b7b5b2', '#f0f0ee'), fit: base(.2, '#9b978f', 'block'), driveway: Q.drive(-8.1, 4.9, 3.4),
+    add: [overhead(.092, 2.7, 2.15, 'front', '#b8743f'), door(.187, '#5d3a28', .1), boards('front', .008, .02, 0, 2.6, '#a5663c', 'panel'), boards('front', .212, .222, 0, 2.6, '#b8743f', 'panel'), triple(.335, 2.6, .8, 1.45), pair(.54, 1.7, .95, 1.25), sash(.78, 1.1, null, .95, 1.2), ...lights('left', [.4])],
+    planting: [bush(.9, 1.6, 1, '#7d9b52', 1.3)],
+  }],
+]);
+
+P = lot(-476.4, 294.25, 4.743, 230.761, 230.77, 17);
+picture(4696, 'Fairchild Street', [-497.39, 274.56], [
+  // White board-and-batten ranch, dark slate hip roof, black shutters: garage at the near end, white-railed deck at the door.
+  [432, {
+    parts: [P(-9.7, 9.7, -4.8, 4.8, 2.8, 4.7, 'hip', 'u')], style: { ...siding('#eff0ec', '#626773', trim), wall: 'wood', details: ['garage-windows'] }, fit: base(.25), driveway: P.drive(-6.6, 4.9, 6),
+    add: [overhead(.11, 3.2, 2.1), { ...three(.395, 2.4, .75, 1.4), shutters: '#26282c' }, door(.55, white, .3), sash(.7, .95, '#26282c', .75, 1.35), sash(.88, .9, null, .9, 1.1), porch(.5, .82, 2, 'none', 0, { colour: trim, deckColour: '#8f5c47', concreteColour: '#8f5c47', railing: true, stepAt: .16 })],
+    planting: [bush(.92, 1.2, .8, '#6d8a4a', 1)],
+  }],
+], [
+  // Sage-grey ranch, brown-grey roof, dark shutters.
+  [444, { ...plain, wall: 'siding', wallColour: '#b8bdb4', roofColour: '#a39186', trim, shutters: '#4a4f4e', porch: 'stoop', shrubs: 'row' }],
+]);
+
+P = lot(-522.8, 301.35, 1.598, 230.597, 230.67, 22.75); Q = lot(-523.8, 276.7, 1.606, 231.349, 231.37, 23.75);
+picture(4697, 'Fairchild Street', [-497.39, 274.56], [
+  // Cream ranch, red-brown hip roofs: two single garage doors in the forward wing, corner-post porch beside it, dark shutters.
+  [437, {
+    parts: [P(-9.3, 9.1, -3.4, 6.1, 2.9, 4.7, 'hip', 'u'), P(2.4, 9.1, -8.6, -3, 2.84, 3.9, 'gable', 'v'), P(2.2, 9.1, 0, 8.2, 2.9, 4.5, 'hip', 'v')], style: siding('#ddd3b9', '#a77c6c', trim), fit: base(.1), driveway: P.drive(5.7, 8.3, 6),
+    add: [overhead(.735, 2.75, 2.1), overhead(.908, 2.75, 2.1), lamp(.822), sash(.13, 1.2, '#46403c', .8, 1.3), sash(.3, 1, '#46403c', .8, 1.3), sash(.42, 1, '#46403c', .8, 1.3), door(.555, white, .1), porch(.47, .62, 2, 'flat', 1, { trim, postAt: 0, postWidth: .22, postColour: '#ddd3b9' })],
+    planting: [bush(.21, 1, .7, '#4f6a3c', .8), bush(.37, 1.1, .8, '#4f6a3c', .8)],
+  }],
+  // Tan-grey ranch, warm grey hip roofs: two white garage doors forward at the left, fanlight door, long dark clipped hedge.
+  [423, {
+    parts: [Q(-9, 9.2, -2.2, 7.2, 2.9, 4.9, 'hip', 'u'), Q(-5.9, 1.6, -8.6, -2, 2.7, 4.2, 'gable', 'v'), Q(-9, -2.3, 2.5, 8.9, 2.9, 4.5, 'hip', 'v')], style: siding('#d0c9b8', '#a99f92', trim), fit: base(.15), driveway: Q.drive(-5.6, 8.9, 6.4),
+    add: [overhead(.105, 2.6, 2.1), overhead(.26, 2.6, 2.1), lamp(.183), door(.405, white, .25), lamp(.45), triple(.53, 2.2, .8, 1.35), sash(.745, .95, null, .9, 1.15), stoop(.375, .45, 1.1), sash(.92, .95, null, .9, 1.15)],
+    planting: [.49, .57, .65, .73, .81, .89, .96].map(u => bush(u, 1.8, .85, '#31482c', 1.2)),
+  }],
+]);
+
+P = lot(-519.7, 251.35, 1.561, 232.485, 232.72, 19.75);
+picture(4698, 'Fairchild Street', [-497.39, 274.56], [
+  // White ranch on a red-brown brick base, grey hip roofs: brown half-timber surrounds on the front windows, wide garage door at the far end.
+  [406, {
+    parts: [P(-10.1, 10.1, -6.1, 3.3, 3, 5.1, 'hip', 'u'), P(-10.1, -3.6, -2.9, 6.1, 3, 4.8, 'hip', 'v')], style: siding('#eff1ef', '#a09b94', trim), fit: base(.5, '#a5644c', 'brick'), driveway: P.drive(5, 3.4, 5),
+    add: [framed(pair(.165, 1.5, 1.05, 1.35), '#5d3f2e'), boards('front', .119, .127, .1, 1, '#5d3f2e', 'panel'), boards('front', .161, .169, .1, 1, '#5d3f2e', 'panel'), boards('front', .203, .211, .1, 1, '#5d3f2e', 'panel'), boards('front', .119, .211, .02, .1, '#5d3f2e', 'panel'), framed(sash(.365, .85, null, 1.05, 1.3), '#5d3f2e'), door(.5, white, .3), overhead(.75, 4.7, 2.1),
+      sash(.24, .7, null, .95, 1.2, 'left'), pair(.506, 1.4, .95, 1.2, 'left'), sash(.74, .8, null, .95, 1.3, 'left')],
+    planting: [bush(.43, 1.6, .5, '#5a6b40', .9)],
+  }],
+]);
+P = lot(-238.71, 1818.53, 3.133, 234.948, 235.01, 20.25); Q = lot(-221.73, 1818.65, 3.161, 235.518, 235.56, 20);
+picture(4699, 'Clay Street', [-245.27, 1841.64], [
+  // Tan clapboard cottage on a cut-stone base, pale hip roof: steep front gable with a round louver, shed porch on brown posts running past the corner.
+  [23689590, {
+    parts: [P(-4.2, 4.2, -8.4, 3.2, 3.3, 6.4, 'hip', 'v'), P(-2.2, 2.2, 0, 6.2, 3.24, 5.9, 'gable', 'v')], style: siding('#c9b89c', '#bebab2', trim), fit: inside(P.raise(.5, '#cbc4b4', 'stone')), entryWalk: P.walk(.7, 9), driveway: undefined,
+    add: [{ ...sash(.1, .9, null, .7, 1.55), wallAt: P.world(-3.3, 3.2) }, { ...sash(.38, .9, null, .7, 1.55), wallAt: P.world(-1, 6.2) }, { ...door(.61, white, .3), wallAt: P.world(.9, 6.2) }, { ...porch(.25, .755, 2.2, 'shed', 3, { colour: '#8d8478', trim, roofRise: .6, postColour: '#6a4c3c', postWidth: .13, concreteColour: '#8d8478', stepAt: .7 }), wallAt: P.world(0, 6.2) }, { kind: 'awning', roofColour: '#bebab2', trim, poly: [[2.1, 8.4], [4.5, 8.4], [4.5, 3.4], [2.1, 3.4]].map(p => P.world(...p)), plane: { origin: P.world(3, 6), elevation: 237.75, gradient: [0, 0] }, supports: [[4.3, 8.2], [4.3, 5.6]].map(p => P.world(...p)) }, vent(.5, 4.2, 'front', .55, .55, '#e4ddcd'),
+      sash(.4, .85, null, .7, 1.5, 'left'), sash(.58, .85, null, .7, 1.5, 'left'), ...lights('right', [.3, .55]), stack(P.world(0, -2), 234.948, 7.2, '#a39a90', .5, .5)],
+  }],
+  // Long white house in the middle of new siding: pale roof, weathered gable end, bare plywood door, flat white garage behind.
+  [503544545, {
+    parts: [Q(-5.2, 8, -2.1, 9.2, 3, 5.1, 'gable', 'u'), Q(-8.1, -1.6, -9.1, .5, 2.6, 2.65, 'flat', 'u')], extra: { front: 3.161 }, style: { ...siding('#eef0f1', '#c9c9c6', '#f2f2ef'), details: ['garage-windows'] }, fit: base(.25, '#934c3f', 'brick'), driveway: Q.drive(-6.6, .6, 3.2),
+    add: [sash(.3, .85, null, .85, 1.5), door(.505, '#b98d66', .1), sash(.665, .85, null, .85, 1.5), sash(.88, .85, null, .85, 1.5), stoop(.46, .55, 1.1), overhead(.093, 2.4, 2.05, 'front', '#f2f2ef', { wallAt: Q.world(-6.6, .5) }), boards('front', .188, .3, 2.45, 2.95, '#a39a8f', 'siding'),
+      sash(.56, .75, null, .8, .8, 'left'), boards('left', .66, .705, 1.1, 2.2, '#dddcd6', 'panel'), boards('left', .835, .885, .9, 2.4, '#b9aea1', 'panel')],
+  }],
+]);
+
+P = lot(-208.55, 1865.86, 6.32, 237.46, 237.44, 20.75); Q = lot(-224.53, 1864.29, 6.263, 236.645, 236.76, 19);
+picture(4700, 'Clay Street', [-245.27, 1841.64], [
+  // Split-level in grey and white: small gabled bedroom block over the garage, one-storey wing with door and living-room window under a grey roof.
+  [852311537, {
+    parts: [Q(-5.1, .6, -5.6, 5.6, 4.1, 5.5, 'gable', 'v'), Q(.5, 5.2, -5.6, 3.9, 2.95, 4.5, 'gable', 'u')], style: siding('#ecedeb', '#a0a1a3', trim), fit: base(.15), driveway: Q.drive(-1.8, 5.7, 3.2),
+    add: [boards('front', 0, .552, 1.75, 4, '#8f959d'), boards('front', .56, 1, .05, 2.9, '#8f959d'), boards('front', 0, .13, .05, 1.7, '#8e5b4d', 'brick'), overhead(.33, 2.7, 1.6), pair(.27, 2, 2.35, 1.2), vent(.27, 4.4, 'front', .45, .45), door(.63, white, .2), glass('front', .82, 2.1, .85, 1.35, trim, [3, 1]), stoop(.58, .7, 1.2),
+      sash(.8, .85, null, 1.1, 1, 'right'), vent(.57, 3.5, 'right', .4, .4), ...lights('left', [.4])],
+  }],
+], [
+  // White foursquare, grey hip roof, black shutters, wide white-railed front porch.
+  [1032930566, { ...plain, wall: 'siding', wallColour: '#efeeea', roofColour: '#a7a49f', trim, shutters: '#2c2e31', porch: 'full', porchPosts: trim, chimney: 'none' }, { storeys: 2, parts: [P(-5.2, 5.2, -6.8, 6.8, 5.6, 8.3, 'hip', 'v')] }],
+]);
+
+P = lot(-255.64, 1865.43, .0466, 235.9, 235.89, 21.5);
+picture(4701, 'Clay Street', [-245.27, 1841.64], [
+  // Tan bungalow whose broad gable faces Clay Street: porch under the roof on brick columns, white panelled balustrade, three small lights in the gable, steps down the bank.
+  [477679183, {
+    parts: [P(-4.85, 4.85, -2.5, 9.75, 3.5, 7, 'gable', 'v', { continuous: true, wallBase: 239.35, stepWalls: true }), P(-4.85, 4.85, -9.75, .5, 3.45, 6.1, 'hip', 'v')], extra: { front: .0466 }, style: mainPorch(siding('#bbaa95', '#928d86', '#ece7da')), fit: inside(P.raise(.75, '#8c7d6f', 'block')), entryWalk: P.walk(-1.2, 11), driveway: undefined,
+    add: [under(0, 1, 2.3, 3, { eave: 3.5, datum: 235.9, beamHeight: .4, colour: '#eeebe2', postWidth: .45, postColour: '#7d5a4e', postTrim: false, railing: true, solidRail: true, stepAt: .37, skirt: 'lattice', deckColour: '#a39a8d', postBase: { colour: '#7d6a60', material: 'brick', width: .7, height: .95, toGrade: true } }),
+      door(.17, '#e8e2d4', .25), { ...pair(.5, 1.7, .6, 1.5), shutters: '#6d6a68' }, { ...three(.51, 2, 4.3, .9), gable: true, wallAt: P.world(0, 9.75) }, sash(.66, .8, null, .7, 1.6, 'left'), pair(.79, 1.3, .7, 1.5, 'left'), sash(.3, .85, null, .7, 1.4, 'left'), ...lights('right', [.3, .6])],
+    planting: [shrub(.8, 1.8, 1.3, 'left', '#44592f', 1.1), shrub(.6, 1.8, 2.1, 'left', '#6d8c40', 3)],
+  }],
+]);
+
+P = lot(-256.22, 1818.58, 3.138, 234.572, 234.67, 20.25); Q = lot(-283.92, 1817.37, 3.154, 233.848, 233.95, 21.5);
+picture(4702, 'Clay Street', [-245.27, 1841.64], [
+  // White clapboard cottage under twin mauve-brown hip roofs: porch beneath the main roof on painted-brick posts, black rail, dark door, red roses at the corner.
+  [868418475, {
+    parts: [P(-5.05, 3.5, -8.1, 8.1, 3.9, 7, 'hip', 'v'), P(-1, 5.1, -8.1, 2.8, 3.84, 6.4, 'hip', 'v')], style: mainPorch(siding('#eceee9', '#b2998c', '#f1efe6')), fit: inside(P.raise(.85, '#c2c4c5', 'brick')), entryWalk: P.walk(1.4, 10.5), driveway: P.drive(7.6, -4, 3, 20.2),
+    add: [under(0, .84, 2.6, 2, { eave: 3.9, datum: 234.572, beamHeight: .45, postWidth: .55, postColour: '#c6c8c9', postTrim: false, colour: '#f1efe6', balusterColour: '#2a2a2c', railing: true, stepAt: .66, skirt: 'lattice', deckColour: '#a87b62', concreteColour: '#cdbf9f' }),
+      framed(sash(.3, 1.1, null, .7, 1.6), '#2d2e32'), door(.62, '#2d2e32', .3), { ...framed(sash(.93, 1, null, .6, 1.6), '#2d2e32'), wallAt: P.world(4.3, 2.8) }, ...[[.46, 1.55], [.66, 1.55], [.83, 1.55]].map(([u, h]) => framed(sash(u, .6, null, .7, h, 'right'), '#2d2e32'))],
+    planting: [bush(.8, 1.8, 1.2, '#b8443f', 1.6), bush(.52, 2, 1, '#5a7139', 2.6)],
+  }],
+  // Tall white farmhouse, pale steel hip roof with steep cross gables, long side porch on slim posts, low rear wing.
+  [766313384, {
+    parts: [Q(-.4, 10.6, -5.9, 9.15, 5.1, 8.9, 'hip', 'v'), Q(4.8, 10.65, 1.5, 8, 5.04, 7.9, 'gable', 'u'), Q(-.4, 5.6, 3, 9.2, 5.04, 7.6, 'gable', 'v'), Q(-14.4, -1.3, -9.1, .3, 3.2, 5.4, 'gable', 'u')], style: steelRoof(siding('#e9edf1', '#dbe1e6', trim)), fit: inside(base(.35)), storeys: 2, driveway: undefined,
+    add: [{ ...porch(.07, .415, 3.4, 'shed', 5, { colour: trim, trim, roofRise: .5, postWidth: .12, stepAt: .3 }), face: 'right' }, sash(.155, .95, null, 3.1, 1.6, 'right'), sash(.35, .75, null, 3.3, 1.1, 'right'), door(.1, white, .1, 'right'), sash(.2, 1.2, null, .7, 1.5, 'right'), glass('right', .37, 1.3, 1.1, .9, trim, [2, 1]), door(.455, white, .1, 'right'),
+      ...[.59, .765, .825].map(u => sash(u, .8, null, 3.1, 1.5)), sash(.6, .9, null, .8, 1.5), sash(.8, .9, null, .8, 1.5), vent(.22, 6.4, 'right', .5, .5, '#dfe5ea'), ...lights('front', [.12, .35])],
+  }, 4728],
+]);
+
+P = lot(-969.36, 2084.99, .026, 228.094, 228.33, 18.25); Q = lot(-988.2, 2085.88, 0, 227.546, 227.69, 18.75);
+picture(4703, 'Rosewood Lane', [-990.1, 2064.87], [
+  // White lap-sided ranch, mauve-brown shingles: two slider windows in the near gable, copper-red maple and low hedge across the front.
+  [1573160838, {
+    parts: [P(-7.7, 7.7, -4.6, 4.6, 2.6, 4.5, 'gable', 'u')], style: siding('#f0f0ee', '#a8958e', trim), fit: base(.15), driveway: P.drive(-5.5, 4.7, 3.2),
+    add: [glass('right', .27, 1.5, 1.15, .75, trim, [2, 1]), glass('right', .73, 1.2, 1.15, .75, trim, [2, 1]), pair(.62, 1.5, .8, 1.2), sash(.85, 1, null, .8, 1.2), door(.42, white, .1)],
+    planting: [bush(.66, 5, 4.2, '#7a4148', 4.4), bush(.3, 2.2, .8, '#57733d', 1.4)],
+  }],
+  // Ranch with an orange-red brick front, white siding and blue-grey hip roof: double pair of garage doors set back at the left, sheltered entry by the corner.
+  [1694073239, {
+    parts: [Q(-2.4, 8.2, -5.9, 5.9, 2.8, 4.7, 'hip', 'u'), Q(-8.2, -1.5, -5.9, 3.7, 2.74, 4.2, 'hip', 'u')], style: siding('#eff0ee', '#8f929b', trim), fit: base(.3), driveway: Q.drive(-5.3, 3.8, 5.8),
+    add: [overhead(.105, 2.5, 2.1), overhead(.275, 2.5, 2.1), boards('front', .358, .72, -.05, 2.5, '#b9583d', 'brick'), pair(.46, 2, .8, 1.3), door(.765, white, .3), boards('front', .835, .87, 0, 2.5, trim, 'panel'), sash(.94, .95, null, .8, 1.3), stoop(.725, .85, 1.2), sash(.4, .9, null, .9, 1.2, 'right'), stack(Q.world(2.6, -1), 227.546, 5.2, '#8b7f76', 1, .6)],
+    planting: [bush(.41, .9, .5, '#5f8147', .7), bush(.68, 1.1, .5, '#5f8147', .7)],
+  }, 4704],
+]);
+
+P = lot(-1006.36, 2086.31, .023, 226.66, 226.77, 19); Q = lot(-1025.55, 2087.7, .026, 225.516, 225.77, 20.25);
+picture(4704, 'Rosewood Lane', [-990.1, 2064.87], [
+  // Taupe ranch, grey hip roof, slate shutters: white metal carport over the end of the drive, plain wooden deck at the door.
+  [1525218132, {
+    parts: [P(-8.1, 8.1, -4.7, 4.7, 2.8, 4.7, 'hip', 'u')], style: siding('#c9bfae', '#8d8b8b', trim), fit: base(.4), driveway: P.drive(-3.6, 5.5, 3.2, 18.9, 1.5),
+    add: [{ ...pair(.15, 1.6, .9, 1.1), shutters: '#6b7080' }, { ...pair(.4, 1.6, .9, 1.1), shutters: '#6b7080' }, door(.62, white, .3), sash(.85, 1, '#6b7080', .9, 1.2), porch(.55, .92, 1.9, 'none', 0, { colour: '#8a7462', concreteColour: '#8a7462', railing: true, stepAt: .3 }), sash(.57, .7, null, .9, 1.1, 'left'),
+      { kind: 'awning', roofColour: '#d5dadb', trim: '#c9ced0', poly: [[-6, 11], [-1, 11], [-1, 5.6], [-6, 5.6]].map(p => P.world(...p)), plane: { origin: P.world(-3.5, 8.3), elevation: 229.2, gradient: [0, 0] }, supports: [[-5.8, 10.8], [-1.2, 10.8], [-5.8, 5.9], [-1.2, 5.9]].map(p => P.world(...p)) }],
+  }],
+], [
+  // Pale blue-grey gabled house, cream metal roof, tall brick chimney on the front.
+  [1733182342, { ...plain, wall: 'siding', wallColour: '#bcc7c9', roofColour: '#dcd9c9', roofMaterial: 'metal', trim, chimney: 'brick' }, {}, 4641],
+]);
+
+P = lot(-1015.94, 2040.57, 3.134, 223.97, 224.18, 20); Q = lot(-997.48, 2041.13, 3.163, 225.341, 225.6, 19.25);
+picture(4705, 'Rosewood Lane', [-990.1, 2064.87], [
+  // Split-level, slate hip roofs: pinkish upper storey with mauve shutters, brown brick below, white-railed deck shaded by two dark canopies, white siding at the end.
+  [1629135689, {
+    parts: [P(-7.7, .8, -2.4, 6.8, 5, 6.6, 'hip', 'u'), P(.6, 7.6, -6.8, 6.75, 3.85, 5.6, 'hip', 'v')], style: siding('#e6e4e0', '#797a80', trim), fit: inside(base(.2)), storeys: 2, driveway: undefined,
+    add: [boards('front', .005, .545, 1.95, 3.6, '#dcc4bd'), boards('front', .005, .545, 0, 1.92, '#80503f', 'brick'), boards('front', .56, .985, 0, 2.4, '#80503f', 'brick'), ...[.13, .36].map(u => ({ ...pair(u, 1.4, 2.15, 1.15), shutters: '#6a4a48' })), glass('front', .3, 1.5, .6, 1.1), man(.61, 'front', white), glass('front', .78, 2.2, .6, 1.4, trim, [2, 1]),
+      porch(.18, .97, 2.6, 'none', 0, { colour: trim, deckColour: '#8f8478', concreteColour: '#8f8478', railing: true, stepAt: .42 }), ...[[-4.2, -1.4], [1, 5.4]].map(([a, b]) => ({ kind: 'awning', roofColour: '#5b5651', trim: '#3a3938', poly: [[a, 9], [b, 9], [b, 6.9], [a, 6.9]].map(p => P.world(...p)), plane: { origin: P.world((a + b) / 2, 8), elevation: 227.55, gradient: [0, 0] }, supports: [[a + .1, 8.9], [b - .1, 8.9]].map(p => P.world(...p)) }))],
+    planting: [bush(.06, 1.8, 1.6, '#6f9340', 4.6), bush(.2, 1.3, 1.3, '#6f9340', 4.8)],
+  }, 4706],
+]);
+picture(4706, 'Rosewood Lane', [-990.1, 2064.87], [
+  // Tan brick and white siding ranch, grey-brown roof: high slider windows, three-light bay by the door, tall tan brick chimney against the garage gable.
+  [1524917265, {
+    parts: [Q(-9.6, 9.6, -3.4, 5.9, 2.8, 4.9, 'gable', 'u'), Q(2.3, 9.6, -3.4, 6, 2.7, 4.3, 'gable', 'v'), Q(-3.9, 1, -6.1, -3.2, 2.6, 3.2, 'gable', 'v')], extra: { front: 3.163 }, style: siding('#eff0ef', '#a3958d', trim), fit: base(.1), driveway: Q.drive(5.9, 6.1, 5.4),
+    add: [wainscot('front', .002, .385, 1.35, '#bf9164'), glass('front', .103, 1.9, 1.5, .7, trim, [2, 1]), glass('front', .303, 1.9, 1.5, .7, trim, [2, 1]), door(.418, white, .1), boards('front', .443, .456, 0, 2.5, '#bf9164', 'brick'), three(.535, 2.5, .85, 1.2), stoop(.39, .6, 1), overhead(.885, 2.4, 2.1),
+      boards('front', .672, .758, 0, 2.55, '#c0935f', 'brick'), stack(Q.world(4.05, 5.55), 225.341, 5.6, '#c0935f', 1.6, .75), ...lights('left', [.4])],
+  }, 4705],
 ]);
 
 export const dec21cRoute1Pass = photoPass({ name: 'Route 1 homes (round five)', homes, light, gone });

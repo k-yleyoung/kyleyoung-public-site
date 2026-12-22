@@ -50,7 +50,7 @@ test('Adam near details stay within the mesh budget, including the two porticos 
     assert.ok(r.triangles>0&&r.triangles<=(lod==='near'?1500:60),id+' '+r.triangles);
     for(const arr of [buf.pos,buf.nrm,buf.col,buf.uv])assert.ok(arr.every(Number.isFinite));
     if(lod==='near'&&id===57)assert.ok(buf.mat.includes(MAT.METALROOF));
-    if(id===62)assert.equal(r.signs.some(s=>s.text==='801'),lod==='near');
+    if(id===62)assert.ok(!r.signs.some(s=>/^\d+$/.test(s.text)),'no house number');
   }
   assert.equal(building(49).fit.features.filter(v=>v.archRise>0).length,2);
   assert.equal(building(78).fit.features.filter(v=>v.kind==='deck-chair').length,2);

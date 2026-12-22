@@ -286,8 +286,9 @@ test('Traffic: empty optional controls do not change a seeded run', () => {
   // the car-looks Street View survey (more pickups and SUVs, mostly white, black, silver, grey, red and dark blue).
   // 21 Dec 2026: drivers on blocks longer than their 160 m plan keep planning instead of vanishing at the block's end,
   // a car following another through the same turn keeps its distance along the turn, and waiting at a junction is
-  // not a jam.
-  assert.equal(fingerprint(plain), '0fac06f3ec6abd4c');
+  // not a jam. Traffic also draws five more real models of car (hatchback, electric sedan, off-roader, full-size SUV and
+  // mid-size pickup), each at its own size; with the earlier models alone the run is still 0fac06f3ec6abd4c.
+  assert.equal(fingerprint(plain), '807cb8dede259a0a');
   const hooked = new Traffic(lanes, { rng: seeded(21), maxCars: 30, signals: [], stopSigns: [] });
   hooked.setObstacles([]);
   hooked.snapshot();
@@ -627,7 +628,7 @@ test('Traffic: signals alternate the approaches on a fixed cycle and cars stop o
   const axis = (l) => (Math.abs(l.pts.at(-1)[0] - l.pts[0][0]) > Math.abs(l.pts.at(-1)[1] - l.pts[0][1]) ? 'EW' : 'NS');
   for (const l of into) assert.ok(['green', 'red'].includes(traffic.signalAt(l.id)));
   for (const l of CROSS.filter((m) => m.to !== 0)) assert.equal(traffic.signalAt(l.id), null);
-  const lastGreen = new Map(into.map((l) => [l.id, 0]));
+  const lastLit = new Map(into.map((l) => [l.id, 0])); // green or amber
   const greenTime = { NS: 0, EW: 0 };
   const crossed = { NS: 0, EW: 0 };
   const onLane = new Map();
@@ -637,7 +638,8 @@ test('Traffic: signals alternate the approaches on a fixed cycle and cars stop o
     const t = traffic.time;
     const states = new Map(into.map((l) => [l.id, traffic.signalAt(l.id)]));
     for (const l of into) {
-      if (states.get(l.id) === 'green') { lastGreen.set(l.id, t); greenTime[axis(l)] += dt / 2; }
+      if (traffic.signalLampAt(l.segment, l.dir) !== 'red') lastLit.set(l.id, t);
+      if (states.get(l.id) === 'green') { greenTime[axis(l)] += dt / 2; }
     }
     // Never green both ways at once.
     const greens = into.filter((l) => states.get(l.id) === 'green').map(axis);
@@ -645,8 +647,8 @@ test('Traffic: signals alternate the approaches on a fixed cycle and cars stop o
     for (const c of traffic.cars) {
       const was = onLane.get(c.id);
       if (was != null && c.via && c.via.from === was) {
-        // Entered the junction: on green, or in the moment after it turned red when stopping was not possible.
-        assert.ok(t - lastGreen.get(was) < 2.5, `car ${c.id} ran a red light ${(t - lastGreen.get(was)).toFixed(1)} s old`);
+        // Entered the junction: on green or amber, or in the moment after it turned red when stopping was not possible.
+        assert.ok(t - lastLit.get(was) < 0.75, `car ${c.id} ran a red light ${(t - lastLit.get(was)).toFixed(1)} s old`);
         crossed[axis(CROSS[was])]++;
       }
       onLane.set(c.id, !c.via && CROSS[c.lane].to === 0 ? c.lane : null);

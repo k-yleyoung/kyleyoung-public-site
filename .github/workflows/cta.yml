@@ -10,9 +10,12 @@ jobs:
   website:
     runs-on: ubuntu-latest
     timeout-minutes: 6
+    strategy:
+      matrix:
+        part: [build, tests 1/4, tests 2/4, tests 3/4, tests 4/4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - name: Check the game, city geometry, renderer and downloadable map
-        run: sh tools/golf/check-website.sh
+        run: sh tools/golf/check-website.sh ${{ matrix.part }}

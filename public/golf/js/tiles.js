@@ -293,7 +293,8 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     }
   }
 
-  function update(x, z, dt = 0, radius = Infinity) {
+  // `up`: the viewer's height above the street, so grids coarsen with true distance from the air.
+  function update(x, z, dt = 0, radius = Infinity, up = 0) {
     queue.length = 0;
     nextChunk = 0;
     want.length = 0;
@@ -301,13 +302,14 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       const d = dist(t, x, z);
       if (d > farRange) {
         showTile(t, 'hidden');
-      } else if (t.scenic || d > chunkRange) {
+      } else if (t.scenic || Math.hypot(d, up) > chunkRange) {
         showTile(t, 'far');
       } else {
         let tileReady = true;
         for (const c of t.chunks) {
           const distance = rectDistance(x, z, c.x0, c.z0, c.x1, c.z1);
-          const level = distance < near ? 0 : distance < mid ? 1 : distance < chunkRange ? 2 : 3;
+          const seen = Math.hypot(distance, up);
+          const level = seen < near ? 0 : seen < mid ? 1 : seen < chunkRange ? 2 : 3;
           if (!c.meshes[level] && distance <= radius) queue.push({ t, c, level, distance });
           // Keep the tile's far mesh until every chunk has a cached mesh.
           let show = level;

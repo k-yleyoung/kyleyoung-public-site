@@ -6,6 +6,7 @@ import { clubBuilding } from './golf-clubhouses.js';
 import { fitStreetViewBlocks } from './street-view-blocks.js';
 import { clearSurveyedDrives, correctPhotoTrees, settleUnseenConifers } from './dec21b-trees.js';
 import { trueCrowns } from './veg-crown-survey.js';
+import { applyPavingSurvey } from './paving-survey.js';
 import { fitDaleNeighbors } from './dale-neighbors.js';
 import { fitDaleDrive } from './dale-drive.js';
 import { fitArcadiaHomes } from './arcadia-homes.js';
@@ -93,6 +94,7 @@ import { withBarnabasGround, withBarnabasWalnut } from './barnabas-walnut.js';
 import { withWashingtonGround, withWashingtonSites } from './washington-district.js';
 import { withRailCorridor } from './train-corridor.js';
 import { withRoadSurvey } from './road-survey.js';
+import { withKerbParking } from './kerb-parking.js';
 import { likelyStyles } from './neighbour-style.js';
 
 import { readMapFiles, sampleGrid, WorldLoadError } from './map-files.js';
@@ -252,6 +254,7 @@ export class World {
     addCivicParking(this.course);
     withRailCorridor(this.course); // train-corridor.js (trains agent): the CPKC main and siding through town (OSM); trees off the track
     withRoadSurvey(this.course); // road-survey.js (roads agent): photo-surveyed markings, paving and kerbs; gravel lots
+    withKerbParking(this.course); // kerb-parking.js: downtown parking lanes from the street photos, after every street survey
     correctPhotoTrees(this.course); // dec21b-trees.js: scanned trees checked against the street photos; last, so other modules' trees keep their ids
     const planted = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
     // dec21b-trees.js: the survey called too many broadleaf trees conifers, and marked some on driveways.
@@ -260,6 +263,11 @@ export class World {
     this.trees = vegetation.trees;
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
     this.treeSourceIds = vegetation.treeSourceIds;
+    applyPavingSurvey(this); // paving-survey.js: traced lots, lanes, walks and drives, once the buildings and trees are settled
+    // The traced drives are new: a return at the end of one was a parked car too, or a crown whose trunk stands beside it.
+    const settled = clearSurveyedDrives(this.course, { trees: this.trees, treeSourceIds: this.treeSourceIds });
+    this.trees = settled.trees;
+    this.treeSourceIds = settled.treeSourceIds;
     this.bounds = course.bounds;
     this._bridges = (course.drivableBridges ?? []).map(bridgeFrame);
     this._bridgesByRoad = new Map();
@@ -277,8 +285,8 @@ export class World {
     this._iz1 = inner.z0 + (inner.h - 1) * inner.cell;
     this._streetSurfaces = [
       ...(this.course.surveyedRoadSurfaces ?? []).map(sections => ({ poly: pavementPolygon(sections), surface: SURFACE.ROAD })),
-      ...(course.features?.surveyedPavement ?? []).filter(row => row.traction === 'path')
-        .map(({ poly }) => ({ poly, surface: SURFACE.PATH })),
+      ...(this.course.features?.surveyedPavement ?? []).filter(row => row.traction === 'path')
+        .map(({ poly, holes }) => ({ poly, holes, surface: SURFACE.PATH })),
       ...(this.course.frontagePavement ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.PATH })),
       ...(this.course.features?.surveyedPavement ?? []).filter(row => row.driveable)
         .map(({ poly, holes }) => ({ poly, holes, surface: SURFACE.PATH })),

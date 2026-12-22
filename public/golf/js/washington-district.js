@@ -1,6 +1,7 @@
 import { squareVenue } from './square-venues.js';
 import { locustFit, locustPeaks, locustTrees } from './locust-row.js';
 import { courtRow } from './washington-row.js';
+import { southFronts, courtSolids } from './south-washington-fronts.js';
 import { fitCherryBlock, cherryPaving, cherryPeaks } from './cherry-corridor.js';
 import { SURFACE } from './config.js';
 // Washington St. Site IDs plus a surveyed point on each front edge, in metres.
@@ -8,8 +9,8 @@ import { SURFACE } from './config.js';
 // awnings. The 500 and 600 blocks follow Street View. Other shop names are illustrative.
 const shops = [
   [192479683, 1568.4, 'DOWNTOWN NUTRITION'],
-  [310358329, 1574.8, 'WASHINGTON'],
-  [991893068, 1606.3, 'Washington Street'],
+  [310358329, 1574.8, 'Title Co.'],
+  [991893068, 1606.3, 'CHIROPRACTOR'],
   [68913671, 1598.4, 'WARREN', 163],
   [857651857, 1607.8, 'THE CLIPPER', 163],
   [353727776, 1656.1, 'HABERDASHERY'],
@@ -30,13 +31,13 @@ const shops = [
   [40772028, 1799.9, 'MUSIC & RECORDS'],
   [459755846, 1808.2, 'BARBER'],
   [751885508, 1814.3, 'STITCHES'],
-  [550779756, 1857.4, 'HARDWARE'],
-  [469810449, 1932.4, 'FLOOR COVERINGS', 163],
-  [841279051, 1951.3, 'OFFICE SUPPLY', 163],
-  [86373853, 1969.5, 'DRY CLEANERS', 163],
+  [550779756, 1857.4, null],
+  [469810449, 1932.4, null, 163],
+  [841279051, 1951.3, null, 163],
+  [86373853, 1969.5, null, 163],
   [472827175, 1984.8, 'MARKET', 163],
 ];
-const sites = new Map(shops.map(([id, z, text, x = 132], i) => [id, { x, z, text, i, kind: 'square', ...courtRow.get(id) }]));
+const sites = new Map(shops.map(([id, z, text, x = 132], i) => [id, { x, z, text, i, kind: 'square', ...courtRow.get(id), ...southFronts.get(id) }]));
 // Desktop photo numbers. Heights added only where LiDAR dropped a parapet or an upper floor.
 for (const [id, x, z, kind, height] of [
   [743911827, 37.82, 1585.3, 'cherry', 4.55], // 1118, 1120, 1140
@@ -44,14 +45,14 @@ for (const [id, x, z, kind, height] of [
   [275700734, 58.1, 1614, 'temple'], // 1121, 1124, 1141
   [429843175, 113, 2114, 'wash'], // 1341, 1344
   [932496395, 127, 2189, 'block'], // 1303, 1346
-  [519184126, 115, 2224, 'heaven', 4.5], // 1303, 1305, 1306
+  [519184126, 115, 2224, 'bpWest'], // 1303, 1305, 1345: the old store is gone, the second fuel canopy stands there
   [135526207, 131, 2221, 'bp'], // 1303–1306, 1345
   [206185926, 130, 2269, 'mfa'], // 1302, 1307
   [133910660, 133, 2299, 'toro', 6.15], // 1300, 1301, 1307
   [658491041, 92.6, 2328, 'images', 6.5], // 1298, 0233
   [104748739, 236, 2300, 'fire', 7.95], // Locust 1351, 1352, 1356, 1357
 ])
-  sites.set(id, { x, z, kind, height });
+  sites.set(id, { x, z, kind, height, ...(kind === 'bpWest' ? { text: null } : {}) }); // sunbursts only on the west canopy
 
 export function washingtonSite(b) {
   const s = sites.get(b.id);
@@ -65,7 +66,8 @@ export function washingtonSite(b) {
     return { ...s, edge: i, cherry: true };
   }
   if (s.kind === 'square') return i < 0 ? undefined : { ...s, edge: i };
-  if (b.poly.some(([x, z]) => Math.abs(x - s.x) < 2 && Math.abs(z - s.z) < 14)) return s;
+  if (b.pumpCanopy ? Math.hypot(b.poly[0][0] - COVERS[s.kind].box[2], b.poly[0][1] - COVERS[s.kind].box[1]) < 1
+    : b.poly.some(([x, z]) => Math.abs(x - s.x) < 2 && Math.abs(z - s.z) < 14)) return s;
 }
 
 const paving = (x, z, u, v, colour = '#bdb6a9') => ({
@@ -101,14 +103,14 @@ export const LOCUST_SURVEY = [
   {
    ...segment([245.1,1579.4],[245.4,1548.2],[paving(234.49,1557.8,241.72,1579.4),paving(216.38,1571.26,234.55,1579.4,'#76726a'),
     paving(248.71,1556.68,255.27,1579.4),paving(255.26,1556.68,268,1571.26),paving(268,1556.68,289.5,1568.51),paving(255.26,1576.56,290,1579.4)
-   ],[...lamps(237.51,1565.54),...lamps(251.68,1578.54)],18568646),
+   ],[...lamps(237.51,1565.54),...lamps(252,1578.54)],18568646),
    finish:{lights:false,markings:'none'},poles:[],
   },
   segment([245,1593.9],[245.1,1579.4],[paving(248.57,1579.4,255.98,1593.9),paving(255.98,1579.4,289.5,1589.9),paving(234.61,1579.4,241.58,1593.9)],[],18568646),
   {
    ...segment([246.6,1741.4],[244.6,1645.2],[paving(248.18,1650.4,255.97,1727.18),
     paving(255.97,1648.59,287.23,1652.85)
-   ],[...lamps(252.24,1653.71,1676.61,1697.17,1718.52),{type:'hydrant',x:251.86,z:1651.69,heading:0}],18568646),
+   ],[...lamps(252.24,1653.71),...lamps(253.6,1676.61,1697.17,1718.52),{type:'hydrant',x:251.86,z:1651.69,heading:0}],18568646),
    finish:{lights:false,markings:'none'},poles:[],
   },
 ];
@@ -247,41 +249,22 @@ const roofPeaks = [
   [111.5, 2293.5, 6.037, 2, 1],
   [114.5, 2105.5, 4.5828, 3],
 ];
+// Forecourt roofs measured from the 2026 photos (1303, 1305, 1345; MFA 1302, 1307): outline [x0, z0, x1, z1], clear
+// height, fascia depth, and for each island the pump's x and z and the z of its column.
+const COVERS = {
+  bp: { box: [124.15, 2214.35, 131.85, 2227.85], y: 4.5, h: 1.3, pumps: [[128, 2225.2, 2225.2], [128, 2217.6, 2217.6]] },
+  bpWest: { box: [105.9, 2210.3, 115, 2228.5], y: 4.5, h: 1.3, pumps: [[110.2, 2225.6, 2225.6], [110.1, 2213.5, 2213.5]] },
+  mfa: { box: [116.7, 2262.8, 126.1, 2272], y: 4.7, h: 0.87, pumps: [[121.4, 2264.9, 2263.7], [121.4, 2269.7, 2270.9]] },
+};
+const coverRing = ([a, b, c, d]) => [[c, b], [a, b], [a, d], [c, d]];
 // The same island frames place the mesh and its solid collision footprint.
-export function pumpSheds(bp) {
-  const sheds = bp
-    ? [
-        [127.1, 2221, 7.53, 12.95],
-        [135, 2210, 7.53, 12.95],
-      ]
-    : [[122.76, 2268.9, 14.15, 25.7]];
-  return sheds.map(([x, z, w, d]) => ({
-    x,
-    z,
-    w,
-    d,
-    islands: (bp ? [0.26, 0.74] : [0.17, 0.5, 0.83]).flatMap((t) =>
-      (bp ? [0.5] : [0.24, 0.76]).map((r) => [d * t, -w * r]),
-    ),
-  }));
+export function pumpSheds(kind) {
+  const { box: [x0, z0, x1, z1], y, h, pumps } = COVERS[kind];
+  return [{ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, y, h, islands: pumps.map(([x, z, pole]) => [z1 - z, x - x1, z1 - pole]) }];
 }
-function pumpIslands(b, bp) {
-  return pumpSheds(bp).flatMap((s) =>
-    s.islands.map(([u, v]) => {
-      const x = s.x + s.w / 2 + v,
-        z = s.z + s.d / 2 - u;
-      return {
-        id: b.id,
-        poly: [
-          [x - 0.61, z - 1.42],
-          [x + 0.61, z - 1.42],
-          [x + 0.61, z + 1.42],
-          [x - 0.61, z + 1.42],
-        ],
-      };
-    }),
-  );
-}
+const pumpIslands = (b, kind) => COVERS[kind].pumps.map(([x, z]) => ({
+  id: b.id, poly: [[x - 0.61, z - 1.42], [x + 0.61, z - 1.42], [x + 0.61, z + 1.42], [x - 0.61, z + 1.42]],
+}));
 export function withWashingtonSites(course) {
   if (!course.buildings?.some((b) => washingtonSite(b) || fitCherryBlock(b) || locustFit(b))) return course;
   const buildings = course.buildings.map((b) => {
@@ -297,13 +280,15 @@ export function withWashingtonSites(course) {
     }
     const s = washingtonSite(b);
     if (!s) return b;
-    const cover = s.kind === 'bp' || s.kind === 'mfa';
+    const cover = COVERS[s.kind];
     return {
       ...b,
       kind: cover ? 'carport' : 'commercial',
-      height: s.height ?? b.height,
-      ridge: s.kind === 'cherry' ? 7.3 : s.kind === 'block' ? 7.2 : (s.height ?? b.height),
-      ...(cover ? { pumpCanopy: true, coverSolids: pumpIslands(b, s.kind === 'bp') } : {}),
+      height: cover ? cover.y + cover.h : s.height ?? b.height,
+      ridge: cover ? cover.y + cover.h : s.kind === 'cherry' ? 7.3 : s.kind === 'block' ? 7.2 : (s.height ?? b.height),
+      ...(s.south === 'steel' ? { venueSolids: courtSolids(b.id) } : {}),
+      ...(cover ? { pumpCanopy: true, surveyedPoly: b.surveyedPoly ?? b.poly, poly: coverRing(cover.box), roofParts: undefined,
+        coverSolids: pumpIslands(b, s.kind), ...(s.kind === 'bpWest' ? { name: '', roof: 'flat' } : {}) } : {}),
     };
   }).map(squareVenue);
   // Young sidewalk trees on the courthouse block, between globe lamps and storefronts.
@@ -326,8 +311,10 @@ export function withWashingtonGround(grid, course, raw) {
   let out = raw;
   for (const b of course.buildings ?? []) {
     if (!b.pumpCanopy && b.cherryBlock?.key !== 'bank') continue;
-    const xs = b.poly.map((p) => Math.floor((p[0] - grid.x0) / grid.cell));
-    const zs = b.poly.map((p) => Math.floor((p[1] - grid.z0) / grid.cell));
+    // The mapped outline too: it covers more ground than the roof (or, at the BP, the shop that stood there).
+    const ring = [...(b.surveyedPoly ?? []), ...b.poly];
+    const xs = ring.map((p) => Math.floor((p[0] - grid.x0) / grid.cell));
+    const zs = ring.map((p) => Math.floor((p[1] - grid.z0) / grid.cell));
     for (let j = Math.max(0, Math.min(...zs)); j <= Math.min(grid.h - 1, Math.max(...zs)); j++)
       for (let i = Math.max(0, Math.min(...xs)); i <= Math.min(grid.w - 1, Math.max(...xs)); i++) {
         const index = j * grid.w + i;

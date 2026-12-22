@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { createRevue, REVUE_POLES, STAGE_TOP, ANKLE } from '../../public/golf/js/revue.js';
 
-const BPM = { rail: 102, glow: 122 };
+const BPM = { rail: 102, glow: 122, gilt: 112 };
 const meshes = group => { const out = []; group.traverse(o => { if (o.isMesh) out.push(o); }); return out; };
 const at = (revue, venue, time, tip = 0) => { revue.update(time, time * BPM[venue] / 60, tip); revue.group.updateMatrixWorld(true); };
 const palm = (pf, i) => pf.elbow[i].localToWorld(new Vector3(0, -0.31, 0));
 const ankle = (pf, i) => pf.foot[i].getWorldPosition(new Vector3());
 
-for (const venue of ['rail', 'glow']) {
+for (const venue of ['rail', 'glow', 'gilt']) {
   test(`${venue}: three adult performers within draw-call and triangle budgets`, () => {
     const revue = createRevue({ nightclub: venue });
     const list = meshes(revue.group);
@@ -53,8 +53,9 @@ for (const venue of ['rail', 'glow']) {
 }
 
 test('venues dress performers differently and the lead answers tips toward the audience', () => {
-  const rail = createRevue({ nightclub: 'rail' }), glow = createRevue({ nightclub: 'glow' });
+  const rail = createRevue({ nightclub: 'rail' }), glow = createRevue({ nightclub: 'glow' }), gilt = createRevue({ nightclub: 'gilt' });
   assert.notDeepEqual(rail.performers.map(p => p.name), glow.performers.map(p => p.name));
+  assert.notDeepEqual(rail.performers.map(p => p.name), gilt.performers.map(p => p.name));
   const c = r => Array.from(r.performers[0].skirt.geometry.attributes.color.array.slice(0, 3));
   assert.notDeepEqual(c(rail), c(glow));
   const t = 6 * 60 / 102;
