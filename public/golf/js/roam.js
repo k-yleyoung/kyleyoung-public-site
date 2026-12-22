@@ -69,6 +69,7 @@ import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } f
 import { buildInterior, createFray, disposeInterior, interiorRemote, interiorSteps, loadRooms, roomsReady } from './rooms.js';
 import { CrashEffects } from './crash-effects.js';
 import { WheelDust } from './wheel-dust.js';
+import { WaterFx } from './water-fx.js';
 import { HitEffects } from './hit-effects.js';
 import { CombatFx } from './combat-fx.js';
 import * as gunplay from './combat-play.js';
@@ -1127,6 +1128,7 @@ export class Roam {
     this.combatFx = new CombatFx(g, { world: this.world, floorAt: surfaceHeight, sound: () => this.game?.sound, tier: this.tier, lamps: this.view?.textures?.weatherUniforms });
     this.vviews.effects = () => this.combatFx.outdoors; // what cars smoke and strike goes into the same particles
     this.vviews.dust = this.tireTrails.dust = new WheelDust(this.world, this.vviews.effects);
+    this.waterFx = new WaterFx(this);
     this.scene.add(g);
     this.combatGroup = g;
   }
@@ -1567,6 +1569,14 @@ export class Roam {
     return around;
   }
 
+  /** The shared particles in a frame that is not the town's own: out on the water or in the air. */
+  awayEffects(scene) {
+    const P = this.combatFx.outdoors;
+    if (P.mesh.parent !== scene) scene.add(P.mesh);
+    P.surroundings(this.effectLight());
+    P.update(this.time, this.camera);
+  }
+
   /** Crates, tracers and muzzle flashes. */
   renderCombat() {
     this.arms?.frame(); // grenades, gas, the armour bar, the scope
@@ -1583,6 +1593,8 @@ export class Roam {
       m.userData.crate.position.y = 0.75 + Math.sin(this.time * 2 + k) * 0.1;
       m.userData.crate.rotation.y = this.time * 1.1 + k;
     });
+    this.waterFx.update();
+    if (this.combatFx.outdoors.mesh.parent !== this.combatGroup) this.combatGroup.add(this.combatFx.outdoors.mesh); // back from awayEffects
     gunplay.frameGunfire(this);
     this.chase?.render();
   }
@@ -3091,6 +3103,7 @@ export class Roam {
       inside.visitors?.draw(ip, a, contact, live ? dt : 0, this.reducedMotion?.matches);
       (inside.fray ??= createFray(this, inside)).frame(dt, live); // indoor gunfights and reactions (interior-fray.js)
       ip.end();
+      this.waterFx.update();
       gunplay.frameGunfire(this, inside);
       if (this.interiorWarmup?.show(inside.group) === false) return; // its programs are linking: the street stays on screen meanwhile
       this.lighting?.hide();

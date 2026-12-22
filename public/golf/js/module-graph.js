@@ -478,6 +478,7 @@ export const CITY_MODULES = [
   './cockpit-view.js',
   './crash-effects.js',
   './wheel-dust.js',
+  './water-fx.js',
   './hit-effects.js',
   './combat-fx.js',
   './combat-play.js',

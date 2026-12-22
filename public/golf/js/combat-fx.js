@@ -14,6 +14,7 @@ import { RELOAD_STEPS } from './combat-gun-motion.js';
 import { CHARGE, listenerBlast } from './combat-blast.js';
 import { EffectParticles, FX, NO_FLOOR } from './effect-particles.js';
 import { groundBlast } from './effect-recipes.js';
+import { splashDown, waterBlast } from './water-fx.js';
 
 export { FX };
 /** The town's particle system (effect-particles.js), which began as this file's own batch. */
@@ -243,6 +244,7 @@ export class CombatFx {
     this.recoilPitch = 0;
     this.recoilYaw = 0;
     this.shake = 0;
+    this.ripple = null; // rings on a pond (water-fx.js)
     this.shakeAt = -Infinity;
     this.gunKick = 0;
     this.bloom = 0;
@@ -782,12 +784,9 @@ export class CombatFx {
     const jitter = (s) => (rnd() - 0.5) * s;
     this.impactSound(material, point);
     if (look.water) {
-      for (let i = 0; i < Math.round(14 * scale); i++) {
-        const s = 2.5 + rnd() * 3.5;
-        P.emit(FX.DROP, x, y, z, jitter(1.6), s, jitter(1.6), time, 0.5 + rnd() * 0.4, 0.018, 0.012, 9.8, 0.4,
-          0.82, 0.86, 0.88, 0.85, rnd(), floorY - 0.05);
-      }
-      P.emit(FX.PUFF, x, y + 0.1, z, 0, 1.2, 0, time, 0.7, 0.08 * scale, 0.42 * scale, 0.8, 2.5, 0.88, 0.9, 0.92, 0.45, rnd());
+      // A bullet punches a hole and the water jumps out of it, higher than wide.
+      splashDown(P, rnd, x, py, z, time, 0.05 * scale, (0.45 + rnd() * 0.75) * scale);
+      this.ripple?.(x, z, 5 * scale);
       return;
     }
     if (look.flesh) return;
@@ -883,7 +882,8 @@ export class CombatFx {
   explosion(point, time, { indoor = false, column = true } = {}) {
     if (!Array.isArray(point) || !finite(...point)) return;
     const P = this.particles, rnd = this.random;
-    const [x, y0, z] = point;
+    const [x, y0, z] = point, pond = indoor ? null : this.world?.waterAt?.(x, z);
+    if (pond && pond.depth > 0.4 && y0 < pond.level + 0.6) return this.waterBlast(x, pond.level, z, time);
     const floorY = this.floor(x, z, y0 + 0.5) ?? y0;
     const y = Math.max(y0, floorY + 0.1);
     const ground = indoor ? 'concrete' : this.world ? impactSurface(this.world, [x, floorY, z], [0, -1, 0], 'ground').material : 'dirt';
@@ -891,9 +891,20 @@ export class CombatFx {
     const look = MATERIALS[ground]?.dust ? MATERIALS[ground] : MATERIALS.dirt;
     groundBlast(P, rnd, x, y, z, floorY, time, { dust: look.dust, chip: look.chip ?? MATERIALS.dirt.chip, indoor, column });
     if (indoor) this.hole(x, floorY + 0.004, z, 0, 1, 0, 2.6, [0.16, 0.14, 0.12]);
-    const listen = this.listener;
+    this.hearBlast(x, y, z, time, 1);
+  }
+
+  /** A grenade that went off in a pond: a column of water, and a duller bang. */
+  waterBlast(x, level, z, time) {
+    waterBlast(this.particles, this.random, x, level, z, time);
+    this.ripple?.(x, z, 16);
+    this.hearBlast(x, level, z, time, 0.6);
+  }
+
+  hearBlast(x, y, z, time, force) {
+    const listen = this.listener, rnd = this.random;
     const d = Math.hypot(x - listen[0], y - listen[1], z - listen[2]);
-    const heard = listenerBlast(d, CHARGE.frag);
+    const heard = listenerBlast(d, CHARGE.frag * force);
     this.audio.boom(d, { ring: heard.ring });
     // The shock shakes the camera when it arrives: hard up close, a tremor a block away.
     if (heard.shake > 0.02) {

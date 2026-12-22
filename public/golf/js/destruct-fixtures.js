@@ -7,8 +7,8 @@ import { GeoBuffer, MAT } from './houses.js';
 import { buildStreetItems } from './streetkit.js';
 import { FIXTURE } from './destruct-state.js';
 import { pointInPolygon } from './destruct-collide.js';
+import { hydrantJet } from './water-fx.js';
 
-const WATER_MAX = 220;
 const TREE_LIMIT = 24;
 const SIGNS = /(^|-)(sign|stop|street-name|speed-limit|route-marker|crossbuck)(-|$)/;
 
@@ -126,7 +126,6 @@ export class FixtureView {
     this.material = null;
     this.checkAt = 0;
     this.register();
-    this.initWater();
   }
 
   register() {
@@ -670,52 +669,19 @@ export class FixtureView {
 
   // ---------- water ----------
 
-  initWater() {
-    const geo = new THREE.IcosahedronGeometry(1, 0);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xdfeaf0, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.55, depthWrite: false });
-    this.waterMesh = new THREE.InstancedMesh(geo, mat, WATER_MAX);
-    this.waterMesh.count = 0;
-    this.waterMesh.frustumCulled = false;
-    this.waterMesh.name = 'hydrant water';
-    this.dv.group.add(this.waterMesh);
-    this.drops = Array.from({ length: WATER_MAX }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, size: 0 }));
-    this.dropAt = 0;
-    this.m4 = new THREE.Matrix4();
-  }
-
   geyser(x, y, z) {
     this.water.push({ x, y, z, time: 0, spill: 0 });
     while (this.water.length > 3) this.water.shift();
   }
 
   stepWater(dt) {
+    const P = this.dv.roam?.combatFx?.outdoors, eye = this.dv.roam?.camera?.position;
     for (const w of this.water) {
       w.time += dt;
-      const strength = w.time < 40 ? 1 : Math.max(0, 1 - (w.time - 40) / 8);
-      w.spill += dt * 70 * strength;
-      while (w.spill >= 1) {
-        w.spill -= 1;
-        const d = this.drops[this.dropAt++ % WATER_MAX];
-        const a = Math.random() * Math.PI * 2, s = Math.random() * 0.8;
-        Object.assign(d, { x: w.x, y: w.y, z: w.z, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: (8 + Math.random() * 3.5) * strength, life: 1.9, size: 0.08 + Math.random() * 0.1 });
-      }
+      if (!P || (eye && Math.hypot(eye.x - w.x, eye.z - w.z) > 260)) continue;
+      hydrantJet(P, Math.random, w.x, w.y, w.z, this.world.heightAt(w.x, w.z), this.dv.roam.time, dt, w.time < 40 ? 1 : Math.max(0, 1 - (w.time - 40) / 8));
     }
-    this.water = this.water.filter(w => w.time < 48);
-    let n = 0;
-    const m4 = this.m4;
-    for (const d of this.drops) {
-      if (d.life <= 0) continue;
-      d.life -= dt;
-      d.vy -= 9.81 * dt;
-      d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
-      const g = this.world.heightAt(d.x, d.z);
-      if (d.y < g) { d.y = g; d.vy *= -0.15; d.vx *= 0.6; d.vz *= 0.6; d.life = Math.min(d.life, 0.25); }
-      const s = d.size * (1 + (1.9 - d.life) * 0.9);
-      m4.makeScale(s, s * 1.6, s).setPosition(d.x, d.y, d.z);
-      this.waterMesh.setMatrixAt(n++, m4);
-    }
-    this.waterMesh.count = n;
-    if (n) this.waterMesh.instanceMatrix.needsUpdate = true;
+    if (this.water[0].time >= 48) this.water.shift();
   }
 
   // ---------- per frame ----------
@@ -730,7 +696,7 @@ export class FixtureView {
       fl.still = b.asleep;
       if (fl.wires) this.hangWires(fl);
     }
-    if (this.water.length || this.waterMesh.count) this.stepWater(dt);
+    if (this.water.length) this.stepWater(dt);
     this.barge(dt, time);
     if (time > this.checkAt) {
       this.checkAt = time + 0.5;
