@@ -137,6 +137,26 @@ test('a neighbourhood keeps its own character', () => {
   assert.ok(pairs > 300 && same / pairs < .05, `${same} of ${pairs}`);
 });
 
+test('garage doors stand on the ground, not in it', () => {
+  const doors = new Set([MAT.GARAGE, MAT.GARAGEWIN, MAT.SECTIONAL_GARAGE]);
+  let all = 0, buried = 0;
+  for (const b of guessed) {
+    if (b.kind !== 'house' || b.likely.style.garage.type !== 'attached') continue;
+    const mesh = new GeoBuffer();
+    buildBuilding(mesh, b, { ground, lod: 'near', yardWorld: w });
+    let foot = Infinity, soil = -Infinity;
+    mesh.mat.forEach((m, i) => {
+      if (!doors.has(m)) return;
+      foot = Math.min(foot, mesh.pos[i * 3 + 1]);
+      soil = Math.max(soil, ground(mesh.pos[i * 3], mesh.pos[i * 3 + 2]));
+    });
+    if (foot === Infinity) continue;
+    all++;
+    if (soil - foot > .6) buried++;
+  }
+  assert.ok(all > 300 && buried / all < .02, `${buried} of ${all}`);
+});
+
 test('near and far meshes build inside the budgets, with no warning the plain outline did not already give', () => {
   // Four works and one 16-sided house are over the budget from their measured outline and doors alone; a finish adds nothing.
   for (const b of guessed) {

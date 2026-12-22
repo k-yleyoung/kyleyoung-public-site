@@ -3107,7 +3107,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       }
       s0 = clamp(s0, 0.3, Math.max(0.3, e.L - total - 0.3));
       const gAt = ground(...((p) => fr.toWorld(p[0], p[1]))([e.A[0] + e.dir[0] * (s0 + total / 2) + e.n[0] * 0.8, e.A[1] + e.dir[1] * (s0 + total / 2) + e.n[1] * 0.8]));
-      const fy = clamp(gAt + 0.04, gmin - 0.2, floor - (treat === 'garage' ? 0.05 : 0.12));
+      // Beside a bank a likely garage steps up with the ground, as far as its wall is tall enough for the door.
+      const fy = clamp(gAt + 0.04, gmin - 0.2, Math.max(floor - (treat === 'garage' ? 0.05 : 0.12), b.likely && treat === 'residential' ? e.top - 2.35 : -Infinity));
       // Keep the head trim below the wall top on low garage fronts.
       const gh = Math.min(2.15, e.top - fy - 0.15);
       let at = s0;
