@@ -176,7 +176,8 @@ nbSurvey('Parkview Circle', [1009.32, 255.68], [
       { ...nbDoor(.49, '#f2f2ee', .45), w: .95 }, nbSash(.32, 1.0, null, .85, 1.35), nbSash(.1, 1.0, null, .85, 1.35),
       
       nbSash(.72, 1.5, null, 1.1, 1.1, 'right'), nbSash(.9, .7, null, 1.0, 1.2, 'right'),
-      nbDrain(.995, 'right')],
+      nbDrain(.995, 'right'),
+      { kind: 'gable-vent', shape: 'round', face: 'right', u: .682, y: 6.7, w: .4, h: .4, wallAt: [994.36, 223.22] }],
     planting: [nbShrub(.12, 3.2, 2.0, '#3f5a2c', 1.4, 'right')],
   }],
 ]);

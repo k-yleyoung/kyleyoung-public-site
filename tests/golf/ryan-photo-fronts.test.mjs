@@ -36,7 +36,7 @@ test('Ryan fits require the right kind, location and an unclaimed facade', () =>
 });
 
 test('the two shops, church, workshops and cottage have distinct surveyed openings and roofs', () => {
-  assert.equal(building(166970353).fit.parts.length,2);
+  assert.equal(building(166970353).fit.parts.length,3);
   assert.equal(details(166970353,'board-fence').length,2);
   for (const x of [596,607]) assert.ok(env.blocked(x,2118.86,.3));
   assert.ok(!env.blocked(602.76,2118.86,1.3));

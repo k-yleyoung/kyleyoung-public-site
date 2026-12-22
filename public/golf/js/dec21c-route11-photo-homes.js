@@ -301,14 +301,6 @@ picture(5594, 'West Calhoun Street', [-642.91, 1554.38], [
     add: [{ ...framed(sash(.487, 1.3, null, 1, 1.05), '#7d8b98'), layout: 'double-vertical', wallAt: P.world(-.3, 7.4) }, { ...framed(glass('front', .845, .85, .6, 1.8, '#7d8b98')), frame: '#7d8b98', wallAt: P.world(3.75, 7.25) }, louvre(.85, 3.55, .42, .55), { ...door(.292, '#7d8b98', .4), wallAt: P.world(-2.5, 4) }, { ...sash(.212, .6, null, .6, 1.5), wallAt: P.world(-3.4, 4) }, stoop(.204, .327, 1.2, { concreteColour: '#b9bcbb' }), { ...three(.412, 1.8, .7, 1.5, 'left'), wallAt: P.world(-5.8, -1.3) }, P.chimney(.2, 2.2, 6.1, '#a9acad', .25, .25, 'metal')],
   }],
 ]);
-P = lot(377.71, 1360.89, 6.268, 242.12, 241.68, 16);
-picture(5527, 'West Polk Street', [393.89, 1342.48], [
-  // Flat-roofed garage in orange-red brick under a grey metal coping, one wide white door.
-  [301246926, {
-    parts: [P(-3.55, 3.55, -3.8, 3.8, 2.4, 2.4, 'flat')], style: brick('#b4533c', '#8d9196', '#8f959b', { roof: 'flat' }), fit: { ...P.raise(.05, '#a39c90'), floor: 241.7 },
-    add: [overhead(.455, 4.75, 2)],
-  }],
-]);
 P = lot(-368.37, 1337.94, 3.2241, 235.63, 235.63, 16.5);
 picture(5595, 'West Polk Street', [-371.3, 1356.91], [
   // Low brown-roofed ranch in red-brown shingles: a cream board gable over the left half, a tan brick panel with a paired

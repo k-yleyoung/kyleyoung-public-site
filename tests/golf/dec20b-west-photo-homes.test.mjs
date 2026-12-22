@@ -93,7 +93,7 @@ test('the live city carries every Dec 20b west fit', () => {
 test('Dec 20b west details match the photos', () => {
   // Bryan Victorian: cross gable over the west wall, attic sashes under its gable line, chimney.
   assert.equal(fit(612518157).fit.parts.length, 2);
-  assert.equal(kinds(612518157, 'window', 'right').filter(f => f.gable === true).length, 2);
+  assert.equal(kinds(612518157, 'window', 'right').filter(f => f.gable === true).length, 1); // one sash in photo 63
   assert.equal(kinds(612518157, 'chimney').length, 1);
   assert.equal(kinds(612518157, 'porch', 'left').length, 1);
   // Dickinson: front gable before a taller pyramid roof, board fence along the north wall.

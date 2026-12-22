@@ -6,7 +6,7 @@
 // Not fitted: 841527944 (screened by the twin maples in 2493/2496/2498 and
 // indistinct from 275611997 in 2489).
 import { frontage as epFrontage, applyStreetFit as epApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections, porch as kitPorch, door as kitDoor, triple, sash as kitSash, vent, lights } from './photo-kit.js';
+import { sections, porch as kitPorch, door as kitDoor, triple, sash as kitSash, vent, lights, drain as kitDrain } from './photo-kit.js';
 
 const { white: epWhite, coal: epCoal, sash: epSash, picture: epPicture, door: epDoor, lamp: epLamp,
   drain: epDrain, porch: epPorch, garage: epGarage, bed: epBed, bush: epBush, row: epRow,
@@ -169,7 +169,8 @@ epSurvey('Polk Street', [816.97, 1340.22], [
     front: 4.694,
     style: { ...epMetal('#d4cbb4', '#a7abae'), wallColour: '#c9c2b2' },
     fit: { parts: sections(3.1232, 244.41, [827.7, 1355.7, 8.4, 6.6, 3, 5.8, 'gable', 'd'], [827.94, 1363.65, 7.9, 5.8, 3.7, 5.7]), foundation: epFound(.7, '#a8a49a') },
-    add: [kitPorch(.02, .34, 1.2, 'gable', 0, { face: 'left', roofRise: .7, colour: '#74a8a2', gableMaterial: 'siding', gableColour: '#8fa9a6', gableFill: true, deckColour: '#a8a49a' }), kitDoor(.18, '#eeeeea', .5, 'left'), { ...triple(.63, 2.3, 1, 1.35, 'left'), shutters: '#5f9e98' }, { ...kitSash(.17, 1.2, null, 1, 1.45), panes: [2, 3] }, { ...kitSash(.4, .9, null, 1, 1.2), awning: { colour: '#b9b2a2' } }, { ...kitSash(.62, .9, null, 1, 1.2), awning: { colour: '#b9b2a2' } }, kitSash(.85, .9, null, 1, 1.2), vent(.262, 4.6), ...lights('back', [.3, .7]), ...lights('right', [.35, .7])],
+    add: [kitPorch(.02, .34, 1.2, 'gable', 0, { face: 'left', roofRise: .7, colour: '#74a8a2', gableMaterial: 'siding', gableColour: '#8fa9a6', gableFill: true, deckColour: '#a8a49a' }), kitDoor(.18, '#eeeeea', .5, 'left'), { ...triple(.63, 2.3, 1, 1.35, 'left'), shutters: '#5f9e98' }, { ...kitSash(.17, 1.2, null, 1, 1.45), panes: [2, 3] }, { ...kitSash(.4, .9, null, 1, 1.2), awning: { colour: '#b9b2a2' } }, { ...kitSash(.62, .9, null, 1, 1.2), awning: { colour: '#b9b2a2' } }, kitSash(.85, .9, null, 1, 1.2), vent(.262, 4.6), ...lights('back', [.3, .7]), ...lights('right', [.35, .7]),
+      kitDrain(.985)],
     }],
 ]);
 

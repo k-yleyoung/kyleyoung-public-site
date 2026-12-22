@@ -96,7 +96,7 @@ test('east photo details: roofs, porches, doors and chimneys', () => {
   // A wide shed dormer on each side: photo 2769 shows the left one, 4264 the right one.
   assert.deepEqual(kinds(119067928, 'dormer').map(f => f.face).sort(), ['left', 'right']);
   assert.ok(kinds(119067928, 'dormer').every(f => f.style === 'shed' && f.w > 8));
-  assert.equal(kinds(249774141, 'porch').length, 2);
+  assert.deepEqual(kinds(249774141, 'porch').map(f => f.face ?? 'front').sort(), ['front', 'left', 'right']); // it runs round both corners
   assert.ok(kinds(211937646, 'porch')[0].postBase);
   assert.ok(kinds(808980431, 'porch')[0].postBase);
   assert.equal(kinds(425693561, 'porch')[0].skirt, 'lattice');

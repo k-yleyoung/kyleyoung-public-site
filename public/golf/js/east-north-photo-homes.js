@@ -262,7 +262,7 @@ enSurvey('Waters Edge Drive', [1072.16, -108.55], [
       ...[.027, .155, .282].map(u => enLamp(u, 'right')),
       { ...enCladding(.575, 1, 'stone', '#ab977d', 4.4) },
       { ...enDoor(.682, '#5a3a2a', 1.0), w: 1.0, h: 2.3 }, enLamp(.611), enLamp(.73),
-      { ...enSash(.655, .6, null, 4.2, .5), gable: true }, { ...enSash(.54, 1.9, null, .5, 1.6), panes: [3, 2] },
+      { ...enSash(.54, 1.9, null, .5, 1.6), panes: [3, 2] },
       { ...enSash(.885, 2.2, null, .6, 1.5), panes: [4, 2] }],
     planting: [enBush(.53, 1.2, .8, '#55753a', .8), enBush(.79, 1.4, .8, '#4c6b31', .8)],
   }],

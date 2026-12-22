@@ -5186,7 +5186,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
           f, details.has('garage-windows'));
       }
     } else if (f.kind === 'gable-vent') {
-      const hit = faceSpot(face, clamp(num(f.u, 0.5), 0, 1));
+      const hit = faceSpot(face, clamp(num(f.u, 0.5), 0, 1), f.wallAt);
       if (!hit) { warnings.push(`${label} is off the face`); return; }
       const { e, s } = hit;
       const P = PE(e);

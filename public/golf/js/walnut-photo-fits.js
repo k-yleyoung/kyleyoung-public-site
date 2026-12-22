@@ -3,7 +3,7 @@
 // Store the primary camera with each fit, in the same metres as the footprint.
 // Measurements along a wall run from the viewer's left to right. Entrances,
 // street paths and roof measurements stay with the underlying map.
-import { pair, porch as kitPorch, door, sash as kitSash, gableLight, lights, stack } from './photo-kit.js';
+import { pair, porch as kitPorch, door, sash as kitSash, gableLight, lights, stack, lamp as kitLamp } from './photo-kit.js';
 import { sections } from './photo-kit.js';
 
 const irving = [-54.08, 970.09];
@@ -228,7 +228,8 @@ const homes = new Map([
   }],
   [962, { camera: lower, views: [1085, 1089],
     style: { wallColour: '#ebebe1', roofColour: '#9a9b91', roofMaterial: 'shingle' },
-    add: [{ ...pair(.25, 2, .8, 1.5), awning: { colour: '#d8d5c9' } }, kitPorch(.49, 1, 2.5, 'main', 3, { surveyedSupports: true, eave: 2.6, datum: 238.54, colour: '#ebebe1', postWidth: .22, railing: [.4, 1], deckColour: '#ac9d84', stepAt: .2 }), door(.58, '#555043', .6), kitSash(.8, 1.4, null, .8, 1.5), ...lights('left', [.2, .5, .8]), ...lights('right', [.3, .7]), ...lights('back', [.3, .7]), stack([-22.66, 1225.99], 238.54, 7, '#6d6a66', .3, .3)], fit: { parts: sections(-3.1294, 238.54, [-22.91, 1225.73, 7.3, 13.7, 2.6, 6.2], [-22.81, 1222.08, 4.8, 14.8, 3.7, 5.9, 'gable', 'd']), roofOutline: [[-15.48, 1219.77], [-15.51, 1222.17], [-16.11, 1222.16], [-16.2, 1229.46], [-30.2, 1229.29], [-30.08, 1219.59]] }, outline: [[-15.48, 1219.77], [-15.51, 1222.17], [-16.11, 1222.16], [-16.2, 1229.46], [-27.6, 1229.32], [-27.54, 1224.43], [-30.14, 1224.39], [-30.08, 1219.59]],
+    add: [{ ...pair(.25, 2, .8, 1.5), awning: { colour: '#d8d5c9' } }, kitPorch(.49, 1, 2.5, 'main', 3, { surveyedSupports: true, eave: 2.6, datum: 238.54, colour: '#ebebe1', postWidth: .22, railing: [.4, 1], deckColour: '#ac9d84', stepAt: .2 }), door(.58, '#555043', .6), kitSash(.8, 1.4, null, .8, 1.5), ...lights('left', [.2, .5, .8]), ...lights('right', [.3, .7]), ...lights('back', [.3, .7]), stack([-22.66, 1225.99], 238.54, 7, '#6d6a66', .3, .3),
+      kitLamp(.65)], fit: { parts: sections(-3.1294, 238.54, [-22.91, 1225.73, 7.3, 13.7, 2.6, 6.2], [-22.81, 1222.08, 4.8, 14.8, 3.7, 5.9, 'gable', 'd']), roofOutline: [[-15.48, 1219.77], [-15.51, 1222.17], [-16.11, 1222.16], [-16.2, 1229.46], [-30.2, 1229.29], [-30.08, 1219.59]] }, outline: [[-15.48, 1219.77], [-15.51, 1222.17], [-16.11, 1222.16], [-16.2, 1229.46], [-27.6, 1229.32], [-27.54, 1224.43], [-30.14, 1224.39], [-30.08, 1219.59]],
   }],
   [965, { camera: lower, views: [1086, 1088],
     style: { wallColour: '#ebe4c9', roofColour: '#85837a' },
