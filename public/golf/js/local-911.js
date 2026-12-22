@@ -201,6 +201,7 @@ export class September11 {
     this.nextAt = this.clock() + randomTriggerDelay();
     this.ui = (css) => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:1004;display:none;' + css; document.body.append(d); return d; };
     this.banner = this.ui('left:50%;top:max(15%,104px);transform:translateX(-50%);max-width:min(92vw,640px);text-align:center;padding:10px 18px;background:#0a0f14e6;color:#f4efe4;border:1px solid #ffffff38;border-radius:12px;font:600 16px/1.35 Georgia,serif;box-shadow:0 8px 28px #0008;pointer-events:none');
+    if (this.banner) this.banner.className = 'city-banner'; // golf.css: beside an open card, not over it
     addEventListener('keydown', (e) => {
       if (e.repeat || e.code !== 'Digit9' || ignoreKey(this.roam, e) || screenBusy(this.roam)) return;
       e.preventDefault();
