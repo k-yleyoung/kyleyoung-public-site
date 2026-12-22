@@ -25,7 +25,8 @@ export const paveVec = (v) => `vec3(${v.map((x) => x.toFixed(3)).join(', ')})`;
 export const PAVED_BASE_GLSL = /* glsl */ `
 vec3 pavedBase(vec3 tint, int m) {
   if (m == 21 || m == 24) return tint * ${paveVec(KIT.concrete)};
-  if (m == 22) return tint * ${paveVec(KIT.asphalt)};
+  // Survey tints for asphalt are neutral or cold greys; in the photos it all weathers tan.
+  if (m == 22) return mix(tint, dot(tint, vec3(0.3, 0.6, 0.1)) * vec3(1.13, 1.0, 0.84), 0.85) * ${paveVec(KIT.asphalt)};
   if (m == 23) return tint * ${paveVec(KIT.gravel)};
   #ifdef STREET_PAVING
   if (m == 12) return tint * ${paveVec(KIT.concrete)};

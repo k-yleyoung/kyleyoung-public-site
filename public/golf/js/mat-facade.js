@@ -563,8 +563,6 @@ void mfDriveway(inout vec3 col, vec3 base, vec2 uv, vec3 N, int m) {
   } else if (m == 22) {
     float age = clamp(0.55 + 1.5 * matP4.g, 0.0, 1.0);
     mfHeight = 0.0;
-    // Asphalt here weathers warm grey; surveyed lots are tinted a cold one.
-    if (base.b > base.r) base = dot(base, vec3(0.3, 0.6, 0.1)) * vec3(1.11, 1.0, 0.90);
     col = base * matAsphalt(age, mfHeight) * mix(vec3(0.94), vec3(1.14, 1.11, 1.06), age);
     matBlockCracks(age, fw, open, seal);
     open = max(open, 0.8 * matFatigue(smoothstep(0.5, 0.9, 0.35 * track + 1.4 * matP3.g + 0.9 * matP4.g + 0.45 * age), fw));
