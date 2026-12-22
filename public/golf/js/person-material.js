@@ -227,17 +227,25 @@ const VERTEX_SHAPE = `#include <beginnormal_vertex>
       float own = mix(aCloth.y, aCloth.z, smoothstep(-.12, .12, q.x)), rival = aCloth.y + aCloth.z - own;
       float lead = mix(own, max(own, rival), .92), trail = mix(own, min(own, rival), .8);
       float drop = smoothstep(.04, -.16, q.y);
-      float ahead = smoothstep(.11, .0, q.z), sat = smoothstep(.7, 1.3, trail);
+      float ahead = smoothstep(.11, .0, q.z), sat = smoothstep(.6, 1.05, trail);
       float a = mix(min(trail, 0.) * .85 + max(trail, 0.) * sat, max(lead, 0.) * 1.03, ahead) * drop;
       // The cloth hangs over the leg, so the hem stays level in a stride and lifts only for a lap.
-      vec3 hung = turnX(vec3(0., min(q.y, 0.), 0.), a) + mix(vec3(0., 0., q.z), turnX(vec3(0., 0., q.z), a), smoothstep(.6, 1.3, abs(a)));
+      // On a seat it lies close along both thighs.
+      float lap = smoothstep(.6, 1.05, min(own, rival)) * drop, flat_ = q.z * (1. - .5 * lap);
+      vec3 hung = turnX(vec3(0., min(q.y, 0.), 0.), a) + mix(vec3(0., 0., q.z), turnX(vec3(0., 0., flat_), a), smoothstep(.6, 1.05, abs(a)));
       hung.y += max(q.y, 0.);
       // Room for the knee, straight ahead and to its own side.
-      float knee = min(max(lead, 0.) * 2.2, 1.) * drop * smoothstep(.02, -.1, q.z);
+      float knee = min(max(lead, 0.) * 2.2, 1.) * drop * smoothstep(.02, -.1, q.z) * (1. - lap);
       hung.z -= .035 * knee;
-      bodyShift.x += q.x * .26 * knee;
+      bodyShift.x += q.x * (.26 * knee - .2 * lap);
       bodyShift.yz += hung.yz - q.yz;
       objectNormal = turnX(objectNormal, a);
+    } else if (aInner.x > 7.5) {
+      // Daypack straps are routed over a coat; over a shirt alone (aCloth.y) they lie closer.
+      float strap = aCloth.y * smoothstep(.12, .02, q.z);
+      bodyShift.z += strap * (.044 + .02 * smoothstep(.44, .54, q.y)) * smoothstep(.0, -.08, q.z);
+      bodyShift.y -= strap * .034 * smoothstep(.46, .56, q.y);
+      bodyShift.x -= side * strap * .042 * smoothstep(.33, .24, q.y);
     } else if (tucked) {
       // The shirt follows the waist into the waistband; below the belt the trousers' own seat shows.
       float under = min(0., q.y - .004);
@@ -654,7 +662,7 @@ export function dressMaterial(material, parts, rain) {
   dressParts(parts);
   const compile = material.onBeforeCompile,
     key = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => key + '|street-weave-7';
+  material.customProgramCacheKey = () => key + '|street-weave-8';
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer);
     shader.vertexShader = VERTEX_HEAD + shader.vertexShader

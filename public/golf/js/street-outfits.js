@@ -648,6 +648,15 @@ export function wear(batch, joint, index, tint, fabric = 0) {
   cloth.array[4 * count + 3] = 0;
 }
 
+// A short sleeve carries the bare arm's colour as a ratio to the sleeve's own; keep the skin when the sleeve changes.
+function recolour(arm, j, from, to) {
+  const cloth = arm.geometry.attributes.aCloth?.array;
+  if (!cloth || !(cloth[4 * j] > 31.5 && cloth[4 * j] < 63.5)) return;
+  cloth[4 * j + 1] *= from.r / Math.max(to.r, .004);
+  cloth[4 * j + 2] *= from.g / Math.max(to.g, .004);
+  cloth[4 * j + 3] *= from.b / Math.max(to.b, .004);
+}
+
 export class StreetOutfits {
   constructor(make, parts) {
     this.parts = parts;
@@ -677,7 +686,7 @@ export class StreetOutfits {
       n = variant(id, look);
     const cut = Number.isInteger(style) ? style : (n % 4) - 1;
     if (this.cuts[cut]) wear(this.cuts[cut], p.torso, i, top);
-    if (backpack ?? n % 7 === 3) { wear(this.pack, p.torso, i, PACKS[(n >>> 7) % 4]); pick(this.pack, PACK); }
+    if (backpack ?? n % 7 === 3) { wear(this.pack, p.torso, i, PACKS[(n >>> 7) % 4]); pick(this.pack, PACK, this.cuts[cut] ? 0 : 1); }
     const boot = cut === 2;
     if (boot) this.lining.copy(bottom).lerp(top, 0.09).multiplyScalar(0.74);
     const shoeTint = SHOES[boot ? 3 + ((n >>> 5) % 2) : (n >>> 4) % 3];
@@ -686,7 +695,10 @@ export class StreetOutfits {
         wear(this.sleeve, p.upperArm, j, top);
         wear(this.cuff, p.forearm, j, top);
       }
-      if (boot) p.upperArm.setColorAt(j, this.lining);
+      if (boot) {
+        p.upperArm.setColorAt(j, this.lining);
+        recolour(p.upperArm, j, top, this.lining);
+      }
       if (cut >= 0) wear(boot ? this.boot : this.trainer, p.shoe, j, shoeTint);
     }
   }
@@ -699,7 +711,7 @@ export class StreetOutfits {
     const p = this.parts, cut = plan.outer;
     const coat = this.cuts[cut];
     if (coat) wear(coat, p.torso, i, plan.outerColor, plan.outerFabric);
-    if (plan.pack) { wear(this.pack, p.torso, i, PACKS[plan.packIndex & 3], 0); pick(this.pack, PACK); }
+    if (plan.pack) { wear(this.pack, p.torso, i, PACKS[plan.packIndex & 3], 0); pick(this.pack, PACK, coat ? 0 : 1); }
     else if (plan.skirt) {
       wear(this.pack, p.torso, i, plan.skirtColor, plan.skirtFabric); 
       pick(this.pack, SKIRT, plan.swingL, plan.swingR);

@@ -98,8 +98,8 @@ function seatPose(p, e, kind, scale, planted, prop) {
   p.torsoRx = to(p.torsoRx, .02) - .5 * lean;
   p.headRx += .3 * lean;
   p.torsoRy *= 1 - .6 * e; p.roll *= 1 - e; p.headRoll *= 1 - .5 * e;
-  if (!prop) { p.armR[0] = to(p.armR[0], .16); p.armR[1] = to(p.armR[1], -.02); p.elbowR = to(p.elbowR, 1.02); }
-  p.armL[0] = to(p.armL[0], .14); p.armL[1] = to(p.armL[1], .03); p.elbowL = to(p.elbowL, 1.05);
+  if (!prop) { p.armR[0] = to(p.armR[0], .13); p.armR[1] = to(p.armR[1], -.01); p.elbowR = to(p.elbowR, .8); }
+  p.armL[0] = to(p.armL[0], .1); p.armL[1] = to(p.armL[1], .02); p.elbowL = to(p.elbowL, .84);
   for (let side = 0; side < 2; side++) {
     const foot = p.feet[side], sign = side ? 1 : -1;
     if (!planted) { foot.x = foot.forward = foot.shoePitch = foot.shoeYaw = foot.toe = 0; foot.y = ANKLE_Y; }
@@ -1103,8 +1103,8 @@ export class People {
       if (plan?.skirt === 2) {
         this.#ratio(skin, shirt);
         this.#attr(P.torso, 'aCloth', i, shirtFabric + LONG_SLEEVE, this._ratio.r, this._ratio.g, this._ratio.b);
-      } else if (plan?.tucked && coat < 0) {
-        // Tucked in at a belt: the trousers' colour over the shirt's rides in the swing slots.
+      } else if (plan?.tucked && coat < 0 || s.uniform) {
+        // Tucked in at a belt (an officer's duty belt too): the trousers' colour over the shirt's rides in the swing slots.
         this.#ratio(bottom, shirt);
         this.#attr(P.torso, 'aCloth', i, shirtFabric + SHORT_SLEEVE, this._ratio.r, this._ratio.g, this._ratio.b);
       } else this.#attr(P.torso, 'aCloth', i, mine ? FABRIC.JERSEY : shirtFabric, swingL, swingR, crew);
