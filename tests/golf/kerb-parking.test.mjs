@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { buildLanes } from '../../public/golf/js/traffic.js';
-import { styleOf, pavementSections } from '../../public/golf/js/roads.js';
+import { buildRoads, styleOf, pavementSections } from '../../public/golf/js/roads.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { washingtonCrosswalks } from '../../public/golf/js/washington-crossings.js';
 import { KERBS, BAY_DEPTH, PARKING_LINE, DOWNTOWN_LANE, outside, withKerbParking } from '../../public/golf/js/kerb-parking.js';
@@ -119,9 +119,22 @@ test('paving is cut round a bay without losing or doubling any of it, and other 
 test('stall lines lie just above the paving they are painted on', () => {
   const lines = course.surveyedStreetProps.filter((it) => it.type === 'parking-paint' && it.kerb);
   assert.ok(lines.length >= 300, `${lines.length} lines`);
+  // Those on a street or bay are part of the road mesh: it is drawn nearer to the camera than it lies, and would hide
+  // a line of any other mesh from a few metres off.
+  const onRoad = course.surveyedStreetProps.filter((it) => it.type === 'parking-paint' && it.road), found = new Set(), { group, dispose } = buildRoads(world, {});
+  for (const { geometry: { attributes: { position: p, aStyle, aRoad } } } of group.children) for (let i = 0; i < p.count; i++) if (aStyle.getX(i) === 13) {
+    const x = p.getX(i), z = p.getZ(i), above = p.getY(i) - world.heightAt(x, z);
+    assert.ok(above > .07 && above < .15, `${above.toFixed(3)} at ${x.toFixed(1)},${z.toFixed(1)}`);
+    assert.ok(Math.abs(aRoad.getX(i)) < aStyle.getY(i) + .35, 'on the ribbon whose pavement it repeats');
+    for (const line of onRoad) if (Math.hypot(line.a[0] - x, line.a[1] - z) < (line.width ?? .134) / 2 + .245) found.add(line);
+  }
+  dispose();
+  assert.ok(onRoad.length >= 305 && onRoad.some((line) => line.width), `${onRoad.length} lines on roads`);
+  assert.equal(found.size, onRoad.length, 'every line on a street or bay is painted, and the crossing on Ryan');
   for (const line of lines) {
     const buf = new GeoBuffer();
     buildStreetItems(buf, world, [line]);
+    if (line.road) { assert.equal(buf.triangles, 0, 'and only once'); continue; }
     assert.ok(buf.triangles);
     for (let i = 0; i < buf.pos.length; i += 3) {
       const above = buf.pos[i + 1] - world.heightAt(buf.pos[i], buf.pos[i + 2]);

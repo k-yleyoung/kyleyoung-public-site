@@ -250,6 +250,19 @@ picture(5633, 'Fair Street', [-316.74, 803.02], [
     planting: [bush(.592, 1.5, .9, '#5b7a3c', .9), bush(.698, 1.3, .7, '#5b7a3c', .9), bush(.811, 1.3, .8, '#5b7a3c', .9)],
   }],
 ]);
+P = lot(-102.1, -917.95, 4.695, 229.02, 229.02, 19.5);
+picture(5634, 'Tomahawk Road', [-124.95, -888.21], [
+  // Pale blue-grey lap ranch, brown-grey hip roof: a white garage door with a row of lights at the far left, a brown-railed
+  // deck to the front door, a white triple window, and two white-shuttered windows round the near corner. The concrete drive
+  // reaches the kerb; its flare there and the pad at the back door are measured on the 2023 aerial.
+  [82, {
+    extra: { driveway: { material: 'concrete', path: [[-122.22, -926.1], [-117.69, -926.06], [-112.53, -925.71], [-107.49, -924.43]], widths: [6.32, 5.36, 5.21, 5.93] },
+      entryWalks: [{ material: 'concrete', path: [[-96.64, -919.04], [-93.74, -919.12]], widths: [5.88, 5.9] }] },
+    parts: [P(-9.6, 9.6, -3.4, 5.2, 2.95, 4.7, 'hip', 'u'), P(-7.3, 5, -5.2, -3.3, 2.88, 3.6, 'shed', 'u', { eaves: [2.88, 3.6] })], style: siding('#cfd3dc', '#8f8880', trim), fit: inside(P.raise(.4, '#b3b0a8', 'block')),
+    add: [overhead(.076, 2.5, 2, 'front', '#f1f1ee', { windows: 4 }), door(.296, white, .8), porch(.165, .348, 1.6, 'none', 0, { railing: true, colour: '#7d5b45', deckColour: '#7d5b45', stepAt: .1 }), three(.495, 2.7, .8, 1.45), sash(.714, .85, null, 1.15, 1), sash(.903, .85, null, .9, 1.25), ...[.253, .539].map(v => shut(sash(v, .66, null, .8, 1.25, 'right'), '#f1f1ee')), drain(.997)],
+    planting: [bush(.809, 2, 1.3, '#4c6a34', 1.1), { ...bush(.3, 1.4, .5, '#5b7a3c', .6), face: 'right' }, { ...bush(.62, 1.6, .5, '#5b7a3c', .6), face: 'right' }],
+  }],
+]);
 P = lot(795.59, -1723.63, 3.8853, 253.03, 253.03, 31.25);
 picture(5635, 'Harvest Drive', [788.61, -1689.95], [
   // White lap story-and-a-half, steep dark grey roof: a cedar-posted porch under two gabled dormers, a white front gable with

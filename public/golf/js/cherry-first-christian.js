@@ -424,7 +424,7 @@ function drawWing(W, wing, frame, { base, floor, ground, detail, mat, colour }) 
     rectangle(W, rail.at, 0, rail.length, low - .145, low, .005, fascia, mat.PLAIN);
     if (low > eave) rectangle(W, east.at, east.along(24.9, b), east.along(24.9, a),
       eave - .007, low, 0, siding, mat.SIDING);
-    for (const z of a === 1798.39 ? [1799.2, 1801.9, 1804.65, 1807.0] : [b - .31]) {
+    if (detail) for (const z of a === 1798.39 ? [1799.2, 1801.9, 1804.65, 1807.0] : [b - .31]) {
       const post = facePlane(frame, [26.93, z + .085], [26.93, z - .085]);
       box(W, post.at, 0, post.length, ground(26.85, z) - .02, low - .13, -.087, .087, a === 1798.39 ? colour('#8a8074') : fascia, mat.PLAIN);
     }

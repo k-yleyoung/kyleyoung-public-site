@@ -16,7 +16,6 @@ import { farPhotos } from './dec21d-far-photos.js';
 const KINDS = { i: 'industrial', c: 'commercial', v: 'civic', h: 'house', g: 'garage', s: 'shed' };
 const TYPES = { g: 'gable', h: 'hip', f: 'flat', b: 'gambrel' };
 const IMAGERY = { m: 'MSDIS 2023', n: 'NAIP 2024' };
-const REDRAWN = new Set(['house', 'civic', 'school', 'church', 'hospital']);
 const plain = { condition: 'good', garage: { type: 'none', doors: 0 }, shutters: null, chimney: 'none', porch: 'none', dormers: { count: 0, style: 'gable' } };
 
 // One roof section: w runs along `angle` (a compass heading), d across it, eave and ridge in metres over the datum.
@@ -26,20 +25,25 @@ function section([type, x, z, w, d, angle, eave, ridge, across, roofColour, ridg
     ...(roofColour ? { roofColour } : {}), ...(ridgeAt ? { ridgeAt } : {}) };
 }
 
+const REDRAWN = new Set(['house', 'school', 'church', 'civic', 'hospital']);
+const GUESSES = ['form', 'wall', 'wallColour', 'wall2', 'trim', 'roofMaterial'];
 const rows = new Map(airRows.map(row => [row[0], row]));
 const nearby = (poly, [x, z]) => poly?.length > 2 && Math.hypot(poly[0][0] - x, poly[0][1] - z) < 1.5;
 
 function fromTheAir(b, [, at, by, imagery, kindKey, roofColour, metal, outline, datum, parts]) {
   if (!nearby(b.poly, at)) return b; // another atlas revision: the row was measured for this outline
   const kind = KINDS[kindKey] ?? b.kind, { source, ...given } = b.style ?? {};
-  // A look written by rule before there were photos is a guess: neighbour-style.js draws homes and public buildings of
-  // that kind afresh, and here the rest lose it too. Nor does a house's look say anything of the shop it turned out to be.
-  const ruled = source === 'rule' || source === 'aerial', afresh = ruled && kind === b.kind && REDRAWN.has(kind);
-  const style = kind === b.kind && (!ruled || afresh) ? given : { condition: 'good', ...(given.roofColour ? { roofColour: given.roofColour } : {}) };
+  // A guess made for a house says nothing of the shop it turned out to be.
+  const style = kind === b.kind ? given : { condition: 'good' };
+  // A rule written before there were photos guessed its walls. For homes and public buildings neighbour-style.js knows such
+  // a guess by its source and draws it afresh; the rest lose it here.
+  if (source === 'rule' && kind === b.kind) {
+    if (REDRAWN.has(kind)) style.source = source;
+    else for (const key of GUESSES) delete style[key];
+  }
   if (roofColour) style.roofColour = roofColour;
   if (metal) { style.roofMaterial = 'metal'; if (kind === 'industrial') style.wall = 'metal'; }
   else if (metal === 0) delete style.roofMaterial;
-  if (afresh) style.source = source;
   const next = { ...b, kind, style, aerial: { imagery: IMAGERY[imagery], ...(by === 'l' ? { lidar: 2020 } : {}), by: by === 'e' ? 'eye' : 'script, checked by eye' } };
   if (outline) next.poly = outline;
   if (parts?.length) {
