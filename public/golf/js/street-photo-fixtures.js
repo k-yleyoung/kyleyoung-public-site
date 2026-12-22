@@ -36,6 +36,8 @@ export function photoPoles(standing = [], runs = []) {
         heading: ox ? 0 : Math.PI / 2, prev: null, profile: 'arm', comm: true, height: 10.6 + chance(x, z, 1),
         tone: chance(x, z, 2), lean: [Math.cos(lean) * tilt, Math.sin(lean) * tilt], toRoad: [-ox, -oz] };
       if (marks.includes('t')) pole.transformer = true;
+      if (marks.includes('p')) pole.profile = 'pin';
+      if (marks.includes('b')) Object.assign(pole, { profile: 'low', height: 8 + 0.6 * chance(x, z, 1) });
       poles.push(pole);
       byPlace.set(at(x, z), pole);
       if (px == null) pole.prev = px === null ? null : last;
@@ -75,7 +77,7 @@ export function photoPoles(standing = [], runs = []) {
       p.heading = Math.atan2(to.x - from.x, from.z - to.z);
     }
     // A pole on its own branch across the street carries one wire on a top pin.
-    if (p.prev && !next.has(p) && p.prev.toRoad && p.toRoad[0] * p.prev.toRoad[0] + p.toRoad[1] * p.prev.toRoad[1] < 0) p.profile = 'pin';
+    if (p.profile !== 'low' && p.prev && !next.has(p) && p.prev.toRoad && p.toRoad[0] * p.prev.toRoad[0] + p.toRoad[1] * p.prev.toRoad[1] < 0) p.profile = 'pin';
   }
   return { poles, lights };
 }
