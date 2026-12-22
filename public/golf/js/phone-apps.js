@@ -375,9 +375,8 @@ function drawPhoneMap(canvas, ph, pins) {
   const p = r.player;
   const zoom = 2.2; // canvas px per map px
   const sx = (p.x - b.minX) * MAP_PX, sz = (p.z - b.minZ) * MAP_PX;
-  const span = W / zoom;
   g.imageSmoothingEnabled = true;
-  g.drawImage(base, sx - span / 2, sz - (H / zoom) / 2, span, H / zoom, 0, 0, W, H);
+  base.draw(g, W / 2 - sx * zoom, H / 2 - sz * zoom, zoom);
   const toCanvas = (x, z) => [W / 2 + (x - p.x) * MAP_PX * zoom, H / 2 + (z - p.z) * MAP_PX * zoom];
   const wp = ph.waypointPos();
   if (wp) {

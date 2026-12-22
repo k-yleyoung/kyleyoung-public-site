@@ -278,6 +278,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   // Decoded off the main thread, unlike an image element, which is decoded in the frame that first draws it (5 to 10 ms).
   const bitmaps = typeof createImageBitmap === 'function' && typeof fetch === 'function' && renderer?.initTexture;
   const loader = bitmaps ? new THREE.ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none' }) : new THREE.TextureLoader();
+  let played = 0; // seconds of drawn frames
   function requestPhoto(t) {
     if (!t.path || t.state !== 'none' || loading >= maxLoads) return;
     const ticket = t.ticket = {}; // a tile left and reached again before its first request came back
@@ -294,6 +295,8 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       texture.minFilter = THREE.LinearMipmapLinearFilter;
       texture.anisotropy = anis;
       texture.needsUpdate = true;
+      // Without a bitmap to close, phones keep the photo on the graphics card only; reloadPhotos() asks for it again if that is lost.
+      if (!bitmaps && world.course.phone) texture.onUpdate = () => { texture.onUpdate = null; texture.image = null; };
       t.tex = texture;
       feed.addTexture(texture, dist(t, viewX, viewZ), () => {
         if (bitmaps) image.close(); // the graphics chip has it now
@@ -321,6 +324,10 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   // A lost graphics context takes the photos with it, and their decoded copies are gone: fetch them again.
   const photosLost = () => { for (const t of tiles) if (t.state === 'loaded') releasePhoto(t); };
   if (bitmaps) renderer.domElement?.addEventListener?.('webglcontextrestored', photosLost);
+  /** The same for photos a phone without picture decoding off the main thread has let go of. */
+  function reloadPhotos() {
+    if (!bitmaps && world.course.phone) for (const t of tiles) if (t.state === 'loaded') releasePhoto(t);
+  }
 
   // ---------- per-frame ----------
   let viewX = 0, viewZ = 0;
@@ -353,6 +360,9 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     viewZ = z;
     const leading = Number.isFinite(leadX) && radius === Infinity;
     farLand?.view(x, z);
+    played += dt;
+    // On a phone's connection only the photos around the player are worth waiting for; the others follow once the city shows.
+    const photoRange = world.course.phone && played < 0.3 ? 60 : loadRange;
     for (const t of tiles) {
       const d = dist(t, x, z);
       const soon = leading && d < releaseRange + 200 ? Math.min(d, dist(t, leadX, leadZ)) : d;
@@ -396,7 +406,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
         for (let l = 0; l < 2; l++) if (l !== next && c.meshes[l]) c.meshes[l] = removed(c.meshes[l]);
         t.close = next >= 0;
       }
-      if (soon < loadRange && t.path && t.state === 'none') {
+      if (soon < photoRange && t.path && t.state === 'none') {
         t.priority = d;
         want.push(t);
       }
@@ -463,7 +473,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   }
 
   return {
-    group, tiles, grid, update, lookAhead, build, photosPending, dispose, uniforms,
+    group, tiles, grid, update, lookAhead, build, photosPending, reloadPhotos, dispose, uniforms,
     sideSceneryHeight: sideScenery.heightAt,
     stats: () => ({ tilesLoaded: loaded, tilesLoading: loading }),
     tileAt: (x, z) => tiles.find((t) => x >= t.x0 && x < t.x1 && z >= t.z0 && z < t.z1) ?? null,

@@ -1,6 +1,6 @@
 // Local-only downloaded car models (personal testing; non-commercial / unclear licences).
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ModelLoader } from './model-loader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const EXOTICS_BASE = globalThis.document?.querySelector?.('meta[name="golf-exotics"]')?.content || '/golf/exotics/'; // set the meta tag to a bucket address to host the models elsewhere
 
@@ -131,7 +131,7 @@ export class Exotics {
   constructor(parent) {
     this.parent = parent;
     this.cars = new Map();
-    this.loader = new GLTFLoader();
+    this.loader = new ModelLoader();
     this.direction = new THREE.Vector3();
     this.failed = new Set();
     this.busy = false;
