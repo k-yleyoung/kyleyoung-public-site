@@ -47,6 +47,7 @@ import { dec21bMideastPass } from './dec21b-mideast-photo-homes.js';
 import { dec21bCenterPass } from './dec21b-center-photo-homes.js';
 import { dec21bEastPass } from './dec21b-east-photo-homes.js';
 import { dec21bSouthPass } from './dec21b-south-photo-homes.js';
+import { dec21bSitesPass } from './dec21b-sites.js';
 
 // Map corrections come first: their finish step removes demolished buildings and
 // adds missing ones before any other pass's finish step looks at the list.
@@ -57,7 +58,7 @@ export const STREET_VIEW_PASSES = [mapCorrectionsPass, walnutWestPass, locustElm
   dec20SouthwestPass, dec20EastPass, dec20WestPass, dec20SouthPass, dec20NorthPass,
   dec20bCentralNorthPass, dec20bCentralSouthPass, dec20bSouthwestPass, dec20bEastPass, dec20bWestPass, dec20bSouthPass, dec20bNorthPass,
   dec21SouthPass, dec21NorthPass,
-  dec21bNorthwestPass, dec21bNortheastPass, dec21bMidnorthPass, dec21bWestPass, dec21bMidwestPass, dec21bMideastPass, dec21bCenterPass, dec21bEastPass, dec21bSouthPass,
+  dec21bNorthwestPass, dec21bNortheastPass, dec21bMidnorthPass, dec21bWestPass, dec21bMidwestPass, dec21bMideastPass, dec21bCenterPass, dec21bEastPass, dec21bSouthPass, dec21bSitesPass,
   streetscapeFixturesPass];
 
 export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {

@@ -93,8 +93,8 @@ const homes = [
       ...fascia('front', 0, .295, 4.65), ...fascia('front', .479, .889, 4.65), ...fascia('front', .295, .479, 6.6), ...fascia('right', 0, .454, 4.65),
       grid({ ...sash(.62, 11, null, 5.5, .8, 'left'), style: 'picture', frame: '#3a3c40', wallAt: [30, 1677.2] }, [8, 1]),
       ...courses('back', 0, 1)],
-    planting: [{ kind: 'flagpole', u: .4, out: 5.5, h: 8 }, { kind: 'flagpole', u: .45, out: 5.5, h: 8 }, { kind: 'flagpole', u: .5, out: 5.5, h: 8 },
-      { kind: 'hedge', u: .15, w: 8, h: .7, out: 1.4 }, { kind: 'hedge', u: .74, w: 7, h: .7, out: 1.4 }] }],
+    planting: [{ kind: 'flagpole', u: .081, out: 4.3, h: 8 }, { kind: 'flagpole', u: .142, out: 4.3, h: 8 }, { kind: 'flagpole', u: .2, out: 4.3, h: 8 },
+      { kind: 'hedge', u: .117, w: 7.3, h: 1.2, out: .85 }, { kind: 'hedge', u: .738, w: 6.8, h: 1.2, out: .85 }] }],
   // Grey vinyl house on the Walnut and Jackson corner: a two-storey gabled block to Walnut, a steep story-and-a-half cross gable
   // sweeping down over the side porch, and a low south wing with a big brick chimney.
   [963002211, { street: 'Walnut Street', camera: [-47.41, 1781.72], views: [1134, 1132, 1137, 1131], storeys: 2,
