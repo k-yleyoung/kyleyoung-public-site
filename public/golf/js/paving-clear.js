@@ -142,8 +142,15 @@ function reachesInto(ring, [ax, az], [bx, bz], half) {
 /** The roads' ribbons, as wide as they are drawn, wherever a piece reaches under them: the tracing went by a coarser map. */
 function* ribbons(piece) {
   for (const [road, reach] of piece.roads) {
-    const pts = road.pts.slice(Math.max(0, reach[0] - 1), reach[1] + 3);
-    yield stripPolygon(pts, pts.map(() => road.width));
+    const pts = road.pts.slice(Math.max(0, reach[0] - 1), reach[1] + 3).filter(([x, z], i, all) => !i || Math.hypot(x - all[i - 1][0], z - all[i - 1][1]) > .01);
+    if (pts.length < 2) continue;
+    const ways = pts.slice(1).map(([x, z], i) => { const u = x - pts[i][0], v = z - pts[i][1], l = Math.hypot(u, v); return [u / l, v / l]; }), left = [], right = [];
+    pts.forEach(([x, z], i) => {
+      // Both sides keep their full distance from the stretch before a bend and the one after it.
+      const [a, b] = ways[Math.max(0, i - 1)], [c, d] = ways[Math.min(ways.length - 1, i)], h = road.width / 2 / Math.max(.5, 1 + a * c + b * d), nx = -(b + d) * h, nz = (a + c) * h;
+      left.push([x + nx, z + nz]); right.push([x - nx, z - nz]);
+    });
+    yield [...left, ...right.reverse()];
   }
 }
 
