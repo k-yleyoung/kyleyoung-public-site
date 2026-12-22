@@ -240,7 +240,7 @@ export class InteriorFray {
   setupClub() {
     const ud = this.group.userData;
     const rig = ud.crowd, revue = ud.revue;
-    const club = { rig, revue, people: [], frozen: false, beat: 0, t: 0, audio: null, house: null, venue: this.layout.nightclub === 'glow' ? 'glow' : 'rail',
+    const club = { rig, revue, people: [], frozen: false, beat: 0, t: 0, audio: null, house: null, venue: ['glow','gilt'].includes(this.layout.nightclub) ? this.layout.nightclub : 'rail',
       clock: { t: 0, beat: 0, tip: 0, time: 0, frozen: false }, cast: null };
     (rig?.characters ?? []).forEach((ch, n) => {
       const [x, z] = ch.home ?? [0, 0];

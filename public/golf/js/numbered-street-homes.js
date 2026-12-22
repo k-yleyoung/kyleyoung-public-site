@@ -114,10 +114,10 @@ export function numberedStreetHomes(block) {
       planting:[bush(.107,1.94,1.32,'#52733c',2.72),bed(.341,2.33,.72,4,'#c88761',2.91)],
     }],
     [995267269,[2131,2141,2142],{
-      style:{...cottage('#e2e4dc','#d8d8ca'),wall:'metal',roofMaterial:'metal'},
+      style:{...cottage('#eceeec','#eceeee'),wall:'metal',roofMaterial:'metal',trim:'#eceeec',condition:'excellent'},
       fit:{blankFaces:['left','right','back']},
-      add:[garage(.139,3.39,'#deded6'),garage(.377,3.54,'#e4e3df'),garage(.621,3.52,'#dddcd6'),garage(.858,3.44,'#e1dfd8'),
-        drain(.025),drain(.974)],
+      add:[...[.105,.303,.501,.699,.897].map((u,i)=>garage(u,2.72,i%2?'#eceeed':'#e6e8e7')),
+        {kind:'wall-trim',face:'front',from:[0,2.33],to:[1,2.33],w:.16,colour:'#26292b'}],
       driveway:drive([[414.52,2156.03],[414.64,2163.78],[414.77,2168.14]],[10.94,13.29,13.95]),
     }],
   ]);

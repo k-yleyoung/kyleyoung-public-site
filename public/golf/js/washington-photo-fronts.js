@@ -154,9 +154,17 @@ export function buildToro(ctx, elevation) {
   const n = near ? 12 : 2;
   for (const u of [0.42, 5.17]) arch(e, u, u + 4.37, 3.1, 0.85, 4.75, n);
   for (const [u, w] of [[0, 0.42], [4.79, 0.38], [9.54, 0.4]]) e.panel(u, 3.1, w, 1.65, 0, tan, M.STUCCO);
+  // The porch sides open under a scalloped edge that climbs in lobes to a flat top (1301).
   for (const f of [up, dn]) {
-    f.panel(0, 3.95, f.L, 0.8, 0, tan, M.STUCCO);
-    for (const u of [0, f.L - 0.5]) f.panel(u, 3.05, 0.5, 0.9, 0, tan, M.STUCCO);
+    if (!near) { f.panel(0, 3.95, f.L, 0.8, 0, tan, M.STUCCO); for (const u of [0, f.L - 0.5]) f.panel(u, 3.05, 0.5, 0.9, 0, tan, M.STUCCO); continue; }
+    const u0 = .45, u1 = f.L - .45, lobes = 9, m = lobes * 4;
+    const edge = i => { const t = i / m; return [u0 + (u1 - u0) * t, 3 + .82 * Math.min(1, Math.sin(Math.PI * t) * 1.35) + .15 * Math.abs(Math.sin(Math.PI * t * lobes))]; };
+    f.panel(0, 3, u0, 1.75, 0, tan, M.STUCCO); f.panel(u1, 3, u0, 1.75, 0, tan, M.STUCCO);
+    for (let i = 0; i < m; i++) {
+      const [a, y] = edge(i), [b, h] = edge(i + 1);
+      f.face([f.p(a, y, 0), f.p(b, h, 0), f.p(b, 4.75, 0), f.p(a, 4.75, 0)], tan, M.STUCCO, b - a, 0.8);
+      f.face([f.p(a, y, -.3), f.p(b, h, -.3), f.p(b, h, 0), f.p(a, y, 0)], 0x9b8a67, M.STUCCO);
+    }
   }
   for (const u of [0.05, 4.8, 9.52]) {
     if (!near) { e.panel(u - 0.08, 0, 0.5, 3.15, 0, boards); continue; }

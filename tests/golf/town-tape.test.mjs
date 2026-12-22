@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LocalWallet, WALLET_KEY } from '../../public/golf/js/roam-economy.js';
-import { CHAPTERS as ALL_CHAPTERS, EDITION_END, FIELD_SOUNDS, TAPE_CHAPTERS, chapterDialogue, readTape } from '../../public/golf/js/town-tape.js';
+import { CHAPTERS as ALL_CHAPTERS, EDITION_END, TAPE_CHAPTERS, chapterDialogue, fieldSound, readTape } from '../../public/golf/js/town-tape.js';
 import { FIELD_STEPS, TAKE_SECONDS, TapeField, rushTime } from '../../public/golf/js/town-tape-field.js';
 import { LANDMARKS } from '../../public/golf/js/city-goals.js';
 import { activeStep, readTown } from '../../public/golf/js/town-progress.js';
@@ -160,7 +160,7 @@ test('the last two chapters follow the first edition, and recording another edit
 test('every step out in town has a real landmark, a line for the tape and words for June', () => {
   const places = new Set(LANDMARKS.map((l) => l.id));
   for (const [id, chapter] of Object.entries(ALL_CHAPTERS)) chapter.steps.forEach(([at, type], i) => {
-    if (type === 'record') assert.ok(places.has(at) && FIELD_SOUNDS[at], id + ' ' + at);
+    if (type === 'record') { assert.ok(places.has(at), id + ' ' + at); assert.ok(fieldSound(id, at)?.length > 20, id + ' ' + at); }
     if (type === 'producer') assert.ok(chapterDialogue(id, i, type).length > 20);
   });
   assert.ok(Object.values(ALL_CHAPTERS).some((c) => c.steps.some(([, type]) => type === 'shake')));

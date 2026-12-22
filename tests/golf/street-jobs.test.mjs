@@ -215,6 +215,8 @@ test('a situation turns over with each finished trip, starts plain, and pays its
   }
   assert.equal(tripLines('parkShuttle', 'ride', 1, 'hurry')[0].text, SITUATIONS.hurry.ride);
   assert.ok(rideRemark('bump', 7));
+  // Three remarks a ride (street-jobs-view.js REMARKS), and none of them again on the next one.
+  for (const kind of ['bump', 'swerve']) assert.equal(new Set([0, 1, 2, 3, 4, 5].map((n) => rideRemark(kind, n))).size, 6);
   assert.equal(rideRemark('nothing'), null);
 
   const pay = (situation, receipt) => recordStreetJob(readStreetJobs(), { id: 'parkShuttle', receipt, elapsedMs: 40_000, limitMs: 65_000, condition: 100, situation }, 1e6);

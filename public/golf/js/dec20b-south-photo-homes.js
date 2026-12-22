@@ -407,14 +407,12 @@ dbSurvey('3rd Street', [625.58, 2145.68], [
 
 // North Washington at Curtis, from the 2078 position (2026 and 2025 south of it).
 dbSurvey('North Washington Street', [199.46, 2795.12], [
-  // Old fuel canopy: a flat white canopy with a deep rounded white fascia on
-  // six round columns over the empty pump islands (2078, 2026, 2025). The
-  // red stripe along the fascia's foot is not drawn, and the columns, dark
-  // grey in the photos, take the fascia's white (a carport's posts and cover
-  // share the trim colour).
+  // Old fuel canopy: a flat white canopy with a deep fascia, a dark strip along its top
+  // edge, on six dark grey columns over the empty pump islands (2078, 2026, 2025).
+  // The red stripe along the fascia's foot is not drawn.
   [430583175, [2078, 2026, 2025], {
     style: { roofColour: '#efefec', wallColour: '#efefec', trim: '#ecece8', roofMaterial: 'metal' },
-    cover: { coverThickness: .95, coverPostWidth: .34, coverPosts: [
+    cover: { coverThickness: .95, coverPostWidth: .34, coverPostColour: '#3d434b', coverCapColour: '#454b54', coverPosts: [
       [173.79, 2784.93], [173.63, 2787.92], [180.78, 2785.30], [180.62, 2788.30], [187.77, 2785.68], [187.61, 2788.68]] },
   }],
 ]);

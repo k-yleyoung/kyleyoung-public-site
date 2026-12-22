@@ -16,6 +16,7 @@
 // The pass only touches buildings nothing else has fitted; ids owned by other
 // modules are left to them (see the notes at the end of the file).
 import { frontage as r3Frontage, applyStreetFit as r3ApplyStreetFit } from './neighborhood-photo-fits.js';
+import { officeStair } from './landmark-business-fronts.js';
 import { sections } from './photo-kit.js';
 
 const { white: r3White, sash: r3Sash, door: r3Door, lamp: r3Lamp, drain: r3Drain, porch: r3Porch } = r3Frontage;
@@ -539,7 +540,7 @@ r3Scene(2789, 'Jackson Street', [1170.45, 1741.03], [
     kind: 'commercial', from: 'house',
     reshape: parts => parts.map(p => ({ ...p, type: 'flat', eave: 7.0, ridge: 7.0, ridgeDir: null })),
     style: { ...r3Brick('#8a3b30', '#55585a', '#d9d9d4'), form: 'two-storey', storeys: 2, roof: 'flat' },
-    fit: { ...r3Base(.3, '#c9c7c0'), signText: 'Ferrellgas', signAt: { face: 'front', u0: .29, u1: .51, y0: 2.25, y1: 2.85, board: '#f4f4f2', ink: '#1f4e9c' } },
+    fit: { ...r3Base(.3, '#c9c7c0'), streetDetails: [officeStair()], signText: 'Ferrellgas', signAt: { face: 'front', u0: .29, u1: .51, y0: 2.25, y1: 2.85, board: '#f4f4f2', ink: '#1f4e9c' } },
     add: [r3Shut(r3Sash(.1, .7, null, .9, 1.2), '#8f9497'), { ...r3Door(.23, '#e9e9e6', .5), w: .9 },
       r3Porch(.18, .29, .9, 'shed', 0, { roofOnly: true, roofRise: .3, colour: '#9a9c9c', roofColour: '#8c8f90' }),
       r3Shut(r3Sash(.48, .85, null, .8, 1.4), '#8f9497'), r3Shut(r3Sash(.73, .85, null, .8, 1.4), '#8f9497'),

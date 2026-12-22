@@ -81,13 +81,13 @@ export class DestructionEffects {
     tri.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
     this.glassMax = low ? 140 : GLASS_MAX;
     this.glassMesh = instanced(tri, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0.35, transparent: true,
-      opacity: 0.62, side: THREE.DoubleSide, depthWrite: false }), this.glassMax, 'destruction glass');
+      opacity: 0.62, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }), this.glassMax, 'destruction glass');
     this.shards = slots(this.glassMax, () => ({ size: 0, axis: new THREE.Vector3(1, 0, 0), ang: 0, spin: 0, phase: 0, gy: 0, gx: Infinity, gz: Infinity, settled: false }));
     this.shardNext = 0;
     this.shardTop = 0;
 
     const additive = (opacity = 1) => new THREE.MeshBasicMaterial({ map: this.star ?? (this.star = starTexture()), transparent: true, opacity,
-      blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+      blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true });
     this.sparkMax = low ? 180 : SPARK_MAX;
     this.sparkMesh = instanced(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true,
       blending: THREE.AdditiveBlending, depthWrite: false }), this.sparkMax, 'destruction sparks');

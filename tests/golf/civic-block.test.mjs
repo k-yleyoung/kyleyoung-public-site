@@ -42,7 +42,6 @@ test('Washington and Webster have twelve fitted civic and storefront elevations 
   assert.ok(near < 21000 && far < 450);
   const hall = model(site('hall'));
   assert.ok(hall.buf.mat.includes(MAT.FLAG));
-  assert.ok(hall.signs.some((s) => s.text === '715'));
   assert.ok(hall.signs.some((s) => s.text === 'CHILLICOTHE CITY HALL'));
   assert.equal(withCivicBlock(w.course), w.course);
 });
@@ -90,10 +89,10 @@ test('additional parking preserves existing indices and cars start clear of obst
     assert.ok(Math.hypot(x - v.x, z - v.z) < 0.001);
   }
 });
-test('four painted walls share the sign atlas without clipping small shop signs', () => {
+test('five painted walls share the sign atlas without clipping small shop signs', () => {
   const signs = sites.flatMap((b) => model(b).signs);
   const murals = signs.filter((s) => s.mural);
-  assert.equal(murals.length, 4);
+  assert.equal(murals.length, 5);
   const gradient = { addColorStop() {} };
   const ctx = new Proxy(
     { measureText: (t) => ({ width: t.length * 12 }), createLinearGradient: () => gradient },

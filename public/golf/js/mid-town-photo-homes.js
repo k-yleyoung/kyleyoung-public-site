@@ -719,16 +719,16 @@ mtSurvey('Locust Street', [244.69, 1785.67], [
   [992765455, [2173, 2171], {
     kind: 'commercial',
     style: { wall: 'stucco', wallColour: '#e9e7e1', roofColour: '#8a8986', trim: '#e9e7e1' },
-    fit: { ...mtBase(.2, '#d9d6cf', 'stone'), parts: [
+    fit: { ...mtBase(.2, '#d9d6cf', 'stone'), noSign: true, parts: [
       { n: 1, c: [220.9, 1782.2], w: 50.1, d: 27.2, angle: 3.135, type: 'flat', eave: 9.1, ridge: 9.1, datum: 240.943 }] },
     add: [
       ...['front', 'right'].flatMap(face => [
-        mtCBand(0, 1, 5.08, 6.95, '#1f3563', face, 'stucco'),
+        mtCBand(0, 1, 5.08, 6.95, '#2c4a85', face, 'stucco'),
         mtCStrip(.001, .999, 3.04, .08, face, '#d3d0c8')]),
-      mtCBand(.965, 1, 4.26, 6.95, '#1f3563', 'front', 'stucco'),
-      mtCBand(0, .065, 4.26, 6.95, '#1f3563', 'right', 'stucco'),
-      { ...mtPicture(.9385, 5.75, .3, 2.85), frame: '#3a3c40' },
-      { ...mtPicture(.3155, 2.7, .35, 2.65, 'right'), frame: '#3a3c40' },
+      mtCBand(.965, 1, 4.26, 6.95, '#2c4a85', 'front', 'stucco'),
+      mtCBand(0, .065, 4.26, 6.95, '#2c4a85', 'right', 'stucco'),
+      { ...mtPicture(.9385, 5.75, .3, 2.85), panes: [3, 1], frame: '#26282b' },
+      { ...mtPicture(.3155, 2.7, .35, 2.65, 'right'), panes: [2, 1], frame: '#26282b' },
       { kind: 'door', u: .393, face: 'right', colour: '#3a3c40', w: 1.0, h: 2.9, glazedPanel: { sill: .1, tint: .3 } }],
   }],
 ]);

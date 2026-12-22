@@ -52,9 +52,9 @@ function instruments(trip,poly) {
   const canvas=h('canvas',{width:240,height:340,style:'width:clamp(80px,15vw,119px);display:block'});
   const status=h('strong'),speed=h('div'),hint=h('div',{style:'font-size:12px;color:#bfdbdc'});
   const back=button('Return to dock',()=>trip.end());
-  back.style.cssText='pointer-events:auto;font-size:13px;padding:8px 13px';
+  back.style.cssText='pointer-events:auto;font-size:13px;padding:8px 13px;min-height:44px';
   const panel='background:rgba(10,33,43,.88);border:1px solid #b8ede235;border-radius:14px;box-shadow:0 6px 18px #00192220;';
-  const frame=h('div',{style:'position:fixed;inset:calc(56px + env(safe-area-inset-top)) 14px auto;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:15;color:white;font:500 15px/1.5 system-ui;font-variant-numeric:tabular-nums'},
+  const frame=h('div',{style:'position:fixed;inset:calc(56px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) auto max(14px,env(safe-area-inset-left));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:15;color:white;font:500 15px/1.5 system-ui;font-variant-numeric:tabular-nums'},
     h('div',{style:panel+'padding:12px 15px;max-width:58vw'},
       h('div',{style:'color:#7ee2d8;letter-spacing:.12em;font-size:11px;font-weight:800',text:trip.route.label.toUpperCase()}),
       status,speed,hint,h('div',{style:'margin-top:7px'},back)),h('div',{style:panel},canvas));
@@ -175,9 +175,9 @@ export class LakeTrip {
       r.hud.visible=false;
       r.touch?.setMode('vehicle','Ashore','boat');
       r.touch?.setCombat({show:false});
-      r.touch?.showButton('horn',false);
       r.updateCityAudio(null,false);
       this.active=true;
+      r.vviews?.showAll?.();r.parkedFleet?.show?.(); // the shore's cars stand as they were, seen from the water now
     } finally {this.pending=false;}
   }
 

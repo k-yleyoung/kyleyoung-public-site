@@ -259,8 +259,6 @@ const light = [
   // Blue lap house under a charcoal hip roof, small white-trimmed windows, gabled porch at the left (0681).
   [753092789, { street: 'Mansur Street', camera: [-171.63, 2042.39], views: [681],
     style: seen('#6d87a3', '#4a4c4e', '#eeeeea', { porch: 'portico' }) }],
-  // Two-storey red-brown brick block east of the bank, pale coping, seen end-on across the lawns (2172).
-  [737084055, { street: 'Locust Street', camera: [243.8, 1755.6], views: [2172], storeys: 2, style: seen('#8d5a49', '#e7e6e5', '#e4e1d8', { wall: 'brick' }) }],
   // Red-brown brick house under a brown hip roof (0398, 0397).
   [1037825171, { street: 'Third Street', camera: [-267.08, 2161.79], views: [398, 397], roofType: 'hip',
     style: seen('#8a4a39', '#7c6152', '#eeeeea', { wall: 'brick' }) }],

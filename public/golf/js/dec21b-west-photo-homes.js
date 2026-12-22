@@ -17,22 +17,6 @@ const seen = (style, condition = 'good') => ({ ...style, condition });
 const solidDoors = ([id, row]) => [id, { amend: f => f.kind === 'door' && f.glazedPanel === null ? { glazedPanel: null } : null, ...row }];
 
 const homes = [
-  // First Baptist Church: long two-storey brown-brick wing with a deep flat-looking eave, a gabled brick pier with a diamond
-  // light, a band of upper windows over white panels, brick fins between dark lights, and a canopy on brick piers (0916).
-  [961, { street: 'Edgewood Dr', camera: [-715.92, 1235.17], views: [916],
-    style: seen(brick('#86705a', '#8a7a6c', '#6b564b', { windows: 'mixed', roof: 'hip', porch: 'none', garage: { type: 'none' }, chimney: 'none', shutters: null })),
-    fit: { noSign: true, parts: roofs(-777.3, 1226.5, Math.PI / 2, 235.5, [
-      [4.4, 22.2, -47.5, 39.6, 6.6, 8.1, 'hip', 'v'], [20.4, 26.5, -31.6, -8.8, 5.6, 5.6, 'flat', 'v'],
-      [-26.6, 5, 18.9, 40.9, 6.5, 10.8, 'gable', 'u'], [-17.8, 4.5, -9.9, 7.4, 6.2, 8.8, 'hip', 'u'],
-      [.2, 5, 34, 40.9, 6.5, 9.2, 'gable', 'v'],
-      [6, 11.3, 39.4, 47.6, 3.3, 3.5, 'flat', 'v', { roofColour: '#7d6a5d', open: { postWidth: .85, colour: '#86705a' } }]]) },
-    add: [glass(.47, 1.7, .5, 2.3, 'front', [2, 1]), glass(.47, 1.7, 3.5, 2.3, 'front', [2, 1]), wall('front', .453, .487, 2.85, 3.45, WHITE),
-      glass(.33, 1.7, .5, 2.3, 'front', [2, 1]), glass(.33, 1.7, 3.5, 2.3, 'front', [2, 1]), wall('front', .313, .347, 2.85, 3.45, WHITE),
-      glass(.19, 1.7, .5, 2.3, 'front', [2, 1]), glass(.19, 1.7, 3.5, 2.3, 'front', [2, 1]), wall('front', .173, .207, 2.85, 3.45, WHITE),
-      ...[0, 1, 2, 3, 4, 5].map(i => glass(.629 + .0144 * i, .68, 3.75, 1.45)), wall('front', .622, .708, 2.65, 3.7, WHITE),
-      { ...door(.655, '#4a4340', .3), w: 1.7 }, glass(.63, .9, .3, 2),
-      ...[.735, .764, .793, .822, .851, .88].map(u => glass(u, .75, 3.55, 2.5)),
-      ...[.75, .793, .836, .88].map(u => glass(u, .75, .35, 1.9))] }],
   // Red-brick house whose garage end faces Westview: white-sided gable with three small lights over a brick base,
   // white overhead door, long white awning on red posts, and a taller east wing (0717, 0720).
   [627783948, { street: 'Westview', camera: [-946.54, 1703.96], views: [717, 720],

@@ -1,6 +1,7 @@
 // Round four: northeast buildings matched to the street photos, one by one.
 // Photo numbers are in the rows; u runs from the viewer's left while facing each wall.
 import { photoPass, siding, brick, steelRoof, sash, door, lamp, drain, porch, bush, base, lights, shut, overhead, man, vent, gableLight, stack, shrub, wainscot, box, frame, at } from './photo-kit.js';
+import { churchYard } from './landmark-business-fronts.js';
 import { sections } from './photo-kit.js';
 
 const seen = (street, camera, views, style, rest) => ({ street, camera, views, style, ...rest });
@@ -53,10 +54,10 @@ const homes = [
   // Brick church on N Washington: long nave under a brown standing-seam roof, a tall dark cross-shaped window in the north
   // gable, white side door up its own steps, narrow white windows between white downspouts, two-tier white steeple at the north
   // end of the ridge, a lower wing at the south with dark doors under a flat canopy (3684, 3685, 3686).
-  [634868715, seen('N Washington St', [627.9, -1849.41], [3684, 3685, 3686], steelRoof(brick('#8f6552', '#7d766c', '#efeee9')), {
+  [634868715, seen('N Washington St', [627.9, -1849.41], [3684, 3685, 3686], steelRoof(brick('#9e5a44', '#7d766c', '#efeee9')), {
     kind: 'church', from: 'house', extra: { front: 4.36 },
     parts: [...nave, { c: [669.4, -1839.3], w: 1.1, d: 1.1, angle: 2.79, ridgeDir: 2.79, datum: 245.36, eave: 8.9, ridge: 13, type: 'spire', roofColour: '#f1f1ed' }],
-    fit: { noSign: true, floor: 245.5, ...base(.5, '#8f6552', 'brick') },
+    fit: { noSign: true, floor: 245.5, ...base(.5, '#9e5a44', 'brick'), streetDetails: churchYard() },
     add: [{ ...plain(.554, .75, .3, 5.2, 'left'), panes: [1, 4], frame: '#1f2022', gable: true }, { ...plain(.505, .95, 2.95, .85, 'left'), frame: '#1f2022', gable: true }, { ...plain(.603, .95, 2.95, .85, 'left'), frame: '#1f2022', gable: true },
       slab(.036, 'front', '#f1f1ee'), ...lights('front', [.173, .269, .367, .463], .65, .85, 1.55), drain(.012), drain(.236), drain(.436),
       ...lights('left', [.847, .95], .55, 1.05, .8),

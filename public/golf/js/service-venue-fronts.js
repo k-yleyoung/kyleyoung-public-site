@@ -3,7 +3,7 @@ import { serviceVenue } from './service-venues.js';
 /** Builds frontage detail on the existing street-facing wall, in the building mesh batch. */
 export function serviceFront(W, key, entry, walls, signs, lin, mat) {
   const venue = serviceVenue(key);
-  if (!venue || !entry) return false;
+  if (!venue?.exterior || !entry) return false;
   const { e, P, s, dy, dh } = entry;
   const [, , fascia, ink] = venue.exterior;
   const accent = lin(fascia), dark = lin('#353137'), pale = lin('#e9ddc9');

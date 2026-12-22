@@ -792,7 +792,7 @@ export class DestructionView {
     const tex = new THREE.DataTexture(data, N, N);
     tex.needsUpdate = true;
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.7, alphaMap: tex,
-      depthWrite: false, side: THREE.DoubleSide });
+      depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     // Normals up: a camera-facing puff is lit like the top of a cloud, not darker when the sun is behind it.
     const quad = new THREE.PlaneGeometry(2, 2);
     const up = quad.attributes.normal;

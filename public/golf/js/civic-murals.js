@@ -297,84 +297,79 @@ export function paintGallery(g, w, h) {
   print(686, 376, 270, 125, 5);
   wear();
 }
+// Pioneer trail on the title company's wall (photo 4623): pale sky, a red elevator tower, a steam tractor in grey,
+// a white road winding between rail fences, a log cabin, and a covered wagon behind two red oxen.
 export function paintPioneer(g, w, h) {
-  const { rect, path, oval, line, text, r, sky, tree, wear } = painter(g, w, h);
-  sky();
-  path('#69856c', [
-    [0, 197],
-    [130, 164],
-    [280, 212],
-    [454, 125],
-    [606, 189],
-    [843, 110],
-    [1000, 119],
-    [1000, 540],
-    [0, 540],
-  ]);
-  path('#8d9d59', [
-    [0, 260],
-    [309, 226],
-    [529, 298],
-    [805, 215],
-    [1000, 220],
-    [1000, 540],
-    [0, 540],
-  ]);
-  path('#dac393', [
-    [0, 540],
-    [260, 331],
-    [511, 290],
-    [477, 263],
-    [333, 259],
-    [488, 257],
-    [555, 279],
-    [559, 311],
-    [338, 375],
-    [243, 540],
-  ]);
-  for (let i = 0; i < 18; i++) tree(50 * i + 20, 238 + Math.sin(i * 0.64) * 40, 62 + 64 * r());
-  rect('#754a30', 578, 184, 310, 163);
-  for (let i = 0; i < 12; i++) rect('#b0865a', 570, 184 + i * 13, 328, 8);
-  path('#805539', [
-    [579, 187],
-    [729, 93],
-    [891, 187],
-  ]);
-  path('#413f38', [
-    [550, 183],
-    [729, 78],
-    [907, 181],
-    [900, 196],
-    [729, 100],
-    [555, 200],
-  ]);
-  rect('#452f21', 697, 227, 64, 119);
-  for (const x of [615, 800]) {
-    rect(trim, x, 218, 54, 61);
-    rect(roof, x + 4, 222, 46, 52);
-    rect(trim, x + 25, 220, 4, 57);
-    rect(trim, x + 1, 247, 49, 4);
+  const { rect, path, oval, line, r, tree, wear } = painter(g, w, h);
+  // The wall is long and low, so round things are drawn narrower than tall.
+  const K = (540 / 1000) * (w / h), disc = (c, x, y, R) => oval(c, x, y, R / K, R);
+  rect('#e6e9e8', 0, 0, 1000, 540);
+  for (let i = 0; i < 40; i++) oval('rgba(196,214,224,.35)', r() * 1000, r() * 210, 20 + r() * 50, 6 + r() * 16);
+  for (let i = 0; i < 16; i++) tree(560 + i * 27, 190 + r() * 20, 60 + 55 * r());
+  path('#9dbdae', [[0, 262], [240, 214], [420, 232], [620, 190], [1000, 230], [1000, 540], [0, 540]]);
+  path('#86ab9b', [[0, 330], [300, 300], [560, 268], [1000, 300], [1000, 540], [0, 540]]);
+  for (let i = 0; i < 240; i++) oval(['#6f9a8a66', '#b6cfc066'][i % 2], r() * 1000, 290 + r() * 240, 4 + r() * 16, 2 + r() * 3);
+  // Red elevator with its tall gable, and a grey hopper wagon at its foot.
+  path('#a8493a', [[262, 236], [262, 150], [292, 62], [326, 150], [326, 236]]);
+  path('#8b3a30', [[292, 62], [326, 150], [326, 236], [300, 236]]);
+  rect('#e8dfcd', 288, 172, 9, 18);
+  rect('#c9c7bc', 340, 176, 64, 44); disc('#8d8f8b', 352, 224, 15); disc('#8d8f8b', 392, 224, 15);
+  line('#7b5d49', [40, 226], [262, 186], 9); line('#7b5d49', [40, 246], [262, 204], 7);
+  // Steam tractor.
+  rect('#cfd2cf', 148, 330, 92, 76); rect('#8f9695', 148, 330, 92, 12); rect('#767d7d', 176, 250, 10, 80);
+  rect('#a5abaa', 150, 244, 112, 10); rect('#e4e4de', 192, 268, 16, 62); disc('#6b7272', 200, 260, 11);
+  for (const [x, y, R] of [[250, 392, 62], [168, 420, 38]]) {
+    disc('#646b6b', x, y, R); disc('#c3cdc6', x, y, R * 0.86);
+    for (let i = 0; i < 12; i++) line('#646b6b', [x, y], [x + (R / K) * Math.sin(i * 0.5236), y + R * Math.cos(i * 0.5236)], 3);
+    disc('#646b6b', x, y, R * 0.18);
   }
-  tree(941, 423, 276);
-  tree(83, 425, 219);
-  for (let i = 0; i < 100; i++) oval('#617b4a77', r() * 1000, 362 + r() * 162, r() * 23, 2.6);
-  // Canvas tilt, wooden bows, wagon box, wheels and drawbar.
-  oval('#67564075', 646, 501, 181, 16);
-  oval('#eee1bf', 667, 381, 111, 80);
-  rect('#eae1c8', 556, 380, 222, 57);
-  for (let j = 0; j < 5; j++) {
-    let a = 582 + j * 39;
-    line('#a29073', [a, 436], [a - 5, 312 + Math.abs(2 - j) * 14], 4);
+  for (let i = 0; i < 6; i++) line('#6f7f78', [24 + i * 9, 372], [42 + i * 9, 420], 2);
+  line('#6f7f78', [18, 378], [100, 392], 3);
+  // Road.
+  path('#f1efe8', [[430, 540], [470, 420], [560, 340], [640, 304], [640, 274], [700, 262], [690, 288], [600, 366], [560, 430], [700, 470], [760, 540]]);
+  path('#cfd2c8', [[520, 420], [600, 344], [668, 296], [672, 300], [608, 352], [530, 432]]);
+  const fence = (pts) => { for (let i = 0; i < pts.length; i++) { const [x, y] = pts[i]; line('#8a6248', [x, y - 6], [x, y + 58], 5);
+    if (i) for (const d of [8, 32]) line('#9a7154', [pts[i - 1][0], pts[i - 1][1] + d], [x, y + d], 5); } };
+  fence([[150, 470], [205, 460], [330, 420], [432, 384]]); fence([[660, 356], [745, 322], [850, 292]]); fence([[850, 500], [930, 474], [1000, 450]]);
+  // Log cabin with a shingled lean-to roof.
+  rect('#8b5a41', 700, 196, 170, 98); for (let i = 0; i < 6; i++) rect('#e9e1d2', 700, 200 + i * 16, 170, 5);
+  path('#b98c72', [[870, 118], [940, 110], [1000, 170], [1000, 262], [870, 294]]);
+  for (let i = 0; i < 9; i++) line('#efe6d6', [870, 142 + i * 17], [1000, 158 + i * 13], 4);
+  path('#a99b8e', [[690, 200], [772, 128], [940, 104], [866, 206]]);
+  for (let i = 0; i < 7; i++) line('#8c8076', [700 + i * 12, 190 - i * 11], [872 + i * 10, 194 - i * 13], 2);
+  rect('#60412f', 760, 222, 34, 72);
+  // Covered wagon and driver.
+  oval('#f3f0e8', 930, 292, 62, 96); oval('#c9c9c2', 930, 306, 34, 66); rect('#7c5a45', 868, 344, 130, 30);
+  disc('#c79a7c', 930, 284, 13); rect('#7f97ab', 914, 298, 32, 44); rect('#5a4636', 912, 266, 36, 7);
+  // Two oxen in a yoke.
+  for (const [x, y, c] of [[838, 392, '#a4553f'], [775, 404, '#9a4a36']]) {
+    oval(c, x, y, 58, 48); rect('#f0ebe2', x - 46, y + 28, 13, 78); rect(c, x + 30, y + 22, 13, 84); rect('#f0ebe2', x - 16, y + 30, 11, 74); rect('#f0ebe2', x + 8, y + 30, 11, 74);
+    oval('#f3eee6', x - 58, y + 14, 25, 36); oval('#d9a99a', x - 62, y + 40, 11, 10); line('#e8dcc6', [x - 80, y - 18], [x - 38, y - 20], 6);
   }
-  rect('#a3562c', 548, 421, 241, 32);
-  line('#745232', [559, 447], [445, 410], 8);
-  for (const x of [580, 747]) {
-    oval('#56352b', x, 460, 42, 42);
-    oval('#ba9658', x, 460, 35, 35);
-    for (let i = 0; i < 12; i++)
-      line('#67462c', [x, 460], [x + 36 * Math.sin(i * 0.5236), 460 + 36 * Math.cos(i * 0.5236)], 3);
-    oval('#4c3929', x, 460, 8, 8);
-  }
-  text('#48432e', 'Chillicothe', 237, 79, 53, 367);
+  line('#8a6248', [700, 392], [812, 372], 9);
+  wear();
+}
+// The breaking wave on the Calhoun Street wall (photo 5004).
+export function paintWave(g, w, h) {
+  const { rect, path, oval, line, text, r, wear } = painter(g, w, h);
+  const grad = g.createLinearGradient(0, 0, 0, 540);
+  for (const [t, c] of [[0, '#d5dbe2'], [0.18, '#b4cbe2'], [0.4, '#4f7fc0'], [0.52, '#8fb4d6'], [0.62, '#7fc0c6'], [1, '#4d87ab']]) grad.addColorStop(t, c);
+  rect(grad, 0, 0, 1000, 540);
+  for (let i = 0; i < 60; i++) oval(['rgba(240,244,248,.3)', 'rgba(70,120,190,.22)'][i % 2], r() * 1000, 60 + r() * 200, 20 + r() * 70, 6 + r() * 22);
+  // Headland and calm water towards the back.
+  path('#6b8299', [[520, 330], [640, 268], [800, 262], [1000, 300], [1000, 350], [520, 356]]);
+  rect('#8ecbc9', 440, 346, 560, 60);
+  path('#5d8fb4', [[380, 420], [1000, 392], [1000, 540], [300, 540]]);
+  for (let i = 0; i < 60; i++) line('rgba(225,240,244,.55)', [420 + r() * 560, 400 + r() * 130], [440 + r() * 580, 402 + r() * 130], 2);
+  // The curl: dark barrel, pale lip and spray.
+  path('#3f86ad', [[60, 540], [90, 380], [150, 270], [240, 236], [330, 270], [360, 340], [330, 420], [420, 540]]);
+  path('#7cc0cf', [[120, 540], [130, 400], [180, 300], [250, 268], [300, 296], [290, 380], [250, 440], [300, 540]]);
+  for (let i = 0; i < 16; i++) { const t = i / 15; line('rgba(226,243,247,.75)', [150 + t * 60, 520], [170 + t * 110, 290 + 50 * Math.abs(t - 0.4)], 3); }
+  for (let i = 0; i < 90; i++) { const a = Math.PI * (0.95 + r() * 1.05); oval('#eef5f7cc', 262 + Math.cos(a) * 118 + r() * 20, 330 + Math.sin(a) * 96 + r() * 16, 5 + r() * 14, 6 + r() * 16); }
+  for (let i = 0; i < 70; i++) oval('#f4f8f9cc', 300 + r() * 120, 300 + r() * 120, 4 + r() * 13, 5 + r() * 14);
+  // Station mark high on the street end.
+  text('#3b4f80', 'the Wave', 330, 62, 58, 200, 'Georgia');
+  text('#3c74ad', 'KULH', 80, 96, 84, 120, 'Arial'); text('#d98f45', '105.9', 88, 160, 40, 96, 'Arial');
+  for (let i = 0; i < 26; i++) oval('rgba(196,190,178,.5)', r() * 1000, 505 + r() * 40, 20 + r() * 40, 6 + r() * 14);
   wear();
 }
