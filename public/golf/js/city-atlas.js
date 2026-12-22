@@ -1,6 +1,7 @@
 import { h } from './hud-roam.js';
 import { VENUES } from './town-progress.js';
 import { CityNavigation, distanceText } from './city-navigation.js';
+import { drivableStreets } from './drivable-streets.js';
 import { circuitGoalText, formatCircuitTime } from './circuit.js';
 import { CATEGORIES, clusterPlayerPins, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
 import { GREEN_HILLS_PARKING, greenHillsPracticePath, joinWalkingAccess, nearbyWalkingAccess } from './atlas-destinations.js';
@@ -181,7 +182,7 @@ export class CityAtlas {
     return this.places.find((p) => p.id === id);
   }
   directions(x, z, pos, driving = false) {
-    this.navigation ??= new CityNavigation(this.town.r.course.roads);
+    this.navigation ??= new CityNavigation(drivableStreets(this.town.r.course.roads));
     return this.navigation.directions(x, z, pos, driving);
   }
   routeFor(player, pos) {

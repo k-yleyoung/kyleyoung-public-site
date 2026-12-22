@@ -4,9 +4,11 @@ import {
   CUTS,
   DIALOGUE,
   DIAL,
+  EDITION_END,
   TAPE_CHAPTERS,
   TAPE_TITLE,
   canTuneRadio,
+  chapterDialogue,
   hasChapter,
   matchesTake,
 } from './town-tape.js';
@@ -92,7 +94,7 @@ export class TapeView {
     if (tape.side) content.push(line('This edition · ' + CUTS[tape.side].title));
     if (tape.aired.length)
       content.push(line('On your car radio · ' + tape.aired.map((id) => CUTS[id].title).join(' and ')));
-    if (tape.chapter === TAPE_CHAPTERS.length) {
+    if (tape.chapter >= EDITION_END) {
       content.push(
         button(
           'Record another edition',
@@ -220,7 +222,7 @@ export class TapeView {
       }
       return true;
     }
-    const content = [line(DIALOGUE[key])];
+    const content = [line(chapterDialogue(ticket.id, ticket.stage, key))];
     if (key === 'choose-side') {
       content.push(
         row(
@@ -231,11 +233,11 @@ export class TapeView {
       );
     } else {
       const action = {
-        producer: 'Take the cue card',
+        producer: ticket.id === 'deadAir' ? 'Take the cue card' : ticket.stage ? 'Hand over the reel' : 'Take the recorder',
         handoff: 'Hand over the reel',
         master: 'Collect the master',
       };
-      if (key !== 'producer') content.push(line('Tape label · ' + CUTS[this.state.tape.side].title));
+      if (key !== 'producer' && ticket.id !== 'hotReel') content.push(line('Tape label · ' + CUTS[this.state.tape.side].title));
       content.push(button(action[key], () => this.submit(ticket, 'job-step'), false, true));
     }
     content.push(button('Leave', () => t.close()));

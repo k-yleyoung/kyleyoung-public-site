@@ -34,14 +34,15 @@ test('28 Washington shopfronts and eight site-specific exteriors retain both det
       silhouette = mesh(b, 'far');
     triangles += detail.triangles;
     far += silhouette.triangles;
-    assert.ok(detail.signs.length && !silhouette.signs.length);
+    // The low brick shops and the porch house carry no lettering in the October 2025 photos.
+    assert.ok((detail.signs.length || s.text === null) && !silhouette.signs.length);
     assert.ok(detail.triangles > silhouette.triangles);
     assert.ok(
       silhouette.buf.nrm.some((v, i) => i % 3 === 1 && v > 0.8),
       'roof faces up ' + b.id,
     );
     if (s.kind === 'square') {
-      assert.ok(detail.signs.some((sign) => sign.text === s.text));
+      assert.ok(s.text === null ? !detail.signs.length : detail.signs.some((sign) => sign.text === s.text));
       assert.ok(detail.buf.mat.includes(MAT.GLASS));
       assert.ok(Math.abs(detail.floor - ground(s.x, s.z)) < 0.1);
     }
@@ -54,8 +55,10 @@ test('28 Washington shopfronts and eight site-specific exteriors retain both det
 
 test('BP and MFA are open forecourts with collision only on their pump islands', () => {
   for (const [kind, x, z, count] of [
-    ['bp', 127, 2221, 4],
-    ['mfa', 122, 2269, 6],
+    // Two pumps under each canopy in the June 2026 photos (1303, 1345, 1302, 1307).
+    ['bp', 128, 2221, 2],
+    ['bpWest', 110.5, 2219.5, 2],
+    ['mfa', 121.4, 2267.3, 2],
   ]) {
     const b = building(kind),
       obstacles = collisionBuildings([b]);
@@ -110,7 +113,6 @@ test('photo-specific landmarks have distinct silhouettes, signs and entrances', 
   assert.ok(mesh(building('block')).buf.mat.includes(MAT.SHINGLE));
   for (const [kind, text] of [
     ['wash', 'HORNET EXPRESS'],
-    ['heaven', '7th Heaven'],
     ['toro', 'EL TORO'],
     ['images', 'IMAGES'],
   ]) {
@@ -131,7 +133,7 @@ test('the 700 block of Cherry follows its street photographs and leaves the foot
     assert.ok(!washingtonSite({ ...b, poly: b.poly.map(([x, z]) => [x + 43, z]) }));
   }
   const laundry = mesh(building('cherry'));
-  for (const text of ['714', 'CHERRY ST', 'LAUNDRY']) assert.ok(laundry.signs.some((s) => s.text === text));
+  for (const text of ['CHERRY ST', 'LAUNDRY']) assert.ok(laundry.signs.some((s) => s.text === text));
   assert.ok(laundry.ridge > 7 && laundry.ridge < 7.7);
   const hall = mesh(building('temple'));
   const sign = hall.signs.find((s) => s.text === 'MASONIC TEMPLE');

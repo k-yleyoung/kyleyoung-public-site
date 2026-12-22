@@ -152,6 +152,9 @@ export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(cou
     const back = Math.max(...arms.map(({ road }) => road.width)) / 2 + 2.5;
     for (const { road, end, length, dir: [dx, dz] } of arms) {
       if ((RANK[road.kind] ?? 1) >= priority || length < back + 2) continue;
+      // An on-ramp slides into the highway beside it: drivers merge there, nobody stops (traffic.js _buildMerges).
+      if (road.oneway && /_link$/.test(road.kind) && arms.some(({ road: r, dir: [ex, ez] }) => r !== road
+        && (RANK[r.kind] ?? 1) >= priority && ex * dx + ez * dz > 0.93)) continue;
       const verge = road.width / 2 + 1;
       // The driver arrives along [-dx, -dz]; the sign stands on the driver's right-hand verge
       // (MUTCD 2A.16), as in the photos (10th & Broadway 2665/2676, Samuel & South 1600).

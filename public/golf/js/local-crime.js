@@ -223,13 +223,11 @@ export class Crime {
 
   reload() { const g = GUN[this.gun]; if (!this.reloading && (this.rounds[g.id] ?? 0) < g.mag) { this.reloading = g.reload; this.beep(180, .12, .15); } }
 
+  /** A blip, or a burst of noise, through the game's mixer so that the Sound switch applies. */
   beep(freq, len, vol, noise) {
-    const ctx = this.audio ??= new AudioContext();
-    const n = Math.floor(ctx.sampleRate * len), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (noise ? Math.random() * 2 - 1 : Math.sin(i / ctx.sampleRate * freq * 6.283)) * (1 - i / n) ** 3 * vol;
-    const src = ctx.createBufferSource(); src.buffer = buf;
-    const low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = noise ? freq : 8000;
-    src.connect(low); low.connect(ctx.destination); src.start(); ctx.resume();
+    const sound = this.roam.game?.sound;
+    if (noise) sound?.noise?.(len, { type: 'lowpass', freq, gain: vol });
+    else sound?.tone?.(freq, len, { gain: vol });
   }
 
   shoot() {

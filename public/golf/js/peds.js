@@ -11,7 +11,7 @@ import { surveyedSidewalk } from './sidewalk-survey.js';
 import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
 import { commercialWalks, nearbyStations, SidewalkObstacles, SidewalkFlow } from './sidewalk-life.js';
 import { HAIRCUTS, HAIR_COLOURS } from './appearance.js';
-import { streetRhythm, densityAt, lingerFactor, paceFactor, inDowntown } from './street-rhythm.js';
+import { streetRhythm, densityAt, crowdCap, lingerFactor, paceFactor, inDowntown } from './street-rhythm.js';
 import { inSight } from './despawn-sight.js';
 import { StreetVisits, seatAt } from './street-visits.js';
 
@@ -22,7 +22,7 @@ const SIDEWALK_KINDS = new Set(['residential', 'tertiary', 'unclassified']);
 /** Road kinds whose carriageway does not cut a sidewalk (driveways, parking aisles, tracks). */
 const NO_CUT_KINDS = new Set(['service', 'track', 'path', 'footway', 'cycleway', 'pedestrian']);
 /** Course feature polylines that are walkways as they are (never features.path: golf cart paths are for golfers). */
-const FOOT_FEATURES = ['footpath', 'footway', 'pedestrian', 'parkPath'];
+export const FOOT_FEATURES = ['footpath', 'footway', 'pedestrian', 'parkPath'];
 /** Safe-zone kinds pedestrians never walk or spawn in. */
 const EXCLUDED_ZONES = new Set(['school', 'playground', 'childcare']);
 /** A sidewalk stops this far outside the edge of a street it would otherwise run across. */
@@ -932,6 +932,7 @@ export class Peds {
     c.vehicles = Array.isArray(ctx?.vehicles) ? ctx.vehicles : EMPTY;
     streetRhythm(ctx?.weather, this.rhythm);
     this._pace = paceFactor(this.rhythm);
+    this._room = crowdCap(this.rhythm, this.max, c.players);
     this._parking?.update(ctx?.parked, this.time);
     // A fast travel can fall between ordinary refreshes. Fill the new
     // district immediately, before it appears on screen.
@@ -1086,8 +1087,8 @@ export class Peds {
     }
 
     this._spawnWait = Math.max(0, this._spawnWait - h);
-    // Keep room for a few of those indoors to come out again.
-    const room = this.max - Math.min(3, this._visits?.indoors.length ?? 0);
+    // The hour sets how many walk about (_room); keep room for a few of those indoors to come out again.
+    const room = Math.min(this.max, this._room ?? this.max) - Math.min(3, this._visits?.indoors.length ?? 0);
     if (anyPlayer && peds.length < room && this._ww.length) {
       this._starve += h;
       if (this._spawnWait > 0) return;

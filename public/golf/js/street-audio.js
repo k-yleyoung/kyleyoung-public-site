@@ -1,9 +1,14 @@
-// Small, reusable Web Audio voices for the outdoor world.
+// Small, reusable Web Audio voices for the outdoor world: passing cars, walkers and horns.
+import { VOICES, engineRpm, engineWaves, firingRate, whiteNoise } from './engine-voice.js';
+
 const MOTOR_RANGE = 95;
-const HORN_RANGE = 72;
+const HORN_RANGE = 160;
 const SIREN_RANGE = 220;
-const MOTOR_BASE = { truck: 36, pickup: 47, suv: 51, coupe: 70, roadster: 66, rally: 61, cart: 72, police: 53 };
-const HORN_BASE = { truck: 232, pickup: 327, suv: 355, coupe: 452, roadster: 430, rally: 392, cart: 606 };
+// Horns: notes (Hz) and brightness. Cars carry a pair a major third apart around 420 and 520 Hz; a truck has air horns.
+const HORNS = {
+  car: [[415, 523], 2600], suv: [[370, 466], 2400], pickup: [[349, 440], 2300], coupe: [[440, 554], 2900], roadster: [[466, 587], 3000],
+  rally: [[415, 494], 2800], police: [[392, 494], 2600], truck: [[185, 233, 277], 1500], cart: [[660], 2400],
+};
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 export function streetPosition(source, listener, range) {
@@ -39,14 +44,37 @@ function outlet(ctx, destination, cutoff) {
   return { filter, level, stereo, pan: stereo?.pan };
 }
 
-function motor(ctx, destination) {
+/** A passing car: its engine (the same waves as when the player drives one) under the roar of its tyres. */
+function motor(ctx, destination, noise) {
   const voice = outlet(ctx, destination, 640);
   const tone = ctx.createOscillator();
-  tone.type = 'triangle';
   tone.frequency.value = 55;
-  tone.connect(voice.filter);
+  const note = ctx.createGain();
+  note.gain.value = 0;
+  tone.connect(note).connect(voice.filter);
   tone.start();
-  return { ...voice, tone, id: null };
+  const band = ctx.createBiquadFilter();
+  band.type = 'bandpass';
+  band.frequency.value = 800;
+  band.Q.value = 0.5;
+  const tires = ctx.createGain();
+  tires.gain.value = 0;
+  noise.connect(band).connect(tires).connect(voice.level);
+  return { ...voice, tone, note, band, tires, kind: null, id: null };
+}
+
+/** What a passing car gives off at a speed (m/s): engine note, filter, engine and tyre levels. Pure. */
+export function passingCar(kind, speed) {
+  const voice = VOICES[kind] ?? VOICES.car, v = clamp(Math.abs(speed) || 0, 0, 45);
+  // Driven gently: each gear runs from about a sixth to two fifths of the rev range.
+  const gear = v < 5 ? v / 5 : 0.45 + 0.55 * (((v - 5) % 8.5) / 8.5);
+  const rpm = engineRpm(voice, 0.03 + 0.34 * gear);
+  return {
+    voice, pitch: kind === 'cart' ? 60 + v * 45 : firingRate(voice, rpm),
+    cutoff: voice.shut + 220 + v * 34,
+    engine: voice.level * (0.17 + 0.16 * gear) * (kind === 'cart' ? 0.25 : kind === 'truck' ? 1.8 : 1),
+    tires: (v / 14) ** 1.6 * (kind === 'truck' ? 0.4 : 0.27), band: 640 + v * 14,
+  };
 }
 
 function siren(ctx, destination) {
@@ -89,6 +117,7 @@ export class StreetAudio {
     this.bus = ctx.createGain();
     this.bus.connect(output);
     this.motors = [];
+    this.noise = null; // one loop of tyre roar shared by every passing car
     this.siren = null;
     this.muted = false;
     this.nextMix = 0;
@@ -125,7 +154,13 @@ export class StreetAudio {
     const budget = Number.isFinite(maxVoices) ? clamp(Math.floor(maxVoices), 0, 4) : 3;
     this.mixWalkers(listener, budget, now);
     nearby.length = Math.min(nearby.length, budget);
-    while (motors.length < nearby.length) motors.push(motor(ctx, bus));
+    if (nearby.length && !this.noise) {
+      this.noise = ctx.createBufferSource();
+      this.noise.buffer = whiteNoise(ctx);
+      this.noise.loop = true;
+      this.noise.start();
+    }
+    while (motors.length < nearby.length) motors.push(motor(ctx, bus, this.noise));
     const spare = new Set(motors);
     for (const row of nearby) {
       const kept = motors.find((voice) => voice.id === row.car.id && spare.has(voice));
@@ -135,11 +170,20 @@ export class StreetAudio {
     for (const { car, at, voice = spare.values().next().value } of nearby) {
       spare.delete(voice);
       voice.id = car.id;
-      const speed = Math.min(45, Math.abs(car.speed));
-      voice.tone.frequency.setTargetAtTime(((MOTOR_BASE[car.kind] ?? 55) + speed * 3.6) * at.doppler, now, 0.09);
-      voice.filter.frequency.setTargetAtTime(cabin * (550 + speed * 19), now, 0.12);
+      const heard = passingCar(car.kind, car.speed);
+      if (voice.kind !== heard.voice) {
+        voice.kind = heard.voice;
+        voice.tone.setPeriodicWave(engineWaves(ctx, heard.voice).fire);
+      }
+      // The top goes first with distance.
+      const far = Math.exp(-at.distance / 130);
+      voice.tone.frequency.setTargetAtTime(heard.pitch * at.doppler, now, 0.12);
+      voice.filter.frequency.setTargetAtTime(cabin * heard.cutoff * (0.5 + 0.5 * far), now, 0.12);
+      voice.note.gain.setTargetAtTime(heard.engine, now, 0.15);
+      voice.band.frequency.setTargetAtTime(cabin * heard.band * at.doppler * (0.55 + 0.45 * far), now, 0.12);
+      voice.tires.gain.setTargetAtTime(heard.tires, now, 0.15);
       voice.pan?.setTargetAtTime(at.pan, now, 0.08);
-      voice.level.gain.setTargetAtTime(cabin * (0.045 + speed * 0.0015) * at.gain, now, 0.11);
+      voice.level.gain.setTargetAtTime(cabin * cabin * 1.15 * at.gain, now, 0.11);
     }
     for (const voice of spare) {
       voice.id = null;
@@ -205,34 +249,54 @@ export class StreetAudio {
     for (const [id,step] of strides) if (step.seen!==now) strides.delete(id);
   }
 
-  horn(vehicle, listener, brief) {
+  /**
+   * A car horn. Asking again while the player's own horn still sounds holds it on, so a held button is one long
+   * note instead of a string of beeps. `output` lets the player's horn skip the walls between them and the street.
+   */
+  horn(vehicle, listener, brief, output = null) {
     const at = listener ? streetPosition(vehicle, listener, HORN_RANGE) : { pan: 0, gain: 1, doppler: 1 };
-    if (this.muted || !at || at.gain < 0.009) return;
-    const { ctx, bus } = this;
+    if (this.muted && listener || !at || at.gain < 0.004) return;
+    const { ctx } = this;
     const now = ctx.currentTime;
-    const length = brief ? 0.18 : 0.27;
-    const base = (HORN_BASE[vehicle.kind] ?? 415) * at.doppler;
-    const voice = outlet(ctx, bus, listener?.cabin ? 1140 : 1700);
+    const [notes, bright] = HORNS[vehicle.kind] ?? HORNS.car;
+    const length = brief ? 0.2 : 0.4;
+    const own = !listener;
+    if (own && this.held && now < this.held.until) {
+      this.#release(this.held, now + length);
+      return;
+    }
+    const voice = outlet(ctx, output && own ? output : this.bus, listener?.cabin ? 1140 : bright);
+    const loud = (brief ? 0.15 : 0.2) * at.gain;
     voice.pan?.setValueAtTime(at.pan, now);
     voice.level.gain.setValueAtTime(0, now);
-    voice.level.gain.linearRampToValueAtTime((brief ? 0.16 : 0.22) * at.gain, now + 0.025);
-    voice.level.gain.setValueAtTime((brief ? 0.14 : 0.19) * at.gain, now + length - 0.07);
-    voice.level.gain.linearRampToValueAtTime(0, now + length);
-    for (const [ratio, wave] of [[1, 'triangle'], [1.27, 'sawtooth']]) {
+    voice.level.gain.linearRampToValueAtTime(loud, now + 0.018);
+    voice.tones = notes.map((note, k) => {
       const tone = ctx.createOscillator();
-      tone.type = wave;
-      tone.frequency.value = base * ratio;
+      tone.type = 'sawtooth'; // a steel diaphragm hitting its stop is all harmonics
+      // The diaphragm takes a moment to come up to pitch.
+      tone.frequency.setValueAtTime?.(note * at.doppler * 0.96, now);
+      tone.frequency.linearRampToValueAtTime?.(note * at.doppler * (1 + k * 0.0015), now + 0.05);
       tone.connect(voice.filter);
       tone.start(now);
-      tone.stop(now + length + 0.01);
-      tone.onended = () => {
-        tone.disconnect();
-        if (ratio > 1) {
-          voice.filter.disconnect();
-          voice.level.disconnect();
-          voice.stereo?.disconnect();
-        }
-      };
-    }
+      return tone;
+    });
+    voice.loud = loud;
+    voice.tones[0].onended = () => {
+      for (const tone of voice.tones) tone.disconnect();
+      voice.filter.disconnect();
+      voice.level.disconnect();
+      voice.stereo?.disconnect();
+    };
+    if (own) this.held = voice;
+    this.#release(voice, now + length);
+  }
+
+  #release(voice, end) {
+    const { gain } = voice.level, now = this.ctx.currentTime;
+    gain.cancelScheduledValues?.(now + 0.02);
+    gain.setValueAtTime(voice.loud, Math.max(now + 0.02, end - 0.04));
+    gain.linearRampToValueAtTime(0, end);
+    voice.until = end - 0.04;
+    for (const tone of voice.tones) tone.stop(end + 0.02);
   }
 }

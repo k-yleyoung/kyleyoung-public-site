@@ -1,4 +1,5 @@
-import { paintPioneer } from './civic-murals.js';
+import { paintPioneer, paintWave } from './civic-murals.js';
+import { dish } from './south-washington-fronts.js';
 // Washington's west side, starting at the Calhoun corner. All heights are
 // relative to the surveyed shop floor. The shop windows sit forward of
 // the entrance, keeping the recess outside the mapped building shell.
@@ -126,28 +127,59 @@ function projectingBay(ctx, f, north) {
   }
 }
 
+// Where the two-storey shops end and the low white annex begins (photo 5004).
+export const ANNEX = 112.3;
+export const annexParts = (ctx, s) => {
+  const front = ctx.b.poly.filter(([x]) => x > ANNEX - 0.1), [w, n, , , e] = [ctx.b.poly[4], ctx.b.poly[0], 0, 0, ctx.b.poly[2]];
+  return [
+    { poly: [[ANNEX, n[1]], ...front], top: ctx.top, tint: s.tint },
+    { poly: [n, [ANNEX, n[1]], [ANNEX, e[1]], w], top: 3.55, tint: 0xe9e8e3 },
+  ];
+};
+// Calhoun Street side (photo 5004, May 2026): a breaking wave painted across the whole two-storey wall, bricked-up
+// openings, then the white-painted annex with the radio station's lettering. u runs west from Washington.
 function calhoun(ctx, edge) {
-  const { b, mat: M, top: H } = ctx;
-  const side = edge(ctx, b.poly[1], b.poly[0]);
-  const { L, box, panel } = side;
-  box(0, H - 0.27, L, 0.183, 0.266, 0.272, stone);
-  for (const y of [4.291, 4.938, 7.604]) box(0, y, L, 0.138, 0.098, 0.104, stone, M.STONE);
-  // The courses pass behind the raised arched frames. Deeper glazing sits
-  // inside each archivolt with a separate keystone and projecting sill.
-  const n = 10,
-    pitch = (L - 1.06) / n;
-  for (let i = 0; i < n; i++) {
-    const x = 0.53 + (i + 0.5) * pitch;
-    side.arch(x - 0.606, 5.126, 1.212, 2.767, 0.118, slate, 0xb56a4e);
-    side.window(x - 0.548, 5.121, 1.096, 2.296, 0.135, ivory, 1, 1, 0.22 + i * 0.011);
-    box(x - 0.69, 5.01, 1.38, 0.125, 0.238, 0.179, stone);
-    box(x - 0.104, 7.813, 0.208, 0.274, 0.21, 0.144, stone);
-    for (const offset of [-0.665, 0.665]) panel(x + offset - 0.062, 5.129, 0.124, 2.333, 0.134, 0x934a39, M.BRICK);
+  const { b, mat: M, top: H } = ctx, side = edge(ctx, b.poly[1], b.poly[0]);
+  const { box, panel, L } = side, E = b.poly[1][0] - ANNEX, white = 0xe9e8e3;
+  ctx.signs.push({ corners: side.rect(0, -0.35, E, H + 0.3, 0.03), text: 'the Wave', painted: true, mural: true, drawLettering: paintWave });
+  for (const u of [2.9, 6.9, 10.9, 15.4]) {
+    panel(u - 0.5, 5.12, 1.0, 2.5, 0.05, 0x5f6670);
+    side.window(u - 0.42, 5.2, 0.84, 2.35, 0.07, ivory, 1, 1, 0.2);
+    box(u - 0.52, 5.06, 1.04, 0.11, 0.12, 0.14, 0xcdc7bb);
   }
-  for (const u of [0.312, L * 0.504, L - 0.36]) {
-    box(u, -0.32, 0.098, H - 0.065, 0.128, 0.119, slate);
-    for (const y of [1.04, 3.61, 6.84]) box(u - 0.019, y, 0.136, 0.058, 0.151, 0.114, stone);
-  }
+  panel(11.9, 3.05, 1.1, 0.9, 0.05, 0x8a7468, M.BRICK);
+  panel(15.0, -0.3, 1.1, 3.6, 0.05, 0x8a7468, M.BRICK);
+  for (const u of [2.2, 6.2, 10.6, 14.6]) box(u, H - 0.05, 0.9, 0.55, 0.02, 0.4, 0xd9d6cd, M.BRICK, true);
+  // Annex: parapet stepping down with the street, painted lettering, one door and two windows.
+  for (const [u, v, t] of [[E, E + 4.2, 3.9], [E + 4.2, E + 8.4, 3.62], [E + 8.4, L, 3.3]]) box(u, 3.2, v - u, t - 3.2, 0.02, 0.3, white, M.BRICK, true);
+  ctx.signs.push({ corners: side.rect(E + 0.55, 0.2, 2.35, 2.75, 0.03), text: 'KULH', painted: true, drawLettering: stationMark });
+  ctx.signs.push({ corners: side.rect(E + 5.0, 0.55, 2.4, 1.75, 0.03), text: 'Christian Hit Radio', painted: true, drawLettering: (g, w, h) => {
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `bold ${h * 0.31}px Helvetica, sans-serif`;
+    ['Christian', 'Hit', 'Radio'].forEach((t, i) => { g.fillStyle = i ? '#c9705c' : '#c79a5c'; g.fillText(t, w / 2, h * (0.18 + i * 0.32), w * 0.96); });
+  } });
+  panel(E + 3.72, -0.72, 1.06, 2.2, 0.03, 0xf4f3ee); panel(E + 3.82, -0.66, 0.86, 2.02, 0.05, 0xf4f3ee, M.DOOR);
+  panel(E + 4.0, 0.42, 0.5, 0.78, 0.065, 0x2b3338, M.GLASS);
+  for (const u of [E + 7.7, E + 11.3]) { panel(u - 0.06, 0.02, 0.97, 1.92, 0.03, 0x6a655c); side.window(u, 0.08, 0.85, 1.78, 0.05, white, 1, 1, 0.2); }
+  box(E + 9.1, -0.4, 0.08, 4.1, 0.1, 0.08, 0xb9bbb9, M.METAL, true);
+  // Back of the two-storey part above the annex roof: buff brick, a sash and the roof door.
+  const back = edge(ctx, [ANNEX, b.poly[0][1]], [ANNEX, b.poly[2][1]]);
+  back.panel(0, 3.5, back.L, H - 3.5, 0.02, 0xa98f77, M.BRICK);
+  back.box(0, H - 0.2, back.L, 0.16, 0.14, 0.16, 0xe6e3da);
+  back.window(1.5, 5.0, 0.85, 2.3, 0.06, ivory, 1, 1, 0.25);
+  back.panel(3.75, 3.7, 1.0, 3.6, 0.05, 0xe9e7df); back.panel(3.85, 3.75, 0.8, 2.3, 0.07, 0xdcdad3, M.DOOR); back.panel(3.88, 6.2, 0.74, 0.85, 0.07, 0x3b444a, M.GLASS);
+  // Lattice radio mast against the back wall and the two roof dishes.
+  for (const [u, d] of [[3.0, 0.25], [3.4, 0.25], [3.2, 0.6]]) back.box(u, 3.5, 0.04, 15, d, 0.04, 0xa9adb0, M.METAL, true);
+  for (let i = 0; i < 24; i++) back.box(3.0, 3.8 + i * 0.6, 0.44, 0.03, 0.27, 0.03, 0xa9adb0, M.METAL, true);
+  for (const y of [14.4, 16.2]) back.box(2.2, y, 2.0, 0.04, 0.3, 0.04, 0xa9adb0, M.METAL, true);
+  dish(ctx, edge, 120.5, 1562.4, 1.75); dish(ctx, edge, 116.4, 1561.2, 1.85);
+}
+function stationMark(g, w, h) {
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#3c4f7c'; g.font = `italic ${h * 0.2}px Georgia, serif`; g.fillText('the Wave', w * 0.5, h * 0.12, w * 0.9);
+  const sky = g.createLinearGradient(0, h * 0.24, 0, h * 0.68);
+  sky.addColorStop(0, '#6aa3cf'); sky.addColorStop(1, '#2f5f9d');
+  g.fillStyle = sky; g.font = `900 ${h * 0.5}px "Arial Black", Helvetica, sans-serif`; g.fillText('KULH', w * 0.48, h * 0.46, w * 0.94);
+  g.fillStyle = '#e2913f'; g.font = `bold ${h * 0.25}px Helvetica, sans-serif`; g.fillText('105.9', w * 0.62, h * 0.82, w * 0.7);
 }
 
 // A sloping canvas canopy with individually rounded hems and side returns.
@@ -235,9 +267,10 @@ function storefront(ctx, f, s) {
   if (north) {
     box(0.084, 3.086, L - 0.168, 1.137, 0.526, 0.517, ink);
     box(center - 1.08, 3.177, 2.16, 0.899, 0.616, 0.103, ivory);
-    panel(center - 1.02, 3.232, 2.04, 0.785, 0.63, red);
-    f.label(center - 0.804, 3.263, 1.608, 0.724, 0.641, s.text);
-    for (const u of [0.901, L - 0.901]) diamond(f, u, 3.62, 0.143, 0.552, brass, stone);
+    panel(0.12, 3.12, L - 0.24, 1.07, 0.532, red);
+    panel(center - 0.98, 3.232, 1.96, 0.785, 0.63, white);
+    // The board's lettering is not legible in any photo; only its red swash is drawn.
+    for (let i = 0; i < 6; i++) f.face([f.p(center - 0.6 + i * 0.2, 3.46 + 0.05 * Math.sin(i * 0.55), 0.64), f.p(center - 0.4 + i * 0.2, 3.46 + 0.05 * Math.sin(i * 0.55 + 0.55), 0.64), f.p(center - 0.4 + i * 0.2, 3.51 + 0.05 * Math.sin(i * 0.55 + 0.55), 0.64), f.p(center - 0.6 + i * 0.2, 3.51 + 0.05 * Math.sin(i * 0.55), 0.64)], red);
   } else {
     const panelColor = pale ? 0x2f3a38 : 0x6e3e33;
     box(0.073, 3.217, L - 0.146, 1.006, 0.503, 0.508, panelColor);
@@ -247,6 +280,34 @@ function storefront(ctx, f, s) {
     if (pale) f.awning(0.189, 2.522, L - 0.378, 0x455d54);
     else scallops(f, 2.573, 0xc6a77a);
   }
+}
+
+// Livingston County Title: grey ribbed steel with red trim over a white shopfront, and the pioneer mural filling
+// the whole wall towards the parking court (photo 4623, October 2025).
+function titleCompany(ctx, f, edge) {
+  const { L, box, panel } = f, { top: H, mat: M } = ctx, grey = 0xb4b1ae, trim = 0xa5493f;
+  const side = edge(ctx, ctx.b.poly[4], ctx.b.poly[3]), S = side.L;
+  side.panel(0, -1, S, 9.2, 0.021, 0xe3e1d8);
+  // Parapet stepping up towards the street.
+  const steps = [[0, 0.24, 7.7], [0.24, 0.41, 8.1], [0.41, 0.55, 8.45], [0.55, 0.7, 8.8], [0.7, 0.84, 9.15], [0.84, 1, 9.5]];
+  for (const [a, b, t] of steps) if (t > H) side.box(a * S, H - 0.3, (b - a) * S, t - H + 0.3, 0.03, 0.3, 0xe3e1d8, M.BRICK, true);
+  ctx.signs.push({ text: 'Pioneer trail', painted: true, mural: true, corners: side.rect(0.05, -0.1, S - 0.1, H - 0.2, 0.043), drawLettering: paintPioneer });
+  panel(0, 2.95, L, 9.5 - 2.95, 0.05, grey, M.METALROOF);
+  box(0, H - 0.3, L, 0.55, 0.05, 0.3, grey, M.METALROOF, true);
+  for (const y of [7.32, 9.36]) box(-0.02, y, L + 0.04, 0.18, 0.1, 0.12, trim);
+  for (const u of [1.2, 3.35, 5.45]) {
+    panel(u - 0.62, 4.98, 0.2, 1.42, 0.075, 0xcbaea6); panel(u + 0.42, 4.98, 0.2, 1.42, 0.075, 0xcbaea6);
+    f.window(u - 0.42, 5.0, 0.84, 1.36, 0.08, white, 1, 1, 0.25);
+    box(u - 0.62, 6.38, 1.24, 0.14, 0.13, 0.14, trim);
+  }
+  box(1.9, 2.98, 2.95, 1.38, 0.22, 0.2, 0x3b3936, M.PLAIN, true);
+  ['Livingston', 'County', 'Title Co.'].forEach((t, i) => f.label(2.0, 3.86 - i * 0.42, 2.75, 0.44, 0.235, t, '#d8cba6'));
+  panel(0, -0.3, L, 3.26, 0.04, 0xeceae4);
+  panel(0, -0.3, L, 0.75, 0.055, 0x9d5b47, M.BRICK);
+  for (const u of [0.5, 1.42, 2.34]) f.window(u, 0.55, 0.78, 1.95, 0.07, white, 1, 1, 0.2);
+  f.door(3.45, 0.02, 1.0, 2.4, 0.08, 0x37322f);
+  for (const [u, y] of [[4.85, 1.75], [5.3, 2.05]]) panel(u, y, 0.42, 0.22, 0.06, 0x3b3936);
+  flowers(ctx, f, 4.8, 1.9); flowers(ctx, f, 0.4, 1.4);
 }
 
 export function buildWest(ctx, f, s, edge) {
@@ -262,33 +323,8 @@ export function buildWest(ctx, f, s, edge) {
       panel(L * t - 0.409, 5.261, 0.818, 2.318, !pale && t > 0.27 && t < 0.73 ? 0.79 : 0.102, slate);
     return;
   }
-  if (pale) {
-    // Smooth painted wall facing the open court south of the row.
-    const side = edge(ctx, ctx.b.poly[4], ctx.b.poly[3]);
-    side.panel(0, -1, side.L, H + 0.95, 0.021, 0xd8d0bd);
-    ctx.signs.push({
-      text: 'Chillicothe',
-      painted: true,
-      mural: true,
-      corners: side.rect(side.L - 13.33, 0.112, 13.27, H - 0.35, 0.043),
-      drawLettering: paintPioneer,
-    });
-    side.box(0, H - 0.145, side.L, 0.15, 0.124, 0.131, stone);
-    panel(0, 4.205, L, H - 4.33, 0.052, 0xd2c6ac, M.STONE);
-    for (let j = 0; j < 3; j++) {
-      const u = ((j + 0.5) * L) / 3;
-      sash(f, u - 0.674, 5.091, 1.348, 2.651, 0.174, stone, white);
-      box(u - 0.797, 7.804, 1.594, 0.203, 0.224, 0.204, ivory);
-      box(u - 0.098, 7.766, 0.196, 0.296, 0.252, 0.124, stone);
-    }
-    for (const [y, h, d] of [
-      [4.204, 0.194, 0.61],
-      [8.461, 0.134, 0.229],
-      [8.78, 0.186, 0.366],
-      [9.038, 0.193, 0.481],
-    ])
-      box(0, y, L, h, d, d + 0.008, ivory, M.STONE);
-  } else {
+  if (pale) return titleCompany(ctx, f, edge);
+  {
     for (const y of [4.291, 4.938, 7.604]) box(0, y, L, 0.138, 0.098, 0.104, stone, M.STONE);
     cornice(f, H, north ? 0xccc4af : ivory, north ? 0x73534a : 0xaa6051);
     projectingBay(ctx, f, north);

@@ -230,6 +230,7 @@ export class LakeTrip {
     outboard.rotation.y=-b.turn*.42;
     this.marks.update(b.next,t);
     this.wake.update(b,t,level);
+    r.game.sound?.boat?.(r.paused||r.hud.overlayOpen?null:b,r); // the outboard, and the shore around it (audio.js)
     const a=b.heading+this.orbit,d=this.far?11:7.1;
     camera.position.set(b.x-d*Math.sin(a),level+(this.far?6:3.38),b.z+d*Math.cos(a));
     camera.lookAt(b.x+Math.sin(a)*1.2,level+.81,b.z-Math.cos(a)*1.2);

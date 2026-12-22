@@ -365,9 +365,9 @@ function drawChurch(W, church, frame, options) {
   return { allowance: 10.5 };
 }
 
-function drawWing(W, wing, frame, { base, floor, ground, mat, colour }) {
-  const siding = colour('#d9d2bd');
-  const fascia = colour('#eee5cf');
+function drawWing(W, wing, frame, { base, floor, ground, detail, mat, colour }) {
+  const siding = colour('#e8e7e2');
+  const fascia = colour('#f0eee6');
   const roof = colour('#a3a09a');
   const garageFrame = colour('#c8bc9e');
   const garageDoor = colour('#ad9c72');
@@ -385,6 +385,20 @@ function drawWing(W, wing, frame, { base, floor, ground, mat, colour }) {
   const doorTop = doorY + 2.57;
   W.face([east.at(u0, doorY, .032), east.at(u1, doorY, .032), east.at(u1, doorTop, .032), east.at(u0, doorTop, .032)],
     garageDoor, mat.GARAGE, [[0, 0], [2.58, 0], [2.58, 2.57], [0, 2.57]]);
+
+  // White overhead door, man door and transom in the taller south half (0140).
+  if (detail) {
+    const white = colour('#f1f1ec'), shade = colour('#c9c8c2'), glass = colour('#4a5257');
+    const low = Math.max(floor - .22, ground(25, 1809) + .025), at = z => east.along(24.9, z);
+    rectangle(W, east.at, at(1810.0), at(1806.95) - .1, low, low + 2.55, .02, shade, mat.PLAIN);
+    const [a, b] = [at(1809.9), at(1807.1)];
+    W.face([east.at(a, low, .032), east.at(b, low, .032), east.at(b, low + 2.42, .032), east.at(a, low + 2.42, .032)], white, mat.GARAGE,
+      [[0, 0], [2.8, 0], [2.8, 2.42], [0, 2.42]]);
+    rectangle(W, east.at, at(1811.95), at(1810.85), low, low + 2.15, .02, shade, mat.PLAIN);
+    rectangle(W, east.at, at(1811.87), at(1810.93), low, low + 2.07, .032, white, mat.DOOR ?? mat.PLAIN);
+    rectangle(W, east.at, at(1811.85), at(1810.75), low + 2.45, low + 3.0, .02, shade, mat.PLAIN);
+    rectangle(W, east.at, at(1811.77), at(1810.83), low + 2.52, low + 2.93, .032, glass, mat.PLAIN);
+  }
 
   const point = (x, y, z) => {
     const [u, v] = frame.toLocal(x, z);
@@ -410,9 +424,9 @@ function drawWing(W, wing, frame, { base, floor, ground, mat, colour }) {
     rectangle(W, rail.at, 0, rail.length, low - .145, low, .005, fascia, mat.PLAIN);
     if (low > eave) rectangle(W, east.at, east.along(24.9, b), east.along(24.9, a),
       eave - .007, low, 0, siding, mat.SIDING);
-    for (const z of [a + .31, b - .31]) {
+    for (const z of a === 1798.39 ? [1799.2, 1801.9, 1804.65, 1807.0] : [b - .31]) {
       const post = facePlane(frame, [26.93, z + .085], [26.93, z - .085]);
-      box(W, post.at, 0, post.length, ground(26.85, z) - .02, low - .13, -.087, .087, fascia, mat.PLAIN);
+      box(W, post.at, 0, post.length, ground(26.85, z) - .02, low - .13, -.087, .087, a === 1798.39 ? colour('#8a8074') : fascia, mat.PLAIN);
     }
   }
   return { allowance: 2.3 };

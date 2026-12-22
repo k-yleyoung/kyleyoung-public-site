@@ -1,7 +1,8 @@
 import { readComfort, saveComfort, tuneMovement, comfortSettings } from './player-comfort.js';
 import { trafficSignalList } from './streetscape-photo-fixtures.js';
 import { Indicators } from './road-instruments.js';
-import { trafficSignalSide } from './car-signals.js';
+import { signalLit, trafficSignalSide } from './car-signals.js';
+import { sceneOf } from './indoor-audio.js';
 import { CrossingCourtesy } from './crossing-courtesy.js';
 import { NightSession } from './night-session.js';
 import { printPortrait } from './square-activities.js';
@@ -25,6 +26,7 @@ import { roadCamera } from './drive-motion.js';
 import { ChassisLean, DriftChain, surfaceGrip, gearLabel } from './drive-dynamics.js';
 import { hasCafe, WEBSTER_BAYS } from './webster-square.js';
 import { parkStreets } from './parked-streets.js';
+import { trafficLevel } from './town-clock.js';
 import { RiverAir } from './river-air.js';
 import { LakeTrip } from './lake-trip.js';
 import { TownLife } from './town-life.js';
@@ -137,6 +139,7 @@ export class Systems {
     const signals = trafficSignalList(c);
     this.world = world;
     this.traffic = new Traffic(buildLanes(c.roads, c.junctions, c.bounds), { rng, maxCars: quality.cars, signals, stopSigns: streetStopSigns(c), performanceCars: true, streetLife: true,
+      demand: trafficLevel, // by the hour and the part of town (town-clock.js)
       roadHeight: (x, z, road) => world.roadHeightAt?.(x, z, road) ?? world.heightAt(x, z), drivers: true,
       physics: { world, newVehicle, vehicleStep } }); // hard-hit cars slide off their lane (traffic.js)
     this.peds = new Peds(buildWalkways(c, world), world, { rng, max: PEDS_FOR[tier] ?? 20, streetLife: true });
@@ -425,7 +428,8 @@ export class Roam {
     ]) {
       this.addVehicle(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour, variant }));
     }
-    this.parkedFleet = parkStreets(this); // drive and lot cars, dormant until near (parked-streets.js)
+    this.parkedFleet = parkStreets(this); // drive, lot and kerb cars, dormant until near (parked-streets.js)
+    this.systems?.traffic.setKerbCars(this.parkedFleet?.inLane);
     // Local test cars in a row beside the spawn point.
     const sp = this.course.spawn ?? { pos: [160, 215], heading: 0 };
     // The downloaded cars live in the parking tower by the Dale Drive house.
@@ -1514,7 +1518,7 @@ export class Roam {
     else if (name === 'swing') s.noise(0.08, { type: 'highpass', freq: 1800, gain: 0.15 * g, attack: 0.03 });
     else if (name === 'empty') s.tone(1900, 0.025, { type: 'square', gain: 0.06 });
     else if (name === 'reload') { s.tone(700, 0.03, { type: 'square', gain: 0.06 }); setTimeout(() => s.tone(520, 0.04, { type: 'square', gain: 0.07 }), 90); }
-    else if (name === 'pickup') [660, 880].forEach((f, k) => setTimeout(() => s.tone(f, 0.08, { type: 'triangle', gain: 0.18 }), k * 70));
+    else if (name === 'pickup') [660, 880].forEach((f, k) => s.tone(f, 0.08, { type: 'triangle', gain: 0.18, when: k * 0.07, bus: s.alert }));
     else if (name === 'siren') { s.tone(740, 0.4, { type: 'triangle', gain: 0.05 }); setTimeout(() => s.tone(560, 0.4, { type: 'triangle', gain: 0.05 }), 450); }
     else if (name === 'busted') s.tone(330, 0.5, { type: 'sawtooth', gain: 0.1, slide: -160 });
     else if (name === 'impact') {
@@ -1525,7 +1529,6 @@ export class Roam {
       if (g > .36) s.noise(.4, { type: 'highpass', freq: wood ? 2100 : 4100, gain: .31 * g, attack: .09 });
       if (contact?.scrape > 5) s.noise(.45, { freq: wood ? 560 : 2730, q: 3, gain: .26 * g, attack: .045 });
     }
-    else if (name === 'door') s.noise(0.085, { type: 'bandpass', freq: 470, gain: 0.25 * g });
   }
 
   /** Crates, tracers and muzzle flashes. */
@@ -2155,6 +2158,8 @@ export class Roam {
     for (const t of this.tees) if (near(t[0], t[1], 6)) out.push({ kind: 'golf', id: 'tee', x: t[0], z: t[1] });
     for (const start of this.golfStarts ?? []) if (near(start.x, start.z, 6)) out.push(start);
     for (const practice of this.golfPractice ?? []) if (near(practice.x, practice.z, 6)) out.push(practice);
+    const fare = this.streetJobs?.candidate(p); // street-jobs-view.js: a waiting rider, or another try
+    if (fare) out.push(fare);
     return out;
   }
 
@@ -2189,6 +2194,7 @@ export class Roam {
     else if (t.kind === 'train') this.trains?.interact(t.target); // train-roam.js
     else if (t.kind === 'register') this.startRegister();
     else if (t.kind === 'armory') this.openArmory();
+    else if (t.kind === 'mission' && t.target.fare) void this.streetJobs.take(t.target);
     else if (t.kind === 'mission') this.firstTeeEvent(this.teeFavor?.interact(t.id, this.player));
     else if (t.kind === 'pedestrian') {
       if (this.systems.authority === 'client') this.net?.requestPedestrianCash(t.id);
@@ -2220,7 +2226,7 @@ export class Roam {
     this.chassis.reset();
     this.driftChain.cancel();
     this.sinkTimer = 0;
-    this.sfx('door', 0.75);
+    this.game.sound?.board?.(v, c.traffic != null); // door and starter (audio.js)
     if (v.kind === 'heli') this.hud.showNotice(this.device === 'pad' ? 'Hold RT to spin up and lift off' : this.device === 'touch' ? 'Hold Up to spin up and lift off' : 'Hold Space to spin up and lift off');
     this.emit('enter', { vehicleId: v.id, kind: v.kind, seat: 0 });
     return true;
@@ -2289,8 +2295,7 @@ export class Roam {
     this.syncFromAvatar();
     this.seatMotion = this.avatar.onGround && v ? getOut(v, this.avatar, this.time) : null;
     this.cam.alignUntil = this.time + 0.35;
-    this.game.sound?.drive?.(null);
-    this.sfx('door', 0.75);
+    this.game.sound?.leave?.(v); // the engine runs down, then the door
     this.emit('exit', { vehicleId: v?.id ?? null, kind: v?.kind ?? null });
     return true;
   }
@@ -2584,6 +2589,7 @@ export class Roam {
       // Vehicles the player has moved and left about (parked ones never sit in a lane).
       if (u.moved && !u.driver && u.kind !== 'heli' && Math.abs(u.x - fx) < 150 && Math.abs(u.z - fz) < 150) {
         const mover = pedestrianMover(u, VEHICLES[u.kind]);
+        mover.empty = true; // left standing: drivers go round it (traffic.js _mayRound)
         obstacles.push(mover);
         movers.push(mover);
       }
@@ -2848,6 +2854,7 @@ export class Roam {
     if (!sound.street) return;
     if (!outdoors) {
       sound.street(null);
+      sound.around?.(live ? sceneOf(this) : null); // a room, with the town through its walls, or the golf course
       return;
     }
     const heading = vehicle?.heading ?? p.heading;
@@ -2861,7 +2868,9 @@ export class Roam {
       x: ear?.x ?? p.x, y: ear?.y ?? p.y + (driving ? 0.7 : 1.55), z: ear?.z ?? p.z, yaw: this.cam.yaw, vx, vz,
       groundY: this.world.heightAt(p.x, p.z), cabin: driving && !VEHICLES[vehicle.kind]?.openCabin,
       weather: this.visibleWeather, world: this.world, // the town's birds, insects and bells (ambient-audio.js)
+      swim: p.mode === 'swim', fall: this.flight?.chute?.c, // strokes, and the wind of a parachute jump (audio.js)
     };
+    if (driving) sound.signals?.(this.indicators?.side, signalLit(this.time)); // the relay ticks with the lamps
     const budget = this.tier === 'low' ? 2 : this.tier === 'high' ? 4 : 3;
     sound.street(listener, this.systems.traffic.cars, this.chase ? [] : this.systems.police.units, budget);
     for (const e of this.systems.trafficEvents ?? []) if (e.type === 'horn') sound.horn?.(e, listener, e.brief);
@@ -2946,7 +2955,7 @@ export class Roam {
     const jobVisible = p.mode !== 'golf' && p.mode !== 'interior';
     const circuit = jobVisible && p.mode !== 'down' ? this.circuitObjective() : null;
     const streetJob = jobVisible ? this.streetJobs?.objective() : null;
-    const mainJob = streetJob?.active ? streetJob : circuit ?? this.town?.objective() ?? streetJob;
+    const mainJob = streetJob?.active || streetJob?.result ? streetJob : circuit ?? this.town?.objective() ?? streetJob;
     const help = jobVisible && (!mainJob || mainJob.personalRoute) ? this.roadside?.objective() : null;
     const first = !mainJob && jobVisible ? this.firstTeeObjective() : null;
     const atBoard = first && !this.teeFavor.unlocked && first.distance < 10 && this.target?.kind !== 'roadside';

@@ -139,12 +139,12 @@ const FOUR_BAY = {
 
 const EAST_SHOP = {
   kind: 'industrial', front: EAST_FRONT + Math.PI,
-  style: { ...workshopStyle, roof: 'flat', wallColour: '#deded6', trim: '#c4c2b8', roofMaterial: 'membrane' },
+  style: { ...workshopStyle, roof: 'flat', wallColour: '#eef0f0', trim: '#e6e8e8', roofMaterial: 'membrane', condition: 'excellent' },
   fit: {
     blankFaces: BLANK_FACES,
     foundation: { material: 'concrete', colour: '#aaa49a' },
     features: [
-      { kind: 'cladding', face: 'front', u0: .01, u1: .99, y: .01, h: .58, material: 'block', colour: '#666966' },
+      ...['front', 'right', 'back', 'left'].map(face => ({ kind: 'cladding', face, u0: .005, u1: .995, y0: -.08, y1: .7, material: 'block', colour: '#6d7072' })),
       { kind: 'garage-door', face: 'front', u: .43, w: 4.50, h: 3.74, panel: 'sectional', colour: '#e7e7dc' },
     ],
   },

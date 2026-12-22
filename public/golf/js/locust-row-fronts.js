@@ -155,7 +155,6 @@ function fashionWall(ctx, f) {
   for (const x of [0.87, 4.4, 7.43, 10.47, 13.48, 15.76, 17.27]) {
     if (x === 4.4) {
       f.door(x - 0.6, 4.01, 1.2, 2.8, 0.126, iron);
-      f.label(x - 0.51, 6.28, 1.02, 0.327, 0.17, '706');
     } else upper(f, x - 0.48, 4.92, 0.96, 2.19, iron, iron);
   }
   // Iron escape to the raised apartment landing.
@@ -213,7 +212,6 @@ function west(ctx, f, key) {
     panel(0, 2.243, L, 1.461, 0.098, chalk);
     panel(L / 2 - 0.572, 0, 1.14, 2.36, 0.106, iron);
     f.door(L / 2 - 0.513, 0, 1.026, 2.299, 0.126, dark);
-    f.label(L / 2 - 0.5, 2.37, 1, 0.404, 0.127, '706', '#222232');
     for (let i = 0; i < 3; i++) box(0.863 + 1.83 * i, 3.288, 0.163, 0.183, 0.234, 0.207, dark);
   } else {
     f.awning(1.19, 3.09, L - 1.47, iron, true);
@@ -276,9 +274,56 @@ function service(ctx, f, edge) {
   }
   side.panel(0.471, 3, 13, 0.91, 0.12, 0x2d4581);
   side.label(0.593, 3.061, 12.719, 0.758, 0.144, "JERRY'S    SERVICE CENTER");
+  for (const [x, z] of [[263.9, 1559.6], [261.2, 1564.0]]) amocoIsland(ctx, edge.at([x - 1.6, z + 0.9], [x + 1.6, z - 0.9]));
   const office = edge(2, 1);
   for (const u of [1, 8.454]) office.window(u, 0.91, 3.258, 1.587, 0.083, chalk, 2, 2);
   office.door(5.379, 0, 1.071, 2.462, 0.091, slate);
+}
+// Webster Street side of the corner store (photo 4555, May 2026). One stone bay is still open; past it tan and
+// white steel sheets hide the old upper floor above a long flat canopy, a rubble wall, the entrance and show windows.
+function websterSteel(ctx, f) {
+  const { L, box, panel } = f, M = ctx.mat, top = 10.95, pale = 0xe2e4e6, sand = 0xbcb38b;
+  for (const x of [0.02, 2.28, 6.06]) {
+    box(x, -0.1, 0.42, 9.3, 0.3, 0.32, 0xdccdb0, M.STONE);
+    box(x - 0.07, 8.5, 0.56, 0.62, 0.4, 0.42, 0xe2d6bd);
+  }
+  for (const x of [0.62, 1.42, 2.95, 3.98, 5.0]) f.window(x, 5.55, 0.68, 2.65, 0.07, tan, 1, 2);
+  box(0, 4.35, 6.6, 0.36, 0.24, 0.26, tan);
+  box(0, 9.75, 6.6, 0.4, 0.42, 0.46, tan);
+  box(-0.03, 10.11, 6.63, 0.12, 0.55, 0.6, 0xb9a98a);
+  f.window(0.6, 0.6, 1.5, 3.0, 0.07, tan, 1, 2);
+  panel(2.86, 0.02, 3.0, 3.35, 0.07, 0xd9dadb);
+  // Steel sheets, standing a little proud of the wall and higher than the roof behind.
+  box(6.55, 3.3, 10.65, top - 3.3, 0.18, 0.5, sand, M.METAL, true);
+  box(17.2, 3.3, L - 17.0, top - 3.3, 0.22, 0.54, pale, M.METAL, true);
+  // Below: rubble stone, a timber-framed recess, then plate glass to the corner post.
+  panel(6.5, -0.45, 12.1, 3.8, 0.05, 0xcfbd98, M.STONE);
+  panel(18.6, -0.1, 3.6, 3.4, 0.05, 0x86684a, M.WOOD);
+  f.door(19.3, 0, 1.05, 2.4, 0.09, 0x6d4f36);
+  panel(20.6, 0.15, 1.45, 2.95, 0.08, 0x2a3236, M.GLASS);
+  panel(22.2, -0.1, L - 22.2, 3.4, 0.05, 0xd8d4c8);
+  for (let i = 0; i < 5; i++) f.window(22.35 + i * 2.2, 0.28, 2.1, 2.85, 0.08, 0xdfddd4, 1, 1, 0.2);
+  box(L - 0.32, -0.3, 0.3, 3.65, 0.24, 0.3, 0xe9e7e0);
+  box(7.9, 3.22, L - 7.9, 0.34, 1.85, 1.95, 0xcfd0cf, M.PLAIN, true);
+}
+// One of the two old pump islands on the forecourt: a flat striped canopy on a single post over a twin pump.
+function amocoIsland(ctx, f) {
+  const { box, panel, label, L } = f, back = 0x1f2530;
+  box(-0.1, -0.35, L + 0.2, 0.5, 0.45, 0.9, 0x6d6a66, ctx.mat.CONCRETE, true);
+  box(L * 0.7, 0, 0.17, 3.1, 0.09, 0.18, back, ctx.mat.METAL, true);
+  box(-0.35, 3.05, L + 0.7, 0.62, 0.75, 1.5, back, ctx.mat.PLAIN, true);
+  const faces = [f, f.back];
+  for (const g of faces) {
+    for (const [y, c] of [[3.42, 0xd1543a], [3.29, chalk], [3.13, 0x3d6fa8]]) g.panel(-0.33, y, 1.2, 0.13, 0.765, c);
+    g.label(0.95, 3.14, 1.5, 0.42, 0.78, 'Amoco', '#e9e7e2');
+    g.panel(L * 0.24 - 0.02, 0.16, 0.86, 1.0, 0.26, 0xb5332c);
+    g.panel(L * 0.24 - 0.02, 1.16, 0.86, 0.92, 0.26, 0x2c3036);
+    g.panel(L * 0.24 + 0.1, 1.62, 0.62, 0.32, 0.275, 0xc7ccca);
+    g.label(L * 0.24 + 0.06, 0.45, 0.7, 0.24, 0.275, 'MFA OIL', '#f4eeee');
+  }
+  box(L * 0.24 - 0.04, 0.12, 0.9, 1.98, 0.25, 0.5, 0x54585c, ctx.mat.METAL, true);
+  for (const u of [L * 0.24 - 0.06, L * 0.24 + 0.84]) box(u, 2.08, 0.08, 0.72, 0.2, 0.4, 0x9a9c9c, ctx.mat.METAL, true);
+  box(L * 0.24 - 0.1, 2.75, 1.02, 0.12, 0.25, 0.5, back, ctx.mat.PLAIN, true);
 }
 function east(ctx, f, key, edge) {
   const { L, box, panel, label } = f,
@@ -286,53 +331,63 @@ function east(ctx, f, key, edge) {
   const limestone = ['stone', 'portico'].includes(key),
     salmon = key.startsWith('salmon'),
     corner = key === 'oriels';
-  if (!salmon) cornice(f, t, limestone ? tan : dark, near);
+  if (limestone) {
+    // Cut-stone bank front (photo 2174, June 2026): entablature and plain parapet above fluted piers.
+    box(0, t - 1.15, L, 0.4, 0.42, 0.46, tan);
+    box(-0.03, t - 0.79, L + 0.06, 0.12, 0.55, 0.6, 0xb9a98a);
+    box(0, t - 0.1, L, 0.12, 0.16, 0.24, tan);
+  } else if (salmon && !near) box(0, 7.0, L, 3.76, 0.2, 0.45, 0xcd8478, ctx.mat.METALROOF, true);
+  else if (!salmon && key !== 'jewelry') cornice(f, t, dark, near);
   if (!near) return;
   if (limestone) {
-    const n = key === 'stone' ? 2 : 3;
-    panel(0, -0.46, L, t + 0.026, 0.015, 0xdfd0b4, ctx.mat.STONE);
+    const first = key === 'stone', n = first ? 2 : 3;
+    panel(0, -0.46, L, t + 0.4, 0.015, 0xd9cbb0, ctx.mat.STONE);
     for (let i = 0; i < n; i++) {
       const x = ((i + 0.5) * L) / n;
-      f.window(x - 1.08, 0.515, 2.16, 3.43, 0.084, tan, 2, 2);
-      upper(f, x - 0.627, 5.21, 1.254, 3.135, ivory, tan);
+      f.window(x - 0.95, 0.5, 1.9, 3.35, 0.084, tan, 2, 2);
+      upper(f, x - 0.58, 5.55, 1.16, 2.65, ivory, tan);
     }
     for (let i = 0; i <= n; i++) {
       const x = 0.273 + (i * (L - 0.546)) / n;
-      box(x - 0.179, -0.1, 0.358, 8.76, 0.394, 0.42, 0xece0c6, ctx.mat.STONE);
-      for (let j = 0; j < 4; j++) panel(x - 0.137 + j * 0.082, 0.455, 0.017, 7.713, 0.41, tan);
-      for (const [y, w] of [
-        [0.01, 0.503],
-        [0.29, 0.423],
-        [8.213, 0.501],
-        [8.42, 0.672],
+      box(x - 0.2, -0.1, 0.4, 9.3, 0.394, 0.42, 0xdccdb0, ctx.mat.STONE);
+      for (let j = 0; j < 4; j++) panel(x - 0.137 + j * 0.082, 0.455, 0.017, 7.95, 0.41, 0xb9a98a);
+      for (const [y, w, h] of [
+        [0.01, 0.503, 0.208],
+        [0.29, 0.423, 0.14],
+        [8.45, 0.46, 0.12],
+        [9.02, 0.72, 0.16],
       ])
-        box(x - w / 2, y, w, 0.208, 0.475, 0.497, tan);
-      for (let j = -1; j <= 1; j++) box(x - 0.031 + j * 0.16, 8.308, 0.078, 0.22, 0.533, 0.211, ivory);
+        box(x - w / 2, y, w, h, 0.475, 0.497, tan);
+      // Carved capitals: two rows of stubby leaves.
+      for (let j = -1; j <= 1; j++) {
+        box(x - 0.07 + j * 0.17, 8.57, 0.13, 0.24, 0.5, 0.2, ivory);
+        box(x - 0.05 + j * 0.2, 8.79, 0.11, 0.23, 0.56, 0.2, 0xe2d6bd);
+      }
     }
-    box(0, 4.232, L, 0.392, 0.24, 0.26, tan);
-    box(0, 8.676, L, 0.396, 0.353, 0.38, tan);
-    if (n === 3) {
-      f.door(L * 0.5 - 0.68, 0, 1.36, 2.843, 0.206, dark);
-      f.awning(L * 0.5 - 1.374, 2.832, 2.748, 0x933642);
-    }
-    if (n === 3) {
-      const side = edge(1, 2);
-      for (let i = 0; i < 9; i++) upper(side, 1.441 + i * 3.52, 5.213, 1.132, 2.803, ivory, tan);
-      side.box(0, 8.676, side.L, 0.396, 0.353, 0.38, tan);
+    box(0, 4.35, L, 0.36, 0.24, 0.26, tan);
+    if (first) label(3.3, 9.28, 2.75, 0.38, 0.05, 'FIRST', '#9c8d70');
+    else label(0.25, 9.28, 5.4, 0.38, 0.05, 'NATIONAL  BANK', '#9c8d70');
+    if (!first) {
+      f.door(L * 0.5 - 0.68, 0, 1.36, 2.6, 0.206, dark);
+      f.awning(L * 0.5 - 1.374, 2.7, 2.748, 0x933642);
+      websterSteel(ctx, edge(1, 2));
     }
     return;
   }
   if (salmon) {
-    panel(0, -0.466, L, t + 0.452, 0.014, 0xc58370, ctx.mat.SIDING);
+    // Photo 2174: pink ribbed steel over a grey shingled band of small shaded windows, thin canopy, plain shop glass.
+    const pink = 0xcd8478;
+    panel(0, -0.466, L, t + 0.452, 0.014, pink, ctx.mat.SIDING);
     shop(f, L, key === 'salmon2' ? 1.03 : L - 1.47, ivory, 0xb87057);
-    box(0, 5.214, L, 1.221, 0.175, 0.189, 0xc4b6a6, ctx.mat.SIDING);
+    box(0, 7.0, L, 3.7, 0.2, 0.45, pink, ctx.mat.METALROOF, true);
+    box(0, 10.68, L, 0.08, 0.24, 0.53, 0xb9776c);
+    panel(0, 5.3, L, 1.72, 0.05, 0xb9bab6, ctx.mat.SHINGLE);
     for (let i = 0; i < 2; i++) {
       const x = (L * (i + 0.5)) / 2;
-      box(x - 0.373, 4.754, 0.746, 1.953, 0.231, 0.253, 0x935444);
-      box(x - 0.419, 5.004, 0.829, 1.562, 0.546, 0.385, tan);
-      for (let j = 0; j < 12; j++) panel(x - 0.401, 5.059 + j * 0.121, 0.8, 0.048, 0.558, slate);
+      f.window(x - 0.45, 5.42, 0.9, 1.3, 0.09, ivory, 1, 2);
+      for (const w of [0, 0.2]) f.face([f.p(x - 0.5, 6.42 + w, 0.52 - w), f.p(x + 0.5, 6.42 + w, 0.52 - w), f.p(x + 0.5, 6.62 + w, 0.32 - w), f.p(x - 0.5, 6.62 + w, 0.32 - w)], w ? 0x8f8f8c : 0xa9a9a5);
     }
-    f.awning(0.01, 2.856, L - 0.02, 0xbc7360);
+    f.awning(0.01, 2.95, L - 0.02, 0xbc7360);
     return;
   }
   if (corner) {
@@ -372,7 +427,9 @@ function east(ctx, f, key, edge) {
   const finish = key === 'cool' ? 0xbed5cf : key === 'sealed' ? 0x9da787 : iron;
   shop(f, L, key === 'jewelry' ? 2.31 : L * 0.42, finish, finish);
   if (key === 'jewelry') {
-    for (const x of [1.338, 3.337]) f.window(x, 5.191, 1.862, 2.071, 0.083, ivory, 2, 2);
+    box(0, t - 0.1, L, 0.13, 0.08, 0.2, 0xd8cdb8);
+    for (const x of [1.75, 3.6]) f.window(x, 5.55, 1.45, 1.75, 0.083, ivory, 2, 2);
+    box(0, 5.2, L, 0.24, 0.09, 0.12, 0xd8cdb8);
     panel(0, 3.007, L, 0.522, 0.25, chalk);
     label(L - 3.718, 3.052, 3.612, 0.44, 0.281, 'JEWELRY', '#422e2e');
     box(1.539, 3.618, 0.107, 1.344, 1.514, 1.533, slate);
@@ -485,9 +542,38 @@ function webster(ctx, f, key, edge) {
   side.box(S - 2.72, 2.25, 1.24, 0.14, 0.05, 0.08, cream);
 }
 
+// Jackson Street side and yard end of the corner brick block (4559 and 5227, June 2026): eight tall white-framed windows
+// on a stone course, small sashes below, the green corner awning, a white area wall, and a shopfront at the east end.
+function redSides(ctx, side, yard) {
+  const L = side.L, { box, panel } = side, white = 0xe9e8e4, brick = 0x7c4236, stone = 0xd9d2c4;
+  for (const [f, top] of [[side, 8.85], [yard, 8.2]]) f.panel(0, -1.2, f.L, top + 1.2, 0.012, brick, ctx.mat.BRICK);
+  box(-0.05, 8.72, L + 0.1, 0.2, 0.12, 0.2, stone);
+  const uppers = [2.5, 6.6, 10.7, 14.6, 18.5, 22.7, 26.4, 30.3];
+  if (!ctx.near) { for (const u of uppers) panel(u - 1.2, 4.85, 2.4, 2.05, 0.04, 0xa9b4c0); panel(24.8, -0.9, 7, 2.9, 0.04, 0x3c3d42); return; }
+  for (const u of uppers) {
+    side.window(u - 1.2, 4.85, 2.4, 2.05, 0.05, white, 3, 1, 0.24);
+    box(u - 0.62, 4.85, 0.09, 2.05, 0.09, 0.05, white); box(u + 0.53, 4.85, 0.09, 2.05, 0.09, 0.05, white); box(u - 0.55, 6.2, 1.1, 0.09, 0.09, 0.05, white);
+  }
+  box(0, 4.6, L, 0.18, 0.1, 0.12, stone);
+  for (const u of [6.6, 10.4, 14.5, 18.5, 22.6, 30.1]) { side.window(u - 0.4, 2.3, 0.8, 1.15, 0.05, 0xcfc8b4, 1, 2, 0.3); box(u - 0.55, 2.16, 1.1, 0.13, 0.12, 0.12, stone); }
+  panel(6, -1.2, 18.5, 1.4, 0.05, 0xdedad0, ctx.mat.CONCRETE);
+  for (const u of [8, 11, 14, 17, 20]) panel(u, -0.7, 0.8, 0.55, 0.07, 0x4a4c50);
+  // East-end shop under a thin red canopy, with its painted board above.
+  panel(24.7, -0.95, 7.2, 2.95, 0.05, 0x5a3b33); box(24.3, 1.98, 7.9, 0.14, 0.95, 0.95, 0x8a3e34, ctx.mat.PLAIN, true);
+  for (const u of [24.7, 31.2]) box(u, -0.95, 0.75, 2.4, 0.14, 0.14, white);
+  for (const u of [25.7, 28.7]) { panel(u, -0.55, 2.3, 2.3, 0.07, 0x2b2c30); side.face(side.rect(u + 0.12, -0.42, 2.06, 2.04, 0.085), [0.1, 0.1, 0.16], side.glass); }
+  box(23.6, 2.5, 4.2, 0.72, 0.16, 0.1, 0xd9cfa8);
+  side.awning(-0.2, 3.35, 5.6, 0x2f8f6d);
+  // Yard end: two white-boarded openings above, a boarded one and barred sashes below, drainpipes.
+  for (const u of [yard.L - 4.4, yard.L - 9.6]) yard.panel(u, 4.9, 1.5, 2.5, 0.04, 0xe6e8ea);
+  for (const u of [yard.L - 4.4, yard.L - 8.2, yard.L - 11.6]) { yard.window(u, 1.9, 1.2, 1.5, 0.05, 0xcfcac0, 2, 2, 0.12); yard.box(u - 0.1, 1.78, 1.4, 0.12, 0.1, 0.1, stone); }
+  yard.box(yard.L - 6.2, -1, 0.14, 8.9, 0.16, 0.12, 0x8fb3ad); yard.box(0, 7.98, yard.L, 0.16, 0.1, 0.14, stone);
+}
+
 export function buildLocustRow(ctx, { i, j, key }, elevation) {
   const poly = ctx.b.poly;
   const edge = (a, b) => ({ ...elevation(ctx, poly[a], poly[b]), glass: ctx.mat.GLASS });
+  edge.at = (a, c) => ({ ...elevation(ctx, a, c), glass: ctx.mat.GLASS, back: elevation(ctx, c, a) });
   const f = edge(i, j);
   if (['ivory', 'coffee', 'national'].includes(key)) {
     national(ctx, f, key);
@@ -496,5 +582,8 @@ export function buildLocustRow(ctx, { i, j, key }, elevation) {
   else if (key === 'service') service(ctx, f, edge);
   else if (['white', 'stripe'].includes(key)) west(ctx, f, key);
   else if (key.startsWith('webster')) webster(ctx, f, key, edge);
-  else east(ctx, f, key, edge);
+  else {
+    east(ctx, f, key, edge);
+    if (key === 'red') redSides(ctx, edge(0, 3), edge(3, 2));
+  }
 }

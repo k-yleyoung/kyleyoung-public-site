@@ -1,11 +1,13 @@
 // Train sounds: a five-chime air horn with Doppler, diesel rumble that follows the throttle, wheel clack over rail
-// joints (39 ft rails), flange squeal in curves, and the crossing bells. One small Web Audio graph per train,
-// one-shot clacks and bell strokes; everything is placed by distance and side from the listener.
+// joints (39 ft rails), flange squeal in curves, and the crossing bells. One small Web Audio graph per train and a
+// pool of channels for clacks and bell strokes; everything is placed by distance and side from the listener, and
+// the horn carries across town.
 const SPEED_OF_SOUND = 343;
 const JOINT = 11.89; // 39 ft rail lengths
 // A generic five-chime horn chord (D#, F#, G#, B, D#).
 const CHORD = [311.1, 370.0, 415.3, 493.9, 622.3];
 const TRAINS = 2;
+const STRIKES = 14; // channels shared by clacks and bell strokes
 
 function noiseBuffer(ctx, seconds = 2) {
   const n = Math.floor(ctx.sampleRate * seconds), buffer = ctx.createBuffer(1, n, ctx.sampleRate), d = buffer.getChannelData(0);
@@ -18,6 +20,22 @@ function noiseBuffer(ctx, seconds = 2) {
 }
 
 const level = (d, ref) => ref / Math.max(ref, d);
+
+/**
+ * A locomotive horn makes at least 96 dB thirty metres ahead, so it is still plain a mile away, only softer and duller.
+ * It fades more slowly here than in open air, as the ear makes up for quiet surroundings.
+ */
+export const hornReach = (d) => (25 / Math.max(25, d)) ** 0.74 * Math.exp(-d / 4500);
+export const hornTone = (d) => 520 + 1900 * Math.exp(-d / 800);
+
+/** A struck bell of a few partials, rendered once: [ratio, strength, seconds to die away]. */
+function bellBuffer(ctx, pitch) {
+  const rate = 24000, n = Math.round(rate * 0.55), buffer = ctx.createBuffer(1, n, rate), out = buffer.getChannelData(0);
+  for (const [ratio, amp, decay] of [[1, 1, 0.5], [2.02, 0.45, 0.28], [2.99, 0.25, 0.18], [4.1, 0.12, 0.1]]) {
+    for (let i = 0; i < n; i++) out[i] += amp * Math.exp(-7.6 * i / rate / decay) * Math.sin(2 * Math.PI * pitch * ratio * i / rate);
+  }
+  return buffer;
+}
 
 class Voice {
   constructor(ctx, out, noise) {
@@ -55,7 +73,7 @@ class Voice {
     // Horn: five reeds through a horn-bell filter.
     const horn = this.horn = ctx.createGain();
     horn.gain.value = 0;
-    const tone = ctx.createBiquadFilter();
+    const tone = this.tone = ctx.createBiquadFilter();
     tone.type = 'lowpass'; tone.frequency.value = 2400; tone.Q.value = 1.2;
     tone.connect(horn).connect(pan);
     this.reeds = CHORD.map((f, i) => {
@@ -111,7 +129,12 @@ export class TrainAudio {
     this.ctx = ctx;
     this.out = ctx.createGain();
     this.out.gain.value = 0.9;
-    this.out.connect(this.sound.master);
+    this.cabin = ctx.createBiquadFilter();
+    this.cabin.type = 'lowpass';
+    this.cabin.frequency.value = 20000;
+    this.out.connect(this.cabin).connect(this.sound.world ?? this.sound.master);
+    this.strikes = [];
+    this.bellTones = new Map();
     this.noise = noiseBuffer(ctx);
     this.click = noiseBuffer(ctx, 0.08);
     this.voices = Array.from({ length: TRAINS }, () => new Voice(ctx, this.out, this.noise));
@@ -127,7 +150,10 @@ export class TrainAudio {
     if (!this._init()) return;
     const ctx = this.ctx, now = ctx.currentTime;
     if (!this.sound.enabled) { for (const v of this.voices) v.silence(now); return; }
-    const sx = Math.sin(ear.yaw), sz = -Math.cos(ear.yaw); // facing
+    // Heard through the glass from a closed car (but not from the engine's own cab).
+    const shut = this.sound.place?.cabin && !ear.inCab;
+    this.cabin.frequency.setTargetAtTime(shut ? 1900 : 20000, now, 0.15);
+    this.out.gain.setTargetAtTime(shut ? 0.6 : 0.9, now, 0.15);
     const rx = Math.cos(ear.yaw), rz = Math.sin(ear.yaw);
     const panAt = (x, z) => {
       const dx = x - ear.x, dz = z - ear.z, l = Math.hypot(dx, dz) || 1;
@@ -170,7 +196,8 @@ export class TrainAudio {
       const toward = ((ear.x - lx) * hx + (ear.z - lz) * hz) / dl * b.speed;
       const shift = cab ? 1 : SPEED_OF_SOUND / Math.max(200, SPEED_OF_SOUND - toward);
       for (let i = 0; i < v.reeds.length; i++) v.reeds[i].frequency.setTargetAtTime(CHORD[i] * shift, now, 0.05);
-      const hornGain = t.horn ? (cab ? 0.42 : Math.min(0.85, level(dl, 25) * 0.95)) : 0;
+      const hornGain = t.horn ? (cab ? 0.42 : Math.min(0.85, hornReach(dl) * 0.95)) : 0;
+      v.tone.frequency.setTargetAtTime(cab ? 2400 : hornTone(dl), now, 0.1);
       v.horn.gain.setTargetAtTime(hornGain, now, t.horn ? 0.04 : 0.09);
       // Wheel clack: each truck near the listener crossing a joint.
       if (speed > 0.4 && near < 140) this._clacks(b, ear, panAt, cab, k);
@@ -203,20 +230,34 @@ export class TrainAudio {
     if (this.last.size > 600) this.last.clear();
   }
 
-  _click(at, gain, pan) {
-    const ctx = this.ctx;
+  /** Strike a buffer on a free channel; when all are busy the stroke is dropped. */
+  _strike(at, buffer, gain, pan, frequency, q, rate, seconds) {
+    const ctx = this.ctx, now = ctx.currentTime;
+    let c = this.strikes.find((s) => s.until <= now);
+    if (!c) {
+      if (this.strikes.length >= STRIKES) return;
+      c = { filter: ctx.createBiquadFilter(), gain: ctx.createGain(), pan: ctx.createStereoPanner(), until: 0 };
+      c.filter.connect(c.gain).connect(c.pan).connect(this.out);
+      this.strikes.push(c);
+    }
+    c.filter.type = q ? 'bandpass' : 'lowpass';
+    c.filter.frequency.setValueAtTime(frequency, at);
+    c.filter.Q.setValueAtTime(q || 0.5, at);
+    c.pan.pan.setValueAtTime(pan, at);
+    c.gain.gain.setValueAtTime(gain, at);
+    if (q) c.gain.gain.exponentialRampToValueAtTime(0.001, at + seconds);
     const src = ctx.createBufferSource();
-    src.buffer = this.click;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass'; f.frequency.value = 780 + Math.random() * 220; f.Q.value = 1.4;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(gain, at);
-    g.gain.exponentialRampToValueAtTime(0.001, at + 0.07);
-    const p = ctx.createStereoPanner();
-    p.pan.value = pan;
-    src.connect(f).connect(g).connect(p).connect(this.out);
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    src.connect(c.filter);
     src.start(at);
-    src.stop(at + 0.09);
+    src.stop(at + seconds + 0.02);
+    src.onended = () => src.disconnect();
+    c.until = at + seconds + 0.03;
+  }
+
+  _click(at, gain, pan) {
+    this._strike(at, this.click, gain, pan, 780 + Math.random() * 220, 1.4, 1, 0.07);
   }
 
   _bell(key, x, y, z, ear, panAt, every, pitch) {
@@ -228,18 +269,9 @@ export class TrainAudio {
     const d = Math.hypot(x - ear.x, y - ear.y, z - ear.z);
     if (d > 500) return;
     const gain = Math.min(0.35, level(d, 12) * 0.35);
-    const ctx = this.ctx, p = ctx.createStereoPanner();
-    p.pan.value = panAt(x, z);
-    p.connect(this.out);
-    for (const [ratio, g0, decay] of [[1, 1, 0.5], [2.02, 0.45, 0.28], [2.99, 0.25, 0.18], [4.1, 0.12, 0.1]]) {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.frequency.value = pitch * ratio;
-      g.gain.setValueAtTime(gain * g0, now);
-      g.gain.exponentialRampToValueAtTime(0.0005, now + decay);
-      o.connect(g).connect(p);
-      o.start(now);
-      o.stop(now + decay + 0.02);
-    }
+    let tone = this.bellTones.get(pitch);
+    if (!tone) this.bellTones.set(pitch, (tone = bellBuffer(this.ctx, pitch)));
+    this._strike(now, tone, gain, panAt(x, z), Math.max(1800, 9000 * Math.exp(-d / 180)), 0, 1, 0.53);
   }
 
   dispose() {
