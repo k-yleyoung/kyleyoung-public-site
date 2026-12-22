@@ -226,3 +226,28 @@ test('the airfield is kept mown: no tall grass on its runways, beside its paveme
   // The land beyond is hay and stands tall, as in the aerial of August 2024.
   assert.ok(tallPlant(ctx, 5030, 2700, 0.3, 0.5, 0.9), 'hay between the runways');
 });
+
+test('a jump to the airfield: nothing is laid out in its own frame, and the mown ground stays mown in all that follow', () => {
+  const ctx = groundContext(world), tall = createTallGrass(world, ctx, {});
+  try {
+    tall.update(148, 1500, 1.7);
+    // The main runway, the grass runway, the apron and the entrance sign.
+    for (const [x, z] of [runwayFrame().at(500, 20), runwayFrame('2', '20', TURF).at(300, 0), [5210, 3380], [5230, 3595]]) {
+      const before = tall.stats().tallBuilt;
+      tall.update(x, z, 1.7);
+      assert.equal(tall.stats().tallBuilt, before);
+      let last = before, frames = 0;
+      do {
+        last = tall.stats().tallBuilt;
+        tall.update(x, z, 1.7);
+        frames++;
+        const at = tall.mesh.instanceMatrix.array;
+        for (let k = 0; k < tall.mesh.count; k++) {
+          const px = at[k * 16 + 12], pz = at[k * 16 + 14];
+          assert.equal(ctx.managed(px, pz), false, `tall grass on mown ground at ${px.toFixed(0)}, ${pz.toFixed(0)}, frame ${frames}`);
+        }
+      } while (tall.stats().tallBuilt > last && frames < 500);
+      assert.ok(last > before + 20, `${last - before} chunks in ${frames} frames`);
+    }
+  } finally { tall.dispose(); }
+});

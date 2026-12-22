@@ -321,10 +321,9 @@ export function fillPhotoGap(ctx, px, py, makeCanvas) {
  * With `finish` it clears the finish atlas there: a field has no pavement in it, whatever the
  * classification made of bare soil and pale stubble.
  */
-export function paintFields(ctx, world, clip = null, finish = false) {
+export function paintFields(ctx, world, clip = null, finish = false, { width, height } = ctx.canvas) {
   if (!hasLandFields(world.course)) return;
   const { minX, minZ, maxX, maxZ } = world.bounds;
-  const { width, height } = ctx.canvas;
   ctx.save();
   if (clip) { ctx.beginPath(); ctx.rect(...clip); ctx.clip(); }
   if (!finish) {

@@ -551,6 +551,7 @@ export class FixtureView {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x1a1a1a }));
     mesh.frustumCulled = false;
     mesh.name = 'downed wires';
+    mesh.visible = false; // until they hang: drawn without a shape they would need a shader program of their own
     this.dv.group.add(mesh);
     return { mesh, ends: [it.prev, ...(this.nextPoles.get(it) ?? [])].filter(Boolean), last: null };
   }
@@ -588,6 +589,7 @@ export class FixtureView {
     const geo = wires.mesh.geometry;
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.computeBoundingSphere();
+    wires.mesh.visible = true;
   }
 
   // ---------- trees ----------

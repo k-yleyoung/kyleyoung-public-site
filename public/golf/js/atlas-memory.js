@@ -29,6 +29,39 @@ export function redTexture(texture) {
   return out;
 }
 
+/**
+ * A strip of an atlas that arrives after the city is there, as portions for the upload feed (stream-work.js). Each one
+ * paints its rows on a small canvas, hands their bytes to the graphics chip and to those who keep a copy of the atlas
+ * (event 'patch'), and puts them on the atlas's own canvas, which is what goes up again after a lost context. Sending
+ * the whole atlases again for a strip was 81 MB in one frame.
+ * `paint(ctx)` paints the strip in the atlas's pixels.
+ */
+export function stripPortions(texture, { x, y, width, height }, paint, feed) {
+  const bytes = feed?.bytes ?? Infinity;
+  const rows = Math.min(height, 2 * Math.max(1, Math.floor(bytes / (8 * width)))); // even: the cover is half the finish's size
+  const portions = [];
+  let part = null;
+  for (let top = y; top < y + height; top += rows) {
+    const count = Math.min(rows, y + height - top), last = top + count === y + height;
+    const send = () => {
+      part ??= Object.assign(document.createElement('canvas'), { width, height: rows });
+      const ctx = part.getContext('2d', { willReadFrequently: true });
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, width, rows);
+      ctx.setTransform(1, 0, 0, 1, -x, -top);
+      paint(ctx);
+      const { data } = ctx.getImageData(0, 0, width, count);
+      texture.image.getContext('2d').drawImage(part, 0, 0, width, count, x, top, width, count);
+      feed?.patch(texture, data, x, top, width, count, last);
+      texture.dispatchEvent({ type: 'patch', canvas: part, data, x, y: top, width, height: count });
+      if (last) part.width = part.height = 0;
+    };
+    // The last one has the whole atlas's smaller copies made again: a frame of its own.
+    portions.push({ bytes: last ? bytes : width * count * 4, send });
+  }
+  return portions;
+}
+
 const DARK = 0x0020; // stands for black, because 0 means outside the photo
 
 /** The photo in 16-bit colour, for the roof and tree tints on phones: half the memory, within 7 of 255 per channel. */

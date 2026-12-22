@@ -38,7 +38,7 @@ import { TrafficSignals } from './traffic-signals.js';
 import { VehicleHeadlights } from './vehicle-headlights.js';
 import { buildAirportBuildings } from './airport-buildings-view.js';
 import { buildAirportGround } from './airport-ground-view.js';
-import { packedPhoto, redTexture, unpackPhoto } from './atlas-memory.js';
+import { packedPhoto, redTexture, stripPortions, unpackPhoto } from './atlas-memory.js';
 import { phonePicture } from './phone-map.js';
 
 function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
@@ -63,12 +63,12 @@ const makeCanvas = typeof document !== 'undefined' ? (w, h) => Object.assign(doc
 // The low-resolution finish atlas still has concrete under some former
 // sidewalks. Reuse the gameplay verge outlines once at load. Road, apron
 // and drive meshes sit above this surface, including their cut edges.
-export function paintGrassVerges(ctx, world) {
+export function paintGrassVerges(ctx, world, { width, height } = ctx.canvas) {
   const strips = world.course.frontageGrass;
   if (!strips?.length) return;
   const { minX, minZ, maxX, maxZ } = world.bounds;
   ctx.save();
-  ctx.scale(ctx.canvas.width / (maxX - minX), ctx.canvas.height / (maxZ - minZ));
+  ctx.scale(width / (maxX - minX), height / (maxZ - minZ));
   ctx.translate(-minX, -minZ);
   ctx.fillStyle = '#0080ff'; // tFinish: no hard surface, neutral grain, full turf
   for (const { sections } of strips) {
@@ -82,44 +82,54 @@ export function paintGrassVerges(ctx, world) {
   ctx.restore();
 }
 
+/** A picture to paint with, decoded off the main thread where the browser can (see tiles.js requestPhoto). */
+async function loadStrip(url, file) {
+  if (typeof createImageBitmap !== 'function' || typeof fetch !== 'function') return loadTexture(url, file);
+  const image = await new THREE.ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none' }).loadAsync(url + file);
+  return { image, dispose: () => image.close() };
+}
+
 // The far fields and airfield keep their aerial, terrain, shadows and
 // collision map on first draw. Fetch the close-up masks on approach.
-export function surfaceStream(load) {
-  const pending = [], loading = new Set(), painted = new Set();
+// `feed()`: the upload feed, once there is one.
+export function surfaceStream(load, feed = () => null) {
+  const pending = [], loading = new Set();
   let disposed = false;
-  // `texture`: the atlas a strip is painted on. It is uploaded once for all the strips that are on their way together.
+  // `paint(image, feed)` paints the strip at once, or returns portions for the feed. `texture`: the atlas it is part of.
   function add(region, file, paint, texture = null) {
     pending.push({ region, file, paint, texture, retryAt: 0 });
   }
   const busy = texture => [...pending, ...loading].some(job => job.texture === texture);
   function arrived(job) {
     loading.delete(job);
-    if (![...loading].some(other => other.texture === job.texture) && painted.delete(job.texture)) job.texture.needsUpdate = true;
+    // Nothing more is coming for this atlas, so its picture may be let go (gpu-release.js releasePicture).
+    if (!disposed && job.texture && !busy(job.texture)) job.texture.onUpdate?.(job.texture);
   }
   function update(x, z, reach = 1050) {
     for (let i = pending.length - 1; i >= 0; i--) {
       const job = pending[i];
       const { seam, maxX, minX, minZ, maxZ } = job.region;
-      if (rectDistance(x, z, minX ?? seam, minZ, maxX ?? seam, maxZ) > reach ||
-          (job.retryAt && performance.now() < job.retryAt)) continue;
+      const distance = rectDistance(x, z, minX ?? seam, minZ, maxX ?? seam, maxZ);
+      if (distance > reach || (job.retryAt && performance.now() < job.retryAt)) continue;
       pending.splice(i, 1);
       loading.add(job);
       load(job.file).then(texture => {
-        try {
-          if (disposed) return;
-          job.paint(texture.image);
-          if (job.texture) painted.add(job.texture);
-        } finally {
-          texture.dispose();
-        }
+        const done = () => { texture.dispose(); arrived(job); };
+        if (disposed) { done(); return; }
+        let portions;
+        try { portions = job.paint(texture.image, feed()); } catch (error) { texture.dispose(); throw error; }
+        if (!Array.isArray(portions)) done();
+        else if (feed()) feed().addPortions(portions, Math.min(distance, 250), done);
+        else { for (const portion of portions) portion.send(); done(); }
       }).catch(() => {
         // Keep the aerial fallback and allow one retry on a weak connection.
         if (disposed) return;
         if (!job.retryAt) {
           job.retryAt = performance.now() + 15000;
           pending.push(job);
-        } else if (job.texture) painted.add(job.texture); // nothing more is coming: the atlas goes up as it is
-      }).finally(() => { if (!disposed) arrived(job); });
+        }
+        arrived(job);
+      });
     }
     return !pending.length && !loading.size;
   }
@@ -182,22 +192,15 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
     if (!region?.files[file]) return;
     const first = northHeight + Math.round(height * (region.minZ - base.minZ) / depth);
     const last = northHeight + Math.round(height * (region.maxZ - base.minZ) / depth);
-    const draw = image => ctx.drawImage(image, x, first, w, last - first);
-    if (texture) draw(texture.image);
-    else stream.add(region, region.files[file], image => {
-      draw(image);
-      // Repaint only the replaced strip. Painting the whole city again
-      // would darken the antialiased edges of previously drawn verges.
-      if (file === world.course.groundFinish) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x, first, w, last - first);
-        ctx.clip();
-        paintFields(ctx, world, null, true);
-        paintGrassVerges(ctx, world);
-        ctx.restore();
-      } else if (file === world.course.groundCover) paintFields(ctx, world, [x, first, w, last - first]);
-    }, core);
+    const draw = (image, to) => to.drawImage(image, x, first, w, last - first);
+    if (texture) draw(texture.image, ctx);
+    // Later only the strip is painted and sent. Painting the whole city again would also darken the antialiased edges
+    // of previously drawn verges.
+    else stream.add(region, region.files[file], (image, feed) => stripPortions(core, { x, y: first, width: w, height: last - first }, (part) => {
+      draw(image, part);
+      if (file === world.course.groundFinish) { paintFields(part, world, null, true, canvas); paintGrassVerges(part, world, canvas); }
+      if (file === world.course.groundCover) paintFields(part, world, null, false, canvas);
+    }, feed), core);
   }
   band(outerWestAtlas, outerWest, 0, outerWidth);
   band(outerEastAtlas, outerEast, priorWidth, outerEastWidth);
@@ -336,7 +339,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   speciesKit((q.terrainDetail ?? 1) < 1); // main.js has asked for the trees' pictures already, unless its import failed
   const files = [['aerial', 'aerial.jpg', { srgb: true }], ['shade', 'shade.jpg', {}], ['m0', 'masks0.png', {}], ['m1', 'masks1.png', {}], ['m2', 'masks2.png', {}]];
   // The material map is optional. Older data and incomplete preview caches can use the aerial.
-  const surfaces = surfaceStream(file => loadTexture(dataUrl, world.course.phone ? phonePicture(file) : file));
+  const surfaces = surfaceStream(file => loadStrip(dataUrl, world.course.phone ? phonePicture(file) : file), () => feed);
   const coverFile = world.course.groundCover;
   const coverPromise = coverFile ? loadAtlasTexture(dataUrl, world, coverFile, {}, surfaces).catch(() => null) : null;
   const edges = world.course.parkingEdges;
@@ -937,10 +940,12 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     terrain.update(x, z, dt, Infinity, up);
     roads.update?.(x, z, terrain.ranges?.farRange);
     planStructures(x, z, Infinity, up, lead.x, lead.z);
+    const drawnBefore = updatedAt > -Infinity;
     updatedAt = performance.now();
     if (lead.jumped) arrivedAt = updatedAt;
     const spare = lowEnd ? 1.5 : 2.5;
-    const left = buildGeometry(lowEnd ? 4 : 6, spare);
+    // The frame that notices a jump has enough to do with leaving: 27 to 35 ms with some building as well.
+    const left = lead.jumped && drawnBefore ? 1 : buildGeometry(lowEnd ? 4 : 6, spare);
     const quiet = trees.prepare?.(lead.x, lead.z, updatedAt + spare) !== false && !left;
     if (quiet && quietWork.length && quietWork[0](performance.now() + 1)) quietWork.shift();
     feed.step(updatedAt - arrivedAt < 3000 ? 4 : 1);
