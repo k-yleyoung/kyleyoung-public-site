@@ -21,7 +21,7 @@ const SIDEWALK_KINDS = new Set(['residential', 'tertiary', 'unclassified']);
 /** Road kinds whose carriageway does not cut a sidewalk (driveways, parking aisles, tracks). */
 const NO_CUT_KINDS = new Set(['service', 'track', 'path', 'footway', 'cycleway', 'pedestrian']);
 /** Course feature polylines that are walkways as they are (never features.path: golf cart paths are for golfers). */
-const FOOT_FEATURES = ['footpath', 'footway', 'pedestrian', 'parkPath'];
+export const FOOT_FEATURES = ['footpath', 'footway', 'pedestrian', 'parkPath'];
 /** Safe-zone kinds pedestrians never walk or spawn in. */
 const EXCLUDED_ZONES = new Set(['school', 'playground', 'childcare']);
 /** A sidewalk stops this far outside the edge of a street it would otherwise run across. */

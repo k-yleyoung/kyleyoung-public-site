@@ -80,12 +80,13 @@ export const KERBS = Object.freeze([
 
 /**
  * Stalls already painted by the area surveys, between their lines: beside the county building on Cherry (1118-1120)
- * and in front of Kingdom Coffee on Webster (2174). `x`, `z` the first stall, `dx`, `dz` the step to the next.
+ * and in front of Kingdom Coffee on Webster (2174). `x`, `z` the first stall, `dx`, `dz` the step to the next; `walk`
+ * how far (m) from the middle of the street people pass, between the cars' tails and the traffic.
  */
 export const PAINTED_STALLS = Object.freeze([
-  { id: 40, street: 'Cherry', x: 41.9, z: 1600.28, dx: 0, dz: 3.16, count: 9, heading: -Math.PI / 2, share: .6 },
-  { id: 41, street: 'Webster', x: 229.58, z: 1639.1, dx: 3.127, dz: 0, count: 1, heading: 0, share: 1 },
-  { id: 42, street: 'Webster', x: 202.99, z: 1639.1, dx: 3.127, dz: 0, count: 5, heading: 0, share: .7, paint: [1636.54, 1641.52] },
+  { id: 40, street: 'Cherry', x: 41.9, z: 1600.28, dx: 0, dz: 3.16, count: 9, heading: -Math.PI / 2, share: .6, walk: 4.2 },
+  { id: 41, street: 'Webster', x: 229.58, z: 1639.1, dx: 3.127, dz: 0, count: 1, heading: 0, share: 1, walk: 4.2 },
+  { id: 42, street: 'Webster', x: 202.99, z: 1639.1, dx: 3.127, dz: 0, count: 5, heading: 0, share: .7, walk: 4.2, paint: [1636.54, 1641.52] },
 ]);
 
 const near = (a, b, d = 0.3) => Math.hypot(a[0] - b[0], a[1] - b[1]) < d;
@@ -416,6 +417,21 @@ export function withKerbParking(course) {
     survey[sign < 0 ? 'left' : 'right'] = path(sign, off);
     for (const side of [-1, 1]) survey[side < 0 ? 'left' : 'right'] ??= path(side, road.width / 2 + 1.6);
     roads[index] = { ...road, sidewalkSurvey: survey };
+  }
+  // Past the head-in stalls the walk swings out behind the parked cars.
+  for (const lot of PAINTED_STALLS) {
+    const ends = [0, lot.count - 1].map((i) => [lot.x + lot.dx * i, lot.z + lot.dz * i]);
+    roads.forEach((road, index) => {
+      if (SMALL.has(road.kind) || !road.pts?.some(([x, z]) => Math.hypot(x - lot.x, z - lot.z) < 90)) return;
+      const line = frame(road.pts), hits = ends.map(([x, z]) => project(line, x, z));
+      if (hits.some((h) => !h || Math.abs(h.l) > 13)) return;
+      const sign = Math.sign(hits[0].l), side = sign < 0 ? 'left' : 'right';
+      const plain = (way) => ({ width: 1.5, pts: line.cum.map((s) => line.at(s, way * (road.width / 2 + 1.6))) });
+      const survey = { left: plain(-1), right: plain(1), ...road.sidewalkSurvey }, { pts } = survey[side];
+      const from = Math.max(1, Math.min(hits[0].s, hits[1].s) - 2.5), to = Math.min(line.length - 1, Math.max(hits[0].s, hits[1].s) + 2.5);
+      survey[side] = { ...survey[side], pts: [pts[0], line.at(from, sign * lot.walk), line.at(to, sign * lot.walk), pts.at(-1)] };
+      roads[index] = { ...road, sidewalkSurvey: survey };
+    });
   }
   // Lamps, hydrants and poles the surveys put where a bay now lies step back behind its kerb.
   const moved = (item) => {

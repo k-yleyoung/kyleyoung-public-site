@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { worldEnv } from '../../public/golf/js/avatar.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { SURFACE } from '../../public/golf/js/config.js';
+import { buildWalkways } from '../../public/golf/js/peds.js';
 import { planStreets } from '../../public/golf/js/streetkit.js';
 import { buildLanes } from '../../public/golf/js/traffic.js';
 
@@ -173,6 +174,22 @@ test('the ambulance and the cab drive past every car at a residential kerb witho
     }
   }
   assert.ok(passed > 150, `${passed} passes`);
+});
+
+test('no car at a kerb stands in the way of people on the walks and crossings', () => {
+  const kerbs = cars.filter((v) => isKerb(v) || isHomeKerb(v));
+  for (const { pts, kind } of buildWalkways(course, world)) {
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.3);
+      for (const v of kerbs) {
+        if (v.x < Math.min(ax, bx) - 4 || v.x > Math.max(ax, bx) + 4 || v.z < Math.min(az, bz) - 4 || v.z > Math.max(az, bz) + 4) continue;
+        for (let k = 0; k <= n; k++) {
+          const d = bodyDistance(v, ax + (bx - ax) * k / n, az + (bz - az) * k / n);
+          assert.ok(d > 0.34, `${v.id} leaves ${d.toFixed(2)} m on a ${kind}`); // SidewalkObstacles' margin
+        }
+      }
+    }
+  }
 });
 
 test('parked cars keep clear of hydrants, junctions, doors, the EMS bay, stations, job stops and the spawn', () => {

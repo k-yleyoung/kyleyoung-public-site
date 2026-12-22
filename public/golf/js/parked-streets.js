@@ -27,6 +27,8 @@ import { M, Mesher, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { insideSite } from './home-sites.js';
 import { frontOf, resolveStyle } from './houses.js';
+import { FOOT_FEATURES } from './peds.js';
+import { surveyedSidewalk } from './sidewalk-survey.js';
 import { streetJobPoints } from './street-job-plans.js';
 
 export const WAKE = 70;
@@ -350,32 +352,54 @@ const TAIL_GAP = .28;
 /** Half of a car's extent (m) across the street when it stands at `turn` radians to it. */
 const halfAcross = (kind, turn) => (Math.abs(Math.sin(turn)) * VEHICLES[kind].length + Math.abs(Math.cos(turn)) * VEHICLES[kind].width) / 2;
 
+/** Room (m) between a kerb car and the line people walk along: the crowd gives a parked car .34 m (sidewalk-life.js). */
+export const WALK_ROOM = .4;
+
+/** A test for kerb cars: WALK_ROOM of every mapped walk and crossing (the lines peds.js sends people along). */
+function clearOfWalks(course) {
+  const near = buckets(16), dots = buckets(16);
+  for (const s of course.kerbStalls) near.add(s.x - 8, s.z - 8, s.x + 8, s.z + 8, true);
+  const walks = FOOT_FEATURES.flatMap((name) => course.features?.[name] ?? []);
+  for (const r of course.roads) for (const side of ['left', 'right']) walks.push(surveyedSidewalk(r, side)?.pts ?? []);
+  for (const line of walks) {
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [ax, az] = line[i], dx = line[i + 1][0] - ax, dz = line[i + 1][1] - az, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .4));
+      for (let k = 0; k <= n; k++) {
+        const x = ax + dx * k / n, z = az + dz * k / n;
+        if (!near.near(x, z, 0).next().done) dots.add(x, z, x, z, [x, z]);
+      }
+    }
+  }
+  return (v) => { for (const [x, z] of dots.near(v.x, v.z, 4)) if (bodyDistance(v, x, z) < WALK_ROOM) return false; return true; };
+}
+
 /** Cars in the downtown kerb stalls (course.kerbStalls), as full as the photos show each kerb. */
 export function kerbParking(world, env, taken = []) {
   const course = world.course;
   if (!course?.kerbStalls?.length || !env) return [];
-  const placed = buckets(16);
+  const placed = buckets(16), walkable = clearOfWalks(course);
   for (const v of taken) placed.add(v.x, v.z, v.x, v.z, v);
   const out = [];
   for (const stall of course.kerbStalls) {
     const id = KERB_ID + stall.kerb * 100 + stall.n, seed = hash(id);
     // Golden-ratio steps spread the empty stalls along the kerb and hold each kerb to its surveyed share.
     if ((stall.n * .618034 + (hash(stall.kerb + 1) & 1023) / 1024) % 1 >= stall.share) continue;
-    const kind = LOT_KINDS[(seed >>> 10) % LOT_KINDS.length];
     // Nobody parks exactly on the marks.
     const jitter = ((seed >>> 14) & 63) / 63 - .5, lean = ((seed >>> 20) & 63) / 63 - .5;
     const heading = stall.heading + lean * (stall.style === 'parallel' ? .03 : .07);
-    let { x, z } = stall;
-    if (stall.style !== 'square') {
+    const stand = (kind) => {
+      if (stall.style === 'square') return { x: stall.x, z: stall.z, heading, kind };
       // x, z lies on the carriageway's edge of the bay; nx, nz points to the kerb.
       const across = stall.style === 'angle'
         ? Math.max(stall.depth / 2, halfAcross(kind, Math.PI / 4) + TAIL_GAP)
         : stall.depth - KERB_GAP - halfAcross(kind, lean * .03);
       const along = jitter * (stall.style === 'angle' ? .2 : Math.max(0, stall.length - VEHICLES[kind].length - .5) * .8);
-      x += stall.nx * across + stall.nz * along;
-      z += stall.nz * across - stall.nx * along;
-    }
-    const car = { x, z, heading, kind };
+      return { x: stall.x + stall.nx * across + stall.nz * along, z: stall.z + stall.nz * across - stall.nx * along, heading, kind };
+    };
+    // Where a long one would hang over the walk, a shorter one parks, or nobody.
+    const car = [LOT_KINDS[(seed >>> 10) % LOT_KINDS.length], 'car', 'coupe'].map(stand).find(walkable);
+    if (!car) continue;
+    const { x, z, kind } = car;
     if (env.blocked(x, z, VEHICLES[kind].width / 2 - .1)) continue;
     let crowded = false;
     for (const u of placed.near(x, z, 8)) if (bodiesOverlap(u, car, .3)) { crowded = true; break; }
