@@ -25,6 +25,8 @@ function section([type, x, z, w, d, angle, eave, ridge, across, roofColour, ridg
     ...(roofColour ? { roofColour } : {}), ...(ridgeAt ? { ridgeAt } : {}) };
 }
 
+const REDRAWN = new Set(['house', 'school', 'church', 'civic', 'hospital']);
+const GUESSES = ['form', 'wall', 'wallColour', 'wall2', 'trim', 'roofMaterial'];
 const rows = new Map(airRows.map(row => [row[0], row]));
 const nearby = (poly, [x, z]) => poly?.length > 2 && Math.hypot(poly[0][0] - x, poly[0][1] - z) < 1.5;
 
@@ -33,11 +35,15 @@ function fromTheAir(b, [, at, by, imagery, kindKey, roofColour, metal, outline, 
   const kind = KINDS[kindKey] ?? b.kind, { source, ...given } = b.style ?? {};
   // A guess made for a house says nothing of the shop it turned out to be.
   const style = kind === b.kind ? given : { condition: 'good' };
+  // A rule written before there were photos guessed its walls. For homes and public buildings neighbour-style.js knows such
+  // a guess by its source and draws it afresh; the rest lose it here.
+  if (source === 'rule' && kind === b.kind) {
+    if (REDRAWN.has(kind)) style.source = source;
+    else for (const key of GUESSES) delete style[key];
+  }
   if (roofColour) style.roofColour = roofColour;
   if (metal) { style.roofMaterial = 'metal'; if (kind === 'industrial') style.wall = 'metal'; }
   else if (metal === 0) delete style.roofMaterial;
-  // Rules written before there were photos (neighbour-style.js draws those walls afresh too).
-  if (source === 'rule' && kind === b.kind && (kind === 'house' || kind === 'civic')) style.source = source;
   const next = { ...b, kind, style, aerial: { imagery: IMAGERY[imagery], ...(by === 'l' ? { lidar: 2020 } : {}), by: by === 'e' ? 'eye' : 'script, checked by eye' } };
   if (outline) next.poly = outline;
   if (parts?.length) {
