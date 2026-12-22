@@ -302,7 +302,7 @@ const BLADE_VERTEX = /* glsl */ `
   attribute vec4 aBlade; // type, yard dryness, reach, roll
   varying vec3 vTint;
   varying vec4 vCard;
-  varying vec3 vKind; // type, wild, roll
+  varying vec4 vKind; // type, wild, roll, how far off (0 near .. 1)
   ${VEG_SEASON_GLSL}
   ${NOISE_GLSL}
   // The crown map filters by the pixel's size; a tuft is lit as one spot of about its own.
@@ -321,7 +321,7 @@ const BLADE_VERTEX = /* glsl */ `
     vec3 root = instanceMatrix[3].xyz;
     float wild = clamp(aBlade.x, 0.0, 1.0);
     float kind = aBlade.x < -0.5 ? -aBlade.x : 0.0;
-    vKind = vec3(kind, wild, aBlade.w);
+    vKind = vec4(kind, wild, aBlade.w, (1.0 - wild) * smoothstep(3.5, 11.0, length(cameraPosition - root)));
     vCard = card;
     // Each tuft sinks into the ground at its own distance.
     float stand = 1.0 - smoothstep(aBlade.z - ${f1(SINK)}, aBlade.z, length(uGrassCenter - root.xz));
@@ -340,7 +340,7 @@ const BLADE_VERTEX = /* glsl */ `
       col = mix(mix(vec3(0.26,0.22,0.11), vec3(0.36,0.30,0.16), aBlade.w), col, season);
       // Clover leaves only where the ground has its clover patch.
       if (kind < 1.5) kind = step(0.2 + 0.6 * aBlade.w, clover);
-      if (aBlade.y < 0.0) col *= vec3(0.80, 0.90, 0.95); // the golf course's own rough
+      if (aBlade.y < 0.0) col *= vec3(0.90, 0.96, 0.98); // the golf course's own rough
       if (kind > 2.5) col *= vec3(0.55, 0.68, 0.6);
       vKind.x = kind;
       stand *= 1.0 - 0.75 * smoothstep(0.55, 0.95, thin);
@@ -380,12 +380,13 @@ const BLADE_VERTEX = /* glsl */ `
     vTint = col * illumination;
     // Mown grass is drawn where it stands on the screen, but at the depth of the lawn behind
     // it: the frame's sun shadows and corner shading then treat it as lawn, not as little
-    // walls, and a drive or walk slab lying on the grass hides it. Only the part of a fringe
-    // that hangs over the slab, and the weeds in its cracks, come above it.
+    // walls, and a drive or walk slab lying on the grass hides it. Only the edge of a
+    // fringe that hangs over the slab, and the weeds in its cracks, come above it.
     if (wild == 0.0) {
-      vec2 over = instanceMatrix[1].xz;
-      float surface = kind > 2.5 ? 0.056 : dot(over, over) > 0.0
-        ? 0.006 + 0.052 * clamp(dot(p.xz - root.xz, normalize(over)) * 25.0, 0.0, 1.0) : 0.006;
+      // A fringe leans, and its cards on that side (blades() sets them there) lie on the slab.
+      vec2 lean = instanceMatrix[1].xz;
+      bool over = kind > 2.5 || dot(lean, lean) > 0.0 && sin(card.z * 2.4) < 0.0;
+      float surface = over ? 0.056 : 0.006;
       p.xyz += (p.xyz - cameraPosition) * (local.y * instanceMatrix[1].y - surface) / max(0.4, cameraPosition.y - p.y);
     }
     gl_Position = projectionMatrix * viewMatrix * p;
@@ -395,7 +396,7 @@ const BLADE_FRAGMENT = /* glsl */ `
   uniform vec4 uVegSeason;
   varying vec3 vTint;
   varying vec4 vCard;
-  varying vec3 vKind;
+  varying vec4 vKind;
   float bladeHash(float n) { return fract(sin(n * 12.9898 + vKind.z * 57.31) * 43758.5453); }
   void main() {
     vec3 col = vTint;
@@ -419,7 +420,8 @@ const BLADE_FRAGMENT = /* glsl */ `
         if (v < 1.0 && abs(x) < wide) { shade = mix(0.58, 0.80, wild) + mix(0.72, 0.36, wild) * r; tip = v; dry = step(0.90, fract(r * 7.7)); }
       }
       if (shade < 0.0) discard;
-      col *= shade * mix(mix(0.60, 0.30, wild), mix(1.18, 1.24, wild), smoothstep(0.0, 0.85, up));
+      // Farther off the lawn below shows no single blades either: these even out with it.
+      col *= mix(shade * mix(mix(0.60, 0.30, wild), mix(1.18, 1.24, wild), smoothstep(0.0, 0.85, up)), 1.0, 0.8 * vKind.w);
       // Cut ends are pale; a few stems have dried.
       col *= mix(vec3(1.0), vec3(1.10, 1.03, 0.90), smoothstep(0.45, 1.0, tip));
       col = mix(col, dot(col, vec3(0.3, 0.6, 0.1)) * vec3(1.42, 1.16, 0.62), dry * 0.7);
@@ -784,7 +786,7 @@ export function createLawnBlades(world, tex, { compactAtlas = false, streetItems
       const plant = lawnPlant(px, pz, jitter);
       if (!plant) return;
       type = plant.type; size = plant.scale;
-      if (yard.home > 15 && world.inProperty?.(px, pz)) yard.dry = GOLF;
+      if (yard.home > 15 && world.inProperty?.(px, pz)) { yard.dry = GOLF; far = Math.min(far, 6); }
       tall = (0.034 + 0.018 * size) * (roll < 0.05 ? 1.25 : 1);
       // The mower and trimmer miss the grass along paving, against walls and around trunks.
       const e = 0.34;

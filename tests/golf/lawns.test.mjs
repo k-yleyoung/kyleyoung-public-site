@@ -85,7 +85,7 @@ function canvas() {
 
 const WALK = { x0: 14, x1: 15.2 };
 /** A home at 0,0 .. 10,8 with a walk past it, a tree, and grass all round. */
-function yard({ finish = [0, 0, 128, 255], cover = [0, 0, 0, 255], mownLawns = [] } = {}) {
+function yard({ finish = [0, 0, 128, 255], cover = [0, 0, 0, 255], mownLawns = [], golf = false } = {}) {
   const world = {
     heights: 0,
     bounds: { minX: -64, minZ: -64, maxX: 64, maxZ: 64 },
@@ -93,6 +93,7 @@ function yard({ finish = [0, 0, 128, 255], cover = [0, 0, 0, 255], mownLawns = [
     trees: new Float32Array([5, 14, 9, 3, 0]),
     treesNear: (x, z, r) => Math.hypot(5 - x, 14 - z) < r ? [0] : [],
     heightAt(x, z) { this.heights++; return 0.05 * x; },
+    inProperty: () => golf,
     surfaceAt: (x, z) => x > 0 && x < 10 && z > 0 && z < 8 ? SURFACE.BUILDING : SURFACE.ROUGH,
     streetSurfaceAt(x, z) { return x > WALK.x0 && x < WALK.x1 ? SURFACE.PATH : this.surfaceAt(x, z); },
   };
@@ -113,7 +114,7 @@ function read(mesh) {
   const m = mesh.instanceMatrix.array, a = mesh.geometry.attributes.aBlade.array;
   return Array.from({ length: mesh.count }, (_, k) => ({
     x: m[16 * k + 12], y: m[16 * k + 13], z: m[16 * k + 14], tall: m[16 * k + 5],
-    lean: [m[16 * k + 4], m[16 * k + 6]], axis: m[16 * k], rise: m[16 * k + 1], type: a[4 * k], reach: a[4 * k + 2],
+    lean: [m[16 * k + 4], m[16 * k + 6]], axis: m[16 * k], rise: m[16 * k + 1], type: a[4 * k], dry: a[4 * k + 1], reach: a[4 * k + 2],
   }));
 }
 
@@ -142,6 +143,14 @@ test('blades thin out one by one: no ring, and nothing past the reach', () => {
   assert.ok(Math.max(...tufts.map(t => t.reach)) <= 13.001);
   const near = tufts.filter(t => t.tall < 0.075).map(t => t.reach);
   assert.ok(new Set(near.map(r => r.toFixed(1))).size > 60, 'every tuft has its own reach');
+});
+
+test('the golf course keeps its look: only a few tufts at the feet, in its own colour', () => {
+  const mownLawns = [{ bounds: [16, -40, 60, 48] }];
+  const lawn = sow({ mownLawns }, 40, 4).tufts(), golf = sow({ mownLawns, golf: true }, 40, 4).tufts();
+  assert.ok(golf.length < 0.5 * lawn.length, `${golf.length} of ${lawn.length}`);
+  assert.ok(golf.every(t => t.reach <= 6 && t.dry === -1));
+  assert.ok(lawn.every(t => t.dry >= 0));
 });
 
 test('mown grass is short; the edge of a walk is ragged and only overhangs a little', () => {
