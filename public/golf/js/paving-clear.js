@@ -165,9 +165,10 @@ function cutBack(piece) {
   row.holes = [...(row.holes ?? []), ...cuts]; // these may cross the rim and each other
   if (walls.length || laid.length || roads.size) {
     const [a, b, c, d] = piece.box, step = Math.max(.4, Math.sqrt((c - a) * (d - b)) / 12);
+    const taken = cuts.map(ring => ({ ring, box: boxOf(ring) }));
     let all = 0, left = 0;
     for (let x = a + step / 2; x < c; x += step) for (let z = b + step / 2; z < d; z += step)
-      if (onPiece(x, z, piece.row)) { all++; if (onPiece(x, z, row)) left++; }
+      if (onPiece(x, z, piece.row)) { all++; if (within(x, z, row.poly) && !taken.some(cut => holds(cut.box, x, z) && within(x, z, cut.ring))) left++; }
     if (left < all * .25) return null;
   }
   return row;
@@ -281,8 +282,9 @@ export function clearPaving(world, rows, strips, mine) {
     if (b.kind === 'carport' || b.kind === 'pavilion') continue; // open: paving runs under the roof
     const wall = { ring: b.poly, box: boxOf(b.poly) }, found = all.meeting(wall.box);
     if (!found.size) continue;
-    const walls = rim(b.poly, 1.2, .35);
-    for (const item of found) if (item.spec || walls.some(([x, z]) => onPiece(x, z, item))) item.walls.push(wall);
+    // Along the wall, and at the piece's own corners: a small piece may lie wholly within, where no wall meets it.
+    const walls = rim(b.poly, 1.2, .35), deep = grow(b.poly, -.35);
+    for (const item of found) if (item.spec || walls.some(([x, z]) => onPiece(x, z, item)) || item.poly.some(([x, z]) => holds(wall.box, x, z) && inside(x, z, deep))) item.walls.push(wall);
   }
   for (const road of course.roads ?? []) {
     if (NOT_STREETS.has(road.kind) || !(road.pts?.length > 1)) continue;

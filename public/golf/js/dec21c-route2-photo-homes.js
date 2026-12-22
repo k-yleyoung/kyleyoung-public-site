@@ -1153,7 +1153,7 @@ picture(4787, '15th Street', [747.16, 696.87], [
   // White lap ranch, charcoal hip roof, black shutters: a storm door and a
   // diamond-paned window share a grey-floored corner porch.
   [229510444, {
-    parts: [P(-9, 9, -5.3, 5.3, 2.8, 4.8, 'hip', 'u')],
+    parts: sections(1.5442, 244.74, [755.99, 677.51, 18.3, 10.7, 3, 5.05, 'hip', 'w', { ridgeEnds: [[747.34, 677.74], [761.24, 677.37]] }]),
     style: siding('#f0f0ee', '#3f434b', trim), fit: base(.35, '#d9dbd8', 'block'), driveway: P.drive(7, 5.3, 4),
     add: [shuttered(pair(.09, 1.2, .95, .95), '#26272b'), shuttered(pair(.24, 1.2, .95, .95), '#26272b'), { ...door(.34, white, .7), trim }, shuttered(glass('front', .43, 1.1, .75, 1.2, trim, [3, 3]), '#26272b'), stoop(.31, .52, 1.4, { concreteColour: '#7f848c' }), shuttered(sash(.6, .85, null, .85, 1.1), '#26272b'), overhead(.87, 2.8, 2.1)],
   }],
