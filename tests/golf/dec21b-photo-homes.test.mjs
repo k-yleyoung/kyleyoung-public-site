@@ -14,8 +14,8 @@ const w = await loadCityWorld('/d/', null, async path => new Response(await read
 const live = new Map(w.course.buildings.map(b => [b.id, b]));
 const ground = (x, z) => w.heightAt(x, z);
 
-test('eighteen modules, one owner per building', () => {
-  assert.equal(passes.length, 18);
+test('nineteen modules, one owner per building', () => {
+  assert.equal(passes.length, 19);
   const all = passes.flatMap(p => [...p.homeIds, ...p.lightIds, ...p.goneIds]);
   assert.equal(new Set(all).size, all.length, String(all.filter((id, i) => all.indexOf(id) !== i)));
 });
