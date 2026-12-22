@@ -178,12 +178,12 @@ export function numberedStreetHomes(block) {
       planting:[bush(.12,2.3,1.6,'#415e28',2.96),bush(.764,2.6,1.82,'#3f5629',2.98),bush(.923,2.11,1.26)],
     }],
     [873173145,[1177,1286],{
-      style:{...cottage('#e7e6dc','#736962'),form:'one-and-half',storeys:1.5,roof:'gable'},
-      add:[sash(.196,1.24,coal),door(.483,cream),lamp(.555),sash(.754,1.36,coal),drain(.937),
-        porch(.29,.651,2.26,'gable',2,{roofTieIn:2.22,roofRise:2.37,postWidth:.18,gableMaterial:'siding',gableColour:white}),
-        sash(.14,.91,null,.82,1.38,'left'),sash(.45,.89,null,.79,1.34,'left'),sash(.822,.86,null,.81,1.29,'left')],
+      style:{...cottage('#e7e6dc','#736962'),form:'bungalow',storeys:1,roof:'hip'},
+      add:[drain(.937),
+      sash(.33,.85,null,.82,1.38),sash(.61,.85,null,.82,1.38),sash(.86,.85,null,.82,1.38),sash(.3,.9,null,.8,1.3,'right'),sash(.7,.9,null,.8,1.3,'right'),{...door(.08,'#6e4a30',.3),w:1.1},
+      porch(.12,.9,2.0,'shed',4,{face:'right',roofRise:.5,postWidth:.2,colour:white,postColour:white,railing:[0,1]})],
       entryWalk:path([[-19.23,2160.1],[-19.25,2166.44]]),
-      planting:[...row([.064,.157,.245,.702,.796,.926],1.24,.86,'#455c30',1.17)],
+      planting:[...row([.064,.157,.245,.702,.796,.926],1.24,.86,'#455c30',1.17)], fit: { parts: sections(-1.5688, 232.3, [-20.32, 2172.91, 12.5, 9.6, 3.5, 7.3, 'hip'], [-20.51, 2170.51, 3.7, 5, 3.5, 5.7, 'gable', 'd'], [-12.87, 2173.53, 2.8, 6.6, 2.6, 3.2, 'shed', 'd', { eaves: [2.6, 3.2] }]) }, outline: [[-14.28, 2177.52], [-26.38, 2177.5], [-26.36, 2168.3], [-14.26, 2168.32], [-14.26, 2170.22], [-11.46, 2170.23], [-11.48, 2176.83], [-14.28, 2176.82]],
     }],
   ]);
   block('3rd Street',[-124.58,2159.31],[

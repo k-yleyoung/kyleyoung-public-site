@@ -874,6 +874,11 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
   return new THREE.ShaderMaterial({ uniforms: u, defines, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
 }
 
+// The landscape past the border: sectors of 32 columns, 8 or 16 m apart, and every fourth column from farther than this.
+const APRON_SECTOR = 32;
+const APRON_COARSE = 4;
+const APRON_FAR = 700;
+
 /** A low-cost landscape past the playable border, joined to the measured edge heights. */
 export function createTerrainApron(world, uniforms, scenic) {
   const { minX, minZ, maxX, maxZ } = world.bounds;
@@ -943,6 +948,26 @@ export function createTerrainApron(world, uniforms, scenic) {
   const base = vertices.length / 3;
   vertices.push(minX, floor, minZ, maxX, floor, minZ, maxX, floor, maxZ, minX, floor, maxZ);
   indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  // The same hills with a quarter of the columns, for a camera far from that side. Every sector keeps the columns at
+  // its two ends, so a coarse one meets a fine one without a gap.
+  const sides = [], n = edge.length;
+  for (let start = 0; start < n;) {
+    const end = start + Math.ceil((sides.length % 2 ? depth : width) / step), parts = [];
+    for (let i = start; i < end; i += APRON_SECTOR) {
+      const stop = Math.min(i + APRON_SECTOR, end), part = { box: new THREE.Box3(), i, stop, farFirst: indices.length, farLast: 0 };
+      for (let k = i; k < stop; k += APRON_COARSE) {
+        const from = k % n, to = Math.min(k + APRON_COARSE, stop) % n;
+        for (let ring = 1; ring < rings.length; ring++) {
+          const a = (ring - 1) * n, b = ring * n;
+          indices.push(a + from, a + to, b + to, a + from, b + to, b + from);
+        }
+      }
+      part.farLast = indices.length;
+      parts.push(part);
+    }
+    sides.push({ start, end, parts });
+    start = end;
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   geometry.setIndex(indices);
@@ -1017,25 +1042,19 @@ export function createTerrainApron(world, uniforms, scenic) {
   // vertex attributes so the normals at strip boundaries stay continuous.
   geometry.setDrawRange(edge.length * stride, 6);
   const point = new THREE.Vector3();
+  const eye = new THREE.Vector3();
   const clip = new THREE.Matrix4();
   const frustum = new THREE.Frustum();
-  const nx = Math.ceil(width / step);
-  const nz = Math.ceil(depth / step);
-  let start = 0;
-  for (const length of [nx, nz, nx, nz]) {
+  for (const { start, end, parts } of sides) {
     const side = new THREE.BufferGeometry();
     side.setAttribute('position', geometry.attributes.position);
     side.setAttribute('normal', geometry.attributes.normal);
     side.setIndex(geometry.index);
-    side.setDrawRange(start * stride, length * stride);
-    const parts = [];
+    side.setDrawRange(start * stride, (end - start) * stride);
     const bounds = new THREE.Box3();
-    const end = start + length;
     // Include the shared endpoint of each sector, including the wrap at
     // the last corner. Test the actual displaced hills, not just the rim.
-    for (let i = start; i < end; i += 32) {
-      const stop = Math.min(i + 32, end);
-      const box = new THREE.Box3();
+    for (const { i, stop, box } of parts) {
       for (let k = i; k <= stop; k++) {
         for (let v = k % edge.length; v < base; v += edge.length) {
           box.expandByPoint(point.fromBufferAttribute(geometry.attributes.position, v));
@@ -1043,7 +1062,6 @@ export function createTerrainApron(world, uniforms, scenic) {
       }
       box.expandByScalar(0.1);
       bounds.union(box);
-      parts.push({ box, first: i * stride, last: stop * stride });
     }
     side.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
     const strip = new THREE.Mesh(side, material);
@@ -1053,16 +1071,19 @@ export function createTerrainApron(world, uniforms, scenic) {
     // A gap between visible sectors is harmless. Draw through it in one call.
     strip.onBeforeRender = (_renderer, _scene, camera) => {
       frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      let first = -1, last = -1;
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      let first = null, last = null, close = false;
       for (const part of parts) {
         if (!frustum.intersectsBox(part.box)) continue;
-        if (first < 0) first = part.first;
-        last = part.last;
+        first ??= part;
+        last = part;
+        close ||= part.box.distanceToPoint(eye) < APRON_FAR;
       }
-      side.setDrawRange(first < 0 ? 0 : first, last - first);
+      if (!first) side.setDrawRange(0, 0);
+      else if (close) side.setDrawRange(first.i * stride, (last.stop - first.i) * stride);
+      else side.setDrawRange(first.farFirst, last.farLast - first.farFirst);
     };
     mesh.add(strip);
-    start = end;
   }
   return mesh;
 }

@@ -420,7 +420,6 @@ export function buildAirportBuildings(world, options = {}) {
   const disposables = [];
   const clusters = [];
   let beacon = null, sock = null, flash = null, familyPlane = null;
-  const bayLamp = { value: 0 };
   let triangles = 0;
 
   const active = !!options.force || airportOnMap(world);
@@ -509,15 +508,7 @@ export function buildAirportBuildings(world, options = {}) {
     const [x, z] = FAMILY_BAY.parked;
     plane.root.position.set(x, floorOf(byId(FAMILY_BAY.building), heightAt) + BAY_SLAB, z);
     plane.root.rotation.y = -(FAMILY_BAY.heading * Math.PI) / 180; // model nose is -z
-    // the bay's LED strips light the paint after dark (an emissive term that keeps the livery colours)
-    const paint = plane.body.material;
-    paint.onBeforeCompile = (shader) => {
-      shader.uniforms.uBayLamp = bayLamp;
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uBayLamp;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uBayLamp;');
-    };
-    paint.customProgramCacheKey = () => 'airport-family-plane-1';
+    plane.state.uAir.value.set(0.06, 1, 0, 0); // under a roof, lit by the bay's LED strips
     plane.update(0, 0, 0, true);
     row.detail.add(plane.root);
     familyPlane = plane;
@@ -537,7 +528,7 @@ export function buildAirportBuildings(world, options = {}) {
     const n = night.value ?? 0;
     const poolOpacity = THREE.MathUtils.smoothstep(n, 0.15, 0.8);
     if (familyPlane) {
-      bayLamp.value = 0.06 + 0.42 * n;
+      familyPlane.state.uAir.value.x = 0.06 + 0.42 * n;
       familyPlane.update(time, 0, n, true);
     }
     for (const c of clusters) {

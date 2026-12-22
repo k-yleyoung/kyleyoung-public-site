@@ -343,6 +343,8 @@ const toWorld = (f, x, z) => {
 const SIDES = { '-Z': 0, '+X': 1, '+Z': 2, '-X': 3 }; // quarter turns from the canonical front (-Z)
 const OUTWARD = { '-Z': [0, -1], '+X': [1, 0], '+Z': [0, 1], '-X': [-1, 0] };
 
+const DOOR_STEP = 0.8; // a public door's point is this far out from its wall (square-venues.js)
+
 /** The way in: where the room is entered when that is not the drawn front's surveyed door. */
 const doorOf = (building) => building.roomDoor ?? building.door;
 
@@ -1158,6 +1160,12 @@ export function layoutFor(building, seed, floor = 0) {
     parking: parking ? rotateRect(k, parking) : null,
     frame: { origin: [f.cx, f.cz], angle: f.angle },
   };
+  // A big building has a smaller room (maxSize): it stands behind the building's own door, not in the middle of it.
+  if (building.roomDoor && validDoor(building.roomDoor)) {
+    const [x, z, h] = building.roomDoor, out = layout.doors.find((d) => d.exit);
+    const [ox, oz] = toWorld({ cx: 0, cz: 0, angle: f.angle }, out.x, out.z);
+    layout.frame.origin = [x + DOOR_STEP * Math.sin(h) - ox, z - DOOR_STEP * Math.cos(h) - oz];
+  }
   retailFurniture(building, layout);
   const poolRoom = layout.rooms.find(room => room.name === 'lap pool');
   if (poolRoom) {

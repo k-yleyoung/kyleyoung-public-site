@@ -13,6 +13,7 @@ import { townStations } from '../../public/golf/js/town-stations.js';
 import { validLook } from '../../public/golf/js/appearance.js';
 import { warmInteriors } from '../../public/golf/js/interior-warmup.js';
 import { LAMPS, evenLamps } from '../../public/golf/js/interior-lights.js';
+import { Print } from '../../public/golf/js/interior-stock.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(root.href, null, async (url) => new Response(await readFile(new URL(url))));
@@ -44,6 +45,18 @@ test('one room of each kind builds whole, on two or three meshes, with sound num
     assert.ok(tris > 1500 && tris < 30000, `${key} has ${tris} triangles`);
     disposeInterior(g);
   }
+});
+
+test('every shop has room on its printed sheet for all its stock and signs', () => {
+  const cell = Print.prototype.cell, missing = [];
+  let at = '';
+  Print.prototype.cell = function (key, ...rest) { const uv = cell.call(this, key, ...rest); if (!this.cells.has(key)) missing.push(`${at} ${key}`); return uv; };
+  try {
+    const shops = rooms.filter(({ l }) => l.place.goods || l.props.some((p) => p.look === 'gondola' || p.look === 'cooler'));
+    assert.ok(shops.length > 50, `${shops.length} shops`);
+    for (const { b, l } of shops) { at = `${b.id} ${l.place.key}`; disposeInterior(buildInterior(l, { world, exit: exitPoint(b), night: 0 })); }
+  } finally { Print.prototype.cell = cell; }
+  assert.deepEqual(missing, [], 'a picture that does not fit is drawn as a blank white panel');
 });
 
 test('each new counter sells something that can be paid for and used', () => {
@@ -93,6 +106,7 @@ test('the warm-up compiles against the lit room scene and leaves nothing in it',
     const target = {}; let now = target;
     const renderer = { getRenderTarget: () => now, setRenderTarget: (t) => { now = t; }, compileAsync: async (s) => { let lamps = 0; s.traverse((o) => { if (o.material) seen.push(o.material); if (o.isPointLight) lamps++; }); sets.push(lamps); assert.equal(now, null); } };
     const warm = warmInteriors(renderer, scene, new THREE.PerspectiveCamera());
+    assert.deepEqual(sets, [], "the city's own programs, handed over next, go first");
     assert.equal(await warm.ready, true);
     assert.equal(scene.children.length, 0);
     assert.equal(now, target);

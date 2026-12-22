@@ -36,23 +36,27 @@ chnSurvey('Calhoun Street', [846.62, 1546.77], [
   // ribbon of sashes. 2531: Calhoun (south) face with red-shuttered sashes
   // and a small gabled stoop with white columns and a red door at the east end.
   [747167956, [2531, 2528, 2534, 2538], {
-    style: chnSiding('#eeeeea', '#5a4039'),
-    fit: { foundation: { height: .45, material: 'concrete', colour: '#9d9a92' } },
+    style: { ...chnSiding('#eeeeea', '#5a4039'), form: 'two-storey', storeys: 2 },
+    fit: { foundation: { height: .45, material: 'concrete', colour: '#9d9a92' }, parts: sections(3.1252, 241.91, [860.88, 1523.79, 8.3, 9.8, 5.5, 9.3, 'hip', 'd'], [861.97, 1517.12, 6, 8, 2.6, 5.4, 'hip', 'd']) },
     add: [
-      chnSash(.12, .8, chnRed, .95, 1.2), chnSash(.18, .8, null, .95, 1.2),
-      chnSash(.25, .8, null, .95, 1.2), chnSash(.32, .8, chnRed, .95, 1.2),
-      chnSash(.6, .9, chnRed, .95, 1.4), chnSash(.86, .9, chnRed, .95, 1.4),
-      chnSash(.6, .9, chnRed, 3.04, 1.1), chnSash(.86, .9, chnRed, 3.04, 1.1),
-      chnStack([855.43, 1525.0], 241.475, 10.9),
-      chnDrain(.38), chnDrain(.99),
+      
+      
+      
+      
+      
+      chnDrain(.99),
       // Calhoun face (viewer's left is west).
       chnPorch(.72, .96, 1.6, 'gable', 2, { face: 'right', roofRise: .7, postWidth: .16, colour: chnWhite,
         postColour: chnWhite, deckColour: '#8f8b84', gableMaterial: 'siding', gableColour: '#eeeeea', gableFill: true }),
       chnDoor(.84, '#9c2b2b', .5, 'right'), chnLamp(.74, 'right'),
       ...chnLights('right', [.3], .9, .95, 1.4, chnRed), chnSash(.56, 1.3, chnRed, .95, 1.4, 'right'),
       ...chnLights('right', [.3, .58], .9, 3.04, 1.1, chnRed), chnDrain(.01, 'right'),
-      ...chnLights('back', [.3, .7], .9, .95, 1.3), ...chnLights('left', [.5], .9, .95, 1.2)],
+      ...chnLights('back', [.3, .7], .9, .95, 1.3), ...chnLights('left', [.5], .9, .95, 1.2),
+      chnSash(.08, .8, chnRed, .95, 1.2), chnSash(.17, .8, null, .95, 1.2), chnSash(.25, .8, null, .95, 1.2), chnSash(.34, .8, chnRed, .95, 1.2), chnSash(.53, .9, chnRed, .95, 1.4), chnSash(.89, .9, chnRed, .95, 1.4), chnSash(.53, .9, chnRed, 3.4, 1.3), chnSash(.89, .9, chnRed, 3.4, 1.3), chnDrain(.43), 
+      chnStack([856.68, 1523.91], 241.475, 10.4),
+      { kind: 'dormer', face: 'front', pos: [860.07, 1517.15], style: 'hip', w: 1.3, wallHeight: .8, rise: .5 }],
     entryWalk: chnFootpath([[863.3, 1529.7], [863.3, 1534.1], [863.3, 1538.6]]),
+    outline: [[865.72, 1514.26], [865.81, 1519.76], [865.61, 1519.76], [865.74, 1527.66], [856.24, 1527.82], [856.11, 1519.92], [858.21, 1519.89], [858.12, 1514.39]],
   }],
 ]);
 

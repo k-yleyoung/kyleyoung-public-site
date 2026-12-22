@@ -80,6 +80,7 @@ import { nearTrunks, trunkHit, settleArm } from './camera-occluders.js';
 import { ArmoryGear, ECONOMY, LocalWallet, SHOP_ITEMS, WALLET_KEY, storeCheckout } from './roam-economy.js';
 import { storefrontFor } from './storefronts.js';
 import { buildCheckoutView } from './economy-view.js';
+import { NearList } from './near-list.js';
 import { FirstTeeFavor, FIRST_TEE_FAVOR_REACH } from './first-tee-favor.js';
 import { firstTeeRoute } from './first-tee-route.js';
 import { COUNTRY_CLUB, golfCourse } from './golf-courses.js';
@@ -301,6 +302,7 @@ export class Roam {
       return [{ b, x, z, heading: wrap(outward + Math.PI), exit, allowed: !!exit && canEnter(world, b) }];
     });
     this.doorById = new Map(this.doors.map((d) => [d.b.id, d]));
+    this.doorsClose = new NearList(this.doors, 5);
     this.tees = (this.course.holes?.[0]?.tees ?? []).map((t) => t.pos);
     this.golfStarts = (this.course.golfCourses ?? []).flatMap((course) =>
       [course.start, ...course.holes[0].tees.map((tee) => tee.pos)].filter(Boolean)
@@ -610,6 +612,7 @@ export class Roam {
     if (this.town?.input(dt, pad, padPressed, pressed)) return core.neutralIntent();
     if (this.paused && this.hud.overlayOpen && padPressed.size) {
       if (padPressed.has('start') || padPressed.has('b')) this.setPaused(false);
+      else if (this.hud.turnTab && (padPressed.has('lb') || padPressed.has('rb'))) this.hud.turnTab(padPressed.has('rb') ? 1 : -1);
       else padMenuButtons(this.hud.overlay, padPressed);
       return core.neutralIntent();
     }
@@ -2181,7 +2184,7 @@ export class Roam {
       if (!near(c.x, c.z, 10)) continue;
       out.push({ kind: 'vehicle', id: `traffic:${c.id}`, traffic: c.id, x: c.x, z: c.z, heading: c.heading, length: c.length, width: c.width, vehicleKind: c.kind });
     }
-    for (const d of this.doors) {
+    for (const d of this.doorsClose.around(p.x, p.z)) {
       if (!near(d.x, d.z, 5)) continue;
       out.push({ kind: 'door', id: d.b.id, x: d.x, z: d.z, label: core.buildingLabel(d.b), allowed: this.canEnter(d.b), building: d.b });
     }
@@ -2589,7 +2592,8 @@ export class Roam {
       this.hud.showPause({ comfort:this.comfort, favorites:this.neighbor.favorites(this), sky:this.sky, quality: graphicsQuality(this.tier), sound: this.game.settings?.sound !== false, jobActive: this.teeFavor?.active,
         radio: this.town?.radioCar(), streetJobs: this.streetJobs?.available, circuit: this.circuit, device: this.device, position: this.focusXZ(),
         heading: this.myVehicle()?.heading ?? this.player.heading,
-        job: this.streetJobs?.objective() ?? this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective() });
+        job: this.streetJobs?.objective() ?? this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective(),
+        name: this.player.name, online: this.net?.online ? this.net.remotes().length + 1 : 0 });
     } else {
       this.hud.close();
       if (!this.input.touch) this.input.surface.focus({ preventScroll: true });
@@ -3182,7 +3186,7 @@ export class Roam {
         time: this.time, throttle: this.driveLoad, braking: this.driveBraking, gear, live,
         signal: this.indicators.side, handbrake: this.driveHandbrake,
         rain: this.visibleWeather.rain, reducedMotion: this.weatherFrame.reducedMotion,
-        night: this.visibleWeather.night, headlights: lampStrength > 0 || this.highBeams, highBeams: this.highBeams,
+        night: this.visibleWeather.night, headlights: lampStrength > 0 || this.highBeams, highBeams: this.highBeams, look: this.cityLook,
       });
     } else if (this.lighting && (this.weatherFrame.graphicsRung ?? 0) < 2) {
       this.lighting.render(this.scene, this.camera, this.visibleWeather);

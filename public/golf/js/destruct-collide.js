@@ -2,6 +2,7 @@
 // outline, and the painted BUILDING cells under a breach. Pure: no DOM, no three.js, no clock.
 // The destruction state (destruct-state.js) is the only caller that mutates a world with these.
 import { SURFACE } from './config.js';
+import { setSurfaceCode, surfaceCode } from './surface-tiles.js';
 
 export function pointInPolygon(x, z, poly) {
   let inside = false;
@@ -165,7 +166,7 @@ export function cutQuad(frame, cut, out = 0, side = 0) {
     edgePoint(frame, cut.t0 - side, cut.depth + side)];
 }
 
-/** Surface grids of a world that can be repainted: [{grid (course descriptor), data (Uint8Array)}]. */
+/** Surface grids of a world that can be repainted: [{grid (course descriptor), data (Uint8Array or SurfaceTiles)}]. */
 export function surfaceGrids(world) {
   const out = [];
   if (world?.surface && world.course?.surface) out.push({ grid: world.course.surface, data: world.surface });
@@ -189,11 +190,12 @@ export function clearCells(world, ring, value = SURFACE.PATH, free = (x, z) => !
       const cz = grid.z0 + (j + 0.5) * grid.cell;
       for (let i = i0; i <= i1; i++) {
         const k = j * grid.w + i;
-        if (data[k] !== SURFACE.BUILDING) continue;
+        const was = surfaceCode(data, k);
+        if (was !== SURFACE.BUILDING) continue;
         const cx = grid.x0 + (i + 0.5) * grid.cell;
         if (!pointInPolygon(cx, cz, ring) || !free(cx, cz)) continue;
-        changes.push({ data, index: k, was: data[k] });
-        data[k] = value;
+        changes.push({ data, index: k, was });
+        setSurfaceCode(data, k, value);
       }
     }
   }
@@ -201,7 +203,7 @@ export function clearCells(world, ring, value = SURFACE.PATH, free = (x, z) => !
 }
 
 export function restoreCells(changes) {
-  for (let i = changes.length - 1; i >= 0; i--) changes[i].data[changes[i].index] = changes[i].was;
+  for (let i = changes.length - 1; i >= 0; i--) setSurfaceCode(changes[i].data, changes[i].index, changes[i].was);
 }
 
 /** The outline pushed out by `pad` metres (a ring around each vertex's offset corner), for cell clearing. */

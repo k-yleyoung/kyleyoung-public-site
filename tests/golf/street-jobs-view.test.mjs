@@ -229,7 +229,12 @@ test('a rider complains about the driving three times at most, never in the same
     jobs.trip = (plan) => ({ ...plan, visit });
     jobs.begin(jobs.trip(PLANS[0]));
     Object.assign(jobs.run, { phase: 'driving', index: 1, vehicleId: 'v', condition, jolt: 'swerve' });
-    for (let i = 0; i < 60 * 120; i++) { r.time += 1 / 60; r.player.z = i / 18; jobs.chatter(); }
+    let spoke = -Infinity;
+    for (let i = 0; i < 60 * 120; i++) {
+      r.time += 1 / 60; r.player.z = i / 18;
+      const n = said.length; jobs.chatter();
+      if (said.length > n) { assert.ok(r.time - spoke > 4, 'each line is heard out: ' + said.at(-1)); spoke = r.time; }
+    }
     return said.filter(Boolean);
   };
   const tender = RIDERS.nora.visits.find((v) => v.situation === 'tender');

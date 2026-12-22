@@ -554,16 +554,23 @@ export function buildLanes(roads, junctions, bounds) {
 
 // ---------- paths the cars drive ----------
 
-/** A drivable polyline with arc lengths and a speed limit at every point. */
+/**
+ * A drivable polyline with arc lengths and a speed limit at every point. The town has half a million of these points,
+ * so a path keeps the points it was given (nobody moves a point in place) and makes only those in between.
+ */
 function makePath(pts, speed) {
-  const dense = [pts[0]];
+  let dense = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1];
     const [bx, bz] = pts[i];
     const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
-    for (let k = 1; k <= n; k++) dense.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+    for (let k = 1; k < n; k++) dense.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+    const x = ax + (bx - ax), z = az + (bz - az);
+    dense.push(x === bx && z === bz ? pts[i] : [x, z]);
   }
-  const cum = cumulative(dense);
+  // Copies without the spare room that pushing leaves behind; the very same line needs no copy at all.
+  dense = dense.length === pts.length && dense.every((p, i) => p === pts[i]) ? pts : dense.slice();
+  const cum = cumulative(dense).slice();
   const length = cum.at(-1);
   const vlim = new Float64Array(dense.length);
   const c = Math.min(4, length / 2);
@@ -695,6 +702,7 @@ function driverFields(car, drivers) {
   car._slideAt = 0; car._slideReact = 1; car._restFor = 0;
   car._redStop = false; car._wait = false; car._waitingRed = false; car._waitingStop = false; car._waitingPull = false;
   car.braking = false; car._brakeUntil = -Infinity; car._jam = 0; car._jWait = 0; car._stopPath = null; car._stopWait = 0;
+  car._obs = null; car._round = null; car._gives = -9; car._spooked = 0; car._swerveAt = -Infinity; car._sideOffset = 0; car._yawOffset = 0;
 }
 
 /**

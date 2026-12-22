@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { VEHICLES } from './vehicle.js';
-import { M, Mesher } from './vehicles-view.js';
+import { Mesher } from './vehicles-view.js';
+import { CABIN_PART, HARD_RUBBER, bonnet, centreScreen, dashboard, driverHand, screenCase, steeringWheel, windshieldAndDoors } from './cabin-parts.js';
+import { CAR_DRIVER_GLSL } from './car-driver.js';
 import { buildRainWindshield } from './cockpit-rain.js';
 import { ATLAS_W, ATLAS_H, FACE_H, GEARS, buildReadouts, paintReadouts } from './dash-cluster.js';
 
@@ -36,10 +38,6 @@ const THEMES = {
   rally: { vinyl: [.069, .071, .081], lower: [.094, .100, .115], accent: [.23, .219, .20], ink: '#ffffc1', needle: 0xff8e39 },
   open: { vinyl: [.055, .058, .061], lower: [.158, .092, .064], accent: [.346, .258, .161], ink: '#ffe2a9', needle: 0xff794d },
 };
-const HARD_RUBBER = [.029, .033, .038];
-const GLASS_SHADE = [.110, .145, .177];
-const MIRROR_SKY = [.19, .26, .35];
-const UP = [0, 1, 0], FRONT = [0, 0, 1];
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const safe = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 
@@ -54,161 +52,6 @@ function definition(kind, dims) {
 export function vehicleCockpitMount(kind, dims = VEHICLES) {
   const setup = definition(kind, dims);
   return setup ? setup.spec.eye.map((value, axis) => value * setup.scale[axis]) : null;
-}
-
-function fascia(m, x0, x1, y0, y1, z, shade) {
-  m.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], shade, FRONT);
-}
-
-function windshieldAndDoors(m, spec, theme) {
-  const [baseZ, baseY, roofZ, roofY, halfW, roofW] = spec.glass;
-  const [eyeX, eyeY, eyeZ] = spec.eye;
-  const trim = theme.vinyl, insert = theme.lower;
-  const pillar = spec.wideWheel ? .035 : .026;
-  const headliner = [insert[0] + .062, insert[1] + .062, insert[2] + .062];
-  let driverGlass;
-  m.beam([-roofW, roofY, roofZ], [roofW, roofY, roofZ], pillar, pillar, trim, 7);
-  for (const side of [-1, 1]) {
-    const lower = [side * halfW, baseY + .017, baseZ];
-    const upper = [side * roofW, roofY, roofZ];
-    m.beam(lower, upper, pillar * 1.20, pillar, trim, 7);
-    // Doors end below the sitter's eye. The cowl and A-pillars never cover the windshield aperture.
-    const outer = side * (halfW + .052), inner = side * (halfW - .036), back = eyeZ + .44;
-    const beltY = eyeY - .323;
-    m.quad(lower, [outer, beltY, back], [inner, beltY + .029, back],
-      [side * (halfW - .076), baseY + .047, baseZ], trim, UP);
-    m.quad([inner, beltY, back], [side * (halfW - .076), baseY + .025, baseZ],
-      [side * (halfW - .11), baseY - .29, baseZ + .095], [inner * .95, beltY - .40, back], insert, [-side, 0, 0]);
-    m.beam([side * (halfW - .079), beltY - .051, eyeZ - .52], [inner, beltY - .052, eyeZ + .16], .010, .010, theme.accent, 6);
-    m.box(.049, .044, .247, side * (halfW - .081), beltY - .134, eyeZ - .168, trim);
-    m.box(.032, .024, .109, side * (halfW - .111), beltY - .079, eyeZ - .190, theme.accent);
-    if (!spec.open) {
-      m.beam(upper, [side * roofW, roofY + .018, back], pillar, pillar, trim, 6);
-      m.beam([side * roofW, roofY + .018, back], [outer, beltY, back], pillar, pillar + .009, trim, 6);
-    }
-
-    // A shaded glass face remains until there is a fresh image from the driver-side camera.
-    const mx = side * (halfW + (spec.wideWheel ? .19 : .057));
-    const my = eyeY + (spec.wideWheel ? .038 : -.248), mz = baseZ + .158;
-    const halfHeight = spec.wideWheel ? .117 : .049;
-    const halfWidth = spec.wideWheel ? .091 : .108;
-    m.beam([side * halfW, baseY + .062, mz - .034], [mx, my - halfHeight * .52, mz], .016, .020, trim, 6);
-    m.box(halfWidth * 2 + .019, halfHeight * 2 + .016, .060, mx, my, mz, HARD_RUBBER);
-    fascia(m, mx - halfWidth, mx + halfWidth, my - halfHeight, my + halfHeight, mz + .032, GLASS_SHADE);
-    fascia(m, mx - halfWidth, mx + halfWidth, my - halfHeight, my - halfHeight * .54, mz + .034, [.067, .091, .105]);
-    fascia(m, mx - halfWidth, mx + halfWidth, my + halfHeight * .44, my + halfHeight, mz + .034, MIRROR_SKY);
-    if (side < 0) driverGlass = { center: [mx, my, mz + .037], width: 2 * halfWidth - .007, height: 2 * halfHeight - .006 };
-  }
-  if (!spec.open) {
-    m.quad([-roofW, roofY + .012, roofZ], [roofW, roofY + .012, roofZ], [roofW, roofY + .045, eyeZ + .56],
-      [-roofW, roofY + .045, eyeZ + .56], headliner, [0, -1, 0]);
-    const visorZ = roofZ + .139, visorY = roofY - .018;
-    m.box(.285, .018, .213, eyeX - .013, visorY, visorZ, insert);
-    m.box(.266, .017, .197, halfW * .54, visorY, visorZ, insert);
-  }
-  return driverGlass;
-}
-
-function instrumentSurround(m, w, h, [x, y, z], theme) {
-  // A sloped hood and shoulders carry the panel into the dashboard. The small flange overlaps the
-  // printed face at its very edge; the beam of the gauge stays open in front of it.
-  const shell = new Mesher();
-  const outer = side => [side * w * .575, h * .455, .009];
-  const lip = side => [side * w * .515, h * .607, .016];
-  const toe = side => [side * w * .639, -h * .81, .101];
-  const seat = side => [side * w * .502, h * .298, -.183];
-  shell.quad(lip(-1), lip(1), seat(1), seat(-1), theme.vinyl, UP);
-  shell.quad(lip(-1), lip(1), [w * .51, h * .49, .013], [-w * .51, h * .49, .013], HARD_RUBBER, FRONT);
-  shell.quad(toe(-1), toe(1), [w * .505, -h * .49, .007], [-w * .505, -h * .49, .007], theme.vinyl, FRONT);
-  for (const side of [-1, 1]) {
-    shell.quad(outer(side), toe(side), [side * w * .497, -h * .49, .007], [side * w * .497, h * .489, .007],
-      HARD_RUBBER, FRONT);
-    shell.quad(lip(side), outer(side), toe(side), seat(side), theme.vinyl, [side, 0, 0]);
-    shell.tri(toe(side), [side * w * .58, -h * .772, -.171], seat(side), theme.vinyl, [side, 0, 0]);
-  }
-  m.geometry(shell.build(), null, M(x, y, z, -.20));
-}
-
-function dashboard(m, spec, theme, panelSize, panelPoint) {
-  const [baseZ, baseY, , , halfW] = spec.glass;
-  const [eyeX, eyeY, eyeZ] = spec.eye;
-  const backZ = eyeZ - .565, faceZ = backZ + .015;
-  const crestY = eyeY - .272;
-  const dash = theme.vinyl, insert = theme.lower, chrome = theme.accent;
-  const stations = [-halfW + .015, eyeX - .169, eyeX + .222, halfW * .43, halfW - .024];
-  for (let i = 1; i < stations.length; i++) {
-    const a = stations[i - 1], b = stations[i];
-    const crestAt = x => crestY - Math.max(0, x - eyeX - .10) * .052;
-    const crestA = crestAt(a), crestB = crestAt(b);
-    m.quad([a, baseY + .044, baseZ - .020], [b, baseY + .044, baseZ - .020],
-      [b, crestB, backZ], [a, crestA, backZ], dash, UP);
-    m.quad([a, crestA, backZ], [b, crestB, backZ], [b, crestB - .061, faceZ], [a, crestA - .061, faceZ], dash, FRONT);
-    m.quad([a, crestA - .061, faceZ], [b, crestB - .061, faceZ], [b, crestB - .101, faceZ + .010],
-      [a, crestA - .101, faceZ + .010], chrome, FRONT);
-    m.quad([a, crestA - .101, faceZ + .010], [b, crestB - .101, faceZ + .010], [b, crestB - .240, faceZ - .031],
-      [a, crestA - .240, faceZ - .031], insert, FRONT);
-  }
-  instrumentSurround(m, ...panelSize, panelPoint, theme);
-  m.box(.061, .162, .138, eyeX, eyeY - .406, eyeZ - .573, dash, -.16);
-  for (const ventX of [-halfW + .11, eyeX + .341, eyeX + .511, halfW - .127]) {
-    const ventY = crestY - .077 - Math.max(0, ventX - eyeX - .10) * .052;
-    const ventZ = faceZ + .012;
-    fascia(m, ventX - .055, ventX + .055, ventY - .027, ventY + .029, ventZ, HARD_RUBBER);
-    for (let j = -1; j <= 1; j++) fascia(m, ventX - .047, ventX + .047,
-      ventY + j * .011, ventY + j * .011 + .003, ventZ + .002, [.15, .16, .17]);
-  }
-  const consoleX = eyeX + .431;
-  m.box(.258, .288, .098, consoleX, eyeY - .503, backZ -.013, dash, -.11);
-  fascia(m, consoleX - .099, consoleX + .099, eyeY - .432, eyeY - .386, backZ + .042, [.071, .116, .126]);
-  for (const width of [-.074, 0, .074]) {
-    m.geometry(new THREE.CylinderGeometry(.017, .017, .012, 9), chrome, M(consoleX + width, eyeY - .478, backZ + .043, Math.PI / 2));
-  }
-  for (let i = -2; i <= 2; i++) fascia(m, consoleX + i * .037 - .013, consoleX + i * .037 + .013,
-    eyeY - .549, eyeY - .523, backZ + .028, insert);
-  m.box(.224, .105, .641, consoleX, eyeY - .585, eyeZ -.055, insert);
-  m.beam([consoleX, eyeY - .539, eyeZ - .162], [consoleX, eyeY - .431, eyeZ - .127], .012, .016, chrome, 7);
-  m.box(.068, .038, .071, consoleX, eyeY - .422, eyeZ - .128, HARD_RUBBER);
-}
-
-function bonnet(spec) {
-  const [baseZ, baseY, , , halfW] = spec.glass;
-  const nose = -spec.ref[0] / 2 + .031;
-  const rows = [
-    [baseZ + .007, baseY - .040, halfW * .974],
-    [baseZ + (nose - baseZ) * .451, baseY - .051, halfW * 1.004],
-    [nose + .072, spec.hood + .016, halfW * .874],
-    [nose, spec.hood - .036, halfW * .814],
-  ].map(([z, y, w]) => [[-w, y, z], [-w * .66, y + .028, z], [w * .66, y + .026, z], [w, y, z]]);
-  const m = new Mesher();
-  for (let n = 1; n < rows.length; n++) {
-    const a = rows[n - 1], b = rows[n];
-    for (let j = 1; j < a.length; j++) m.quad(a[j - 1], a[j], b[j], b[j - 1], [1, 1, 1], UP);
-  }
-  return m.build();
-}
-
-function steeringWheel(spec, theme) {
-  const m = new Mesher();
-  const radius = spec.wideWheel ? .174 : .158;
-  m.geometry(new THREE.TorusGeometry(radius, .017, 7, 34), HARD_RUBBER);
-  // Three sculpted spokes and a shallow badge. The rim and hub move in a single batch.
-  for (const angle of [-Math.PI / 2, Math.PI * .12, Math.PI * .88]) {
-    const point = (r, offset, z) => [Math.cos(angle) * r - Math.sin(angle) * offset,
-      Math.sin(angle) * r + Math.cos(angle) * offset, z];
-    m.quad(point(.038, -.020, .012), point(radius - .006, -.011, .012), point(radius - .006, .011, .012),
-      point(.038, .020, .012), theme.vinyl, FRONT);
-    m.quad(point(.061, -.005, .014), point(radius - .031, -.004, .014), point(radius - .031, .004, .014),
-      point(.061, .005, .014), theme.accent, FRONT);
-  }
-  m.geometry(new THREE.CylinderGeometry(.064, .055, .030, 14), theme.vinyl, M(0, 0, .010, Math.PI / 2));
-  m.quad([-.017, 0, .027], [0, -.013, .027], [.017, 0, .027], [0, .013, .027], theme.accent, FRONT);
-  for (let i = 0; i < 17; i++) {
-    const a = Math.PI * .87 + i * .066, r = radius - .004;
-    const x = Math.cos(a) * r, y = Math.sin(a) * r;
-    const p = (s, d) => [x + s * Math.cos(a) * .003 - d * Math.sin(a) * .001, y + s * Math.sin(a) * .003 + d * Math.cos(a) * .001, .017];
-    m.quad(p(-1, -1), p(1, -1), p(1, 1), p(-1, 1), [.19, .176, .145], FRONT);
-  }
-  return m.build();
 }
 
 const SPEED_CENTER = [.264 * ATLAS_W, .476 * FACE_H];
@@ -319,6 +162,90 @@ function gaugeNeedles(w, h, colour) {
   } };
 }
 
+/** Where the wheel sits before the driver, and how it leans. */
+const WHEEL_LEAN = -.235;
+const wheelAt = ([x, y, z]) => [x, y - .371, z - .466];
+
+/** All fixed trim with the driver's hands as one mesh; `aCabin` says what each vertex is and how it follows the wheel. */
+function cabinMesh(m, spec) {
+  const parts = [], mark = (kind, weight = 0) => { parts.push([m.p.length / 3, kind, weight]); };
+  mark(CABIN_PART.TRIM);
+  centreScreen(m, spec);
+  mark(CABIN_PART.LIT);
+  const lean = new THREE.Matrix4().makeRotationX(WHEEL_LEAN).setPosition(...wheelAt(spec.eye)), depths = [];
+  for (const side of [-1, 1]) {
+    const hand = new Mesher(), from = m.p.length / 3, marks = [];
+    driverHand(hand, spec, side, (kind, weight) => marks.push([hand.p.length / 3, kind, weight]));
+    for (let i = 2; i < hand.p.length; i += 3) depths[from + (i - 2) / 3] = hand.p[i];
+    m.geometry(hand.build(), null, lean);
+    for (const [end, kind, weight] of marks) parts.push([from + end, kind, typeof weight === 'function' ? (i) => side * weight(depths[i]) : side * weight]);
+  }
+  const g = m.build(), cabin = new Float32Array(m.p.length / 3 * 2);
+  let from = 0;
+  for (const [end, kind, weight] of parts) {
+    for (let i = from; i < end; i++) { cabin[i * 2] = kind; cabin[i * 2 + 1] = typeof weight === 'function' ? weight(i) : weight; }
+    from = end;
+  }
+  g.setAttribute('aCabin', new THREE.BufferAttribute(cabin, 2));
+  return g;
+}
+
+/** Trim: grained vinyl, a screen that shines by itself and hands that hold the wheel. */
+function cabinPaint(spec) {
+  const uniforms = { uGrip: { value: new THREE.Vector2() }, uWheelAt: { value: new THREE.Vector3(...wheelAt(spec.eye)) }, uDriver: { value: new THREE.Vector2(.2, .7) }, uScreen: { value: 1 } };
+  const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x343b41 });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = `attribute vec2 aCabin;
+      uniform vec2 uGrip;
+      uniform vec3 uWheelAt;
+      varying vec3 vCabinAt;
+      varying float vCabinPart;
+      // Turn a hand about the wheel's axis, less and less towards the elbow.
+      vec3 cabinGrip(vec3 p) {
+        float a = (aCabin.y < 0.0 ? uGrip.x : uGrip.y) * abs(aCabin.y);
+        const float cl = ${Math.cos(WHEEL_LEAN).toFixed(6)}, sl = ${Math.sin(WHEEL_LEAN).toFixed(6)};
+        vec3 q = vec3(p.x, cl * p.y + sl * p.z, cl * p.z - sl * p.y);
+        q.xy = vec2(cos(a) * q.x - sin(a) * q.y, sin(a) * q.x + cos(a) * q.y);
+        return vec3(q.x, cl * q.y - sl * q.z, sl * q.y + cl * q.z);
+      }
+      ${shader.vertexShader}`
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n      if (aCabin.y != 0.0) objectNormal = cabinGrip(objectNormal);')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      vCabinPart = aCabin.x;
+      vCabinAt = position;
+      if (aCabin.y != 0.0) transformed = cabinGrip(transformed - uWheelAt) + uWheelAt;`);
+    shader.fragmentShader = `uniform vec2 uDriver;
+      uniform float uScreen;
+      varying vec3 vCabinAt;
+      varying float vCabinPart;
+      ${CAR_DRIVER_GLSL.slice(CAR_DRIVER_GLSL.indexOf('  vec3 driverSkin('), CAR_DRIVER_GLSL.indexOf('  vec3 driverFace('))}
+      ${shader.fragmentShader}`
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      float cabinPart = floor(vCabinPart + .5);
+      if (cabinPart == ${CABIN_PART.SKIN.toFixed(1)}) diffuseColor.rgb *= driverSkin(uDriver.x);
+      else if (cabinPart == ${CABIN_PART.SLEEVE.toFixed(1)}) {
+        // Cloth: a fine weave and soft folds round the arm.
+        float fold = sin(vCabinAt.z * 95.0 + 4.0 * sin(vCabinAt.y * 40.0)) * .5 + .5;
+        diffuseColor.rgb *= driverShirt(uDriver.y) * (.8 + .25 * fold);
+      } else if (cabinPart == 0.0) {
+        // Moulded grain, fading before it can shimmer.
+        vec3 g = vCabinAt * 620.0;
+        float px = length(fwidth(vCabinAt)) * 620.0;
+        float grain = sin(g.x + 1.7 * sin(g.z * .7)) * sin(g.y + g.z + 1.3 * sin(g.x * .6));
+        diffuseColor.rgb *= 1.0 + .16 * grain * (1.0 - smoothstep(.8, 2.4, px));
+      }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      if (cabinPart == ${CABIN_PART.LIT.toFixed(1)}) { totalEmissiveRadiance += diffuseColor.rgb * 1.5 * uScreen; diffuseColor.rgb *= .12; }`);
+  };
+  material.customProgramCacheKey = () => 'cabin-trim';
+  return { material, uniforms };
+}
+
+/** How far a hand has gone round with the wheel: it holds on for a while, then lets go and takes a new grip. */
+const REACH = 2.6;
+const gripAt = (turn, lead) => turn - REACH * Math.round((turn - lead) / REACH);
+
 function reflectiveFace(name, center, width, height) {
   const geometry = new THREE.PlaneGeometry(width, height);
   const uv = geometry.getAttribute('uv');
@@ -336,7 +263,7 @@ function rearMirror(m, spec, theme) {
   const mx = x + .138, my = y + (spec.open ? .059 : .152), mz = z - .772;
   const width = .213, height = .053;
   // The stalk angles back into the header. Its face uses the supplied rear-camera texture, reversed in U.
-  m.beam([mx + .021, spec.glass[3] - .006, mz - .057], [mx, my + .021, mz - .032], .009, .011, theme.vinyl, 6);
+  m.beam([mx + .021, spec.glass[3] - .006, mz - .057], [mx, my + .021, mz - .032], .009, .011, theme.vinyl, 4);
   m.box(width + .018, height + .016, .026, mx, my, mz, HARD_RUBBER);
   return reflectiveFace('cockpit rear mirror', [mx, my, mz + .014], width, height);
 }
@@ -374,6 +301,7 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
   const frame = new Mesher();
   const driverGlass = windshieldAndDoors(frame, spec, theme);
   dashboard(frame, spec, theme, [w, h], panelPoint);
+  screenCase(frame, spec);
   const rear = rearMirror(frame, spec, theme);
   const side = reflectiveFace('cockpit driver-side mirror', driverGlass.center, driverGlass.width, driverGlass.height);
   side.visible = false;
@@ -383,8 +311,8 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
   const shell = new THREE.Group();
   shell.scale.set(...scale);
   group.add(shell);
-  const trim = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x343b41 });
-  const cabin = new THREE.Mesh(frame.build(), trim);
+  const { material: trim, uniforms: hands } = cabinPaint(spec);
+  const cabin = new THREE.Mesh(cabinMesh(frame, spec), trim);
   cabin.name = 'cockpit trim';
   const hoodPaint = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 46, specular: 0x373d47 });
   const hood = new THREE.Mesh(bonnet(spec), hoodPaint);
@@ -396,8 +324,8 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
   shell.add(windshield.mesh);
 
   const wheelBase = new THREE.Group();
-  wheelBase.position.set(ex, ey - .371, ez - .466);
-  wheelBase.rotation.x = -.235;
+  wheelBase.position.set(...wheelAt(spec.eye));
+  wheelBase.rotation.x = WHEEL_LEAN;
   const wheel = new THREE.Mesh(steeringWheel(spec, theme), trim);
   wheel.name = 'cockpit steering wheel';
   wheelBase.add(wheel);
@@ -435,7 +363,7 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
 
   const parts = [cabin, hood, wheel, panel, needles.mesh, rear, side].filter(Boolean);
   const matteWhite = new THREE.Color(0xffffff);
-  let lastPaint = -1, disposed = false;
+  let lastPaint = -1, disposed = false, lastTime = NaN;
   function update(v, telemetry = {}) {
     if (disposed) return;
     windshield.update(telemetry);
@@ -446,6 +374,13 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
     const throttle = clamp(safe(telemetry?.throttle), -1, 1);
     const steered = clamp(safe(v?.steer) / Math.max(.01, safe(size.maxSteer, .52)), -1, 1);
     wheel.rotation.z = steered ? -steered * (spec.wideWheel ? 1.70 : 1.54) * Math.PI : 0;
+    // Hands follow the wheel, each letting go in turn on a long one.
+    const since = safe(telemetry.time) - lastTime, ease = since >= 0 && since < .3 ? 1 - Math.exp(-since * 14) : 1, grip = hands.uGrip.value;
+    lastTime = safe(telemetry.time);
+    grip.x += (gripAt(wheel.rotation.z, .45) - grip.x) * ease;
+    grip.y += (gripAt(wheel.rotation.z, -.45) - grip.y) * ease;
+    if (telemetry.look) hands.uDriver.value.set((telemetry.look[0] % 6) / 5, (telemetry.look[1] % 10) / 10);
+    hands.uScreen.value = 1 - .72 * darkness;
     const fallbackGear = speed < -.30 || (Math.abs(speed) < .20 && throttle < -.12) ? 'R' : 'D';
     const shownGear = String(v?.driveGear ?? telemetry?.gear ?? fallbackGear).charAt(0).toUpperCase();
     const gear = shownGear && GEARS.includes(shownGear) ? shownGear : fallbackGear;

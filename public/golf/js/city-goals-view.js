@@ -341,7 +341,8 @@ export class CityGoals {
     const action = next.id === 'fare' ? { type: 'job', id: 'parkShuttle', label: 'Take the fare' }
       : pos ? { type: 'map', pos, name: next.title } : null;
     // A beat after the reward banner, so the two don't talk over each other.
-    const send = () => ph.text(from, text, action);
+    // Goals can be finished in any order: whoever has already said this does not say it again.
+    const send = () => { if (!ph.messages?.some((m) => m.from === from && m.text === text)) ph.text(from, text, action); };
     if (ph.later) ph.later(4.5, send); else send();
   }
 

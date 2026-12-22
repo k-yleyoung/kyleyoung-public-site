@@ -197,14 +197,17 @@ ncSurvey('John F Kennedy Avenue', [507.4, 1233.0], [
   // full-width hip-roofed porch on square white columns and piers with white rails; white door
   // between two sashes, house number 424.
   [293583978, [2635, 2636], {
-    style: ncSiding('#6b7891', '#7f7f7b'),
-    fit: ncBase(.55, '#a3a09a'),
-    add: [ncPorch(.0, 1.0, 2.7, 'shed', 4, { face: 'left', hipped: true, railing: true, stepAt: .5, roofRise: .5, postWidth: .32,
+    style: { ...ncSiding('#6b7891', '#7f7f7b'), form: 'one-and-half' },
+    fit: { ...ncBase(.55, '#a3a09a'), parts: sections(3.1352, 241.91, [511.22, 1253.08, 5.1, 8, 4.4, 7, 'gable', 'd'], [511.31, 1251.75, 2.75, 3.2, 4.6, 6.6], [511.31, 1259.28, 7.7, 7.3, 2.9, 5]) },
+    add: [ncPorch(.0, 1.0, 2.7, 'shed', 4, { face: 'left', hipped: true, railing: true, stepAt: .5, roofRise: .45, postWidth: .32,
         colour: ncWhite, postColour: ncWhite, roofColour: '#8a8a86', deckColour: '#8f9190', elevation: .55,
-        postBase: { colour: ncWhite, material: 'siding', width: .48, height: .75, toGrade: true } }),
+        postBase: { colour: ncWhite, material: 'siding', width: .48, height: .75, toGrade: true }, eave: 2.8, datum: 241.91 }),
       ncSash(.2, .9, null, .95, 1.4, 'left'), ncDoor(.5, '#f1efe6', .45, 'left'), ncSash(.79, .9, null, .95, 1.4, 'left'),
-      { ...ncSash(.5, .85, null, 3.35, 1.55, 'left'), gable: true }, { ...ncVent(.5, 5.2, 'left'), shape: 'rect' },
-      ncSash(.2, .9, null, .95, 1.4), ncSash(.5, .9, null, .95, 1.4), ncDrain(.995, 'left')],
+      { ...ncVent(.5, 5.2, 'left'), shape: 'rect' },
+      ncSash(.2, .9, null, .95, 1.4), ncDrain(.995, 'left'),
+      ncSash(.8, .8, null, .95, 1.4),
+      { ...ncSash(.2, .8, null, 3.6, 1.2), gable: true }, { ...ncSash(.5, .8, null, 4.5, 1.0, 'left'), gable: true }],
+    outline: [[515.0, 1250.6], [515.08, 1262.9], [507.78, 1262.95], [507.74, 1255.55], [507.44, 1255.55], [507.41, 1250.65]],
   }],
 ]);
 

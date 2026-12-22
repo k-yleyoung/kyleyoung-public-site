@@ -6,10 +6,9 @@
 //
 // FleetBook is the pure record (tests); AirportFleet draws it, building each model only when the player comes near.
 import * as THREE from 'three';
-import { FLEET, aircraft, disposeAircraft } from './airshow-fleet.js';
+import { FLEET, aircraft, disposeAircraft, prepare } from './airshow-fleet.js';
 import { FAMILY_HANGAR, FAMILY_PLANE, STANDS } from './airport-ground-layout.js';
-import { rampService } from './municipal-flight.js';
-import { Mesher } from './vehicles-view.js';
+import { rampServiceMesh } from './municipal-flight.js';
 import { project, shadow } from './municipal-ramp.js';
 import { boardingReach, isMilitary } from './airport-ground-roll.js';
 
@@ -141,6 +140,7 @@ export class AirportFleet {
       this.book.tidy(focus[0], focus[1], seen);
     }
     const live = this.book.frames;
+    let builds = 1; // one new model a frame, once its shape is there
     for (const [frame, v] of this.views) if (!live.includes(frame)) this.drop(frame, v);
     for (const f of live) {
       const athome = f.spec.id === 'sky' && f.home && this.family;
@@ -152,7 +152,10 @@ export class AirportFleet {
       }
       let v = this.views.get(f);
       if (!want) { if (v) v.model.root.visible = v.shade.visible = false; continue; }
-      if (!v) { v = this.build(f); this.views.set(f, v); }
+      if (!v) {
+        if (!prepare(f.spec.id) || builds-- <= 0) continue;
+        v = this.build(f); this.views.set(f, v);
+      }
       v.model.root.visible = v.shade.visible = true;
       if (v.x !== f.x || v.z !== f.z || v.heading !== f.heading) this.place(f, v);
     }
@@ -161,13 +164,8 @@ export class AirportFleet {
   }
   build(f) {
     const model = aircraft(f.spec, true), shade = shadow(model);
-    Object.assign(shade.material, { transparent: true, opacity: 0.5, depthWrite: false });
-    shade.material.color.setHex(0x262b31);
-    if (f.spec.id === 'jumbo' && f.home) {
-      const services = new Mesher();
-      rampService(services);
-      model.root.add(new THREE.Mesh(services.build(), model.body.material));
-    }
+    if (f.spec.id === 'jumbo' && f.home) model.root.add(rampServiceMesh(model));
+    if (f.spec.id === 'sky') Object.assign(model.rig, { pitch: -0.35, dirty: true }); // the elevator hangs with nobody at the yoke
     model.update(0, 0, 0, true);
     model.root.name = `${f.spec.name} parked`;
     model.root.userData.frame = f.id;
@@ -178,7 +176,9 @@ export class AirportFleet {
     const y = this.level(f.x, f.z) - 0.025;
     v.model.root.rotation.set(0, -f.heading, 0);
     v.model.root.position.set(f.x, y, f.z);
-    project(v.shade, v.model, y);
+    // the paving falls away a little under a big aircraft: lay the shadow along it
+    const r = Math.min(12, f.spec.span * 0.3), at = (x, z) => this.level(f.x + x, f.z + z);
+    project(v.shade, v.model, y, [(at(r, 0) - at(-r, 0)) / (2 * r), (at(0, r) - at(0, -r)) / (2 * r)]);
     v.x = f.x; v.z = f.z; v.heading = f.heading;
   }
   drop(frame, v) {

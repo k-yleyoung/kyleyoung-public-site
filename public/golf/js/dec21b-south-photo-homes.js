@@ -559,7 +559,8 @@ const light = [
     style: { wall: 'metal', wallColour: '#4c5054', roofColour: '#d0d3d3', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#f1f1ee', garage: { type: 'none' }, porch: 'none', shutters: null, chimney: 'none' } }],
   // Storey-and-a-half in light blue lap, brown shingles, white trim, a shed dormer (1453, 847, 1449).
   [111608994, { street: 'Cowgill Street', camera: [-98.46, 3260.97], views: [1453, 847, 1449],
-    style: { wall: 'siding', wallColour: '#9fb0c6', roofColour: '#75614f', trim: '#f1f1ee', form: 'one-and-half', garage: { type: 'none' }, shutters: null, chimney: 'none', dormers: { count: 1, style: 'shed' } } }],
+    style: { wall: 'siding', wallColour: '#9fb0c6', roofColour: '#75614f', trim: '#f1f1ee', form: 'one-and-half', garage: { type: 'none' }, shutters: null, chimney: 'none', dormers: { count: 0 } },
+    add: [] }],
   // Tan lap house with a cream gable, white steel roof, gabled porch over a brown wood deck (845, 848, 1734).
   [695491910, { street: 'Smith Street', camera: [-46.52, 3260.88], views: [845, 848, 1734],
     style: { wall: 'siding', wallColour: '#c5b593', wall2: { material: 'siding', colour: '#e6ddc4', where: 'gables' }, roofColour: '#d9dad7', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#f1f0ea', garage: { type: 'none' }, porch: 'portico', porchPosts: '#6d4b38', shutters: null, chimney: 'none' } }],
