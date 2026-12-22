@@ -255,8 +255,8 @@ export class StreetJobs {
 
   /** What a trip pays, rough and perfect. */
   pays(trip) {
-    const share = (situationPay(trip.situation) ?? 1) * (trip.share ?? 1);
-    return [Math.round(trip.pay * share), Math.round((trip.pay + trip.bonus) * share)];
+    const share = (onTime) => (situationPay(trip.situation, onTime) ?? 1) * (trip.share ?? 1);
+    return [Math.round(trip.pay * share(false)), Math.round((trip.pay + trip.bonus) * share(true))];
   }
 
   /** Go again from the last stop you made, beside a car that is lent to you. */

@@ -244,3 +244,10 @@ test('a rider complains about the driving three times at most, never in the same
   assert.ok(!rough.some((t) => t.includes(tender.lines[1])));
   assert.ok(smooth.some((t) => t.includes(tender.lines[1])));
 });
+
+test('the price of a rush starts at the plain fare, which is what arriving late pays', () => {
+  const { jobs } = game();
+  const plain = jobs.pays(PLANS[0]), rush = jobs.pays({ ...PLANS[0], situation: 'hurry' }), tender = jobs.pays({ ...PLANS[0], situation: 'tender' });
+  assert.equal(rush[0], plain[0]);
+  assert.ok(rush[1] > plain[1] && tender[0] > plain[0]);
+});
