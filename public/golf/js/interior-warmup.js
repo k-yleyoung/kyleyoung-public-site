@@ -54,11 +54,19 @@ function geometry(normals, colours) {
  * @param {THREE.Scene} scene the interior scene, with its lights and people
  * @param {THREE.Camera} camera
  * @param {object} [people] the interior people, whose wounds have materials of their own
+ * Runs one task later: city.js hands over the city's last programs right after it has made Roam, and the
+ * loading screen waits for those. The rooms' go in behind them, before the screen lifts, and hold nothing up.
  * @returns {{group: THREE.Group, ready: Promise<boolean>, ms: number}|null} kept by the caller for as long as the game runs
  */
 export function warmInteriors(renderer, scene, camera, people = null) {
   if (typeof renderer?.compileAsync !== 'function' || typeof document === 'undefined') return null;
-  const t0 = performance.now(), group = new THREE.Group(), map = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  const kept = { group: new THREE.Group(), ready: null, ms: 0 };
+  kept.ready = new Promise((done) => setTimeout(done, 0)).then(() => compileRooms(renderer, scene, camera, people, kept));
+  return kept;
+}
+
+function compileRooms(renderer, scene, camera, people, kept) {
+  const t0 = performance.now(), { group } = kept, map = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
   map.colorSpace = THREE.SRGBColorSpace; map.needsUpdate = true;
   const shapes = { full: geometry(true, 3), fade: geometry(true, 4), bare: geometry(false, 3), bareFade: geometry(false, 4) };
   const meshes = (rows) => rows.map(([m, shape = 'full', many = false]) => many ? new THREE.InstancedMesh(shapes[shape], m, 1) : new THREE.Mesh(shapes[shape], m));
@@ -84,5 +92,6 @@ export function warmInteriors(renderer, scene, camera, people = null) {
     renderer.setRenderTarget(target);
     scene.remove(group);
   }
-  return { group, ready: Promise.all(jobs).then(() => jobs.length === SETS.length, () => false), ms: performance.now() - t0 };
+  kept.ms = performance.now() - t0;
+  return Promise.all(jobs).then(() => jobs.length === SETS.length, () => false);
 }
