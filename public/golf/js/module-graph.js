@@ -432,6 +432,7 @@ export const CITY_MODULES = [
   './street-readout.js',
   './city-navigation.js',
   './roam-map.js',
+  './stamina.js',
   './gta-icons.js',
   './touch-layout.js',
   './car-signals.js',

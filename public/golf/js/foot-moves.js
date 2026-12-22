@@ -4,6 +4,7 @@ import { AVATAR, dodgeAvatar } from './avatar.js';
 import { planClimb } from './climb.js';
 import { cameraDistance, shoulderPoint } from './roam-core.js';
 import { findCover } from './cover.js';
+import { sprintLoss } from './stamina.js';
 
 /**
  * This frame's input for avatarStep: run by default, Shift sprints, Alt walks. Aiming walks and squares the body to
@@ -18,7 +19,7 @@ export function footInput(roam, i, move) {
     dodgeAvatar(roam.avatar, move);
     jump = false;
   }
-  return { move, run: !walk, sprint: !!i.run && !walk && !hip && !(roam.fightBusy > 0), jump, crouch: !!i.crouch,
+  return { move, run: !walk, sprint: !!i.run && !walk && !hip && !(roam.fightBusy > 0), jump, crouch: !!i.crouch, tired: sprintLoss(roam.stamina),
     face: facing ?? (aiming || hip ? roam.cam.yaw : null), aim: !!roam.aiming, blind: hip && !aiming, look: roam.cam.yaw, assist: true };
 }
 

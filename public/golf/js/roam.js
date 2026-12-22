@@ -37,6 +37,7 @@ import { RoadsideAssist } from './roadside-assist-view.js';
 import { SURFACE, graphicsQuality, saveGraphicsQuality } from './config.js';
 import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR, struckByVehicle } from './avatar.js';
 import { footCamera, footInput, moveLabels } from './foot-moves.js';
+import { stamina } from './stamina.js';
 import { aimHelp } from './aim-help.js';
 import { footEnv } from './foot-solids.js';
 import { readPad, PadEdges, firstPad } from './gamepad.js';
@@ -786,7 +787,7 @@ export class Roam {
     if (env === this.env) env = this.footEnv = a.swimming ? env : footEnv(this, a); // foot-solids.js: parked cars and the like
     const input = footInput(this, i, move); // foot-moves.js
     const glide = this.inside?.rink?.step(a, input, dt);
-    if (!glide) avatarStep(a, input, env, dt);
+    if (!glide) { avatarStep(a, input, env, dt); stamina(this, input, dt); }
     else if (typeof glide === 'string') this.hud.showNotice(glide, 2);
     if (this.inside?.layout.stair) {
       const floor = stairLanding(this.inside.layout, wasZ, a.x, a.z);
@@ -3224,7 +3225,7 @@ export class Roam {
     const turbo = v && (v.boosting || (v.boost != null && v.boost < 0.99)) ? ` · ${v.boosting ? 'TURBO ' : 'Boost '}${Math.round((v.boost ?? 1) * 100)}%` : '';
     hud.setSpeed(v ? (v.wrecked ? 'Wrecked' : `${core.speedText(v.speed)}${gear ? ` · ${gear}` : ''}${turbo}${altitude}${wet}${condition < 100 ? ` · ${condition}%` : ''}`) : '');
     const driving = v && v.kind !== 'heli' && v.kind !== 'cart';
-    hud.showInstruments?.(driving && !(p.seat > 0) ? v : null, condition, wet.slice(3), v?.wrecked ? 2 : this.indicators.side);
+    hud.showInstruments?.(driving && !(p.seat > 0) ? v : null, condition, wet.slice(3), v?.wrecked ? 2 : this.indicators.side, v ? null : this.stamina);
     hud.setDrift?.(v && !(p.seat > 0) && v.kind !== 'heli' && v.kind !== 'cart' && !v.wrecked ? this.driftChain.view() : null);
     const highBeams = v && !(p.seat > 0) && v.kind !== 'heli' && !v.wrecked ? this.highBeams : null;
     hud.setHighBeams(highBeams);

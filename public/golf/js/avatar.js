@@ -838,7 +838,7 @@ function substep(a, input, env, h) {
   let speed;
   if (a.swimming) speed = assist ? 2.35 : AVATAR.swim;
   else {
-    const base = input?.sprint ? 9.2 : input?.run ? (assist ? 6.6 : AVATAR.run) : (assist ? 2.65 : AVATAR.walk);
+    const base = input?.sprint ? 9.2 - (input.tired || 0) : input?.run ? (assist ? 6.6 : AVATAR.run) : (assist ? 2.65 : AVATAR.walk);
     speed = (low ? (input?.run ? FEEL.crouchRun : FEEL.crouchWalk) : base) * (water ? wadeFactor(water.depth) : 1);
   }
   // Absorbing a landing: slowed in proportion to how hard it was, easing off as the legs straighten.
@@ -1027,7 +1027,7 @@ function animFor(a) {
  * absorbed (landing, recover; a forward roll at speed after a big drop). While `knocked` (knockAvatar)
  * the input is ignored until the body has landed, slid to rest and got up.
  * @param {Avatar} a
- * @param {{move?: [number, number], run?: boolean, jump?: boolean, crouch?: boolean, assist?: boolean}} input move is a world-space
+ * @param {{move?: [number, number], run?: boolean, sprint?: boolean, tired?: number, jump?: boolean, crouch?: boolean, assist?: boolean}} input move is a world-space
  *   vector of length 0..1 (see moveFromInput); jump while it is true and the avatar stands (so pass
  *   a press edge for one jump); run is ignored while swimming; crouch is a press; face: a heading to keep
  *   squared to while moving any way; assist: the player's own quicker body (FEEL)
