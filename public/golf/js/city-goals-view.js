@@ -4,10 +4,12 @@
 // wallet's town save (town-progress.js), so every payment goes through TownLife.update.
 import { h } from './hud-roam.js';
 import { distanceText, drivingInstruction } from './city-navigation.js';
-import { GOALS, LANDMARKS, LANDMARK_FEE, RANKS, currentGoal, goalPoints, landmarksNear, newlyDone, rankFor } from './city-goals.js';
+import { GOALS, LANDMARKS, LANDMARK_FEE, RANKS, currentGoal, goalPoints, landmarksNear, newlyDone, rankFor, suggestGoal } from './city-goals.js';
+import { DAY_BONUS, dayCounts, dayNumber, dayProgress } from './town-tally.js';
 import { streetJobCount } from './street-jobs.js';
 import { streetJobStop } from './street-job-plans.js';
 import { POSTCARDS } from './postcard-trail.js';
+import { start as MOONLIGHT } from './moonlight-run.js';
 
 const COLOUR = '#f2c46d';
 const POSTCARD_KEY = 'cta.postcard.v1.';
@@ -18,9 +20,13 @@ const btn = (text, onclick, disabled = false, primary = false) =>
 const TASKS = {
   phone: { keys: 'Press N to take out your phone.', pad: 'Hold up on the D-pad to take out your phone.', touch: 'Tap the phone button to take out your phone.' },
   map: { keys: 'Press M to open the city map.', pad: 'Press Start, then City map.', touch: 'Tap the minimap to open the city map.' },
-  fare: 'Take a Street job: Menu → Street jobs, or answer a courier text.',
+  fare: { keys: 'Press E beside Nora at the bay, or stop in it and honk (B).', pad: 'Press Y beside Nora at the bay, or stop in it and honk.', touch: 'Tap Use beside Nora at the bay, or stop in it and honk.' },
   slicedBread: 'Head downtown to the Sliced Bread welcome center.',
-  townJob: 'Menu → Goals → Jobs: take any job and follow its marker.',
+  townJob: 'Menu → Goals → Jobs lists the nearest job first.',
+  golf: 'Play three holes from the first tee. The club pays by the hole.',
+  escape: 'Get seen, get chased, get away. Alleys and lots hide you.',
+  flight: 'Menu → Town guide → Airport, then Take off.',
+  tape: 'Menu → Town guide → Story has June’s next chapter.',
   fastLane: 'Finish a game of bowling, pool or an arcade cabinet.',
   postcard: 'Menu → Postcard hunt, then frame the courthouse.',
   wheels: 'Buy a car at Randy’s lot or in the phone’s Autos app.',
@@ -39,7 +45,7 @@ const NUDGES = {
   fare: ['Grand River Courier', 'New in town? We pay drivers. Nora needs a lift from the Country Club bay to Simpson Park. Smooth, quick trips earn a bonus.'],
   slicedBread: ['Cora · Park & Putt', 'Been downtown yet? The Home of Sliced Bread is where it all started in 1928. Landmarks like that pay a finder’s fee, too.'],
   townJob: ['Chillicothe Job Center', 'Paid town jobs are posted in Menu → Goals → Jobs and on our computers: deliveries, scorecards, a park passport and more. Each one shows you where to go.'],
-  done: ['Cora · Park & Putt', 'You know your way around now! Menu → Goals has the next steps: your own car, a home, the Washington Street Tape and landmarks to find.'],
+  done: ['Cora · Park & Putt', 'You know your way around now! There is always something on the card at the top of your screen, and Menu → Goals has today’s list, your own car, a home and the Washington Street Tape.'],
 };
 
 /** Snapshot of the player's progress for GOALS[].done. Getters, so a goal only reads what it needs. */
@@ -50,15 +56,33 @@ export function goalSnapshot(goals, roam, town, session, found = []) {
     phoneOpened: !!session.phoneOpened,
     mapOpened: !!session.mapOpened,
     get streetTrips() { return streetJobCount(t.streetJobs); },
-    get townJobs() { return Object.values(t.jobs ?? {}).reduce((sum, n) => sum + (n || 0), 0); },
+    // The Moonlight Bank heads the same list, so cracking it counts as a job (once).
+    get townJobs() { return Object.values(t.jobs ?? {}).reduce((sum, n) => sum + (n || 0), 0) + (t.moonlight ? 1 : 0); },
+    get holes() { return t.tally?.holes ?? 0; },
+    get flights() { return t.tally?.flights ?? 0; },
+    get escapes() { return t.tally?.escapes ?? 0; },
     get best() { return t.best ?? {}; },
     get postcards() { return session.postcards ?? 0; },
     get carsOwned() { return (t.bays ?? []).filter(Boolean).length + (session.phoneCars?.() ?? 0); },
     get homesOwned() { return session.phoneHomes?.() ?? (t.property?.homes?.length ?? 0); },
     get circuits() { return Object.keys(t.circuits ?? {}).length; },
-    get tapeChapter() { return t.tape?.chapter ?? 0; },
+    get tapeChapter() { return Math.max(t.tape?.chapter ?? 0, t.tape?.resume ?? 0); },
     landmarks: new Set([...goals.landmarks, ...found]),
   };
+}
+
+/** [[strokes, par], ...] for the holes this player has finished themselves, the one just holed included. */
+export function roundCard(round, me, hole) {
+  const id = round.players?.some((p) => p.id === me) ? me : round.players?.[0]?.id;
+  if (id == null || !round.list) return null;
+  const card = [];
+  round.list.forEach((h, i) => {
+    const now = i === round.holeIndex ? round.current?.[id] : null;
+    const strokes = now ? (now.holed ? now.strokes : null) : i < round.holeIndex ? round.cards?.[id]?.[i] : null;
+    const par = h.par ?? hole?.par;
+    if (Number.isInteger(strokes) && Number.isInteger(par)) card.push([strokes, par]);
+  });
+  return card;
 }
 
 export class CityGoals {
@@ -77,6 +101,38 @@ export class CityGoals {
     this.first = true;
     this.route = null;
     this.spots = this.landmarkSpots();
+    this.skipped = new Set(); // suggestions passed over this session
+    this.air = 0;
+    // Flights and golf rounds step outside the town's own tick (roam.js), so they are watched from here.
+    this.r.on?.('tick', (dt) => this.watch(dt));
+  }
+
+  /** Log a flight after half a minute in the air, and pay the club's purse when a round is left. */
+  watch(dt) {
+    const r = this.r;
+    if (r.paused) return;
+    if (r.flight?.active) {
+      if (r.flight.state?.altitude > 25) this.air += dt;
+    } else if (this.air) {
+      if (this.air >= 30) void this.town.update({ type: 'flight-log' });
+      this.air = 0;
+    }
+    if (r.player.mode === 'golf') {
+      const round = r.game?.round;
+      if (round && !r.game.practice) this.card = roundCard(round, r.game.session?.me, r.game.hole) ?? this.card;
+    } else if (this.card) {
+      const holes = this.card;
+      this.card = null;
+      if (holes.length) void this.purse(holes);
+    }
+  }
+
+  async purse(holes) {
+    const result = await this.town.update({ type: 'golf-purse', holes });
+    if (result.status !== 'purse-paid') return;
+    this.r.hud.showNotice('Club purse · ' + result.holes + (result.holes === 1 ? ' hole' : ' holes')
+      + (result.pars ? ', ' + result.pars + ' at par or better' : '') + ' · +$' + result.delta, 5);
+    this.r.game?.sound?.play?.('city-complete');
   }
 
   get state() { return this.town.state.goals; }
@@ -121,7 +177,93 @@ export class CityGoals {
     if (!goals.claimed.includes('postcard')) this.postcardCount();
     const done = newlyDone(goals, goalSnapshot(goals, r, this.town.state, this.session, found));
     if (found.length || done.length) void this.settle(found, done);
-    else this.first = false;
+    else {
+      this.first = false;
+      void this.today();
+    }
+  }
+
+  /** The starters are done: open the day's list, and pay each line as it is finished. */
+  async today() {
+    const state = this.town.state;
+    if (currentGoal({ ...this.state, tracked: null })) return;
+    const day = dayNumber();
+    if (state.today.day !== day) {
+      this.busy = true;
+      try {
+        if ((await this.town.update({ type: 'day-open', day })).status === 'day-opened') this.announceDay();
+      } catch { /* storage is off: no list today */ } finally { this.busy = false; }
+      return;
+    }
+    const line = dayProgress(state.today, dayCounts(state)).find((l) => !l.paid && l.have >= l.pick.need);
+    if (!line) return;
+    this.busy = true;
+    try {
+      const paid = await this.town.update({ type: 'day-claim', id: line.pick.id });
+      if (paid.status !== 'day-paid') return;
+      this.suggested = null;
+      const say = () => {
+        this.r.hud.showNotice(paid.all ? 'Today’s list finished · +$' + paid.delta + (paid.streak > 1 ? ' · ' + paid.streak + ' days running' : '')
+          : 'Today · ' + line.pick.title + ' · +$' + paid.delta, 5);
+        this.r.game?.sound?.play?.('city-complete');
+      };
+      setTimeout(say, 2600); // after the banner for the thing itself
+    } catch { /* not saved: it is offered again */ } finally { this.busy = false; }
+  }
+
+  announceDay() {
+    const lines = dayProgress(this.town.state.today, dayCounts(this.town.state)).map((l) => l.pick.title.charAt(0).toLowerCase() + l.pick.title.slice(1));
+    const text = 'On today’s list: ' + lines.join(', ') + '. All three pays $' + DAY_BONUS + ' extra, and more every day you keep it up.';
+    if (this.r.phone?.later) this.r.phone.later(12, () => this.r.phone.text('Cora · Park & Putt', text));
+    else this.r.hud.toast('Today’s list is up in Goals', 'good');
+  }
+
+  /**
+   * What the HUD offers when nothing else is going on: the rest of today's list and the next goals,
+   * closest first; then a landmark nobody has shown you. It holds until it is done or passed over.
+   */
+  suggestion() {
+    const state = this.town.state;
+    const p = this.r.player;
+    const held = this.suggested;
+    if (held && this.r.time < held.check) return held; // the HUD asks every frame
+    if (held && this.r.time < held.until && !this.suggestionDone(held)) { held.check = this.r.time + 0.5; return held; }
+    const far = (goal) => {
+      const at = this.where(goal);
+      return at ? Math.hypot(at[0] - p.x, at[1] - p.z) : null;
+    };
+    const open = dayProgress(state.today, dayCounts(state)).filter((l) => !l.paid && !this.skipped.has('day:' + l.pick.id)).map((l) => l.pick);
+    const daily = open.sort((a, b) => (far(a) ?? 4000) - (far(b) ?? 4000))[0];
+    const goal = suggestGoal(this.state, far, this.skipped);
+    let next = null;
+    if (daily && (!goal || (far(daily) ?? 4000) <= (far(goal) ?? 4000) * 1.5)) next = { id: 'day:' + daily.id, day: daily.id, item: daily };
+    else if (goal) next = { id: goal.id, item: goal };
+    else if (daily) next = { id: 'day:' + daily.id, day: daily.id, item: daily };
+    else {
+      let near = Infinity;
+      for (const l of LANDMARKS) {
+        const at = this.spots.get(l.id);
+        if (!at || this.state.landmarks.includes(l.id) || this.skipped.has('mark:' + l.id)) continue;
+        const d = Math.hypot(at[0] - p.x, at[1] - p.z);
+        if (d < near) { near = d; next = { id: 'mark:' + l.id, landmark: l.id, item: { title: 'Find a landmark', hint: l.clue, reward: LANDMARK_FEE, where: { landmark: l.id } } }; }
+      }
+    }
+    this.suggested = next && { ...next, until: this.r.time + 240, check: this.r.time + 0.5 };
+    return this.suggested;
+  }
+
+  suggestionDone(s) {
+    if (s.landmark) return this.state.landmarks.includes(s.landmark);
+    if (s.day) return this.town.state.today.paid.includes(s.day) || !dayProgress(this.town.state.today, dayCounts(this.town.state)).some((l) => l.pick.id === s.day);
+    return this.state.claimed.includes(s.id);
+  }
+
+  /** "Something else": the HUD offers the next idea instead. */
+  skip() {
+    if (this.suggested) this.skipped.add(this.suggested.id);
+    this.suggested = null;
+    if (!this.suggestion()) { this.skipped.clear(); this.suggested = null; }
+    this.route = null;
   }
 
   async settle(found, done) {
@@ -210,11 +352,27 @@ export class CityGoals {
       return this.marks.get(w.landmark);
     }
     if (w.stop) return streetJobStop(w.stop)?.pos ?? null;
+    if (w.fare || w.job) {
+      // The nearest one moves with the player; hold each answer a while so the marker does not hop about.
+      const key = w.fare ? 'fare' : 'job';
+      this.near ??= {};
+      const held = this.near[key];
+      if (held && this.r.time < held.until) return held.pos;
+      const { x, z } = this.r.player;
+      const pos = w.fare ? this.r.streetJobs?.nearestOffer?.(x, z)?.stops[0].pos ?? null : this.town.nearestJob?.()?.pos ?? null;
+      this.near[key] = { pos, until: this.r.time + 45 };
+      return pos;
+    }
+    if (w.place === 'moonlight') return MOONLIGHT;
     if (w.place === 'circuit') return this.r.circuit?.plan?.gates?.[0]?.pos ?? null;
     return this.town.atlas?.place(w.place)?.pos ?? null;
   }
 
   task(goal) {
+    if (goal.id === 'townJob') {
+      const job = this.town.nearestJob?.();
+      if (job) return 'Nearest: ' + job.name + ' at ' + job.place + ', $' + job.pay + '. Take it in Menu → Goals → Jobs.';
+    }
     const t = TASKS[goal.id];
     if (!t) return goal.hint;
     return typeof t === 'string' ? t : t[this.r.device] ?? t.keys;
@@ -234,12 +392,15 @@ export class CityGoals {
     const r = this.r, p = r.player;
     const goals = this.state;
     if (!goals || p.mode === 'golf' || p.mode === 'interior') return null;
-    const goal = currentGoal(goals);
+    if (r.heatState?.level && r.chase?.getaway) return r.chase.getaway(); // police-chase.js: how to get away
+    const idea = currentGoal(goals) ? null : this.suggestion();
+    const goal = idea?.item ?? currentGoal(goals);
     if (!goal || (goal.id === 'cora' && r.teeFavor && !r.teeFavor.unlocked)) return null; // First Tee Favor guides itself
     const index = GOALS.indexOf(goal) + 1;
     const pos = this.where(goal);
-    const base = { title: goal.title, text: this.task(goal), active: true, personalRoute: true, colour: COLOUR, goal: goal.id };
-    if (!pos) return { ...base, detail: this.progress(goal) ?? 'Goal ' + index + ' · $' + goal.reward };
+    const base = { title: (idea ? (idea.day ? 'Today · ' : 'Next · ') : '') + goal.title, text: idea?.day || idea?.landmark ? goal.hint : this.task(goal),
+      active: true, personalRoute: true, colour: COLOUR, goal: goal.id };
+    if (!pos) return { ...base, detail: this.progress(goal) ?? (index ? 'Goal ' + index + ' · $' : '$') + goal.reward };
     const direct = Math.hypot(p.x - pos[0], p.z - pos[1]);
     const navigation = direct > 12 ? this.navigation(pos) : null;
     const v = p.mode === 'vehicle' ? r.myVehicle() : null;
@@ -269,6 +430,17 @@ export class CityGoals {
     } else this.town.guide();
   }
 
+  /** Put one of today's lines on the HUD until it is done. */
+  async show(id, item) {
+    if (this.state.tracked) await this.town.update({ type: 'goal-track', id: null });
+    this.skipped.delete(id);
+    this.suggested = { id, day: item.id, item, until: Infinity, check: 0 };
+    this.route = null;
+    this.town.waypoint = null;
+    this.town.close();
+    this.r.hud.toast('Tracking · ' + item.title);
+  }
+
   /** The Goals tab of the town guide. */
   page(content) {
     const goals = this.state;
@@ -276,6 +448,7 @@ export class CityGoals {
     const rank = rankFor(points);
     const total = GOALS.length + LANDMARKS.length;
     const current = currentGoal(goals);
+    const idea = current ? null : this.suggestion();
     const bar = h('progress', { max: String(total), value: String(points), 'aria-label': 'Goals and landmarks complete',
       style: 'width:100%;height:10px;accent-color:' + COLOUR });
     content.push(
@@ -283,6 +456,20 @@ export class CityGoals {
       bar,
       h('p', { class: 'town-hint', text: rank.next ? rank.toNext + ' more to become ' + rank.next + '. Goals pay a reward once; landmarks pay a $' + LANDMARK_FEE + ' finder’s fee.'
         : 'Every goal and landmark found. Chillicothe is yours.' }));
+    const { today } = this.town.state;
+    const lines = dayProgress(today, dayCounts(this.town.state));
+    if (lines.length) {
+      content.push(h('h2', { text: 'Today’s list' + (today.streak > 1 ? ' · ' + today.streak + ' days running' : '') }));
+      for (const { pick, paid, have } of lines) {
+        const here = idea?.day === pick.id;
+        content.push(h('article', { class: 'town-row', 'data-day': pick.id, style: paid ? 'opacity:.62' : '' },
+          h('div', {}, h('strong', { text: (paid ? '✓ ' : '') + pick.title + ' · $' + pick.reward }), h('p', { text: pick.hint }),
+            pick.need > 1 && !paid ? h('small', { text: have + ' / ' + pick.need }) : null),
+          paid ? h('small', { text: 'Done' }) : here ? btn('Something else', () => { this.skip(); this.town.guide(); })
+            : btn('Show on HUD', () => { void this.show('day:' + pick.id, pick); })));
+      }
+      content.push(h('p', { class: 'town-hint', text: 'A new list every day. Finish all three for $' + DAY_BONUS + ' more.' }), h('h2', { text: 'Goals' }));
+    }
     for (const goal of GOALS) {
       const claimed = goals.claimed.includes(goal.id);
       const tracked = current?.id === goal.id;
@@ -294,6 +481,7 @@ export class CityGoals {
           h('p', { text: goal.hint }),
           progress ? h('small', { text: progress }) : null),
         claimed ? h('small', { text: 'Done' })
+          : idea?.id === goal.id ? btn('Something else', () => { this.skip(); this.town.guide(); })
           : tracked ? btn(goals.tracked === goal.id ? 'Stop tracking' : 'On your HUD', () => this.track(null), goals.tracked !== goal.id)
           : btn(located ? 'Track' : 'Show on HUD', () => this.track(goal.id))));
     }

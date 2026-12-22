@@ -2155,6 +2155,8 @@ export class Roam {
     for (const t of this.tees) if (near(t[0], t[1], 6)) out.push({ kind: 'golf', id: 'tee', x: t[0], z: t[1] });
     for (const start of this.golfStarts ?? []) if (near(start.x, start.z, 6)) out.push(start);
     for (const practice of this.golfPractice ?? []) if (near(practice.x, practice.z, 6)) out.push(practice);
+    const fare = this.streetJobs?.candidate(p, out.length); // street-jobs-view.js: a waiting rider, or another try
+    if (fare) out.push(fare);
     return out;
   }
 
@@ -2189,6 +2191,7 @@ export class Roam {
     else if (t.kind === 'train') this.trains?.interact(t.target); // train-roam.js
     else if (t.kind === 'register') this.startRegister();
     else if (t.kind === 'armory') this.openArmory();
+    else if (t.kind === 'mission' && t.target.fare) void this.streetJobs.take(t.target);
     else if (t.kind === 'mission') this.firstTeeEvent(this.teeFavor?.interact(t.id, this.player));
     else if (t.kind === 'pedestrian') {
       if (this.systems.authority === 'client') this.net?.requestPedestrianCash(t.id);

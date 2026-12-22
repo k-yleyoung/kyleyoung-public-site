@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LocalWallet, WALLET_KEY } from '../../public/golf/js/roam-economy.js';
+import { CHAPTERS as ALL_CHAPTERS, EDITION_END, FIELD_SOUNDS, TAPE_CHAPTERS, chapterDialogue, readTape } from '../../public/golf/js/town-tape.js';
+import { FIELD_STEPS, TAKE_SECONDS, TapeField, rushTime } from '../../public/golf/js/town-tape-field.js';
+import { LANDMARKS } from '../../public/golf/js/city-goals.js';
 import { activeStep, readTown } from '../../public/golf/js/town-progress.js';
 import { PlatformSet } from '../../public/golf/js/town-platform.js';
 import { CUTS, DIAL } from '../../public/golf/js/town-tape.js';
@@ -126,4 +129,105 @@ test('a Platform Set scores both timing windows and saves only the best complete
   await a.updateTown({ type: 'score', id: 'lift', score: good.score });
   await a.updateTown({ type: 'score', id: 'lift', score: bad.score });
   assert.equal(create().town.best.lift, good.score);
+});
+
+test('the last two chapters follow the first edition, and recording another edition gives the story back', async () => {
+  const wallet = profiles(), a = wallet();
+  const start = (type, id) => a.updateTown({ type, id });
+  const step = () => a.updateTown({ ...a.town.active, type: 'job-step' });
+  a.town.tape = Object.assign(readTape({ chapter: EDITION_END, side: 'pins', aired: ['pins'] }));
+  await a.updateTown({ type: 'job-start', id: 'hotReel' });
+  assert.equal(a.town.active, null, 'chapters open in order');
+  const town = readTown({ tape: { chapter: EDITION_END, side: 'pins', aired: ['pins'] } });
+  assert.equal(TAPE_CHAPTERS[town.tape.chapter], 'townVoices', 'an old finished story goes on from where it stopped');
+  // Play both through.
+  const db = new Map([[WALLET_KEY, JSON.stringify({ cash: 0, readyAt: 0, town })]]);
+  let queue = Promise.resolve();
+  const b = new LocalWallet({ getItem: (k) => db.get(k), setItem: (k, v) => db.set(k, v) }, (fn) => (queue = queue.then(fn)));
+  for (const id of ['townVoices', 'hotReel']) {
+    assert.equal((await b.updateTown({ type: 'job-start', id })).status, 'started');
+    for (let i = 0; i < ALL_CHAPTERS[id].steps.length; i++) await b.updateTown({ ...b.town.active, type: 'job-step' });
+    assert.equal(b.town.active, null, id);
+  }
+  assert.equal(b.cash, ALL_CHAPTERS.townVoices.pay + ALL_CHAPTERS.hotReel.pay);
+  assert.equal(b.town.tape.chapter, TAPE_CHAPTERS.length);
+  assert.equal((await b.updateTown({ type: 'new-edition', id: 'fieldRecording' })).status, 'started');
+  assert.equal(b.town.tape.resume, TAPE_CHAPTERS.length);
+  assert.equal(readTown(JSON.parse(db.get(WALLET_KEY)).town).tape.resume, TAPE_CHAPTERS.length, 'kept across a reload');
+  void start; void step;
+});
+
+test('every step out in town has a real landmark, a line for the tape and words for June', () => {
+  const places = new Set(LANDMARKS.map((l) => l.id));
+  for (const [id, chapter] of Object.entries(ALL_CHAPTERS)) chapter.steps.forEach(([at, type], i) => {
+    if (type === 'record') assert.ok(places.has(at) && FIELD_SOUNDS[at], id + ' ' + at);
+    if (type === 'producer') assert.ok(chapterDialogue(id, i, type).length > 20);
+  });
+  assert.ok(Object.values(ALL_CHAPTERS).some((c) => c.steps.some(([, type]) => type === 'shake')));
+  assert.ok(rushTime(1300) > 60 && rushTime(1300, 1) > rushTime(1300), 'a second try gets longer');
+});
+
+function field(step, player = {}) {
+  const calls = [];
+  const said = [];
+  const r = { time: 0, player: { mode: 'foot', x: 0, z: 0, ...player }, avatar: { vx: 0, vz: 0 }, heatState: { level: 0 }, car: null,
+    myVehicle() { return this.car; }, hud: { showJobLine: (t) => said.push(t), showNotice: (t) => said.push(t), toast: (t) => said.push(t) },
+    chase: { reportCrime: () => { r.heatState.level = 1; } } };
+  const town = { r, doors: { cinema: {} }, goals: { spots: new Map([['courthouse', [0, 0, 40]]]) }, arrival: () => [0, 500],
+    atlas: { routeFor: (p, [x, z]) => ({ distance: Math.hypot(p.x - x, p.z - z), route: [] }) }, advance: () => calls.push(step[1]) };
+  const own = new TapeField(town);
+  return { r, own, calls, said, run: (seconds, dt = 0.1) => { for (let t = 0; t < seconds; t += dt) own.tick(step, { run: 'a', stage: 1 }, dt); } };
+}
+
+test('a recording needs you standing still at the place, on foot and unwanted', () => {
+  assert.deepEqual([...FIELD_STEPS], ['record', 'rush', 'shake']);
+  const f = field(['courthouse', 'record', '']);
+  f.r.avatar.vx = 2; f.run(TAKE_SECONDS + 2);
+  assert.equal(f.calls.length, 0, 'walking about is noise');
+  f.r.avatar.vx = 0; f.r.heatState.level = 1; f.run(TAKE_SECONDS + 2);
+  f.r.heatState.level = 0; f.r.player.mode = 'vehicle'; f.run(TAKE_SECONDS + 2);
+  f.r.player.mode = 'foot'; f.r.player.x = 80; f.run(TAKE_SECONDS + 2);
+  assert.equal(f.calls.length, 0);
+  f.r.player.x = 5; f.run(TAKE_SECONDS / 2);
+  assert.equal(f.calls.length, 0);
+  f.run(TAKE_SECONDS / 2 + 0.3);
+  assert.ok(f.calls.length >= 1);
+});
+
+test('a race starts with the car, and a missed clock starts again with more time instead of failing', () => {
+  const f = field(['cinema', 'rush', '']);
+  f.run(5);
+  assert.equal(f.own.limit, 0, 'nothing runs on foot');
+  f.r.player.mode = 'vehicle';
+  f.r.car = { kind: 'car', x: 0, z: 0, speed: 12 };
+  f.run(1);
+  const first = f.own.limit;
+  assert.equal(first, rushTime(500));
+  f.run(first);
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.own.tries, 1);
+  f.run(1);
+  assert.ok(f.own.limit > first);
+  Object.assign(f.r.car, { z: 498, speed: 9 });
+  f.run(0.5);
+  assert.equal(f.calls.length, 0, 'stop at the door');
+  f.r.car.speed = 0;
+  f.run(0.1);
+  assert.equal(f.calls.length, 1);
+});
+
+test('the police step ends when they lose you; an arrest sets it up again', () => {
+  const f = field(['caseys', 'shake', '']);
+  f.run(1);
+  assert.equal(f.r.heatState.level, 0, 'the call waits for a car');
+  f.r.player.mode = 'vehicle';
+  f.r.car = { kind: 'car', x: 0, z: 0, speed: 0 };
+  f.run(0.3);
+  assert.equal(f.r.heatState.level, 1);
+  f.r.player.mode = 'down'; f.r.heatState.level = 0; f.run(0.3);
+  assert.equal(f.calls.length, 0, 'being arrested is not getting away');
+  f.r.player.mode = 'vehicle'; f.run(0.3);
+  assert.equal(f.r.heatState.level, 1);
+  f.r.heatState.level = 0; f.run(0.1);
+  assert.equal(f.calls.length, 1);
 });

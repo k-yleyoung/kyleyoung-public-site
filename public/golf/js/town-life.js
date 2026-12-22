@@ -12,7 +12,7 @@ const FLOOR_STOCK_IDS = ['park:7996', 'park:7997', 'park:7998'];
 import { GAME_NAMES } from './town-games.js';
 import { TownGameView } from './town-game-view.js';
 import { CarRadio } from './town-radio.js';
-import { CHAPTERS, TAPE_STATIONS } from './town-tape.js';
+import { CHAPTERS, TAPE_CHAPTERS, TAPE_STATIONS } from './town-tape.js';
 import { TapeView } from './town-tape-view.js';
 import { CinemaProjector, screenFilm } from './town-cinema.js';
 import { CityAtlas } from './city-atlas.js';
@@ -45,6 +45,7 @@ import { arcadeTenant } from './retail.js';
 import { attachRetailDisplays } from './retail-displays.js';
 import { retailCounter, shopDirectory } from './retail-view.js';
 import { CityGoals } from './city-goals-view.js';
+import { FIELD_STEPS, TapeField } from './town-tape-field.js';
 import { dealerLot } from './town-dealer-lot.js';
 
 const btn = (text, onclick, disabled = false, primary = false) =>
@@ -67,6 +68,7 @@ export class TownLife {
     this.laps = new LapSwim();
     this.radio = new CarRadio(roam.game.sound);
     this.tapeView = new TapeView(this);
+    this.tapeField = new TapeField(this);
     this.nextConditionSave = 0;
     this.savingCondition = false;
     this.doors = {};
@@ -442,6 +444,7 @@ export class TownLife {
       door = point ? null : this.doors[key];
     const p = this.r.player;
     if (!a && this.r.teeFavor?.active) return null;
+    if (a && FIELD_STEPS.has(task[1])) return this.tapeField.objective(task, a, CHAPTERS[a.id].name);
     const vehicle = p.mode === 'vehicle' ? this.r.myVehicle() : null;
     const driving = !!vehicle && vehicle.kind !== 'heli' && !vehicle.wrecked;
     if (!door) {
@@ -545,7 +548,10 @@ export class TownLife {
     this.rememberDamage();
     const task = this.task,
       r = this.r;
+    const dt = Math.min(0.25, Math.max(0, r.time - (this.tickedAt ?? r.time)));
+    this.tickedAt = r.time;
     if (!task || this.advancing || r.hud.overlayOpen || r.streetJobs?.active) return;
+    if (FIELD_STEPS.has(task[1])) return this.tapeField.tick(task, this.state.active, dt);
     if (task[1] === 'laps') {
       if (this.lapRun !== this.state.active.run) {
         this.laps.reset();
@@ -566,6 +572,24 @@ export class TownLife {
     const [x, z] = this.arrival(door);
     if (Math.hypot(v.x - x, v.z - z) < 14) void this.advance();
   }
+  /** Where a job begins: { id, name, pay, place, pos, distance }, or null when its venues are not in this build. */
+  jobStart(id) {
+    const job = JOBS[id];
+    if (job.steps.some(([site]) => !this.doors[site])) return null;
+    const door = this.doors[job.steps[0][0]], p = this.r.player;
+    this.starts ??= new Map();
+    if (!this.starts.has(id)) this.starts.set(id, [door.x, door.z]);
+    return { id, name: job.name, pay: job.pay, place: VENUES[job.steps[0][0]].name, pos: this.starts.get(id), distance: Math.hypot(door.x - p.x, door.z - p.z) };
+  }
+  /** The closest town job, ones not done yet first. */
+  nearestJob() {
+    if (this.nearJob && this.r.time < this.nearJob.until) return this.nearJob.job; // the HUD asks every frame
+    const jobs = Object.keys(JOBS).map((id) => this.jobStart(id)).filter(Boolean);
+    const fresh = jobs.filter((job) => !this.state.jobs[job.id]);
+    const job = (fresh.length ? fresh : jobs).sort((a, b) => a.distance - b.distance)[0] ?? null;
+    this.nearJob = { job, until: this.r.time + 5 };
+    return job;
+  }
   advance(type = 'job-step', payload = {}, ticket = this.state.active) {
     if (this.advancing || !ticket) return this.advancing;
     const {id, stage, run} = ticket;
@@ -582,7 +606,12 @@ export class TownLife {
       // The pay-off: a banner and the completion sting, then what opens next.
       this.hud.showNotice(name + ' complete · +$' + result.delta, 4);
       this.r.game?.sound?.play?.('city-complete');
-      if (CHAPTERS[id]) setTimeout(() => this.hud.showNotice(id === 'signOn' ? 'Your master is on the car radio' : 'Next chapter available in the Story journal', 5), 4000);
+      if (CHAPTERS[id]) {
+        const next = CHAPTERS[TAPE_CHAPTERS[this.state.tape.chapter]];
+        setTimeout(() => this.hud.showNotice(id === 'signOn' ? 'Your master is on the car radio' : next ? 'Next chapter available in the Story journal' : 'The Washington Street Tape is finished', 5), 4000);
+        const door = next && this.doors[next.steps[0][0]];
+        if (door) this.r.phone?.later?.(14, () => this.r.phone.text('June Avery', next.name + ' is ready when you are. ' + next.intro, { type: 'map', pos: [door.x, door.z], name: VENUES[next.steps[0][0]].name }));
+      }
       else this.hud.toast('Completed ' + (this.state.jobs[id] ?? 1) + '× · more jobs in Menu → Town guide & jobs', 'good');
       this.r.sfx('pickup');
     } else if (result.status === 'advanced') {
@@ -680,8 +709,11 @@ export class TownLife {
       this.tapeView.journal(content);
     } else if (this.guidePage === 'jobs') {
       if (this.heist?.available) content.push(this.heist.card());
-      for (const [id, job] of Object.entries(JOBS)) {
-        if (job.steps.some(([site]) => !this.doors[site])) continue;
+      // The job in hand, then the ones that start closest; each says where and how far.
+      const starts = Object.keys(JOBS).map((id) => this.jobStart(id)).filter(Boolean)
+        .sort((a, b) => (b.id === this.state.active?.id) - (a.id === this.state.active?.id) || a.distance - b.distance);
+      for (const start of starts) {
+        const { id } = start, job = JOBS[id];
         const active = this.state.active,
           here = active?.id === id;
         content.push(
@@ -693,7 +725,8 @@ export class TownLife {
               {},
               h('strong', { text: job.name + ' · $' + job.pay }),
               h('p', { text: here ? this.task[2] : job.intro }),
-              this.state.jobs[id] ? h('small', { text: 'Completed ' + this.state.jobs[id] + '×' }) : null
+              h('small', { text: 'Starts at ' + start.place + ' · ' + distanceText(start.distance)
+                + (this.state.jobs[id] ? ' · Completed ' + this.state.jobs[id] + '×' : '') })
             ),
             btn(
               here ? 'Abandon job' : this.state.jobs[id] ? 'Replay' : 'Take job',
