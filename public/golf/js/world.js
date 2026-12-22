@@ -194,6 +194,7 @@ export class World {
     this.surface = surveyedGround(course.surface, surface);
     this.surfaceInner = surfaceInner && course.surfaceInner ? surveyedGround(course.surfaceInner, surfaceInner) : null;
     alignSurvey(this.course, this.surface, pointInPolygon, heights);
+    const outlines = new Map(this.course.buildings?.map(b => [b.id, b.poly])); // as the ground map has them
     if (this.course.buildings) this.course.buildings = this.course.buildings.map(b => {
       if (b.id === 924 && b.kind === 'school' && !b.campusExterior &&
           b.name === 'Bishop Hogan Memorial School' && b.poly?.length === 14 &&
@@ -251,6 +252,9 @@ export class World {
     fitBlackhawkGardens(this.course);
     fitArcadiaGardens(this.course);
     likelyStyles(this.course); // neighbour-style.js: finishes for the buildings no photo shows, after every survey and photo pass
+    // Outlines the photo passes corrected or added: reconcileSurveyLots (survey-alignment.js) redraws the ground map there.
+    const redrawn = this.course.buildings?.filter(b => b.poly && outlines.get(b.id) !== b.poly);
+    if (redrawn?.length) this.course.redrawnLots = redrawn.map(b => ({ id: b.id, from: outlines.get(b.id) ?? null }));
     this.surface = reconcileSurveyLots(this.course, course.surface, this.surface, pointInPolygon, this.surface !== surface);
     this.surfaceInner = reconcileSurveyLots(this.course, course.surfaceInner, this.surfaceInner, pointInPolygon, this.surfaceInner !== surfaceInner);
     addCivicParking(this.course);

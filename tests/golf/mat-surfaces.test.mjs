@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import './three-register.mjs';
+import * as THREE from 'three';
 import { MAT_CLOCK, MAT_PBR_GLSL, matDefines, matEnvironmentGLSL } from '../../public/golf/js/mat-pbr.js';
 import { MAT_WET_GLSL, matWetUniforms } from '../../public/golf/js/mat-wet.js';
 import { MAT_ROAD_GLSL } from '../../public/golf/js/mat-road.js';
@@ -52,7 +53,7 @@ test('road material keeps geometry and wires rain, ripples and the shared clock'
     }
     assert.deepEqual(Object.keys(group.children[0].geometry.attributes).sort(), ['aJoinSurface', 'aRoad', 'aStyle', 'position']);
     MAT_CLOCK.value = 0;
-    group.children[0].onBeforeRender();
+    group.children[0].onBeforeRender(null, null, new THREE.PerspectiveCamera());
     assert.ok(MAT_CLOCK.value > 0);
   } finally {
     dispose();
