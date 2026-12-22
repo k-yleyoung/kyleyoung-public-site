@@ -12,6 +12,7 @@ const PAVED = new Set(['asphalt', 'concrete', 'gravel', 'park-chips', 'park-rubb
 const TRUNK_ROOM = .6, POST_ROOM = .5; // half the side of the square left open round each
 const STRIP_ROOM = .45; // from a trunk or post to the edge of a drive or front walk
 const LEAST = { drive: 2.3, walk: .8 }; // narrower than this is no drive, or no walk
+const ASIDE = [.2, -.2, .4, -.4, .6, -.6, .8, -.8, 1, -1, 1.2, -1.2, 1.4, -1.4, 1.6, -1.6]; // a drive with a trunk, post or wall in its way moves this far
 const VERGE = 4; // a drive's mouth is carried this far to its road
 const UNDER = .12; // a lot may reach this far under a road's edge before it is cut along it
 const JOINED = 1.2; // and is joined to it when no further than this from its edge
@@ -180,10 +181,26 @@ function* along(path, widths, step) {
   }
 }
 
-/** A house's traced drive or front walk, short of walls, clear of trunks and posts and joined to its road; or null. */
+/** A line moved sideways, each point square to the line there. */
+function beside(path, by) {
+  return path.map(([x, z], i) => {
+    const [a, b] = path[Math.max(0, i - 1)], [u, v] = path[Math.min(path.length - 1, i + 1)], l = Math.hypot(u - a, v - b) || 1;
+    return [x + (b - v) / l * by, z + (u - a) / l * by];
+  });
+}
+
+/** A traced drive or front walk where it was seen or, for a seen drive that something blocks there, just beside; or null. */
 function clearStrip(strip, world, joined) {
+  const found = clearAt(strip, strip.spec.path, world, joined);
+  if (found || strip.use !== 'drive' || strip.spec.likely) return found;
+  for (const by of ASIDE) { const moved = clearAt(strip, beside(strip.spec.path, by), world, joined); if (moved) return moved; }
+  return null;
+}
+
+/** The strip along `path`, short of walls, clear of trunks and posts and joined to its road; or null. */
+function clearAt(strip, path, world, joined) {
   const { trunks, posts, walls, laid } = strip, least = LEAST[strip.use];
-  let { path, widths } = strip.spec;
+  let { widths } = strip.spec;
   if (laid.length) {
     let on = 0, all = 0;
     for (const p of along(path, widths, 1)) { all++; if (laid.some(ring => inside(p.x, p.z, ring))) on++; }
@@ -200,7 +217,8 @@ function clearStrip(strip, world, joined) {
     if (l > .8) path = [...path.slice(0, -1), [b[0] - (b[0] - a[0]) * .3 / l, b[1] - (b[1] - a[1]) * .3 / l]];
     else if (path.length > 2) { path = path.slice(0, -1); widths = widths.slice(0, -1); } else return null;
   }
-  const near = [...trunks, ...posts];
+  const past = ([x, z], [a, b], [u, v]) => ((x - a) * (a - u) + (z - b) * (b - v)) / (Math.hypot(a - u, b - v) || 1); // how far beyond an end
+  const near = [...trunks, ...posts].filter(p => past(p, path[0], path[1]) < STRIP_ROOM + .2 && past(p, path.at(-1), path.at(-2)) < STRIP_ROOM + .2);
   if (near.length) {
     let most = Infinity;
     for (const p of along(path, widths, .4)) for (const [x, z] of near) most = Math.min(most, 2 * (Math.hypot(x - p.x, z - p.z) - STRIP_ROOM));
@@ -234,7 +252,7 @@ export function clearPaving(world, rows, strips, mine) {
   const course = world.course;
   const taken = () => ({ trunks: [], posts: [], walls: [], laid: [] });
   const pieces = rows.map(row => ({ row, poly: row.poly, holes: row.holes, box: boxOf(row.poly, .5), roads: new Map(), ...taken() }));
-  const specs = strips.map(s => ({ ...s, box: boxOf(s.poly, STRIP_ROOM + .2), ...taken() }));
+  const specs = strips.map(s => ({ ...s, box: boxOf(s.poly, STRIP_ROOM + .2 + (s.use === 'drive' ? 1.6 : 0)), ...taken() }));
   const all = index([...pieces, ...specs]);
   const covers = (item, x, z, room) => item.spec || onPiece(x, z, item)
     || onPiece(x + room, z, item) || onPiece(x - room, z, item) || onPiece(x, z + room, item) || onPiece(x, z - room, item);
