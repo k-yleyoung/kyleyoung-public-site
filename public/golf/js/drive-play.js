@@ -9,6 +9,7 @@ import { JUMP, isJump, stuntName } from './stunt-jumps.js';
 import { SURFACE } from './config.js';
 import { LOOSE } from './ground-grip.js';
 import { looseGroundAt, vehicleSpec } from './vehicle.js';
+import { WHEEL_NAMES, panesGone, wheelsGone } from './crash-damage.js';
 
 const feet = (m) => Math.round(m * 3.28084);
 
@@ -52,7 +53,7 @@ export class DrivePlay {
   step(v, dt, cars, hits = []) {
     const { r } = this;
     if (v.kind === 'heli') return;
-    if (this.car !== v) { this.car = v; this.reset(); }
+    if (this.car !== v) { this.car = v; this.reset(); this.panes = panesGone(v); this.wheels = wheelsGone(v); }
     const near = passes(v, dt, { cars, posts: r.destruct?.state?.fixturesNear?.(v.x, v.z, 5, this.posts) ?? null, world: r.world });
     for (const p of near) {
       const loud = passLoudness(p);
@@ -60,6 +61,7 @@ export class DrivePlay {
     }
     let impact = 0;
     for (const h of hits) if (h.kind !== 'ground') impact = Math.max(impact, h.kind === 'body' ? Infinity : h.absorbed ?? h.speed ?? 0, (h.scrape ?? 0) * .3);
+    this.broken(v, hits);
     this.fly(v, dt, impact);
     if (!this.on || v.kind === 'cart') return;
     const won = this.rewards.step(v, dt, { near, impact, road: this.surface(v) === SURFACE.ROAD });
@@ -67,6 +69,18 @@ export class DrivePlay {
     if (v.boost !== undefined) v.boost = Math.min(1, v.boost + won.boost);
     r.wallet?.awardCash?.(won.pay)?.then?.((earned) => { if (earned > 0) r.hud.setCash(r.wallet.cash); }, () => {});
     if (won.type === 'clean') r.sfx?.('pickup', .35);
+  }
+
+  /** Glass and wheels that went in this step: heard, seen and said once. */
+  broken(v, hits) {
+    const { r } = this, panes = panesGone(v), wheels = wheelsGone(v);
+    if (panes > this.panes) {
+      const h = hits.find((q) => Number.isFinite(q.x) && Number.isFinite(q.nx));
+      const s = Math.sin(v.heading), c = Math.cos(v.heading);
+      r.combatFx?.shatter?.([v.x + s * .8, v.y + 1.1, v.z - c * .8], h ? [h.nx, .2, h.nz] : [s, .2, -c], r.time);
+    }
+    if (wheels > this.wheels) r.hud.showNotice(`${WHEEL_NAMES[v.deflation.findIndex((d) => d > 1)]} wheel is gone. A body shop puts it back`, 2.8);
+    this.panes = panes; this.wheels = wheels;
   }
 
   /** Follow a flight from the lip to the landing, and write it down once the car has held its line. */

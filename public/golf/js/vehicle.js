@@ -18,6 +18,7 @@ import { carModel, modelSize } from './vehicle-variants.js';
 import { realCarName } from './car-models.js';
 import { LOOSE, looseAt, looseGround } from './ground-grip.js';
 import { characterOf, playerHold } from './drive-character.js';
+import { rollGlass, wear, wheelsGone } from './crash-damage.js';
 import { hypot, settleShape } from './object-shape.js';
 import { TUMBLE, airControl, cleanLanding, edgeTrip, flightStep, looseBody, restingFace, rollShape, rollStep, tipLift, tumbles } from './vehicle-tumble.js';
 
@@ -348,11 +349,12 @@ export const WHEELS = Object.freeze(['fl', 'fr', 'rl', 'rr']);
  * `leak`/`roll`: deflation per second at rest and per m/s of speed. `drop`: how far that corner sinks when flat (m).
  * `grip`: share of its grip a flat tyre loses, `rimGrip` on the bare rim. `drag`/`rimDrag`: rolling drag per tyre
  * (m/s²), growing by `dragSpeed` per m/s. `pullFront`/`pullRear`: the steer (share of the available lock) the drag of a
- * flat on one side pulls toward it. `rim`: the deflation from which a tyre runs on its rim.
+ * flat on one side pulls toward it. `rim`: the deflation from which a tyre runs on its rim. `goneGrip`/`goneDrag`: the
+ * same for a wheel that is not there (crash-damage.js WHEEL_GONE, a deflation above 1): the corner drags its hub.
  */
 export const PUNCTURE = Object.freeze({
   leak: 0.2, roll: 0.012, drop: 0.085, grip: 0.4, rimGrip: 0.62, drag: 0.25, rimDrag: 0.35, dragSpeed: 0.06,
-  pullFront: 0.1, pullRear: 0.04, rim: 0.97,
+  pullFront: 0.1, pullRear: 0.04, rim: 0.97, goneGrip: 0.82, goneDrag: 1.1,
 });
 
 /**
@@ -372,11 +374,11 @@ export function puncture(v, wheel, { blowout = false } = {}) {
   v.punctured ??= [false, false, false, false];
   v.deflation ??= [0, 0, 0, 0];
   v.punctured[i] = true;
-  if (blowout) v.deflation[i] = 1;
+  if (blowout) v.deflation[i] = Math.max(1, v.deflation[i]);
   return true;
 }
 
-/** New tyres all round. */
+/** New tyres all round, and wheels where there are none. */
 export function repairTyres(v) {
   v.punctured = undefined;
   v.deflation = undefined;
@@ -412,9 +414,9 @@ function flats(v, h) {
     if (p?.[i] && d[i] < 1) d[i] = Math.min(1, d[i] + h * (P.leak + P.roll * sp));
     const rim = d[i] >= P.rim;
     if (rim) rims++;
-    const loss = rim ? P.rimGrip : P.grip * d[i];
+    const loss = d[i] > 1 ? P.goneGrip : rim ? P.rimGrip : P.grip * d[i];
     if (i < 2) lf += loss / 2; else lr += loss / 2;
-    drag += P.drag * d[i] + (rim ? P.rimDrag : 0);
+    drag += P.drag * d[i] + (d[i] > 1 ? P.goneDrag : rim ? P.rimDrag : 0);
   }
   FLAT.front = 1 - lf;
   FLAT.rear = 1 - lr;
@@ -1269,9 +1271,11 @@ function substep(v, s, input, world, h, ctx, hits) {
   // The player's own car has a character of its own (drive-character.js); everyone else drives the plain model.
   const dynamic = !s.cart && !s.tracked;
   const feel = ctx.assist ? vehicleFeel(v) : null;
+  const worn = feel ? wear(v, s) : null; // what a crash left of the steering and the engine
   const previousSpeed = v.speed;
   v.speed = loose ? looseSlide(v, flying ? 0 : traction.dig > 0.3 ? TUMBLE.softFriction : TUMBLE.bodyFriction, h)
     : longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h, ctx.assist, feel);
+  if (worn && worn.power < 1 && Math.abs(v.speed) > Math.abs(previousSpeed) && input.throttle) v.speed = previousSpeed + (v.speed - previousSpeed) * worn.power;
   if (tumble) driveFeel(v, s, input, traction, wetness, loose, h);
   if (flat && flat.drag && !loose) {
     // Flat tyres and bare rims drag.
@@ -1284,7 +1288,7 @@ function substep(v, s, input, world, h, ctx, hits) {
 
   // Steering eases toward the input, scaled to what suits this speed; a wreck's wheels stay where they were.
   let steerCommand = v.steer;
-  const steerIn = v.wrecked ? 0 : clamp(num(input.steer) + (flat ? flat.pull : 0), -1, 1); // a flat pulls toward its side
+  const steerIn = v.wrecked ? 0 : clamp(num(input.steer) * (worn ? worn.lock : 1) + (flat ? flat.pull : 0) + (worn ? worn.pull * smoothstep(1, 9, Math.abs(v.speed)) : 0), -1, 1); // a flat or a bent front end pulls toward its side
   if (!v.wrecked) {
     // Rate-limit the fraction of available lock at speed. A constant rad/s
     // limit otherwise reaches full lateral force in one tick on the highway.
@@ -1658,6 +1662,7 @@ function faceLanded(v, s, face, lost, hits) {
       const dent = Math.min(1, 0.05 * lost);
       if (face !== 2) zones.right = Math.min(1, zones.right + dent * (face === 1 ? 0.6 : 1));
       if (face !== 0) zones.left = Math.min(1, zones.left + dent * (face === 1 ? 0.6 : 1));
+      if (speed > 2.4) rollGlass(v, s, face);
     }
   }
   if (speed > 1.5) {
@@ -1754,7 +1759,11 @@ export function vehicleStep(v, input, world, dt,
   const hits = new Map();
   if (!Number.isFinite(v.lat)) v.lat = 0;
   if (!Number.isFinite(v.yawRate)) v.yawRate = 0;
-  if (v.damageZone && v.health >= s.health) { v.damageZone = undefined; v.lastHit = undefined; }
+  if (v.damageZone && v.health >= s.health) {
+    // Repaired: the glass and the wheels a crash took are back too.
+    v.damageZone = v.lastHit = v.glassBroken = undefined;
+    if (wheelsGone(v)) repairTyres(v);
+  }
   // Everyone else, and how far each one's corners reach from its middle.
   // Most of the town's vehicles are nowhere near: at 200 m/s neither side could cover the distance left out here.
   const rest = [], reaches = [], away = (48 + 200 * total) ** 2;

@@ -1108,6 +1108,7 @@ export class Roam {
     }, { host: this });
     this.systems.peds.hurtOf = (q) => this.hitEffects.hurtOf(q); // wounded pedestrians limp (peds.js)
     this.crashEffects = new CrashEffects(g, surfaceHeight);
+    Object.assign(this.vviews, { groundAt: surfaceHeight, wallAt: (x, z) => !!this.world.buildingAt(x, z) }); // wheels that come off
     // Muzzle flash, smoke, tracers, casings, bullet impacts, recoil and gun sounds (combat-fx.js).
     this.combatFx = new CombatFx(g, { world: this.world, floorAt: surfaceHeight, sound: () => this.game?.sound });
     this.scene.add(g);
@@ -3189,7 +3190,7 @@ export class Roam {
           occupied: !c.driver && !c.abandoned,
           signal: c.indicator ?? trafficSignalSide(c,this.systems.traffic),
           braking: c.braking, lights: lampStrength > 0 || c.flashing, colour: c.color, id: `traffic:${c.id}`, length: c.length,
-          damageZone: c.damageZone, lastHit: c.lastHit, health: c.health, maxHealth: c.maxHealth, wrecked: c.wrecked });
+          damageZone: c.damageZone, lastHit: c.lastHit, glassBroken: c.glassBroken, deflation: c.deflation, health: c.health, maxHealth: c.maxHealth, wrecked: c.wrecked });
       }
       for (const u of this.systems.police.units) {
         const pv = u.vehicle;
