@@ -108,6 +108,8 @@ export function flightControls(f, dt, input) {
     f.orbit = wrap(f.orbit + input.lookX);
     f.orbitHold = 2.3;
   } else if ((f.orbitHold -= dt) <= 0) f.orbit = damp(f.orbit, 0, 2.2, dt);
+  if (input.lookY) { f.tilt = clamp((f.tilt ?? 0) - input.lookY, -0.9, 0.7); f.orbitHold = 2.3; }
+  else if (f.tilt && f.orbitHold <= 0) f.tilt = Math.abs(f.tilt) < 0.002 ? 0 : damp(f.tilt, 0, 2.2, dt);
   const steer = clamp(input.strafe || input.dpadSteer || 0, -1, 1),
     lift = clamp((input.forward || 0) + (input.throttle || 0) - (input.brake || 0), -1, 1);
   f.stick = [steer, lift]; // where the pilot's hands are: the yoke and the control surfaces show it (aircraft-motion.js)

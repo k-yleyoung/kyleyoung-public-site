@@ -113,6 +113,8 @@ export function instruments(trip, sights) {
         full,
         coming,
         lever,
+        f.stall > 0.3,
+        f.load > 1.8 ? Math.round(f.load) : 0,
         guide.text,
         spec.id,
         f.phase,
@@ -149,7 +151,7 @@ export function instruments(trip, sights) {
         Math.round(f.speed * 2.237) +
         ' mph · ' +
         String(course).padStart(3, '0') +
-        '°' + (lever === null ? '' : ' · Power ' + lever + '%');
+        '°' + (lever === null ? '' : ' · Power ' + lever + '%') + (f.load > 1.8 && f.phase === 'cruise' ? ` · ${Math.round(f.load)} g` : '');
       gps.textContent = guide.text;
       land.hidden = (!['cruise', 'parked'].includes(f.phase) && !trip.atRest) || (f.manual && f.phase === 'parked');
       land.textContent = trip.atRest ? 'To the runway' : f.phase === 'parked' ? 'Again' : 'Land';
@@ -172,6 +174,7 @@ export function instruments(trip, sights) {
       if (f.phase === 'cruise')
         note = f.returning
           ? 'Turning back toward town'
+          : f.stall > 0.3 && f.altitude > 0.3 ? (touch ? 'Stalling · Nose down, Boost' : `Stalling · ${trip.r.comfort?.pitch === 'back' ? 'W' : 'S'} lowers the nose · Shift power`)
           : coming ? coming
           : full
             ? touch ? 'Stick rolls and pulls · Boost and Slow set the power' : `A / D roll · W / S ${trip.r.comfort?.pitch === 'back' ? 'down / up' : 'up / down'} · Shift / Space power · H simple`
@@ -232,5 +235,23 @@ export function chuteStrip(r, c) {
   };
 }
 
-// Propeller or jet, wind and wheels, through the game's own vehicle mixer (audio.js air).
-export const airSound = (sound, spec) => sound?.air?.(spec) ?? null;
+/**
+ * Propeller or jet, wind and wheels, through the game's own vehicle mixer (audio.js air), and what the airframe says for
+ * itself: the stall horn and the shaking of the tail before the wing lets go.
+ */
+export function airSound(sound, spec) {
+  const mix = sound?.air?.(spec) ?? null;
+  if (!mix) return null;
+  let horn = 0, shudder = 0;
+  return {
+    ...mix,
+    update(f, dt = 1 / 60) {
+      mix.update(f);
+      const k = f.phase === 'cruise' && f.altitude > 0.3 ? f.stall ?? 0 : 0;
+      horn = k > 0.2 ? horn - dt : 0;
+      shudder = k > 0.4 ? shudder - dt : 0;
+      if (k > 0.2 && horn <= 0) { horn = spec.prop ? 0.21 : 0.3; sound.tone?.(spec.prop ? 610 + 120 * k : 940, spec.prop ? 0.25 : 0.16, { type: spec.prop ? 'sawtooth' : 'square', gain: 0.03 + 0.03 * k }); }
+      if (k > 0.4 && shudder <= 0) { shudder = 0.085 + 0.04 * Math.random(); sound.noise?.(0.13, { type: 'lowpass', freq: 130, q: 1.4, gain: 0.34 * k }); }
+    },
+  };
+}

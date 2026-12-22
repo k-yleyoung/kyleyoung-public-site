@@ -80,6 +80,9 @@ function axes([x, y, z, w]) {
   F[0] = -2 * (x * z + w * y); F[1] = -2 * (y * z - w * x); F[2] = -(1 - 2 * (x * x + y * y));
 }
 
+/** The aircraft's own directions in the world: [right, up, nose], good until the next call. */
+export function axesOf(q) { axes(q); return [R, U, F]; }
+
 /** The airframe behind a flight state, rebuilt when somebody else has moved it since the last step. */
 export function airframe(f) {
   const a = f.air;

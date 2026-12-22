@@ -3,7 +3,8 @@ import { FLEET, aircraft, disposeAircraft, prepare } from './airshow-fleet.js';
 import { matTier } from './mat-pbr.js';
 import { FAMILY_PLANE, boardingCandidate, fieldLevel, groundLevel, municipalField, project, shadow, taxiStart } from './municipal-ramp.js';
 import { takeoff, fly, flightControls, lineUp } from './airshow-pilot.js';
-import { comfortSettings, saveComfort } from './player-comfort.js';
+import { comfortSettings, saveComfort, tuneMovement } from './player-comfort.js';
+import { FlightEye, Veil } from './flight-camera.js';
 import { instruments, airSound } from './flight-instruments.js';
 import { pedestrianAnimation, pedestrianLook } from './peds.js';
 import { VEHICLES } from './vehicle.js';
@@ -39,7 +40,7 @@ const circuit = new THREE.CatmullRomCurve3(
 circuit.arcLengthDivisions = 1600;
 export const CIRCUIT_LENGTH = circuit.getLength();
 const { clamp, damp } = THREE.MathUtils;
-const LOOK = new THREE.Quaternion(), GAZE = new THREE.Euler();
+const LOOK = new THREE.Quaternion(), GAZE = new THREE.Euler(), AT = new THREE.Vector3();
 const bearing = (x, z) => Math.atan2(x, -z);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 function station(dist, side) {
@@ -243,6 +244,8 @@ export class RiverAir {
     this.wheels = Infinity;
     this.ground = (x, z, y = this.wheels) => (r.world.heightAt ? r.world.heightAt(x, z, y + 0.5) : r.world.terrainHeightAt(x, z));
     this.fx = manual ? new FlightFx(r.scene, r.game.sound) : null;
+    this.eye = new FlightEye();
+    this.veil ??= new Veil();
     this.group = new THREE.Group();
     this.bird = aircraft(spec, false);
     prepare(spec.id, 2); prepare(spec.id, COCKPIT); // made while the engine starts
@@ -295,6 +298,7 @@ export class RiverAir {
     this.panel?.dispose();
     this.fx?.dispose();
     this.fx = null;
+    this.veil?.set(0);
     this.field = this.shade = this.group = this.bird = this.motion = this.panel = null;
     this.audio?.stop();
     this.audio = null;
@@ -371,6 +375,7 @@ export class RiverAir {
     // button or End flight still leave it.
     if (i.pause) return r.setPaused?.(true);
     this.run = !!i.run;
+    if (r.comfort) tuneMovement(i, 'flight', r.comfort); // look speed and direction
     this.touchButtons();
     if (bail) {
       if (!manual) return this.end();
@@ -423,7 +428,7 @@ export class RiverAir {
       this.wheels = fieldLevel(f, this.ground) + f.altitude;
       this.life?.flying(f, this.spec, this.wheels);
     }
-    this.audio?.update(f);
+    this.audio?.update(f, dt);
     r.systems.update(dt, r.systems.authority === 'host' ? r.systemsContext() : { idle: r.vehicles.values() });
   }
   /** A building in the way of the nose or a wingtip on the ground (taxiing into a hangar), as a crash hit. */
@@ -489,7 +494,7 @@ export class RiverAir {
     const bank = still ? f.bank * 0.32 : f.bank;
     const height = f.spec ? fieldLevel(f, this.ground) : 235;
     const y = height + f.altitude + spec.height;
-    const landing = f.spec && f.altitude < 42;
+    const landing = f.spec && f.altitude < 90; // its shadow comes up to meet it
     const model = this.bird,
       plane = model.root;
     plane.visible = f.view !== 2;
@@ -500,12 +505,19 @@ export class RiverAir {
       if (this.shade.visible) project(this.shade, model, groundLevel(f.x, f.z, this.ground) - 0.03);
     }
     if (f.view !== 1) model.sit(false);
+    const eye = this.eye;
+    if (this.cut || this.seen !== f.view) eye.fresh = true;
+    this.cut = false;
+    this.seen = f.view;
     if (f.view === 1) {
       // the pilot's own eyes: they sit in the aircraft and lean with it
       const seat = SEATS[spec.id];
       plane.updateMatrix();
       camera.position.set(...seat.eye).applyMatrix4(plane.matrix);
-      camera.quaternion.copy(plane.quaternion).multiply(LOOK.setFromEuler(GAZE.set(seat.tilt, -THREE.MathUtils.clamp(f.orbit, -1.33, 1.33), 0, 'YXZ')));
+      camera.quaternion.copy(plane.quaternion).multiply(LOOK.setFromEuler(GAZE.set(seat.tilt + clamp(f.tilt ?? 0, -0.6, 0.8), -THREE.MathUtils.clamp(f.orbit, -1.33, 1.33), 0, 'YXZ')));
+      const tremble = eye.feel(dt, f, still);
+      if (!still) camera.position.y -= 0.012 * clamp((f.load ?? 1) - 1, -2, 5); // the pull presses the head down
+      eye.shake(camera, tremble);
       r.setRoamFov?.(camera.aspect < 1 ? Math.min(86, seat.fov + 16) : seat.fov);
       if (model.sit(true)) (this.panel ??= new FlightPanel(model)).update(dt, f, {
         places: SIGHTS, field: r.world.course?.airportMap?.runways?.[0]?.centre ?? null, night: r.visibleWeather.night || 0, slow: matTier() === 'low' });
@@ -524,13 +536,13 @@ export class RiverAir {
       camera.position.set(f.x - Math.sin(a) * 28, y + 63, f.z + Math.cos(a) * 28);
       camera.lookAt(f.x + Math.sin(a) * 31, y - 72, f.z - Math.cos(a) * 31);
     } else {
-      const a = f.heading + f.orbit,
-        d = (spec.size ?? spec.span) * (spec.id === 'dart' ? 1.99 : 1.53) * Math.max(1, 1.27 / camera.aspect);
-      const above = d * (0.241 + 0.139 * THREE.MathUtils.smoothstep(f.altitude, 0, 100));
-      camera.position.set(f.x - Math.sin(a) * d, y + above, f.z + Math.cos(a) * d);
-      camera.lookAt(f.x + Math.sin(a) * d * 0.16, y + f.pitch * d * 0.38, f.z - Math.cos(a) * d * 0.16);
-      r.setRoamFov?.(60 + Math.min(14, (f.speed / 120) * 14));
+      const d = (spec.size ?? spec.span) * (spec.id === 'dart' ? 1.99 : 1.53) * Math.max(1, 1.27 / camera.aspect);
+      eye.chase(camera, dt, f, AT.set(f.x, y, f.z), plane.quaternion, d, { still, full: this.full, floor: this.floor ??= (x, z) => this.ground(x, z) + 1.5,
+        roof: this.roof ??= (x, z) => { const under = r.world.bridgeCeilingAt?.(x, z, this.wheels + 1); return under == null ? null : under - 0.35; } });
+      r.setRoamFov?.(eye.fov);
     }
+    if (f.view > 1) eye.feel(dt, f, still);
+    this.veil?.set(eye.grey);
     r.updateWeatherView(dt, null);
     const night = r.visibleWeather.night || 0;
     this.display.update(f, spec);
@@ -541,7 +553,7 @@ export class RiverAir {
     const boost = !!(this.run || shown > 0.85);
     model.update(f.angle ?? r.time * 25, shown, night, still, r.time, boost);
     this.fx?.update(dt, f, spec, { groundAt: this.ground, paved: this.paved ??= (x, z) => { const k = r.world.surfaceAt?.(x, z); return k === SURFACE.PATH || k === SURFACE.ROAD; },
-      night, viewport: r.drawnHeight ?? 800, mains: model.rig.mains });
+      water: this.water ??= (x, z) => r.world.surfaceAt?.(x, z) === SURFACE.WATER, night, viewport: r.drawnHeight ?? 800, mains: model.rig.mains });
     r.updateHeadlights(null, 0, true);
     r.view.update(f.x, f.z, dt);
     r.contacts.begin(f.x, f.z);
