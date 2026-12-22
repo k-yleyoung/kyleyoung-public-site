@@ -24,9 +24,11 @@ function draw(b, lod = 'near') {
 
 test('Cherry corridor retains its hand-fitted elevations after the city atlas is assembled', (t) => {
   // The eighth site, the Polk Street "shed" 55682955, is the open canopy on one
-  // row of posts that 1103 and 1101 show; its photo fit replaces the corridor renderer.
-  assert.equal(blocks.length, 7);
+  // row of posts that 1103 and 1101 show; its photo fit replaces the corridor renderer. So does that of the funeral
+  // home (5424), once drawn from its garages behind only.
+  assert.equal(blocks.length, 6);
   assert.equal(byKey('shed'), undefined);
+  assert.equal(byKey('garage'), undefined);
   assert.equal(world.course.buildings.find((b) => b.id === 55682955)?.kind, 'carport');
   let near = 0,
     far = 0;
@@ -47,6 +49,23 @@ test('Cherry corridor retains its hand-fitted elevations after the city atlas is
   assert.ok(draw(byKey('workshop')).buf.mat.includes(MAT.METALROOF));
   assert.ok(draw(byKey('bungalow')).buf.mat.includes(MAT.SHINGLE));
   assert.ok(draw(byKey('accounts')).buf.mat.includes(MAT.LEAF));
+});
+
+test('the funeral home shows its street front and, behind, the three garage bays in cream steel', () => {
+  const home = world.course.buildings.find((b) => b.id === 689638780);
+  assert.deepEqual(home.fit.streetReference.views, [5424, 1108]);
+  assert.equal(home.style.wall, 'metal');
+  const bays = home.fit.features.filter((f) => f.kind === 'garage-door');
+  assert.deepEqual(bays.map((f) => [f.face, f.w, f.openDepth > 0]), [['back', 6.48, false], ['back', 4.82, true], ['back', 2.84, false]]);
+  const near = draw(home);
+  assert.deepEqual(near.warnings, []);
+  assert.ok(near.triangles <= 2500 && draw(home, 'far').triangles <= 120);
+  // The doors are drawn on the wall that faces Cherry Street, and the open bay runs back into the building.
+  const { pos, mat } = near.buf, west = Math.min(...home.poly.map(([x]) => x));
+  const doors = mat.flatMap((m, i) => (m === MAT.GARAGE ? [pos[i * 3]] : []));
+  assert.ok(doors.length >= 8 && doors.every((x) => Math.abs(x - west) < 0.6), `${doors.length} door corners`);
+  const lettering = near.signs.map((s) => s.text).join(' ');
+  assert.match(lettering, /Lindley/);
 });
 
 test('Sutton and the cleaners show both entrances and the office board reads from both directions', () => {
