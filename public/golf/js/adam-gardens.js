@@ -297,7 +297,6 @@ function offices(b,g){
   g.box(side,0,3.023,side.L,.153,.486,.516,white,'METAL',{bottom:true});
   for(const u of [.054,side.L-.174])g.box(side,u,-.271,.114,3.37,.135,.156,white,'METAL');
   g.box(side,.084,-.139,side.L-.168,.097,.184,.197,white,'METAL');
-  g.label(f,6.897,1.68,1.063,.516,.076,'801',white);
   for(const u of [10.46,13.21,17.81,20.96]){
     g.quad(f,u-.419,.704,.838,1.59,.041,'#a88f6f','WOOD');
     for(let i=0;i<10;i++)g.quad(f,u-.417,.766+.152*i,.834,.014,.046,'#705843');

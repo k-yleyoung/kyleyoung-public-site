@@ -195,7 +195,6 @@ function cityHall(ctx, f, s, edge) {
   box(mid - 1.2, landing, 2.4, 3.27, 0.205, 0.22, limestone, M.STONE);
   for (const x of [mid - 0.87, mid]) f.door(x, landing, 0.87, 2.35, 0.272, ivory);
   f.window(mid - 0.87, 3.74, 1.74, 0.67, 0.253, ivory, 1, 1, 0.22);
-  label(mid - 0.56, 3.79, 1.12, 0.472, 0.304, '715');
   for (const x of [mid - 1.37, mid + 1.18]) {
     box(x, 3.84, 0.19, 0.364, 0.41, 0.43, 0xc7a765, M.PORCH_LAMP, true);
     box(x - 0.037, 4.19, 0.264, 0.07, 0.44, 0.42, iron);
@@ -325,7 +324,6 @@ function warren(ctx, f, s) {
   label(x - 0.643, 7.589, 1.286, 0.355, 0.182, s.text, '#746658');
   for (const u of [0.52, L - 1.58]) f.door(u, 0.02, 1.15, 2.39, 0.138, iron);
   f.window(1.99, 0.49, 1.67, 1.93, 0.113, bronze, 1, 1, 0.31);
-  label(0.636, 1.962, 0.95, 0.314, 0.206, '711');
   label(L - 1.536, 1.61, 1.068, 0.324, 0.203, 'The Loft');
   box(0.088, 1.35, 0.387, 0.235, 0.231, 0.233, iron);
 }
@@ -423,7 +421,6 @@ function webster(ctx, f, s, edge) {
   f.awning(0.09, 2.374, L - 0.18, tone);
   if (bread) {
     hood(f, L * 0.5, 2.411, 1.904, 0.958, green);
-    label(L * 0.5 - 0.51, 1.851, 1.02, 0.342, 0.196, '701');
     for (let i = 0; i < 3; i++) {
       const x = 1.55 + i * 1.18;
       box(x, 6.95, 0.056, 0.062, 0.48, 0.48, iron, M.PLAIN, true);
@@ -447,12 +444,26 @@ function webster(ctx, f, s, edge) {
   for (const u of [0.031, L - 0.82]) planter(ctx, f, u, -0.078, 1.41, 0.793, 9);
 }
 
+// Seven hooded sash windows under one cornice across both college shops (photo 4622, October 2025).
+const WASH = 0x66808c, TRIMRED = 0x9d4b3c;
+function hoodedSash(ctx, f, x, centre) {
+  const { box, panel } = f, w = 0.92, y = 4.98, h = 2.05;
+  panel(x - w / 2 - 0.1, y - 0.02, w + 0.2, h + 0.06, 0.06, TRIMRED);
+  f.window(x - w / 2, y, w, h, 0.09, ivory, 1, 1, 0.24);
+  box(x - w / 2 - 0.14, y - 0.14, w + 0.28, 0.13, 0.17, 0.18, ivory);
+  // Cast hood: scrolled ears, a shallow arch and a rosette.
+  for (const [u, t, ww] of [[-0.78, 6.78, 0.24], [0.54, 6.78, 0.24]]) { box(x + u, t, ww, 0.42, 0.2, 0.2, ivory); panel(x + u + 0.06, t + 0.08, 0.12, 0.12, 0.21, TRIMRED); }
+  for (const [u, t, ww] of [[-0.72, 7.1, 0.5], [-0.3, 7.2, 0.6], [0.22, 7.1, 0.5]]) box(x + u, t, ww, 0.22, 0.19, 0.2, ivory);
+  if (centre) { pitched(f, x - 0.82, 7.36, 1.64, 0.36, 0.23, TRIMRED); box(x - 0.13, 7.38, 0.26, 0.4, 0.28, 0.2, ivory); }
+  else box(x - 0.62, 7.4, 1.24, 0.06, 0.22, 0.2, TRIMRED);
+  panel(x - 0.08, 7.24, 0.16, 0.14, 0.2, WASH);
+}
 function college(ctx, f, s, edge) {
   const { b, mat: M, near } = ctx,
-    { box, panel, label, L } = f;
+    { box, panel, L } = f;
   const north = s.key === 'college';
-  panel(0, 0.061, L, 9.049, 0.044, 0x596c79, M.STUCCO);
-  panel(0.22, 0.46, L - 0.44, 2.46, 0.071, 0x36404a);
+  panel(0, -0.3, L, 9.35, 0.044, WASH, M.BRICK);
+  if (!near) panel(0.22, 0.46, L - 0.44, 2.46, 0.071, 0x36404a);
   if (north) {
     const wall = edge(ctx, b.poly[3], b.poly[2]);
     wall.panel(0.25, 0.484, wall.L - 0.49, 8.25, 0.052, 0x8da1a6);
@@ -465,64 +476,90 @@ function college(ctx, f, s, edge) {
         drawLettering: paintCollege,
       });
   }
-  if (!near) return;
-  const span = (L - 0.51) / (north ? 3 : 4),
-    n = north ? 3 : 4;
-  for (let j = 0; j < n; j++) {
-    const x = 0.255 + (j + 0.5) * span;
-    f.window(x - 0.547, 4.34, 1.094, 2.86, 0.096, ivory, 1, 1, 0.232);
-    box(x - 0.644, 4.224, 1.288, 0.125, 0.202, 0.229, ivory);
-    box(x - 0.703, 7.18, 1.406, 0.114, 0.273, 0.276, limestone);
-    pitched(f, x - 0.731, 7.292, 1.462, 0.494, 0.249, ivory);
-    pitched(f, x - 0.456, 7.307, 0.912, 0.31, 0.258, 0xab8466);
-    for (const u of [x - 0.684, x + 0.56]) {
-      box(u, 6.861, 0.128, 0.377, 0.197, 0.192, limestone);
-      panel(u + 0.015, 7.015, 0.093, 0.097, 0.203, 0xa34b36);
-    }
+  // Red pressed-metal eave over a white bracketed frieze.
+  box(0, 8.86, L, 0.36, 0.52, 0.55, 0xa64b3c, M.METALROOF);
+  if (!near) { box(0, 7.6, L, 1.26, 0.2, 0.22, ivory); return; }
+  box(0, 7.55, L, 0.08, 0.16, 0.17, TRIMRED);
+  box(0, 7.63, L, 0.66, 0.1, 0.12, ivory);
+  box(0, 8.29, L, 0.09, 0.2, 0.22, TRIMRED);
+  box(0, 8.38, L, 0.48, 0.3, 0.33, ivory);
+  const bays = Math.round(L / 1.62), bay = L / bays;
+  for (let i = 0; i < bays; i++) {
+    for (let k = 0; k < 3; k++) { const u = (i + 0.24 + k * 0.26) * bay - 0.13; panel(u, 7.72, 0.28, 0.34, 0.11, WASH); panel(u + 0.07, 8.02, 0.14, 0.14, 0.112, WASH); }
+    for (let k = 0; k < 4; k++) panel((i + 0.16 + k * 0.2) * bay, 8.46, 0.2, 0.28, 0.31, k % 2 ? TRIMRED : 0xd8b9a6);
   }
-  box(0, 8.044, L, 0.097, 0.217, 0.228, ivory);
-  box(0, 8.61, L, 0.202, 0.402, 0.412, limestone);
-  box(0, 8.81, L, 0.29, 0.497, 0.518, 0x9f4a3c);
-  for (let j = 0; j < 13; j++) {
-    const u = ((j + 0.5) * L) / 13;
-    box(u - 0.069, 8.192, 0.138, 0.442, 0.346, 0.346, ivory);
-    box(u - 0.113, 8.388, 0.226, 0.211, 0.412, 0.412, limestone);
-  }
-  if (!north) {
-    pitched(f, L - 1.852, 8.77, 1.852, 0.68, 0.534, limestone);
-    pitched(f, L - 1.639, 8.873, 1.426, 0.443, 0.561, 0x964538);
-  }
-  const d = north ? 0.44 : L - 1.677;
-  f.door(d, 0.038, 1.193, 2.71, 0.148, 0x613734);
-  const x = north ? 1.753 : 0.263,
-    w = L - 2.013;
-  f.window(x, 0.417, w, 2.313, 0.123, 0x686358, 1, 1, 0.32);
-  for (const k of [1, 2]) box(x + (k * w) / 3 - 0.033, 0.429, 0.066, 2.287, 0.184, 0.069, 0xa19884);
-  box(x, 0.052, w, 0.366, 0.175, 0.181, 0xa1a494);
+  for (let i = 0; i <= bays; i++) { const u = Math.min(L - 0.24, Math.max(0, i * bay - 0.12)); box(u, 7.5, 0.24, 1.36, 0.42, 0.42, ivory); box(u - 0.03, 8.5, 0.3, 0.36, 0.5, 0.5, ivory); panel(u + 0.06, 8.02, 0.12, 0.12, 0.43, TRIMRED); }
+  const ends = north ? [L - 0.34] : [0];
+  for (const u of ends) { box(u, 7.2, 0.34, 1.75, 0.46, 0.5, ivory, M.PLAIN, true); box(u + 0.03, 8.95, 0.28, 0.45, 0.6, 0.6, ivory, M.PLAIN, true); box(u, 9.4, 0.34, 0.09, 0.63, 0.66, TRIMRED, M.PLAIN, true); }
   if (north) {
-    box(x - 0.054, 2.782, w + 0.109, 0.883, 0.193, 0.208, ivory);
-    label(x + 0.043, 2.911, w - 0.086, 0.598, 0.217, 'Printing', '#97543d');
-    for (let i = 0; i < 3; i++)
-      for (let j = 0; j < 2; j++) {
-        const a = x + 0.096 + (i * (w - 0.19)) / 3,
-          z = 0.546 + j * 1.01;
-        panel(a, z, (w - 0.36) / 3, 0.935, 0.173, 0xeee7d9);
-        panel(a + 0.126, z + 0.418, (w - 0.36) / 3 - 0.252, 0.126, 0.183, i === 1 ? 0xaa5244 : 0xbd8544);
-      }
-  } else {
-    box(x, 2.765, w, 0.624, 0.261, 0.272, 0x41413b);
-    label(x + 0.197, 2.811, w - 0.394, 0.44, 0.278, s.text);
-    // A historical picture gallery on the green wall facing the small diner.
-    const wall = edge(ctx, b.poly[1], b.poly[4]);
-    wall.panel(0.046, 0, wall.L - 0.09, 9.075, 0.073, 0x5f7748, M.STUCCO);
-    ctx.signs.push({
-      text: 'Historic Chillicothe',
-      painted: true,
-      mural: true,
-      corners: wall.rect(0.068, 0.072, wall.L - 0.135, 8.986, 0.097),
-      drawLettering: paintGallery,
-    });
+    for (const x of [1.68, 3.25, 4.82]) hoodedSash(ctx, f, x, x === 3.25);
+    // Card shop: white sign board, papered show windows and a white door.
+    panel(0.2, 2.8, L - 0.42, 1.2, 0.06, 0x7f979b);
+    box(0.22, 3.08, 3.55, 0.92, 0.13, 0.12, 0xf4f2ec);
+    ctx.signs.push({ corners: f.rect(0.26, 3.1, 3.47, 0.88, 0.15), text: 'PINCH HITTER', painted: true, drawLettering: cardShop });
+    box(0.15, 2.78, L - 0.36, 0.2, 0.12, 0.13, 0x587079);
+    panel(0.2, 0.55, L - 0.4, 2.25, 0.05, 0x9ca19f);
+    for (let i = 0; i < 4; i++) panel(0.26 + i * 1.1, 0.62, 1.04, 2.05, 0.075, 0xf3f1eb);
+    for (let j = 0; j < 3; j++) ctx.signs.push({ corners: f.rect(0.26, 0.72 + j * 0.62, 4.36, 0.5, 0.09), text: 'Trading cards', painted: true, drawLettering: (g, w, h) => cardRow(g, w, h, j) });
+    f.door(4.84, 0.05, 1.05, 2.4, 0.1, 0xefece5);
+    panel(L - 0.3, 0.05, 0.12, 2.7, 0.09, TRIMRED);
+    return;
   }
+  for (const x of [1.64, 3.15, 4.64, 6.86]) hoodedSash(ctx, f, x, x === 6.86);
+  // Central gable with its cast date, shared with the shop next door.
+  for (const [w, h, d, c] of [[2.5, 1.35, 0.56, TRIMRED], [2.2, 1.18, 0.58, ivory], [1.7, 0.92, 0.6, WASH]]) pitched(f, 6.9 - w / 2, 8.55, w, h, d, c);
+  f.label(6.45, 8.66, 0.9, 0.26, 0.62, '1883', '#22282c');
+  box(6.2, 9.86 - 1.35, 0.1, 0.3, 0.6, 0.6, ivory);
+  // Chiropractor: white beam, red-framed transom, two show windows either side of the recessed door.
+  box(0.35, 4.08, 5.95, 0.27, 0.22, 0.24, ivory);
+  for (const u of [2.2, 4.0, 5.95]) panel(u, 4.15, 0.13, 0.13, 0.23, TRIMRED);
+  panel(0.35, 0.05, 5.6, 4.04, 0.06, TRIMRED);
+  panel(0.5, 0, 5.3, 0.75, 0.09, WASH, M.BRICK);
+  for (const [u, w] of [[0.5, 1.72], [2.3, 0.5], [3.12, 0.74], [3.98, 1.86]]) panel(u, 3.16, w, 0.84, 0.08, 0x8b9793, M.GLASS);
+  for (const [u, w] of [[0.5, 2.36], [4.02, 1.84]]) {
+    panel(u, 0.78, w, 2.3, 0.08, 0xd9d8cd);
+    panel(u + 0.05, 0.83, w - 0.1, 2.2, 0.095, 0x6d7e78, M.GLASS);
+    panel(u + 0.07, 0.88, w * (u > 3 ? 0.92 : 0.6), 2.1, 0.1, 0xbfc6b9); for (let i = 0; i < 9; i++) panel(u + 0.07, 1.0 + i * 0.23, w * (u > 3 ? 0.92 : 0.6), 0.03, 0.102, 0x98a196);
+  }
+  f.label(4.12, 1.32, 1.66, 0.28, 0.115, 'CHIROPRACTOR', '#26324a');
+  panel(2.92, 0.02, 1.06, 3.06, 0.07, 0x2b2f32);
+  f.door(3.0, 0.04, 0.9, 2.25, 0.1, 0xb9bdb9);
+  box(2.05, 3.32, 0.05, 0.62, 1.0, 0.42, 0xe6e4dc, M.PLAIN, true);
+  // Stair door to the upper floor.
+  panel(6.32, 2.75, 1.06, 1.12, 0.07, 0x7f979b);
+  panel(6.32, -0.1, 1.06, 2.85, 0.06, 0x20252b);
+  panel(6.32, 0, 0.12, 2.75, 0.075, 0x8d4234);
+  for (let i = 0; i < 3; i++) box(6.46, 0, 0.9, 0.17 * (i + 1), 0.1 - i * 0.02, 0.05, 0x5d7079);
+  // A historical picture gallery on the green wall facing the small diner.
+  const wall = edge(ctx, b.poly[1], b.poly[4]);
+  wall.panel(0.046, 0, wall.L - 0.09, 9.075, 0.073, 0x5f7748, M.STUCCO);
+  ctx.signs.push({
+    text: 'Historic Chillicothe',
+    painted: true,
+    mural: true,
+    corners: wall.rect(0.068, 0.072, wall.L - 0.135, 8.986, 0.097),
+    drawLettering: paintGallery,
+  });
+}
+// Lettering for the card shop, on white. The game names are plain words, not logo artwork.
+function cardShop(g, w, h) {
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `bold italic ${h * 0.4}px Georgia, serif`; g.fillStyle = '#d9a032';
+  g.fillText('Pokémon', w * 0.25, h * 0.52, w * 0.44);
+  g.fillStyle = '#e07a4a'; g.beginPath(); g.ellipse(w * 0.75, h * 0.36, w * 0.18, h * 0.28, 0, 0, Math.PI * 2); g.fill();
+  g.font = `bold ${h * 0.24}px Georgia, serif`; g.fillStyle = '#3c2a24'; g.fillText('PINCH HITTER', w * 0.75, h * 0.36, w * 0.32);
+  g.font = `${h * 0.13}px Helvetica, sans-serif`; g.fillStyle = '#6a7078'; g.fillText('Sports Cards  ·  Games', w * 0.75, h * 0.78, w * 0.4);
+}
+function cardRow(g, w, h, row) {
+  const words = [['Pokémon', 'TOPPS', 'Pokémon', 'BOWMAN'], ['Pokémon', 'BOWMAN', 'Pokémon', 'PANINI'], ['Pokémon', 'PANINI', 'Pokémon', 'TOPPS']][row];
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  words.forEach((word, i) => {
+    const x = w * (0.12 + i * 0.253);
+    if (word === 'PANINI') { g.fillStyle = '#e9a23a'; g.fillRect(x - w * 0.095, h * 0.18, w * 0.19, h * 0.62); }
+    g.font = `bold ${word === 'Pokémon' ? 'italic ' : ''}${h * 0.56}px ${word === 'Pokémon' ? 'Georgia, serif' : 'Helvetica, sans-serif'}`;
+    g.fillStyle = word === 'Pokémon' ? '#d39b3f' : word === 'PANINI' ? '#8f2a22' : '#b93137';
+    g.fillText(word, x, h * 0.5, w * 0.2);
+  });
 }
 
 function donutPalace(ctx, f, s, edge) {

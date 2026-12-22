@@ -1,6 +1,7 @@
 import { squareVenue } from './square-venues.js';
 import { locustFit, locustPeaks, locustTrees } from './locust-row.js';
 import { courtRow } from './washington-row.js';
+import { southFronts, courtSolids } from './south-washington-fronts.js';
 import { fitCherryBlock, cherryPaving, cherryPeaks } from './cherry-corridor.js';
 import { SURFACE } from './config.js';
 // Washington St. Site IDs plus a surveyed point on each front edge, in metres.
@@ -8,8 +9,8 @@ import { SURFACE } from './config.js';
 // awnings. The 500 and 600 blocks follow Street View. Other shop names are illustrative.
 const shops = [
   [192479683, 1568.4, 'DOWNTOWN NUTRITION'],
-  [310358329, 1574.8, 'WASHINGTON'],
-  [991893068, 1606.3, 'Washington Street'],
+  [310358329, 1574.8, 'Title Co.'],
+  [991893068, 1606.3, 'CHIROPRACTOR'],
   [68913671, 1598.4, 'WARREN', 163],
   [857651857, 1607.8, 'THE CLIPPER', 163],
   [353727776, 1656.1, 'HABERDASHERY'],
@@ -30,13 +31,13 @@ const shops = [
   [40772028, 1799.9, 'MUSIC & RECORDS'],
   [459755846, 1808.2, 'BARBER'],
   [751885508, 1814.3, 'STITCHES'],
-  [550779756, 1857.4, 'HARDWARE'],
-  [469810449, 1932.4, 'FLOOR COVERINGS', 163],
-  [841279051, 1951.3, 'OFFICE SUPPLY', 163],
-  [86373853, 1969.5, 'DRY CLEANERS', 163],
+  [550779756, 1857.4, null],
+  [469810449, 1932.4, null, 163],
+  [841279051, 1951.3, null, 163],
+  [86373853, 1969.5, null, 163],
   [472827175, 1984.8, 'MARKET', 163],
 ];
-const sites = new Map(shops.map(([id, z, text, x = 132], i) => [id, { x, z, text, i, kind: 'square', ...courtRow.get(id) }]));
+const sites = new Map(shops.map(([id, z, text, x = 132], i) => [id, { x, z, text, i, kind: 'square', ...courtRow.get(id), ...southFronts.get(id) }]));
 // Desktop photo numbers. Heights added only where LiDAR dropped a parapet or an upper floor.
 for (const [id, x, z, kind, height] of [
   [743911827, 37.82, 1585.3, 'cherry', 4.55], // 1118, 1120, 1140
@@ -303,6 +304,7 @@ export function withWashingtonSites(course) {
       kind: cover ? 'carport' : 'commercial',
       height: s.height ?? b.height,
       ridge: s.kind === 'cherry' ? 7.3 : s.kind === 'block' ? 7.2 : (s.height ?? b.height),
+      ...(s.south === 'steel' ? { venueSolids: courtSolids(b.id) } : {}),
       ...(cover ? { pumpCanopy: true, coverSolids: pumpIslands(b, s.kind === 'bp') } : {}),
     };
   }).map(squareVenue);

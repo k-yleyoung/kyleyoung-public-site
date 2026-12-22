@@ -106,8 +106,8 @@ test('finish adds pads, lot striping and tree corrections once', () => {
 test('North Washington meshes build without warnings, finite, inside their bounds and within budget', () => {
   const words = {
     857: ['Hy-Vee', 'HyVee', 'Fast & Fresh', 'DIESEL'], 817: ["Prenger's", 'QUICK LUBE', 'LASER WASH'],
-    771: ['DOLLAR GENERAL'], 800: ['Hicks', 'HOME TOWN', 'DRIVE-IN'], 816: ["Domino's", '1301'],
-    844: ['MOVIE', 'GALLERY', 'Nails & Spa', 'HOT SHOT'], 746: ['1 4 0 0'], 267618305: ['Advance Auto Parts'],
+    771: ['DOLLAR GENERAL'], 800: ['Hicks', 'HOME TOWN', 'DRIVE-IN'], 816: ["Domino's"],
+    844: ['MOVIE', 'GALLERY', 'Nails & Spa', 'HOT SHOT'], 267618305: ['Advance Auto Parts'],
   };
   for (const b of fitted) {
     const xs = b.poly.map(p => p[0]), zs = b.poly.map(p => p[1]);

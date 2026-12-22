@@ -34,14 +34,15 @@ test('28 Washington shopfronts and eight site-specific exteriors retain both det
       silhouette = mesh(b, 'far');
     triangles += detail.triangles;
     far += silhouette.triangles;
-    assert.ok(detail.signs.length && !silhouette.signs.length);
+    // The low brick shops and the porch house carry no lettering in the October 2025 photos.
+    assert.ok((detail.signs.length || s.text === null) && !silhouette.signs.length);
     assert.ok(detail.triangles > silhouette.triangles);
     assert.ok(
       silhouette.buf.nrm.some((v, i) => i % 3 === 1 && v > 0.8),
       'roof faces up ' + b.id,
     );
     if (s.kind === 'square') {
-      assert.ok(detail.signs.some((sign) => sign.text === s.text));
+      assert.ok(s.text === null ? !detail.signs.length : detail.signs.some((sign) => sign.text === s.text));
       assert.ok(detail.buf.mat.includes(MAT.GLASS));
       assert.ok(Math.abs(detail.floor - ground(s.x, s.z)) < 0.1);
     }
@@ -131,7 +132,7 @@ test('the 700 block of Cherry follows its street photographs and leaves the foot
     assert.ok(!washingtonSite({ ...b, poly: b.poly.map(([x, z]) => [x + 43, z]) }));
   }
   const laundry = mesh(building('cherry'));
-  for (const text of ['714', 'CHERRY ST', 'LAUNDRY']) assert.ok(laundry.signs.some((s) => s.text === text));
+  for (const text of ['CHERRY ST', 'LAUNDRY']) assert.ok(laundry.signs.some((s) => s.text === text));
   assert.ok(laundry.ridge > 7 && laundry.ridge < 7.7);
   const hall = mesh(building('temple'));
   const sign = hall.signs.find((s) => s.text === 'MASONIC TEMPLE');

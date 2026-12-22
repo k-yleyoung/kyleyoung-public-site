@@ -328,7 +328,5 @@ export function buildSeasonsFront(buf, b, { ground = 0, lod = 0, mat } = {}) {
     gx.fillStyle = '#f1dfb0'; gx.textAlign = 'center'; gx.textBaseline = 'middle';
     gx.font = 'italic ' + Math.round(h * 0.58) + 'px Georgia'; gx.fillText('Joyful Seasons', w / 2, h * 0.54, w * 0.86);
   } });
-  signs.push({ text: '443', ink: '#f6e6bf', painted: true, normal: W,
-    corners: [p(1896.15, 2.33, 0.05), p(1896.85, 2.33, 0.05), p(1896.85, 2.57, 0.05), p(1896.15, 2.57, 0.05)] });
   return { triangles: (buf.triangles ?? 0) - base, signs };
 }

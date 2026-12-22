@@ -1,6 +1,8 @@
 import { buildLocustRow } from './locust-row-fronts.js';
 import {buildCivicFront} from './civic-fronts.js';
 import {civicFloor} from './civic-block.js';
+import {annexParts} from './civic-west.js';
+import { buildSouthFront, southFronts, PORCH } from './south-washington-fronts.js';
 import { buildSouthElevation } from './south-elevations.js';
 import { buildCourtRow } from './washington-row.js';
 import { buildCherryBlock } from './cherry-corridor-fronts.js';
@@ -175,6 +177,7 @@ function square(ctx, s) {
   const facesEast = s.x < 150;
   if (facesEast ? e[1] > a[1] : e[1] < a[1]) [a, e] = [e, a];
   const front = elevation(ctx, a, e);
+  if (southFronts.has(b.id)) return buildSouthFront(ctx, front, s, elevation);
   if (s.front) return buildCourtRow(ctx, front, s, elevation);
   const { L, panel, box, label, window, door, awning, arch } = front;
   const paint = paints[s.i % paints.length],
@@ -389,9 +392,16 @@ function store(ctx) {
 }
 
 function shell(ctx, s) {
-  const { mat: M, b, buf, top, near, floor } = ctx;
-  const shape = b.poly.map((p) => new Vector2(...p));
-  const poly = ShapeUtils.isClockWise(shape) ? b.poly : [...b.poly].reverse();
+  // The Calhoun corner shop is two storeys in front with a one-storey annex behind.
+  if (s.key === 'north') for (const part of annexParts(ctx, s)) prism(ctx, { ...s, tint: part.tint }, part.poly, part.top);
+  else prism(ctx, s, ctx.b.poly, ctx.top);
+}
+function prism(ctx, s, ring, top) {
+  const { mat: M, buf, near, floor } = ctx;
+  const shape = ring.map((p) => new Vector2(...p));
+  let poly = ShapeUtils.isClockWise(shape) ? ring : [...ring].reverse();
+  // The porch house keeps its footprint; only the brick behind the porch steps back.
+  if (s.south === 'porch') poly = poly.map(([x, z]) => [x > 130 ? x - PORCH : x, z]);
   const [tint, material] = {
     cherryBlock: [s.tint, M[s.material]],
     cherry: [0x904a40, M.VARIEGATED_BRICK],
@@ -412,7 +422,7 @@ function shell(ctx, s) {
   }
   if (s.kind === 'block') return;
   for (const indices of ShapeUtils.triangulateShape(shape, [])) {
-    const tri = indices.reverse().map((i) => b.poly[i]);
+    const tri = indices.reverse().map((i) => ring[i]);
     buf.face(
       tri.map(([x, z]) => [x, floor + top, z]),
       rgb(0x777777),

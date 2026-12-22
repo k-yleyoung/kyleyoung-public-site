@@ -10,11 +10,11 @@ const sites = new Map([
   [597931264, ['bread', 2, 3, 162.58, 1632.61, 8.12, 0x905c42, 'Home of Sliced Bread']],
   [346465686, ['petals', 3, 0, 168.06, 1632.61, 8.09, 0x994d36, 'Petals & More']],
   [229496300, ['ribbon', 4, 0, 174.26, 1632.6, 8.45, 0xaa533c, 'SENSENICH']],
-  [1014092373, ['north', 2, 1, 131.21, 1565.58, 9.48, 0xae5b44, '722']],
+  [1014092373, ['north', 2, 1, 131.21, 1565.58, 9.48, 0xae5b44, null]],
   [192479683, ['oriel', 3, 2, 131.24, 1571.29, 9.52, 0xe1d6bf, 'DOWNTOWN NUTRITION']],
-  [310358329, ['pale', 3, 2, 131.28, 1578.27, 9.27, 0xcfc5ac, 'WASHINGTON']],
-  [628793519, ['college', 4, 3, 131.43, 1602.55, 9.13, 0x5c717b, 'Chillicothe Business College']],
-  [991893068, ['hoods', 4, 3, 131.48, 1610.1, 9.13, 0x5c717b, 'Washington Street']],
+  [310358329, ['pale', 3, 2, 131.28, 1578.27, 9.27, 0xb4b1ae, 'Livingston County Title Co.']],
+  [628793519, ['college', 4, 3, 131.43, 1602.55, 9.13, 0x66808c, 'Chillicothe Business College']],
+  [991893068, ['hoods', 4, 3, 131.48, 1610.1, 9.13, 0x66808c, 'CHIROPRACTOR']],
   [203179482, ['donut', 0, 1, 98.18, 1633.08, 3.23, 0x934f39, 'DONUT PALACE']],
 ]);
 const rect = (a, b, c, d) => [

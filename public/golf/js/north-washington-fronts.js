@@ -296,7 +296,6 @@ function prengers() {
   near.box(office, 0.6, 0.9, 0.75, 1.3, 0.04, 0.04, '#b8262a').quad(office, 0.66, 0.96, 0.63, 1.18, 0.045, '#f1ede4');
   near.box(office, 2.0, 0.95, 1.1, 1.1, 0.05, 0.05, '#e9e9e4', 'PLAIN', { top: false }).quad(office, 2.07, 1.02, 0.96, 0.96, 0.06, glass(0.3), 'GLASS');
   near.box(office, 3.75, 0, 1.0, 2.15, 0.05, 0.05, '#e9e9e4', 'PLAIN', { top: false }).quad(office, 3.85, 0.1, 0.8, 1.95, 0.06, glass(0.45), 'GLASS');
-  near.quad(office, 3.85, 2.3, 0.8, 0.32, 0.03, '#f4f2ec').label(office, 3.87, 2.31, 0.76, 0.3, 0.04, '1208', '#2b2b2b');
   // Quick-lube bays to the north, stocked shelving at the back.
   const lube = frame([104.9, 993.2], [104.8, 978.8]), lubes = [[2.2, 2.8, 2.9], [5.7, 3.0, 2.9], [9.8, 3.0, 2.9]];
   near.facade(lube, -1.8, lintel, blockC, 'BLOCK', lubes, bands);
@@ -474,7 +473,6 @@ function dominos() {
   for (const [u, w] of [[0.6, 2.1], [2.9, 2.1]]) near.box(west, u, 1.15, w, 1.1, 0.05, 0.05, '#2d3033', 'PLAIN', { top: false }).quad(west, u + 0.07, 1.22, w - 0.14, 0.96, 0.06, glass(0.3), 'GLASS');
   for (const u of [5.7, 7.9]) near.box(west, u, 0, 1.2, 2.25, 0.05, 0.05, '#2d3033', 'PLAIN', { top: false }).quad(west, u + 0.1, 0.1, 1.0, 2.05, 0.06, glass(0.5), 'GLASS');
   near.quad(west, 6.05, 1.15, 0.5, 0.5, 0.07, '#1f63b5').quad(west, 6.05, 1.65, 0.5, 0.25, 0.07, red);
-  near.quad(west, 10.3, 1.6, 0.7, 0.25, 0.04, '#f3f0e6').label(west, 10.32, 1.61, 0.66, 0.23, 0.05, '1301', '#2b2b2b');
   // Fascia mark: the tile and the word.
   near.quad(west, 3.05, 3.08, 0.62, 0.36, 0.05, red).quad(west, 3.67, 3.08, 0.62, 0.36, 0.05, '#1f63b5');
   near.label(west, 4.4, 2.98, 4.2, 0.95, 0.06, "Domino's", '#1f63b5');
@@ -565,7 +563,6 @@ function legionHall() {
   near.face([[a[0], eave - 0.07, a[1]], [b[0], eave - 0.07, b[1]], [c[0], eave - 0.07, c[1]], [d[0], eave - 0.07, d[1]]], '#d9dad6', 'PLAIN', DOWN);
   const east = frame(A, B);
   near.quad(east, -0.3, eave - 0.2, east.L + 0.6, 0.18, o + 0.01, '#6d7173');
-  near.label(east, 1.15, 0.95, 1.1, 0.35, 0.03, '1 4 0 0', '#1e1e1e');
   near.box(east, 0.45, 2.2, 0.25, 0.12, 0.3, 0.25, '#d9d9d4');
   // Shuttered double-hung window, the door and the two small windows.
   near.box(east, 3.65, 0.75, 0.95, 1.5, 0.05, 0.05, '#f3f3ef', 'PLAIN', { top: false }).quad(east, 3.72, 0.82, 0.81, 1.36, 0.06, [0.1, 0.2, 0.3], 'GLASS');
