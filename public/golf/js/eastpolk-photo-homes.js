@@ -6,7 +6,7 @@
 // Not fitted: 841527944 (screened by the twin maples in 2493/2496/2498 and
 // indistinct from 275611997 in 2489).
 import { frontage as epFrontage, applyStreetFit as epApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections, porch as kitPorch, door as kitDoor, triple, sash as kitSash, vent, lights, drain as kitDrain } from './photo-kit.js';
+import { sections, porch as kitPorch, door as kitDoor, triple, sash as kitSash, vent, lights, drain as kitDrain, glass, pair } from './photo-kit.js';
 
 const { white: epWhite, coal: epCoal, sash: epSash, picture: epPicture, door: epDoor, lamp: epLamp,
   drain: epDrain, porch: epPorch, garage: epGarage, bed: epBed, bush: epBush, row: epRow,
@@ -58,14 +58,10 @@ epSurvey('Jefferson Street', [765.57, 1340.11], [
   // boxed bases. Dark door right of centre.
   [557833332, [2478, 2477], {
     style: epSiding('#f0f0eb', '#55595a'),
-    fit: { foundation: epFound(.5, '#8f8c84') },
-    add: [epPorch(.02, .98, 2.2, 'shed', 4, { hipped: true, railing: true, postWidth: .15, colour: epWhite,
-        postColour: epWhite, deckColour: '#8a877f', roofColour: '#55595a', skirtColour: '#e9e9e3',
-        postBase: { colour: '#2f5c47', material: 'stone', width: .5, height: .95, toGrade: true } }),
-      epDoor(.68, '#4a3a33', .55), epLamp(.57), epSash(.1, .8, null, .95, 1.2),
-      epSash(.47, .82, epCoal, .95, 1.25), epSash(.86, .8, null, .95, 1.25), epVent(.5, 2.8),
-      epDrain(.01), epDrain(.99), ...epLights('left', [.35, .7]), ...epLights('right', [.35, .7])],
+    fit: { foundation: epFound(.5, '#8f8c84'), parts: sections(-0.2532, 242.15, [757.45, 1359.67, 3.4, 9.4, 3, 5.55, 'gable', 'w', { gableColour: '#55595a' }], [756.55, 1356.19, 4, 9.4, 3, 5.55], [756.97, 1354.84, 5, 8.5, 2.7, 3.85, 'gable', 'd']), roofOutline: [[753.32, 1362.49], [751.5, 1355.43], [752.66, 1355.13], [752.23, 1353.48], [760.46, 1351.35], [761.71, 1356.19], [761.42, 1356.27], [762.42, 1360.14]] },
+    add: [epPorch(.0, .93, 2.3, 'main', 3, { face: 'right', surveyedSupports: true, eave: 2.6, datum: 242.15, railing: true, solidRail: true, postWidth: .3, colour: epWhite, postColour: epWhite, deckColour: '#8a877f', skirt: 'lattice', skirtColour: '#4a4d4a', postBase: { colour: '#2f5c47', material: 'stone', width: .55, height: .95, toGrade: true } }), epDoor(.58, '#4a3a33', .55, 'right'), epSash(.36, .95, null, .8, 1.4, 'right'), epSash(.86, .8, null, .95, 1.25, 'right'), epSash(.3, .8, null, .95, 1.2), epSash(.8, .8, null, .95, 1.2), glass('left', .22, 1.5, 1.6, .45), pair(.54, 1.5, .95, 1.35, 'left'), kitSash(.83, .9, null, .9, 1.4, 'left'), epDrain(.01), epDrain(.99)],
     planting: [epBush(.3, 1.0, .6, '#4c6a33', .5)],
+    outline: [[753.71, 1361.98], [752.23, 1356.27], [760.56, 1354.12], [762.03, 1359.83]],
   }],
 ]);
 

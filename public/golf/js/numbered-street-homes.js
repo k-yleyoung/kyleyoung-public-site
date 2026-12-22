@@ -252,9 +252,9 @@ export function numberedStreetHomes(block) {
       planting:[...row([.089,.198,.308,.429,.552,.672,.791,.904],.93,.54,'#655738',.8)], fit: { parts: sections(1.5622, 232.42, [-65.67, 2229.72, 16.8, 6.7, 3.3, 4.95, 'hip'], [-61.04, 2226.88, 7.5, 12.3, 3.1, 5.05, 'gable', 'd'], [-69.46, 2225.15, 9.7, 3.3, 2.7, 3.5, 'shed', 'w', { eaves: [2.7, 3.5] }]) },
     }],
     [1067175828,[1277],{
-      style:cottage('#c9b196','#ac7d56'),fit:{blankFaces:['left','right','back']},
-      add:[garage(.341,4.98,'#e1e2d9'),garage(.816,2.69,'#e0e0d7'),drain(.037)],
-      driveway:drive([[-81.73,2243.38],[-81.76,2238.65]],[8.75,8.54],'concrete'),
+      style:cottage('#c9b196','#ac7d56'),fit:{blankFaces:['front','right','back']},
+      add:[{...garage(.341,4.9,'#ecebe4'),face:'left'},{...garage(.79,2.6,'#ecebe4'),face:'left'},drain(.037)],
+      driveway:drive([[-90.94, 2234.73],[-86.04, 2234.68]],[8.8,8.5],'concrete'),
     }],
   ]);
   block('2nd Street',[-36.7,2244.4],[

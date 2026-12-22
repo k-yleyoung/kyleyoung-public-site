@@ -85,8 +85,8 @@ const sites = new Map([
     ]},
     add:[
       {...sash(.13,1.9,undefined,4.2,1.2),gable:true,panes:[3,1]},
-      ...[[-314.26,-286.35],[-312.82,-290.14]].map(pos=>({
-        kind:'skylight',pos,w:1.21,d:.46,rotation:1.932,
+      ...[[-314.37,-286.39],[-312.93,-290.18]].map(pos=>({
+        kind:'skylight',pos,w:1.21,d:.36,rotation:1.932,
       })),
       drain(.014),lamp(.269),drain(.99),...side('left',[drain(.977)]),
     ],

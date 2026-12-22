@@ -1,6 +1,7 @@
 // June 2026 Chillicothe street surveys. Cameras are metres on the core map.
 // A view number is the filename prefix in Chillicothe Street References.
 // Widths and heights are metres, u is measured from the viewer's left.
+
 const cream = '#e8e4d7';
 const white = '#ecece6';
 const coal = '#363437';
@@ -308,10 +309,10 @@ survey('15th', [524.5, 729.96], [
   }],
   [670, [425, 426], {
     style: siding('#898d84', '#616361'),
-    add: [drain(.018), drain(.983), 
+    add: [drain(.983),
       porch(.56, 1, 2.6, 'main', 3, { surveyedSupports: true, eave: 2.55, datum: 240.26, postWidth: .22, colour: '#efeeea', deckColour: '#b3b0a8' }), { ...sash(.79, .75, '#2c2c2c'), y: .75 }, { ...sash(.89, .75, '#2c2c2c'), y: .75 },
       door(.491, white, .79, 'left'), lamp(.552, 'left'), sash(.769, 1.48, white, .88, 1.07, 'left')],
-    planting: [bush(.611, 1.24, 1.39, '#324229'), bush(.045, .71, .79, '#405435', 3.14)],
+    planting: [bush(.045, .71, .79, '#405435', 3.14)],
     outline: [[510.3, 758.6], [523.8, 758.9], [524.1, 744.6], [516.48, 744.43], [516.43, 747.03], [510.45, 746.9]], fit: { roofOutline: [[510.3, 758.6], [523.8, 758.9], [524.1, 744.6], [510.5, 744.3]] },
   }],
 ]);
@@ -662,9 +663,10 @@ survey('Virginia',[-1171,2345.3],[
 survey('Highland',[-770.89,1705.04],[
   [85223066,[607,608],{
     style:{ ...siding('#e3e1d8','#696760'), form:'ranch' },
-    add:[sash(.173,1.06,coal,.94,1.13),sash(.48,.72,null,1.31,.74),sash(.753,1.08,coal,.94,1.13),
-      drain(.021),door(.625,cream,.73,'right'),porch(.547,.703,1.38,'none',0,{face:'right'}),
-      lamp(.677,'right'),sash(.218,1.17,coal,.92,1.17,'right'),sash(.864,.91,coal,.93,1.09,'right')],
+    add:[sash(.21,.76,coal,.94,1.13),sash(.5,.6,null,1.31,.74),sash(.79,.76,coal,.94,1.13),
+      door(.625,cream,.73,'right'),porch(.547,.703,1.38,'none',0,{face:'right'}),
+      lamp(.677,'right'),sash(.218,1.17,coal,.92,1.17,'right'),sash(.864,.91,coal,.93,1.09,'right')], fit: { parts: [
+      { c: [-749.94, 1712.51], w: 8.1, d: 14.1, angle: -3.14, datum: 224.45, eave: 2.85, ridge: 4.65, type: 'gable', ridgeDir: -1.569, heading: 'compass', continuous: true } ] }, outline: [[-743.18, 1708.88], [-743.19, 1716.18], [-756.69, 1716.15], [-756.68, 1708.85]],
   }],
 ]);
 survey('Northwood Terrace',[-1191.3,1218.69],[

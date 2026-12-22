@@ -2,7 +2,7 @@
 // principal view first. Adjacent obliques locate projections and side lights.
 // Keep surveyed entries, foundations, approaches and dormer dimensions.
 import { frontage, applyStreetFit } from './neighborhood-photo-fits.js';
-import { vent as kitVent, lights as kitLights, gableLight } from './photo-kit.js';
+import { vent as kitVent, lights as kitLights, gableLight, pair } from './photo-kit.js';
 import { sections } from './photo-kit.js';
 
 const { white, cream, coal, siding, brick, sash, lamp, door, garage, drain,
@@ -85,8 +85,8 @@ survey(street,[338.85,1023.16],[
 survey(street,[338.79,1052.45],[
   [854,[2297,2292,2298],{
     amend:f=>f.kind==='porch'?{stepRails:true,stepRailColour:'#968778',postColour:'#88765f'}:null,
-    add:[drain(.96),lamp(.561),sash(.786,.93,null,1.09,1.43,'right')],
-    planting:[...row([.08,.208,.335,.436],1.84,1.69,'#455934',2.57),bed(.818,2.13,.94,6,rose,2.12)],
+    add:[drain(.96),lamp(.561),sash(.62,.9,null,.9,1.6,'right'),{...sash(.42,2.6,null,.6,1.8,'right'),style:'bay'},pair(.42,1.7,3.9,1.5,'right')],
+    planting:[...row([.08,.208,.335,.436],1.84,1.69,'#455934',2.57),bed(.818,2.13,.94,6,rose,2.12)], fit: { parts: sections(-3.105, 241.83, [361.07, 1057.65, 9.3, 11.5, 6.5, 10.4, 'hip', 'w', { continuous: true }], [358.53, 1055.91, 6.6, 6.7, 6.5, 9.2, 'gable', 'd'], [362.23, 1060, 4.9, 7.8, 6.3, 9.1], [363.52, 1054.94, 5.3, 6, 6.4, 8.4], [369.26, 1058.15, 10.3, 5.5, 3, 5.5, 'gable', 'd', { roofColour: '#6f9a86' }]), wallEaves: 'split' }, outline: [[371.98, 1053.4], [371.63, 1063.09], [366.43, 1062.9], [366.45, 1062.3], [355.56, 1061.9], [355.89, 1052.81]],
   }],
   [859,[2296,2295],{
     add:[lamp(.656),drain(.975),drain(.328),sash(.46,1.31,null,1.13,1.01,'right')],

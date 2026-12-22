@@ -772,11 +772,11 @@ r3Scene(4178, 'Vine Street', [432.3, 1920.5], [
   // overhead door (4178).
   [979693070, [4178], {
     style: r3Siding('#9a8571', '#9c9a94', '#f0efe9'),
-    fit: r3Base(.7, '#8e4a3a', 'brick'),
+    fit: { ...r3Base(.7, '#8e4a3a', 'brick'), parts: sections(-0.0038, 239.01, [411.48, 1925.6, 10.6, 16.5, 3.1, 5.7, 'gable', 'd'], [408.26, 1933.57, 9.3, 9.8, 3.4, 5.25]) },
     add: [r3Overhead(.22, 2.6, 2.1), r3Sash(.67, .9, null, .9, 1.4), { ...r3Door(.79, '#f0efe9', .7), w: .9 }, r3Sash(.885, .7, null, .9, 1.4),
-      r3Porch(.48, .95, 2.4, 'gable', 3, { roofRise: 1.2, postWidth: .26, colour: '#f0efe9', roofColour: '#9c9a94', deckColour: '#8e4a3a',
-        skirt: 'solid', skirtColour: '#8e4a3a', stepAt: .66, stepRailColour: '#8e4a3a',
-        postBase: { colour: '#8e4a3a', material: 'brick', width: .5, height: 1.0, toGrade: true } })],
+      r3Porch(.42, .99, 2.4, 'gable', 3, { roofRise: 1.9, gableFill: true, gableColour: '#9a8571', postWidth: .26, colour: '#f0efe9', roofColour: '#9c9a94', deckColour: '#8e4a3a',
+        skirt: 'solid', skirtColour: '#8a7565', stepAt: .66, stepRailColour: '#7f5546',
+        postBase: { colour: '#7f5546', material: 'brick', width: .5, height: 1.0, toGrade: true } })],
   }],
   // White lap-sided house to the north, its long side to the camera (4178).
   [694695379, [4178], {
