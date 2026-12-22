@@ -11,7 +11,7 @@ import { distanceText } from './city-navigation.js';
 import { holeList } from './rules.js';
 import { presentSheet, dismissSheet } from './hud-dialog.js';
 import { storefrontFor } from './storefronts.js';
-import { collectMapLabels, drawMenuMap, drawMinimap, drawWorldMap } from './roam-map.js';
+import { collectMapLabels, drawMenuMap, drawWorldMap, Radar } from './roam-map.js';
 import { categoryIcon } from './gta-icons.js';
 
 export function h(tag, props = {}, ...children) {
@@ -97,6 +97,7 @@ export class RoamHud {
     this.handlers = new Map();
     this.worldMap = drawWorldMap(course, world);
     this.mapLabels = collectMapLabels(course);
+    this.radar = new Radar(this.worldMap, course.bounds);
     this.mapCanvas = h('canvas', { class: 'rh-map', width: 200, height: 200, 'aria-label': 'Chillicothe minimap. North is marked N.' });
     this.healthFill = h('div', { class: 'rh-health-fill' });
     this.health = h('div', { class: 'rh-health', role: 'meter', 'aria-label': 'Health', 'aria-valuemin': 0, 'aria-valuemax': 100 }, this.healthFill);
@@ -107,7 +108,7 @@ export class RoamHud {
     this.street = streetReadout(course.roads ?? []);
     this.streetName = h('div', { class: 'rh-street-name', hidden: true });
     this.specialFill = h('div', { class: 'rh-health-fill' });
-    this.special = h('div', { class: 'rh-health rh-special', role: 'meter', 'aria-label': 'Special ability', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 100 }, this.specialFill);
+    this.special = h('div', { class: 'rh-health rh-special', role: 'meter', 'aria-label': 'Turbo', 'aria-valuemin': 0, 'aria-valuemax': 100, hidden: true }, this.specialFill);
     this.mapButton = h('button', { type: 'button', class: 'rh-map-trigger', 'aria-label': 'Open city map', title: 'City map (M)', onclick: () => this.emit('city-map') }, this.mapCanvas);
     this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapButton, this.health, this.special, this.streetName, this.speed, this.beams, this.radioBtn);
     this.viewfinder = h('div', { class:'rh-finder', hidden:true, 'aria-hidden':'true' });
@@ -144,7 +145,7 @@ export class RoamHud {
     this.toasts = h('div', { class: 'rh-toasts', 'aria-live': 'polite' });
     this.fadeText = h('p', { text: 'Knocked out' });
     this.fade = h('div', { class: 'rh-fade', 'aria-hidden': 'true' }, this.fadeText);
-    // Combat: weapon card (GTA V ammo/icon stack), wanted stars, crosshair and hit marker.
+    // Combat: weapon card, wanted stars, crosshair and hit marker.
     this.weaponIcon = h('span', { class: 'rh-wicon', 'aria-hidden': 'true' });
     this.weaponName = h('span', { class: 'rh-wname' });
     this.weaponAmmo = h('span', { class: 'rh-wammo' });
@@ -173,6 +174,11 @@ export class RoamHud {
     this.overlay = h('div', { class: 'overlay rh-overlay', hidden: true });
     root.append(this.hurtShade, this.mapBox, this.cross, this.hitMark, info, this.prompt, this.greet, this.fade, this.menuBtn, this.overlay);
     injectStyle();
+    // The radar's size is told, never asked for: reading it while the page is changing makes the browser lay the page out twice.
+    this.radarSize = null;
+    new ResizeObserver(([e]) => { this.radarSize = e.contentRect.width ? [e.contentRect.width, e.contentRect.height] : null; this.lastRadar = null; }).observe(this.mapCanvas);
+    this.radarLayer = null; // police-hud.js: {active(), draw(g, W, H, x, z, yaw, k)} paints over the finished radar
+    this.lastRadar = null;
     this.marks = [];
     const tee = course.holes?.[0]?.tees?.[0]?.pos;
     if (tee) this.marks.push({ pos: tee, kind: 'golf' });
@@ -199,6 +205,7 @@ export class RoamHud {
   set visible(v) { this.root.classList.toggle('rh-hidden', !v); }
 
   offerGreeting(show, device) {
+    if (!show && this.greet.hidden) return;
     const label = (device === 'pad' ? 'L3  ' : device === 'touch' ? '' : 'H  ') + 'Say hello';
     if (show && this.greet.textContent !== label) this.greet.textContent = label;
     if (this.greet.hidden === !!show) this.greet.hidden = !show;
@@ -227,8 +234,16 @@ export class RoamHud {
   }
 
   showInstruments(vehicle,health,surface,signal) {
-    this.speed.classList.toggle('rh-speed-compact',!!vehicle);
+    if (this.compactSpeed !== !!vehicle) this.speed.classList.toggle('rh-speed-compact', this.compactSpeed = !!vehicle);
     this.instruments.show(vehicle,health,surface,signal);
+    // The third bar under the radar: the turbo left in the car you are in.
+    const turbo = !vehicle || vehicle.wrecked ? -1 : Math.round(Math.max(0, Math.min(1, vehicle.boost ?? 1)) * 100);
+    if (turbo === this.lastTurbo) return;
+    this.lastTurbo = turbo;
+    this.special.hidden = turbo < 0;
+    if (turbo < 0) return;
+    this.specialFill.style.transform = `scaleX(${turbo / 100})`;
+    this.special.setAttribute('aria-valuenow', turbo);
   }
 
   setPrompt(text) {
@@ -244,18 +259,22 @@ export class RoamHud {
     const k = Math.max(0, Math.min(100, v));
     if (k === this.lastHealth) return;
     this.lastHealth = k;
-    this.healthFill.style.width = `${k}%`;
+    this.healthFill.style.transform = `scaleX(${k / 100})`;
     this.health.setAttribute('aria-valuenow', Math.round(k));
     this.health.classList.toggle('low', k < 30);
   }
 
   setDriverView(active) {
+    if (active === this.driverView) return;
+    this.driverView = active;
     this.root.classList.toggle('rh-driver-view', active);
   }
 
   setSpeed(text) {
+    if (text === this.lastSpeed) return;
+    this.lastSpeed = text;
     this.speed.hidden = !text;
-    if (text && this.speed.textContent !== text) this.speed.textContent = text;
+    if (text) this.speed.textContent = text;
   }
 
   /** Small drift-chain readout under the speed. null hides it. Styled inline, so no stylesheet changes are needed. */
@@ -276,7 +295,8 @@ export class RoamHud {
     if (this.drift.style.color !== colour) this.drift.style.color = colour;
     if (this.driftText.textContent !== view.text) this.driftText.textContent = view.text;
     if (this.driftSub.textContent !== view.sub) this.driftSub.textContent = view.sub;
-    this.driftBar.style.transform = `scaleX(${Math.max(0, Math.min(1, view.progress || 0)).toFixed(3)})`;
+    const bar = `scaleX(${Math.max(0, Math.min(1, view.progress || 0)).toFixed(2)})`;
+    if (this.lastDriftBar !== bar) this.driftBar.style.transform = this.lastDriftBar = bar;
   }
 
   setHighBeams(active) {
@@ -286,29 +306,29 @@ export class RoamHud {
 
   frameGuide(active, ready) {
     if (!active && this.viewfinder.hidden) return;
-    this.viewfinder.hidden = !active;
+    if (this.viewfinder.hidden === !!active) this.viewfinder.hidden = !active;
     this.viewfinder.classList.toggle('framed', ready);
   }
 
   setJob(job) {
-    this.job.hidden = !job;
+    if (this.job.hidden === !!job) this.job.hidden = !job;
     if (!job) return;
     const title = job.title ?? 'First Tee Favor';
     if (this.jobTitle.textContent !== title) this.jobTitle.textContent = title;
     if (this.jobTask.textContent !== job.text) this.jobTask.textContent = job.text;
     const detail = job.clock ?? job.detail ?? '';
     if (this.jobDistance.textContent !== detail) this.jobDistance.textContent = detail;
-    this.job.classList.toggle('active', job.active);
+    if (this.jobActive !== !!job.active) this.job.classList.toggle('active', this.jobActive = !!job.active);
     const accent = job.colour ?? '';
-    if (this.job.style.getPropertyValue('--job-accent') !== accent) this.job.style.setProperty('--job-accent', accent);
+    if (this.jobAccent !== accent) this.job.style.setProperty('--job-accent', this.jobAccent = accent);
     const pace = job.pace;
-    this.jobPace.hidden = !pace;
+    if (this.jobPace.hidden === !!pace) this.jobPace.hidden = !pace;
     if (pace) {
       if (this.jobPace.textContent !== pace.text) this.jobPace.textContent = pace.text;
       if (this.jobPace.dataset.tone !== pace.tone) this.jobPace.dataset.tone = pace.tone;
     }
     const meter = job.meter;
-    this.jobMeterRow.hidden = !meter;
+    if (this.jobMeterRow.hidden === !!meter) this.jobMeterRow.hidden = !meter;
     if (meter) {
       if (this.jobMeterLabel.textContent !== meter.key) {
         this.jobMeterLabel.textContent = meter.key;
@@ -318,8 +338,9 @@ export class RoamHud {
       if (this.jobMeterRow.dataset.tone !== meter.tone) this.jobMeterRow.dataset.tone = meter.tone;
     }
     const guide = job.guidance;
-    this.jobTask.hidden = Boolean(guide && job.personalRoute);
-    this.jobNavigation.hidden = !guide;
+    const routed = Boolean(guide && job.personalRoute);
+    if (this.jobTask.hidden !== routed) this.jobTask.hidden = routed;
+    if (this.jobNavigation.hidden === !!guide) this.jobNavigation.hidden = !guide;
     if (!guide) return;
     const arrow = TURN_ARROWS[guide.kind];
     const text = guide.kind === 'around' ? 'Turn around when clear' :
@@ -340,6 +361,8 @@ export class RoamHud {
   }
 
   setFade(f) {
+    if (f === this.lastFade) return;
+    this.lastFade = f;
     const hidden = String(f <= 0.01);
     if (this.fade.getAttribute('aria-hidden') !== hidden) this.fade.setAttribute('aria-hidden', hidden);
     this.fade.style.opacity = String(f);
@@ -357,6 +380,12 @@ export class RoamHud {
    *   reload: 0..1 progress of a reload in hand
    */
   setWeapon(w) {
+    // Called every frame with a fresh object: go on only when something in it is new.
+    const last = this.lastWeapon;
+    let same = !!last;
+    if (last) for (const k in w) if (w[k] !== last[k]) { same = false; break; }
+    if (same) return;
+    this.lastWeapon = w;
     this.weapon.hidden = !w.show;
     if (!w.show) return;
     this.equipmentButton.hidden = !w.selectable;
@@ -374,8 +403,8 @@ export class RoamHud {
       else this.weaponAmmo.textContent = '';
     }
     const k = Number.isFinite(w.clipMax) && w.clipMax > 0 ? (w.reloading ? w.reload : w.clip / w.clipMax) : 1;
-    const fill = `${Math.round(k * 100)}%`;
-    if (this.clipFill.style.width !== fill) this.clipFill.style.width = fill;
+    const fill = `scaleX(${Math.round(k * 100) / 100})`;
+    if (this.lastClip !== fill) this.clipFill.style.transform = this.lastClip = fill;
     this.weapon.classList.toggle('empty', Number.isFinite(w.clipMax) && w.clip === 0 && !w.reloading);
     this.weapon.classList.toggle('holstered', !!w.holstered);
     this.weapon.classList.toggle('reloading', !!w.reloading);
@@ -412,26 +441,27 @@ export class RoamHud {
       { opacity: 0, transform: `scale(${rest})` }], { duration: kill ? 560 : 380, easing: 'ease-out' });
   }
 
-  /** Three heat levels, clearance time while searching, and arrest progress. */
+  /** Wanted stars, clearance time while searching, and arrest progress. */
   setHeat(level, seen, phase, arrestProgress = 0, clearIn = 0) {
+    const watched = !!seen && level > 0, left = level > 0 && phase === 'search' && clearIn > 0 ? Math.ceil(clearIn) : 0;
+    const arrest = level > 0 ? Math.round(arrestProgress * 100) : 0, was = this.lastHeat;
+    if (was && was.level === level && was.watched === watched && was.phase === phase && was.left === left && was.arrest === arrest) return;
+    this.lastHeat = { level, watched, phase, left, arrest };
     this.heat.hidden = !(level > 0);
     this.heatMeter.setAttribute('aria-valuenow', level);
     this.pips.forEach((p, i) => p.classList.toggle('on', i < level));
-    this.heat.classList.toggle('seen', !!seen && level > 0);
+    this.heat.classList.toggle('seen', watched);
     const label = level ? POLICE_STATUS[phase] ?? '' : '';
     if (this.heatStatus.textContent !== label) this.heatStatus.textContent = label;
-    const countdown = level > 0 && phase === 'search' && clearIn > 0 ? `Clear in ${Math.ceil(clearIn)}s` : '';
-    if (this.heatTimer.textContent !== countdown) {
-      this.heatTimer.textContent = countdown;
-      this.heatTimer.hidden = !countdown;
-    }
-    const arrest = Math.round(arrestProgress * 100);
-    this.arrestMeter.hidden = !(arrest > 0 && level > 0);
+    this.heatTimer.textContent = left ? `Clear in ${left}s` : '';
+    this.heatTimer.hidden = !left;
+    this.arrestMeter.hidden = !arrest;
     this.arrestMeter.setAttribute('aria-valuenow', arrest);
-    this.arrestFill.style.width = `${arrest}%`;
+    this.arrestFill.style.transform = `scaleX(${arrest / 100})`;
   }
 
   setCash(cash) {
+    if (cash === this.lastCash) return;
     const text = dollars(cash);
     if (this.cashValue.textContent !== text) {
       const prev = this.lastCash;
@@ -474,20 +504,26 @@ export class RoamHud {
    */
   drawMap(x, z, heading, camYaw, radius = 160, job = null, peers = [], showStreet = true) {
     const street = showStreet ? this.street(x, z, camYaw) : '';
-    if (this.streetName.textContent !== street) {
-      this.streetName.textContent = street;
+    if (this.lastStreet !== street) {
+      this.streetName.textContent = this.lastStreet = street;
       this.streetName.hidden = !street;
     }
-    const marks = [...this.marks, ...(globalThis.localMapMarks ?? [])];
+    const extra = globalThis.localMapMarks, layer = this.radarLayer?.active() ? this.radarLayer : null, turn = job?.guidance;
+    // Standing still with a still camera, the radar on screen is already right.
+    const was = this.lastRadar, now = performance.now();
+    if (was && !layer && !was.layer && !peers?.length && !was.peers && now - was.at < 1000 && was.job === job?.pos && was.route === job?.route && was.turn === turn?.pos
+      && was.extra === extra && was.count === (extra?.length ?? 0) && Math.abs(was.x - x) + Math.abs(was.z - z) < .05 && Math.abs(was.heading - heading) < .004
+      && Math.abs(was.camYaw - camYaw) < .002 && Math.abs(was.radius - radius) < .2) return;
+    this.lastRadar = { at: now, layer: !!layer, peers: peers?.length ?? 0, job: job?.pos, route: job?.route, turn: turn?.pos, extra, count: extra?.length ?? 0, x, z, heading, camYaw, radius };
+    const marks = extra?.length ? this.marks.concat(extra) : this.marks.slice();
     if (job?.pos) marks.push({ kind: 'job', pos: job.pos, colour: job.colour ?? '#f7cf78', mark: '', priority: 2 });
-    const turn = job?.guidance;
     if (turn?.pos && Number.isFinite(turn.heading))
       marks.push({ kind: 'turn', pos: turn.pos, heading: turn.heading, priority: 1.5 });
-    for (const p of peers) {
+    for (const p of peers ?? []) {
       if (Math.hypot(p.x - x, p.z - z) < radius) marks.push({ kind: 'peer', pos: [p.x, p.z], colour: p.color, mark: '', priority: 1 });
     }
-    drawMinimap(this.mapCanvas, this.worldMap, this.course, marks, this.mapLabels,
-      x, z, heading, camYaw, radius, job?.route, job?.navigation, job?.colour);
+    this.radar.draw(this.mapCanvas, marks, this.mapLabels, x, z, heading, camYaw, radius, job?.route, job?.navigation, job?.colour, this.radarSize);
+    if (layer) try { layer.draw(this.radar.context, this.radar.box, x, z, camYaw, radius); } catch { /* the map still works */ }
   }
 
   // ---------- overlays ----------
