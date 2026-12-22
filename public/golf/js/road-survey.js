@@ -288,7 +288,7 @@ function widen(course, before) {
       if (!kerb) continue;
       const south = road.pts.at(-1)[1] > road.pts[0][1];
       roads[index] = openKerb(roads[index], [{ s0: stationOf(road.pts, south ? from : to), s1: stationOf(road.pts, south ? to : from), sign: south ? -side : side }]);
-      course.surveyedCurbReturns = [...(course.surveyedCurbReturns ?? []), { path: ends.map(([, outer]) => outer), side: -side, roll: kerb === 'roll', gutter: .2 }];
+      if (kerb !== 'none') course.surveyedCurbReturns = [...(course.surveyedCurbReturns ?? []), { path: ends.map(([, outer]) => outer), side: -side, roll: kerb === 'roll', gutter: .2 }];
     }
     course.roads = roads;
   }

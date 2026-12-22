@@ -7,7 +7,8 @@
 
 /**
  * `edge` is the outer edge of the paving, [z, e], from north to south; negative e lies on the west. It begins at the edge
- * of the drawn street. `surface` if it differs from the street's, `kerb` the kind of kerb along the outer edge.
+ * of the drawn street. `surface` if it differs from the street's, `kerb` the kind of kerb along the outer edge
+ * ('none' leaves the kerb of the street out as well).
  */
 export const SIDE_PAVING = Object.freeze([
   // The one-way pair: the point of the median at each end, the southbound left bay, the northbound shoulder and right bay.
@@ -22,6 +23,8 @@ export const SIDE_PAVING = Object.freeze([
   { ids: [550181766], edge: [[303, 9.6], [312, 9.9], [360, 10], [385, 7.6], [413, 5]] },
   // The shops' signal at the north end: a right-turn lane of concrete.
   { ids: [550181770], edge: [[-2022, -9.4], [-1998, -13.3], [-1961, -13.4]], surface: 'concrete', kerb: 'roll' },
+  // South of the last drive the east side has an open shoulder in place of a kerb (photos 3930, 3932).
+  { ids: [550181770], edge: [[-262, 9.4], [-256, 12.4], [48.7, 12.4]], kerb: 'none' },
   // Business 36: the lanes that lead to the right-turn slips.
   { ids: [550181761], edge: [[3664, -9.3], [3686, -11.6], [3730, -13.2], [3752, -13.6]] },
   // US 65 at the interchange with US 36: concrete medians and shoulders.
