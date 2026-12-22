@@ -9,7 +9,7 @@ import {
   area, buildAirportGround, conePlan, fencePlan, holdInscription, inside, lampPlan, onPavement, pavementPlan,
 } from '../../public/golf/js/airport-ground-view.js';
 import { airportObstacles, paintObstacle } from '../../public/golf/js/airport-ground-area.js';
-import { LIGHT_POLES, TIE_DOWNS, byId, toWorld } from '../../public/golf/js/airport-buildings-data.js';
+import { LIGHT_POLES, TIE_DOWNS, byId, openBays, toWorld } from '../../public/golf/js/airport-buildings-data.js';
 import { pavingGeometry } from '../../public/golf/js/airport-ground-paving.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
@@ -242,4 +242,42 @@ test('on uneven ground every mark lies exactly on its slab and the lawn never co
     const t = tri(i), x = (t[0][0] + t[1][0] + t[2][0]) / 3, z = (t[0][2] + t[1][2] + t[2][2]) / 3;
     assert.ok((t[0][1] + t[1][1] + t[2][1]) / 3 > ground(x + ARP.x, z + ARP.z), `ground through the slab at ${x.toFixed(1)}, ${z.toFixed(1)}`);
   }
+});
+
+test('no slab lies inside an open hangar, and the paving in front of its door runs right up to it', () => {
+  const { geometry } = pavingGeometry(() => 236, { tieDowns: TIE_DOWNS }), p = geometry.attributes.position;
+  for (const bay of openBays()) {
+    const b = byId(bay.id), [ox, oz] = toWorld(b, 0, 0), [rx, rz] = toWorld(b, 1, 0), [fx, fz] = toWorld(b, 0, 1);
+    let inFront = 0;
+    for (let i = 0; i < p.count; i += 3) {
+      for (const [u, v] of [[1 / 3, 1 / 3], [0.7, 0.15], [0.15, 0.7], [0.15, 0.15]]) {
+        const at = (k) => p[k](i) * u + p[k](i + 1) * v + p[k](i + 2) * (1 - u - v), x = at('getX') + ARP.x - ox, z = at('getZ') + ARP.z - oz;
+        const lx = x * (rx - ox) + z * (rz - oz), lz = x * (fx - ox) + z * (fz - oz);
+        assert.ok(!(lx > bay.x0 + 0.06 && lx < bay.x1 - 0.06 && lz > bay.z0 + 0.06 && lz < bay.z1 - 0.01), `slab in ${bay.id} at ${lx.toFixed(2)}, ${lz.toFixed(2)}`);
+        if (lx > bay.x0 + 1 && lx < bay.x1 - 1 && lz > bay.z1 && lz < bay.z1 + 4) inFront++;
+      }
+    }
+    assert.ok(inFront > 10, `${bay.id}: paving at the door`);
+  }
+});
+
+test('fence, worn edges and fixtures are one draw each, cut to the part near the eye and gone from afar', () => {
+  const view = buildAirportGround({ inBounds: () => true, terrainHeightAt: () => 236, heightAt: () => 236 }, { familyPlane: false });
+  const get = (n) => view.group.getObjectByName(n), names = ['Property-line fence posts', 'Property-line fence wire', 'Pavement edges', 'Airfield lights, cones and signs'];
+  const parts = names.map(get);
+  parts.forEach((o, i) => assert.ok(o?.geometry, names[i]));
+  const drawn = (o) => (o.visible ? Math.min(o.geometry.drawRange.count, o.geometry.attributes.position.count) : 0);
+  const look = (x, z, up = 1.7) => view.update({ position: { x, y: 236 + up, z } }, 0);
+  const [px, pz] = fencePlan().posts[40].at;
+  look(px + 3, pz + 3);
+  for (const o of parts.slice(0, 2)) assert.ok(drawn(o) > 0 && drawn(o) < 0.6 * o.geometry.attributes.position.count, `${o.name}: ${drawn(o)}`);
+  // The post beside the eye is in the run that is drawn.
+  const { start, count } = parts[0].geometry.drawRange, p = parts[0].geometry.attributes.position;
+  let nearest = Infinity;
+  for (let i = start; i < start + count; i++) nearest = Math.min(nearest, Math.hypot(p.getX(i) + ARP.x - px, p.getZ(i) + ARP.z - pz));
+  assert.ok(nearest < 0.5, `the post beside you is ${nearest.toFixed(1)} m off`);
+  look(...MAIN.at(MAIN.length / 2, 0));
+  assert.ok(drawn(parts[2]) > 0, 'worn edge at the runway');
+  look(px, pz, 900);
+  for (const o of parts) assert.equal(drawn(o), 0, `${o.name} from 900 m up`);
 });
