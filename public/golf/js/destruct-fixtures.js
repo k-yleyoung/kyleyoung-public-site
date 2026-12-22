@@ -194,7 +194,7 @@ export class FixtureView {
    */
   barge(dt, time) {
     const roam = this.dv.roam, p = roam.player, a = roam.avatar;
-    if (!p || p.mode !== 'foot' || !a || !Number.isFinite(p.x)) { this.run = 0; return; }
+    if (!p || p.mode !== 'foot' || !a || a.climb || !Number.isFinite(p.x)) { this.run = 0; return; }
     const speed = Math.hypot(a.vx ?? 0, a.vz ?? 0);
     // The run-up: speed decays over a few tenths of a second once the fence stops the body.
     if (speed > 1) { this.runDir = [(a.vx ?? 0) / speed, (a.vz ?? 0) / speed]; }

@@ -4,6 +4,7 @@
 // people.js pose by People.add when the person carries `body` (the avatar). Allocation free per frame.
 import { HIP_Y, ANKLE_Y, THIGH, SHIN, solveLeg } from './person-gait.js';
 import { hitFlinch } from './impact-motion.js';
+import { reach } from './interior-club-people.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -205,6 +206,45 @@ function crouchPose(p, c, articulated) {
   p.armL[0] += 0.42 * c; p.armR[0] += 0.42 * c;
   p.elbowL += 0.75 * c; p.elbowR += 0.75 * c;
   resolveLegs(p);
+}
+
+/** A hand on the edge that is `ahead` metres before the body and `up` metres over its feet, however the trunk leans. */
+function handTo(p, side, ahead, up, out, w) {
+  const lean = p.bodyRx + p.torsoRx, c = Math.cos(lean), s = Math.sin(lean);
+  const y = up - (HIP_Y + p.bodyY) - 0.49 * c, z = -ahead - 0.49 * s;
+  const arm = side ? p.armR : p.armL, pitch = arm[0], roll = arm[1], elbow = side ? p.elbowR : p.elbowL;
+  reach(p, side, side ? out : -out, y * c + z * s, z * c - y * s);
+  arm[0] = pitch + wrap(arm[0] - pitch) * w; arm[1] = mix(roll, arm[1], w);
+  if (side) p.elbowR = mix(elbow, p.elbowR, w); else p.elbowL = mix(elbow, p.elbowL, w);
+}
+
+/** Over or onto something (climb.js): hands on its edge, feet walking up its face, then a leg across. */
+function climbPose(p, a, articulated) {
+  const c = a.climb, top = c.top - a.y, ahead = c.edge - Math.hypot(a.x - c.x, a.z - c.z);
+  const w = smooth(c.t / 0.1) * smooth((c.T - c.t) / 0.14);
+  const legs = (tl, kl, tr, kr, outL, outR, by) => {
+    p.legL[0] = mix(p.legL[0], tl, by); p.kneeL = mix(p.kneeL, kl, by); p.legL[1] = mix(p.legL[1], outL, by);
+    p.legR[0] = mix(p.legR[0], tr, by); p.kneeR = mix(p.kneeR, kr, by); p.legR[1] = mix(p.legR[1], outR, by);
+  };
+  if (c.kind === 'vault') {
+    // One hand down, both legs drawn up and past it to the other side.
+    const over = Math.sin(Math.PI * sat(c.t / c.T)) ** 0.5 * w;
+    p.torsoRx = mix(p.torsoRx, -0.62, over); p.torsoRy = mix(p.torsoRy, -0.3, over); p.headRx = mix(p.headRx, 0.42, over);
+    legs(1.62, 2.3, 1.45, 2.0, 0.12, 0.62, over);
+    p.armR[0] = mix(p.armR[0], 0.5, over); p.armR[1] = mix(p.armR[1], 1.05, over); p.elbowR = mix(p.elbowR, 0.5, over);
+    handTo(p, 0, clamp(ahead + 0.05, -0.3, 0.5), top + 0.03, 0.08, w * smooth((0.42 + ahead) / 0.2));
+  } else {
+    const pull = sat((c.t - c.reach) / c.pull), over = sat((c.t - c.reach - c.pull) / c.over);
+    const up = w * (1 - smooth((over - 0.55) / 0.35)), press = smooth(pull) * (1 - smooth((over - 0.6) / 0.4));
+    p.torsoRx = mix(p.torsoRx, mix(0.06, -0.85, press), w); p.headRx = mix(p.headRx, mix(0.32, 0.5, press), w);
+    // Three steps up the face, then the right knee comes over the top and the left leg follows.
+    const step = Math.sin(pull * 3 * Math.PI), across = smooth((over - 0.12) / 0.38), after = smooth((over - 0.24) / 0.34), down = smooth((over - 0.74) / 0.26);
+    legs(mix(0.7 + 0.36 * step, mix(1.95, 0.5, down), after), mix(1.35 + 0.35 * step, mix(2.4, 0.7, down), after),
+      mix(0.7 - 0.36 * step, mix(1.85, 0.35, down), across), mix(1.35 - 0.35 * step, mix(2.2, 0.55, down), across),
+      -0.1, mix(0.1, 0.4, across * (1 - down)), w * smooth((c.t - 0.5 * c.reach) / 0.15));
+    for (let side = 0; side < 2; side++) handTo(p, side, ahead + 0.04, top + 0.02, 0.04, up);
+  }
+  if (articulated) shoesFollowShins(p);
 }
 
 /** Down on one hip behind a straight leading leg, the other knee up over a skidding foot, a hand trailing on the ground. */
@@ -470,6 +510,12 @@ export function bodyPose(p, s, heading, articulated) {
   st.yaw = heading;
   if (a.swimming) { st.ground = true; st.landAt = -Infinity; st.lean = 0; return heading; }
 
+  if (a.climb) {
+    st.ground = false;
+    st.vy = st.slid = 0;
+    climbPose(p, a, articulated);
+    return heading;
+  }
   if (!a.onGround) {
     if (st.ground) {
       // Take-off: the leading leg alternates, a running leap keeps its pace.

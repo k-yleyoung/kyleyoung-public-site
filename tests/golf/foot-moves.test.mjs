@@ -68,6 +68,9 @@ test('a wall at any angle is run along, a corner is slipped round, and nobody en
   const env = flat({ blocked: (x, z, r) => x + r > 3 });
   const head = go(newAvatar([0, 0], EAST, env), env, {}, 120);
   assert.ok(head.x <= 2.65 + 1e-6 && speed(head) < .1, 'straight into a wall still stops');
+  const drift = go(newAvatar([2.5, 0], EAST, env), env, { move: [.8, .6] }, 60), z = drift.z;
+  go(drift, env, {}, 60);
+  assert.ok(speed(drift) < .1 && drift.z - z < 1, `and so does turning into one while running along it: ${drift.z - z} m further`);
 });
 
 test('crouch: down and up on the press, slower, lower; a sprint slides instead and runs on', () => {

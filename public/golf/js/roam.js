@@ -37,6 +37,7 @@ import { RoadsideAssist } from './roadside-assist-view.js';
 import { SURFACE, graphicsQuality, saveGraphicsQuality } from './config.js';
 import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR, struckByVehicle } from './avatar.js';
 import { footCamera, footInput } from './foot-moves.js';
+import { footEnv } from './foot-solids.js';
 import { readPad, PadEdges, firstPad } from './gamepad.js';
 import { padMenuButtons } from './input.js';
 import { LocalMenu } from './local-menu.js';
@@ -778,29 +779,7 @@ export class Roam {
     const move = moveFromInput({ forward: i.forward, strafe: i.strafe }, this.cam.yaw);
     // Third-person follow: while moving forward, swing the camera in behind the runner.
     if (i.forward > 0 && !this.aiming && !(this.hipAim > 0) && this.cam.idle > 0.3) this.cam.yaw = wrap(this.cam.yaw + wrap(a.heading - this.cam.yaw) * (1 - Math.exp(-6 * dt)));
-    if (env === this.env && !a.swimming) {
-      // Moving cars already have their own contact rules. Parked vehicles are solid on foot.
-      const parked = [];
-      for (const v of this.vehicles.values()) {
-        if (Math.abs(v.x - a.x) > 8 || Math.abs(v.z - a.z) > 8 || Math.abs(v.speed) > 0.6 || (v.kind === 'heli' && !v.landed)) continue;
-        const s = VEHICLES[v.kind];
-        if (v.y - this.avatar.y > 2) continue;
-        parked.push({ x: v.x, z: v.z, heading: v.heading, length: s.length, width: s.width, top: v.y + s.height });
-      }
-      const bike = this.roadside?.footObstacle(a);
-      if (bike) parked.push(bike);
-      this.flight?.footObstacles?.(a, parked); // river-air.js: aircraft on the ground are solid on foot
-      if (this.teePlan) {
-        const [x, z] = this.teePlan.board;
-        if (Math.abs(a.x - x) < 4 && Math.abs(a.z - z) < 4) {
-          const top = this.world.heightAt(x, z) + 1.75;
-          parked.push({ x, z, heading: 0, length: .76, width: .76, top },
-            { x: x + .8, z, heading: -this.teeView.signAngle, length: .08, width: 1.43, top: top - .25 });
-        }
-      }
-      if (parked.length) env = { ...env, blocked: (x, z, r, y) => this.env.blocked(x, z, r, y)
-        || parked.some((v) => a.y < v.top - 0.15 && core.distToBox(v, x, z) < r) };
-    }
+    if (env === this.env) env = this.footEnv = a.swimming ? env : footEnv(this, a); // foot-solids.js: parked cars and the like
     const input = footInput(this, i, move); // foot-moves.js
     const glide = this.inside?.rink?.step(a, input, dt);
     if (!glide) avatarStep(a, input, env, dt);
@@ -3112,7 +3091,7 @@ export class Roam {
         punch: p.mode === 'foot' && !drawn ? (this.time - this.punchAt) / PUNCH_SECONDS : 1, blow: this.arms?.lastBlow?.name,
         y: p.mode === 'swim' ? a.waterLevel ?? a.y : a.y, z: a.z, heading: a.heading,
         anim: p.mode === 'down' ? (this.busted ? this.chase?.arrestAnim() ?? 'idle' : 'down') : a.anim,
-        floorAt: p.mode === 'foot' || p.mode === 'down' ? this.env.floorAt : null,
+        floorAt: p.mode === 'foot' || p.mode === 'down' ? (this.footEnv ?? this.env).floorAt : null,
         vx: this.hurtMotion?.vx, vz: this.hurtMotion?.vz, staticPose: this.reducedMotion?.matches, body: a,
         hit: gunplay.hitFor(this.pedHits, 'local-avatar', this.time), hurt: this.hitEffects?.hurtOf(this.player),
         t: this.time, look, weapon: drawn, finish: drawn ? edition(this.collection.selected[drawn])[2] : null, reloadProgress, gun: drawn ? this.arms?.gunState() : null,
