@@ -6,10 +6,9 @@ import * as THREE from 'three';
 import { SURFACE } from './config.js';
 import { VEG_SEASON_GLSL } from './veg-uniforms.js';
 import { atlasCell, makeLeafDetailTexture } from './veg-tree-models.js';
+import { hasLandFields, landFields } from './land-fields.js';
 
 const CROP_RANGE = 72, CROP_SEGMENT = 4, CROP_ROW = 0.76;
-// No rows near buildings or on surveyed mown lawns.
-const CROP_BUILDING_CLEAR = 40, CROP_CELL = 32;
 
 const CROP_VERTEX = /* glsl */ `
   uniform sampler2D shade;
@@ -139,25 +138,22 @@ function cropGeometry() {
   return g;
 }
 
-/**
- * `common`: the vegetation and weather uniforms; `fields`: grass.js lawnMask, whose densityAt is
- * 3 inside a crop field; `lawns`: bounds of the surveyed lawns; `hash(i, j)`: 0..1.
- */
-export function createFieldCrops(world, common, { fields, lawns, hash }) {
-  // Coarse cells near buildings or on surveyed lawns, where no crop row may stand.
-  const yards = new Set();
-  const markYard = (x0, z0, x1, z1, pad) => {
-    for (let cx = Math.floor((x0 - pad) / CROP_CELL); cx <= Math.floor((x1 + pad) / CROP_CELL); cx++)
-      for (let cz = Math.floor((z0 - pad) / CROP_CELL); cz <= Math.floor((z1 + pad) / CROP_CELL); cz++) yards.add(cx * 100003 + cz);
-  };
-  for (const b of world.course.buildings ?? []) {
-    if (!b.poly?.length) continue;
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (const [px, pz] of b.poly) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz); }
-    markYard(x0, z0, x1, z1, CROP_BUILDING_CLEAR);
+/** Where the row at `across` crosses a field's outline, in order: pairs of row starts and ends. */
+export function rowSpans(poly, eastWest, across) {
+  const ends = [], u = eastWest ? 0 : 1, v = 1 - u;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j], b = poly[i];
+    if ((a[v] > across) !== (b[v] > across)) ends.push(a[u] + (b[u] - a[u]) * (across - a[v]) / (b[v] - a[v]));
   }
-  for (const [l, t, r, b] of lawns) markYard(l, t, r, b, 8);
-  const inYard = (x, z) => yards.has(Math.floor(x / CROP_CELL) * 100003 + Math.floor(z / CROP_CELL));
+  return ends.sort((a, b) => a - b);
+}
+
+/**
+ * `common`: the vegetation and weather uniforms; `hash(i, j)`: 0..1; `fields`: the outlines
+ * (land-fields.js), of which the corn and the soybeans stand in rows.
+ */
+export function createFieldCrops(world, common, { hash, fields = hasLandFields(world.course) ? landFields() : [] }) {
+  const planted = fields.filter(f => f.kind === 'corn' || f.kind === 'soybeans');
   // Row crops share the season and wind, and use the soybean leaf cell of the tree atlas.
   const cropCapacity = 7200;
   const cropGeo = cropGeometry();
@@ -177,42 +173,39 @@ export function createFieldCrops(world, common, { fields, lawns, hash }) {
   const matrix = new THREE.Matrix4();
   let cropX = Infinity, cropZ = Infinity;
 
-  // Crop rows within CROP_RANGE. Rows run with the field: east-west or north-south per
-  // 160 m block; corn or soybeans per block, rotated as farmers do.
+  // Rows within CROP_RANGE, set by field: each row of a field is cut to the stretches inside
+  // its outline, so the crop ends on the field's own edge and waterways stay open.
   function update(x, z) {
-    if (!fields) return;
+    if (!planted.length) return;
     const growing = common.uVegSeason.value.x;
     const inSeason = growing > 0.35 && growing < 3.9;
     if (!inSeason) { crops.count = 0; crops.visible = false; return; }
     if ((x - cropX) ** 2 + (z - cropZ) ** 2 < 100) return;
     cropX = x; cropZ = z;
-    fields.prepare(x - CROP_RANGE, z - CROP_RANGE, x + CROP_RANGE, z + CROP_RANGE);
     let count = 0;
-    const blocks = new Map();
-    const blockOf = (px, pz) => {
-      const bx = Math.floor(px / 160), bz = Math.floor(pz / 160), key = bx * 100003 + bz;
-      if (!blocks.has(key)) blocks.set(key, { eastWest: hash(bx, bz) < 0.5, corn: hash(bz * 3, bx * 7) < 0.55 });
-      return blocks.get(key);
-    };
-    for (const eastWest of [true, false]) {
-      const rows = Math.floor(2 * CROP_RANGE / CROP_ROW);
-      for (let r = 0; r <= rows && count < cropCapacity; r++) {
-        const across = Math.floor((eastWest ? z : x) / CROP_ROW) * CROP_ROW + (r - rows / 2) * CROP_ROW;
-        const start = Math.floor(((eastWest ? x : z) - CROP_RANGE) / CROP_SEGMENT);
-        for (let k = 0; k <= 2 * CROP_RANGE / CROP_SEGMENT && count < cropCapacity; k++) {
-          const along = (start + k + 0.5) * CROP_SEGMENT;
-          const px = eastWest ? along : across, pz = eastWest ? across : along;
-          if ((px - x) ** 2 + (pz - z) ** 2 > CROP_RANGE * CROP_RANGE) continue;
-          const block = blockOf(px, pz);
-          if (block.eastWest !== eastWest) continue;
-          if (fields.densityAt(px, pz) !== 3 || inYard(px, pz)) continue;
-          const ground = world.streetSurfaceAt(px, pz);
-          if (ground !== SURFACE.ROUGH && ground !== SURFACE.OB) continue;
-          matrix.makeRotationY(eastWest ? 0 : Math.PI / 2);
-          matrix.setPosition(px, world.heightAt(px, pz) - 0.05, pz);
-          crops.setMatrixAt(count, matrix);
-          aCrop.setXYZW(count, block.corn ? 0 : 1, hash(Math.round(px * 3), Math.round(pz * 3)), 1, (r % 2));
-          count++;
+    for (const field of planted) {
+      if (x < field.minX - CROP_RANGE || x > field.maxX + CROP_RANGE || z < field.minZ - CROP_RANGE || z > field.maxZ + CROP_RANGE) continue;
+      const { eastWest } = field, soy = field.kind === 'soybeans' ? 1 : 0;
+      const [here, beside] = eastWest ? [x, z] : [z, x]; // along the rows, across them
+      const last = Math.floor((Math.min(beside + CROP_RANGE, eastWest ? field.maxZ : field.maxX)) / CROP_ROW);
+      for (let r = Math.ceil(Math.max(beside - CROP_RANGE, eastWest ? field.minZ : field.minX) / CROP_ROW); r <= last; r++) {
+        const across = r * CROP_ROW, half = Math.sqrt(Math.max(0, CROP_RANGE * CROP_RANGE - (across - beside) ** 2));
+        const ends = rowSpans(field.poly, eastWest, across);
+        for (let e = 0; e + 1 < ends.length; e += 2) {
+          const from = Math.ceil((Math.max(ends[e], here - half) - 1) / CROP_SEGMENT);
+          const to = Math.floor((Math.min(ends[e + 1], here + half) + 1) / CROP_SEGMENT) - 1;
+          for (let k = from; k <= to && count < cropCapacity; k++) {
+            const along = (k + 0.5) * CROP_SEGMENT;
+            const px = eastWest ? along : across, pz = eastWest ? across : along;
+            if (world.inBounds && !world.inBounds(px, pz)) continue;
+            const ground = world.streetSurfaceAt(px, pz);
+            if (ground !== SURFACE.ROUGH && ground !== SURFACE.OB) continue;
+            matrix.makeRotationY(eastWest ? 0 : Math.PI / 2);
+            matrix.setPosition(px, world.heightAt(px, pz) - 0.05, pz);
+            crops.setMatrixAt(count, matrix);
+            aCrop.setXYZW(count, soy, hash(Math.round(px * 3), Math.round(pz * 3)), 1, r & 1);
+            count++;
+          }
         }
       }
     }
@@ -224,7 +217,7 @@ export function createFieldCrops(world, common, { fields, lawns, hash }) {
 
   return {
     mesh: crops, update,
-    /** Set the rows anew at the next update: the season or the field atlas has changed. */
+    /** Set the rows anew at the next update: the season has changed. */
     reset() { cropX = Infinity; },
     dispose() { crops.dispose(); cropGeo.dispose(); cropMaterial.dispose(); },
   };

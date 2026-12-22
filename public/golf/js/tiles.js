@@ -195,7 +195,6 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     const material = groundMaterial(uniforms, {
       outer: !isInner, basinCutout: hasBasins ? basinCutout : null, parkingEdges, golfMaterials: !!golfMaterials, mownLawns,
       scenicBlend, scenicOnly: scenic, scenicDepth,
-      tilledFields: east && x0 >= east.seam && course.outerEastAtlas?.tilledFields,
     });
     material.uniforms.uTile.value.set(photoX, photoZ, grid.size, grid.size);
     material.uniforms.uTileBounds.value.set(x0, z0, x1, z1);

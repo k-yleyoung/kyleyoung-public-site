@@ -20,6 +20,7 @@ import { buildRoads, makePavementGrain } from './roads.js';
 import { GeoBuffer, buildBuilding, buildingMaterial, buildSigns, resolveStyle, NEAR_DISTANCE } from './houses.js';
 import { planStreets, buildStreetItems } from './streetkit.js';
 import { groundNormals, sunDirection } from './terrain.js';
+import { paintFields } from './land-fields.js';
 import { createOutdoorWeather } from './outdoor-weather.js';
 import { golfSurfaceData } from './surface-material.js';
 import { applyWeatherLight, weatherSurfaceLight, weatherUniforms } from './weather-light.js';
@@ -170,7 +171,7 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
         ctx.clip();
         paintGrassVerges(ctx, world);
         ctx.restore();
-      }
+      } else if (file === world.course.groundCover) paintFields(ctx, world, [x, first, w, last - first]);
       core.needsUpdate = true;
     });
   }
@@ -178,6 +179,7 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
   band(outerEastAtlas, outerEast, priorWidth, outerEastWidth);
   band(airportAtlas, airport, priorWidth + outerEastWidth, airportWidth);
   if (file === world.course.groundFinish) paintGrassVerges(ctx, world);
+  if (file === world.course.groundCover) paintFields(ctx, world);
   core.image = canvas;
   core.needsUpdate = true;
   west?.dispose();

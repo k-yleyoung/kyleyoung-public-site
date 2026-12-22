@@ -452,11 +452,10 @@ const BLADE_FRAGMENT = /* glsl */ `
  * grows long round its poles and mailboxes, as it does round trunks and along walls.
  */
 export function createLawnBlades(world, tex, { compactAtlas = false, streetItems = null } = {}) {
-  // One read of each atlas for both density windows.
+  // One read of each atlas for the density window.
   const atlas = tex.cover?.image && tex.finish?.image && typeof document !== 'undefined'
     ? atlasPixels(tex.cover, tex.finish, { compact: compactAtlas }) : null;
   const lawn = atlas ? lawnMask(atlas, world.bounds) : null;
-  const fields = atlas ? lawnMask(atlas, world.bounds, 48) : null;
   const survey = tex.golf?.survey ? tex.golf : null;
   if (!lawn && !survey) return null;
   const { minX, minZ, maxX, maxZ } = world.bounds;
@@ -492,7 +491,7 @@ export function createLawnBlades(world, tex, { compactAtlas = false, streetItems
 
   const group = new THREE.Group();
   group.name = 'Ground plants';
-  const crops = createFieldCrops(world, common, { fields, lawns, hash });
+  const crops = createFieldCrops(world, common, { hash });
   group.add(mesh, crops.mesh);
 
   // Unmown grass out to TALL_RANGE and undergrowth out to THICKET_RANGE.
@@ -712,12 +711,11 @@ export function createLawnBlades(world, tex, { compactAtlas = false, streetItems
 
   function update(x, z, eyeHeight) {
     // A distant surface can finish streaming after a fast travel. Refresh
-    // both density windows even if the player hasn't moved since arrival.
+    // the density window even if the player hasn't moved since arrival.
     if (coverVersion !== tex.cover?.version || finishVersion !== tex.finish?.version) {
       coverVersion = tex.cover?.version;
       finishVersion = tex.finish?.version;
       lawn?.invalidate();
-      fields?.invalidate();
       coverAt?.invalidate();
       finishAt?.invalidate();
       tall?.reset();
