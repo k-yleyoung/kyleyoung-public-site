@@ -23,6 +23,7 @@ import { newVehicle, vehicleStep, VEHICLES } from './vehicle.js';
 import { M, Mesher, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { insideSite } from './home-sites.js';
+import { streetJobPoints } from './street-job-plans.js';
 
 export const WAKE = 70;
 export const SLEEP = 100;
@@ -36,9 +37,6 @@ export const LOT_ID = 700000;
 const LOT_SLOTS = 60;
 const LOT_KINDS = ['car', 'suv', 'car', 'pickup', 'suv', 'car', 'pickup', 'car', 'suv', 'coupe'];
 const PAINTS = [0xf2eee5, 0xbcc3c8, 0x314454, 0x296179, 0x8a3126, 0xc2bbb0, 0x282a2e, 0x415749, 0x772836, 0xe5e4df, 0x5b6168, 0x78909d, 0x9a9da0, 0x1f2c45];
-// Street job stops (street-job-plans.js STOPS: stop, contact and drive) and the stations' doors.
-const JOB_STOPS = [[169, 199], [166.5, 193.9], [179.8, 205.9], [-22.6, 333], [-28.6, 331.6], [-23, 340.5],
-  [385.98, 284.92], [389.4, 280.4], [553, -1007.5], [547.5, -1007.1], [202.27, 1576.56], [207.6, 1577.2]];
 const STATION_BUILDINGS = [104748739, 87529062]; // fire station, police department
 export const KEEP_CLEAR = 18;
 export const JUNCTION_CLEAR = 6;
@@ -144,7 +142,7 @@ export function parkingClearance(course, streetItems) {
 
 /** The EMS bay, the fire and police stations, the spawn point and street job stops. */
 export function keyPoints(course) {
-  return [...JOB_STOPS, [...EMS.bay], course.spawn?.pos ?? [160, 215],
+  return [...streetJobPoints(), [...EMS.bay], course.spawn?.pos ?? [160, 215],
     // A station without a surveyed door keeps every corner clear: its apparatus bays face the street.
     ...(course.buildings ?? []).filter(b => STATION_BUILDINGS.includes(b.id)).flatMap(b => (Array.isArray(b.door) ? [b.door] : b.poly ?? []).map(p => [p[0], p[1]]))];
 }
