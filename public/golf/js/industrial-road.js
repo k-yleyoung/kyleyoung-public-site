@@ -17,6 +17,10 @@ const sites = new Map([
 const bins = new Set([836831201,286887748,639680210,1058533416,135454654,
   376918877,561283787,947729457,259924903,533006134,684078752,509289731]);
 
+// Their outlines were traced on the caps, which lean west in the aerial. The laser scan has all twelve 4 to 5.5 m further
+// east, and the first two clear of Harvester Road (22 December 2026).
+const BINS_EAST = 4.7;
+
 const parked = [
   [991.4,3353.1,0,2,0x92989c], [987.8,3353.3,3.12,1,0xeeeeec],
   [984.6,3353.4,0,1,0x252930], [981,3353.5,0,2,0xf3eee4], [977.7,3353.6,0,0,0x873328],
@@ -52,7 +56,7 @@ function aprons() {
     [930,3350.8],[942.5,3350.4]]);
   add([[930.3,3387.7],[990,3387],[990.2,3398.7],[968,3399],[968,3403.3],
     [941,3403.3],[940.9,3398],[930.3,3398.2]],'gravel','#baae99');
-  add([[928.2,3289],[998,3286],[998.6,3318.8],[929,3321]],'gravel','#b5afa0');
+  add([[930.2,3289],[1003.5,3286],[1004,3318.8],[930.2,3321]],'gravel','#b5afa0');
   // Gravel truck court, innermost loading dock, brick office parking bays.
   add([[1013.6,3319],[1065,3318.5],[1065,3356.7],[1080.6,3356.5],[1081,3373.7],
     [1032,3374.7],[1032,3367.8],[1025.4,3368],[1014,3364]],'gravel','#c6bba7');
@@ -78,6 +82,7 @@ export function fitIndustrialRoad(course, land, contains) {
     const [model,ref,height,ridge]=fit ?? ['bin',1845,8.65,10.79];
     const roof=model==='bin'?'cone':ridge>height && model!=='foods' && model!=='gloves'?'gable':'flat';
     const {roofParts,workshop,...source}=b;
+    if (model==='bin') source.poly=b.poly.map(([x,z])=>[x+BINS_EAST,z]);
     course.buildings[i]={...source,kind:'industrial',industrialSite:{model,ref},height,ridge,front:Math.PI,
       roof,storeys:1,style:{...b.style,form:'commercial',wall:'metal',roofMaterial:'metal',metalPanelWidth:.32,roof}};
   });
@@ -344,8 +349,8 @@ function grainBin({W,b,M,detail,paint,base,cx,cz,fill,P,grade,beam,steel,zinc,pa
       fill(cx+r*s,cz+r*c,y+.34,.073,.073,top-y-.34,zinc);
       beam([cx+(r+.11)*s,top+.04,cz+(r+.11)*c],[cx+.54*s,cap+.05,cz+.54*c],.063,zinc);
     }
-    if(cx>990||cx<939) {
-      const x=cx+Math.sign(cx-960)*(r+.105);
+    if(cx>990+BINS_EAST||cx<939+BINS_EAST) {
+      const x=cx+Math.sign(cx-965)*(r+.105);
       for(const u of [-.26,.26])fill(x,cz+u,y+.5,.06,.06,8.69,steel);
       for(let j=0;j<26;j++)fill(x,cz+.005,y+.64+j*.335,.054,.57,.039,steel);
     }
@@ -354,7 +359,7 @@ function grainBin({W,b,M,detail,paint,base,cx,cz,fill,P,grade,beam,steel,zinc,pa
   // Map increments in world coordinates so the irregular bin bearings do
   // not rotate the walkways away from the other bin centres.
   function at(x,h,z) {
-    const [u,v]=W.fr.toLocal(x,z);
+    const [u,v]=W.fr.toLocal(x+BINS_EAST,z);
     return [u+cx,y+h,v+cz];
   }
   const line=(a,b,width,c)=>beam(at(...a),at(...b),width,c);

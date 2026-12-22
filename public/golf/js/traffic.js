@@ -395,7 +395,7 @@ function laneOffsets(road) {
   }
   const per = Math.max(1, Math.floor(lanes / 2));
   const wide = road.laneWidth ?? LANE_W; // surveyed lane widths (kerb-parking.js)
-  const base = (lanes <= 1 ? SERVICE_OFFSET : wide / 2) + (road.turnLane ? LANE_W / 2 : 0);
+  const base = (lanes <= 1 ? Math.min(SERVICE_OFFSET, Math.max(.5, (road.width ?? 9) / 2 - .95)) : wide / 2) + (road.turnLane ? LANE_W / 2 : 0);
   const offsets = Array.from({ length: per }, (_, k) => base + k * wide);
   return [{ dir: 1, offsets }, { dir: -1, offsets }];
 }

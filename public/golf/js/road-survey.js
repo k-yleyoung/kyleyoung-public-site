@@ -22,7 +22,9 @@ import { openKerb, outside } from './kerb-parking.js';
 import { toneRoads } from './road-tones.js';
 import { ISLANDS, medianRibbons, sideStrips, straightenPair } from './side-paving.js';
 import { surveyLanes } from './street-lanes.js';
+import { moveLines, vacatedStrips } from './street-lines.js';
 import { WIDTH_SURVEY } from './street-widths.js';
+import { postsOffStreets } from './roadside-posts.js';
 
 export const ROAD_SURVEY = [
   // ----- State routes: the only centre lines in the photos -----
@@ -262,15 +264,35 @@ export function surveyRoads(roads, survey = ROAD_SURVEY) {
   return out;
 }
 
+/**
+ * Streets drawn narrower than the map has them: the ground beside the paving becomes lawn as beside a moved street, and the
+ * two lanes share the paving there is, so cars stay on it. Changes `course.movedStreets` (street-lines.js) and the roads.
+ */
+function narrowStreets(course, before) {
+  const moved = new Map(course.movedStreets?.map((row) => [row.index, row]));
+  course.roads = course.roads.map((road, index) => {
+    const mapped = before[index].width, row = moved.get(index);
+    if (row) row.width = mapped; // as wide as the ground map has it
+    if (!(road.width < mapped - .3)) return road;
+    if (!row) moved.set(index, { index, was: road.pts, width: mapped });
+    return road.width < 5.5 && road.lanes === 2 && !road.oneway && !road.laneCentres ? { ...road, laneWidth: Math.max(2.1, road.width / 2) } : road;
+  });
+  if (moved.size) course.movedStreets = [...moved.values()];
+}
+
 /** World-build hook: surveyed street finishes and gravel lots. Mutates and returns the course. */
 export function withRoadSurvey(course) {
   if (!Array.isArray(course?.roads)) return course;
   const before = course.roads;
-  course.roads = surveyLanes(toneRoads(surveyRoads(straightenPair(before)))); // road-tones.js: how worn each block is; street-lanes.js: Washington Street's lanes
+  // road-tones.js: how worn each block is; street-lanes.js: Washington Street's lanes; street-lines.js: streets the map has beside their real place
+  course.roads = moveLines(course, surveyLanes(toneRoads(surveyRoads(straightenPair(before)))));
+  narrowStreets(course, before);
+  if (course.movedStreets) course.frontageGrass = [...(course.frontageGrass ?? []), ...vacatedStrips(course)];
   course.features = {
     ...course.features,
     surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...gravelLotPavement(), ...(course.roads.some((road) => road.id === 1529362718) ? ISLANDS : [])],
   };
+  postsOffStreets(course, before);
   widen(course, before);
   return course;
 }
@@ -296,8 +318,9 @@ function widen(course, before) {
     for (const [index, runs] of openings) roads[index] = openKerb(roads[index], runs);
     course.roads = roads;
   }
+  const moved = new Set(course.movedStreets?.map(({ index }) => index));
   course.roads.forEach((road, i) => {
-    if (!(road.width > before[i].width + .2)) return;
+    if (!moved.has(i) && !(road.width > before[i].width + .2)) return;
     const across = (half) => road.pts.map(([x, z], k) => {
       const a = road.pts[Math.max(0, k - 1)], b = road.pts[Math.min(road.pts.length - 1, k + 1)], span = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       const nx = (a[1] - b[1]) / span * half, nz = (b[0] - a[0]) / span * half;

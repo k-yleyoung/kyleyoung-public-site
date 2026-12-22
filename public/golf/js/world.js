@@ -94,9 +94,11 @@ import { withSpringhillLaundry, withSpringhillLaundryGround } from './springhill
 import { withBarnabasGround, withBarnabasWalnut } from './barnabas-walnut.js';
 import { withWashingtonGround, withWashingtonSites } from './washington-district.js';
 import { withRailCorridor } from './train-corridor.js';
+import { redrawStreets } from './street-lines.js';
 import { withRoadSurvey } from './road-survey.js';
 import { withKerbParking } from './kerb-parking.js';
 import { likelyStyles } from './neighbour-style.js';
+import { openDriveCanopies } from './drive-canopies.js';
 
 import { readMapFiles, sampleGrid, WorldLoadError } from './map-files.js';
 import { SurfaceTiles } from './surface-tiles.js';
@@ -252,6 +254,7 @@ export class World {
     fitBlackhawkGardens(this.course);
     fitArcadiaGardens(this.course);
     likelyStyles(this.course); // neighbour-style.js: finishes for the buildings no photo shows, after every survey and photo pass
+    openDriveCanopies(this.course); // drive-canopies.js (roads agent): canopies over a drive stand on posts; two outlines out of the road
     // Outlines the photo passes corrected or added: reconcileSurveyLots (survey-alignment.js) redraws the ground map there.
     const redrawn = this.course.buildings?.filter(b => b.poly && outlines.get(b.id) !== b.poly);
     if (redrawn?.length) this.course.redrawnLots = redrawn.map(b => ({ id: b.id, from: outlines.get(b.id) ?? null }));
@@ -260,6 +263,8 @@ export class World {
     addCivicParking(this.course);
     withRailCorridor(this.course); // train-corridor.js (trains agent): the CPKC main and siding through town (OSM); trees off the track
     withRoadSurvey(this.course); // road-survey.js (roads agent): photo-surveyed markings, paving and kerbs; gravel lots
+    this.surface = redrawStreets(this.course, course.surface, this.surface); // street-lines.js (roads agent): the ground map under the streets that moved onto their real line
+    this.surfaceInner = redrawStreets(this.course, course.surfaceInner, this.surfaceInner);
     withKerbParking(this.course); // kerb-parking.js: downtown parking lanes from the street photos, after every street survey
     correctPhotoTrees(this.course); // dec21b-trees.js: scanned trees checked against the street photos; last, so other modules' trees keep their ids
     const planted = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));

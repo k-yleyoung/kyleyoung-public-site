@@ -118,8 +118,8 @@ test('arrows point where their traffic goes, in the middle lane', () => {
 test('the one-way pair and US 65 south of the bridge have the lanes of the orthophoto', () => {
   for (const list of [0, 1]) {
     // The left bay before the signal, with the yellow edge line on the paving beside it; two lanes with shoulders beyond it.
-    check(262, [['white', 235.35], ['white dashed', 239.1], ['white', 242.9]], list, 228, 250);
-    check(180, [['white', 235.55], ['white dashed', 239.3], ['yellow', 243.0]], list, 228, 250);
+    check(262, [['white', 234.35], ['white dashed', 238.1], ['white', 241.9]], list, 228, 250);
+    check(180, [['white', 234.4], ['white dashed', 238.15], ['yellow', 241.85]], list, 228, 250);
     check(4214, [['white', 214.4], ['white dashed', 217.4], ['yellow', 220.5], ['yellow', 223.3], ['white dashed', 226.4], ['white', 229.4]], list, 205, 240);
   }
   const lanes = buildLanes(city.course.roads, city.course.junctions, city.course.bounds);
@@ -174,7 +174,7 @@ test('a street has no kerb of its own along a shoulder or bay, and the new kerb 
 
 test('the pair leaves and joins the two-way street in line with its lanes', () => {
   const pieces = id => city.course.roads.filter(road => road.id === id).sort((a, b) => Math.min(...a.pts.map(p => p[1])) - Math.min(...b.pts.map(p => p[1])));
-  for (const [id, first, last] of [[550181767, 240.4, 219.4], [550181766, 252.4, 230.9]]) {
+  for (const [id, first, last] of [[550181767, 237.8, 219.4], [550181766, 249.8, 230.9]]) {
     const lines = pieces(id).map(({ pts }) => (pts[0][1] < pts.at(-1)[1] ? pts : pts.slice().reverse()));
     assert.ok(Math.abs(lines[0][0][0] - first) < .01 && Math.abs(lines.at(-1).at(-1)[0] - last) < .01);
     lines.forEach((pts, i) => {
