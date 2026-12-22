@@ -102,3 +102,14 @@ test('somebody who only goes down folds at the knees; someone first seen on the 
   assert.ok(old[0] < .45, `${old[0]} m`);
   people.dispose();
 });
+
+test('a spec that is used again every frame draws the same as a new one, sliding, lying and walking on', () => {
+  const again = new People(1), fresh = new People(1), kept = { id: 7, look: [1, 2, 3, 4], floorAt: flat };
+  for (let i = 0; i < 240; i++) {
+    const t = i * DT, down = t < 2, now = { anim: down ? 'down' : 'walk', x: Math.min(t, .6) * 3 + (down ? 0 : (t - 2) * 1.4), y: 0, z: 0, heading: EAST, vx: t < .6 ? 3 : down ? 0 : 1.4, vz: 0, t };
+    const [a, b] = [[again, Object.assign(kept, now)], [fresh, { id: 7, look: [1, 2, 3, 4], floorAt: flat, ...now }]].map(([people, s]) => { people.begin(t, { x: 2, y: 2, z: 4 }); people.add(s); people.end(); people.parts.torso.getMatrixAt(0, m); return new Vector3().setFromMatrixPosition(m); });
+    assert.ok(a.distanceTo(b) < 1e-9, `${a.distanceTo(b)} m apart at ${t.toFixed(2)} s`);
+    assert.equal(kept.body, undefined);
+  }
+  again.dispose(); fresh.dispose();
+});

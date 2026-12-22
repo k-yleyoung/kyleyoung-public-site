@@ -891,6 +891,7 @@ export class People {
         }
       }
     }
+    let lent = null; // a fallen body, on `s` for this pose only: callers keep and reuse theirs
     if (anim === 'down' && s.id != null && !s.staticPose && !s.body) {
       let fall = this.falls.get(s.id);
       if (!fall || this.clock < fall.seen) {
@@ -898,7 +899,7 @@ export class People {
         fall = distance < 30 ? { seen: 0, body: { knocked: false } } : startFall(s, this.clock, heading);
         this.falls.set(s.id, fall);
       }
-      if (fall.body) { fall.seen = this.clock; s.body = Object.assign(fall.body, { x, y, z }); }
+      if (fall.body) { fall.seen = this.clock; s.body = lent = Object.assign(fall.body, { x, y, z }); }
       else heading = fallPose(p, fall, s, this.clock, heading, k);
     } else if (anim !== 'down') {
       this.falls.delete(s.id);
@@ -910,6 +911,7 @@ export class People {
     if (s.body && !s.staticPose) {
       heading = bodyPose(p, s, heading, articulated, k);
       if (p.shift) { x += p.shift[0]; z += p.shift[1]; } // a body on the ground lies beside the spot it will stand on (tumble.js)
+      if (lent) s.body = undefined;
     } else if (s.crouch > 0) crouchPose(p, s.crouch, articulated); // another player, low on their knees (roam-net.js)
     if (s.hurt && !s.staticPose) hurtPose(p, s.hurt, anim, t); // a hand to the wound, a limp (gore-pose.js)
 
