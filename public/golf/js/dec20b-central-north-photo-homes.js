@@ -9,6 +9,7 @@
 // from the viewer's left while facing each wall (left wall: from the back
 // corner, right wall: from the front).
 import { frontage as cbFrontage, applyStreetFit as cbApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: cbWhite, sash: cbSash, door: cbDoor, lamp: cbLamp, drain: cbDrain, porch: cbPorch,
   picture: cbPicture, cladding: cbClad } = cbFrontage;
@@ -165,9 +166,7 @@ cbSurvey('Jefferson Street', [771.37, 1492.79], [
   // at the head of a concrete drive (4304).
   [709784144, [4304], {
     style: cbHouse('#a8b3c1', '#5f6265', '#f2f2ee', { roof: 'hip' }),
-    fit: { ...cbBase(.35, '#a19d95'), parts: [
-      cbPart('hip', [749.05, 1506.7], 11.1, 13.3, 1.547, 241.3, 2.7, 4.9, 3.12),
-      cbPart('hip', [750.5, 1498.15], 7.95, 3.9, 1.547, 241.3, 2.7, 4.3, 1.547)] },
+    fit: { ...cbBase(.35, '#a19d95'), parts: sections(1.5525, 241.44, [749, 1504.76, 11.13, 16.97, 3.23, 5.24, 'hip', 'd']) },
     add: [cbSash(.3, .8, null, .95, 1.2),
       cbPorch(.42, .76, 1.6, 'shed', 3, { postWidth: .12, colour: '#2f3133', postColour: '#2f3133', roofColour: '#5f6265',
         deckColour: '#a19d95', stepAt: .6, roofRise: .2 }),

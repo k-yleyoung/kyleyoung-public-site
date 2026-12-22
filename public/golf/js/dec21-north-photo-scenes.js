@@ -16,6 +16,7 @@
 // The pass only touches buildings nothing else has fitted; ids owned by other
 // modules are left to them (see the notes at the end of the file).
 import { frontage as r3Frontage, applyStreetFit as r3ApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: r3White, sash: r3Sash, door: r3Door, lamp: r3Lamp, drain: r3Drain, porch: r3Porch } = r3Frontage;
 
@@ -105,15 +106,14 @@ r3Scene(4396, 'Webster Street', [818.25, 1641.01], [
   // white wing behind it; the street wall has two sashes and a porch across
   // the forward west half on three dark posts with a dark rail (4396, 4394).
   [447152014, [4396, 4394], {
-    style: r3SteelRoof(r3Siding('#efefeb', '#b9bdbe', '#f4f4f1')),
+    style: { ...r3SteelRoof(r3Siding('#efefeb', '#b9bdbe', '#f4f4f1')), roofColour: '#6f9683' },
     fit: { ...r3Base(.35, '#a3a097'),
-      parts: [r3Box([785.2, 1655.9], [798.7, 1662.1], 237.692, 3.0, 5.6, 'gable', 'ew', { continuous: true }),
-        r3Box([790.1, 1662.1], [798.5, 1664.9], 237.692, 2.6, 2.7, 'flat', 'ew'),
-        r3Box([785.5, 1652.3], [793.9, 1655.9], 237.692, 2.5, 2.8, 'shed', 'ew', { open: { postWidth: .16, colour: '#3b3b3a' } })] },
-    add: [r3Sash(.17, .8, null, 1.0, 1.4), r3Sash(.3, .8, null, 1.0, 1.4),
+      parts: sections(-1.583, 237.94, [787.01, 1657.41, 4.7, 10, 3.6, 6.1, 'gable', 'd'], [791.78, 1659.4, 6, 5.7, 3.7, 6], [796.63, 1659.39, 4.3, 5, 3.2, 4.9], [794.53, 1663.52, 8.6, 3, 2.7, 3]) },
+    add: [r3Sash(.17, .8, null, 1.0, 1.4), r3Sash(.4, .8, null, 1.0, 1.4),
       { ...r3Door(.62, '#eeeeea', .45), w: .9 }, r3Sash(.82, .8, null, 1.0, 1.4),
-      r3Sash(.6, .75, null, 1.0, 1.45, 'left'),
+      r3Sash(.5, .75, null, 1.0, 1.45, 'left'),
       r3Stack([792.5, 1659.0], 237.692, 6.6, '#9a4e3c')],
+    outline: [[798.85, 1664.87], [790.15, 1664.97], [790.11, 1662.17], [784.81, 1662.24], [784.7, 1652.54], [789.2, 1652.48], [789.25, 1656.68], [794.55, 1656.62], [794.55, 1657.12], [798.75, 1657.07]],
   }],
 ]);
 
@@ -186,12 +186,14 @@ r3Scene(4177, 'Vine Street', [432.3, 1920.5], [
   // sash upstairs at the south end (4177). The scan's eaves sit at the
   // porch roof; the walls rise to the second floor.
   [349567466, [4177], {
-    reshape: parts => parts.map(p => ({ ...p, eave: 5.9 })),
     style: { ...r3Siding('#eceadf', '#7e7a73', '#f4f3ee'), form: 'two-storey', storeys: 2 },
-    fit: r3Base(.6, '#a29e95'),
-    add: [r3Porch(0, .76, 2.4, 'shed', 4, { colour: '#f4f3ee', roofColour: '#7e7a73', railing: true, deckColour: '#9a8f80', stepAt: .35 }),
+    fit: { ...r3Base(.6, '#a29e95'), parts: sections(3.1372, 237.21, [458.98, 1912.39, 7.8, 9.5, 6.6, 10, 'hip', 'd'], [461.25, 1915.43, 5.9, 4.6, 6.6, 8.7], [456.04, 1914.26, 4.1, 4.8, 6.6, 8.7, 'gable', 'd'], [466.39, 1913.41, 9.9, 5.7, 3.6, 5.8, 'gable', 'd'], [465.46, 1919.36, 2.8, 7.6, 3.2, 3.7, 'gable', 'd']) },
+    add: [r3Porch(0, .63, 2.4, 'shed', 4, { colour: '#f4f3ee', roofColour: '#7e7a73', railing: true, deckColour: '#9a8f80', stepAt: .35, hipped: true, roofRise: .9, eave: 2.75, datum: 237.21 }),
       r3Sash(.12, .85, null, .9, 1.4), { ...r3Door(.35, '#efeee9', .45), w: .9 }, r3Sash(.58, .85, null, .9, 1.4),
-      r3Sash(.2, .85, null, 3.6, 1.3), r3Sash(.7, .85, null, 3.6, 1.3)],
+      r3Porch(.02, .33, 1.9, 'shed', 3, { face: 'right', roofRise: .9, eave: 2.75, datum: 237.21, colour: '#f4f3ee', roofColour: '#7e7a73', deckColour: '#9a8f80' }),
+      { ...r3Sash(.425, 1.8, null, .9, 1.45, 'right'), style: 'bay' }, r3Sash(.425, .85, null, 4.0, 1.4, 'right'), r3Sash(.12, .85, null, 4.1, 1.3, 'right'), r3Sash(.27, .75, null, 4.1, 1.3, 'right'),
+      r3Sash(.16, .85, null, 4.0, 1.4), r3Sash(.45, .85, null, 4.0, 1.4)],
+    outline: [[469.22, 1908.45], [469.27, 1920.75], [461.67, 1920.78], [461.66, 1918.38], [458.96, 1918.39], [458.95, 1916.29], [453.65, 1916.32], [453.64, 1908.51]],
   }],
 ]);
 
@@ -497,16 +499,17 @@ r3Scene(4169, 'Herriman Street', [474.81, 1978.37], [
   // with two runs of steps, and sashes on both floors; the north-east front
   // a sash and a gridded window below, two sashes above (4169).
   [801815917, [4169], {
-    reshape: parts => parts.map(p => ({ ...p, type: 'hip', eave: 6.4, ridge: 8.5 })),
     style: { ...r3Siding('#eeeeea', '#6b5243', '#f3f3f0'), form: 'two-storey', storeys: 2 },
-    fit: r3Base(.6, '#8a7f74', 'stone'),
+    fit: { ...r3Base(.6, '#8a7f74', 'stone'), parts: sections(-1.5358, 239.02, [455.97, 1989.56, 12, 10.1, 6.4, 9.2, 'hip']) },
     add: [r3Sash(.23, .85, null, 3.6, 1.3, 'left'), r3Sash(.65, .85, null, 3.6, 1.3, 'left'),
       r3Sash(.11, .7, null, 1.1, .9, 'left'), r3Sash(.35, .85, null, .9, 1.3, 'left'), { ...r3Door(.59, '#eeeeea', .5, 'left'), w: .9 },
       { kind: 'cladding', face: 'left', u0: .22, u1: .74, y0: 2.4, y1: 2.65, colour: '#1f1f1f', material: 'wood' },
       r3Porch(0, .66, 2.2, 'none', 0, { face: 'left', railing: true, balusterColour: '#7d6450', colour: '#7d6450', deckColour: '#7d6450', stepAt: .32 }),
-      r3Sash(.25, .8, null, .9, 1.3), r3Grid(r3Sash(.62, 1.6, null, .8, 1.4), [3, 2]),
-      r3Sash(.56, .85, null, 3.6, 1.3), r3Sash(.9, .8, null, 3.6, 1.3),
-      r3Stack([455.81, 1989.6], 238.79, 9.4, '#8d4a3a')],
+      
+      
+      r3Stack([457.3, 1988.75], 239.02, 10.2, '#8d4a3a'),
+      r3Sash(.2, .8, null, .9, 1.3), { ...r3Sash(.62, 2.0, null, .8, 1.45), style: 'bay' }, r3Sash(.2, .85, null, 3.6, 1.3), r3Sash(.8, .8, null, 3.6, 1.3)],
+    outline: [[461.79, 1994.82], [449.79, 1994.4], [450.15, 1984.3], [462.14, 1984.72]],
   }],
 ]);
 
@@ -554,17 +557,18 @@ r3Scene(4253, 'Jackson Street', [847.72, 1738.19], [
   // and the glazed door under it and a pair of gridded sashes beyond; the
   // east end's porch is screened; a white-painted chimney (4253).
   [270474633, [4253], {
-    reshape: parts => parts.map(p => ({ ...p, eave: 3.4, ridge: 8.2 })),
     style: { ...r3Brick('#6b4434', '#6e5a4a', '#f0efe9'), wall2: { where: 'gables', material: 'siding', colour: '#f1f0ea' } },
-    fit: r3Base(.7, '#5f3e31', 'brick'),
+    fit: { ...r3Base(.7, '#5f3e31', 'brick'), parts: sections(-0.0118, 236.39, [833.51, 1765.64, 19.7, 10, 3.75, 8.2, 'gable', 'd'], [838.9, 1760.77, 8.3, 3.1, 3.6, 5.7, 'gable', 'd']) },
     add: [r3Grid(r3Sash(.125, 1.0, null, .9, 1.35, 'right'), [2, 2]), { ...r3Door(.2, '#efeee9', .45, 'right'), w: .9 },
       r3Grid(r3Sash(.28, .9, null, 1.0, 1.2, 'right'), [2, 2]), r3Grid(r3Sash(.535, 1.6, null, .9, 1.35, 'right'), [4, 2]),
-      { kind: 'dormer', face: 'right', pos: [835.6, 1758.3], style: 'gable', w: 5.2, wallHeight: 1.3, windowPanes: [1, 2] },
-      r3Porch(0, .62, 2.4, 'shed', 4, { face: 'right', roofRise: .3, postWidth: .12, colour: '#f0efe9', roofColour: '#6e5a4a',
-        deckColour: '#9a948a', stepAt: .2, postBase: { colour: '#6b4434', material: 'brick', width: .55, height: 1.0, toGrade: true } }),
-      r3Porch(.55, 1, 2.4, 'shed', 3, { roofRise: .3, postWidth: .12, colour: '#f0efe9', roofColour: '#6e5a4a', screen: true,
-        deckColour: '#9a948a', postBase: { colour: '#6b4434', material: 'brick', width: .55, height: 1.0, toGrade: true } }),
-      r3Stack([837.0, 1762.5], 236.023, 8.9, '#e3e1db', .7, .6), r3Drain(.66, 'right')],
+      
+      r3Porch(0, .62, 2.4, 'shed', 4, { face: 'right', roofRise: 1.05, postWidth: .12, colour: '#f0efe9', roofColour: '#6e5a4a',
+        deckColour: '#9a948a', stepAt: .2, postBase: { colour: '#6b4434', material: 'brick', width: .55, height: 1.0, toGrade: true }, eave: 2.65, datum: 236.39 }),
+      
+      r3Stack([837.0, 1762.5], 236.023, 8.9, '#e3e1db', .7, .6), r3Drain(.66, 'right'),
+      { kind: 'dormer', face: 'right', pos: [833.25, 1760.59], style: 'gable', w: 4.6, wallHeight: 1.45, panes: [3, 1], windowWidth: 3.0, windowHeight: .85 },
+      r3Porch(.5, 1, 2.2, 'gable', 3, { roofRise: 1.9, gableFill: true, gableColour: '#f1f0ea', gableMaterial: 'siding', postWidth: .12, colour: '#f0efe9', roofColour: '#6e5a4a', screen: true,
+        deckColour: '#9a948a', postBase: { colour: '#6b4434', material: 'brick', width: .55, height: 1.0, toGrade: true } })],
   }],
 ]);
 

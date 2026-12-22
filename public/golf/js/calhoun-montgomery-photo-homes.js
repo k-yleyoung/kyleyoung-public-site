@@ -25,6 +25,7 @@
 //   936154917, 274932141, 835286048, 309056374, 400008718, 728192797,
 //   823004174 - garages.
 import { frontage as cmFrontage, applyStreetFit as cmApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: cmWhite, sash: cmSash, door: cmDoor, lamp: cmLamp, drain: cmDrain, porch: cmPorch,
   picture: cmPicture, garage: cmGarage, bed: cmBed, bush: cmBush, row: cmRow, siding: cmSiding } = cmFrontage;
@@ -64,18 +65,20 @@ cmSurvey('Polk Street', [532.4, 1342.3], [
   [221374907, [2617, 2619, 2613], {
     style: cmHouse('#a7b5c7', '#55585b', cmWhite, { form: 'two-storey', storeys: 2 }),
     fit: { ...cmBase('concrete', '#c9c6bd', .9, 239.6),
-      parts: [cmReroof({ c: [539.1, 1361.5], w: 13.1, d: 8.9, angle: 3.127, ridgeDir: 3.127, eave: 6.7, ridge: 8.9, datum: 238.807 }, 'hip')] },
+      parts: sections(-1.583, 239.6, [540.98, 1363, 7.6, 9.6, 6.25, 8.4, 'hip', 'd']) },
     add: [cmSash(.27, .95, null, 3.55, 1.35), cmSash(.75, .95, null, 3.55, 1.35),
-      cmPicture(.3, 1.6, .75, 1.6), cmDoor(.73, cmWhite, .5), cmLamp(.66),
+      cmPicture(.3, 1.6, .75, 1.6), cmDoor(.73, cmWhite, .5), cmLamp(.63),
       cmPorch(0, .84, 2.5, 'shed', 3, { railing: true, balusterColour: '#262626', stepAt: .66, stepRails: true,
-        stepRailColour: '#262626', postWidth: .3, roofRise: .5, colour: cmWhite, postColour: cmWhite,
-        roofColour: '#55585b', deckColour: '#a9a59c', skirt: 'lattice', skirtColour: '#efefe9' }),
-      { kind: 'dormer', face: 'front', pos: [539.1, 1357.4], style: 'hip', w: 2.4, wallHeight: 1.0, windowPanes: [2, 1] },
+        stepRailColour: '#262626', postWidth: .42, roofRise: .85, colour: cmWhite, postColour: cmWhite,
+        roofColour: '#55585b', deckColour: '#a9a59c', skirt: 'lattice', skirtColour: '#efefe9', hipped: true, eave: 2.75, datum: 239.6 }),
+      
       cmStack(.5, '#87473a'), cmDrain(.02), cmDrain(.98),
       ...cmLights('right', [.12, .4, .72], .85, 3.55, 1.3), ...cmLights('right', [.45, .75], .7, 1.1, .9),
-      ...cmLights('left', [.2, .55], .85, 3.55, 1.3), ...cmLights('left', [.3, .7], .85, 1.0, 1.2)],
+      { kind: 'dormer', face: 'front', pos: [540.94, 1359.8], style: 'hip', w: 2.8, wallHeight: .8, windowPanes: [2, 1], windowWidth: 1.5, windowHeight: .65, rise: .55 },
+      ...cmLights('left', [.27, .55, .86], .8, 3.9, 1.35), ...cmLights('left', [.4, .84], .9, 1.0, 1.45)],
     planting: [cmBush(.9, .9, .8, '#4e6b34', .7)],
     entryWalk: cmWalk([[537.4, 1354.4], [537.4, 1350.6], [537.4, 1347.4]]),
+    outline: [[544.84, 1367.76], [537.24, 1367.85], [537.12, 1358.25], [544.72, 1358.16]],
   }],
   // Navy bungalow, front gable with a triple sash under the peak. Porch
   // across the gable front under its own low gable, on three dark red brick
@@ -105,19 +108,21 @@ cmSurvey('Polk Street', [562.8, 1342.3], [
   // bases with the steps at the east end, brick chimney on the ridge.
   // Four sashes along the east wall; a shallow bay on the west side.
   [168723810, [2614, 2616, 2620, 2615], {
-    style: cmHouse('#ebe2cc', '#9a5444'),
+    style: { ...cmHouse('#ebe2cc', '#9a5444'), roofColour: '#a3705c' },
     fit: { ...cmBase('stone', '#8f877a', .6, 240.7),
-      parts: [cmReroof({ c: [546.6, 1319], w: 16.4, d: 9.6, angle: 3.139, ridgeDir: 3.139, eave: 3, ridge: 6.7, datum: 240.059 }, 'gable', 3.139, 3.0, 6.7)] },
+      parts: sections(1.5582, 240.7, [548.51, 1319.92, 8.8, 10, 3.2, 6.15, 'gable', 'd'], [548.43, 1313.72, 8.4, 2.8, 2.3, 3]) },
     add: [{ ...cmGableLight(.5, 1.4, 3.05, 1.0), panes: [2, 2] },
       cmSash(.2, 1.2, null, .85, 1.35), cmDoor(.55, cmWhite, .5), cmSash(.8, .85, null, .9, 1.3),
-      cmPorch(.02, .98, 2.4, 'shed', 3, { railing: false, stepAt: .86, postWidth: .26, roofRise: .5,
-        colour: cmWhite, postColour: '#ebe2cc', roofColour: '#9a5444', deckColour: '#a49e93',
-        postBase: { colour: '#8f877a', material: 'stone', width: .5, height: .8, toGrade: true } }),
+      cmPorch(.02, .98, 2.4, 'shed', 3, { railing: false, stepAt: .86, postWidth: .26, roofRise: .95,
+        colour: cmWhite, postColour: '#ebe2cc', roofColour: '#a8664f', deckColour: '#a49e93',
+        postBase: { colour: '#8f877a', material: 'stone', width: .5, height: .8, toGrade: true }, hipped: true, eave: 2.4, datum: 240.7 }),
       cmStack(.5, '#8a4637'), cmDrain(.01), cmDrain(.99),
       ...cmLights('right', [.2, .4, .6, .78], .82, .9, 1.25),
-      { ...cmSash(.45, 1.7, null, .85, 1.2, 'left'), style: 'bay' }, ...cmLights('left', [.2, .75], .8, .9, 1.2)],
+      { ...cmSash(.45, 1.7, null, .85, 1.2, 'left'), style: 'bay' }, ...cmLights('left', [.2, .75], .8, .9, 1.2),
+      { kind: 'dormer', face: 'right', pos: [551.3, 1319.08], style: 'shed', w: 3.0, wallHeight: .8, panes: [3, 1], windowWidth: 1.7, windowHeight: .45 }],
     planting: [cmBush(.3, 1.1, .8, '#5b3a3a', .7), cmBush(.7, 1.0, .8, '#4c6a33', .7)],
     entryWalk: cmWalk([[550.0, 1329.5], [550.0, 1335.0], [550.2, 1339.6]]),
+    outline: [[544.01, 1312.37], [552.81, 1312.26], [552.97, 1324.86], [544.17, 1324.97]],
   }],
 ]);
 
@@ -373,8 +378,7 @@ cmSurvey('Calhoun Street', [-252.4, 1550.3], [
   [225482298, [218], {
     style: cmHouse('#4e5155', '#80786e', cmWhite, { wall: 'wood', form: 'one-and-half', storeys: 1.5 }),
     fit: { ...cmBase('block', '#a7a399', .35),
-      parts: [cmPart([-240.5, 1525.7], 10.9, 9.0, 1.663, 'gable', 1.663, 2.9, 5.4),
-        cmPart([-233.5, 1527.5], 3.8, 6.9, 1.663, 'gable', 1.663, 2.5, 3.5)] },
+      parts: sections(-1.4786, 238.03, [-238.63, 1525.9, 14.25, 9.01, 3.06, 5.71]) },
     add: [{ ...cmSash(.2, 1.35, '#7a4a32', .85, 1.15), panes: [2, 2] },
       { ...cmSash(.53, 2.0, '#7a4a32', .85, 1.15), panes: [3, 2] },
       { kind: 'dormer', face: 'front', pos: [-241.85, 1529.1], style: 'gable', w: 1.4, wallHeight: 1.15, windowPanes: [1, 2] },
@@ -543,9 +547,8 @@ cmSurvey('Montgomery Street', [1216.8, 1592.7], [
   // and white rail along the front of the east side.
   [453268777, [520], {
     style: cmHouse('#9b3c35', '#6f6e6c'),
-    fit: cmBase('concrete', '#a19c92', .35),
+    fit: { ...cmBase('concrete', '#a19c92', .35), parts: sections(1.5629, 240.42, [1186.51, 1608.4, 14.47, 9.71, 2.98, 4.51]) },
     add: [{ ...cmSash(.5, 1.4, null, .9, 1.2), panes: [2, 2] }, cmSash(.2, .8, null, .9, 1.2), cmSash(.8, .8, null, .9, 1.2),
-      cmVent(.5, 4.4, 'front', .45, .4),
       { ...cmPorch(.5, .98, 1.8, 'shed', 3, { railing: true, postWidth: .14, roofRise: .3, colour: cmWhite,
         postColour: cmWhite, roofColour: '#6f6e6c', deckColour: '#a19c92' }), face: 'left' },
       cmDoor(.72, cmWhite, .45, 'left'), cmSash(.3, .85, null, .9, 1.2, 'left'),

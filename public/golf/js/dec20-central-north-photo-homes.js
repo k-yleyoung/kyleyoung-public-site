@@ -12,6 +12,7 @@
 // 529726319 (hidden behind 893588418), 774799852 (only a corner under trees
 // in 4466 and 4470), 108254123 (rear corner only, 4360 and 4363).
 import { frontage as cnFrontage, applyStreetFit as cnApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: cnWhite, sash: cnSash, door: cnDoor, lamp: cnLamp, drain: cnDrain, porch: cnPorch,
   picture: cnPicture, cladding: cnClad, bed: cnBed, bush: cnBush } = cnFrontage;
@@ -153,9 +154,7 @@ cnSurvey('Calhoun Street', [684.65, 1546.32], [
   [557988769, [4344, 4337, 4335], {
     style: { ...cnHouse('#a59b8b', '#6c6b68', '#f1efe8', { form: 'two-storey', storeys: 2 }), wall: 'stone',
       wall2: { where: 'gables', material: 'siding', colour: '#c9c1b0' } },
-    fit: { ...cnBase(.6, '#8f877a', 'stone'), outlineWalls: false, parts: [
-      cnPart('hip', [693.0, 1522.45], 10.9, 10.0, 3.139, 239.014, 5.6, 8.9),
-      cnPart('hip', [693.35, 1515.15], 3.8, 9.3, 3.139, 239.014, 3.0, 4.3)] },
+    fit: { ...cnBase(.6, '#8f877a', 'stone'), outlineWalls: false, parts: sections(1.5682, 239.18, [694.13, 1523.9, 10.79, 13.26, 6.12, 9.86, 'hip', 'd'], [693.73, 1520.99, 11.59, 7.5, 6.12, 8.72], [693.72, 1515.26, 11.59, 4.03, 6.12, 7.52]) },
     add: [cnPorch(0, 1, 2.6, 'shed', 3, { hipped: true, postWidth: .28, colour: '#f1efe8', postColour: '#f1efe8',
         roofColour: '#6c6b68', deckColour: '#8d877d', stepAt: .55, roofRise: .5,
         postBase: { colour: '#9a9080', material: 'stone', width: .5, height: .9, toGrade: true } }),
@@ -164,7 +163,7 @@ cnSurvey('Calhoun Street', [684.65, 1546.32], [
         postBase: { colour: '#9a9080', material: 'stone', width: .5, height: .9, toGrade: true } }),
       cnSash(.2, .85, null, 1.0, 1.5), cnDoor(.55, '#5d4b3e', .9), cnSash(.8, .85, null, 1.0, 1.5),
       cnSash(.3, .85, null, 3.75, 1.35), cnSash(.75, .8, null, 3.75, 1.35),
-      { kind: 'dormer', face: 'front', pos: [692.4, 1526.6], style: 'gable', w: 3.6, wallHeight: 1.1, windowPanes: [1, 2] },
+      { kind: 'dormer', face: 'front', pos: [692.4, 1526.6], style: 'gable', w: 3.6, wallHeight: .6, windowPanes: [2, 1] },
       ...cnLights('left', [.4, .62, .85], .75, 1.0, 1.4), ...cnLights('left', [.42, .62, .82], .75, 3.75, 1.3),
       cnDrain(.01), cnDrain(.99)],
     planting: [cnBush(.12, 1.8, 1.6, '#3f5f2c', 1.2), cnBush(.4, 2.2, .9, '#4b6a31', 3.2), cnBush(.75, 2.0, .9, '#4b6a31', 3.2)],
@@ -521,21 +520,22 @@ cnSurvey('Webster Street', [441.5, 1643.31], [
   // a stone base (4461, 4460, 4465).
   [771540968, [4461, 4460, 4465], {
     style: { ...cnHouse('#f1f1ec', '#4f5257', '#f6f6f2', { form: 'two-storey', storeys: 2 }) },
-    fit: { ...cnBase(.75, '#8d8173', 'stone'), outlineWalls: false, parts: [
-      cnPart('gable', [451.8, 1662.85], 12.2, 10.7, 1.548, 236.728, 5.6, 8.5),
-      cnPart('gable', [447.3, 1657.0], 3.2, 3.2, 1.548, 236.728, 5.6, 7.6, -.023)] },
+    fit: { ...cnBase(.75, '#8d8173', 'stone'), outlineWalls: false, parts: sections(3.1302, 237.04, [453.46, 1661.73, 5.7, 9.2, 6.5, 8.5, 'gable', 'd'], [453.4, 1665.93, 5.3, 6.6, 6.5, 8.6], [449.54, 1660.07, 3.5, 3.2, 6.5, 8.2]) },
     add: [cnPorch(.02, .74, 2.1, 'shed', 4, { face: 'left', postWidth: .16, colour: '#e9e9e4', postColour: '#e9e9e4',
         railing: true, railPattern: 'open', balusterColour: '#3a3a3a', skirt: 'lattice', skirtColour: '#f2f2ee',
-        deckColour: '#6f6f6c', stepAt: .55, stepRails: true, stepRailColour: '#3a3a3a', roofRise: .35 }),
-      { kind: 'dormer', face: 'left', pos: [451.2, 1658.2], style: 'gable', w: 2.2, wallHeight: .6, windowPanes: [1, 2] },
-      { ...cnDoor(.5, '#a8402f', .95, 'left'), plain: true }, ...cnLights('left', [.24, .4], .75, .95, 1.5),
-      ...cnLights('left', [.24, .4], .75, 3.1, 1.35),
-      ...[.82, .93].map(u => ({ ...cnSash(u, .75, null, .95, 1.6, 'left'), panes: [1, 1] })),
-      ...[.82, .93].map(u => ({ ...cnSash(u, .75, null, 3.05, 1.45, 'left'), panes: [1, 1] })),
-      cnSash(.35, .8, null, .95, 1.5), cnSash(.7, .8, null, .95, 1.5), cnSash(.35, .8, null, 3.1, 1.35), cnSash(.7, .8, null, 3.1, 1.35),
-      cnSash(.4, .8, null, 3.1, 1.35, 'back'), cnSash(.6, .8, null, .95, 1.5, 'back'),
-      ...cnLights('right', [.3, .7], .8, .95, 1.5), cnDrain(.01, 'left'), cnDrain(.99, 'back')],
+        deckColour: '#6f6f6c', stepAt: .55, stepRails: true, stepRailColour: '#3a3a3a', roofRise: 1.0, eave: 2.85, datum: 237.05 }),
+      
+      { ...cnDoor(.5, '#a8402f', .95, 'left'), plain: true }, 
+      
+      
+      
+      
+      cnSash(.47, .8, null, 3.1, 1.35, 'back'), cnSash(.6, .8, null, .95, 1.5, 'back'),
+      ...cnLights('right', [.3, .7], .8, .95, 1.5), cnDrain(.01, 'left'), cnDrain(.93, 'back'),
+      { kind: 'dormer', face: 'left', pos: [452.43, 1659.19], style: 'gable', w: 2.2, wallHeight: .6, windowPanes: [1, 2], windowWidth: .4, windowHeight: .35 },
+      ...cnLights('left', [.18, .36, .6, .8], .8, 3.95, 1.75), ...cnLights('left', [.2, .36, .8], .8, .85, 1.7)],
     planting: [cnBush(.8, 1.4, 1.0)],
+    outline: [[458.02, 1658.83], [458.09, 1664.53], [456.69, 1664.54], [456.73, 1668.54], [450.14, 1668.62], [450.09, 1664.62], [448.89, 1664.63], [448.86, 1661.83], [447.96, 1661.84], [447.92, 1658.34], [451.12, 1658.3], [451.12, 1658.9]],
   }],
   // White frame cottage end-on to Webster: a front gable with a big vent
   // over a porch set in under the main roof on white lattice posts with
@@ -543,15 +543,13 @@ cnSurvey('Webster Street', [441.5, 1643.31], [
   // metal flue and a low side wing to the east (4465).
   [410847796, [4465, 4468], {
     style: { ...cnHouse('#f1f1ec', '#5d5650', '#f4f4f0'), porch: 'full' },
-    fit: { ...cnBase(.8, '#a09c94', 'block'), outlineWalls: false, parts: [
-      cnPart('gable', [469.6, 1662.05], 5.8, 12.7, 1.534, 236.389, 3.4, 6.0, 3.105),
-      cnPart('gable', [474.35, 1661.5], 3.8, 7.8, 1.534, 236.389, 3.1, 4.7)] },
+    fit: { ...cnBase(.8, '#a09c94', 'block'), outlineWalls: false, parts: sections(1.5345, 236.67, [471.55, 1662.37, 9.18, 8.5, 2.89, 5.73], [471.52, 1661.66, 9.18, 7.77, 2.89, 5.48], [471.98, 1658.84, 5.5, 6.29, 2.89, 4.73, 'gable', 'd']) },
     add: [{ kind: 'porch', face: 'front', roof: 'main', u0: 0, u1: .84, depth: 1.8, columns: 2, surveyedSupports: true,
         postWidth: .22, colour: '#f4f4f0', postColour: '#f4f4f0', deckColour: '#45604c', railing: true, railPattern: 'open',
         balusterColour: '#1f1f1f', stepAt: .3, stepRails: true, stepRailColour: '#1f1f1f' },
-      { ...cnDoor(.27, '#f4f4f0', .9), panes: [3, 3] }, cnSash(.63, .8, null, .9, 1.3), cnVent(.5, 3.6, 'front', .45, .45),
+      { ...cnDoor(.27, '#f4f4f0', .9), panes: [3, 3] }, cnSash(.63, .8, null, .9, 1.3),
       { kind: 'chimney', pos: [470.3, 1660.3], datum: 236.389, height: 6.5, w: .2, d: .2, material: 'metal', colour: '#b8b8b4', capColour: '#9b9b97' },
-      ...cnLights('right', [.3, .65], .8, .9, 1.25), ...cnLights('left', [.2, .75], .8, .9, 1.25), cnDrain(.98, 'right')],
+      ...cnLights('right', [.3, .65], .8, .9, 1.25), ...cnLights('left', [.16, .6], .8, .9, 1.25), cnDrain(.98, 'right')],
     planting: [cnBush(.2, 1.4, 1.1), cnBush(.9, 1.6, 1.2)],
   }],
 ]);

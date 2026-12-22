@@ -11,6 +11,7 @@
 // onto the outline, with the pano offset solved from photographed corners
 // where the index pose was off.
 import { frontage as dbFrontage, applyStreetFit as dbApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: dbWhite, drain: dbDrain, cladding: dbCladding } = dbFrontage;
 
@@ -275,8 +276,7 @@ dbSurvey('Samuel Street', [-201.74, 3201.45], [
   // its east front (1570, 1576).
   [320825353, [1570, 1576], {
     style: { wall: 'siding', wallColour: '#d8ccb3', roofColour: '#7b6a5c', trim: '#f2f2ee' },
-    fit: { ...dbBase(.1, '#a39f96'), blankFaces: dbAll, parts: [
-      { c: [-231.405, 3197.855], w: 8.493, d: 8.493, angle: 3.113, ridgeDir: 3.113, type: 'hip', eave: 2.53, ridge: 3.88, datum: 226.61 }] },
+    fit: { ...dbBase(.1, '#a39f96'), blankFaces: dbAll, parts: sections(1.5431, 226.73, [-231.4, 3197.86, 8.49, 8.49, 2.55, 3.75, 'gable', 'd']) },
     add: [dbOverhead(.235, 2.55, 2.05, 'front', '#f3f3ef', { panel: 'flush' }), dbOverhead(.575, 2.55, 2.05, 'front', '#f3f3ef', { panel: 'flush' }),
       dbLight(.035, 1.9)],
   }],

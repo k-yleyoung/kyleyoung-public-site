@@ -1,6 +1,7 @@
 // Round four: midwest buildings (Directory Street to Locust Street, with the west half of downtown) matched to the street photos, one by one.
 import { photoPass, siding, steelRoof, base, lights, grid, overhead, man, vent, gableLight, wainscot, box, frame, at, sash, door, drain, porch } from './photo-kit.js';
 import { finishMidwestSites } from './dec21b-midwest-sites.js';
+import { sections } from './photo-kit.js';
 
 const seen = (wallColour, roofColour, trim, more) => ({ wall: 'siding', wallColour, roofColour, trim,
   garage: { type: 'none' }, porch: 'none', shutters: null, chimney: 'none', frontGable: false, dormers: { count: 0 }, ...more });
@@ -287,7 +288,8 @@ const light = [
     style: seen('#4b4747', '#6d6a68', '#4b4747', { form: 'commercial', wall: 'metal', ...metal }) }],
   // White stuccoed shop with a dark awning, beyond the blue restaurant (1349).
   [184998395, { street: 'Second Street', camera: [252.26, 2246.2], views: [1349], from: 'house', kind: 'commercial', storeys: 1,
-    style: seen('#e6e5df', '#d8d9d8', '#e6e5df', { form: 'commercial', wall: 'stucco' }) }],
+    style: { ...seen('#e6e5df', '#d8d9d8', '#e6e5df', { form: 'commercial', wall: 'stucco' }), wallColour: '#3a5290', roofColour: '#8b8680', wall: 'siding' },
+    parts: sections(-1.579, 237.47, [300.56, 2260.2, 7.3, 11.6, 3.6, 4.9, 'gable', 'd'], [300.5, 2253.75, 7.2, 1.1, 5.5, 5.5, 'flat', 'w', { stepWalls: true }]),  }],
   // Long white mobile home, dark grey roof, dark shutters (0438, 1228).
   [1054931432, { street: 'Hickory Street', camera: [-131.35, 2387.66], views: [438, 1228],
     style: seen('#e7e6df', '#53575a', '#eeeeea', { form: 'mobile', shutters: '#34383c' }) }],

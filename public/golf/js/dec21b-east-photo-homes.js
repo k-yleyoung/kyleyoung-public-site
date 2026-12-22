@@ -193,8 +193,8 @@ const light = [
     style: { wall: 'siding', wallColour: '#dddcd6', roofColour: '#8f8b86', trim: '#f0efea', form: 'ranch', garage: { type: 'none' }, porch: 'stoop', shutters: null, chimney: 'none', dormers: { count: 0 }, condition: 'worn' } }],
   // A white roadside workshop, not a house: garage bay at the left under a blue steel mansard band, drawn as a low hip (46 m off).
   [2408179758, { street: 'Birch Dr', camera: [2974.38, 3649.64], views: [991, 939], from: 'house', kind: 'industrial', storeys: 1,
-    parts: roofs(3024.14, 3629.53, -1.5396, 234.75, [[-10.9, 10.9, -4.8, 4.8, 2.9, 4.3, 'hip', 'u']]),
-    style: { wall: 'stucco', wallColour: '#ecece8', roofColour: '#8fb0cc', roofMaterial: 'metal', metalPanelWidth: 0.42, roof: 'hip', trim: '#f1f0eb', form: 'commercial', storeys: 1, garage: { type: 'none' }, porch: 'none', shutters: null, chimney: 'none', condition: 'good' } }],
+    parts: roofs(3024.14, 3629.53, -1.5396, 234.75, [[-10.9, 10.9, -4.8, 4.8, 4.2, 4.2, 'flat', 'u']]),
+    style: { wall: 'stucco', wallColour: '#ecece8', roofColour: '#c9ccca', roofMaterial: 'membrane', metalPanelWidth: 0.42, roof: 'flat', trim: '#f1f0eb', form: 'commercial', storeys: 1, garage: { type: 'none' }, porch: 'none', shutters: null, chimney: 'none', condition: 'good', wall2: { where: 'upper', material: 'metal', colour: '#7f9fbd' } } }],
   // A white ribbed-steel shop, not a house: steep gable to Jackson over a navy steel wainscot (43 m off; its red board cannot be read).
   [165321126, { street: 'Jackson St', camera: [1269.15, 1742.10], views: [2795], from: 'house', kind: 'commercial', storeys: 1,
     parts: roofs(1225.28, 1710.24, -1.581, 240.8, [[-15.7, 15.7, -4.4, 4.4, 3.95, 6.7, 'gable', 'u']]), extra: { front: 3.1314 },

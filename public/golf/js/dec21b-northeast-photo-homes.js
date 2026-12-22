@@ -1,6 +1,7 @@
 // Round four: northeast buildings matched to the street photos, one by one.
 // Photo numbers are in the rows; u runs from the viewer's left while facing each wall.
 import { photoPass, siding, brick, steelRoof, sash, door, lamp, drain, porch, bush, base, lights, shut, overhead, man, vent, gableLight, stack, shrub, wainscot, box, frame, at } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const seen = (street, camera, views, style, rest) => ({ street, camera, views, style, ...rest });
 // Nothing but walls, windows and a door until the photo shows more.
@@ -289,7 +290,7 @@ const light = [
   // Slate-blue siding, tan brick front gable, brown-grey roof.
   [637902153, seen('10th St', [1012.52, 1113.1], [2689], { ...siding('#66727f', '#77706a'), ...bare, wall2: { material: 'brick', colour: '#a98a6e', where: 'gables' }, frontGable: true, porch: 'stoop' })],
   // Tan siding and a pale roof seen between two houses.
-  [559422198, seen('John F Kennedy Terrace', [1049.95, 1168.66], [1018], { ...siding('#c2a07a', '#d8d4c8'), shutters: null })],
+  [559422198, seen('John F Kennedy Terrace', [1049.95, 1168.66], [1018], { ...siding('#c2a07a', '#d8d4c8'), shutters: null, fit: { parts: sections(1.4172, 239.88, [1076.79, 1122.43, 15.38, 8.48, 2.53, 4.58]) } })],
   // Pale siding, tan-brown roof over the fence.
   [597767795, seen('John F Kennedy Ave', [672.1, 1231.52], [2645, 2646], { ...siding('#dfe3e0', '#a58f80'), ...bare, windows: 'small' })],
   // Open-sided silver corrugated steel shed; drawn as a house.
