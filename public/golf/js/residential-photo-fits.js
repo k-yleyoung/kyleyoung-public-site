@@ -48,8 +48,8 @@ const FACADES = new Map([
     garage: { type: 'attached', side: 'left', doors: 1, wide: false, faces: 'street', colour: '#e7e3d8' },
   }],
   [985554065, {
-    wall: 'siding', wallColour: '#e4e1d7', trim: '#efede7', windows: 'tall',
-    garage: { type: 'none' }, chimney: 'brick', shutters: null,
+    form: 'two-storey', wall: 'siding', wallColour: '#e4e1d7', trim: '#efede7', windows: 'tall',
+    garage: { type: 'none' }, chimney: 'none', shutters: null,
   }],
   // Dickinson Street, next to the brick school and across from the yellow cottage (0057–0060).
   [311576048, {
