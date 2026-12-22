@@ -106,7 +106,21 @@ test('a drive reaches its road, stops short of walls and narrows past a trunk', 
   // The trunk stands 2 m from the middle: over .4 m of it must be left clear, and no more taken than that needs.
   const gap = 2 - Math.max(...past.widths) / 2;
   assert.ok(gap > .44 && gap < .5 && Math.min(...past.widths) > 2.9, `${gap} m to the trunk`);
-  // A trunk or a post in the middle of it: there is no drive there.
-  assert.equal(at(town({ trees: [[5.3, 6]] }), drive([[5, 0], [5, 13]])), null);
+  // Past its end a trunk takes nothing from it.
+  assert.deepEqual(at(town({ trees: [[5, 14.5]] }), drive([[5, 0], [5, 13]])).widths, [3.4, 3.4]);
   assert.equal(at(town({ props: [{ type: 'pole', x: 5, z: 6 }] }), walk([[5, 0], [5, 13]])), null);
+});
+
+test('a drive the aerial shows moves aside for a trunk or post in it, a guessed one goes', () => {
+  const at = (w, strip) => clear(w, [], [strip]).specs[0], line = [[5, 0], [5, 13]];
+  for (const w of [town({ trees: [[5.3, 6]] }), town({ props: [{ type: 'pole', x: 5.3, z: 6 }] })]) {
+    const moved = at(w, drive(line)), aside = Math.abs(moved.path[0][0] - 5), clear_ = Math.abs(5.3 - moved.path[0][0]) - Math.max(...moved.widths) / 2;
+    assert.ok(aside > .1 && aside <= 1.6 && clear_ > .44 && Math.min(...moved.widths) >= 2.3, `${aside} m aside, ${clear_} m clear`);
+    assert.ok(Math.abs(moved.path[0][0] - moved.path[1][0]) < 1e-9 && Math.abs(moved.path[0][1]) < .5, 'as straight as it was, and still at the road');
+    const guess = drive(line);
+    guess.spec.likely = true;
+    assert.equal(at(w, guess), null);
+  }
+  // Trunks on both sides leave no room: nothing is laid between them.
+  assert.equal(at(town({ trees: [[3.6, 6], [5, 6], [6.4, 6]] }), drive(line)), null);
 });
