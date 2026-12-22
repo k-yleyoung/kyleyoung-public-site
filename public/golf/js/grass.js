@@ -979,7 +979,7 @@ export function tallPlant(ctx, x, z, roll, patch, field = patch) {
   }
   // The unmown strip a field, its fence and its neighbour leave between them.
   if (!managed && house > 16 && (ctx.margin?.(x, z) ?? 3) < 1.7 && few(6)) {
-    chance = Math.max(chance, 0.93); height = Math.max(height, 0.62 + 0.45 * patch);
+    chance = Math.max(chance, 0.93); height = 0.42 + 0.3 * patch;
   }
   if (roll * 0.999 >= chance) return null;
   return { cell, height: Math.min(1.45, height), width, seeded };
@@ -1028,7 +1028,7 @@ export function tallGrassAtlas() {
     const base = y0 + TALL_CELL - 6, left = x0 + 10, span = TALL_CELL - 20;
     const tall = TALL_CELL - 14;
     const sward = cell === TALL.MEADOW || cell === TALL.FLOWERS;
-    const count = cell === TALL.REEDS ? 46 : sward ? 150 : 110;
+    const count = cell === TALL.REEDS ? 46 : sward ? 230 : 110;
     for (let i = 0; i < count; i++) {
       // Roots crowd the middle; blades shorten and lean out toward the sides, so a card is a
       // tussock with a ragged dome, not a rectangle.
@@ -1037,7 +1037,7 @@ export function tallGrassAtlas() {
       const dome = Math.sin(Math.PI * across) ** (sward ? 0.35 : 0.7);
       const h = tall * dome * (cell === TALL.REEDS ? 0.55 + 0.45 * random() : 0.3 + 0.7 * random() ** 0.8);
       const lean = (random() - 0.5) * (cell === TALL.REEDS ? 0.18 : 0.45) + (across - 0.5) * (cell === TALL.REEDS ? 0.2 : 0.9);
-      const w = cell === TALL.REEDS ? 4 + 3 * random() : 2.2 + 2.2 * random();
+      const w = cell === TALL.REEDS ? 4 + 3 * random() : sward ? 1.6 + 1.5 * random() : 2.2 + 2.2 * random();
       const [tx, ty] = blade(x, base, h, w, lean, id, clip);
       if ((cell === TALL.MEADOW || cell === TALL.FLOWERS) && random() < 0.12) {
         // A seed head: a short spike of grains along the tip.
@@ -1159,9 +1159,9 @@ const TALL_FRAGMENT = /* glsl */ `
     if (t.r < mix(0.5, 0.26, smoothstep(6.0, 40.0, vDist))) discard;
     float tone = t.g, id = fract(t.b * 7.31 + vSeed * 3.7);
     float green = uVegSeason.z;
-    vec3 leaf = mix(vec3(0.16, 0.22, 0.055), vec3(0.25, 0.285, 0.08), id);
-    vec3 col = mix(vec3(0.095, 0.125, 0.038), leaf, smoothstep(0.0, 0.4, tone));
-    col = mix(col, vec3(0.3, 0.31, 0.12), smoothstep(0.65, 1.0, tone) * (0.15 + 0.3 * fract(id * 5.3)));
+    vec3 leaf = mix(vec3(0.105, 0.180, 0.046), vec3(0.185, 0.250, 0.070), id);
+    vec3 col = mix(vec3(0.045, 0.070, 0.020), leaf, smoothstep(0.0, 0.55, tone));
+    col = mix(col, vec3(0.265, 0.300, 0.110), smoothstep(0.65, 1.0, tone) * (0.15 + 0.3 * fract(id * 5.3)));
     vec3 straw = mix(vec3(0.16, 0.12, 0.06), vec3(0.44, 0.36, 0.18), tone);
     // Fescue and brome in seed: the tops of the stand are tan, the leaves below still green.
     col = mix(col, vec3(0.40, 0.325, 0.150), vHeads * smoothstep(0.42, 0.85, vHeight) * (0.35 + 0.6 * id));

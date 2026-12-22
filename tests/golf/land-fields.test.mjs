@@ -70,6 +70,15 @@ test('painting replaces the atlas crop marks and codes kind and rows', () => {
   assert.equal(names.filter(n => n === 'fill').length, landFields().length);
   const colours = new Set(calls.filter(c => c[0] === '=fillStyle').map(c => c[1]));
   assert.ok(colours.has('rgb(255, 0, 255)') && colours.has('rgb(0, 0, 255)') && colours.has('rgb(255, 0, 204)'));
+  // A field's soft edge fades through every lower blue: the green crops lie below stubble and soil.
+  const blueOf = kind => {
+    calls.length = 0;
+    paintFields(ctx, { ...world, course: world.course }, null);
+    const fills = calls.filter(c => c[0] === '=fillStyle' && c[1].startsWith('rgb')).map(c => +c[1].match(/(\d+)\)/)[1]);
+    return fills[landFields().findIndex(f => f.kind === kind)];
+  };
+  assert.ok(blueOf('pasture') < 87 && 112 < blueOf('corn') && blueOf('corn') < blueOf('soybeans'));
+  assert.ok(blueOf('soybeans') < blueOf('stubble') && blueOf('stubble') < blueOf('tilled'));
   assert.ok(colours.has('rgb(190, 0, 48)') && colours.has('rgb(190, 0, 0)'), 'tall grass in seed, and grounds kept mown');
   // The finish atlas only loses what it took for pavement inside the fields.
   calls.length = 0;
@@ -155,7 +164,7 @@ test('grass stands in seed in pasture and hay, tall on margins, and is left alon
   for (const f of landFields().filter(f => f.kind === 'corn')) for (const [x, z] of f.poly) {
     if (ctx.building(x, z) < 20 || ctx.houses(x, z, 100) > 1 || ctx.managed(x, z) || ctx.road(x, z).edge < 2) continue;
     margins++;
-    if (tallPlant(ctx, x, z, 0.3, 0.5, 0)?.height > 0.6) tall++;
+    if (tallPlant(ctx, x, z, 0.3, 0.5, 0)?.height > 0.5) tall++;
   }
   assert.ok(margins > 100 && tall === margins, `${tall} of ${margins}`);
   // A house with a surveyed yard fence has a low fringe standing within a hand of it.

@@ -202,12 +202,12 @@ vec3 finishColour(vec3 col, vec3 pigment, vec3 normal, float dist, bool leafCard
 }
 `;
 
-// Sun on a lit leaf: what its pigment returns, and what its waxy face throws back of the sun and the blue sky. That sheen is
-// why sunlit leaves are paler and bluer than their pigment: 145,157,119 in 39 street photos, which both numbers are fitted to.
-// Blossom has none.
+// Sun on a lit leaf, fitted to the lit crowns of 39 street photos. Their green runs from .18 to .49 in scene light, and blue is
+// .36 of it, as in the pigment, plus a constant .046: the sky on a waxy leaf, which does not grow with the sun (a sheen that
+// did turned the brightest crowns silver). The shoulder keeps the leaves that face the sun from going white.
 const LEAF_LIGHT = /* glsl */ `
-const float LEAF_SUN = 2.4, BLOOM_SUN = 3.6;
-const vec3 LEAF_SHEEN = vec3(.1, .1, .29);`;
+const float LEAF_SUN = 4.6, LEAF_SHOULDER = 1., BLOOM_SUN = 3.6;
+const vec3 LEAF_SKYLIT = vec3(.03, .009, .09);`;
 
 const TREE_FRAGMENT = /* glsl */ `
 uniform sampler2D tLeafAtlas;
@@ -239,7 +239,7 @@ void main() {
   vec3 pigment;
   float translucent = 0.;
   float ao = vShade;
-  float leafId = .5, waxy = 0., sunGain = LEAF_SUN;
+  float leafId = .5, waxy = 0., sunGain = LEAF_SUN, shoulder = LEAF_SHOULDER;
   vec3 leafN = normal;
   // The crown hull (kind 3): the shaded foliage deep inside the crown.
   bool hull = vKind > 2.5;
@@ -303,6 +303,7 @@ void main() {
       pigment = flower * (.85 + .3 * fract(id * 9.1)) * relief;
       translucent = .5;
       sunGain = BLOOM_SUN;
+      shoulder = 0.;
     } else if (brown) {
       pigment = vec3(.34, .21, .1) * (.8 + .4 * fract(id * 5.3)) * relief;
       translucent = .25;
@@ -310,7 +311,7 @@ void main() {
       pigment = seasonalLeaf(vCol, vAutumn, vSeason, id, vFlags) * relief;
       translucent = flagBit(vFlags, 1.) > .5 ? .25 : 1.;
     }
-    if (!twig && !bloom) waxy = (hull ? .6 : .35 + leaf.b) * (1. - vBurn);
+    if (!twig && !bloom) waxy = (hull ? .5 : 1.) * (1. - vBurn);
     // Sun flecks move through the crown with the wind.
     float shimmer = .94 + .12 * sin(uVegTime * (5. + 3. * vSeed) + vSeed * 31. + id * 17.) * min(1., uVegWind.z * .3);
     pigment *= shimmer;
@@ -361,9 +362,10 @@ void main() {
     float toSun = dot(leafN, L);
     vec3 leafLight = max(toSun, 0.) * vec3(1.) + max(-toSun, 0.) * translucent * vec3(1.1, 1.2, .5);
     vec3 crownLight = vec3(wrap * wrap) * 1.05;
-    vec3 sun = uSunColor * mix(crownLight, leafLight * 1.5 + .12, hull ? 0. : .25 + .6 * close) * sunlit * shade;
-    direct = sun * sunGain;
-    gloss = sun * waxy * LEAF_SHEEN;
+    vec3 sun = mix(crownLight, leafLight * 1.5 + .12, hull ? 0. : .25 + .6 * close) * sunlit * shade;
+    float amount = max(sun.r, sun.g);
+    direct = uSunColor * sun * sunGain / (1. + shoulder * amount);
+    gloss = uAmbient * LEAF_SKYLIT * waxy * min(1., 4. * amount);
   }
   // Bark under the crown also loses most of its skylight.
   if (trunk) sky *= mix(.55, 1., shade);
@@ -463,9 +465,11 @@ void main() {
   float light = .45 + .9 * t.r;
   vec3 bounce = vec3(.21, .2, .12) * (1. - uNight) * (1. - .5 * uCloud);
   vec3 sun = uSunColor * wrap * wrap * 1.35 * mix(.5, 1., canopyLight(vWorld));
-  // The leaves' share of sun through pigment and off the wax, as on the near crowns.
+  // Sunlit leaves as on the near crowns.
   bool leaf = leafPixel && !bloom && (green || brown);
-  vec3 col = pigment * light * (uAmbient * .8 + bounce * .35 + sun * (leaf ? LEAF_SUN / BLOOM_SUN : 1.)) + (leaf ? sun * light * (1. - vBurn) * LEAF_SHEEN / BLOOM_SUN : vec3(0.));
+  float amount = wrap * wrap;
+  vec3 col = pigment * light * (uAmbient * .8 + bounce * .35 + sun * (leaf ? LEAF_SUN / BLOOM_SUN / (1. + .7 * LEAF_SHOULDER * amount) : 1.));
+  if (leaf) col += uAmbient * LEAF_SKYLIT * light * amount * (1. - vBurn);
   if (uSnow > 0. && !leafPixel) col = mix(col, vec3(.72, .76, .82), uSnow * .45);
   col = mix(col, uFogColor, aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity));
   gl_FragColor = vec4(col, 1.);
