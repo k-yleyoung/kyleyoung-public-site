@@ -12,6 +12,7 @@ import { holeList } from './rules.js';
 import { presentSheet, dismissSheet } from './hud-dialog.js';
 import { storefrontFor } from './storefronts.js';
 import { collectMapLabels, drawMenuMap, drawWorldMap, Radar } from './roam-map.js';
+import { staminaBar } from './stamina.js';
 import { categoryIcon } from './gta-icons.js';
 
 export function h(tag, props = {}, ...children) {
@@ -254,12 +255,14 @@ export class RoamHud {
     if (this.replyRoute.disabled===!!ready) this.replyRoute.disabled=this.replyMore.disabled=!ready;
   }
 
-  showInstruments(vehicle,health,surface,signal) {
+  showInstruments(vehicle,health,surface,signal,stamina) {
     if (this.compactSpeed !== !!vehicle) this.speed.classList.toggle('rh-speed-compact', this.compactSpeed = !!vehicle);
     this.instruments.show(vehicle,health,surface,signal);
-    // The third bar under the radar: the turbo left in the car you are in.
-    const turbo = !vehicle || vehicle.wrecked ? -1 : Math.round(Math.max(0, Math.min(1, vehicle.boost ?? 1)) * 20) * 5;
-    if (turbo === this.lastTurbo) return;
+    // The third bar under the radar: the turbo left in the car you are in; on foot the breath left, once some is gone.
+    const turbo = !vehicle || vehicle.wrecked ? staminaBar(stamina) : Math.round(Math.max(0, Math.min(1, vehicle.boost ?? 1)) * 20) * 5;
+    const what = vehicle ? 'Turbo' : 'Stamina';
+    if (turbo === this.lastTurbo && what === this.lastSpecial) return;
+    if (what !== this.lastSpecial) this.special.setAttribute('aria-label', this.lastSpecial = what);
     this.lastTurbo = turbo;
     this.special.hidden = turbo < 0;
     if (turbo < 0) return;
