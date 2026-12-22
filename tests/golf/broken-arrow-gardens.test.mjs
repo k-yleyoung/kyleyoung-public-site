@@ -22,7 +22,14 @@ test('Broken Arrow garden details preserve the survey and all playable entrances
   for(const [id,view] of matches){
     const b=house(id),old=raw.buildings.find(p=>p.id===id);
     assert.equal(b.fit.arrowGardenViews[0],view);
-    for(const k of ['poly','front','roofParts','door','kind'])assert.deepEqual(b[k],old[k],id+' '+k);
+    // Photo 3506: the entry and the rooms at the right of 175 stand back 1.6 m behind the garages.
+    if(id===175){
+      assert.deepEqual(b.poly.slice(0,4),old.poly.slice(0,4));
+      assert.deepEqual(b.poly.slice(7),old.poly.slice(5));
+      assert.equal(b.poly.length,old.poly.length+2);
+      assert.ok(b.fit.brickVariation&&b.fit.streetDetails.length===18);
+    }else assert.deepEqual(b.poly,old.poly,id+' poly');
+    for(const k of ['front','roofParts','door','kind'])assert.deepEqual(b[k],old[k],id+' '+k);
     const [x,z]=exteriorAccess(b,env);
     assert.ok(!env.blocked(x,z,.31),id+' front door');
     const stale={...b,poly:[[0,0],...b.poly.slice(1)],fit:{...b.fit,arrowGardenViews:null}};

@@ -24,9 +24,9 @@ test('nearby photo fits retain geometry, earlier fits and original camera positi
     const keys = id===175 ? ['front','door','roofParts'] : ['poly','front','door','roofParts'];
     for (const key of keys) assert.deepEqual(b[key],before[key],id+' '+key);
     if (id===175) {
-      const off = b.poly.filter(p=>!before.poly.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<.1));
       assert.equal(b.poly.length,before.poly.length+2);
-      assert.equal(off.length,3);
+      assert.deepEqual(b.poly.slice(0,4),before.poly.slice(0,4));
+      assert.deepEqual(b.poly.slice(7),before.poly.slice(5));
     }
     if (id===187 || id===190) {
       assert.deepEqual(b.fit.features,before.fit.features);
