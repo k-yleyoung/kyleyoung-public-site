@@ -306,6 +306,18 @@ export function carrySlot(l) {
   return CARRY.indexOf(l.weapon);
 }
 
+// Crouching travels in the same spare byte: 6 a handgun, 7 a longer gun or bare hands. Old clients draw them standing.
+const LOW_HANDGUN = 6, LOW = 7;
+
+/** The byte for a crouched player: 6 or 7, or the one given when they carry something it already names. */
+export function lowSlot(l, armed, slot) {
+  if (armed) return poseClass(l?.weapon) === 'pistol' ? LOW_HANDGUN : LOW;
+  return carrySlot(l) >= 0 ? slot : LOW;
+}
+
+/** Whether another player crouches, from their unpacked state. */
+export const crouchedBy = (st) => !!st && st.mode === 0 && (st.seat === LOW || (st.armed && st.seat === LOW_HANDGUN));
+
 /** What another player carries, from their unpacked state (roam-sync unpackPlayer), or null. */
 export function carriedBy(st) {
   if (!st || st.mode !== 0 || st.armed || !Number.isInteger(st.seat)) return null;

@@ -50,7 +50,7 @@ const photos = new Map([
   [247, {
     anchor: [-177.1, -405.5],
     streetReference: brennan([-171.86, -374.6], 3300, 3302, 3303),
-    style: brick('#a47452', '#805e4d', '#e0d3b5'),
+    style: brick('#a47452', '#6a564d', '#e0d3b5'),
     amend: f => f.kind === 'porch' ? { roof: 'flat', columns: 3, colour: '#e2d4b6', datum: 240.65, eave: 2.48 }
       : f.kind === 'door' ? { colour: '#614532' } : null,
     add: [

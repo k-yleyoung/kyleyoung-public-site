@@ -194,6 +194,7 @@ export class TouchControls {
     add('interact', 'Use', false);
     add('jump', 'Jump', true);
     add('run', 'Sprint', false, pad, true);
+    add('crouch', 'Crouch', false);
     add('gas', 'Gas', true);
     add('brake', 'Brake / Reverse', true);
     add('handbrake', 'Handbrake', true);
@@ -448,6 +449,12 @@ export class TouchControls {
     setLabel(this.buttons.fire, label);
     this.buttons.fire.classList.toggle('armed', drawn || seatGun);
     this.arrange();
+  }
+
+  /** What the two buttons do now: Crouch, Stand, Slide, Cover or Leave; Jump, Vault or Climb (foot-moves.js moveLabels). */
+  setMoves({ crouch, jump }) {
+    setLabel(this.buttons.crouch, crouch, crouch === 'Cover' ? 'Take cover' : crouch === 'Leave' ? 'Leave cover' : crouch);
+    setLabel(this.buttons.jump, jump, jump);
   }
 
   /** This frame's view drag: the 3D view plus a thumb sliding on Fire or Aim, and finer while aiming. */

@@ -6,6 +6,7 @@ import { GeoBuffer, MAT, buildBuilding } from '../../public/golf/js/houses.js';
 import { withResidentialPhotoFits } from '../../public/golf/js/residential-photo-fits.js';
 import { residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
+import { assertSameDrive } from './carried-drive.mjs';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
@@ -28,9 +29,9 @@ test('four June camera positions cover eighteen individual northwest houses with
       assert.deepEqual(b[key], before[key], id + ' ' + key);
     }
     if (id === 448) {
-      assert.deepEqual(b.driveway.path.slice(0, 2), before.driveway.path.slice(0, 2));
+      assertSameDrive({ path: b.driveway.path.slice(0, 2) }, { path: before.driveway.path.slice(0, 2) }, id);
       assert.equal(b.driveway.path.at(-1)[1], 319.17);
-    } else assert.deepEqual(b.driveway.path, before.driveway.path);
+    } else assertSameDrive({ path: b.driveway.path }, { path: before.driveway.path }, id);
     if (before.fit && id !== 485) assert.deepEqual(b.door, before.door);
     assert.equal(b.style.source, 'seen');
     assert.ok(b.fit.features.some(f => f.kind === 'door'));

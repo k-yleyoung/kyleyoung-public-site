@@ -1,5 +1,6 @@
-// Businesses you can buy, like GTA: generic, unnamed buildings already in the city (no real business is
-// sold). Each earns while you play and keeps the takings in its office safe until you collect them.
+// Businesses you can buy, like GTA: generic, unnamed buildings already in the city. No real business is sold:
+// tests/golf/home-business.test.mjs fails if one of these buildings gets a sign. Each earns while you play and
+// keeps the takings in its office safe until you collect them.
 // Pure: no DOM, no three.js, no clock (callers pass seconds).
 //
 // Scale: 1 game $ ~ US$100. A game day is 960 s of play. Takings pay a business back in about twenty game
@@ -14,23 +15,28 @@ export const BUSINESS_TYPES = Object.freeze({
   carwash: { label: 'Car wash', icon: 'W', staff: 'an attendant', earns: 'Washes, waxes and the vacuum bays.' },
 });
 
-// `near` locates the building if the map shifts (nearest building of the same kind within 60 m).
+// `id` is the key in every save (biz:<id>) and never changes, so a business can move to another building and
+// its owner keeps it, the safe and the income. `building` is where it stands now; `near` locates that building
+// if the map shifts (nearest building of the same kind within 60 m). `door` is where you do business when that is
+// not beside the way in.
 export const BUSINESSES = Object.freeze([
-  { building: 1002702879, near: [402, 2262], kind: 'industrial', type: 'autoshop', price: 3200, income: 155,
+  { id: 1002702879, building: 1002702879, near: [402, 2262], kind: 'industrial', type: 'autoshop', price: 3200, income: 155,
     name: 'Four-bay auto shop', street: '2nd Street', sqft: 2200, built: 1978,
     blurb: 'A detached block garage with four roll-up doors, lifts and a parts room. Two mechanics come with it.' },
-  { building: 153006745, near: [305, 1677], kind: 'commercial', type: 'bar', price: 2600, income: 125,
+  { id: 153006745, building: 153006745, near: [305, 1677], kind: 'commercial', type: 'bar', price: 2600, income: 125,
     name: 'Corner tavern', street: 'Elm Street', sqft: 2900, built: 1910,
     blurb: 'A two-storey brick corner bar off the square, with a long back bar, booths and a kitchen.' },
-  { building: 6309284, near: [300, 1714], kind: 'commercial', type: 'storefront', price: 1800, income: 85,
-    name: 'Storefront on Jackson Street', street: 'Jackson Street', sqft: 2400, built: 1955,
-    blurb: 'A plate-glass shop with a stockroom, leased to a steady retail tenant who pays on time.' },
-  { building: 485216769, near: [305, 1774], kind: 'commercial', type: 'carwash', price: 2200, income: 105,
-    name: 'Tunnel car wash', street: 'Jackson Street', sqft: 2250, built: 1988,
-    blurb: 'A long drive-through tunnel with brushes, blowers and a pay station. Busy every weekend.' },
+  // Was 6309284, now the Elkhorn Steakhouse.
+  { id: 6309284, building: 737084055, near: [299, 1773], door: [298.7, 1755.6], kind: 'commercial', type: 'storefront', price: 1800, income: 85,
+    name: 'Storefront on Jackson Street', street: 'Jackson Street', sqft: 2400, built: 1905,
+    blurb: 'A two-storey brick shop under a great arched window, leased to a steady retail tenant who pays on time.' },
+  // Was 485216769, now Axiom.
+  { id: 485216769, building: 777151688, near: [318, 1709], kind: 'commercial', type: 'carwash', price: 2200, income: 105,
+    name: 'Three-bay car wash', street: 'Elm Street', sqft: 4650, built: 1950,
+    blurb: 'A white corner building with three wash bays on its own forecourt, brushes, blowers and a pay station. Busy every weekend.' },
 ]);
 
-export const businessId = (buildingId) => 'biz:' + buildingId;
+export const businessId = (id) => 'biz:' + id;
 export const BUSINESS_ID = /^biz:\d{1,12}$/;
 
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;

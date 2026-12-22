@@ -176,7 +176,7 @@ picture(4713, 'Webster Street', [-271.24, 1645.06], [
   }, 4630],
 ], [
   // White house with a brown roof, small louvred gables and a tall red brick stack; porch along the front.
-  [886326809, { ...plain, wall: 'siding', wallColour: '#ece9df', roofColour: '#8d867d', trim, porch: 'full', porchPosts: trim, chimney: 'brick', chimneySide: 'centre', frontGable: true }, {}, 4630],
+  [886326809, { ...plain, wall: 'siding', wallColour: '#ece9df', roofColour: '#5b5753', trim, porch: 'full', porchPosts: trim, chimney: 'brick', chimneySide: 'centre', frontGable: true }, {}, 4630],
 ]);
 
 // ================================================= Sunset Avenue at West Calhoun
@@ -695,7 +695,7 @@ picture(4751, 'Jackson Street', [-467.91, 1742.43], [
   // taller two-storey back.
   [925428991, {
     extra: { front: 3.479 }, parts: [P(-7.9, 7.9, -3, .5, 5.2, 7, 'gable', 'u'), P(-2.5, 5.5, -1.8, 3, 3.05, 6.3, 'gable', 'u')],
-    style: siding('#f0f0ed', '#a19e9b', trim), fit: inside(P.raise(.4, '#a3988c', 'block')), driveway: P.drive(-11, 0, 3),
+    style: siding('#f0f0ed', '#a19e9b', trim), fit: inside(P.raise(.4, '#a3988c', 'block')), driveway: P.drive(-10.7, 0, 3, 22.4, -4),
     add: [pair(.15, 1.3, 3.5, 1.35), pair(.14, 1.1, .9, .8), shuttered(sash(.41, .85, null, .7, 1.5), '#28304c'), shuttered(sash(.51, .85, null, .7, 1.5), '#28304c'), door(.655, '#3a3b45', .2), shuttered(sash(.79, .85, null, .7, 1.5), '#28304c'), pair(.93, 1.1, 3.5, 1.35), sash(.93, .9, null, .8, 1.3),
       ...[-.7, 3.7].map(u => ({ kind: 'dormer', face: 'front', pos: P.world(u, 2.1), style: 'gable', w: 1.6, wallHeight: 1.15, rise: .8 })), stoop(.61, .7, 1.2)],
     planting: [bush(.07, 1.8, .9, '#6d8443', 3.4), bush(.18, 2, 1, '#8da24c', 3), bush(.29, 2.3, 2, '#3d5a2c', 3), bush(.39, 1, .7, '#30482a', 1), bush(.95, 3.2, 1.3, '#52713a', 3)],
@@ -775,7 +775,7 @@ picture(4756, 'Crescent Drive', [-756.42, 2537.6], [
   // garage doors in tan brick, the main roof sweeping down over a shaded entry.
   [406609709, {
     parts: [S(-4.25, 4.25, -5.85, 5.85, 4.9, 6.5, 'gable', 'u', { turned: true }), Q(3, 9.3, -7, 1.2, 2.7, 6, 'gable', 'u')],
-    storeys: 2, style: { ...brick('#94755b', '#97857a', '#4a372e'), wall2: { where: 'upper', material: 'siding', colour: '#5c4438' } }, fit: inside(Q.raise(.2)), driveway: S.drive(0, 5.85, 6.5, 12),
+    storeys: 2, style: { ...brick('#94755b', '#70635a', '#4a372e'), wall2: { where: 'upper', material: 'siding', colour: '#5c4438' } }, fit: inside(Q.raise(.2)), driveway: S.drive(0, 5.85, 6.5, 12),
     add: [...[.1, .29].flatMap(u => [overhead(u, 2.9, 2.1, 'right', '#5d4035'), sash(u, .9, null, 2.95, 1.4, 'right')]),
       boards('front', .78, 1, -.1, 2.6, '#54402f', 'siding'), door(.81, '#8a6a55', .3), triple(.91, 1.9, .6, 1.4)],
     planting: [bush(.86, 2.4, 1.2, '#7fae35', 1.8), bush(.97, 2.4, 1.2, '#7fae35', 1.8)],
@@ -818,7 +818,7 @@ picture(4760, 'Dickinson Street', [-406.67, 1699.94], [
   // left, a second garage door, a hipped dormer, a railed deck and a brick-buttressed gable.
   [357745563, {
     parts: [P(-12.3, -7.3, -5.2, 4.3, 2.65, 5.8, 'gable', 'u'), P(-7.3, 8, -5.1, 4.6, 2.65, 6.8, 'gable', 'u'), P(5.6, 11.3, -5, 5.3, 2.7, 5.6, 'gable', 'v')],
-    style: siding('#e9dfc3', '#8d6e60', trim), fit: base(.25, '#9c5f4c', 'brick'), driveway: P.drive(-6.6, 4.6, 8),
+    style: siding('#e9dfc3', '#574c46', trim), fit: base(.25, '#9c5f4c', 'brick'), driveway: P.drive(-6.6, 4.6, 8),
     add: [overhead(.11, 3, 2.15), overhead(.26, 2.7, 2.15), door(.345, white, .3), sash(.41, .75, null, 1.15, .8), sash(.49, .75, null, 1.15, .8), triple(.6, 2.1, .75, 1.4), pair(.7, .9, 1.4, .5), sash(.8, .6, null, 1.35, .55), sash(.855, .6, null, 1.35, .55), gableLight(.86, .5, 3.6, .7),
       { kind: 'dormer', face: 'front', u: .335, style: 'hip', w: 3.1, wallHeight: 1.2, rise: .8, layout: 'double-vertical' }, porch(.33, .64, 2.6, 'none', 0, { railing: [.42, 1], stepAt: .15, treadWidth: 3, colour: '#4b382f', deckColour: '#6b5143', skirtColour: '#4b382f' }),
       boards('front', .755, .78, -.1, 2, '#96604e', 'brick', { projection: .3 }), boards('front', .925, .955, -.1, 2, '#96604e', 'brick', { projection: .3 })],
@@ -831,7 +831,7 @@ picture(4761, 'Dickinson Street', [-406.67, 1699.94], [
   // corner behind a scalloped white picket fence.
   [721842995, {
     parts: [P(-8.4, 3.3, 3.5, 11.7, 2.6, 4.2, 'hip', 'u'), P(-8.4, 1.9, -11.6, 5, 2.55, 4.1, 'hip', 'v'), P(1.8, 8.6, -11.4, -2.5, 2.5, 4.2, 'gable', 'u')],
-    style: siding('#eff0ee', '#6d727e', trim), fit: base(.3, '#d9d7d0'), driveway: P.drive(-11, 6, 3.2),
+    style: siding('#eff0ee', '#4e535b', trim), fit: base(.3, '#d9d7d0'), driveway: P.drive(-11, 6, 3.2),
     add: [pair(.12, 1.5, .7, 1.3), door(.27, white, .3), pair(.42, 1.5, .7, 1.3), sash(.14, .8, null, .7, 1.4, 'right'), pair(.72, .8, 1.6, .4), sash(.89, .85, null, .6, 1.4), stack(P.world(-1.2, 5.2), 229.394, 5.1, '#a05a4b', 1.3, .7),
       fence([[-412.95, 1705.62], [-413.49, 1700.01]], 1.15, trim, 'picket'), fence([[-413.49, 1700.01], [-414.44, 1693.24]], 1.15, trim, 'picket')],
   }],
@@ -1144,7 +1144,7 @@ picture(4787, '15th Street', [747.16, 696.87], [
   // diamond-paned window share a grey-floored corner porch.
   [229510444, {
     parts: sections(1.5442, 244.74, [755.99, 677.51, 18.3, 10.7, 3, 5.05, 'hip', 'w', { ridgeEnds: [[747.34, 677.74], [761.24, 677.37]] }]),
-    style: siding('#f0f0ee', '#3f434b', trim), fit: base(.35, '#d9dbd8', 'block'), driveway: P.drive(7, 5.3, 4),
+    style: siding('#f0f0ee', '#6f7277', trim), fit: base(.35, '#d9dbd8', 'block'), driveway: P.drive(7, 5.3, 4),
     add: [shuttered(pair(.09, 1.2, .95, .95), '#26272b'), shuttered(pair(.24, 1.2, .95, .95), '#26272b'), { ...door(.34, white, .7), trim }, shuttered(glass('front', .43, 1.1, .75, 1.2, trim, [3, 3]), '#26272b'), stoop(.31, .52, 1.4, { concreteColour: '#7f848c' }), shuttered(sash(.6, .85, null, .85, 1.1), '#26272b'), overhead(.87, 2.8, 2.1)],
   }],
   // Dark brown brick ranch, taupe hip roof: a white-sided left wing, thin white posts
@@ -1465,7 +1465,7 @@ picture(4808, 'Commercial Street', [1206.55, 1511.03], [
   // casings, an open deck on block piers and a gable on the south side.
   [666756532, {
     extra: { front: 1.4354 }, parts: [P(-4.2, 4.2, -7.4, 7.4, 3.1, 6.9, 'hip', 'v'), P(0, 4.25, -3.6, 1.8, 3.05, 5.6, 'gable', 'u')],
-    style: siding('#cbccce', '#6d6562', trim), fit: base(.6, '#8f8c88', 'block'),
+    style: siding('#cbccce', '#888279', trim), fit: base(.6, '#8f8c88', 'block'),
     add: [framed(sash(.22, .85, null, .6, 1.6), '#4a4a4e'), { ...door(.48, '#3f4347', .3), trim: '#4a4a4e' }, framed(sash(.78, .85, null, .6, 1.6), '#4a4a4e'), porch(.12, .95, 2, 'none', 0, { deckColour: '#b7b1a6', skirtColour: '#9a958c', stepAt: .1 }), sash(.13, .8, null, .7, 1.5, 'right'), man(.62, 'right', '#7a7672'), stack(P.world(0, 0), 240.42, 7.7, '#b5afa6', .7, .7)],
   }],
   // Putty wide-lap cottage, brown shingles, sashes cased in dark green: a little
@@ -1936,7 +1936,7 @@ picture(4845, 'West Polk Street', [-897.61, 1368.35], [
   // Rosy brick ranch, grey roof with a gable end at the drive: tall white sashes in the
   // brick, then a putty-boarded porch recess with black iron rails.
   [1031726729, {
-    parts: [P(-8.1, 7.9, 1.2, 11.8, 3.2, 5.7, 'gable', 'u'), P(-8, 3.9, -11.6, 1.4, 3.1, 4.8, 'gable', 'v')], style: mainPorch(siding('#d2ccbd', '#a3a4a8', trim)), fit: inside(P.raise(.35, '#b9b4a8')), driveway: P.drive(10.4, -3, 4.2),
+    parts: [P(-8.1, 7.9, 1.2, 11.8, 3.2, 5.7, 'gable', 'u'), P(-8, 3.9, -11.6, 1.4, 3.1, 4.8, 'gable', 'v')], style: mainPorch(siding('#d2ccbd', '#737273', trim)), fit: inside(P.raise(.35, '#b9b4a8')), driveway: P.drive(10.4, -3, 4.2),
     add: [boards('front', 0, .54, 0, 2.7, '#ab6a56', 'brick'), under(.55, .99, 1.7, 2, { eave: 3.2, datum: 235.843, railing: [.6, 1], colour: '#4a4644', postWidth: .1 }), sash(.13, .95, null, .5, 1.6), sash(.32, .95, null, .5, 1.6), sash(.45, .95, null, .5, 1.6), door(.605, '#4a3f3a', .3), three(.78, 2.2, .75, 1.35), boards('right', 0, 1, 0, 2.7, '#ecebe6'), sash(.2, .8, null, 1, 1.1, 'right'), stack(P.world(-5.2, 5.6), 235.87, 6.8, '#8d8f90', .35, .35, 'metal')],
     planting: [bush(.12, 2.4, .5, '#b0705a', .7), bush(.4, 2.4, .5, '#b0705a', .7)],
   }, 4979],

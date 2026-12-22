@@ -921,7 +921,7 @@ picture(4926, 'Polk Street', [-1431.18, 1384.08], [
   // Cream vinyl ranch, brown shingles: two-window street gable whose garage door
   // faces the drive, dark red door in the corner, wine-brown shutters.
   [73257533, {
-    style: siding('#ebe7dc', '#93837b', trim), fit: base(.3), driveway: P.drive(4, 6, 6),
+    style: siding('#ebe7dc', '#645953', trim), fit: base(.3), driveway: P.drive(4, 6, 6),
     add: [shut(sash(.15, 1, null, 1, 1.05), '#77564f'), shut(sash(.36, 1, null, 1, 1.05), '#77564f'), overhead(.2, 4.9, 2.1, 'right'), man(.555, 'front', '#5a2f30'), shut(sash(.725, 1.05, null, 1.05, 1.05), '#77564f'), shut(sash(.9, 1.05, null, 1.05, 1.05), '#77564f'), stoop(.51, .6, 1.2), drain(.985)],
     planting: [bush(.02, 1.1, .7, '#4c6630', 1.3), bush(.17, 2.4, .8, '#7f9a5c', .7), bush(.38, 2.2, .8, '#7f9a5c', .7), bush(.47, 1, .7, '#4c6630', 1.4), bush(.68, 1.3, .8, '#54703a', .9), bush(.78, 1, .8, '#54703a', .7), bush(.88, 1.2, .8, '#6d8a45', .9)],
   }],
@@ -1494,14 +1494,9 @@ picture(4972, 'Vine Street', [429.77, 1285.33], [
     planting: [bush(.33, 2.6, 2.8, '#6f3f3e', 3.6), bush(.9, 2.2, 1.7, '#4c6630', 1.4)],
   }],
 ]);
-P = lot(402.46, 1323.88, 3.1416, 241.08, 241.08, 17.25); Q = lot(406.42, 1303.17, 1.598, 241.784, 241.71, 21.5);
+// The charcoal row of homes (823004367) is in dec21c-route18-photo-homes.js.
+Q = lot(406.42, 1303.17, 1.598, 241.784, 241.71, 21.5);
 picture(4973, 'Vine Street', [429.77, 1285.33], [
-  // Brown ribbed-steel workshop under a pale metal roof, white door and window on the yard side.
-  // Its photographed walls replace the inferred south-workshops model.
-  [823004367, {
-    extra: { workshop: undefined }, parts: [P(-12.5, 12.5, -5, 5, 3.1, 4.7, 'gable', 'u')], style: { ...steelRoof(siding('#655c58', '#bab7b2', '#4c4442'), .5), wall: 'wood' }, fit: base(.1),
-    add: [sash(.15, 1, null, 1, 1.1, 'back'), man(.32, 'back', white), overhead(.3, 3, 2.4), man(.55, 'front', white)],
-  }],
   // Grey Victorian cottage with a bright blue metal roof: steep street gable over a
   // wrap-round porch on round white columns, white balusters over lattice, gabled side wing.
   [223431392, {

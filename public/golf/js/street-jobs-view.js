@@ -90,6 +90,7 @@ export class StreetJobs {
     const { origin } = roam.course;
     this.available = origin?.e === 452450 && origin?.n === 4406715;
     this.lentCars = new Set();
+    this.broken = 0; // trips that ended with somebody or something aboard, this session
     // In the scene from the start, so its programs are linked with the rest of the city's (program-warmup.js).
     if (this.available && roam.scene && roam.world) this.marker = new StreetJobMarker(roam.scene, roam.world);
     // The routes too, while the loading screen is up: fares wait at their stops from the first minute.
@@ -154,10 +155,10 @@ export class StreetJobs {
     });
   }
 
-  /** On foot with no car of your own by the stop: the courier lends a parked one. */
+  /** With no car that will do, on foot or at the wheel of a wreck or a cart: yours by the stop, or the courier lends a parked one. */
   lend() {
     const { r, run } = this;
-    if (r.player.mode === 'vehicle' || run?.phase !== 'pickup') return;
+    if (run?.phase !== 'pickup' || (r.player.mode === 'vehicle' && streetJobVehicle(r.myVehicle(), run.plan.type))) return;
     const [x, z] = run.stop.pos;
     this.lendCar(this.carNear(run.plan.type, [x, z]));
   }
@@ -255,8 +256,8 @@ export class StreetJobs {
 
   /** What a trip pays, rough and perfect. */
   pays(trip) {
-    const share = (situationPay(trip.situation) ?? 1) * (trip.share ?? 1);
-    return [Math.round(trip.pay * share), Math.round((trip.pay + trip.bonus) * share)];
+    const share = (onTime) => (situationPay(trip.situation, onTime) ?? 1) * (trip.share ?? 1);
+    return [Math.round(trip.pay * share(false)), Math.round((trip.pay + trip.bonus) * share(true))];
   }
 
   /** Go again from the last stop you made, beside a car that is lent to you. */
@@ -370,7 +371,7 @@ export class StreetJobs {
     this.heatAt = null;
     this.remarkAt = 0;
     this.remarks = 0;
-    this.remarked = streetJobCount(r.wallet.town.streetJobs) * REMARKS; // where to start in the list, so a ride does not repeat the last one's
+    this.remarked = (streetJobCount(r.wallet.town.streetJobs) + this.broken) * REMARKS; // where to start in the list, so a ride does not repeat the last one's
     this.result = null;
     this.arrival = null;
     this.retry = null;
@@ -464,6 +465,7 @@ export class StreetJobs {
       r.hud.toast(ENDING[event.reason]);
       r.hud.showJobLine('');
       const aboard = this.run.vehicleId != null;
+      if (aboard) this.broken++;
       if (event.reason === 'canceled' || event.reason === 'expired') {
         if (aboard) this.lapse(event.reason, plan);
         return;
@@ -577,9 +579,10 @@ export class StreetJobs {
     const v = r.myVehicle();
     const driving = r.player.mode === 'vehicle' && streetJobVehicle(v, run.plan.type);
     const pickup = run.phase === 'pickup';
+    const unfit = r.player.mode === 'vehicle' && !driving ? (v?.wrecked ? 'This car is wrecked. ' : 'This will not do for the job. ') : null;
     const left = !pickup && run.away > 0 ? r.vehicles.get(run.vehicleId) : null;
     const lent = r.vehicles.get(this.lent);
-    const loaner = left ?? (pickup && !driving && r.player.mode !== 'vehicle' ? (lent && !lent.driver && !lent.wrecked ? lent : this.loaner) : null);
+    const loaner = left ?? (pickup && !driving ? (lent && !lent.driver && !lent.wrecked ? lent : this.loaner) : null);
     const pos = loaner ? [loaner.x, loaner.z] : run.stop.pos;
     const direct = metres(r.player, pos);
     const ride = run.plan.type === 'ride';
@@ -596,8 +599,8 @@ export class StreetJobs {
       ? drivingInstruction(navigation, r.player.x, r.player.z, v.heading) : null;
     let text;
     if (left) text = 'Get back in the car. ' + (ride ? run.plan.rider : 'The parcel') + ' waits ' + Math.ceil(STREET_JOB_AWAY - run.away) + ' s.';
-    else if (loaner) text = 'Take the marked car, it is lent to you, or bring your own.';
-    else if (pickup && !driving) text = ride ? 'Get into a street car with a passenger seat.' : 'Get into a street car or truck.';
+    else if (loaner) text = (unfit ?? '') + 'Take the marked car, it is lent to you, or bring your own.';
+    else if (pickup && !driving) text = (unfit ?? '') + (ride ? 'Get into a street car with a passenger seat.' : 'Get into a street car or truck.');
     else if (pickup && r.heatState.level) text = 'Lose police attention before pickup.';
     else if (run.hold > 0) text = pickup ? (ride ? 'Keep stopped while your rider boards.' : 'Keep stopped while the cargo loads.')
       : (ride ? 'Let your rider out.' : 'Wait for the handoff.');

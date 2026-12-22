@@ -6,6 +6,7 @@ import { GeoBuffer, MAT, buildBuilding } from '../../public/golf/js/houses.js';
 import { walnutPhotoFit } from '../../public/golf/js/walnut-photo-fits.js';
 import { withResidentialPhotoFits } from '../../public/golf/js/residential-photo-fits.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
+import { assertSameDrive } from './carried-drive.mjs';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
@@ -13,6 +14,15 @@ const original = JSON.parse(await readFile(new URL('course.json', data)));
 const { course } = world;
 const ground = (x, z) => world.heightAt(x, z);
 const homes = [789, 807, 809, 820, 836, 845, 861, 873, 876, 885, 890, 897, 900, 911, 915, 936, 950, 952, 962, 965];
+// Corners of the survey that give way to the photos. It draws 900, 915 and 962 with their porches as part of the
+// house (1071, 1076 and 1089 show the wall set back behind the porch), and 809 with a vehicle on the drive as a wing
+// (1057 and 1058 show the garage door in line with the house, so its drive runs on to that door).
+const movedCorners = {
+  809: [[-32.2, 994.8], [-32.3, 997.9]],
+  900: [[-61.1, 1143.5]],
+  915: [[-63.4, 1160.6], [-63.2, 1155.5]],
+  962: [[-13.2, 1219.6], [-30.8, 1229.4], [-13.1, 1229.3]],
+};
 const house = id => course.buildings.find(b => b.id === id);
 const mesh = (id, lod = 'near') => {
   const buf = new GeoBuffer();
@@ -32,9 +42,21 @@ test('twenty Walnut facades preserve the source footprints, surveyed paths and p
     assert.ok(views.length && views.every(n => n === 926 || n === 927 || n === 1102 || (n >= 1054 && n <= 1089)));
     assert.ok(b.poly.some(([a, c]) => Math.hypot(a - x, c - z) < 39));
     assert.equal(b.style.source, 'seen');
-    for (const key of ['front', 'poly', 'height', 'ridge', 'roofParts', 'door', 'entryWalk', 'driveway']) {
+    for (const key of ['front', 'poly', 'height', 'ridge', 'roofParts', 'door', 'entryWalk']) {
+      if (key === 'poly' && id in movedCorners) continue;
       assert.deepEqual(b[key], raw[key], id + ' ' + key);
     }
+    if (id in movedCorners) {
+      // Every other surveyed corner stays where it is, and the house stays on its surveyed ground.
+      const kept = raw.poly.filter(p => !movedCorners[id].some(q => q[0] === p[0] && q[1] === p[1]));
+      assert.deepEqual(b.poly.filter(p => kept.some(q => q[0] === p[0] && q[1] === p[1])), kept, id + ' kept corners');
+      for (const k of [0, 1]) for (const p of b.poly) {
+        assert.ok(p[k] > Math.min(...raw.poly.map(q => q[k])) - .15 && p[k] < Math.max(...raw.poly.map(q => q[k])) + .15, id + ' plot');
+      }
+    }
+    if (raw.driveway && id !== 809) assertSameDrive(b.driveway, raw.driveway, id);
+    else if (id !== 809) assert.equal(b.driveway, raw.driveway, id);
+    if (id === 809) assertSameDrive({ path: b.driveway.path.slice(0, 3) }, { path: raw.driveway.path.slice(0, 3) }, '809 keeps its way to the street');
     assert.equal(walnutPhotoFit(b), b);
     const reused = { ...raw, poly: raw.poly.map(([a, c]) => [a + 400, c]) };
     assert.equal(walnutPhotoFit(reused), reused);
@@ -57,7 +79,8 @@ test('the Walnut street meshes keep registered entrances and small distant silho
     }
     const door = near.mat.flatMap((m, i) => m === MAT.DOOR
       ? [Math.hypot(near.pos[i * 3] - b.door[0], near.pos[i * 3 + 2] - b.door[1])] : []);
-    assert.ok(Math.min(...door) < 1.75, id + ' entry');
+    // The door of 962 is at the back of its porch; the surveyed walk ends at the porch steps in front of it.
+    assert.ok(Math.min(...door) < (id === 962 ? 3.6 : 1.75), id + ' entry');
     for (const m of [MAT.GLASS, MAT.PORCH_LAMP]) assert.ok(near.mat.includes(m));
     for (const m of [MAT.GLASS, MAT.LATTICE, MAT.MULCH, MAT.PORCH_LAMP]) assert.ok(!far.mat.includes(m));
   }
