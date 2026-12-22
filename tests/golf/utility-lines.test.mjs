@@ -94,6 +94,16 @@ test('poles stand in the open verge, clear of carriageways, buildings and trunks
   }
 });
 
+test('no wire anywhere in town hangs within reach of the street', () => {
+  const low = [];
+  for (const p of poles) for (const span of poleSpans(p, ground)) for (let t = 0.1; t < 1; t += 0.1) {
+    const x = span.a[0] + (span.b[0] - span.a[0]) * t, z = span.a[2] + (span.b[2] - span.a[2]) * t;
+    const y = span.a[1] + (span.b[1] - span.a[1]) * t - 4 * span.sag * t * (1 - t);
+    if (y - ground(x, z) <= 4.8) low.push(`${span.key} ${(y - ground(x, z)).toFixed(2)} m at ${x.toFixed(1)},${z.toFixed(1)}`);
+  }
+  assert.deepEqual(low, []);
+});
+
 test('a pole stays within 80 triangles and its wires hang well above the street', () => {
   let most = 0;
   for (const p of poles.filter((_, i) => i % 7 === 0)) {

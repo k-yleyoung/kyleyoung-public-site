@@ -30,7 +30,9 @@ export class Launch {
     // A touch screen has no keys: hold buttons press the same keys the flight reads (climb, dive, speed, turn).
     this.touch = !!roam.input?.touch;
     if (this.touch) {
-      this.touchPad = make('div', 'position:fixed;z-index:1101;display:none;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));justify-content:space-between;pointer-events:none');
+      // no key letters on the buttons, so EJECT DRAGON stays one line on a phone and clears the flight buttons
+      for (const b of [this.boardBtn, this.launchBtn, this.ejectBtn, this.chuteBtn]) b.textContent = b.textContent.replace(/ \(\w+\)$/, '');
+      this.touchPad = make('div', 'position:fixed;z-index:1101;display:none;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));justify-content:space-between;pointer-events:none');
       const group = () => { const g = document.createElement('div'); g.style.cssText = 'display:grid;grid-template-columns:repeat(2,64px);gap:8px;pointer-events:auto'; this.touchPad.append(g); return g; };
       const pad = (parent, label, code, tap) => {
         const b = document.createElement('button');
@@ -81,6 +83,8 @@ export class Launch {
     this.base = this.extras.rocket.position.y;
     this.far = this.roam.camera.far; this.roam.camera.far = 30000; this.roam.camera.updateProjectionMatrix();
     for (const e of [this.canvas, this.launchBtn, this.exitBtn]) e.style.display = 'block';
+    this.roam.hud.visible = false; // the minimap and cash otherwise show through the cockpit windows (the menu still opens)
+    if (this.roam.touch) this.roam.touch.visible = false; // the Starship's own pad flies it, not the walking stick
   }
 
   start() {
@@ -173,6 +177,8 @@ export class Launch {
     this.roam.camera.far = this.far; this.roam.camera.updateProjectionMatrix();
     this.roam.cam.fresh = true;
     for (const e of [this.canvas, this.launchBtn, this.exitBtn]) e.style.display = 'none';
+    this.roam.hud.visible = true;
+    if (this.roam.touch) this.roam.touch.visible = true;
   }
 
   // Called by the game in place of its own camera. Returns true while flying.
@@ -293,17 +299,22 @@ export class Launch {
     g.globalAlpha = 1;
     // Cabin shell with windows cut out.
     const box = (x, y, w, h, r) => g.roundRect(x * W, y * H, w * W, h * H, r);
+    // A phone held upright: shorter windows, the screens raised clear of the flight buttons and smaller type.
+    const tall = H > W * 1.2;
+    const windows = tall ? [[.05, .08, .2, .27, 36], [.29, .05, .42, .3, 44], [.75, .08, .2, .27, 36]]
+      : [[.05, .08, .2, .42, 60], [.29, .05, .42, .44, 70], [.75, .08, .2, .42, 60]];
     g.save(); g.translate((Math.random() - .5) * shake * 30, (Math.random() - .5) * shake * 30);
     const wall = g.createLinearGradient(0, 0, 0, H); wall.addColorStop(0, '#d9dde2'); wall.addColorStop(1, '#8f969f');
     g.fillStyle = wall; g.beginPath(); g.rect(-40, -40, W + 80, H + 80);
-    box(.05, .08, .2, .42, 60); box(.29, .05, .42, .44, 70); box(.75, .08, .2, .42, 60);
+    for (const w of windows) box(...w);
     g.fill('evenodd');
     g.lineWidth = 12; g.strokeStyle = '#2a2f36';
-    for (const [x, y, w, h, r] of [[.05, .08, .2, .42, 60], [.29, .05, .42, .44, 70], [.75, .08, .2, .42, 60]]) { g.beginPath(); box(x, y, w, h, r); g.stroke(); }
+    for (const w of windows) { g.beginPath(); box(...w); g.stroke(); }
     // Three touchscreens.
+    if (tall) g.translate(0, -.18 * H);
     g.fillStyle = '#15181d'; g.beginPath(); box(.08, .55, .84, .34, 26); g.fill();
     g.fillStyle = '#05101c'; g.beginPath(); box(.1, .575, .25, .29, 10); box(.375, .575, .25, .29, 10); box(.65, .575, .25, .29, 10); g.fill();
-    const px = Math.max(11, H / 48);
+    const px = Math.max(tall ? 8 : 11, Math.min(H / 48, W / 60));
     const text = (s, x, y, size = 1, colour = '#7fd6ff', align = 'center') => { g.fillStyle = colour; g.font = `600 ${px * size}px ui-monospace,monospace`; g.textAlign = align; g.fillText(s, x * W, y * H); };
     const stage = this.state === 'ready' ? 'PRELAUNCH' : this.state === 'count' ? 'TERMINAL COUNT' : this.state === 'orbit' ? 'ORBIT' : this.t < 40 ? 'ASCENT' : 'UPPER STAGE';
     text('ALTITUDE', .225, .62); text((this.alt / 1000).toFixed(1) + ' km', .225, .71, 2.4, '#fff');
@@ -314,9 +325,9 @@ export class Launch {
     const k = clamp(this.alt / 200000, 0, 1);
     g.fillStyle = '#ffb020'; g.beginPath(); g.arc((.4 + .2 * k) * W, (.84 - .06 * Math.sqrt(k)) * H, 6, 0, 7); g.fill();
     text('SYSTEMS', .775, .62);
-    ['CABIN PRESSURE', 'LIFE SUPPORT', 'ENGINES', 'NAVIGATION'].forEach((n, i) => {
+    (W < 500 ? ['CABIN', 'LIFE SPT', 'ENGINES', 'NAV'] : ['CABIN PRESSURE', 'LIFE SUPPORT', 'ENGINES', 'NAVIGATION']).forEach((n, i) => {
       text(n, .665, .675 + i * .05, .85, '#cfe6f5', 'left');
-      text(n === 'ENGINES' ? (this.state === 'fly' ? 'BURN' : 'IDLE') : 'NOMINAL', .885, .675 + i * .05, .85, '#54e08a', 'right');
+      text(n === 'ENGINES' ? (this.state === 'fly' ? 'BURN' : 'IDLE') : W < 500 ? 'OK' : 'NOMINAL', .885, .675 + i * .05, .85, '#54e08a', 'right');
     });
     g.restore();
   }

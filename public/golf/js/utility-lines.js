@@ -85,6 +85,10 @@ export function poleAttachments(pole, ground) {
   return out;
 }
 
+/** Lowest a street wire hangs over the ground, in metres, and where along a span that is checked. */
+const WIRE_CLEAR = 5.1;
+const WIRE_CHECKS = [.15, .3, .5, .7, .85];
+
 /** The wire spans a pole carries back to its `prev` pole: [{ key, a, b, sag, width }]. */
 export function poleSpans(pole, ground) {
   const prev = pole.prev;
@@ -92,11 +96,18 @@ export function poleSpans(pole, ground) {
   const span = Math.hypot(pole.x - prev.x, pole.z - prev.z);
   if (span > 70 || span < 2) return [];
   const from = poleAttachments(prev, ground), to = poleAttachments(pole, ground);
+  const rise = WIRE_CHECKS.map(t => [t, ground(prev.x + (pole.x - prev.x) * t, prev.z + (pole.z - prev.z) * t)]);
   const out = [];
   for (const key of Object.keys(to)) {
     if (!from[key]) continue;
     const spec = WIRES[key[0]];
-    out.push({ key, a: from[key], b: to[key], sag: span * spec.sag, width: spec.width, colour: spec.colour });
+    const a = from[key], b = to[key];
+    let sag = span * spec.sag;
+    // Over a rise the crew pulls the line tighter: no wire hangs below WIRE_CLEAR where its poles allow it.
+    for (const [t, y] of rise) sag = Math.min(sag, (a[1] + (b[1] - a[1]) * t - y - WIRE_CLEAR) / (4 * t * (1 - t)));
+    // Where the ground stands higher than that between two poles, only the wires above it cross.
+    if (sag < 0) continue;
+    out.push({ key, a, b, sag: Math.max(sag, .02), width: spec.width, colour: spec.colour });
   }
   return out;
 }

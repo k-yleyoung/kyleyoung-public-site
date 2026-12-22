@@ -5784,7 +5784,8 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
             float verge = smoothstep(0.77, 1.0, abs(uv.x));
             col *= mix(vec3(1.0), vec3(0.77, 0.73, 0.65), verge * (0.25 + 0.55 * weather));
           }
-          col *= mix(vec3(0.54, 0.60, 0.68), vec3(1.0), sun);
+          // Near the camera the WebGPU cascades cast these building shadows instead.
+          col *= mix(vec3(0.54, 0.60, 0.68), vec3(1.0), max(sun, cascadeNear(vWorld)));
           #else
           col = base * (0.93 + 0.12 * vnoise(uv * 5.0 + vWorld.xz * 0.7));
           if (m == 21 || m == 24 || m == 23) {
@@ -5868,7 +5869,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         float sky = 0.5 + 0.5 * N.y;
         float diffuse = max(uCloud, diffuseWeather());
         float skyOpen = canopyLight(vWorld);
-        float direct = mix(0.14, 1.0, skyOpen) * (1.0 - 0.78 * diffuse) * (1.0 - 0.985 * uNight);
+        float direct = mix(0.14, 1.0, canopySun(vWorld)) * (1.0 - 0.78 * diffuse) * (1.0 - 0.985 * uNight);
         vec3 ambientLight = mix(vec3(0.47, 0.5, 0.56), vec3(0.63, 0.69, 0.75), diffuse);
         ambientLight = mix(ambientLight, vec3(0.07, 0.10, 0.155), uNight);
         vec3 light = ambientLight * (0.75 + 0.35 * sky) * mix(0.84, 1.0, skyOpen)

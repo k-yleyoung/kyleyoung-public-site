@@ -200,6 +200,8 @@ export class Tower {
     this.close();
     Object.assign(v, { x: EXIT[0], z: EXIT[1], heading: Math.PI, y: this.roam.world.heightAt(...EXIT), speed: 0 });
     await this.roam.teleport(EXIT[0] + 2.2, EXIT[1], Math.PI);
+    // online, tell the relay I am at the exit first: a driver appearing 30 m from where I last stood is refused
+    this.roam.net?.syncPosition?.();
     this.roam.enterVehicle({ id: v.id });
   }
 

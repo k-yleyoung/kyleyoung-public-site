@@ -3,7 +3,7 @@
 // changed). When one goes down its geometry is taken out of the tile's street mesh and a copy of it falls as a rigid
 // body; poles drag their wires down, hydrants throw a water column, trees topple.
 import * as THREE from 'three';
-import { GeoBuffer } from './houses.js';
+import { GeoBuffer, MAT } from './houses.js';
 import { buildStreetItems } from './streetkit.js';
 import { FIXTURE } from './destruct-state.js';
 import { pointInPolygon } from './destruct-collide.js';
@@ -25,6 +25,20 @@ export function fixtureType(it) {
     default: break;
   }
   return typeof it?.type === 'string' && SIGNS.test(it.type) ? 'sign' : null;
+}
+
+/**
+ * A post that is down has no power. The street mesh lights its lamp lenses at night by their material (houses.js), and
+ * the falling copy is built from the same geometry, so without this the lens lay glowing in the road after the halo and
+ * pool of light had gone out. The lens becomes dull, unlit glass.
+ */
+export function darkenLamps(buf) {
+  for (let i = 0; i < buf.mat.length; i++) {
+    if (buf.mat[i] !== MAT.STREET_LAMP && buf.mat[i] !== MAT.GLOBE_LAMP) continue;
+    buf.mat[i] = MAT.PLAIN;
+    for (let k = i * 3; k < i * 3 + 3; k++) buf.col[k] *= 0.45;
+  }
+  return buf;
 }
 
 function closestOnSegment(x, z, x1, z1, x2, z2) {
@@ -414,6 +428,7 @@ export class FixtureView {
     }
     let geo = this.geometryOf(own);
     if (f.type === 'pole') geo = this.withLamps(it, geo, f.id);
+    darkenLamps(geo);
     const g = this.world.heightAt(f.x, f.z);
     const height = f.type === 'fence' ? (f.height ?? 1.2) : f.height;
     const cx = f.x2 != null ? (f.x + f.x2) / 2 : f.x, cz = f.z2 != null ? (f.z + f.z2) / 2 : f.z;
