@@ -99,7 +99,7 @@ export class Lead {
 }
 
 const bytesIn = attribute => attribute.array.byteLength;
-const still = new THREE.Sphere(new THREE.Vector3(), 0);
+const still = new THREE.Sphere(new THREE.Vector3(), 0), corner = new THREE.Vector2();
 
 /**
  * Hands finished meshes and textures to the graphics chip a portion per frame, whether or not the camera looks at them.
@@ -148,6 +148,25 @@ export class UploadFeed {
   addTexture(texture, priority, done) {
     if (!this.renderer) { done(); return; }
     this.push({ mesh: null, group: { left: 1, done }, priority, attributes: [], sent: [], texture, rest: 0 });
+  }
+
+  /** Hand over something else in portions: [{ bytes, send() }], a frame's share at a time and in order. */
+  addPortions(portions, priority, done) {
+    if (!this.renderer) { for (const portion of portions) portion.send(); done(); return; }
+    this.push({ mesh: null, group: { left: 1, done }, priority, attributes: [], sent: [], texture: null, rest: 0, portions });
+  }
+
+  /**
+   * Replace part of a texture, with RGBA bytes, now. The rest of its picture isn't sent again. The smaller copies the
+   * graphics chip makes of the whole follow with the `last` part.
+   */
+  patch(texture, data, x, y, width, height, last = true) {
+    if (!this.renderer) return;
+    this.renderer.initTexture(texture); // with all its sizes, if it isn't there yet
+    const { generateMipmaps } = texture;
+    texture.generateMipmaps = generateMipmaps && last;
+    this.renderer.copyTextureToTexture(new THREE.DataTexture(data, width, height), texture, null, corner.set(x, y));
+    texture.generateMipmaps = generateMipmaps;
   }
 
   push(entry) {
@@ -202,6 +221,16 @@ export class UploadFeed {
     const full = room;
     while (this.queue.length && room > 0) {
       const entry = this.queue[0];
+      if (entry.portions) {
+        const [portion] = entry.portions;
+        if (portion && portion.bytes > room && room < full) return;
+        entry.portions.shift()?.send();
+        room -= portion?.bytes ?? 0;
+        if (entry.portions.length) continue;
+        this.queue.shift();
+        this.complete(entry);
+        continue;
+      }
       if (entry.texture) {
         const { width, height } = entry.texture.image ?? {};
         const size = (width * height * 4) || 0;
@@ -291,6 +320,7 @@ export class UploadFeed {
     for (const entry of [...this.primed.splice(0), ...this.queue.splice(0)]) {
       if (entry.texture) this.renderer?.initTexture(entry.texture);
       entry.texture = null;
+      for (const portion of entry.portions ?? []) portion.send();
       this.complete(entry);
     }
   }

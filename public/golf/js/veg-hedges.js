@@ -306,12 +306,12 @@ function brushGeometry() {
 
 /**
  * Where undergrowth grows in one chunk: a flat array of [x, z, width, height, seed] per clump.
- * `ctx` is grass.js groundContext; `coverAt(x, z)` (optional) gives the woodland share 0..1 and
+ * `ctx` is grass.js groundContext; `wooded(x, z)` (optional) is true under woodland and
  * `skip(x, z)` (optional) is true on paved ground. Brush grows only where few buildings stand:
  * under tree rows and groves, on pond and lake banks and through woodland. Pure apart from
  * world queries; exported for tests.
  */
-export function thicketChunk(world, ctx, ci, cj, { coverAt = null, skip = null, eligible = new Map() } = {}) {
+export function thicketChunk(world, ctx, ci, cj, { wooded = null, skip = null, eligible = new Map() } = {}) {
   const x0 = ci * THICKET_CHUNK, z0 = cj * THICKET_CHUNK;
   const out = [];
   const t = world.trees ?? [];
@@ -369,8 +369,7 @@ export function thicketChunk(world, ctx, ci, cj, { coverAt = null, skip = null, 
       const x = gx + (random() - 0.5) * 3, z = gz + (random() - 0.5) * 3;
       const water = ctx.water(x, z);
       const bank = water > 1.8 && water < 7.5;
-      const woods = coverAt ? coverAt(x, z) : 0;
-      if (!bank && woods < 0.55) continue;
+      if (!bank && !wooded?.(x, z)) continue;
       const house = ctx.building(x, z);
       if (random() > (bank ? 0.6 : 0.45) || house <= (bank ? 18 : 25) || ctx.managed(x, z)) continue;
       if (ctx.houses(x, z, 100) > (bank ? 3 : 2)) continue;
@@ -457,9 +456,9 @@ function thicketMaterial(uniforms, defines) {
 /**
  * Undergrowth near the camera, built per THICKET_CHUNK chunk and cached. `ctx` is
  * grass.js groundContext(world); `common` the vegetation and weather uniforms;
- * `canopyShadows` (optional) the projected crown shadows; `coverAt` the woodland share.
+ * `canopyShadows` (optional) the projected crown shadows; `wooded` where the cover map has trees.
  */
-export function createThickets(world, ctx, common, { canopyShadows = null, coverAt = null, skip = null, capacity = THICKET_CAPACITY } = {}) {
+export function createThickets(world, ctx, common, { canopyShadows = null, wooded = null, skip = null, capacity = THICKET_CAPACITY } = {}) {
   const geometry = brushGeometry();
   const aBrush = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('aBrush', aBrush);
@@ -483,7 +482,7 @@ export function createThickets(world, ctx, common, { canopyShadows = null, cover
   mesh.count = 0;
   mesh.visible = false;
   const cells = BRUSH_CELLS.map(type => atlasCell(type, true)), sprays = BRUSH_CELLS.map(type => atlasCell(type, false));
-  const chunks = new Map(), eligible = new Map();
+  const chunks = new Map(), eligible = new Map(), stale = new Set(); // stale: as in grass.js createTallGrass
   const matrix = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const pos = new THREE.Vector3(), scale = new THREE.Vector3();
   let lastX = Infinity, lastZ = Infinity, pending = false, built = 0;
@@ -492,8 +491,8 @@ export function createThickets(world, ctx, common, { canopyShadows = null, cover
   function chunk(ci, cj) {
     const key = ci * 100003 + cj;
     let data = chunks.get(key);
-    if (!data) {
-      const raw = thicketChunk(world, ctx, ci, cj, { coverAt, skip, eligible });
+    if (!data || stale.delete(key)) {
+      const raw = thicketChunk(world, ctx, ci, cj, { wooded, skip, eligible });
       data = new Float32Array(raw.length / 5 * 6);
       for (let k = 0, o = 0; k < raw.length; k += 5, o += 6) {
         data[o] = raw[k]; data[o + 1] = world.heightAt(raw[k], raw[k + 1]); data[o + 2] = raw[k + 1];
@@ -518,8 +517,12 @@ export function createThickets(world, ctx, common, { canopyShadows = null, cover
     for (const [di, dj] of order) {
       const ci = ci0 + di, cj = cj0 + dj;
       if (Math.hypot((ci + 0.5) * THICKET_CHUNK - x, (cj + 0.5) * THICKET_CHUNK - z) > THICKET_RANGE + THICKET_CHUNK * 0.75) continue;
-      if (!chunks.has(ci * 100003 + cj) && now() - start > budgetMs) { complete = false; continue; }
-      const data = chunk(ci, cj);
+      const key = ci * 100003 + cj;
+      let data = chunks.get(key);
+      if (!data || stale.has(key)) {
+        if (now() - start <= budgetMs) data = chunk(ci, cj);
+        else { complete = false; if (!data) continue; }
+      }
       for (let k = 0; k < data.length && count < capacity; k += 6) {
         const dx = data[k] - x, dz = data[k + 2] - z, d2 = dx * dx + dz * dz;
         if (d2 > THICKET_RANGE * THICKET_RANGE) continue;
@@ -549,7 +552,7 @@ export function createThickets(world, ctx, common, { canopyShadows = null, cover
     if (chunks.size > 600) {
       for (const key of chunks.keys()) {
         const ci = Math.round(key / 100003), cj = key - ci * 100003;
-        if (Math.hypot((ci + 0.5) * THICKET_CHUNK - x, (cj + 0.5) * THICKET_CHUNK - z) > THICKET_RANGE * 2.5) chunks.delete(key);
+        if (Math.hypot((ci + 0.5) * THICKET_CHUNK - x, (cj + 0.5) * THICKET_CHUNK - z) > THICKET_RANGE * 2.5) { chunks.delete(key); stale.delete(key); }
       }
       if (eligible.size > 40000) eligible.clear();
     }
@@ -566,7 +569,15 @@ export function createThickets(world, ctx, common, { canopyShadows = null, cover
       lastX = x; lastZ = z;
     },
     /** Forget cached chunks (the cover map changed). */
-    reset() { chunks.clear(); eligible.clear(); lastX = lastZ = Infinity; },
+    reset() { chunks.clear(); stale.clear(); eligible.clear(); lastX = lastZ = Infinity; },
+    /** The map changed within these bounds: do the chunks there again, a little per frame. */
+    forget(x0, z0, x1, z1) {
+      x0 -= 18; z0 -= 18; x1 += 18; z1 += 18; // a hedgerow reaches this far out of the chunk its tree is in
+      for (const key of chunks.keys()) {
+        const ci = Math.round(key / 100003), cj = key - ci * 100003;
+        if ((ci + 1) * THICKET_CHUNK > x0 && ci * THICKET_CHUNK < x1 && (cj + 1) * THICKET_CHUNK > z0 && cj * THICKET_CHUNK < z1) { stale.add(key); pending = true; }
+      }
+    },
     stats: () => ({ thicketClumps: mesh.count, thicketChunks: chunks.size, thicketBuilt: built }),
     dispose() { geometry.dispose(); material.dispose(); },
   };

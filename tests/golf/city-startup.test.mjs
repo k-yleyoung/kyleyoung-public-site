@@ -77,12 +77,15 @@ test('the clubhouse skips distant surfaces, approaches request once and late res
   assert.deepEqual(painted, ['west', 'fields']);
 });
 
-test('strips that arrive together upload their atlas once, and the atlas is free when none is left', async () => {
+test('a late strip never sends its whole atlas again, and the atlas is free when none is left', async () => {
   const waiting = new Map(), painted = [], settle = () => new Promise(resolve => setImmediate(resolve));
   const stream = surfaceStream(file => new Promise((resolve, reject) => {
     waiting.set(file, ok => (ok ? resolve({ image: file, dispose() {} }) : reject(new Error('offline'))));
   }));
-  const cover = new THREE.Texture(), finish = new THREE.Texture(), far = { minX: 9000, seam: 9000, minZ: 0, maxZ: 10 };
+  const cover = new THREE.Texture(), finish = new THREE.Texture(), free = [];
+  cover.onUpdate = () => free.push('cover');
+  finish.onUpdate = () => free.push('finish');
+  const far = { minX: 9000, seam: 9000, minZ: 0, maxZ: 10 };
   for (const name of ['west', 'east']) stream.add(far, name, img => painted.push(img), cover);
   stream.add(far, 'lots', img => painted.push(img), finish);
   assert.ok(!stream.update(0, 0));
@@ -93,16 +96,17 @@ test('strips that arrive together upload their atlas once, and the atlas is free
   waiting.get('lots')(false);
   await settle();
   assert.deepEqual([painted, cover.version, stream.busy(cover), stream.busy(finish)], [['west'], 0, true, true]);
+  assert.deepEqual(free, []);
   waiting.get('east')(true);
   await settle();
-  assert.deepEqual([painted, cover.version, stream.busy(cover)], [['west', 'east'], 1, false]);
+  assert.deepEqual([painted, cover.version, stream.busy(cover), free], [['west', 'east'], 0, false, ['cover']]);
   assert.ok(!stream.update(0, 0, Infinity), 'the strip that failed is asked for once more, later');
   const now = performance.now;
   performance.now = () => now.call(performance) + 16000;
   try { stream.update(0, 0, Infinity); } finally { performance.now = now; }
   waiting.get('lots')(false);
   await settle();
-  assert.deepEqual([finish.version, stream.busy(finish)], [1, false], 'without it the atlas goes up as it is, and can be let go');
+  assert.deepEqual([finish.version, stream.busy(finish), free], [0, false, ['cover', 'finish']], 'without it the atlas stays as it is, and can be let go');
   assert.ok(stream.update(0, 0, Infinity));
   stream.dispose();
 });

@@ -227,3 +227,47 @@ test('tall grass and thicket layers: one draw each, nearest first, culled from t
     brush.dispose();
   }
 });
+
+test('new ground under plants that stand: only those are laid out again, a little per frame, and none goes missing meanwhile', () => {
+  const world = townEdge(), ctx = groundContext(world);
+  const common = { uNight: { value: 0 }, uCloud: { value: 0 } };
+  let paved = false; // what the map says east of this line, once the rest of it has come
+  const LINE = -32, skip = x => paved && x > LINE;
+  const tall = createTallGrass(world, ctx, common, { skip }), brush = createThickets(world, ctx, common, { skip });
+  const now = performance.now;
+  try {
+    for (const [layer, z, count, chunks, built] of [[tall, 10, 'tallGrass', 'tallChunks', 'tallBuilt'], [brush, -150, 'thicketClumps', 'thicketChunks', 'thicketBuilt']]) {
+      paved = false;
+      layer.update(-30, z, 1.7);
+      const before = layer.stats(), east = () => { let n = 0; for (let k = 0; k < layer.mesh.count; k++) n += layer.mesh.instanceMatrix.array[k * 16 + 12] > LINE; return n; };
+      const standing = east();
+      assert.ok(before[count] > standing && standing > 5, `${before[count]} plants, ${standing} east`);
+      layer.forget(5000, 5000, 6000, 6000);
+      layer.update(-30, z, 1.7);
+      assert.equal(layer.stats()[built], before[built], 'ground elsewhere changes nothing here');
+      paved = true;
+      layer.forget(LINE, -1000, 1000, 1000);
+      let t = 0; // a slow computer: every look at the clock is a millisecond later
+      performance.now = () => t++;
+      let last = standing, most = 0;
+      for (let frame = 0; frame < 200; frame++) {
+        const laid = layer.stats()[built];
+        layer.update(-30, z, 1.7);
+        assert.ok(east() <= last, 'old plants stand until their ground is done');
+        last = east();
+        most = Math.max(most, layer.stats()[built] - laid);
+      }
+      performance.now = now;
+      const after = layer.stats();
+      assert.equal(last, 0);
+      assert.ok(most <= 3, `${most} chunks in one frame`);
+      assert.equal(after[chunks], before[chunks]);
+      assert.ok(after[built] - before[built] < before[chunks], 'the west is kept');
+      assert.equal(after[count], before[count] - standing);
+    }
+  } finally {
+    performance.now = now;
+    tall.dispose();
+    brush.dispose();
+  }
+});
