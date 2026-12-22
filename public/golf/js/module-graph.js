@@ -801,6 +801,7 @@ export const CITY_MODULES = [
   './local-fire.js',
   './civilian-pairs.js',
   './interior-club-people.js',
+  './tumble.js',
   './car-lens.js',
   'three/addons/utils/BufferGeometryUtils.js',
   './interior-panic.js',
