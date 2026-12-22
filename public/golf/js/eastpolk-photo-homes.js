@@ -6,7 +6,7 @@
 // Not fitted: 841527944 (screened by the twin maples in 2493/2496/2498 and
 // indistinct from 275611997 in 2489).
 import { frontage as epFrontage, applyStreetFit as epApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, porch as kitPorch, door as kitDoor, triple, sash as kitSash, vent, lights, drain as kitDrain, glass, pair } from './photo-kit.js';
 
 const { white: epWhite, coal: epCoal, sash: epSash, picture: epPicture, door: epDoor, lamp: epLamp,
   drain: epDrain, porch: epPorch, garage: epGarage, bed: epBed, bush: epBush, row: epRow,
@@ -58,14 +58,10 @@ epSurvey('Jefferson Street', [765.57, 1340.11], [
   // boxed bases. Dark door right of centre.
   [557833332, [2478, 2477], {
     style: epSiding('#f0f0eb', '#55595a'),
-    fit: { foundation: epFound(.5, '#8f8c84') },
-    add: [epPorch(.02, .98, 2.2, 'shed', 4, { hipped: true, railing: true, postWidth: .15, colour: epWhite,
-        postColour: epWhite, deckColour: '#8a877f', roofColour: '#55595a', skirtColour: '#e9e9e3',
-        postBase: { colour: '#2f5c47', material: 'stone', width: .5, height: .95, toGrade: true } }),
-      epDoor(.68, '#4a3a33', .55), epLamp(.57), epSash(.1, .8, null, .95, 1.2),
-      epSash(.47, .82, epCoal, .95, 1.25), epSash(.86, .8, null, .95, 1.25), epVent(.5, 2.8),
-      epDrain(.01), epDrain(.99), ...epLights('left', [.35, .7]), ...epLights('right', [.35, .7])],
+    fit: { foundation: epFound(.5, '#8f8c84'), parts: sections(-0.2532, 242.15, [757.45, 1359.67, 3.4, 9.4, 3, 5.55, 'gable', 'w', { gableColour: '#55595a' }], [756.55, 1356.19, 4, 9.4, 3, 5.55], [756.97, 1354.84, 5, 8.5, 2.7, 3.85, 'gable', 'd']), roofOutline: [[753.32, 1362.49], [751.5, 1355.43], [752.66, 1355.13], [752.23, 1353.48], [760.46, 1351.35], [761.71, 1356.19], [761.42, 1356.27], [762.42, 1360.14]] },
+    add: [epPorch(.0, .93, 2.3, 'main', 3, { face: 'right', surveyedSupports: true, eave: 2.6, datum: 242.15, railing: true, solidRail: true, postWidth: .3, colour: epWhite, postColour: epWhite, deckColour: '#8a877f', skirt: 'lattice', skirtColour: '#4a4d4a', postBase: { colour: '#2f5c47', material: 'stone', width: .55, height: .95, toGrade: true } }), epDoor(.58, '#4a3a33', .55, 'right'), epSash(.36, .95, null, .8, 1.4, 'right'), epSash(.86, .8, null, .95, 1.25, 'right'), epSash(.3, .8, null, .95, 1.2), epSash(.8, .8, null, .95, 1.2), glass('left', .22, 1.5, 1.6, .45), pair(.54, 1.5, .95, 1.35, 'left'), kitSash(.83, .9, null, .9, 1.4, 'left'), epDrain(.01), epDrain(.99)],
     planting: [epBush(.3, 1.0, .6, '#4c6a33', .5)],
+    outline: [[753.71, 1361.98], [752.23, 1356.27], [760.56, 1354.12], [762.03, 1359.83]],
   }],
 ]);
 
@@ -167,19 +163,11 @@ epSurvey('Polk Street', [816.97, 1340.22], [
   // steps; paired window with an awning in the north gable end.
   [1025193971, [2488, 2492], {
     front: 4.694,
-    style: epMetal('#d4cbb4', '#a7abae'),
-    fit: { parts: [epRepitch({ c: [827.855, 1359.598], w: 15.917, d: 5.306, angle: 3.065, eave: 4.07, ridge: 5.82,
-        ridgeDir: 3.065, datum: 244.4 }, 'gable')], foundation: epFound(.7, '#a8a49a') },
-    add: [epPorch(.63, .75, .9, 'gable', 0, { roofOnly: true, roofRise: .55, colour: '#74a8a2',
-        gableMaterial: 'siding', gableColour: '#d4cbb4', gableFill: true }),
-      epDoor(.69, epWhite, .55), epLamp(.75), epPicture(.45, 2.2, 1.0, 1.25),
-      epSash(.92, .72, '#5f9e98', 1.05, 1.2), epSash(.26, .72, '#5f9e98', 1.05, 1.2),
-      epDrain(.01), epDrain(.99),
-      epSash(.5, 1.3, null, 1.1, 1.1, 'left'), epVent(.5, 4.6, 'left'), ...epLights('back', [.3, .7]),
-      ...epLights('right', [.25, .5, .75])],
-    planting: [epBed(.55, 1.4, .6, 4, '#d0574a', .5), epBush(.2, .9, .6, '#4c6a33', .6)],
-    entryWalk: epFootpath([[823.5, 1362.9], [821.2, 1356.0], [820.6, 1344.6]]),
-  }],
+    style: { ...epMetal('#d4cbb4', '#a7abae'), wallColour: '#c9c2b2' },
+    fit: { parts: sections(3.1232, 244.41, [827.7, 1355.7, 8.4, 6.6, 3, 5.8, 'gable', 'd'], [827.94, 1363.65, 7.9, 5.8, 3.7, 5.7]), foundation: epFound(.7, '#a8a49a') },
+    add: [kitPorch(.02, .34, 1.2, 'gable', 0, { face: 'left', roofRise: .7, colour: '#74a8a2', gableMaterial: 'siding', gableColour: '#8fa9a6', gableFill: true, deckColour: '#a8a49a' }), kitDoor(.18, '#eeeeea', .5, 'left'), { ...triple(.63, 2.3, 1, 1.35, 'left'), shutters: '#5f9e98' }, { ...kitSash(.17, 1.2, null, 1, 1.45), panes: [2, 3] }, { ...kitSash(.4, .9, null, 1, 1.2), awning: { colour: '#b9b2a2' } }, { ...kitSash(.62, .9, null, 1, 1.2), awning: { colour: '#b9b2a2' } }, kitSash(.85, .9, null, 1, 1.2), vent(.262, 4.6), ...lights('back', [.3, .7]), ...lights('right', [.35, .7]),
+      kitDrain(.985)],
+    }],
 ]);
 
 // North side of Polk toward Woodward (2495/2497/2500). South fronts.

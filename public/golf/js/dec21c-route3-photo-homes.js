@@ -1,6 +1,6 @@
 // Round five: buildings along capture route 3, matched to the December 2026 street pictures, one by one.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, shrub, wainscot, frame,
-  at, sash, door, drain, porch, bush, fence } from './photo-kit.js';
+  at, sash, door, drain, porch, bush, fence, triple as kitTriple, glass as kitGlass } from './photo-kit.js';
 import { sections } from './photo-kit.js';
 
 const homes = [], light = [], gone = [];
@@ -63,7 +63,9 @@ picture(4861, '3rd Street', [-806.18, 2177.2], [
   }],
 ], [
   // Red brick house, grey hip roof, brick chimney at the south end over the glazed sunroom.
-  [987872403, { wall: 'brick', wallColour: '#9a5c4b', roofColour: '#92979a', trim, chimney: 'brick', chimneySide: 'left', windows: 'picture' }],
+  [987872403, { wall: 'brick', wallColour: '#9a5c4b', roofColour: '#92979a', trim, chimney: 'brick', chimneySide: 'left', windows: 'picture' }, { parts: sections(-0.0088, 230.97, [-788.49, 2130.02, 22.3, 12.6, 2.8, 4.9, 'hip'], [-789.1, 2140.07, 9, 6.2, 2.8, 4.4, 'hip']), fit: { ...base(.3, '#8f6052', 'brick'), roofOutline: [[-782.05, 2141.07], [-782.28, 2118.77], [-794.68, 2118.9], [-794.56, 2130.9], [-797.18, 2130.93], [-797.11, 2137.33], [-794.72, 2137.3], [-794.68, 2141.31], [-792.16, 2141.29], [-792.12, 2144.6], [-785.92, 2144.54], [-785.95, 2141.11]] },
+    add: [porch(.13, .66, 1.7, 'main', 4, { surveyedSupports: true, colour: '#eeeeea', postWidth: .3, eave: 2.8, datum: 230.97, stepAt: .5 }), kitTriple(.27, 2, .75, 1.4), door(.44, '#eeeeea', .4), sash(.58, 1, null, .85, 1.3), overhead(.83, 3.6, 2.1, 'front', '#eeeeea'), sash(.19, .95, null, 1.35, .7, 'right'), sash(.36, .95, null, 1.35, .7, 'right'), sash(.7, 1, null, 1, 1.2, 'right'), ...[.4, .498, .596, .694].map(u => kitGlass('left', u, 1.42, 1, 1.5, '#ecebe4', [4, 4])), kitGlass('back', .93, 2.3, 1, 1.5, '#ecebe4', [6, 4]), ...lights('back', [.12, .3, .62, .78], 1, 1, 1.2), door(.45, '#eeeeea', .4, 'back'), stack([-788.68, 2141.97], 230.97, 5.9, '#8c4f42', 1.15, .7)],
+    outline: [[-783.75, 2141.08], [-783.89, 2127.54], [-782.19, 2127.52], [-782.28, 2118.77], [-794.68, 2118.9], [-794.56, 2130.9], [-797.18, 2130.93], [-797.11, 2137.33], [-794.72, 2137.3], [-794.68, 2141.31], [-792.16, 2141.29], [-792.12, 2144.6], [-785.92, 2144.54], [-785.95, 2141.11]] }],
 ]);
 
 P = lot(-792.48, 2196.14, 6.265, 229.449, 229.52, 16.25);
@@ -189,7 +191,7 @@ P = lot(-698.94, 1295.84, 4.694, 233.39, 233.27, 10.75);
 picture(4869, 'Edgewood Drive', [-714.91, 1320.61], [
   // White wide-lap cottage: gabled main house, grey shingles carried down over a low addition on the south side.
   [265336319, {
-    parts: [P(-5.3, 2.8, -3.2, 3.2, 3.4, 5.6, 'gable', 'u'), P(2.8, 5.4, -3.2, 3.2, 2.6, 3.7, 'hip', 'v')],
+    parts: sections(3.1232, 233.49, [-700.06, 1294.6, 8.4, 4.7, 3.3, 5.45], [-697.64, 1295.66, 10.6, 4.1, 2.8, 5.4, 'gable', 'd'], [-700.66, 1299.96, 2.5, 3.3, 2.6, 3.5, 'hip', 'd']),
     style: siding(white, '#8b8b8e', trim), fit: base(.5), driveway: P.gravel(-7, 0, 3.4),
     add: [sash(.08, .7, null, .8, 1.35), sash(.32, .75, null, .9, 1.05), door(.6, white, .6), stoop(.52, .68, 1.2, { colour: '#7d4a35', deckColour: '#7d4a35', railing: [0, .5], railPattern: 'open' }), sash(.86, .8, null, .7, 1.2),
       sash(.25, .8, null, .8, 1.2, 'right'), sash(.6, .7, null, .9, .95, 'right'), sash(.88, .6, null, 1, .8, 'right')],
@@ -1173,7 +1175,7 @@ picture(4944, 'West Calhoun Street', [-1387.54, 1572.38], [
 ]);
 picture(4945, 'West Calhoun Street', [-1387.54, 1572.38], [], [
   // Grey ranch past the red maple, brown shingles, wide garage door with lights at the near end.
-  [1754114925, { wall: 'siding', wallColour: '#aaa7a4', roofColour: '#93847e', trim, roof: 'hip', garage: { type: 'attached', doors: 1, wide: true, side: 'left', faces: 'street', colour: '#c9c6c0' }, details: ['garage-windows'], porch: 'stoop' }],
+  [1754114925, { wall: 'siding', wallColour: '#aaa7a4', roofColour: '#93847e', trim, roof: 'gable', garage: { type: 'attached', doors: 1, wide: true, side: 'left', faces: 'street', colour: '#c9c6c0' }, details: ['garage-windows'], porch: 'stoop' }],
 ]);
 
 // ================================================= Peacher Street and Webster Street

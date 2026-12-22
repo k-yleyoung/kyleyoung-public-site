@@ -2,6 +2,7 @@
 // survey, and view numbers refer to Chillicothe Street References.
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
+import { boards } from './photo-kit.js';
 
 const { brick, siding, cream, white, coal, sash, picture, door, lamp, drain, garage, bed, bush, row } = frontage;
 const oak = {street:'Oaklawn Drive',camera:[-512.59,-206.77]};
@@ -50,9 +51,10 @@ const sites = new Map([
   }],
   [325,{
     anchor:[-528.4,-13.1],streetReference:{...meadow,views:[102,313,314]},
-    style:brick('#935f48','#776e62',cream),
+    style:brick('#7b6254','#827a72',cream),
     amend:f=>f.kind==='garage-door'?{colour:'#e3dacc',panels:[4,4]}:null,
-    add:[drain(.018),lamp(.723),lamp(.968),drain(.984)],
+    add:[drain(.018),lamp(.723),lamp(.968),drain(.984),
+      boards('left', 0, 1, -.1, 2.4, '#9c9283', 'wood')],
     garden:[bed(.485,3.2,1.26,5,'#bf463c',1.84),bush(.636,1.32,1.55,'#6f7635')],
     drive:{path:[[-495.5,-25.4],[-499.75,-26.53],[-505.77,-28.18],[-511.8,-29.96]]},
   }],
