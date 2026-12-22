@@ -13,14 +13,11 @@ for (const f of files) passes.push(...Object.values(await import(new URL(f, js))
 const w = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
 const live = new Map(w.course.buildings.map(b => [b.id, b]));
 const ground = (x, z) => w.heightAt(x, z);
-// Sampled as unfitted houses by city-detail.test.mjs.
-const DETAIL_SAMPLES = [239407051, 538250616, 141578844, 1005343658, 657272884, 663137639, 422035745];
 
-test('nine modules, one owner per building, none of the city-detail samples', () => {
+test('nine modules, one owner per building', () => {
   assert.equal(passes.length, 9);
   const all = passes.flatMap(p => [...p.homeIds, ...p.lightIds, ...p.goneIds]);
   assert.equal(new Set(all).size, all.length, String(all.filter((id, i) => all.indexOf(id) !== i)));
-  for (const id of DETAIL_SAMPLES) assert.ok(!all.includes(id), String(id));
 });
 
 for (const pass of passes) {

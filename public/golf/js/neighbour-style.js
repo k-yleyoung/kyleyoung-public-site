@@ -6,8 +6,8 @@
 // building's finish is worked out when its mesh first asks for it.
 const REACH = 240, CELL = 120, KEEP = 20, SPAN = 128;
 const slot = v => clamp(Math.floor(v / CELL) + 48, 2, SPAN - 3);
-const HOUSE = 0, YARD = 1, WORKS = 2, SHOP = 3;
-const POOL = { house: HOUSE, garage: YARD, shed: YARD, industrial: WORKS, commercial: SHOP };
+const HOUSE = 0, YARD = 1, WORKS = 2, SHOP = 3, HALL = 4;
+const POOL = { house: HOUSE, garage: YARD, shed: YARD, industrial: WORKS, commercial: SHOP, school: HALL, church: HALL, civic: HALL, hospital: HALL };
 const WALLS = { siding: 'siding', wood: 'wood', board: 'wood', brick: 'brick', 'variegated-brick': 'brick', stone: 'stone', metal: 'metal',
   stucco: 'stucco', block: 'block' };
 const hex = c => typeof c === 'string' && c.length === 7 && c.charCodeAt(0) === 35;
@@ -46,20 +46,22 @@ function shapeOf(b) {
     rise: Math.max(0, (b.ridge ?? height) - height), wide, u0,
     trailer: Math.min(wide, deep) < 6.2 && Math.max(wide, deep) > 2.4 * Math.min(wide, deep) };
 }
-const sizeClass = (kind, s) => kind === HOUSE ? s.trailer ? 0 : s.height >= 5 ? 1 : s.area < 95 ? 2 : s.area < 140 ? 3 : s.area < 210 ? 4 : s.area < 420 ? 5 : 6
+/** Which public buildings belong together. The atlas files most churches under civic. */
+const hall = b => b.kind === 'church' || /church|chapel|temple|worship|prayer/i.test(b.name ?? '') ? 'church' : b.kind;
+const sizeClass = (kind, s) => kind === HALL ? 0 : kind === HOUSE ? s.trailer ? 0 : s.height >= 5 ? 1 : s.area < 95 ? 2 : s.area < 140 ? 3 : s.area < 210 ? 4 : s.area < 420 ? 5 : 6
   : kind === YARD ? s.area < 32 ? 0 : 1 : s.area < 350 ? 0 : 1;
 
-/** True where the main roof is a steep gable whose ridge runs along the street. */
+/** True where the main roof is steep enough for dormers and slopes towards the street. */
 function streetSlope(b, s) {
   const main = b.roofParts?.[0];
-  return s.rise >= 2.4 && main?.type === 'gable' && Math.abs(Math.sin(main.ridgeDir - b.front)) > .8;
+  return s.rise >= 2.2 && ((main?.type ?? b.roof) === 'hip' || main?.type === 'gable' && Math.abs(Math.sin(main.ridgeDir - b.front)) > .8);
 }
 
 /** What a photo-matched building shows, from its fitted features or its light style row. */
 function evidence(b) {
   const s = b.style, wall = WALLS[s.wall];
   if (!wall || !hex(s.wallColour)) return null;
-  const e = { ...shapeOf(b), wall, wallColour: s.wallColour, trim: hex(s.trim) ? s.trim : '#eeeeea', metalRoof: s.roofMaterial === 'metal',
+  const e = { ...shapeOf(b), hall: hall(b), name: b.name, wall, wallColour: s.wallColour, trim: hex(s.trim) ? s.trim : '#eeeeea', metalRoof: s.roofMaterial === 'metal',
     form: s.form, wall2: ['lower', 'gables', 'upper'].includes(s.wall2?.where) && WALLS[s.wall2.material] && hex(s.wall2.colour)
       ? { where: s.wall2.where, material: WALLS[s.wall2.material], colour: s.wall2.colour } : null };
   e.slope = streetSlope(b, e);
@@ -78,6 +80,7 @@ function evidence(b) {
     } else if (f.kind === 'cladding' && onFront && !e.wall2 && (f.material === 'brick' || f.material === 'stone') && hex(f.colour) && wall !== f.material
       && (f.u1 ?? 1) - (f.u0 ?? 0) > .3) e.wall2 = { where: (f.y1 ?? 3) < 1.4 ? 'lower' : 'accent', material: f.material, colour: f.colour };
   }
+  e.fitted = full;
   if (full) {
     e.garage = doors ? doorWidth : 0;
     e.garageDoors = doors;
@@ -114,31 +117,48 @@ function evidence(b) {
 }
 
 const NEVER = ['fit', 'frontage', 'venue', 'photoVenue', 'nightclub', 'campusExterior', 'golfClub', 'locustRow', 'washingtonSouth', 'walnutRow', 'civicBlock', 'cherryBlock'];
+/**
+ * Styles written by rule before there were photos. Of 205 such houses since photographed, storeys were right for 98 percent,
+ * but the wall for only 51 and its colour for 38: roofs, storeys and mapped drives are kept, the finishes are drawn afresh.
+ */
+const guessed = b => (b.style?.source === 'rule' || b.style?.source === 'aerial') && (b.kind === 'house' || POOL[b.kind] === HALL);
+const GUESSES = ['wall', 'wallColour', 'wall2', 'trim', 'roofMaterial', 'frontGable', 'porch', 'porchPosts', 'columns', 'chimney', 'chimneySide', 'chimneyDir',
+  'bay', 'bayDir', 'dormers', 'door', 'shutters', 'windows', 'frontWindows', 'upperWindows', 'details'];
+const HALL_GUESSES = ['wall', 'wallColour', 'wall2', 'trim', 'roofMaterial'];
+function withoutGuesses(b) {
+  const style = { ...b.style };
+  for (const key of b.kind === 'house' ? GUESSES : HALL_GUESSES) delete style[key];
+  if (b.kind === 'house' && !b.driveway && !b.driveways) delete style.garage;
+  return style;
+}
 /** A building whose look is still a guess: no photo, survey note, fitted features or named frontage. */
 export function unseen(b) {
-  return POOL[b.kind] !== undefined && b.poly?.length > 2 && !b.style?.source && !NEVER.some(key => b[key]);
+  return POOL[b.kind] !== undefined && b.poly?.length > 2 && (!b.style?.source || guessed(b)) && !NEVER.some(key => b[key]);
 }
 
-// The old town grid and the subdivisions north and west of it were built decades apart, so each has its own town-wide pool.
-const newer = s => s.z < 1200 || s.x < -600 ? 1 : 0;
+// The parts of town were built decades apart, so each has its own pool for the streets where matched homes are few:
+// the far north, the north, the west, the south edge, the south, the east and the old town grid.
+const DISTRICTS = 7;
+const district = s => s.z < -200 ? 0 : s.x < -600 ? 1 : s.z < 1200 ? 2 : s.z > 3000 ? 3 : s.z > 2300 ? 4 : s.x > 1200 ? 5 : 6;
 
 /** The matched buildings, by place and by size, sorted the first time one is needed. */
 class Evidence {
   constructor() {
     this.seen = [];
     this.houses = [];
+    this.halls = [];
     this.cells = null;
   }
 
   index() {
-    this.cells = [HOUSE, YARD, WORKS, SHOP].map(() => new Array(SPAN * SPAN));
-    this.pools = this.cells.map(() => [[], []]);
+    this.cells = [HOUSE, YARD, WORKS, SHOP, HALL].map(() => new Array(SPAN * SPAN));
+    this.pools = this.cells.map(() => Array.from({ length: DISTRICTS }, () => []));
     this.all = this.cells.map(() => []);
     this.corners = this.houses.flatMap(b => b.poly[0]);
     for (const b of this.seen) {
       const kind = POOL[b.kind], e = evidence(b);
       if (!e) continue;
-      (this.pools[kind][kind === HOUSE ? newer(e) : 0][sizeClass(kind, e)] ??= []).push(e);
+      (this.pools[kind][kind === HOUSE ? district(e) : 0][sizeClass(kind, e)] ??= []).push(e);
       this.all[kind].push(e);
       (this.cells[kind][slot(e.x) * SPAN + slot(e.z)] ??= []).push(e);
     }
@@ -161,16 +181,21 @@ class Evidence {
         near[at] = e; weights[at] = w;
       }
     }
-    const pools = this.pools[kind][kind === HOUSE ? newer(s) : 0], pool = pools[sizeClass(kind, s)];
-    return { near, weights, pool: pool?.length > 7 ? pool : pools.flat(), all: this.all[kind] };
+    const pools = this.pools[kind][kind === HOUSE ? district(s) : 0], pool = pools[sizeClass(kind, s)];
+    const wide = pools.flat();
+    return { near, weights, pool: pool?.length > 7 ? pool : wide.length > 7 ? wide : this.all[kind], district: wide, all: this.all[kind] };
   }
 }
 
-/** One matched building to copy a trait from: near and alike, or from the town-wide pool in proportion as those are few. */
+/**
+ * One matched building to copy a trait from: near and alike, or from the district in proportion as those are few.
+ * The district weighs as much as two identical houses next door: of the weights from .1 to 8, 1 and 2 best foretell the
+ * porch, door, siding, brick, shutters and chimney of matched homes from the others around them, and 2 keeps the town's shares.
+ */
 function pick({ near, weights, pool, all }, id, salt, fits = null) {
   let total = 0;
   for (let i = 0; i < near.length; i++) if (!fits || fits(near[i])) total += weights[i];
-  let at = chance(id, salt) * (total + .25);
+  let at = chance(id, salt) * (total + 2);
   if (at < total) for (let i = 0; i < near.length; i++) {
     if (fits && !fits(near[i])) continue;
     at -= weights[i];
@@ -206,19 +231,19 @@ function likelyHome(b, s, town) {
   out.wallColour = weathered(paint.wallColour, id);
   out.trim = paint.trim;
   out.wall2 = paint.wall2 ?? null;
-  out.shutters = paint.shutters ?? null;
-  // The build. A second donor keeps a street from repeating whole houses.
-  const build = pick(around, id, 2, e => e.porch) ?? paint, two = s.height >= 5, big = s.area > 600;
-  const busy = b.poly.length > 7 && s.area > 230 || b.poly.length > 9 || s.area > 340; // many walls already: fewer openings keep the mesh in budget
-  // Dormers sit on a steep gable roof that slopes towards the street, so only homes with such a roof lend them.
-  const dormers = !two && streetSlope(b, s) ? clamp(pick(around, id, 14, e => e.slope && e.height < 5)?.dormers ?? 0, 0, 3) : 0;
+  out.shutters = (paint.shutters !== undefined ? paint : pick(around, id, 16, e => e.shutters !== undefined))?.shutters ?? null;
+  // The build. A second donor keeps a street from repeating whole houses; one whose front was fitted, as a style noted without
+  // its openings often says stoop for want of anything better.
+  const build = pick(around, id, 2, e => e.fitted || e.porch === 'recessed') ?? paint, two = s.height >= 5, big = s.area > 600;
+  const busy = b.poly.length > 9 || s.area > 340 || two && s.area > 220; // many walls already: fewer openings keep the mesh in budget
+  // Dormers sit on a steep roof that slopes towards the street, so only homes with such a roof lend them.
+  const dormers = streetSlope(b, s) ? clamp(pick(around, id, 14, e => e.slope && e.dormers !== undefined)?.dormers ?? 0, 0, 3) : 0;
   out.form = s.trailer && build.form === 'mobile' ? 'mobile' : two ? 'two-storey' : build.form === 'duplex' && s.wide > 13 ? 'duplex'
     : dormers ? 'one-and-half' : build.form === 'bungalow' || (!build.form || build.form === 'one-and-half') && s.rise >= 2.6 ? 'bungalow' : 'ranch';
-  // The wall behind a full porch would rise through a hip roof that has no measured parts.
-  const narrow = b.roof === 'hip' && !b.roofParts?.length || busy && s.area > 340;
+  // Ten or more corners under one roof, or two large storeys, leave few triangles to spare; the first none for a full porch.
+  const cornered = b.poly.length > 9 && b.roofParts?.length === 1, intricate = cornered || busy && two, narrow = big || cornered;
   out.porch = build.porch === 'full' && narrow ? 'portico' : build.porch ?? 'stoop';
-  if (b.poly.length > 9 || s.area > 340) out.shutters = null;
-  if (busy && two) { out.shutters = null; if (out.porch !== 'recessed') out.porch = 'stoop'; }
+  if (intricate || b.poly.length > 9 && out.porch === 'full') out.shutters = out.wall2 = null;
   out.dormers = { count: dormers, style: 'gable' };
   out.frontGable = false;
   out.bay = 'none';
@@ -229,25 +254,44 @@ function likelyHome(b, s, town) {
 
   // Garage: the drive in the aerial photo says whether and where; neighbours decide only where trees hide it.
   const drive = drives().get(id), room = s.wide > 6.5 && !big && out.form !== 'mobile';
-  const wants = drive === undefined ? false : drive >= 0 ? true : (pick(around, id, 6, e => e.garage != null)?.garage ?? 0) > 0;
+  const wants = drive === undefined ? false : drive >= 0 ? true : !intricate && (pick(around, id, 6, e => e.garage != null)?.garage ?? 0) > 0;
   out.garage = { type: 'none', doors: 0, wide: false, side: 'right', faces: 'street', colour: '#eeeeea' };
-  if (wants && room) {
+  if (b.style?.garage) out.garage = b.style.garage; // it agrees with a mapped drive
+  else if (wants && room) {
     const like = build.garage > 0 ? build : pick(around, id, 7, e => e.garage > 0), width = like?.garage ?? 4.9, at = drive >= 0 ? drive : chance(id, 8) < .5 ? 1 : 8;
     const pair = width >= 4.3 && s.wide > 9.5;
     out.garage = { type: 'attached', doors: width >= 6.9 && s.wide > 16 ? 3 : pair && (like?.garageDoors ?? 1) > 1 ? 2 : 1,
-      wide: pair && !((like?.garageDoors ?? 1) === 2 && width < 5.8), side: at < 4 ? 'left' : at > 5 ? 'right' : 'centre', faces: 'street',
+      wide: pair && !((like?.garageDoors ?? 1) === 2 && width < 5.8), side: at === 11 || at < 4 ? 'left' : at > 5 ? 'right' : 'centre', faces: at > 10 ? 'side' : 'street',
       colour: like?.garageColour ?? '#eeeeea' };
   }
   const entry = build.entry ?? pick(around, id, 10, e => e.entry != null)?.entry ?? .5;
-  out.doorPos = entry < .32 ? 'left' : entry > .68 ? 'right' : 'centre';
+  out.doorPos = intricate ? 'centre' : entry < .32 ? 'left' : entry > .68 ? 'right' : 'centre';
   const glass = build.windows && build.lights > 0 ? build : pick(around, id, 11, e => e.windows && e.lights > 0);
   // 'bay' without a bay keeps the ordinary 1.1 m sash. Walls just tall enough for two floors take the shorter one.
   out.windows = two && s.height < 5.35 ? 'small' : glass?.windows === 'plain' || !glass ? 'bay'
     : glass.windows === 'tall' && out.form === 'ranch' ? 'bay' : glass.windows;
   const free = s.wide - (out.garage.type === 'attached' ? out.garage.wide ? 6.4 : 3.5 : 0);
-  out.frontWindows = clamp(Math.round((glass?.lights ?? .22) * free), 1, s.area > 600 ? 2 : busy ? 3 : 6);
+  out.frontWindows = clamp(Math.round((glass?.lights ?? .22) * free), 1, big || intricate || busy && out.porch === 'full' ? 2 : busy ? 3 : 6);
   if (two) out.upperWindows = clamp(Math.round(.2 * s.wide), 1, busy ? 2 : 4);
   if (b.roof !== 'flat' && (out.form === 'mobile' || out.wall === 'metal' && paint.metalRoof || chance(id, 12) < metalRoof(around, b.style?.roofColour, .13))) out.roofMaterial = 'metal';
+  return out;
+}
+
+/** Schools, churches, civic buildings and clinics: the walls and trim of a matched one, and one choice for a whole campus. */
+function likelyHall(b, s, town) {
+  const campus = [b], rest = town.halls.filter(o => o !== b && hall(o) === hall(b));
+  for (const at of campus) for (let i = rest.length; i--;) { // each building reached from the last, so all of them see the same campus
+    if (Math.hypot(rest[i].poly[0][0] - at.poly[0][0], rest[i].poly[0][1] - at.poly[0][1]) < 140) campus.push(...rest.splice(i, 1));
+  }
+  const lead = campus.reduce((a, o) => shapeOf(o).area > shapeOf(a).area ? o : a), names = new Set(campus.map(o => o.name).filter(Boolean)), given = WALLS[b.style?.wall];
+  town.around(HALL, s); // sorts the matched buildings, if nothing has yet
+  const kin = town.all[HALL].filter(e => e.hall === hall(b) && e.area > 200), same = kin.filter(e => e.wall === given), like = same.length ? same : kin;
+  if (!like.length) return null;
+  const at = shapeOf(lead), weights = like.map(e => (names.has(e.name) || Math.hypot(e.x - at.x, e.z - at.z) < 150 ? 25 : 1) / (1 + ((e.size - at.size) / .4) ** 4));
+  let left = chance(lead.id, 1) * weights.reduce((a, w) => a + w, 0), donor = like.at(-1);
+  for (let i = 0; i < like.length; i++) if ((left -= weights[i]) < 0) { donor = like[i]; break; }
+  const out = { wall: donor.wall, wallColour: donor.wallColour, trim: donor.trim, wall2: null };
+  if (b.roof !== 'flat' && s.area <= 600) out.roofMaterial = chance(lead.id, 12) < metalRoof({ near: [], weights: [] }, b.style?.roofColour, .25) ? 'metal' : 'shingle';
   return out;
 }
 
@@ -281,77 +325,73 @@ class Likely {
   get style() {
     if (this.#style === undefined) {
       const b = this.#building, kind = POOL[b.kind], s = shapeOf(b);
-      this.#style = kind === HOUSE ? likelyHome(b, s, this.#town) : likelyOutbuilding(b, s, this.#town, kind);
+      this.#style = kind === HOUSE ? likelyHome(b, s, this.#town) : kind === HALL ? likelyHall(b, s, this.#town) : likelyOutbuilding(b, s, this.#town, kind);
     }
     return this.#style;
   }
 }
 
-/** Give every unseen house, outbuilding, works and shop a likely finish. Returns how many were given one. */
+/** Give every unseen house, outbuilding, works, shop and public building a likely finish. Returns how many were given one. */
 export function likelyStyles(course) {
   const town = new Evidence(), guesses = [];
   for (const b of course.buildings ?? []) {
     if (POOL[b.kind] === undefined || !(b.poly?.length > 2)) continue;
     if (b.kind === 'house') town.houses.push(b);
+    else if (POOL[b.kind] === HALL) town.halls.push(b);
     if (b.style?.source === 'seen') town.seen.push(b);
     else if (unseen(b)) guesses.push(b);
   }
   if (!town.seen.length) return 0;
-  for (const b of guesses) b.likely = new Likely(b, town);
+  for (const b of guesses) {
+    if (guessed(b)) b.style = withoutGuesses(b);
+    b.likely = new Likely(b, town);
+  }
   return guesses.length;
 }
 
-// Attached garages read from the drives in the aerial photos (0.33 m a pixel). A detector trained on the photo-matched
-// homes found the paved strip from the road to the front wall; held-out homes agree on garage or none 82 percent of the
-// time and on its side 83 percent. Each entry is a letter and the step from the last building id in base 36: A to J, the
-// garage's place along the front in tenths from the viewer's left; K, hidden by trees or no road in front, so the neighbours
-// decide. A house not listed shows no drive to its front wall.
+// Attached garages read from the drives in the aerial photos (0.33 m a pixel) by tools/golf/driveways.py, which rebuilds
+// this table. Trained on the photo-matched homes, it tells garage or none rightly for 81 percent of held-out homes and
+// the garage's place for 81. Each entry is a letter and the step from the last building id in base 36: A to J, the garage's
+// place along the front in tenths from the viewer's left; K, hidden by trees or no road in front, so the neighbours decide;
+// L and M, a garage in the left or right side wall, each confirmed by eye. A house not listed shows no drive to its front wall.
 let table = null;
 function drives() {
   if (table) return table;
   table = new Map();
   let id = 0;
-  for (const [, at, step] of DRIVES.matchAll(/([A-K])([0-9a-z]+)/g)) table.set(id += parseInt(step, 36), at === 'K' ? -1 : at.charCodeAt(0) - 65);
+  for (const [, at, step] of DRIVES.matchAll(/([A-M])([0-9a-z]+)/g)) table.set(id += parseInt(step, 36), at === 'K' ? -1 : at.charCodeAt(0) - 65);
   return table;
 }
-const DRIVES = 'K6K5K1K1C1E2K6J1K4KnK3G3FaK6ImEaD5D1F1C2GdGdD4KkK2I1HcEaC3IaC2iKdHfB2H9G2B6K5G7C4C8B2HeIdD4I7J3H1B2B5D5C5A9H5G2J5A8CcCbIdA3AaC1FcC3K3K4B4C3H1B1A5B4B3' +
-  'F3F2B2B3K6J3C2KoIaK1BbD3J2K3K2K1C1A4K2K3K1K1F2B5C5F2B2K9K3I3D2C7K4I1I1B1E2H1A1C1B1C1K6E1H1C2E5D7KcJgB6I6K7J1KaG4G8J4BcJ1aFaB3B2DqKwI1C5A4IhF1I4DuF7ql' +
-  'I1I1J1B1B1J1J1B4B1B1J2C1B5Ks3r9A3mwgIao0B77t4A3p8oAws83HugyqJx4a5IaddfI5db80C16mt4A2kc69Bqo31H10xs4Fzl6vKhn5xKx848K1pbicK1b4byK1qbsrBpra3E12ibmB34efw' +
-  'Kp5reHaoamEl7ixDvtmhK16r1lK401hrG1y6gG2p01yA3bnj0FvasoJ28a1D1endJssH8htvHg2mIlobE54jiB5up4K2v5bD1q72C1v3aK3gb9A5mm0I1xg5C455fB2jshK66dzC5kr7HvjB2ftd' +
-  'HeitK4z2tH3ppIu6lK10u8E1ckxKcdeJ2brHokeB1501K1uoiA3c3pA2vl5B1oofKhomD26etH33dI1bvmKjmnA688zD20khK2sxqB1yywIe97B5f5qKg18J2rm5K2nzzF2tv4AambK2bd0Hx7v' +
-  'KoerBlsrI1taqB6f80K1re6B38knC1eteD1etnA21aiCa3slC1o89B1vsfH21psB2rugK2tlaK3zw1K1gouK1wtdE1hxsB28dhF21juH1o3zK2cwdA2l0eH1hlqK4hxoH2e81I3btF1pi7K2qr7' +
-  'K2axrK10dbCxxtJ15qnK13nwCchvBqlwJ4l6zK34ifK1olfH1tz2Kkz2K2ie0K2y1eKuv4JsmiF2zo7Jj8xK1vv4KczsdKebgqKvstK96jaK3ai8KvioK9giwK1jibI6napKz6cK28j1K32bhK4gaq' +
-  'K71eaE3mrzA26sdK2n66K4domK1ionK4fk5K53n4C194hK17bfK55x8J7iu4K99qK7qqvH1256K5ucgK9rf6K3ibaK7kfsK67q2K5hkqJzwcK2zi5K2p3uB23uxK1owwK1lh8Kq43Abet0K1zcr' +
-  'K18rqK1p6aKir7K3bvvC1n3jK2l2cK8xmK2bczJsdd8Bpnq0Kze9xK5aer1H158klH1lo9gHw57gKmop5Cdy27E20t0uC38puvJ3ff4aH2672kB79qzIh061I134goGnnz0KpefzE1xzuhK4adoy' +
-  'JzevzAm5yhK3xjc4Cgy74B2re61D1lz0nCt5dnKhg5yBeeo9I4p76Kg51fK4h6tI7wh4B9lq6K9ydfF1n8goIor51Df7hK1iwkmH2hxcHggzxDqc9mB2z7gbKtjqaF2x4vrIpud2BrbkK2k8ob' +
-  'K1o7mhDfy97I2fnlI1qfy0D1ktc7B19s57G266stC24i2gB1etlxKbpeeFj57xJzxpeI38zegF99rhGpgevK37kmEkskfDahewG17cpeCx6fqH3oyiI1tokKg50bC14648K1eek2K9b1gC12f4z' +
-  'J1oevzE1dka3K1fhw5ItkfiB1aisaH442j0KnjsvK10hvpKut49KxipoHgc2iGu0s4J9991BflfkH4xdvrF2985Kco7sCiab8Kqte2B7micK177yfD1yqvJ40tb8K124mkB5r75H2ebe1Hm1cu' +
-  'Db2ajK1vhzjIc5zaAfdkbJ15a7gIokvsA1jesyA1h6lnBd11Kn8o6Aw3faB1l5a7E4f2uC2yhltJsd4tFjmevF2s6qvEpgk9Kd6atIdpe8Krh8dH4cs4Kxj91Ikig7K2np30Boq0kIvmx6B5zdb' +
-  'I8b9sA2yl6Aax3hHs741E8zz3Cyim4EorajI66n0lH88vbK1den1K10469C13xmiK3alneBcz1zoD1ywn9Kejf8KoxmdDwfy6Fd6hkBtsxjK1bu9fK1gaikGxecnI2300qFiwvtE1cf34Kh440' +
-  'K2af5aE2dmbvE1sw1xJ22c3I2owk6K5e0I1h9atI5rooK1sxtnH20fqcC58bogK322t6KaxzkI2czloD1npuJ17dn8H7shgKfhgxK11fdgK44m1A2h7miGfudqK1grrjBtdk7Hte9iBe9n6K1hhq1' +
-  'K15vl3H1zo91H1nuttK79ajJ7a1xJ16qlB1146gK5qcv2Afq3pG32l25E1r4wdB29uuwA13lvpB14e89DdgcyGlzz2G1pkfrExt5mC2v92nI907aK1czbgBbumkI25ellK15j2rK2irlhGxuze' +
-  'F20kobG2rnh1Gd7v9A8k2rG13g5kI66zgD20jwmKb8c7IjpsaE1bd6KldxqK28feKjfq2JmwzbJ1rgekA3bczIdsw2B65xhIpqvmH1ncs8G4qprtK25qi0BccrkBq98dKa1fgK2dr01K253vG30w90' +
-  'Hu3f3KaecvDt2b4K2j5l1K2ged0E13h3I836oH1zx6E26euxE280wfAky26D7bpkCggttD12mk6DgduiIk246Hcrw3KgnoyE3j2bG1r8qbKk4asK12u9qD109ocJ6yprI1jw6aH29xboAon4a' +
-  'I1m11mIdefqF897gId3tjI5uv0EsadG2ubrEd4jnI4smqBrm1mAlumyH1u98vK124yCmjn3AbkfgI197m9Jn5jrCnv2tK3329A4e8sxHnguaJ16g7tH7ci0I7kyoF3hzjeIltp5D1pkw1J14hg' +
-  'D3lbaHebx1Gos91Gtu4Kzv2uG6xy7I10wapC1c6dI20k7pFg7saH13rjiK2cme6K7boiH87fyKpg8vK1hmwjK3hh4KqyhzD12qoxI8nyuK1yk85B6xexDhuumHam88Kpn7gE21c57BoyvoI175tz' +
-  'A7pzI553vbD3pk6kA9yqpJ14civJntzfB355cJ6nk9K25ykqKovkeHhyl9I4ch5G3mj4iFnubfKcsstB155piI8wmjK4k38H3x2iyI1f9dhCv16H1q7m0K721ofCrezlKvkmfK1jx9fGtnrgB1ti7g' +
-  'I1mltyKsng2J1xvt1K1079kKlizbJ1fpjoH93uwK18qpmEdfcyDn5vpD8fviF3uk3J2judC2635wH1tk6Gdrf0H1oynxKdqzdBzqqlBm9taH2dakrBh40nK18qoBozqaKylmhA9gzaG4jrvDmp1c' +
-  'CgghjK67skFjbkoC3gmlF1bu8kK7dshJdiqnJna1gE18q89FjnjvDqsp6HkvyxKmt8wHp9qgH2lvolKfrqrK9i67K1t3K16yprD18fjeK14b50D6ygvD10tr0Ht86Kmv8lK1aejfH2z08K17n8' +
-  'K5m6rI1l7qjK206zxF14330A75goKqiv3K1uxiBz7y7K3fkh9K2rs6wI4ny7xK2h9s2CpmmjI8o7aK5jcqB14enyK10y9xHk4eG8xyrHe9fwG377afJ17y4lK1naz8K1audqF66ekK15ousKwz3i' +
-  'Kxua2K4dgisK5k08qC1102iC4nc2rK66foE10otKt33gFg88bB317ehE1b9znBf0tqEizbcE55eqFclfpH253bkBah1jBnrkdK4b6o7Fl4b3J18vu9Hd9n2KbkkoCnrpjIzycuK1070tK1cg7c' +
-  'E3pxgH33fkqBar55Gi8cH8jqpK5a69K38407B1alvuK4v9kK28phtB5g4uH1orasE1mcqtB1n207K1biljIjn3B1w3puG68f5IlqwzA17puzJv3n2A7dd4Fuvy8K164zwK1osd9I6s0xKihpmD3a51' +
-  'H1zu3nJ843mH2v1o2H34w8Cgzx0G1kfwmK251uvK1z9dtKqtkfG1x84I85fbC170diK7r0fK6f9cH79ksEak9hF1bnajKe56Hj3jjB2fiifA2bd20H4oeiFg9tdKdz2sCathjKmjvwK3cj1I7re7' +
-  'E1t4l5K1g02iB2ubhtFdub2C1l0ooIl0vaK1nbauC2nv5mIttetK35ssiK5zjsB1a1yuK6jq8z8K1A1Jkz9s4Ity00Hi505C1baqqH2ro9pCj68lI2ivkxF2l42Ace2fA5crchHcffjB6g5fH3azem' +
-  'D17phlB1anx0IjorkI3txvfH1l1tbD6jw7A6hi0mA1f5zkG4zqyB4rb4H2pjyHxfqId5y7Ba5yaB13jbwI3ac7hHabgmI897uH1e5tbEcdndI5w99Cups3K1sn7hJhvgjHkx7bA2hwhmBcu9f' +
-  'B28h72B2pf3IbcslIxgpwI1j2tjHmrxuHuik6B11sahB1mkvmH10zarD10m4sHn07fB7e8lJ1lmz4Hm7n1Ieb2gGywpiJ14gteH2f522HdxdrH1lysbI6r52A1yqlhG228mtIeuxjH1pnmgK1046l' +
-  'C1g6g7K4exvkB1xslaId73B385riA15bmuH1i1hH12cnqK3njsmBa1twB4av43B2ui7rIbkvjApxxqGlizhIno9rA2nmkC10ifcHkpl2J2tgriIn50rH18w8jBg1xkC28dt1CdbmgI3cmvtBa0oq' +
-  'Bc67kA5ndvrHkxmKegfjCa2nB17flmC3qtf6I1dczjI36qB1yl35H11mc1J2gp6fHm9fA1u14Ic6krI65rlH5xb7Awbq0KctqgC3wj1CwlnaC14p3qIbd7fBp02sH69czsK2ydwsJ9boeIk0bf' +
-  'C2zsunAewplJ5smpG4b3vI2bj7sJ5bsiH1ebf7Ckm70oK6z9jF4i8ujE29od8I15nrhE2a7seIi78vC6s7yD1kfpaC58lngD2pmjI2szajDdkkfK21flkH1fatnC58qvyI7ug5qK4lfdoJ1uv0u' +
-  'I2ut9H2wa1wD2a9p5K4g8ydC2kxwB1sr16I1axgnH2un19Il1mkH924vuG1n0q0C1fwlsI51alcH3ozlnJ528djD7nydhA6sr2C610oxB4es5gConyuIalifB12relIxs3jB8uc0oC8yurqA2iijz' +
-  'H5uhu7J15bvrB131w9Bm1rrI2is7eA76mc4H3v6jeC1ig13K3tn4mB2auhsqE1hikuH1a29gK42eclD4axmaKjlstF1kfgB1ngi8K2qdv6GpwzoIvb9uC59nouK1ir7mA4zn05Keoj0K75onK269uz' +
-  'H2et2nK14o80K1dp7nH1thhjB1jqbaB3rwhK1usbeK63bIkc8yK5mq5kC1jkydCwlonF12n22KrsdgE1ea01Kg7zeK2tcaK25epK5c1vK6dtgcI9x6jCiephC3jjciKw2m1KasdyK1rns5Kjlxn' +
-  'K11w2K1bwlqK2c5jaKhqmaK1qz4oKnaizK332xK188qfCjinxKsju0K1e30jKm8zvK2vshbK4qyjJ2bbl7K1t8o0K8y5rKzq9wF5uaxFbfg2KepxcKl0bwK3op1I76t4Aca3rK1d1exK4x3vnK1398' +
-  'BollqKsk1uK2syaK12kmdKarghEngk5K5a45K16m7cBu47wK17slzK38s8lK5ur0K276k5H3n3yK2uvabKfg6yH7uaoK13qj3Khfb2Kbgg8HlcmbKk96oK300gKhyxqKhlj0B4wfobAfe27Kiktn' +
-  'Kvv60Kir23K5bgwkKrzbnK8i16K1auvqK5qe4F1wocvF1zte5Cac99K1uz5wCei3dF1sepjKqqw7K1i95CojxmK17zenK5vikHg6hkK8ec3K4zd6nE2ubpK12rmbD1aaewK100ajK2s406Bakhd' +
-  'Kf768K2x54Kc6pjK11qo8K274r2J3zzshK2y2h4K72pd2K47bmK3rygaF1i8pvBai2Hq2vcE15figK1o4urKcpjvD265ayK3n2unKmyy5Eid1lK3nmz9K5tpauKlb7jK4hdooG15kpwJ27w6K1s428' +
-  'Kxd0dKt5lqC6xn7A3k7i6F669gK3t7y9Keu00';
+const DRIVES = 'K6K5K1K1C1E2K6I1K4KnK3L3FaK6HmEaB9GqM1D3KkK2I1EmB3L1lK1kL2BfH9H2B6K5CbD8HgIdD4I7J3I1B2B5A5C5A9I5J7A8J10BdFdC3K3K4B4C3H1B1A5B4B3F3B4B3K6IiC1KaJaK1KjK2K' +
+  '1C1K6K3K1K1B7C5KdK3I3B9G3K1J1H1C1E2B2B1B1C1K6D1C3E5KjJgC6I6K7KbG4G8BgJ18BfB2IpD1FqK6I1C5A4FiI4F7rfI1I1I1B1B1I1B6B1D3B5Hc95qKfuljA3mwgAb7psAws83HugyqJx' +
+  '4a5IaddfB44m36C2fbxyB2kc69Bqo31F18nxoFrv1bKhn5xKx848K1pbicF12qvnK1yp92Jpra3E12ibmK3tk7aIaoamD1h15eK16r1lK401hrG2qy8eF46yboJ28a1C10epCe8oJssI8htvI11qxJ' +
+  '2b0aC8o8cK2v5bD1q72C1v3aMotyK2rhbI7k25C455fK8q6gM1ok0C3w77HvjB2ftdHeitK4z2tH3ppIu6lK10u8E1ckxKcdeI2brHokeB1501K1uoiB3c3pA2vl5B1oofKhomH29i6K1vi9M82eiD' +
+  '6eyK2sxqB1yywIe97K5v6yJ2rm5K2nzzD2tv4K2lzbL4x2HsatKoerBlsrH1taqC6f80K1re6C38knC1eteD1etnA21aiCa3slM20u2B1j6mH21psB2rugK2tlaK3zw1K1gouK1wtdE1hxsB28dhF2' +
+  '1juH1o3zK2cwdA2l0eH1hlqK4hxoH2e81K4jl7K2axrK10dbL1cphJqyzK13nwCchvBqlwK7ppeK1olfH1tz2Kkz2K2ie0K3swiEsmiG2zo7Hj8xK1vv4KczsdKebgqKvstK96jaK3ai8KvioK9giw' +
+  'K1jibG6napKz6cK28j1K32bhK4gaqK71eaF3mrzK4tyjK4domK1ionK4fk5K53n4C194hK17bfK55x8J7iu4K99qK7qqvH1256K5ucgK9rf6K3ibaK7kfsK67q2K5hkqJzwcK2zi5K2p3uB23uxK1o' +
+  'wwK1lh8Kq43Abet0K1zcrK18rqK1p6aKir7K3bvvK485vK8xmK2bczJsdd8Dpnq0Kze9xK5aer1H158klH2htgwF2ugwKju89A5ngxwI3ff4aH2672kB79qzF1k4mpGnnz0KpefzK68djfIzevzDm5' +
+  'yhK3xjc4Cgy74D2re61C2f4eaKhg5yAeeo9Kku8lK4h6tG7wh4C9lq6K9ydfCjrmkF13gu4K282x4Giyx9B3pjpxE3qom1BqlomK2k8obL41d0tD1ghsnC19s57G266stC24i2gK1qj0bEj57xB48x' +
+  '3uF99rhJpgevK37kmMk8byEk8hG1hu4aI10ve8I1tokKg50bK2ikoaB1bq6fFzyqaFjvzxE1i4fvJ292bnB1aisaH442j0KnjsvK10hvpKut49KxipoJ1jm3nBflfkH4xdvrKexfxK193paK1eugrH' +
+  '534ltK1s2uB5r75H2ebe1Cx3ndK1vhzjJ1wtr1IokvsF30lelEd11Kn8o6Aw3faB1l5a7E4f2uA3leqsBp2epE2s6qvIbe2xFe2hcKd6atIdpe8Krh8dG4cs4Kxj91Ekig7K2np30H1kcxqB5zdbAb' +
+  '9uyH1347iC17il7ForajH3kpvbJ2lx5aK1lnicK10469C8nrxCv9ulK3alneIfp43F60uxxC65vgjD2bj4eKejf8KoxmdDwfy6B16zf3K1bu9fK1gaikJxecnD2lwwjK1tj74G6gxj2F1utdkIw5ip' +
+  'K5e0I1h9atB5rooK1sxtnH20fqcC58bogK3d0sqI2czloE1npuG17dn8Kn9ydK11fdgK44m1C2x208Bxra5C15takB6kr1Ite9iK1vrd7I35ju4H1nuttK79ajJ7a1xI16qlA77757E4tpyiA29uuw' +
+  'J9yhwAtndtB14e89CdgcyGlzz2I33zhF2k9lwB2v92nK1lziqBbumkI25ellK15j2rF5h796F2rnh1Alry0D3a71mKb8c7HjpsaKmpawK28feKjfq2JmwzbI1rgekB3bczGdsw2C65xhIpqvmH1ncs' +
+  '8G4qprtA38chxKa1fgK2dr01F331cvK4gpo3K2ged0Hb6kxE26euxD30ao5CggttD12mk6H1d7urEk6r9K2bd13K12u9qJ109ocJ6yprI1jw6aG29xboAon4aH1m11mIdefqIr7vzFgr5rI4smqH37' +
+  'pxfK124yCmjn3DbkfgC1wd60Bnv2tK3329I685v0I7ci0F3pki2Hltp5J1qpdhD3lbaHebx1Fos91Gtu4I27pbqI1c6dH20k7pEg7saK3gdxoK7boiH87fyKpg8vK1hmwjK3hh4KqyhzI1benrK1yk' +
+  '85K1p1p7E21c57I1w4pnA7pzE8uo1vB9yqpJ14civIntzfC9splK25ykqH1b6msK4n68qB155piI8wmjK4k38B3sk5jI4idfI1f9dhK8t4blK1mzm0K1jx9fFtnrgD1ti7gK2f9a0B1xvt1K1079kK' +
+  'lizbC1fpjoI93uwE1m62kH39wvpGdrf0H1oynxKdqzdJ1m0jvI2dakrKicrbK1nlcrB9gzaHr8t7CgghjK67skDjbkoC3gmlH1bu8kK7dshD3jz9dIkvyxKmt8wHp9qgK3b5ljK1t3K16yprK2cqoe' +
+  'E6ygvD10tr0Ft86Kmv8lH1ddjnK17n8K5m6rK3leqgA1b8joKqiv3K1uxiBz7y7K67co5J4ny7xF2byyzK5at3K13u6jD14enyK10y9xHk4eGn7enC377afI17y4lK2y5cyK1bv9cK1utdkK4dgisK' +
+  '5k08qC1102iK4tiifE10otKt33gDg88bI2y4gC2y9a1F1b9znDf0tqJ10q5rB2fkd3AnrkdK4b6o7J1u05cHd9n2KbkkoBnrpjK205dnK1cg7cJ3pxgF33fkqAar55Kec5aK38407B1alvuK2dkrdB' +
+  '5g4uF1orasE1mcqtB1n207K1biljIjn3C1w3puHrzc4J22ti1K3x6ohI6s0xKihpmD3a51H1zu3nJ843mH2v1o2H34w8D1nighGdxd5K44b8oC27wlcBsr8K6y97K6f9cH79ksFak9hF1bnajKe56H' +
+  'j3jjC2fiifA2bd20KyxanCathjKpwexI7re7E1t4l5K1g02iI1gv13I1dggqFdub2J261jyK1nbauD2nv5mK3zm7bK5zjsB1a1yuK6jq8z8K1F1I1Jkz9s3Ity00Hi505C1baqqH2ro9pBj68lA2xu' +
+  'reA5crchHcffjCorzrH2snkaD17phlB1anx0IjorkI3txvfI1l1tbG887nbA4rb4B1ui81I3ac7hHabgmI897uH1e5tbHi9wmCups3K1sn7hH12snuA2hwhmAcu9fI3k04mI1j2tjHmrxuHuik6A11' +
+  'sahH2nk6dD10m4sHn07fC7e8lH27um5Ieb2gHywpiJ14gteH2f522HdxdrI1lysbI6r52A1yqlhH3g4gkHqmq8K1046lD1g6g7K4exvkI1y5sdB385riI16tobI12cnqK3njsmAa1twI7gy7dBpxxq' +
+  'GlizhIno9rC1361wHkpl2I3gls9H18w8jC2ofqlCdbmgC1n31wI1pjtxBa0oqA5zk3bHkxmKegfjIawvqB4nm7pI1dczjH30alwJ2gp6fHm9fIk6dgG5xb7Awbq0Cgq9hDwlnaC14p3qJbd7fBp02s' +
+  'K97qwkItbztC2zsunJkpcaH2fubnJ5bsiCm0ifvK6z9jF6rx7rH15nrhC2a7seIi78vC6s7yD1kfpaC58lngD2pmjD36juyK21flkH1fatnC58qvyH7ug5qK4lfdoI1xpu3H2wa1wD2a9p5K4g8ydC' +
+  '2kxwC1sr16I1axgnH2un19I9n6ieI1n0q0Mk0m4pA32k64Cb4gt7IalifC12relIbdnjHmeg0B8uc0oBbhdbpH5uhu7J15bvrB131w9Bm1rrI2is7eHb1sviC1ig13K3tn4mB2auhsqH2rkuaK42ec' +
+  'lK4ujf3F1kfgK4dudeGpwzoIvb9uC59nouK1ir7mA4zn05Keoj0K75onK269uzH2et2nK14o80K1dp7nH1thhjK3iaj5K63bHkc8yK5mq5kC1jkydCwlonD12n22KrsdgE1ea01Kg7zeK2tcaK25ep' +
+  'K5c1vA2u39eK3jq6yH9x6jBiephK4flyjKasdyK1rns5KjlxnK11w2K1bwlqK2c5jaK28pqyKnaizK332xK188qfJdf3mC63kbKsju0K1e30jKm8zvK2vshbK4qyjJ2bbl7K1t8o0K8y5rKzq9wEh9' +
+  'qzKepxcKl0bwK3op1I76t4Fca3rK1d1exK4x3vnK1398H939jAfic7Ksk1uK2syaK12kmdKarghEngk5K5a45K16m7cK21wtvK38s8lK5ur0K276k5H3n3yK2uvabE4h4zKaz1zH7uaoK13qj3Khfb' +
+  '2Kbgg8HlcmbKk96oK300gKhyxqKhlj0F3veynK1yzliKvv60Kir23K5bgwkKrzbnK8i16K1auvqK5qe4F1wocvE1zte5Bac99K1uz5wCei3dF1sepjKqqw7K1i95CojxmK17zenK5vikKoktnK4zd6' +
+  'nE2ubpK12rmbC1aaewM8qfmKr9uxK2s406KprnlK2x54Kc6pjK11qo8K274r2I3zzshK2y2h4K72pd2K47bmK3rygaB1ij7xF1vidsK1o4urKcpjvC265ayK3n2unKmyy5Cid1lK3nmz9K5tpauKlb' +
+  '7jK4hdooG15kpwK27w6K1s428Kxd0dKt5lqF3xbetK3t7y9Keu00';

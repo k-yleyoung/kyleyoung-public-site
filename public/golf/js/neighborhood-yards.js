@@ -172,13 +172,23 @@ function bed(buf,world,frame,door,side,d,seed,mat) {
   }
   return true;
 }
+// A garage door in the side wall: a lane from the street beside the house, and a pad between it and the door.
+function sideDrive(buf,world,frame,garage,colour,mat) {
+  const [u,,v]=garage.P(garage.s,0,2.9), back=v-garage.width/2;
+  const lane={s:0,P:(along,y,out)=>[u-along,y,back+out]};
+  const ends=approach(world,frame,lane,3,38);
+  if (!ends) return;
+  ribbon(buf,world,frame,lane,3,ends,.042,colour,mat.DRIVE_SLAB);
+  ribbon(buf,world,frame,garage,garage.width,[1.4,1.4],.042,colour,mat.DRIVE_SLAB);
+}
 export function finishYard(buf, world, frame, b, style, door, garage, mat) {
   if (!door || b.door || b.fit || b.driveway || b.driveways?.length || b.entryWalk || b.entryWalks || b.frontage ||
       b.venue || b.kind!=='house' || b.style?.source || !b.src || style.form==='mobile') return;
   const seed = (Math.imul(b.id,2654435761)>>>0);
   const width = .92 + seed%3*.095;
   const path = approach(world,frame,door,width);
-  const apron = garage && approach(world,frame,garage,garage.width);
+  const apron = garage && !garage.side && approach(world,frame,garage,garage.width);
+  if (garage?.side) sideDrive(buf,world,frame,garage,concrete[seed%4],mat);
   if (apron) ribbon(buf,world,frame,garage,garage.width,apron,.042,concrete[seed%4],mat.DRIVE_SLAB);
   if (path && (!apron || Math.abs(garage.u-door.u) > garage.width*.5+width*.5))
     ribbon(buf,world,frame,door,width,path,.052,concrete[(seed>>3)&3],mat.WALK_SLAB);

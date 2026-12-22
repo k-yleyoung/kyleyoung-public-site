@@ -2343,13 +2343,14 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     else doors.push(clamp(c + (main.u1 - main.u0) * 0.25 * (doorU < c ? 1 : -1), main.u0 + 1, main.u1 - 1));
   }
 
-  // Full porch: set the front wall back under the main roof.
+  // Full porch: set the front wall back under the main roof. A likely one (neighbour-style.js) stands in front of the wall
+  // instead: without measured roof parts, the wall set back can rise through the slope above it.
   let porchLine = null;
   const coveredPorch = parts && S.porch === 'full' && treat === 'residential' && !hasGarage
     ? features.find(f => f.kind === 'porch' && f.roof === 'main' && (f.face == null || f.face === 'front')) : null;
   if (coveredPorch && main.u1 - main.u0 > 3 && main.v1 - main.v0 > fittedPorchDepth(coveredPorch) + 4) {
     porchLine = { u0: main.u0 + 0.2, u1: main.u1 - 0.2, v: main.v1, depth: fittedPorchDepth(coveredPorch) };
-  } else if (detail && !parts && S.porch === 'full' && treat === 'residential' && !features.some(f => f.face === 'front' || (f.face == null && f.kind !== 'chimney'))) {
+  } else if (detail && !parts && !b.likely && S.porch === 'full' && treat === 'residential' && !features.some(f => f.face === 'front' || (f.face == null && f.kind !== 'chimney'))) {
     const depth = 2.2;
     const p0 = clamp(gz && gSide < 0 ? gz[1] : main.u0 + 0.3, umin, umax);
     const p1 = clamp(gz && gSide > 0 ? gz[0] : main.u1 - 0.3, umin, umax);
@@ -3106,7 +3107,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       }
       s0 = clamp(s0, 0.3, Math.max(0.3, e.L - total - 0.3));
       const gAt = ground(...((p) => fr.toWorld(p[0], p[1]))([e.A[0] + e.dir[0] * (s0 + total / 2) + e.n[0] * 0.8, e.A[1] + e.dir[1] * (s0 + total / 2) + e.n[1] * 0.8]));
-      const fy = clamp(gAt + 0.04, gmin - 0.2, floor - (treat === 'garage' ? 0.05 : 0.12));
+      // Beside a bank a likely garage steps up with the ground, as far as its wall is tall enough for the door.
+      const fy = clamp(gAt + 0.04, gmin - 0.2, Math.max(floor - (treat === 'garage' ? 0.05 : 0.12), b.likely && treat === 'residential' ? e.top - 2.35 : -Infinity));
       // Keep the head trim below the wall top on low garage fronts.
       const gh = Math.min(2.15, e.top - fy - 0.15);
       let at = s0;
@@ -3114,6 +3116,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       if (yardWorld && e.isFront && e.L >= total + .35) {
         const s = s0 + total/2;
         yardGarage = { P, s, u: P(s,0,0)[0], width: total+.24 };
+      } else if (yardWorld && b.likely && g.faces === 'side' && treat !== 'garage') {
+        yardGarage = { P, s: s0 + total/2, u: e.A[0], width: total+.24, side: true };
       }
       const gwMat = details.has('garage-windows') ? MAT.GARAGEWIN : MAT.GARAGE;
       for (const w of widths) {

@@ -39,8 +39,8 @@ test('the round-two central-south pass fits only its listed ids', () => {
   }
   assert.equal(pass.fit({ id: 1, kind: 'house' }).id, 1);
   assert.equal(pass.fit(null), null);
-  // Buildings other modules own or test stay out of this pass.
-  for (const id of [779172519, 370373469, 88011048, 1005343658]) assert.ok(!ids.includes(id), String(id));
+  // Buildings other modules own stay out of this pass.
+  for (const id of [779172519, 370373469, 88011048]) assert.ok(!ids.includes(id), String(id));
 });
 
 test('each fit is photo-referenced inside the camera guard, keeps the measured outline and is idempotent', () => {

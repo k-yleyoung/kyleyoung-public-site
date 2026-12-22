@@ -21,24 +21,27 @@ const build=(b,lod='near')=>{
   return buf;
 };
 
+// Southern works: the 55 still on the inferred roll-up model, and the photo-matched works and shops of the town.
+const WORKS=183;
 test('southern storage courts use street-facing doors and graded gravel',()=>{
   const sites=world.course.buildings.filter(b=>b.workshop);
-  // Eleven southern works now carry their photographed walls instead (December 20 south,
-  // southwest and downtown passes), so they leave the inferred roll-up model.
-  assert.ok(sites.length>=55);
+  // A works leaves this model only when a pass gives it photographed walls, so the two together never shrink.
+  const matched=world.course.buildings.filter(b=>b.style?.source==='seen'&&['industrial','commercial'].includes(b.kind));
+  assert.ok(sites.length+matched.length>=WORKS,`${sites.length} + ${matched.length}`);
+  let courts=0;
   for(const b of sites) {
     assert.equal(b.kind,'industrial');
     const buf=build(b);
     assert.ok(buf.mat.includes(MAT.ROLL_UP));
     assert.ok(!buf.mat.includes(MAT.WALK_SLAB));
-    if (b.id===663137639 || b.id===422035745) {
-      assert.ok(buf.mat.includes(MAT.GRAVEL));
-      assert.ok(!build(b,'far').mat.includes(MAT.GRAVEL));
-      const i=buf.mat.indexOf(MAT.ROLL_UP);
-      const a=b.workshop.baySide*Math.PI/180;
-      assert.ok(Math.abs(buf.nrm[i*3]*Math.sin(a)-buf.nrm[i*3+2]*Math.cos(a))>.91);
-    }
+    if (!buf.mat.includes(MAT.GRAVEL)) continue;
+    courts++;
+    assert.ok(!build(b,'far').mat.includes(MAT.GRAVEL));
+    const i=buf.mat.indexOf(MAT.ROLL_UP);
+    const a=b.workshop.baySide*Math.PI/180;
+    assert.ok(Math.abs(buf.nrm[i*3]*Math.sin(a)-buf.nrm[i*3+2]*Math.cos(a))>.91);
   }
+  assert.ok(courts>=2);
   const locked={kind:'house',id:422035745,fit:{features:[]}};
   assert.equal(workshopBuilding(locked),locked);
 });
@@ -52,18 +55,47 @@ test('inferred frontages render near, face up, and leave surveyed homes unchange
   const photographed = world.course.buildings.find(b=>b.id===83417808);
   assert.ok(photographed.fit.streetReference.views.includes(2576));
   assert.ok(!build(photographed).mat.includes(MAT.WALK_SLAB));
-  // Locust/Elm 187468384 and Walnut 593997926 now have photo surveys. Their places are taken by
-  // 304425544 (two-storey gable) and 25279512 (one-storey gable), still generated. Garages of generated homes follow
-  // the drives in the aerial photo (neighbour-style.js), so each sample but the tall flat roof, 1005343658, has one there.
-  for (const id of [217080209,304425544,25279512,1005343658,657272884]) {
-    const b=world.course.buildings.find(b=>b.id===id);
-    const buf=build(b);
-    for(const mat of [MAT.WALK_SLAB,MAT.MULCH,MAT.PORCH_LAMP]) assert.ok(buf.mat.includes(mat),id+' '+mat);
-    assert.equal(buf.mat.includes(MAT.DRIVE_SLAB),id!==1005343658,id+' drive');
-    buf.mat.forEach((m,i)=>{if(m===MAT.WALK_SLAB||m===MAT.DRIVE_SLAB)assert.ok(buf.nrm[i*3+1]>.85);});
-    assert.ok(!build(b,'far').mat.includes(MAT.WALK_SLAB));
-    assert.ok(!build({...b,entryWalk:{}}).mat.includes(MAT.WALK_SLAB));
+  // Homes that no photo shows yet are found by shape, never by id, so any of them can be photo-matched at any time.
+  // Garages of generated homes follow the drives in the aerial photo (neighbour-style.js).
+  const area=p=>Math.abs(p.reduce((a,[x,z],i)=>{const [u,v]=p[(i+1)%p.length];return a+x*v-u*z;},0)/2);
+  // Farmhouses and back-lot homes have no street within reach of a walk or a drive.
+  const street=b=>{
+    const x=b.poly.reduce((a,p)=>a+p[0],0)/b.poly.length,z=b.poly.reduce((a,p)=>a+p[1],0)/b.poly.length;
+    for(let d=6;d<34;d++) if(world.surfaceAt(x+Math.sin(b.front)*d,z-Math.cos(b.front)*d)===SURFACE.ROAD) return true;
+    return false;
+  };
+  const open=world.course.buildings.filter(b=>b.kind==='house'&&b.likely&&!b.style?.source&&!b.door&&!b.fit&&!b.entryWalk&&!b.driveways&&street(b));
+  const drive=b=>b.likely.style.garage.type==='attached';
+  const shapes={
+    'small ranch with a drive':b=>drive(b)&&b.height<4&&b.roof!=='flat'&&area(b.poly)<200,
+    'one-storey hip with a drive':b=>drive(b)&&b.height<4.5&&b.roof==='hip',
+    'one-storey gable with a drive':b=>drive(b)&&b.height<4.5&&b.roof==='gable',
+    'two-storey gable with a drive':b=>drive(b)&&b.height>=5&&b.roof==='gable',
+    'tall flat roof, no drive':b=>!drive(b)&&b.height>=5&&b.roof==='flat',
+  };
+  const sampled=new Set();
+  let all=0,complete=0;
+  for (const [name,shape] of Object.entries(shapes)) {
+    const homes=open.filter(shape);
+    const wanted=[MAT.WALK_SLAB,MAT.MULCH,MAT.PORCH_LAMP,...(name.endsWith('no drive')?[]:[MAT.DRIVE_SLAB])];
+    const whole=homes.filter(b=>{
+      const {mat}=build(b);
+      if(name.endsWith('no drive')) assert.ok(!mat.includes(MAT.DRIVE_SLAB),b.id+' drive');
+      return wanted.every(m=>mat.includes(m));
+    });
+    // Trees, slopes and corner lots take the walk or the drive from some, and one home in five has no bed.
+    if(homes.length>=12) assert.ok(whole.length,`${name}: none of ${homes.length}`);
+    all+=homes.length; complete+=whole.length;
+    for(const b of whole.slice(0,3)) {
+      sampled.add(b.id);
+      const buf=build(b);
+      buf.mat.forEach((m,i)=>{if(m===MAT.WALK_SLAB||m===MAT.DRIVE_SLAB)assert.ok(buf.nrm[i*3+1]>.85,b.id+' '+name);});
+      assert.ok(!build(b,'far').mat.includes(MAT.WALK_SLAB));
+      assert.ok(!build({...b,entryWalk:{}}).mat.includes(MAT.WALK_SLAB));
+    }
   }
+  assert.ok(sampled.size>=5,String(sampled.size));
+  assert.ok(complete/all>.35,`${complete} of ${all}`);
 });
 
 test('a front walk cannot cross a trunk, another building, a drop or water',()=>{

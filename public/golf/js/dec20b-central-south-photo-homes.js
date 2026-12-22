@@ -460,8 +460,7 @@ cbSurvey('Ann Street', [408.81, 2037.2], [
 // 27977133 (Clay north, a vacant lawn in 4122 and 4123); 823000607 and
 // 823003121 (behind the Herriman cottages, not visible in 3076 to 3081);
 // 779172519 and 370373469 (washington-south.js models them); 88011048
-// (cherry-first-christian.js forecourt wing); 1005343658 (a generated sample
-// city-detail.test.mjs relies on); 646315673 and 317673055 (behind trees in
+// (cherry-first-christian.js forecourt wing); 646315673 and 317673055 (behind trees in
 // 4153 and 4163); 693825219 (only its carport end in 4151 and 4154).
 
 export const dec20bCentralSouthIds = [...cbHomes.keys()];

@@ -20,8 +20,6 @@ const MAPPED = {
 // The one scene that moves an outline: the Chicago Avenue "shed" is the front of a house.
 const REOUTLINED = [665864210];
 const COVERS = [735964977];
-// Sampled by city-detail.test.mjs; this pass must leave them alone.
-const DETAIL_SAMPLES = [239407051, 538250616, 141578844, 1005343658, 657272884, 663137639, 422035745];
 
 // The live map already carries the photo layer; strip it to refit.
 const unfitted = id => {
@@ -36,7 +34,6 @@ const kinds = (id, kind) => (fit(id).fit.features ?? []).filter(f => f.kind === 
 test('the round-three north pass fits only its scene ids', () => {
   assert.ok(dec21NorthScenes.length >= 30, `${dec21NorthScenes.length} scenes`);
   assert.equal(new Set(dec21NorthSceneIds).size, dec21NorthSceneIds.length);
-  for (const id of DETAIL_SAMPLES) assert.ok(!dec21NorthSceneIds.includes(id), String(id));
   let untouched = 0;
   for (const b of w.course.buildings) {
     if (dec21NorthSceneIds.includes(b.id)) continue;

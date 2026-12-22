@@ -3,6 +3,7 @@
 // and never replaces an earlier photo fit. finish() may add yard, tree or
 // frontage records once every building has been visited.
 import { mapCorrectionsPass } from './map-corrections.js';
+import { storageBinsPass } from './storage-bins.js';
 import { walnutWestPass } from './walnut-west-photo-homes.js';
 import { locustElmPass } from './locust-elm-photo-homes.js';
 import { cherryWilliamsPass } from './cherry-williams-photo-homes.js';
@@ -51,7 +52,7 @@ import { dec21bSitesPass } from './dec21b-sites.js';
 
 // Map corrections come first: their finish step removes demolished buildings and
 // adds missing ones before any other pass's finish step looks at the list.
-export const STREET_VIEW_PASSES = [mapCorrectionsPass, walnutWestPass, locustElmPass, cherryWilliamsPass, samuelCowgillPass,
+export const STREET_VIEW_PASSES = [mapCorrectionsPass, storageBinsPass, walnutWestPass, locustElmPass, cherryWilliamsPass, samuelCowgillPass,
   northCentralPass, northWashingtonPass, southGreenOlivePass, southJamesonWaplesPass, calhounMontgomeryPass,
   landmarkFrontsPass, corridorFrontsPass, westNorthPass, westSouthPass, eastNorthPass, eastSouthPass,
   midTownPass, eastTownPass, dec20DowntownPass, dec20CentralNorthPass, dec20CentralSouthPass,
