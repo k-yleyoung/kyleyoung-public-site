@@ -12,7 +12,7 @@ import * as rows from '../../public/golf/js/street-photo-rows.js';
 import { PHOTO_BEDS, PHOTO_FLAGPOLES, PHOTO_SHEDS } from '../../public/golf/js/street-photo-sheds.js';
 import { isStreetYard, streetYardSolid } from '../../public/golf/js/street-photo-yard.js';
 import { buildStreetItems, planStreets, roadIndex } from '../../public/golf/js/streetkit.js';
-import { poleSpans, surveySamples } from '../../public/golf/js/utility-lines.js';
+import { poleAttachments, poleSpans, surveySamples } from '../../public/golf/js/utility-lines.js';
 import { CLEAR_VIEWS, UTILITY_SURVEY } from '../../public/golf/js/utility-survey.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
@@ -209,6 +209,24 @@ test('wires to and from the photographed poles hang clear of the ground and pass
     }
   }
   assert.deepEqual(low, []);
+});
+
+test('each photographed pole wears the top its photo shows: a crossarm, one wire on a pin, or a low pole', () => {
+  const at = new Map(poles.map(p => [`${p.x},${p.z}`, p])), n = { arm: 0, pin: 0, low: 0 };
+  for (const [street, , , list] of rows.PHOTO_POLES) for (const [x, z, photo, marks = ''] of list) {
+    const pole = at.get(`${x},${z}`);
+    assert.ok(pole, `${street} ${x},${z}`);
+    assert.match(marks, /^[pb]?t?l?$/, `${photo} ${x},${z}`);
+    if (marks.includes('b')) assert.ok(pole.profile === 'low' && pole.height >= 8 && pole.height <= 8.6, `${photo} ${x},${z}`);
+    else assert.ok(pole.height > 10 && (!marks.includes('p') || pole.profile === 'pin'), `${photo} ${x},${z}`);
+    assert.equal(!!pole.transformer, marks.includes('t'), `${photo} ${x},${z}`);
+    n[pole.profile]++;
+  }
+  assert.ok(n.low > 60 && n.pin > 300 && n.arm > 500, JSON.stringify(n));
+  // A low pole has its secondary and telephone line close under the top, and no neutral of its own.
+  const low = poles.find(p => p.profile === 'low'), a = poleAttachments(low, ground), y = ground(low.x, low.z);
+  assert.deepEqual(Object.keys(a).sort(), ['c', 'p0', 's']);
+  assert.ok(a.p0[1] > a.s[1] && a.s[1] > a.c[1] && a.c[1] - y > 5.8);
 });
 
 test('measured name posts replace the planner\'s corner', () => {
