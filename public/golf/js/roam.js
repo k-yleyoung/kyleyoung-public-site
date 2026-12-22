@@ -65,7 +65,7 @@ import { buildVehicleCockpit, vehicleCockpitMount } from './vehicle-cockpit.js';
 import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
 import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } from './street-weather.js';
-import { buildInterior, disposeInterior } from './interior-view.js';
+import { buildInterior, createFray, disposeInterior, interiorRemote, loadRooms, roomsReady } from './rooms.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
 import { CombatFx } from './combat-fx.js';
@@ -92,7 +92,6 @@ import { CircuitTrial, circuitGap, circuitGoalText, circuitVehicle, formatCircui
 import { CircuitView } from './circuit-view.js';
 import { canRobPedestrian, PED_REACH, PUNCH_SECONDS } from './street-encounters.js';
 import { roundLength } from './rules.js';
-import { InteriorFray, interiorRemote } from './interior-fray.js';
 import { DestructionView } from './destruct-view.js';
 import { FireSystem } from './fire-system.js';
 import { CarTheft } from './car-theft-play.js';
@@ -2371,6 +2370,7 @@ export class Roam {
     const p = this.player;
     if (!b || !this.canEnter(b) || p.mode !== 'foot') return false;
     if (this.local?.crime.takeOver(b)) return true;
+    if (!roomsReady()) return this.enterWhenLoaded(b);
     const exit = this.doorById.get(b.id).exit;
     const layout = this.homes?.layoutFor(b) ?? layoutFor(b, (b.id ?? 0) >>> 0); // home-life.js: owned homes
     const env = interiorEnv(layout);
@@ -2407,6 +2407,15 @@ export class Roam {
       const viewKey = this.input.touch ? 'Camera' : this.device === 'pad' ? 'Right stick' : 'V';
       this.hud.showNotice((b.golfClub ? b.name : core.buildingLabel(b)) + ' · ' + viewKey + ' for overhead view');
     }
+    return true;
+  }
+
+  /** In the first seconds of a visit the rooms can still be downloading (rooms.js): go in then, unless the player left. */
+  enterWhenLoaded(b) {
+    const { x, z } = this.player;
+    this.hud.showNotice('Opening the door…');
+    loadRooms().then(() => { if (Math.hypot(this.player.x - x, this.player.z - z) < 3) this.enterInterior(b); },
+      () => this.hud.showNotice('The door will not open. Check your connection and try again.'));
     return true;
   }
 
@@ -3040,7 +3049,7 @@ export class Roam {
         inside.visitorLayout = inside.layout;
       }
       inside.visitors?.draw(ip, a, contact, live ? dt : 0, this.reducedMotion?.matches);
-      (inside.fray ??= new InteriorFray(this, inside)).frame(dt, live); // indoor gunfights and reactions (interior-fray.js)
+      (inside.fray ??= createFray(this, inside)).frame(dt, live); // indoor gunfights and reactions (interior-fray.js)
       ip.end();
       gunplay.frameGunfire(this, inside);
       if (this.interiorWarmup?.show(inside.group) === false) return; // its programs are linking: the street stays on screen meanwhile
