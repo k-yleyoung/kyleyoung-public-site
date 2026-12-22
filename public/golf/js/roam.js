@@ -3164,7 +3164,7 @@ export class Roam {
   }
 
   setPixelScale() {
-    const h = this.renderer.domElement.height || innerHeight;
+    const h = (this.renderer.domElement.height || innerHeight) * (this.lighting?.scale ?? 1); // the scene may be drawn smaller (city-lighting.js)
     this.vviews.setPixelScale(h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)));
   }
 

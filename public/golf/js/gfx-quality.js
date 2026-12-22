@@ -8,7 +8,11 @@ function halton(index, base) {
   return r;
 }
 
-/** Sub-pixel camera offsets for temporal anti-aliasing, centred on the pixel. */
+/**
+ * Sub-pixel camera offsets for temporal anti-aliasing, centred on the pixel. A scene drawn smaller than the picture
+ * needs more of them, so every pixel of the picture gets samples close to its centre (JITTER, 16).
+ */
+export const JITTER = Object.freeze(Array.from({ length: 16 }, (_, i) => Object.freeze([halton(i + 1, 2) - .5, halton(i + 1, 3) - .5])));
 export const HALTON = Object.freeze(Array.from({ length: 8 }, (_, i) => Object.freeze([halton(i + 1, 2) - .5, halton(i + 1, 3) - .5])));
 
 export const GFX_TIERS = Object.freeze({
@@ -24,7 +28,8 @@ export const GFX_TIERS = Object.freeze({
   // WebGPU: cascaded shadows, AO, aerial perspective, TAA, auto-exposure, bloom, motion blur.
   high: Object.freeze({
     sky: 14,
-    webgpu: Object.freeze({ taa: true, motionBlur: true, farShadowEvery: 3 }),
+    // The scene is drawn at `scale` of the picture's width and height; temporal anti-aliasing rebuilds the rest.
+    webgpu: Object.freeze({ taa: true, scale: .8, motionBlur: true, farShadowEvery: 3 }),
     // The WebGL fallback: FXAA in the final pass instead of 4x MSAA.
     webgl: Object.freeze({ samples: 0, bloomLevels: 5, ao: true }),
   }),
