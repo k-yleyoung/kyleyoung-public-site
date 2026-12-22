@@ -170,17 +170,24 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
         imp: [s, (h - crownH * .45) / h, 0, 0],
       };
   }
-  const records = (bucket) => {
-    if (bucket.recs) return bucket.recs;
-    bucket.bounds = new THREE.Sphere();
-    bucket.recs = bucket.idx.map((i) => {
-      const record = makeRecord(i);
+  // A bucket's records are made a few trees at a time: a wooded one holds several hundred, and a row of them comes into
+  // range together (50 to 100 ms). False if there is more to do at the deadline.
+  function makeRecords(bucket, deadline) {
+    if (!bucket.half) {
+      bucket.half = [];
+      bucket.bounds = new THREE.Sphere();
+    }
+    const { half, idx } = bucket;
+    while (half.length < idx.length) {
+      const record = makeRecord(idx[half.length]);
       bucket.bounds.union(record.bounds);
-      return record;
-    });
-    return bucket.recs;
-  };
-
+      half.push(record);
+      if (half.length % 16 === 0 && performance.now() >= deadline) return false;
+    }
+    bucket.recs = half;
+    bucket.half = null;
+    return true;
+  }
   const group = new THREE.Group();
   group.name = 'trees';
   group.userData.vegetation = true;
@@ -286,21 +293,40 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
     return true;
   }
 
-  function refill(x, z, camera = null) {
-    hiddenDirty = false;
+  const bucketDistance = (bucket, x, z) =>
+    Math.hypot(Math.max(bucket.x0 - x, 0, x - bucket.x0 - TILE), Math.max(bucket.z0 - z, 0, z - bucket.z0 - TILE));
+
+  /** Makes the records that a refill around (x, z) needs, and those `ahead` metres further on. False if not finished. */
+  function prepare(x, z, deadline = Infinity, ahead = 150) {
+    const missing = [];
+    for (const bucket of buckets.values()) {
+      const distance = bucket.recs ? Infinity : bucketDistance(bucket, x, z);
+      if (distance <= range + ahead) missing.push({ bucket, distance });
+    }
+    missing.sort((a, b) => a.distance - b.distance);
+    for (const { bucket } of missing) {
+      if (performance.now() >= deadline || !makeRecords(bucket, deadline)) return false;
+      tilesBuilt++;
+    }
+    return true;
+  }
+
+  // `recordMs` limits the time for new records, for a refill in a visible frame. After a jump the rest of the trees
+  // follow in the next frames, nearest first.
+  function refill(x, z, camera = null, recordMs = Infinity) {
+    hiddenDirty = !prepare(x, z, performance.now() + recordMs, 0);
     resident = sweeping ? panning : resting;
     culled = !!camera;
     if (camera) frustum.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const mesh of all) mesh.count = 0;
     active = 0;
     for (const bucket of buckets.values()) {
-      const d = Math.hypot(Math.max(bucket.x0 - x, 0, x - bucket.x0 - TILE), Math.max(bucket.z0 - z, 0, z - bucket.z0 - TILE));
+      const d = bucketDistance(bucket, x, z);
       if (d > range) { if (bucket.recs && d > range + 600) { bucket.recs = null; tilesBuilt--; } continue; }
-      if (!bucket.recs) tilesBuilt++;
+      if (!bucket.recs) continue;
       active++;
-      const rows = records(bucket);
       if (camera && !inView(bucket.bounds)) continue;
-      for (const tr of rows) {
+      for (const tr of bucket.recs) {
         if (hidden.size && hidden.has(tr.i)) continue;
         const distanceSq = (tr.x - x) ** 2 + (tr.z - z) ** 2;
         if (distanceSq > rangeSq || (camera && !inView(tr.bounds))) continue;
@@ -452,7 +478,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
     }
   }
 
-  function update(camera, time) {
+  function update(camera, time, recordMs) {
     materials.shared.uTime.value = time;
     veg.uVegTime.value = time;
     updateSeason();
@@ -486,7 +512,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
       if (!hiddenDirty && !culled && last.distanceToSquared(position) < refillDistance ** 2) return;
     }
     last.copy(position);
-    refill(position.x, position.z, camera.isCamera ? camera : null);
+    refill(position.x, position.z, camera.isCamera ? camera : null, recordMs);
   }
 
   // worldview exposes this object as view.trees: the removal API rides along with it.
@@ -494,7 +520,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
     isHidden: (i) => hidden.has(i), speciesOf: (i) => SPECIES[kinds[i]]?.id };
   const speciesCounts = () => Object.fromEntries(SPECIES.map((sp, s) => [sp.id, perSpecies[s]]));
   return {
-    group, update, refill, material: materials.near, materials, trees, hideTree, showTree, fallTree, treeModel, setTreeBurn, treeBurn,
+    group, update, refill, prepare, material: materials.near, materials, trees, hideTree, showTree, fallTree, treeModel, setTreeBurn, treeBurn,
     setCloud: weatherSurfaceLight(materials.shared),
     setWind(wind) { setVegWind(wind?.[0] ?? wind?.x ?? 0, wind?.[1] ?? wind?.z ?? 0); },
     setSeason(value) { setVegCalendar(resolveSeason(value)); lastSnow = -1; updateSeason(); },
