@@ -4,6 +4,20 @@
 // (town-progress.js `goals`), so a goal's reward and a landmark's finder's fee are each paid once.
 
 /**
+ * What to press, by device. Mission text says {use}, {horn}, {phone} or {map} ({Use} to open a sentence) and
+ * forDevice() fills it in. On a phone the action button carries the prompt itself, so it has no name of its own (touch.js).
+ */
+const CONTROLS = Object.freeze({
+  keys: { use: 'press E', horn: 'honk (B)', phone: 'press N', map: 'press M or click the minimap' },
+  pad: { use: 'press Y', horn: 'honk (press the left stick)', phone: 'hold up on the D-pad', map: 'press Start, then City map' },
+  touch: { use: 'tap the action button', horn: 'tap Horn', phone: 'tap the phone button', map: 'tap the minimap' },
+});
+export const forDevice = (text, device) => text.replace(/\{(\w)(\w*)\}/g, (all, first, rest) => {
+  const words = (CONTROLS[device] ?? CONTROLS.keys)[first.toLowerCase() + rest];
+  return !words ? all : first < 'a' ? words[0].toUpperCase() + words.slice(1) : words;
+});
+
+/**
  * `done(s)` reads a snapshot of the player's progress (see `goalSnapshot` in city-goals-view.js).
  * `where` is a place the HUD marks and routes to: an atlas place id (`place`), a landmark (`landmark`)
  * or a street-job stop (`stop`), the nearest open fare (`fare`) or the nearest town job (`job`). Starter
@@ -11,16 +25,16 @@
  */
 export const GOALS = Object.freeze([
   { id: 'cora', title: 'Help Cora at the clubhouse', reward: 50, starter: true,
-    hint: 'Walk to Cora at the Park & Putt sign and press E. Take the club pickup to Simpson Park and bring the sign kit back.',
+    hint: 'Walk to Cora at the Park & Putt sign and {use}. Take the club pickup to Simpson Park and bring the sign kit back.',
     done: (s) => s.teeDone },
   { id: 'phone', title: 'Check your phone', reward: 20, starter: true,
-    hint: 'Press N (or the phone button) to take out your phone. Messages, Maps, cabs and the bank live there.',
+    hint: '{Phone} to take out your phone. Messages, Maps, cabs and the bank live there.',
     done: (s) => s.phoneOpened },
   { id: 'map', title: 'Open the city map', reward: 20, starter: true,
-    hint: 'Press M or click the minimap. Pick any place to set a GPS route or call a cab there.',
+    hint: '{Map}. Pick any place to set a GPS route or call a cab there.',
     done: (s) => s.mapOpened },
   { id: 'fare', title: 'Earn your first fare', reward: 40, starter: true, where: { stop: 'club' },
-    hint: 'Walk up to Nora by the Country Club bay and press E, or stop a car in the marked bay and honk. Menu → Street jobs lists every fare.',
+    hint: 'Walk up to Nora by the Country Club bay and {use}, or stop a car in the marked bay and {horn}. Menu → Street jobs lists every fare.',
     done: (s) => s.streetTrips >= 1 },
   { id: 'slicedBread', title: 'Visit the Home of Sliced Bread', reward: 50, starter: true, where: { landmark: 'slicedBread' },
     hint: 'Chillicothe sold the world’s first sliced bread in 1928. Find the welcome center downtown.',
@@ -56,7 +70,7 @@ export const GOALS = Object.freeze([
     hint: 'If police see you, break their line of sight, then leave the red search circle. Waples Street Body & Paint gives a car new plates for $40.',
     done: (s) => s.escapes >= 1 },
   { id: 'flight', title: 'Fly over Chillicothe', reward: 60, where: { place: 'airport' },
-    hint: 'Menu → Town guide → Airport takes you straight up, or walk up to a parked plane at the airport and press E.',
+    hint: 'Menu → Town guide → Airport takes you straight up, or walk up to a parked plane at the airport and {use}.',
     done: (s) => s.flights >= 1 },
   { id: 'home', title: 'Get the keys to a home', reward: 150, where: { place: 'realty' },
     hint: 'Browse listings in the phone’s Homes app or at Gaslight Real Estate, then buy your first place.',
@@ -124,7 +138,7 @@ export const LANDMARKS = Object.freeze([
   { id: 'airport', name: 'Chillicothe Municipal Airport', atlas: 'airport',
     radius: 40,
     clue: 'A runway, hangars and planes you can fly.',
-    fact: 'Walk up to a parked plane and press E to fly over town.' },
+    fact: 'Walk up to a parked plane and {use} to fly over town.' },
 ]);
 
 export const LANDMARK_FEE = 25;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
 import { distanceText, drivingInstruction } from './city-navigation.js';
+import { forDevice } from './city-goals.js';
 import { h } from './hud-roam.js';
 import { hasStop, situatedPlan, streetJobJourney, streetJobPlans, visitPlan } from './street-job-plans.js';
 import { RIDERS, freshRider, giftOpen, lastRide, nextVisit, riderFarewell, riderFor, riderLines, riderStanding, riderVisit } from './street-riders.js';
@@ -398,8 +399,7 @@ export class StreetJobs {
     if (!plan || this.startReason()) { this.hailed = null; return; }
     if (this.hailed !== plan) {
       this.hailed = plan;
-      const how = { pad: 'Honk (press the left stick)', touch: 'Tap the horn' }[r.device] ?? 'Honk (B)';
-      r.hud.showJobLine((plan.type === 'ride' ? plan.rider + ' needs a ride: ' : 'Parcel waiting: ') + plan.name + ', $' + this.pays(this.trip(plan)).join('–$') + '. ' + how + ' to take it.', 8);
+      r.hud.showJobLine((plan.type === 'ride' ? plan.rider + ' needs a ride: ' : 'Parcel waiting: ') + plan.name + ', $' + this.pays(this.trip(plan)).join('–$') + forDevice('. {Horn} to take it.', r.device), 8);
     }
     if (honked) this.start(plan);
   }
@@ -566,10 +566,8 @@ export class StreetJobs {
     if (!this.active) {
       if (this.result && r.time < this.result.until) return this.result;
       if (this.retry && r.time < this.retry.until && !this.startReason()) {
-        const how = r.player.mode === 'vehicle' ? { pad: 'Honk', touch: 'Tap the horn' }[r.device] ?? 'Honk (B)'
-          : { pad: 'Press Y', touch: 'Tap Use' }[r.device] ?? 'Press E';
         return { title: this.retry.plan.name, result: true, clock: streetJobTime(this.retry.until - r.time), colour: COLORS[this.retry.plan.type],
-          text: how + ' to try again from ' + this.retry.plan.stops[this.retry.from.index].name + '.' };
+          text: forDevice(r.player.mode === 'vehicle' ? '{Horn}' : '{Use}', r.device) + ' to try again from ' + this.retry.plan.stops[this.retry.from.index].name + '.' };
       }
       return null;
     }

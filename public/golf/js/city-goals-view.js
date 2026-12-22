@@ -5,7 +5,7 @@
 import { RIDERS, giftOpen } from './street-riders.js';
 import { h } from './hud-roam.js';
 import { distanceText, drivingInstruction } from './city-navigation.js';
-import { GOALS, LANDMARKS, LANDMARK_FEE, RANKS, currentGoal, goalPoints, landmarksNear, newlyDone, rankFor, suggestGoal } from './city-goals.js';
+import { GOALS, LANDMARKS, LANDMARK_FEE, RANKS, currentGoal, forDevice, goalPoints, landmarksNear, newlyDone, rankFor, suggestGoal } from './city-goals.js';
 import { DAY_BONUS, dayCounts, dayNumber, dayProgress } from './town-tally.js';
 import { streetJobCount } from './street-jobs.js';
 import { streetJobStop } from './street-job-plans.js';
@@ -19,9 +19,9 @@ const btn = (text, onclick, disabled = false, primary = false) =>
 
 /** Short HUD instructions, per input device where the control differs. */
 const TASKS = {
-  phone: { keys: 'Press N to take out your phone.', pad: 'Hold up on the D-pad to take out your phone.', touch: 'Tap the phone button to take out your phone.' },
+  phone: '{Phone} to take out your phone.',
   map: { keys: 'Press M to open the city map.', pad: 'Press Start, then City map.', touch: 'Tap the minimap to open the city map.' },
-  fare: { keys: 'Press E beside Nora at the bay, or stop in it and honk (B).', pad: 'Press Y beside Nora at the bay, or stop in it and honk.', touch: 'Tap Use beside Nora at the bay, or stop in it and honk.' },
+  fare: '{Use} beside Nora at the bay, or stop in it and {horn}.',
   slicedBread: { keys: 'Drive downtown to the welcome center, or press M, pick it and ride a cab.', pad: 'Drive downtown to the welcome center, or open the map, pick it and ride a cab.',
     touch: 'Drive downtown to the welcome center, or tap the minimap, pick it and ride a cab.' },
   townJob: 'Menu → Goals → Jobs lists the nearest job first.',
@@ -318,7 +318,7 @@ export class CityGoals {
     if (!l) return;
     r.hud.toast('Landmark discovered · ' + l.name + (delta ? ' · +$' + delta : ''), 'good');
     r.sfx?.('pickup', 0.6);
-    r.phone?.text?.('Chillicothe Landmarks', l.name + ': ' + l.fact, null, { silent: true });
+    r.phone?.text?.('Chillicothe Landmarks', l.name + ': ' + forDevice(l.fact, r.device), null, { silent: true });
   }
 
   /** Text about the next starter goal, from the person who would tell you about it. */
@@ -386,14 +386,12 @@ export class CityGoals {
     if (goal.where?.fare) {
       const { fare: plan } = this.nearest(goal.where);
       if (plan) {
-        const how = { pad: 'press Y', touch: 'tap Use' }[this.r.device] ?? 'press E';
         return 'Nearest: ' + (goal.where.fare === 'rider' ? plan.rider + ', ' : '') + plan.name + ' at ' + plan.stops[0].name + ', $' + this.r.streetJobs.pays(this.r.streetJobs.trip(plan)).join('–$')
-          + '. Walk up and ' + how + ', or stop in the bay and honk.';
+          + forDevice('. Walk up and {use}, or stop in the bay and {horn}.', this.r.device);
       }
     }
     const t = TASKS[goal.id];
-    if (!t) return goal.hint;
-    return typeof t === 'string' ? t : t[this.r.device] ?? t.keys;
+    return forDevice(!t ? goal.hint : typeof t === 'string' ? t : t[this.r.device] ?? t.keys, this.r.device);
   }
 
   progress(goal) {
@@ -416,7 +414,7 @@ export class CityGoals {
     if (!goal || (goal.id === 'cora' && r.teeFavor && !r.teeFavor.unlocked)) return null; // First Tee Favor guides itself
     const index = GOALS.indexOf(goal) + 1;
     const pos = this.where(goal);
-    const base = { title: (idea ? (idea.day ? 'Today · ' : 'Next · ') : '') + goal.title, text: idea?.day || idea?.landmark ? (goal.where?.fare || goal.where?.job ? this.task(goal) : goal.hint) : this.task(goal),
+    const base = { title: (idea ? (idea.day ? 'Today · ' : 'Next · ') : '') + goal.title, text: idea?.day || idea?.landmark ? (goal.where?.fare || goal.where?.job ? this.task(goal) : forDevice(goal.hint, r.device)) : this.task(goal),
       active: true, personalRoute: true, colour: COLOUR, goal: goal.id };
     if (!pos) return { ...base, detail: this.progress(goal) ?? (index ? 'Goal ' + index + ' · $' : '$') + goal.reward };
     const direct = Math.hypot(p.x - pos[0], p.z - pos[1]);
@@ -496,7 +494,7 @@ export class CityGoals {
       content.push(h('article', { class: 'town-row', 'data-goal': goal.id, style: claimed ? 'opacity:.62' : '' },
         h('div', {},
           h('strong', { text: (claimed ? '✓ ' : '') + goal.title + ' · $' + goal.reward }),
-          h('p', { text: goal.hint }),
+          h('p', { text: forDevice(goal.hint, this.r.device) }),
           progress ? h('small', { text: progress }) : null),
         claimed ? h('small', { text: 'Done' })
           : idea?.id === goal.id ? btn('Something else', () => { this.skip(); this.town.guide(); })
@@ -508,7 +506,7 @@ export class CityGoals {
       const seen = goals.landmarks.includes(l.id);
       const pos = this.spots.get(l.id);
       content.push(h('article', { class: 'town-row', 'data-landmark': l.id },
-        h('div', {}, h('strong', { text: seen ? '✓ ' + l.name : '? Undiscovered' }), h('p', { text: seen ? l.fact : l.clue })),
+        h('div', {}, h('strong', { text: seen ? '✓ ' + l.name : '? Undiscovered' }), h('p', { text: seen ? forDevice(l.fact, this.r.device) : l.clue })),
         seen && pos ? btn('Mark', () => {
           this.town.waypoint = pos.slice(0, 2);
           this.town.close();

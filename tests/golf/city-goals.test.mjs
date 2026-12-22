@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  GOALS, LANDMARKS, LANDMARK_FEE, RANKS, currentGoal, emptyGoals, goalAction, goalPoints, landmarksNear, newlyDone, rankFor, readGoals, suggestGoal,
+  GOALS, LANDMARKS, LANDMARK_FEE, RANKS, currentGoal, emptyGoals, forDevice, goalAction, goalPoints, landmarksNear, newlyDone, rankFor, readGoals, suggestGoal,
 } from '../../public/golf/js/city-goals.js';
-import { goalSnapshot } from '../../public/golf/js/city-goals-view.js';
+import { CityGoals, goalSnapshot } from '../../public/golf/js/city-goals-view.js';
 import { LocalWallet } from '../../public/golf/js/roam-economy.js';
 import { emptyTown, readTown } from '../../public/golf/js/town-progress.js';
 
@@ -137,4 +137,19 @@ test('a cracked vault counts as a town job, and a replayed edition does not take
   const snap = goalSnapshot(emptyGoals(), roam(true), town, session(), []);
   assert.equal(snap.townJobs, 1);
   assert.equal(snap.tapeChapter, 5);
+});
+
+test('goals, tasks and landmark notes name the controls of the device in hand', () => {
+  const page = (device) => Object.assign(Object.create(CityGoals.prototype), { r: { device, time: 0, player: { x: 0, z: 0 }, streetJobs: null }, town: { state: emptyTown(), nearestJob: () => null } });
+  for (const device of ['keys', 'pad', 'touch']) {
+    const said = [...GOALS.map((g) => page(device).task(g)), ...GOALS.map((g) => forDevice(g.hint, device)), ...LANDMARKS.map((l) => forDevice(l.fact, device))];
+    for (const text of said) {
+      assert.doesNotMatch(text, /[{}]/, text);
+      if (device !== 'keys') assert.doesNotMatch(text, /\b(press|hold) (E|N|M|B)\b|\(B\)|\bclick\b/i, device + ': ' + text);
+      if (device === 'touch') assert.doesNotMatch(text, /\bpress\b|D-pad|tap Use/i, text);
+    }
+  }
+  assert.equal(forDevice('{Use} beside Nora, or {horn}.', 'touch'), 'Tap the action button beside Nora, or tap Horn.');
+  assert.equal(forDevice('{Use} beside Nora, or {horn}.', 'keys'), 'Press E beside Nora, or honk (B).');
+  assert.equal(forDevice('{nothing}', 'touch'), '{nothing}');
 });
