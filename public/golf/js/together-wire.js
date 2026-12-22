@@ -1,4 +1,4 @@
-// What two players' games tell each other about things done together: a horn, an emote, who rides in whose car,
+// What two players' games tell each other about things done together: a horn, a crash, an emote, who rides in whose car,
 // a street race, a crew's shared mark. Everything travels as one kind of live event, {k: 'tg', a: <action>, …}.
 // A relay that does not know it passes it to everyone, and a game that does not know it ignores it. A newer relay
 // (server.mjs relayTogether) delivers one with `to` only to that player, and a mark only to the crew. Text never travels here.
@@ -31,6 +31,7 @@ export function cleanTogether(msg) {
       return typeof msg.v === 'string' && VEHICLE.test(msg.v) && int(msg.s, 1, 7) ? { a: 'ride', to, v: msg.v, s: msg.s } : null;
     case 'off': return to ? { a: 'off', to } : null;
     case 'met': return to ? { a: 'met', to } : null;
+    case 'bump': return to && typeof msg.v === 'string' && VEHICLE.test(msg.v) && int(msg.s, 30, 900) && int(msg.n, -3142, 3142) ? { a: 'bump', to, v: msg.v, s: msg.s, n: msg.n } : null;
     case 'pay': return to && int(msg.s, 1, PAY_MAX) ? { a: 'pay', to, s: msg.s } : null;
     case 'mark':
       if (msg.p === null) return { a: 'mark', to, p: null };

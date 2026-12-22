@@ -885,6 +885,7 @@ export class Roam {
       const wasAir = v.air || 0;
       hits = flown ? [] : vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
         snow: this.roadSnow, wetness: this.systems.weather.wetness, assist: true, ...this.destruct?.near(v) }).hits;
+      if (this.together?.struck) hits.push(...this.together.takeStruck(v)); // another player's car ran into this one
       if (v.air > 0) this.airPeak = Math.max(this.airPeak || 0, v.air);
       else if (this.airPeak) {
         const peak = wasAir > 0 ? this.airPeak : 0;
@@ -930,7 +931,7 @@ export class Roam {
         const strength = Math.max(h.absorbed ?? h.speed, (h.scrape ?? 0) * .32);
         if (strength > impact) { impact = strength; strongest = h; }
         this.emit('hit', { by: 'me', target: h.kind, id: h.id, speed: h.speed, vehicleId: v.id,
-          kind: h.kind === 'vehicle' ? 'vehicle' : 'world', damage: 0, weapon: 'vehicle', point: [v.x, v.y + 1, v.z], from: [v.x, v.y + 1, v.z] });
+          kind: h.kind === 'vehicle' ? 'vehicle' : 'world', damage: 0, weapon: 'vehicle', nx: h.nx, nz: h.nz, point: [v.x, v.y + 1, v.z], from: [v.x, v.y + 1, v.z] });
       }
     }
     if (impact > 0 && this.time >= this.impactAt + 0.23) {

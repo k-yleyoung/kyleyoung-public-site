@@ -112,6 +112,36 @@ test('coming, leaving and coming back are announced once each, and not those alr
   assert.deepEqual(a.shown, ['Guest 3 joined the city', 'Guest 3 left the city']);
 });
 
+test('a car that is run into is pushed and damaged in its own driver’s game', () => {
+  const setup = () => {
+    const p = pair();
+    car('park:1', 'p1', p.a, p.b); car('park:2', 'p2', p.a, p.b);
+    for (const g of [p.a, p.b]) { Object.assign(g.roam.vehicles.get('park:1'), { x: 0, heading: Math.PI / 2, speed: 14, lat: 0 }); Object.assign(g.roam.vehicles.get('park:2'), { x: 4.6, heading: 0, speed: 0, lat: 0 }); }
+    p.ram = (speed = 14) => p.a.roam.emit('hit', { by: 'me', target: 'vehicle', id: 'park:2', speed, vehicleId: 'park:1', weapon: 'vehicle', nx: -1, nz: 0 });
+    return p;
+  };
+  let p = setup();
+  p.ram();
+  const v = p.b.roam.vehicles.get('park:2'), hits = p.b.t.takeStruck(v);
+  assert.equal(p.b.t.struck, null);
+  assert.equal(hits.length, 1);
+  assert.ok(Math.abs(hits[0].speed - 14) < 0.2, 'closing at ' + hits[0].speed);
+  assert.ok(v.lat > 4 && v.lat < 12, 'pushed east, to its right: ' + v.lat);
+  assert.ok(v.health < 100 && v.health > 60, 'health ' + v.health);
+  p.ram();
+  assert.equal(p.b.t.struck, null, 'one crash counts once');
+  p.step();
+  p.ram(80);
+  assert.ok(p.b.t.struck.speed <= 14 + v.lat + 3.1, 'no harder than that car was going');
+  // Refused: the car is elsewhere, on school grounds, the driver blocked, or another car is meant.
+  p = setup(); p.b.roam.vehicles.get('park:1').x = -30; p.ram(); assert.equal(p.b.t.struck, null, 'too far away');
+  p = setup(); p.b.roam.world.safeZoneAt = () => ({ kind: 'school' }); p.ram(); assert.equal(p.b.t.struck, null, 'school grounds');
+  p = setup(); p.b.net.social.blocked.add('guest-p1'); p.ram(); assert.equal(p.b.t.struck, null, 'blocked');
+  p = setup(); p.b.roam.player.vehicleId = null; p.ram(); assert.equal(p.b.t.struck, null, 'not in it any more');
+  p = setup(); p.a.t.peers.clear(); const heard = []; const send = p.a.net.sent; p.a.net.sent = (m) => { heard.push(m); send(m); }; p.ram(); assert.deepEqual(heard, [], 'nothing for an older game');
+  for (const bad of [{ v: 'park:2', s: 5000, n: 0 }, { v: 'x', s: 100, n: 0 }, { v: 'park:2', s: 100, n: 9000 }]) assert.equal(tg({ a: 'bump', to: 'p2', ...bad }), null);
+});
+
 test('a horn is heard near its car only, and never from a blocked player', () => {
   const { a, b, step } = pair();
   car('park:1', 'p2', a, b);

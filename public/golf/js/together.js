@@ -8,8 +8,11 @@ import { guestOf } from './interior-guests.js';
 import { buildingKey, floorKey } from './interior-wire.js';
 import { RideAlong } from './ride-along.js';
 import { StreetRace } from './street-race.js';
+import { canDamage } from './combat.js';
+import { struckBy, VEHICLES } from './vehicle.js';
 
 const HELLO_EVERY = 25; // s
+const CRASH_EVERY = 0.6; // s between two crashes with the same player
 const HORN_EVERY = 0.45;
 const HORN_RANGE = 140; // m
 const LEFT_AFTER = 7; // s without a connection before it counts as leaving
@@ -43,12 +46,15 @@ export class Together {
     this.follow = null;
     this.helloAt = Infinity;
     this.hornAt = this.emoteAt = this.followAt = this.payAt = this.checkAt = -Infinity;
+    this.crashAt = new Map(); // seat id → when the next crash with that player counts
+    this.struck = null; // their crash into my car, for the next step of it (roam.js stepVehicle)
     this.meet = meetFrom(hash);
     this.meetUntil = null;
     this.ride = new RideAlong(this);
     this.race = new StreetRace(this);
     roam.on('tick', (dt) => this.tick(dt));
     roam.on('horn', () => this.horn());
+    roam.on('hit', (e) => this.crashed(e));
     roam.on('job-paid', (e) => this.shareJob(e));
     roam.on('remote-together', ({ msg, remote }) => this.receive(msg, remote));
     net.onChange(() => this.roster());
@@ -101,6 +107,7 @@ export class Together {
     this.peers.delete(id);
     this.acts.delete(id);
     this.marks.delete(id);
+    this.crashAt.delete(id);
     this.ride.forget(id);
     this.race.gone(id);
     if (this.follow === id) this.stopFollowing();
@@ -138,6 +145,7 @@ export class Together {
     if (msg.a === 'ride') { this.ride.receive(msg, remote); return; }
     if (this.blocked(remote)) return;
     if (msg.a === 'horn') this.hear(remote);
+    else if (msg.a === 'bump') this.bumped(msg, remote);
     else if (msg.a === 'em') this.actOf(remote.id).start(msg.e, this.roam.time);
     else if (msg.a === 'off') this.ride.off(remote);
     else if (msg.a === 'race') this.race.receive(msg, remote);
@@ -189,6 +197,42 @@ export class Together {
     if (Math.hypot(v.x - p.x, v.z - p.z) > HORN_RANGE) return;
     const sound = roam.game?.sound;
     if (sound?.listener) sound.horn?.(v, sound.listener);
+  }
+
+  // ---------- one player's car into another's ----------
+  // Each game moves only its own player's car and stops it at the other's, so whoever is run into has to be told.
+
+  /** My car hit something (roam.js 'hit'). */
+  crashed(e) {
+    if (e.target !== 'vehicle' || e.weapon !== 'vehicle' || e.by !== 'me' || !Number.isFinite(e.nx)) return;
+    const v = this.roam.vehicles.get(e.id), id = v?.driver;
+    if (!id || id === this.net.me || !this.peer(id) || this.now < (this.crashAt.get(id) ?? -Infinity)) return;
+    this.crashAt.set(id, this.now + CRASH_EVERY);
+    this.send({ a: 'bump', to: id, v: v.id, s: Math.round(Math.min(90, e.speed) * 10), n: Math.round(Math.atan2(-e.nx, e.nz) * 1000) });
+  }
+
+  /** Another player says they ran into my car: only when their car is at mine, and no faster than it was going. */
+  bumped(msg, remote) {
+    const { roam } = this, v = roam.myVehicle(), o = roam.vehicles.get(remote.vehicleId);
+    if (!v || v.id !== msg.v || !o || o.driver !== remote.id || v.kind === 'heli' || o.kind === 'heli' || this.now < (this.crashAt.get(remote.id) ?? -Infinity)) return;
+    if (v.protected || o.protected || !canDamage(roam.world, v) || !canDamage(roam.world, o)) return;
+    let near = Math.hypot(o.x - v.x, o.z - v.z), fastest = Math.abs(o.speed || 0);
+    for (const { v: at } of remote.vinterp?._samples ?? []) {
+      near = Math.min(near, Math.hypot(at[0] - v.x, at[2] - v.z));
+      fastest = Math.max(fastest, Math.abs(at[6]));
+    }
+    const mine = Math.abs(v.speed || 0), nx = Math.sin(msg.n / 1000), nz = -Math.cos(msg.n / 1000);
+    if (near > (VEHICLES[v.kind].length + VEHICLES[o.kind].length) / 2 + 2 + mine * 0.3) return;
+    const speed = Math.min(msg.s / 10, fastest + mine + 3);
+    if (speed < 3) return;
+    this.crashAt.set(remote.id, this.now + CRASH_EVERY);
+    this.struck = { o, nx, nz, speed };
+  }
+
+  takeStruck(v) {
+    const { o, nx, nz, speed } = this.struck;
+    this.struck = null;
+    return struckBy(v, o, nx, nz, speed);
   }
 
   actOf(id) {
