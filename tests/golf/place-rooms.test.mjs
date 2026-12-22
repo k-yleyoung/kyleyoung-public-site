@@ -206,7 +206,9 @@ test('a big room is built over several street frames, drawn once out of sight an
     assert.ok(frames >= 3 && frames < 9, `${frames} frames to build it`);
     assert.deepEqual(r.lights.at(-1), [1 + LAMPS[0], 0, 1], 'lit as its set is; its own lamp is not counted twice');
     await frame(); assert.equal(drawn.length, 0, 'nothing is drawn before its program has linked');
-    r.linked = true; await frame();
+    r.linked = true; let most = 0;
+    for (let i = 0; i < 20 && rooms.door; i++) { const before = drawn.length; await frame(); most = Math.max(most, drawn.length - before); }
+    assert.equal(most, 1, 'one new program a frame');
     assert.deepEqual(drawn.map(([name]) => name).sort(), Array.from({ length: 9 }, (_, i) => `part ${i}`), 'each object once');
     assert.ok(drawn.every(([, width, target]) => width === 2 && target === null), 'into a corner of the canvas');
     assert.deepEqual([view.z, r.target], [1280, 'post']);

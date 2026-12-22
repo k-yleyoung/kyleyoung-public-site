@@ -96,6 +96,7 @@ export class RoomPrograms {
     this.parts = [];
     this.sets = {}; // by name: { todo: objects still to do, waiting: programs still linking }
     this.linked = new WeakSet();
+    this.drawnWith = new WeakSet(); // programs with a draw behind them
     // Without the extension asking whether a program has linked waits until it has, so it is never asked.
     this.parallel = !!renderer.extensions?.get('KHR_parallel_shader_compile');
     this.ms = 0; // spent in here so far
@@ -234,11 +235,21 @@ export class RoomPrograms {
       return;
     }
     if (!this.done(door.waiting, WORK_MS) && performance.now() < door.until) return;
-    while (door.left.length && performance.now() < end) this.drawOnce(door.left.pop(), door.stage);
+    for (let object, first = false; !first && performance.now() < end && (object = door.left.pop());) {
+      first = this.isNew(object); // one new program a frame: its pipeline is the driver's work, and our clock does not see it
+      this.drawOnce(object, door.stage);
+    }
     if (door.left.length) return;
     this.door = null;
     door.stage.remove(door.room.group);
     queueMicrotask(() => door.enter(door.room)); // not in the middle of a street frame
+  }
+
+  /** Will the object be the first a room draws with one of its programs? */
+  isNew(object) {
+    const programs = [].concat(object.material).map((m) => this.renderer.properties.get(m).currentProgram).filter((p) => p && !this.drawnWith.has(p));
+    for (const p of programs) this.drawnWith.add(p);
+    return programs.length > 0;
   }
 
   /**
