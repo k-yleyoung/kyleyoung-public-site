@@ -971,6 +971,7 @@ export const dec21cRoute14Pass = { ...pass, fit: b => pass.fit(['house', 'garage
   finish(course) {
     pass.finish(course);
     addMissing(course);
+    endLane(course);
   } };
 
 /** The buildings the map lacks go in beside their neighbours, and the trees the scan made of them come out. */
@@ -983,4 +984,12 @@ function addMissing(course) {
   if (!trees.length) return;
   const old = course.photoTreeExclusions ?? [], keys = new Set(old.map(String));
   course.photoTreeExclusions = [...old, ...trees.filter(c => !keys.has(String(c)))];
+}
+
+// The service lane that comes up from the south between the plant and its parking row ended when the west hall was built: the aerial picture
+// shows its paving stop at the hall's south wall, with tyre marks turning there. The map still took it on through the hall to the dock yard.
+const LANE = { id: 852670080, from: [1505.82, 3210.47], pts: [[1505.82, 3210.47], [1506.43, 3200.34], [1505.44, 3115.09], [1505.3, 3092]] };
+function endLane(course) {
+  if (!course?.buildings?.some(b => b?.id === -2114006)) return;
+  course.roads = course.roads?.map(r => r.id === LANE.id && r.pts[0][0] === LANE.from[0] && r.pts[0][1] === LANE.from[1] ? { ...r, pts: LANE.pts, b: -1 } : r);
 }

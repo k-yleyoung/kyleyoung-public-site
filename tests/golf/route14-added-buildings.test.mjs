@@ -39,6 +39,16 @@ test('the scan trees on them are out, and running the pass again adds nothing', 
   assert.equal(course.buildings.length, w.course.buildings.length);
 });
 
+test('the lane that the plant hall closed ends in front of it, and the yard behind it keeps its own way in', () => {
+  const lane = w.course.roads.filter(r => r.id === 852670080), south = lane.find(r => r.pts[0][1] > 3200 && r.pts.at(-1)[1] < 3200);
+  assert.equal(south.b, -1);
+  for (const r of lane) for (let i = 1; i < r.pts.length; i++) for (let t = 0; t <= 1; t += .02) {
+    const [x, z] = [0, 1].map(k => r.pts[i - 1][k] + (r.pts[i][k] - r.pts[i - 1][k]) * t);
+    assert.notEqual(w.buildingAt(x, z)?.id, -2114006, `${x},${z}`);
+  }
+  assert.ok(lane.some(r => r.pts.at(-1)[1] < 2960), 'the piece from the yard to Corporate Drive stays');
+});
+
 test('no other pass claims a building of this one', () => {
   const mine = new Set([...dec21cRoute14Pass.homeIds, ...dec21cRoute14Pass.lightIds]);
   assert.ok(mine.size > 60);
