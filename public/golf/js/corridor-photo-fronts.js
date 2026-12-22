@@ -50,6 +50,7 @@
 // offices the South Jameson/Waples pass left for this one (Waples, Leeper,
 // 1st, Hickory and Gilbert Streets).
 import { ShapeUtils, Vector2 } from 'three';
+import { dairyStreet } from './locust-murals.js';
 import { streetFitReach } from './neighborhood-photo-fits.js';
 
 // ---------------------------------------------------------------------------
@@ -993,7 +994,12 @@ function waplesGreenTrimShop() {
     eave: 3.0, wall: '#eceeec', roofColour: '#dfe3df', trim: green, fascia: green, rake: green, ov: 0.25,
     roof: { type: 'gable', along: 'b', top: 4.4, at: 5.86 }, below: -1.5,
   });
-  const { near, faces: { s } } = shop;
+  const { near, far, faces: { s, e } } = shop;
+  // East side (2084): a porch roof with the shop's board, five overhead doors, the fourth taller under its own roof step.
+  for (const [u, w, h] of [[5.2, 2.85, 2.3], [8.75, 2.75, 2.3], [12.05, 2.55, 2.3], [15.6, 2.3, 2.95], [20.0, 2.4, 2.3]]) { overheadOn(near, e, u, w, h, '#f4f4f1', '#cfd3cf'); far.quad(e, u, 0, w, h, 0.03, '#dfe1de'); for (let i = 0; i < 3; i++) near.quad(e, u + w * (0.18 + i * 0.27), 1.45, 0.3, 0.12, 0.09, '#3a4144'); }
+  near.box(e, 0.2, 2.35, 5.0, 0.12, 1.9, 1.9, '#c9ccc8', 'METALROOF', { bottom: true }); for (const u of [0.35, 5.0]) near.box(e, u, -0.4, 0.09, 2.8, 1.82, 0.09, '#b9bdb9', 'METAL');
+  near.box(e, 1.0, 2.5, 3.4, 0.62, 1.75, 0.06, '#f1efe8', 'PLAIN', { back: true }); near.label(e, 1.1, 2.83, 3.2, 0.24, 1.765, 'JOHNSTON AUTO BODY', '#b5423a').label(e, 1.5, 2.6, 2.4, 0.2, 1.765, '& USED CARS', '#b5423a');
+  doorOn(near, e, 1.6, 0.95, 2.05, '#dfe2df'); windowOn(near, s, 10.4, 0.8, 1.05, 0.95, '#dfe2df', 0.2);
   near.quad(s, 1.07, -0.3, 0.95, 3.3, 0.03, green, 'METAL');
   disk(near, s, 5.93, 3.55, 0.3, '#9fb2a6', 0.04, 6);
   near.box(s, 6.75, 0.3, 0.16, 4.9, 0.25, 0.16, '#f0f1ee');
@@ -1008,11 +1014,20 @@ function leeperBrickOffice() {
   const g = grid([119.31, 2576.4], -0.0057);
   const grey = '#7c7d79', white = '#f0efe9';
   const shop = rectShop(g, [0, 0, 15.91, 29.7], {
-    eave: 3.6, wall: '#70392d', wallMat: 'BRICK', roofColour: '#6d6e72', roofMat: 'SHINGLE', fascia: white, ov: 0.35,
+    eave: 3.6, wall: '#70392d', wallMat: 'BRICK', roofColour: '#b3b4b3', roofMat: 'SHINGLE', fascia: white, ov: 0.35,
     roof: { type: 'gable', along: 'b', top: 6.3 }, gableColour: grey, gableMat: 'SIDING', below: -3.6,
   });
-  const { near, faces: { e, n } } = shop;
+  const { near, far, faces: { e, n, w, s } } = shop;
   near.quad(n, -0.02, -3.6, n.L + 0.04, 7.2, 0.02, grey, 'SIDING');
+  // West and south walls (1369, 2084): charcoal ribbed steel over a concrete base, narrow white sashes with vents under them.
+  const coal = '#514844';
+  for (const f of [w, s]) { near.quad(f, 0, -0.35, f.L, 3.95, 0.025, coal, 'METAL').quad(f, 0, -3.6, f.L, 3.25, 0.03, '#aaa59b', 'CONCRETE'); far.quad(f, 0, -0.35, f.L, 3.95, 0.025, coal, 'METAL'); }
+  for (const u of [6.9, 10.3, 13.4, 16.7, 20.4, 24.2]) windowOn(near, w, u, 0.85, 0.85, 1.95, white, 0.2);
+  for (const u of [5.6, 7.9, 9.4, 11.9, 13.8, 15.4, 18.2, 21.8]) near.box(w, u, 0.1, 1.05, 0.62, 0.05, 0.05, '#dfe0dc', 'LOUVER');
+  for (const [u, y] of [[1.9, -1.4], [4.0, -0.75], [5.9, -0.75]]) near.box(w, u, y, 0.95, 0.95, 0.95, 0.8, '#9b9a90', 'METAL');
+  near.face([s.p(-0.2, 3.55, 0.05), s.p(s.L + 0.2, 3.55, 0.05), s.p(s.L / 2, 6.25, 0.05)], '#eceeed', 'SIDING', s.n);
+  for (const u of [3.2, 9.6]) doorOn(near, s, u, 1.0, 2.1, '#efefec'); windowOn(near, s, 6.7, 0.95, 0.75, 1.35, white, 0.2);
+  near.slab([s.p(-0.4, 0, 0), s.p(11.6, 0, 0), s.p(11.6, 0, 1.6), s.p(-0.4, 0, 1.6)].map(([x, , z]) => [x, z]), -0.05, '#6a4a36', 'WOOD').quad(s, -0.4, 0.05, 12, 0.85, 1.6, '#6a4234', 'LATTICE').box(s, -0.4, 0.88, 12, 0.08, 1.64, 0.08, '#6a4234', 'WOOD').quad(s, -0.4, -1.2, 12, 1.2, 1.55, '#54433a', 'WOOD');
   for (const u of [1.75, 6.05, 9.7, 14.05, 19.0, 23.05, 27.9]) windowOn(near, e, u, 0.9, 0.5, 1.3, '#efeee8', 0.25);
   windowOn(near, e, 16.1, 1.4, 0.6, 0.6, '#efeee8', 0.25);
   for (const [u, w] of [[20.42, 0.82], [25.98, 0.65]]) {
@@ -1126,7 +1141,7 @@ function benskinMotors() {
   boardOn(wing.near, wn, 6.11, 1.55, 1.04, 1.15, '#f6f4ef', ['BENSKIN', 'MOTORS', '& ADV.'], '#222222', 0.04);
   wing.near.box(wn, 6.15, 2.9, 0.25, 0.3, 0.2, 0.18, '#2f3133');
   // Roof board on two posts, facing Washington Street.
-  const sign = group({ near: true }), bf = frame([127.3, 2362.45], [127.3, 2359.55]);
+  const sign = group({ near: true }), bf = frame([128.4, 2361.95], [126.2, 2360.05]);
   for (const u of [0.5, 2.4]) fpost(sign, bf, u, -0.12, 0.14, 3.4, 4.4, '#3a3a3a', 'METAL');
   sign.box(bf, 0, 4.35, 2.9, 1.5, 0.06, 0.2, '#1e1e1e', 'PLAIN', { back: true, bottom: true });
   sign.quad(bf, 0.1, 4.45, 2.7, 1.3, 0.07, '#f3f0e6');
@@ -1279,9 +1294,8 @@ function leeperWhiteShop() {
 
 // North Locust, 994151741 (2172 principal). The Edge-Mar Dairy mural covers
 // the north wall over the pocket park, under four gooseneck lamps; it is
-// reduced here to its main masses (the grey storefronts, brick fronts, the
-// dark trees, the blue-grey sky and the white dairy truck with its red
-// script). The Locust front has a grey shingle mansard with a shingled cheek
+// painted by locust-murals.js: grey storefronts, brick fronts, dark trees, a
+// blue-grey sky and the white dairy truck. The Locust front has a grey shingle mansard with a shingled cheek
 // over wood-grain panels, a narrow window and the shop window, between brick
 // piers.
 function locustMuralBlock() {
@@ -1289,18 +1303,10 @@ function locustMuralBlock() {
   const shop = rectShop(g, [0, 0, 33.45, 6.65], {
     eave: 5.6, wall: '#cfd0c8', wallMat: 'STUCCO', roofColour: '#8e8c86', roofMat: 'MEMBRANE', fascia: '#bdbcb5', ov: 0.05,
   });
-  const { near, faces: { n, w } } = shop;
-  // Mural masses, measured from the west corner (n runs from the east).
-  const m = (u0, u1, y0, y1, c) => near.quad(n, n.L - u1, y0, u1 - u0, y1 - y0, 0.02, c, 'STUCCO');
-  m(0.5, 4.0, 0, 5.4, '#c8cac6'); m(1.2, 2.2, 3.0, 4.6, '#5d6262'); m(2.7, 3.5, 3.0, 4.6, '#5d6262');
-  m(4.0, 15.0, 2.2, 5.4, '#56634f'); m(15.0, 33.0, 2.6, 5.4, '#8796a3'); m(18.0, 25.0, 2.6, 4.3, '#6d6a6a');
-  m(4.0, 7.5, 1.4, 3.6, '#8a4b3d'); m(5.2, 33.0, 0, 1.7, '#d9d7cc');
-  const tu = (u) => n.L - u;
-  near.quad(n, tu(5.2), 0.5, 4.2, 2.0, 0.04, '#ebe9e2');
-  near.quad(n, tu(5.2), 1.15, 4.2, 0.18, 0.05, '#9b2f2a');
-  near.label(n, tu(4.9), 1.55, 2.2, 0.7, 0.06, 'Edge-Mar', '#8c2e2a');
-  near.label(n, tu(4.4), 1.32, 1.2, 0.25, 0.06, 'DAIRY', '#8c2e2a');
-  for (const u of [1.6, 4.3]) near.quad(n, tu(u) - 0.35, 0.15, 0.7, 0.7, 0.05, '#232323');
+  const { near, far, faces: { n, w } } = shop, tu = (u) => n.L - u;
+  // The whole wall is one painting: Locust Street with the Edge-Mar Dairy truck.
+  far.quad(n, 4, .9, 11, 4.4, .02, '#56634f', 'STUCCO'); far.quad(n, 15, 1.4, 11, 3.9, .02, '#4d5a48', 'STUCCO'); far.quad(n, n.L - 5, .3, 4.4, 5.1, .02, '#b9bdbd', 'STUCCO');
+  near.label(n, 0.05, -0.1, n.L - 0.55, 5.65, 0.03, 'Edge-Mar Dairy mural', '#ffffff', { mural: true, drawLettering: dairyStreet });
   near.box(n, n.L - 0.5, 0, 0.5, 6.05, 0.06, 0.06, '#f2f1ec');
   for (const u of [7.0, 14.4, 22.5, 29.5]) {
     near.box(n, tu(u) - 0.04, 5.75, 0.08, 0.08, 1.25, 1.25, '#3b3d3f');

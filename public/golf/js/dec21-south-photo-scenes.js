@@ -486,7 +486,7 @@ function eagleStop() {
   near.box(wf, 0, 2.95, wf.L, 1.45, 0.06, 0.12, fascia, 'METAL', { top: false });
   near.face([wf.p(0, 4.4, 0.06), wf.p(wf.L, 4.4, 0.06), wf.p(wf.L, 5.5, -1.5), wf.p(0, 5.5, -1.5)], seam, 'METALROOF');
   near.slab(walk, 2.95, '#cfcfca', 'PLAIN', [0, -1, 0]);
-  both.slab(walk, 4.4, '#d4d4cf', 'MEMBRANE');
+  near.slab(walk, 4.4, '#d4d4cf', 'MEMBRANE');
   for (const u of [0.3, 4.9, 9.4, 13.6]) near.post(...wf.p(u, 0, 0.3).filter((_, i) => i !== 1), 0.22, 0, 2.95, '#2c2e31', 'METAL');
   // South pier: stone, taller than the fascia, with the On The Fly mark.
   const south = fronts.find(f => f.a[1] > 3660) ?? fronts[0];
@@ -506,7 +506,8 @@ function eagleStop() {
   near.walls(tower, -0.6, 4.4, stone, 'STONE');
   near.walls(tower, 4.4, 7.6, '#9ea2a4', 'METAL');
   const cap = outward(tower).map(([x, z]) => [x + (x - tc[0]) * 0.18, z + (z - tc[1]) * 0.18]);
-  cap.forEach((q, i) => { const r = cap[(i + 1) % 4]; both.face([[q[0], 7.6, q[1]], [r[0], 7.6, r[1]], [tc[0], 9.1, tc[1]]], '#55595c', 'METALROOF', UP); });
+  cap.forEach((q, i) => { const r = cap[(i + 1) % 4]; near.face([[q[0], 7.6, q[1]], [r[0], 7.6, r[1]], [tc[0], 9.1, tc[1]]], '#55595c', 'METALROOF', UP); });
+  far.slab(cap, 7.7, '#55595c', 'METALROOF');
   outward(tower).forEach((q, i, R) => {
     const f = frame(q, R[(i + 1) % 4]);
     if (f.n[0] + f.n[2] * 0 <= 0.3) return;
@@ -526,45 +527,64 @@ function eagleStop() {
     side(0, 3.6, pf.L, 0.95, '#8b1e3f', 'CAR WASH', '#f4f4f1');
     side(0, 1.2, pf.L, 2.3, '#f2f0ec', 'ON THE FLY', '#2a2a2a');
   }
-  return { floorAt: [160, 3643], step: 0, groups: [both.data(), far.data(), near.data()] };
+  // Tall Cenex pole sign behind the shop (crossed from 1791 and 1786: 21.8 m to the top).
+  const tall = group({ at: [129.6, 3640.1] }), tf = frame([129.75, 3642.15], [129.75, 3638.05]);
+  tall.box(tf, 1.83, -1, 0.44, 19.6, 0.07, 0.44, '#8d999f', 'METAL', { top: false, back: true }).box(tf, 0, 18.4, 4.1, 3.4, 0.35, 0.7, '#7f8a8f', 'PLAIN', { back: true, bottom: true });
+  for (const f of [tf, frame([129.45, 3638.05], [129.45, 3642.15])]) {
+    tall.quad(f, 0.1, 18.5, 3.9, 3.2, 0.36, '#e9e8e4');
+    tall.label(f, 0.45, 18.85, 3.2, 2.5, 0.375, 'CENEX', '#ffffff', { drawLettering(g, w, h) {
+      g.fillStyle = '#c7252d'; // two shields, notched where the word crosses them
+      for (const s of [1, -1]) { const x = q => w * (0.5 + s * q); g.beginPath(); g.moveTo(x(0.5), 0); g.lineTo(x(0.2), 0); g.quadraticCurveTo(x(0.03), h * 0.2, x(0.03), h * 0.5); g.quadraticCurveTo(x(0.03), h * 0.8, x(0.2), h); g.lineTo(x(0.5), h); g.closePath(); g.fill(); }
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${h * 0.4}px Arial, sans-serif`; g.lineWidth = h * 0.05; g.strokeStyle = '#c7252d'; g.strokeText('CENEX', w / 2, h * 0.52, w * 0.94);
+      g.fillStyle = '#ffffff'; g.fillText('CENEX', w / 2, h * 0.52, w * 0.94);
+    } });
+  }
+  return { floorAt: [160, 3643], step: 0, groups: [both.data(), far.data(), near.data(), tall.data()] };
 }
 site(618715458, { height: [4.4, 5.5], street: 'North Washington Street', camera: [212.22, 3641.84], maxDistance: 75, views: [1791, 1793],
   kind: 'commercial', at: [167.06, 3637.74], build: eagleStop });
 
+const CENEX = [[186.7, 3613.8], [190.4, 3602], [179, 3586.6], [165.6, 3588.4], [163, 3600.2], [174.4, 3615.7]];
 function cenexCanopy() {
-  const both = group(), near = group({ near: true });
-  // Matte paint: the ribbed metal finish's sheen turned this red pink. (Seen
-  // as a thin band against a bright sky, 1791 still shows it raspberry: the
-  // same red reads red against a wall, and an unlit board of it reads just as
-  // pink there, so the rest comes from the frame's sky glow, not the paint.)
-  const red = '#c22a2c';
-  const f0 = [166.5, 3620.5], f1 = [190.5, 3600.5];
-  const front = frame(f0, f1), n = [front.t[2], -front.t[0]]; // toward the back (north-west)
-  const back = q => [q[0] + n[0] * 13, q[1] + n[1] * 13];
-  const ring = outward([f0, f1, back(f1), back(f0)]);
-  both.slab(ring, 6.0, '#e9e9e6', 'METALROOF');
-  near.slab(ring, 4.95, '#f2f2ef', 'PLAIN', [0, -1, 0]);
-  ring.forEach((a, i) => {
-    const f = frame(a, ring[(i + 1) % 4]);
-    both.quad(f, 0, 4.95, f.L, 1.05, 0, red, 'PLAIN');
-    near.quad(f, 0, 5.38, f.L, 0.12, 0.012, '#f4f4f1');
+  // A long hexagon (corners crossed from 1786 and 1791, and matching the roof's LiDAR returns), pointed toward the
+  // street, with a narrow link roof back to the shop's tower.
+  const both = group(), near = group({ near: true }), far = group({ far: true }), red = '#b3222b', y0 = 4.95, h = 1.05;
+  const ring = outward(CENEX);
+  both.slab(ring, y0 + h, '#e9e9e6', 'METALROOF'); near.slab(ring, y0, '#f2f2ef', 'PLAIN', [0, -1, 0]);
+  const same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.05;
+  ring.forEach((p, i) => {
+    const f = frame(p, ring[(i + 1) % ring.length]); both.quad(f, 0, y0, f.L, h, 0, red, 'PLAIN');
+    // White corner fields with a curved edge; the two street faces also carry the red mark and the blue sweep.
+    const corner = (left, w, mark) => {
+      const at = u => left ? u : f.L - u, arc = Array.from({ length: 7 }, (_, k) => [w + 1.5 * Math.cos((k * Math.PI) / 12), (h * k) / 6]);
+      const field = [[0, 0], ...arc, [0, h]].map(([u, v]) => f.p(at(u), y0 + v, 0.015)); near.face(field, '#f4f4f1', 'PLAIN', f.n);
+      if (!mark) return;
+      for (let k = 0; k < 6; k++) near.face([[arc[k][0], arc[k][1]], [arc[k][0] + 0.75, arc[k][1]], [arc[k + 1][0] + 0.75, arc[k + 1][1]], [arc[k + 1][0], arc[k + 1][1]]].map(([u, v]) => f.p(at(u), y0 + v, 0.02)), '#2f6db5', 'PLAIN', f.n);
+      const u = left ? 1.6 : f.L - 3.4;
+      near.quad(f, u, y0 + 0.12, 1.8, h - 0.24, 0.025, '#c7252d').label(f, u + 0.08, y0 + 0.3, 1.64, 0.45, 0.035, 'CENEX', '#ffffff');
+    };
+    const east = same(p, CENEX[0]) || same(p, CENEX[1]), street = [p, ring[(i + 1) % ring.length]];
+    const has = q => street.some(r => same(r, q));
+    if (has(CENEX[1]) && has(CENEX[2])) corner(same(p, CENEX[1]), 3.6, true);
+    else if (has(CENEX[0]) && has(CENEX[5])) corner(same(p, CENEX[0]), 3.6, true);
+    else if (east) { corner(true, 0.9); corner(false, 0.9); }
+    else if (has(CENEX[3])) corner(same(p, CENEX[3]), 0.8);
   });
-  // Mark on the street face: a white field with a blue sweep and the name.
-  const sf = frame(f0, f1);
-  const markAt = (f, u) => {
-    near.quad(f, u, 4.97, 5.0, 1.0, 0.02, '#f6f6f3');
-    near.face([f.p(u, 4.97, 0.03), f.p(u + 1.1, 4.97, 0.03), f.p(u + 0.2, 5.97, 0.03), f.p(u, 5.97, 0.03)], '#1f4f9c');
-    near.label(f, u + 2.1, 5.15, 1.9, 0.62, 0.035, 'CENEX', '#c7252d');
-  };
-  const street = ring.map((a, i) => frame(a, ring[(i + 1) % 4])).find(f => f.L > 20 && Math.abs(f.n[0] * -0.64 + f.n[2] * -0.77) > 0.9 && f.n[2] > 0) ?? sf;
-  markAt(street, 7.5);
-  // Columns and fuel islands.
-  for (const u of [5, 12.5, 20, 27]) for (const v of [3.6, 9.4]) {
-    const [x, , z] = frame(f0, f1).p(u, 0, -v);
-    near.post(x, z, 0.45, 0, 4.95, '#c9cbcb', 'METAL');
-    near.prism([[x - 0.9, z - 0.35], [x - 0.3, z - 0.35], [x - 0.3, z + 0.35], [x - 0.9, z + 0.35]], 0, 1.8, '#e7e7e3', 'METAL', { top: true });
+  const link = outward([[170.9, 3622], [174, 3625.2], [184, 3614.9], [177, 3615.6]]);
+  both.slab(link, 5.6, '#e9e9e6', 'METALROOF').walls(link, 4.95, 5.6, red, 'PLAIN'); near.slab(link, 4.95, '#f2f2ef', 'PLAIN', [0, -1, 0]);
+  // Round white columns in two rows of four across the roof and a pair under each point, with the pumps between them.
+  const at = (d, e) => [190.4 - 0.65 * d + 0.76 * e, 3602 - 0.76 * d - 0.65 * e], round = (g, [x, z], r, a, b, c, n) =>
+    g.prism(Array.from({ length: n }, (_, k) => [x + r * Math.cos((k * 2 * Math.PI) / n), z + r * Math.sin((k * 2 * Math.PI) / n)]), a, b, c, 'METAL', { top: false });
+  for (const [d, row] of [[5, [-3.5, -8, -13, -17.5]], [14.3, [-3.5, -8, -13, -17.5]], [-1.6, [-9.3, -11.9]], [21.2, [-9.3, -11.9]]]) for (const e of row) {
+    round(near, at(d, e), 0.2, -0.5, y0, '#eceeec', 8); far.post(...at(d, e), 0.36, -0.5, y0, '#eceeec', 'METAL', false);
   }
-  return { floorAt: [178, 3606], step: 0, groups: [both.data(), near.data()] };
+  for (const d of [5, 14.3]) for (const e of [-5.7, -10.5, -15.3]) {
+    const [x, z] = at(d, e), f = frame(at(d + 0.42, e - 0.55), at(d + 0.42, e + 0.55));
+    near.post(x, z, 1.5, -0.5, 0.14, '#b9b7b0', 'CONCRETE');
+    near.box(f, 0, 0.14, f.L, 1.75, 0, 0.84, '#dfe1de', 'PLAIN', { back: true }).box(f, -0.05, 1.89, f.L + 0.1, 0.3, 0.05, 0.94, red, 'PLAIN', { back: true });
+    for (const q of [f, frame(at(d - 0.42, e + 0.55), at(d - 0.42, e - 0.55))]) near.quad(q, 0.16, 0.72, 0.78, 1.02, 0.02, '#24282b').quad(q, 0.28, 1.26, 0.44, 0.32, 0.035, '#aebcb6').label(q, 0.1, 1.93, 0.9, 0.2, 0.06, 'CENEX', '#ffffff');
+  }
+  return { floorAt: [178, 3606], step: 0, groups: [both.data(), far.data(), near.data()] };
 }
 
 // ---- Scene: the quonset on North Washington Street (1770 principal; 1771, 1772,
@@ -693,17 +713,20 @@ site(144788504, { height: [3.2, 5.9], street: 'North Washington Street', camera:
 // a front porch on the outline.
 function stowAway() {
   const both = group(), far = group({ far: true }), near = group({ near: true });
-  const cream = '#e2ded2', roof = '#e4e4df', blue = '#3c6fa8';
+  const cream = '#e2ded2', roof = '#e4e4df', blue = '#54749c';
   const leg = [[397.55, 2210.73], [408.5, 2210.73], [408.57, 2227.6], [397.65, 2227.71]];
   const a = shed(both, far, near, leg, { type: 'gable', eave: 3.0, ridge: 4.3, ridgeAlong: 'bc', wall: cream, roof, fascia: '#d3d3cd', ov: 0.25,
-    holes: { w: [0.4, 3.3, 6.2, 9.1, 12.0, 14.0].slice(0, 5).map(u => [u, u + 2.5, 0, 2.3]) } });
+    holes: { w: [0.4, 3.3, 6.2, 9.1, 12.0, 14.0].slice(0, 5).map(u => [u, u + 2.5, 0, 2.3]), e: [0.3, 3.6, 7.5, 10.7, 13.9].map(u => [u, u + 2.7, 0, 2.3]) } });
   const top = [[397.41, 2204.47], [418.21, 2204.27], [418.27, 2210.67], [397.55, 2210.73]];
   const b = shed(both, far, near, top, { type: 'gable', eave: 3.0, ridge: 3.9, ridgeAlong: 'ab', wall: cream, roof, fascia: '#d3d3cd', ov: 0.25,
-    holes: { w: [[0.6, 3.1, 0, 2.3], [3.5, 6.0, 0, 2.3]], s: [[11.6, 14.1, 0, 2.3], [14.6, 17.1, 0, 2.3]] } });
+    holes: { w: [[0.6, 3.1, 0, 2.3], [3.5, 6.0, 0, 2.3]], e: [0.35, 2.55, 4.6].map(u => [u, u + 1.65, 0, 2.2]), s: [[11.6, 14.1, 0, 2.3], [14.6, 17.1, 0, 2.3]] } });
   for (const u of [0.4, 3.3, 6.2, 9.1, 12.0]) opening(near, a.walls.w, u, 2.5, 2.3, blue, 'ROLL_UP', '#2d4f7a');
   for (const u of [0.6, 3.5]) opening(near, b.walls.w, u, 2.5, 2.3, blue, 'ROLL_UP', '#2d4f7a');
   const sw = b.walls.s;
   for (const u of [11.6, 14.6]) opening(near, sw, u, 2.5, 2.3, blue, 'ROLL_UP', '#2d4f7a');
+  // The Vine Street side has its own row: six bays on the long leg, two on the north block (2135).
+  for (const u of [0.3, 3.6, 7.5, 10.7, 13.9]) opening(near, a.walls.e, u, 2.7, 2.3, blue, 'ROLL_UP', '#2d4f7a');
+  for (const u of [0.35, 2.55, 4.6]) opening(near, b.walls.e, u, 1.65, 2.2, blue, 'ROLL_UP', '#2d4f7a');
   const end = a.walls.s;
   near.box(end, 1.6, 1.4, end.L - 3.2, 1.5, 0.06, 0.06, '#5b86c0', 'PLAIN');
   near.label(end, 1.9, 2.15, end.L - 3.8, 0.6, 0.07, 'STOW-AWAY', '#f4f6f8');
@@ -745,7 +768,7 @@ site(249172246, { height: [4.0, 5.3], street: 'Green Street', camera: [121.04, 3
 // on the lot are gone.
 function seventhHeaven() {
   const both = group(), far = group({ far: true }), near = group({ near: true });
-  const tan = '#e2d8c0', brick = '#8a4f3c', navy = '#1f2c6e';
+  const tan = '#ddd3c1', brick = '#7d5a4b', navy = '#2a4684';
   const box = [[70.4, 2204.6], [87.4, 2204.6], [87.4, 2232.5], [70.4, 2232.5]];
   far.walls(box, -0.6, 6.3, tan, 'STUCCO');
   both.slab(box, 6.3, '#cdcac2', 'MEMBRANE');
@@ -771,12 +794,18 @@ function seventhHeaven() {
     near.face([east.p(u - 0.1, 2.75, 1.1), east.p(u + 3.5, 2.75, 1.1), east.p(u + 3.5, 3.4, 0.02), east.p(u - 0.1, 3.4, 0.02)], '#3a5fae', 'PLAIN');
     near.quad(frame(east.p(u - 0.1, 0, 1.1).filter((_, k) => k !== 1), east.p(u + 3.5, 0, 1.1).filter((_, k) => k !== 1)), 0, 2.5, 3.6, 0.25, 0, '#f2f2ee');
   });
-  // Sign: logo square and name over the strapline band.
-  near.quad(east, 8.2, 4.25, 8.6, 1.55, 0.04, navy);
-  near.quad(east, 8.35, 4.45, 1.15, 1.15, 0.05, '#2f5fb3');
-  near.label(east, 8.45, 4.55, 0.95, 0.95, 0.06, 'S', '#ffffff');
-  near.label(east, 9.7, 4.85, 6.9, 0.85, 0.06, '7th Heaven', '#ffffff');
-  near.label(east, 9.7, 4.35, 6.9, 0.38, 0.06, 'DISCOUNT TOBACCO, LIQUOR & VAPE SHOP', '#ffffff');
+  // Sign: the logo square, the name in white cut-out letters with a blue edge, and the blue strapline band under it.
+  near.box(east, 7.5, 4.0, 1.75, 1.75, 0.1, 0.1, '#234a94').label(east, 7.6, 4.1, 1.55, 1.55, 0.11, 'S', '#ffffff', { drawLettering(g, w, h) {
+    g.strokeStyle = '#ffffff'; g.lineWidth = w * 0.07; g.beginPath(); g.arc(w * 0.5, h * 0.5, w * 0.36, 0.5, 2.9); g.stroke(); g.beginPath(); g.arc(w * 0.5, h * 0.5, w * 0.36, 3.6, 6.1); g.stroke();
+    g.beginPath(); g.moveTo(w * 0.5, h * 0.22); g.lineTo(w * 0.5, h * 0.78); g.moveTo(w * 0.24, h * 0.5); g.lineTo(w * 0.76, h * 0.5); g.stroke();
+  } });
+  near.label(east, 9.45, 4.6, 7.3, 1.2, 0.07, '7th Heaven', '#ffffff', { drawLettering(g, w, h) {
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.font = `900 ${h * 0.92}px Arial, sans-serif`;
+    g.strokeStyle = '#234a94'; g.lineWidth = h * 0.16; g.strokeText('7th Heaven', w / 2, h * 0.53, w * 0.96); g.fillStyle = '#ffffff'; g.fillText('7th Heaven', w / 2, h * 0.53, w * 0.96);
+  } });
+  near.box(east, 9.45, 4.0, 7.3, 0.55, 0.08, 0.08, navy);
+  near.label(east, 9.6, 4.05, 7.0, 0.45, 0.09, 'DISCOUNT TOBACCO, LIQUOR & VAPE SHOP', '#ffffff');
+  far.quad(east, 7.5, 4.0, 9.2, 1.6, 0.05, navy);
   for (const u of [3.0, 10.0, 17.0, 24.0]) near.box(east, u, 5.8, 0.25, 0.15, 0.4, 0.4, '#3a3a3a', 'METAL');
   return { floorAt: [79, 2232], step: 0, groups: [both.data(), far.data(), near.data()] };
 }
@@ -788,7 +817,7 @@ const ADDED = [
   { id: -2112004, kind: 'commercial', name: '7th Heaven', poly: [[70.4, 2204.6], [87.4, 2204.6], [87.4, 2232.5], [70.4, 2232.5]],
     height: 6.3, ridge: 6.3, roof: 'flat', front: 0,
     scene: { street: '2nd Street', camera: [107.66, 2243.82], views: [1305, 1308], build: seventhHeaven, model: 'seventh-heaven' } },
-  { id: -2112003, kind: 'carport', name: 'Cenex canopy', poly: [[166.5, 3620.5], [190.5, 3600.5], [182.18, 3590.51], [158.18, 3610.51]],
+  { id: -2112003, kind: 'carport', name: 'Cenex canopy', poly: CENEX,
     height: 6.0, ridge: 6.0, roof: 'flat', front: 0.88,
     scene: { street: 'North Washington Street', camera: [212.22, 3641.84], views: [1791, 1793, 1782, 1786], build: cenexCanopy, model: 'cenex-canopy' } },
   { id: -2112001, kind: 'industrial', name: '', poly: [[634.0, 2380.8], [684.4, 2381.2], [684.4, 2393.0], [634.0, 2393.3]],
@@ -832,8 +861,8 @@ const TREE_RETURNS = new Map([
   [-2112003, [
     [186.5, 3599.5, 6.8336, 4.811, 0], [186.5, 3603.5, 6.7471, 4.751, 0], [181.5, 3613.5, 6.3467, 4.699, 0], [179.5, 3591.5, 6.5238, 4.687, 0],
     [171.5, 3589.5, 6.5188, 4.658, 0], [177.5, 3606.5, 6.3021, 4.62, 0], [174.5, 3597.5, 6.3355, 4.514, 0], [175.5, 3615.5, 6.1471, 4.363, 0]]],
-  // Eagle Stop: the tower cap and three roof units (1791).
-  [618715458, [[168.5, 3622.5, 8.7914, 2.5, 1], [147.5, 3628.5, 4.6448, 1.5, 0], [172.5, 3655.5, 4.2476, 1.5, 0], [147.5, 3641.5, 4.5171, 1.5, 0]]],
+  // Eagle Stop: the tower cap, three roof units and the tall pole sign behind (1791).
+  [618715458, [[129.5, 3640.5, 19.406, 2, 0], [168.5, 3622.5, 8.7914, 2.5, 1], [147.5, 3628.5, 4.6448, 1.5, 0], [172.5, 3655.5, 4.2476, 1.5, 0], [147.5, 3641.5, 4.5171, 1.5, 0]]],
   // State Bank roof and drive-through canopy edges (1764, 1765).
   [525247376, [[253.5, 3426.5, 4.3612, 1.5, 0], [258.5, 3443.5, 4.811, 1.5, 0], [256.5, 3438.5, 3.5439, 1.5, 0], [247.5, 3457.5, 4.1372, 1.5, 0],
     [242.5, 3455.5, 4.061, 2, 0]]],

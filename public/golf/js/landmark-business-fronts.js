@@ -2,6 +2,15 @@
 // site kit of corridor-photo-fronts.js (industrialSite, district 'street-view'). Photo numbers are on every site.
 // The measured outline, front, door and venue fields stay, so collision, jobs and ownership are untouched.
 import { frame, group, windowOn, doorOn, overheadOn, fpost, site, glass, wallPoly } from './corridor-photo-fronts.js';
+import { HORNETS_TOWER } from './hornets-tower.js';
+import { fieldSchool, thirdStreetGym, classroomBlock, dickinsonSchool } from './school-photo-fronts.js';
+import { firstBaptist, morningside, careStore, columbanDetails } from './church-care-fronts.js';
+import { axiomFront, axiomEast, archedBrick, elkhorn } from './jackson-street-fronts.js';
+import { courtRow, EAST_ROW, WEST_ROW } from './third-street-court.js';
+import { ELEVATOR, LEG, elevator, mill, pumpHouse, grainLeg, office, steelStore } from './milbank-mills.js';
+import { V_PLAN, TALL_PLAN, vBillboard, century21 } from './washington-billboards.js';
+import { SHOP_DETAILS, shopDetails, blueShed } from './shop-photo-details.js';
+import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
 
 const UP = [0, 1, 0];
 /** Lettering stretched to fill its board, as the wide block capitals on the photographed boards are. */
@@ -42,41 +51,6 @@ function block(poly, y0, y1, wall, mat, roof, lip = .25) {
   shell.walls(poly, y0, y1 + lip, wall, mat); shell.slab(poly, y1, roof, 'MEMBRANE');
   return shell;
 }
-
-// Jackson Street west of Elm (4558): one shopfront across two outlines (485216769 and 1009731876). Red-brown brick under
-// a shallow arched parapet with a white-edged coping, a white oval, a navy board between white mouldings, and two
-// three-light show windows either side of a deep dark doorway. The body behind each outline keeps its own height.
-const JACKSON = { a: [315.2, 1756.72], b: [302.03, 1756.72] };
-function jacksonArch() {
-  const f = frame(JACKSON.a, JACKSON.b), L = f.L, brick = '#7d4336', shell = group(), near = group({ near: true }), far = group({ far: true });
-  const body = block([[302.03, 1757.0], [308.33, 1757.0], [308.35, 1790.18], [302.06, 1790.23]], -.6, 4.9, brick, 'BRICK', '#b9b6af');
-  const top = (u) => 6.75 + 1.05 * Math.max(0, 1 - ((u - L / 2) / (L * .4)) ** 2), n = 14;
-  for (let i = 0; i < n; i++) {
-    const u = (i * L) / n, v = ((i + 1) * L) / n;
-    wallPoly(shell, f, [[u, 4.3], [v, 4.3], [v, top(v)], [u, top(u)]], brick, 'BRICK', .02);
-    const back = [[v, 4.3], [u, 4.3], [u, top(u)], [v, top(v)]].map(([x, y]) => f.p(x, y, -.32));
-    shell.face(back, brick, 'BRICK', f.n.map(x => -x));
-    shell.face([f.p(u, top(u), .06), f.p(v, top(v), .06), f.p(v, top(v), -.34), f.p(u, top(u), -.34)], '#d8d3c6', 'STONE', UP);
-    near.face([f.p(u, top(u) - .14, .06), f.p(v, top(v) - .14, .06), f.p(v, top(v), .06), f.p(u, top(u), .06)], '#d8d3c6', 'STONE');
-  }
-  far.quad(f, 0, -.6, L, 4.95, .02, '#4a3a38', 'PLAIN');
-  shell.quad(f, .15, 3.12, L - .3, 1.12, .1, '#27375c');
-  shell.face(Array.from({ length: 16 }, (_, i) => f.p(L / 2 + .95 * Math.cos((i * Math.PI) / 8), 5.7 + .95 * Math.sin((i * Math.PI) / 8), .06)), '#e6ebf0', 'PLAIN', f.n);
-  near.box(f, .08, 4.18, L - .16, .16, .2, .2, '#e3e4e2'); near.box(f, .08, 3.02, L - .16, .14, .2, .2, '#e3e4e2', 'PLAIN', { bottom: true });
-  // Ground floor: brick piers and bulkheads, dark frames, the recessed doorway in shadow.
-  for (const [u, w] of [[0, .3], [4.35, .3], [7.4, .3], [L - .75, .75]]) near.quad(f, u, -.6, w, 3.7, .02, brick, 'BRICK');
-  for (const [u, w, bays] of [[.3, 4.05, 3], [7.7, L - 8.45, 3]]) {
-    near.box(f, u, -.6, w, 1.35, .04, .3, brick, 'BRICK'); near.box(f, u, .72, w, .1, .1, .3, '#cfc8ba', 'STONE');
-    near.quad(f, u, .82, w, 2.28, -.02, '#26282c');
-    for (let i = 0; i < bays; i++) near.quad(f, u + .1 + (i * (w - .1)) / bays, .92, (w - .1) / bays - .1, 2.08, 0, glass(.16), 'GLASS');
-  }
-  near.quad(f, 4.65, -.6, 2.75, 3.7, -1.3, '#2b2523'); near.quad(f, 5.4, 0, 1.15, 2.3, -1.25, '#4c3a33', 'DOOR'); near.quad(f, 5.55, .9, .85, 1.25, -1.22, glass(.2), 'GLASS');
-  for (const [u, s] of [[4.65, 1], [7.4, -1]]) near.face([f.p(u, -.6, 0), f.p(u, -.6, -1.3), f.p(u, 3.1, -1.3), f.p(u, 3.1, 0)], '#5b3a32', 'BRICK', f.t.map(x => x * s));
-  return { floorAt: [308, 1755.2], step: .12, groups: [body, shell, far, near].map(g => g.data()) };
-}
-// The eastern half stands behind the shared front.
-const jacksonEast = () => ({ floorAt: [308, 1755.2], step: .12,
-  groups: [block([[308.35, 1757.0], [315.2, 1757.0], [315.2, 1790.2], [308.4, 1790.2]], -.6, 5.3, '#7d4336', 'BRICK', '#b9b6af').data()] });
 
 // Woody's on South Washington (0753, 1362; June 2026). White ribbed steel; the south front carries a long black board
 // edged in green that steps up in the middle for the name, three black lozenges below it, a white fascia over a
@@ -172,13 +146,237 @@ export function churchYard() {
   return [cross, thorn, sign, bed, canopy].map(q => q.data());
 }
 
+// Roadside shop on Birch Drive (0991): white walls under a pale blue ribbed mansard on all four sides, a garage door at
+// the north end, two high strip windows, two dark doors and the office window by the south corner.
+const BLUE_SHOP = [[3019.73, 3618.53], [3019.04, 3640.25], [3028.63, 3640.55], [3029.33, 3618.83]];
+function blueMansard() {
+  const [nw, sw, se, ne] = BLUE_SHOP, white = '#eceeed', blue = '#7fa8cf', f = frame(nw, sw), L = f.L, side = frame(sw, se);
+  const shell = group(), near = group({ near: true }), far = group({ far: true });
+  shell.walls(BLUE_SHOP, -.5, 2.65, white, 'STUCCO'); shell.slab(BLUE_SHOP, 4.05, '#b4b6b4', 'MEMBRANE');
+  for (const q of [f, side, frame(se, ne), frame(ne, nw)]) {
+    shell.face([q.p(-.45, 2.5, .45), q.p(q.L + .45, 2.5, .45), q.p(q.L, 4.2, -.1), q.p(0, 4.2, -.1)], blue, 'METALROOF', q.n);
+    shell.face([q.p(q.L + .45, 2.5, .45), q.p(-.45, 2.5, .45), q.p(0, 2.5, 0), q.p(q.L, 2.5, 0)], '#d8dcdc', 'PLAIN', [0, -1, 0]);
+    near.box(q, -.46, 2.44, q.L + .92, .12, .47, .05, '#e6ebee');
+  }
+  overheadOn(near, f, 1.1, 2.9, 2.35, white, '#d3d6d5');
+  for (const u of [1.35, 3.2]) near.quad(f, u, 1.55, .5, .24, .07, '#33393d');
+  for (const [u, w] of [[4.95, 2.2], [9.9, 1.7]]) windowOn(near, f, u, 1.85, w, .4, '#e3e5e4', .12);
+  for (const u of [8.2, 14.9]) { doorOn(near, f, u, .95, 2.1, '#e9ebea'); near.quad(f, u + .13, .2, .69, 1.75, .07, glass(.14), 'GLASS'); }
+  near.quad(f, 12.1, .05, .95, 2.0, .04, '#cfd8dd'); windowOn(near, f, 17.1, .95, 2.4, 1.2, '#e3e5e4', .14);
+  far.quad(f, 17.1, .95, 2.4, 1.2, .03, '#454d52'); far.quad(f, 8.2, .1, .95, 2, .03, '#454d52');
+  for (const u of [.8, 3.4, 6.4]) windowOn(near, side, u, .85, .7, 1.3, '#e3e5e4', .14);
+  return { floorAt: [3019, 3629.4], step: .08, groups: [shell, far, near].map(g => g.data()) };
+}
+
+// Loading dock behind the gas office on Jackson Street (2789): one-storey red brick on a whitewashed base, its east side
+// open under a white canopy on braced white posts, with a raised dock, doors and notice boards in the shade.
+const DOCK = [[1128.14, 1731.81], [1111.7, 1731.55], [1111.85, 1722.01], [1128.28, 1722.26]];
+function loadingDock() {
+  const body = [[1123.9, 1731.74], [1111.7, 1731.55], [1111.85, 1722.01], [1124.05, 1722.2]], brick = '#8a4335', white = '#e9e9e4';
+  const shell = block(body, .5, 4.1, brick, 'BRICK', '#b7b5ae', .12), near = group({ near: true }), far = group({ far: true });
+  shell.walls(body, -.8, .5, '#dcdbd3', 'STUCCO');
+  const e = frame(body[0], body[3]), o = frame(DOCK[0], DOCK[3]);
+  shell.face([o.p(-.1, 3.05, .1), o.p(o.L + .1, 3.05, .1), e.p(e.L + .1, 3.55, 0), e.p(-.1, 3.55, 0)], '#d9dcda', 'METALROOF', UP);
+  shell.face([o.p(o.L + .1, 2.93, .1), o.p(-.1, 2.93, .1), e.p(-.1, 3.43, 0), e.p(e.L + .1, 3.43, 0)], '#c3c2ba', 'WOOD', [0, -1, 0]);
+  shell.box(o, -.1, 2.82, o.L + .2, .25, .12, .08, white, 'PLAIN', { back: true, bottom: true });
+  shell.prism([DOCK[0], body[0], body[3], DOCK[3]].map(([x, z], i) => (i === 0 || i === 3) ? [x - 1.2, z] : [x, z]), -.8, .55, '#dcdbd3', 'STUCCO', { topColour: '#a9a69c', topMat: 'CONCRETE' });
+  for (const u of [.15, 3.1, 6.2, o.L - .35]) {
+    fpost(near, o, u + .1, -.12, .16, -.8, 2.86, white);
+    for (const s of [-1, 1]) if (u + s > 0 && u + s < o.L) near.face([o.p(u + .06, 2.05, -.1), o.p(u + .2, 2.05, -.1), o.p(u + .2 + s * .75, 2.85, -.1), o.p(u + .06 + s * .75, 2.85, -.1)], white, 'PLAIN', o.n);
+  }
+  far.quad(o, 0, .1, .2, 2.8, -.1, white); far.quad(o, o.L - .2, .1, .2, 2.8, -.1, white);
+  doorOn(near, e, 1.1, 1.1, 2.6, '#6a4a42'); overheadOn(near, e, 5.6, 2.2, 2.75, '#d5d6d0', '#8d8b84');
+  for (const u of [2.9, 4.2, 8.3]) near.quad(e, u, 1.5, .75, .55, .05, '#d9d8cf');
+  return { floorAt: [1128.5, 1733.5], step: .1, groups: [shell, far, near].map(g => g.data()) };
+}
+
+/** Steel stair up the gas office's east wall to a railed, roofed landing before the upper door (2789). */
+export function officeStair() {
+  const g = group({ near: true, at: [1153.4, 1722] }), f = frame([1152.06, 1728.32], [1152.64, 1694.47]), steel = '#8d9294', dark = '#5c6164', y1 = 3.55, u0 = 1.7, u1 = 6.6, n = 12;
+  for (let i = 0; i < n; i++) g.box(f, u0 + (i * (u1 - u0)) / n, -.1 + ((i + 1) * (y1 + .1)) / n - .06, (u1 - u0) / n + .04, .06, 1.0, .92, dark, 'METAL', { back: true, bottom: true });
+  for (const d of [.1, 1.04]) for (const s of [0, 1]) {
+    const q = [f.p(u0, -.3, d), f.p(u1, y1 - .22, d), f.p(u1, y1, d), f.p(u0, -.06, d)]; g.face(s ? q.reverse() : q, steel, 'METAL', f.n.map(x => s ? -x : x));
+  }
+  const rail = [f.p(u0, .92, 1.04), f.p(u1, y1 + .95, 1.04), f.p(u1, y1 + 1.02, 1.04), f.p(u0, .99, 1.04)];
+  g.face(rail, steel, 'METAL', f.n); g.face([...rail].reverse(), steel, 'METAL', f.n.map(x => -x));
+  g.box(f, u1, y1 - .14, 3.6, .14, 1.35, 1.33, steel, 'METAL', { bottom: true });
+  g.box(f, u1 + 1, y1, 2.6, .95, 1.35, .05, '#a3a7a7', 'METAL', { back: true });
+  for (const u of [u1 + .04, u1 + 1.1, u1 + 2.3, u1 + 3.5]) fpost(g, f, u, 1.3, .08, u > u1 + 3 ? -.6 : y1, y1 + 2.35, steel);
+  g.face([f.p(u1 - .1, y1 + 2.4, 1.5), f.p(u1 + 3.7, y1 + 2.4, 1.5), f.p(u1 + 3.7, y1 + 2.75, .02), f.p(u1 - .1, y1 + 2.75, .02)], '#9aa0a2', 'METALROOF', UP);
+  g.quad(f, u1 + .35, y1, .95, 2.05, .05, '#dfe1dd', 'DOOR').quad(f, u1 + .48, y1 + .85, .69, 1.05, .06, glass(.16), 'GLASS'); windowOn(g, f, u1 + 2, y1 + .75, .8, 1.2, '#dfe1dd', .16);
+  return g.data();
+}
+
+/** Rounded ribbed-steel carport roof laid over a gable's outline: eaves at y0, crown at y1 (2087). */
+export function roundCarport(a, b, width, y0, y1, colour = '#eef0f1') {
+  const g = group({ at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }), f = frame(a, b), n = 10;
+  const at = k => { const t = (k / n) * Math.PI; return [y0 + (y1 - y0) * Math.sin(t) ** .72, -(width / 2) * (1 - Math.cos(t))]; };
+  for (let k = 0; k < n; k++) {
+    const [y, d] = at(k), [h, e] = at(k + 1), up = [f.n[0] * (h > y ? 1 : -1) * .6, 1, f.n[2] * (h > y ? 1 : -1) * .6];
+    g.face([f.p(-.1, y, d), f.p(f.L + .1, y, d), f.p(f.L + .1, h, e), f.p(-.1, h, e)], colour, 'METALROOF', up);
+    g.face([f.p(f.L + .1, y - .05, d), f.p(-.1, y - .05, d), f.p(-.1, h - .05, e), f.p(f.L + .1, h - .05, e)], '#c9cccb', 'PLAIN', up.map(x => -x));
+  }
+  for (const d of [0, -width]) for (const s of [0, 1]) g.quad(s ? f : frame(f.b, f.a), -.1, y0 - .42, f.L + .2, .46, s ? d + .02 : -d + .02, colour, 'METAL');
+  return g.data();
+}
+
+// Country Lane, a home bakery on Springhill Street (4685, June 2026): a round white board with a sun over the hills, and
+// behind it a small white domed oven on a tan counter.
+const OVEN = [[-633, 1168.95], [-631, 1168.95], [-631, 1169.85], [-633, 1169.85]];
+function countryLane() {
+  const near = group({ near: true }), shell = group(), f = frame([-629, 1171], [-627.45, 1171]), o = frame(OVEN[3], OVEN[2]), ink = '#2c2d2f';
+  shell.prism(OVEN, -.3, 1.5, '#b79f80', 'WOOD', { topColour: '#c9b79c' });
+  shell.box(o, .4, 1.5, 1.1, .38, -.05, .8, '#e6e5e0', 'STUCCO', { back: true });
+  const arch = d => Array.from({ length: 9 }, (_, k) => o.p(.95 - .55 * Math.cos((k * Math.PI) / 8), 1.88 + .4 * Math.sin((k * Math.PI) / 8), d));
+  const a = arch(-.05), b = arch(-.85); shell.face(a, '#e6e5e0', 'STUCCO', o.n).face(b, '#e6e5e0', 'STUCCO', o.n.map(x => -x));
+  for (let k = 0; k < 8; k++) shell.face([a[k], b[k], b[k + 1], a[k + 1]], '#efeee9', 'STUCCO', [Math.cos(Math.PI - (k + .5) * Math.PI / 8) * o.t[0], Math.sin((k + .5) * Math.PI / 8), 0]);
+  near.quad(o, .7, 1.6, .5, .42, -.03, '#2b2624').box(o, .88, 2.25, .16, .3, -.35, .16, '#9b9b98', 'METAL', { back: true });
+  const disc = (g, d, r, c, n) => g.face(Array.from({ length: 20 }, (_, k) => f.p(.775 + r * Math.cos((k * Math.PI) / 10), .86 + r * Math.sin((k * Math.PI) / 10), d)), c, 'PLAIN', n);
+  disc(shell, .02, .78, '#f3f3ef', f.n); disc(shell, -.03, .78, '#d8d7d0', f.n.map(x => -x));
+  for (const u of [.35, 1.2]) near.box(f, u - .04, -.3, .08, .6, -.03, .08, '#7b6a55', 'WOOD', { back: true });
+  near.label(f, .12, .2, 1.31, 1.35, .035, 'COUNTRY LANE', ink, { drawLettering(g, w, h) {
+    g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = h * .022; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(w * .1, h * .4); g.quadraticCurveTo(w * .3, h * .2, w * .47, h * .33); g.quadraticCurveTo(w * .72, h * .18, w * .92, h * .44); g.stroke();
+    for (let i = 0; i < 7; i++) { const a = Math.PI * (1.12 + i * .127); g.beginPath(); g.moveTo(w * (.48 + .1 * Math.cos(a)), h * (.27 + .1 * Math.sin(a))); g.lineTo(w * (.48 + .19 * Math.cos(a)), h * (.27 + .19 * Math.sin(a))); g.stroke(); }
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${h * .21}px "Trebuchet MS", Arial, sans-serif`;
+    g.fillText('COUNTRY', w * .5, h * .58, w * .86); g.fillText('LANE', w * .5, h * .8, w * .5);
+  } });
+  return { floorAt: [-630, 1170.3], step: 0, groups: [shell, near].map(g => g.data()) };
+}
+
+/** A small yard shed: door end from a to b (viewer's left to right), then `d` back. `knee` makes the barn roof of 4761. */
+function yardShed(a, b, d, { eave, ridge, knee = null, wall, roof, trim, crossed = false }) {
+  const f = frame(a, b), L = f.L, both = group(), near = group({ near: true }), back = f.n.map(x => -x), m = L / 2;
+  const side = knee ? [[0, eave], [knee[0], knee[1]], [m, ridge], [L - knee[0], knee[1]], [L, eave]] : [[0, eave], [m, ridge], [L, eave]];
+  const end = q => [[0, -.3], [L, -.3], ...[...side].reverse()].map(([u, y]) => f.p(u, y, q));
+  both.face(end(0), wall, 'SIDING', f.n).face(end(-d), wall, 'SIDING', back);
+  for (const [u, s] of [[0, -1], [L, 1]]) both.face([f.p(u, -.3, 0), f.p(u, -.3, -d), f.p(u, eave, -d), f.p(u, eave, 0)], wall, 'SIDING', f.t.map(x => x * s));
+  for (let i = 1; i < side.length; i++) {
+    const [[u, y], [v, h]] = [side[i - 1], side[i]], s = i <= side.length / 2 ? -1 : 1, n = [f.t[0] * s * Math.abs(h - y), Math.abs(v - u), f.t[2] * s * Math.abs(h - y)];
+    const [p, q] = i === 1 ? [u - .1, v] : i === side.length - 1 ? [u, v + .1] : [u, v], lift = .05;
+    both.face([f.p(p, y + lift, .12), f.p(q, h + lift, .12), f.p(q, h + lift, -d - .12), f.p(p, y + lift, -d - .12)], roof, 'SHINGLE', n);
+  }
+  const w = Math.min(L * .72, 2.1), u = m - w / 2, h = Math.min(eave + (knee ? .72 : 0), 1.95);
+  near.quad(f, u, 0, w, h, .02, trim);
+  for (const x of [u + .1, m + .04]) {
+    const pw = w / 2 - .14; near.quad(f, x, .08, pw, h - .18, .03, wall, 'SIDING');
+    if (!crossed) continue;
+    near.quad(f, x, h * .43, pw, .07, .04, trim);
+    for (const [p, q] of [[x, x + pw], [x + pw, x]]) near.face([f.p(p, .1, .04), f.p(p + (q > p ? .08 : -.08), .1, .04), f.p(q, h * .43, .04), f.p(q + (q > p ? -.08 : .08), h * .43, .04)], trim, 'PLAIN', f.n);
+  }
+  return { floorAt: [+(f.p(m, 0, .3)[0]).toFixed(2), +(f.p(m, 0, .3)[2]).toFixed(2)], step: .05, groups: [both, near].map(g => g.data()) };
+}
+const shedPlan = (a, b, d) => { const f = frame(a, b); return [a, b, ...[f.p(f.L, 0, -d), f.p(0, 0, -d)].map(([x, , z]) => [+x.toFixed(2), +z.toFixed(2)])]; };
+const TOWER_FOOT = Array.from({ length: 12 }, (_, k) => [HORNETS_TOWER.center[0] + 4.75 * Math.cos(k * Math.PI / 6), HORNETS_TOWER.center[1] - 4.75 * Math.sin(k * Math.PI / 6)].map(v => +v.toFixed(2)));
+const BROWN = [[209.7, 1466.1], [209.7, 1459.7], [199, 1459.7], [199, 1466.1]];
+const BARN = [[-438.7, 1695], [-438.7, 1692], 2.6], LOW_SHED = [[-349.3, 2056.1], [-346.7, 2059.4], 2.5], END_SHED = [[-346.5, 2060.2], [-344.7, 2062.5], 2.4];
+
+// Small structures the map lacks. `by` and `at` name the house whose yard they stand in.
+const ADDED = [
+  { id: -2112011, poly: OVEN, height: 2.3, ridge: 2.3, roof: 'flat', front: Math.PI, by: 921, at: [-626.2, 1160.6], model: 'country-lane', build: countryLane,
+    ref: { street: 'Springhill Street', camera: [-601.2, 1181.1], views: [4685] } },
+  // Foot of the Hornets water tower (hornets-tower.js draws the steel): a concrete ring, and something solid to walk and drive into.
+  { id: -2112016, name: 'Water tower', poly: TOWER_FOOT, height: 10, ridge: 10, roof: 'flat', front: 0, by: 832, at: [-366.7, 1031], model: 'tower-foot',
+    build: () => ({ floorAt: HORNETS_TOWER.center, step: 0, groups: [group().prism(TOWER_FOOT, -.6, .12, '#bab6ac', 'CONCRETE').data()] }),
+    ref: { street: 'Springhill Street', camera: [-601.2, 1181.1], views: [4683, 345, 5132], maxDistance: 75 } },
+  // The west row of the West 3rd Street court; its street end is just out of the picture, so its length is taken from its windows (5017).
+  { id: -2112017, kind: 'apartments', poly: [WEST_ROW.court[1], WEST_ROW.court[0], WEST_ROW.back[0], WEST_ROW.back[1]], height: 2.6, ridge: 5.3, roof: 'gable', front: Math.PI / 2, by: 823004331, at: [-372, 2206], reach: 40, model: 'court-row',
+    build: () => courtRow(WEST_ROW), ref: { street: 'West 3rd Street', camera: [-389, 2164], views: [5017] } },
+  // Milbank Mills: the concrete elevator and the steel leg over the bins, which the map leaves out (milbank-mills.js).
+  { id: -2112018, kind: 'industrial', name: 'Milbank Mills', poly: ELEVATOR, height: 33, ridge: 33, roof: 'flat', front: 0, by: 639948248, at: [838, 2515], model: 'grain-elevator', build: elevator,
+    ref: { street: 'Brunswick Street', camera: [809.96, 2565.06], views: [1905, 1900, 5190], maxDistance: 75 } },
+  { id: -2112019, kind: 'industrial', poly: [[LEG[0] - 1.6, LEG[1] - 1.6], [LEG[0] + 1.6, LEG[1] - 1.6], [LEG[0] + 1.6, LEG[1] + 1.6], [LEG[0] - 1.6, LEG[1] + 1.6]], height: 54, ridge: 54, roof: 'flat', front: 0, by: 1019564077, at: [887.8, 2451.5], model: 'grain-leg', build: grainLeg,
+    ref: { street: 'Brunswick Street', camera: [808.75, 2382.57], views: [5190, 1905], maxDistance: 110 } },
+  // Two billboards over the west side of Washington Street, south of 1st (washington-billboards.js).
+  { id: -2112020, name: 'Billboard', poly: V_PLAN, height: 10, ridge: 10, roof: 'flat', front: 0, by: 780767946, at: [118, 2353], reach: 45, model: 'billboard', build: vBillboard,
+    ref: { street: 'Washington Street', camera: [148.53, 2339.37], views: [1299, 1358, 151] } },
+  { id: -2112021, name: 'Billboard', poly: TALL_PLAN, height: 10, ridge: 10, roof: 'flat', front: 0, by: 780767946, at: [118, 2353], reach: 45, model: 'billboard', build: century21,
+    ref: { street: 'Washington Street', camera: [164.62, 2414.09], views: [1359, 1358, 1299], maxDistance: 105 } },
+  // White garden barn with red-framed doors at the back of the Dickinson Street corner lot (4761, July 2023).
+  { id: -2112012, poly: shedPlan(...BARN), height: 1.25, ridge: 2.65, roof: 'gable', front: Math.PI / 2, by: 781188528, at: [-442, 1684], model: 'yard-barn',
+    build: () => yardShed(...BARN, { eave: 1.25, ridge: 2.65, knee: [.42, 2.0], wall: '#eceeed', roof: '#8f9192', trim: '#d8483f', crossed: true }),
+    ref: { street: 'Dickinson Street', camera: [-406.67, 1699.94], views: [4761] } },
+  // Brown steel garage with a white roof on the gravel lot behind the Locust Street sidewalk (0148, June 2026), sized by its door.
+  { id: -2112015, kind: 'garage', poly: BROWN, height: 3.25, ridge: 5.2, roof: 'gable', front: Math.PI / 2, by: -920, at: [171.5, 1479], model: 'steel-shed',
+    build: () => { const { both, near, far } = steelShed(BROWN, 3.25, 5.2, '#6d4a40', [[0, 1.5, 3.3, 2.65, '#4a4e53', 'SECTIONAL_GARAGE'], [2, .35, .95, 2.1, '#eceeec', 'DOOR']], '#3b302e'); return { floorAt: [210.2, 1462.9], step: .05, groups: [both, near, far].map(g => g.data()) }; },
+    ref: { street: 'Locust Street', camera: [241.7, 1427.41], views: [148], maxDistance: 75 } },
+  // Two low white sheds between the blue garage and the hipped garage (4747, May 2026). One photo, so their depth is estimated.
+  ...[[-2112013, LOW_SHED, 1.9, 2.4], [-2112014, END_SHED, 1.7, 2.1]].map(([id, plan, eave, ridge]) => ({ id, poly: shedPlan(...plan), height: eave, ridge, roof: 'gable', front: -Math.PI / 4, by: 900013463, at: [-351, 2072.5],
+    model: 'yard-shed', build: () => yardShed(...plan, { eave, ridge, wall: '#e9ebea', roof: '#a9a59d', trim: '#d9dcda' }), ref: { street: 'Dickinson Street', camera: [-404.19, 2074.87], views: [4747], maxDistance: 75 } })),
+];
+
+// Red hydrants the fixture survey missed: heading is the way the pumper nozzle faces (4765 and 4782, May 2026).
+const HYDRANTS = [
+  { type: 'hydrant', x: -1108.6, z: 1144.6, heading: 2.27, by: [4765] },
+  { type: 'hydrant', x: -888.2, z: 2250.4, heading: 1.87, by: [4782] },
+];
+const LIBRARY_BLANK = ['back', 'left'];
+const PROP_SOURCE = 'landmark-business-fronts';
+
+/** Back of the youth library (0148, June 2026): a book-return window under a black steel awning, wall lights, and the white shed with its bollards. */
+function libraryRear() {
+  const s = frame([184.22, 1407.52], [215.31, 1407.74]), g = group({ near: true }), black = '#33383d', out = 1.55;
+  windowOn(g, s, 22.6, 1.15, 1.2, 1.55, '#d9dcda', .16);
+  g.face([s.p(20, 3.7, out), s.p(24.6, 3.7, out), s.p(24.6, 5.55, .04), s.p(20, 5.55, .04)], black, 'METALROOF', [0, 1, .8]).face([s.p(24.6, 3.62, out), s.p(20, 3.62, out), s.p(20, 5.47, .04), s.p(24.6, 5.47, .04)], '#5f4a38', 'WOOD', DOWN);
+  for (const u of [20.1, 22.2, 24.4]) { g.box(s, u, 3.6, .12, .14, out - .1, out - .1, '#4b3a2d', 'WOOD', { bottom: true }).box(s, u, 3.6, .12, 1.85, .1, .08, '#4b3a2d', 'WOOD'); }
+  for (const u of [5.2, 29.2]) g.box(s, u, 5.35, .9, .16, .75, .6, '#3f4448', 'METAL', { bottom: true, back: true }); g.box(s, 12.5, 3.3, .35, .22, .2, .18, '#8b8f91', 'METAL', { bottom: true });
+  const both = group(), a = [215.75, 1406.4], b = [217.85, 1406.4], d = 5.2, gable = frame(a, b), wall = '#e6e7e3';
+  for (const [q, n] of [[0, gable.n], [-d, gable.n.map(x => -x)]]) both.face([gable.p(0, -.3, q), gable.p(gable.L, -.3, q), gable.p(gable.L, 2.15, q), gable.p(gable.L / 2, 2.85, q), gable.p(0, 2.15, q)], wall, 'SIDING', n);
+  const [e, w] = [frame(b, [b[0], b[1] - d]), frame([a[0], a[1] - d], a)];
+  for (const f of [e, w]) both.quad(f, 0, -.3, f.L, 2.45, 0, wall, 'SIDING').face([f.p(-.12, 2.1, .14), f.p(f.L + .12, 2.1, .14), f.p(f.L + .12, 2.9, -gable.L / 2), f.p(-.12, 2.9, -gable.L / 2)], '#77787a', 'SHINGLE', [f.n[0] * .6, 1, 0]);
+  for (const [x, z] of [[218.5, 1407], [218.6, 1403.6], [215.9, 1408.1]]) fpost(g, frame([x - .1, z], [x + .1, z]), .1, 0, .16, -.3, 1.1, '#d8b23c');
+  return [g.data(), both.data()];
+}
+
 const SITES = new Map();
 /** reach: how far the principal photo stood off (39 m by default; the round roofs read clearly from farther). */
-const add = (id, street, camera, views, model, build, reach = 39) => SITES.set(id, { street, camera, views, model, build, reach });
-add(485216769, 'Elm Street', [340.1, 1752.8], [4558], 'storefront', jacksonArch);
-add(1009731876, 'Elm Street', [340.1, 1752.8], [4558], 'storefront', jacksonEast);
+const add = (id, street, camera, views, model, build, reach = 39, kind = null) => SITES.set(id, { street, camera, views, model, build, reach, kind });
+add(485216769, 'Jackson Street', [305.13, 1739.42], [5226, 4558], 'storefront', axiomFront);
+add(1009731876, 'Jackson Street', [305.13, 1739.42], [5226, 4558], 'storefront', axiomEast);
+add(737084055, 'Jackson Street', [305.13, 1739.42], [5226, 2172], 'arched-brick', archedBrick);
+add(6309284, 'Jackson Street', [305.13, 1739.42], [5227, 4559], 'steakhouse', elkhorn);
 add(849606175, 'US 65', [189.1, 2563.1], [753, 1362], 'equipment-store', woodys, 75);
 add(582586354, 'N Washington Street', [627.9, -1849.4], [3685, 3686], 'steel-hall', churchHall, 75);
+add(2408179758, 'Birch Drive', [2974.4, 3649.6], [991, 939], 'roadside-shop', blueMansard, 75);
+add(823003494, 'Jackson Street', [1170.5, 1741], [2789], 'loading-dock', loadingDock, 75);
+add(818711154, 'Liv 238', [144, 2974.7], [2064, 2066, 2068, 2069], 'sonic', sonicDrive, 75);
+add(130922980, 'Liv 238', [144, 2974.7], [2064, 2066, 2068, 2069], 'sonic-stalls', sonicStalls, 75);
+add(647178996, 'N Washington Street', [212.2, 3641.8], [1790, 1788, 1781], 'codes', codesShop, 75);
+/** Red ribbed-steel shed under a white steel roof: gable ends p0-p1 and p2-p3 (viewer's left to right); doors [side, u, w, h, colour, material]. */
+function steelShed([p0, p1, p2, p3], eave, ridge, wall, doors, trim = '#eceeed') {
+  const both = group(), near = group({ near: true }), far = group({ far: true }), white = '#eceeed';
+  const ends = [frame(p0, p1), frame(p2, p3)], sides = [frame(p1, p2), frame(p3, p0)], top = f => f.p(f.L / 2, ridge, .25);
+  for (const f of ends) both.face([f.p(0, -1, 0), f.p(f.L, -1, 0), f.p(f.L, eave, 0), f.p(f.L / 2, ridge, 0), f.p(0, eave, 0)], wall, 'METAL', f.n);
+  for (const f of sides) both.quad(f, 0, -1, f.L, eave + 1, 0, wall, 'METAL');
+  const [r0, r1] = ends.map(top);
+  sides.forEach((f, i) => { const [p, q] = i ? [r1, r0] : [r0, r1]; both.face([f.p(-.25, eave - .08, .3), f.p(f.L + .25, eave - .08, .3), q, p], white, 'METALROOF', [f.n[0] * .4, 1, f.n[2] * .4]); near.quad(f, -.25, eave - .3, f.L + .5, .24, .3, trim, 'METAL'); });
+  for (const f of ends) for (const [u, v, h, k] of [[-.2, f.L / 2, eave - .1, ridge], [f.L / 2, f.L + .2, ridge, eave - .1]]) near.face([f.p(u, h - .2, .24), f.p(v, k - .2, .24), f.p(v, k + .02, .24), f.p(u, h + .02, .24)], trim, 'METAL', f.n);
+  for (const f of [...ends, ...sides]) near.box(f, 0, -.3, .12, eave + .25, .03, .03, trim, 'METAL');
+  for (const [k, u, w, h, c, m] of doors) { const f = [...ends, ...sides][k]; near.box(f, u - .08, -.1, w + .16, h + .18, .04, .04, trim, 'METAL', { top: false }); both.quad(f, u, -.1, w, h + .1, .06, c, m); far.quad(f, u, -.1, w, h + .1, .05, c); }
+  return { both, near, far };
+}
+const RED_STEEL = '#8f2f2b';
+add(821, 'Springhill Road', [-362.85, 997.2], [5132], 'steel-shed', () => { // its long side toward the road has a white overhead door
+  const { both, near, far } = steelShed([[-381.7, 1007.4], [-393.1, 1005.3], [-395.3, 1017.5], [-384, 1019.6]], 4.1, 6.1, RED_STEEL, [[3, 8.55, 3.2, 3.1, '#eef0ef', 'SECTIONAL_GARAGE'], [0, 2.9, .95, 2.1, '#86302b', 'DOOR']]);
+  return { floorAt: [-385, 1006.2], step: .05, groups: [both, near, far].map(g => g.data()) };
+});
+add(832, 'Springhill Road', [-362.85, 997.2], [5132], 'steel-shed', () => {
+  const { both, near, far } = steelShed([[-362.4, 1035.3], [-362.1, 1027.1], [-371.1, 1026.8], [-371.4, 1035]], 3.6, 4.9, '#7c2b26', [[0, 3.55, .95, 2.1, '#e6e8e6', 'DOOR'], [3, 3, 3, 2.7, '#eef0ef', 'SECTIONAL_GARAGE']]);
+  return { floorAt: [-361.8, 1031.2], step: .05, groups: [both, near, far].map(g => g.data()) };
+});
+add(823004331, 'West 3rd Street', [-389, 2164], [5017], 'court-row', () => courtRow(EAST_ROW), 39, 'apartments');
+add(239772032, 'Oak Street', [809.1, 1181.4], [2373, 132, 133, 2654], 'field-school', fieldSchool);
+add(240976059, 'Third Street', [-801, 1459], [741, 742, 4873], 'school-gym', thirdStreetGym);
+add(962449709, 'Third Street', [-548, 1461], [4550, 4873], 'classroom-block', classroomBlock, 60);
+add(153511321, 'Dickinson Street', [-405.28, 1368.31], [4951, 57, 58], 'dickinson-school', dickinsonSchool);
+add(961, 'Edgewood Drive', [-715.92, 1235.17], [916, 674, 4872], 'first-baptist', firstBaptist);
+add(50202561, 'Maple Street', [711, 275], [4969, 5162], 'care-centre', morningside);
+add(823002658, 'Leeper Street', [94.89, 2575], [1370, 1373], 'steel-shed', blueShed, 45);
+add(612433118, 'Morningside Drive', [845, 267], [5162], 'steel-store', careStore, 39, 'shed');
+add(639948248, 'Brunswick Street', [808.75, 2382.57], [5190, 1905], 'feed-mill', mill, 75);
+add(874833649, 'Brunswick Street', [808.75, 2382.57], [5190], 'pump-house', pumpHouse);
+add(149892152, 'Brunswick Street', [889.73, 2548.3], [1905], 'mill-office', office, 75);
+add(383339612, 'Brunswick Street', [889.73, 2548.3], [1905], 'steel-store', steelStore, 75);
 const HUTS = [
   [2201991693, 3.65, [991, 939], [2993.6, 3572.7], [[3053.3, 3585.5], [3059.6, 3585.7], [3059.4, 3594.1], [3053.05, 3593.9]]], [2261643583, 5.1, [991, 939], [2993.6, 3572.7]], [2304844490, 5.1, [991, 939], [2993.6, 3572.7]],
 ];
@@ -190,19 +388,55 @@ const built = new Map();
 const within = (b, [x, z], reach) => b.poly?.some(([a, c]) => Math.hypot(a - x, c - z) < reach);
 
 export function landmarkBusinessFit(b) {
+  if (b?.id === 895386089 && b.fit?.outlineWalls && !b.fit.streetDetails) return { ...b, fit: { ...b.fit, blankFaces: [...(b.fit.blankFaces ?? []), ...LIBRARY_BLANK], streetDetails: libraryRear() } };
   if (!b || b.fit?.streetReference || b.style?.source === 'seen' || b.industrialSite || !Array.isArray(b.poly)) return b;
   const s = SITES.get(b.id), hut = HUT.get(b.id);
   if (!(s ? within(b, s.camera, s.reach) : hut && (hut.plan || b.poly.length === 4) && within(b, hut.camera, 110))) return b;
   if (!built.has(b.id)) {
-    if (s) built.set(b.id, { district: 'street-view', model: s.model, ...s.build() });
+    if (s) built.set(b.id, { district: 'street-view', model: s.model, ...s.build(b) });
     else {
       const plan = hut.plan ?? b.poly, [x, z] = plan.reduce(([p, q], [a, c]) => [p + a / 4, q + c / 4], [0, 0]);
       built.set(b.id, { district: 'street-view', model: 'quonset', ...site([+x.toFixed(2), +z.toFixed(2)], quonset(plan, hut.rise)) });
     }
   }
   const { workshop, ...rest } = b, { camera, views } = s ?? hut, street = s?.street ?? 'Birch Drive';
-  return { ...rest, industrialSite: built.get(b.id), style: { ...b.style, source: 'seen' },
+  return { ...rest, ...(s?.kind ? { kind: s.kind } : {}), industrialSite: built.get(b.id), style: { ...b.style, source: 'seen' },
     fit: { ...b.fit, streetReference: { street, camera, views, ...((s?.reach ?? 75) > 39 ? { maxDistance: Math.min(75, s?.reach ?? 75) } : {}) } } };
 }
 
-export const landmarkBusinessPass = { name: 'Businesses, halls and huts matched to their newest photo', fit: landmarkBusinessFit };
+// LiDAR returns planted as trees: Sonic's rooftop sign and the two canopy ends at CODES: [x, z, height, radius, kind].
+const ROOF_RETURNS = [[141.5, 3014.5, 7.6364898681640625, 3, 0], [244.5, 3614.5, 5.071533203125, 1.5, 0], [257.5, 3614.5, 5.1990814208984375, 1.5, 0]];
+
+// Returns off the old gymnasium's and the classroom block's roof edges; the photos show bare walls there (0741, 4550, 4873).
+const GYM_RETURNS = [[-774.5, 1488.5, 4.7013092041015625, 1.5, 0], [-760.5, 1488.5, 3.8755340576171875, 1.5, 0], [-743.5, 1533.5, 11.367538452148438, 3, 0], [-743.5, 1527.5, 10.37353515625, 3, 0], [-729.5, 1461.5, 9.0379638671875, 4, 0],
+  [-723.5, 1511.5, 5.60992431640625, 3, 0], [-723.5, 1525.5, 6.0510101318359375, 2, 0], [-723.5, 1521.5, 5.72515869140625, 2.5, 0], [-719.5, 1492.5, 4.6101531982421875, 2.5, 0]];
+const CLASS_RETURNS = [[-652.5, 1517.5, 6.21875, 2, 0], [-629.5, 1464.5, 6.364957809448242, 1.5, 0], [-620.5, 1505.5, 5.98089599609375, 2, 0], [-610.5, 1534.5, 8.731597900390625, 2, 0], [-619.5, 1496.5, 3.9002532958984375, 1.5, 0], [-599.5, 1534.5, 8.234725952148438, 2.5, 0]];
+// Returns off First Baptist's gable end, spire and eave.
+const CHURCH_RETURNS = [[-747.5, 1253.5, 12.175018310546875, 2, 0], [-743.5, 1253.5, 11.004776000976562, 2, 0], [-735.5, 1243.5, 8.6085205078125, 2.5, 0]];
+// Returns off the mill's legs, spouts, bins and eaves (the 40 m one is the tall leg itself).
+const MILL_RETURNS = [[839.5, 2437.5, 4.612152099609375, 3, 0], [839.5, 2435.5, 4.553741455078125, 2, 0], [839.5, 2420.5, 4.6996612548828125, 2, 0], [840.5, 2523.5, 5.890899658203125, 2, 0],
+  [872.5, 2454.5, 27.498428344726562, 3, 0], [865.5, 2456.5, 19.89599609375, 4, 0], [878.5, 2459.5, 7.045074462890625, 3, 0], [876.5, 2449.5, 6.751068115234375, 3, 0], [871.5, 2487.5, 5.511383056640625, 3.5, 0],
+  [871.5, 2497.5, 4.9044952392578125, 2.5, 0], [886.5, 2427.5, 20.099700927734375, 3.5, 0], [885.5, 2454.5, 40, 5, 0], [897.5, 2458.5, 23.52520751953125, 2.5, 0], [914.5, 2466.5, 23.449081420898438, 2, 0],
+  [912.5, 2471.5, 9.118621826171875, 2, 0], [923.5, 2470.5, 32.332977294921875, 2.5, 0], [905.5, 2486.5, 5.480118274688721, 1.5, 0], [815.5, 2523.5, 8.517120361328125, 2, 0]];
+
+/** Adds the small structures and hydrants the map lacks, each once its neighbouring house or street is on the map. */
+function finish(course) {
+  if (!Array.isArray(course?.buildings)) return;
+  // St Columban is fitted from its own survey, which the passes above leave alone: only the photographed details go on.
+  const church = course.buildings.findIndex(b => b?.id === 913 && b.fit && b.style && b.roofParts?.length && !b.fit.streetDetails);
+  if (church >= 0) course.buildings[church] = columbanDetails(course.buildings[church]);
+  course.buildings.forEach((b, i) => { if (SHOP_DETAILS.has(b?.id)) course.buildings[i] = shopDetails(b); });
+  const have = new Map(course.buildings.map(b => [b?.id, b]));
+  for (const [id, model, rows] of [[130922980, 'sonic-stalls', ROOF_RETURNS], [639948248, 'feed-mill', MILL_RETURNS], [961, 'first-baptist', CHURCH_RETURNS], [240976059, 'school-gym', GYM_RETURNS], [962449709, 'classroom-block', CLASS_RETURNS]])
+    if (have.get(id)?.industrialSite?.model === model && !course.photoTreeExclusions?.includes(rows[0])) course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...rows];
+  for (const { by, at, reach = 18, model, build, ref, ...row } of ADDED) {
+    if (have.has(row.id) || !have.get(by)?.poly?.some(([x, z]) => Math.hypot(x - at[0], z - at[1]) < reach)) continue;
+    if (!built.has(row.id)) built.set(row.id, { district: 'street-view', model, ...build() });
+    course.buildings.push({ kind: 'shed', name: '', ...row, industrialSite: built.get(row.id), style: { source: 'seen' }, fit: { streetReference: ref } });
+  }
+  const props = course.surveyedStreetProps ?? [];
+  if (course.roads?.some(r => r.name === 'Southwest Drive') && !props.some(p => p?.source === PROP_SOURCE))
+    course.surveyedStreetProps = [...props, ...HYDRANTS.map(({ by, ...p }) => ({ ...p, source: PROP_SOURCE }))];
+}
+
+export const landmarkBusinessPass = { name: 'Businesses, halls and huts matched to their newest photo', fit: landmarkBusinessFit, finish };
