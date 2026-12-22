@@ -19,7 +19,7 @@ import { realCarName } from './car-models.js';
 import { LOOSE, looseAt, looseGround } from './ground-grip.js';
 import { characterOf, playerHold } from './drive-character.js';
 import { hypot, settleShape } from './object-shape.js';
-import { TUMBLE, edgeTrip, flightStep, looseBody, restingFace, rollShape, rollStep, tipLift, tumbles } from './vehicle-tumble.js';
+import { TUMBLE, airControl, cleanLanding, edgeTrip, flightStep, looseBody, restingFace, rollShape, rollStep, tipLift, tumbles } from './vehicle-tumble.js';
 
 const G = 9.81;
 const SUB_DT = 1 / 60;
@@ -327,7 +327,7 @@ function vehicleRecord(id, kind, x, z, heading, health, colour, variant) {
     abs: undefined, absPhase: undefined, trackYaw: undefined, drift: undefined, meant: undefined, sway: undefined, thrown: undefined,
     // Knocks, flight and rolling over (vehicle-impact.js, vehicle-tumble.js).
     crashYaw: undefined, impactMotion: undefined, damageZone: undefined, lastHit: undefined, air: undefined, airPitch: undefined,
-    airPitchRate: undefined, landed: undefined, tip: undefined, tipRate: undefined, rolled: undefined,
+    airPitchRate: undefined, landed: undefined, cleanly: undefined, tip: undefined, tipRate: undefined, rolled: undefined,
     overturned: undefined,
     // Tyres.
     punctured: undefined, deflation: undefined, onRim: undefined, rimScrape: undefined, rideDrop: undefined,
@@ -1394,6 +1394,13 @@ function substep(v, s, input, world, h, ctx, hits) {
     }
   }
   let dh = yaw * h;
+  if (feel && flying) {
+    // In the air the body turns under the driver's hands while the car flies on the way it was going.
+    if (!v.wrecked) airControl(v, steerIn, service ? -1 : clamp(num(input.throttle), 0, 1), h);
+    const cs = Math.cos(dh), sn = Math.sin(dh), forward = v.speed * cs + v.lat * sn;
+    v.lat = v.lat * cs - v.speed * sn;
+    v.speed = forward;
+  }
   if (k > 0) {
     // Tyre solution: axle slip angles, weight transfer and yaw inertia (drive-tyres.js).
     const axRaw = (v.speed - previousSpeed) / h + G * (grade / Math.sqrt(1 + grade * grade));
@@ -1553,7 +1560,7 @@ function substep(v, s, input, world, h, ctx, hits) {
     const left = world.heightAt(v.x + cfz * ht, v.z - cfx * ht, ctx.level);
     const ground = world.heightAt(v.x, v.z, ctx.level);
     const landed = flightStep(v, s, ground, Math.atan2(front - rear, s.wheelbase), Math.atan2(left - right, 2 * ht), v.speed, h);
-    if (landed > 0) touchdown(v, s, landed, hits);
+    if (landed > 0) touchdown(v, s, landed, hits, feel ? cleanLanding(v) : null);
     if (loose && !flying && hypot(v.speed, v.lat) > 4 && traction.dig <= 0.3) {
       // Panels and roof grinding along the road: sparks and the scrape.
       addHit(hits, 'ground', 'scrape', 0.6, { absorbed: 0.6, scrape: hypot(v.speed, v.lat), x: v.x, z: v.z, nx: 0, nz: 0,
@@ -1608,18 +1615,23 @@ function driveFeel(v, s, input, traction, wetness, loose, h) {
   } else if (v.abs) v.abs = 0;
 }
 
-/** Wheels back on the ground after flying: the springs take it, a hard one dents the car and scrubs speed. */
-function touchdown(v, s, landed, hits) {
+/**
+ * Wheels back on the ground after flying: the springs take it, a hard one dents the car and scrubs speed. `clean` (the
+ * player's car): it came down level and straight, which costs less of both, or it did not.
+ */
+function touchdown(v, s, landed, hits, clean = null) {
   const m = v.impactMotion ??= { pitch: 0, roll: 0, pitchRate: 0, rollRate: 0 };
   // Whatever pitch it still had in the air is taken up by the springs.
   m.pitch = clamp(m.pitch + clamp(v.airPitch || 0, -0.16, 0.16), -0.2, 0.2);
   m.pitchRate -= clamp(0.035 * landed, 0, 0.9);
   v.airPitch = undefined;
   v.airPitchRate = undefined;
-  const scrub = Math.min(Math.abs(v.speed), TUMBLE.landScrub * landed);
+  if (clean !== null) v.cleanly = clean;
+  const share = clean ? .5 : 1;
+  const scrub = Math.min(Math.abs(v.speed), TUMBLE.landScrub * landed * share);
   v.speed -= Math.sign(v.speed) * scrub;
   if (landed > TUMBLE.landHard && Number.isFinite(v.health)) {
-    const loss = TUMBLE.landDamage * (landed * landed - TUMBLE.landHard ** 2) * (s.health ?? 100) / 100;
+    const loss = TUMBLE.landDamage * share * (landed * landed - TUMBLE.landHard ** 2) * (s.health ?? 100) / 100;
     v.health = Math.max(0, v.health - loss);
     if (!v.health) v.wrecked = true;
   }

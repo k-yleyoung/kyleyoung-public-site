@@ -887,33 +887,16 @@ export class Roam {
       if (v.id?.startsWith('exotic:')) control = { ...control, brake: control.brake || !!i.jumpHeld || !!i.handbrake, handbrake: !!i.run };
       else control = { ...control, boost: !!i.run };
       const flown = this.local?.extras.roadster.step(v, control, dt);
-      const wasAir = v.air || 0;
       hits = flown ? [] : vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
         snow: this.roadSnow, wetness: this.systems.weather.wetness, assist: true, ...this.destruct?.near(v) }).hits;
       if (this.together?.struck) hits.push(...this.together.takeStruck(v)); // another player's car ran into this one
-      if (v.air > 0) this.airPeak = Math.max(this.airPeak || 0, v.air);
-      else if (this.airPeak) {
-        const peak = wasAir > 0 ? this.airPeak : 0;
-        this.airPeak = 0;
-        if (peak >= 0.65 && !v.wrecked && Math.abs(v.tip || 0) < 0.7) {
-          if (v.boost !== undefined) v.boost = Math.min(1, v.boost + 0.45);
-          const bonus = Math.min(500, Math.max(50, Math.round(peak * 4) * 25));
-          this.wallet?.awardCash?.(bonus)?.then?.(earned => {
-            if (earned > 0) {
-              this.hud.setCash(this.wallet.cash);
-              this.hud.showNotice(`Stunt jump +$${earned}`, 2.1);
-            }
-          });
-          this.sfx?.('pickup', 0.45);
-        }
-      }
       this.tireTrails.observe(v, this.time, this.roadSnow, this.systems.weather.wetness);
       this.driveHandbrake = !!control.handbrake;
       // Grip-aware sprung weight transfer from the simulated motion.
       this.chassis.step(v, dt, { grip: surfaceGrip(this.systems.weather.wetness, this.roadSnow), feel: vehicleFeel(v) });
       this.driveLean.pitch = this.chassis.pitch;
       this.driveLean.roll = this.chassis.roll;
-      this.drivePlay.step(v, dt, this._othersNear);
+      this.drivePlay.step(v, dt, this._othersNear, hits);
     }
     v.moved = true;
     let impact = 0, strongest = null;
@@ -2273,6 +2256,7 @@ export class Roam {
     this.driveHandbrake = false;
     this.chassis.reset();
     this.driftChain.cancel();
+    this.drivePlay.reset();
     this.sinkTimer = 0;
     this.game.sound?.board?.(v, c.traffic != null); // door and starter (audio.js)
     if (v.kind === 'heli') this.hud.showNotice(this.device === 'pad' ? 'Hold RT to spin up and lift off' : this.device === 'touch' ? 'Hold Up to spin up and lift off' : 'Hold Space to spin up and lift off');

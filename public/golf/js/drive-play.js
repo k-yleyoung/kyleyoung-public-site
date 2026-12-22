@@ -1,24 +1,39 @@
-// What makes a drive worth it beyond the car itself: the feel of speed (drive-motion.js, drive-passes.js) while the
-// player is at the wheel. One object on Roam, called once per step and once per drawn frame. Rules live in the pure
-// modules; this one only joins them to the camera, the sound and the HUD.
+// What makes a drive worth it beyond the car itself: the feel of speed (drive-motion.js, drive-passes.js) and stunt
+// jumps (stunt-jumps.js). One object on Roam while the player is at the wheel, called once per step and once per drawn
+// frame. The rules live in those pure modules; this one joins them to the camera, the sound, the HUD and the wallet.
 import { ROUGH, RideMotion } from './drive-motion.js';
 import { passes, passLoudness } from './drive-passes.js';
+import { JUMP, isJump, stuntName } from './stunt-jumps.js';
 import { SURFACE } from './config.js';
 import { LOOSE } from './ground-grip.js';
-import { looseGroundAt } from './vehicle.js';
+import { looseGroundAt, vehicleSpec } from './vehicle.js';
+
+const feet = (m) => Math.round(m * 3.28084);
 
 export class DrivePlay {
   constructor(roam) {
     this.r = roam;
     this.ride = new RideMotion();
     this.posts = [];
+    this.flight = null; // the jump in the air
+    this.landing = null; // ...and the one that still has to hold its line
+  }
+
+  /** Another car, on foot, or put somewhere else: nothing carries over. */
+  reset() {
+    this.flight = this.landing = null;
+  }
+
+  surface(v) {
+    const { world } = this.r;
+    return world.streetSurfaceAt?.(v.x, v.z) ?? world.surfaceAt(v.x, v.z);
   }
 
   /** How rough the ground under the car is (ROUGH). */
   rough(v) {
-    const { world } = this.r, code = looseGroundAt(world, v.x, v.z);
+    const code = looseGroundAt(this.r.world, v.x, v.z);
     if (code) return code === LOOSE.GRAVEL ? ROUGH.gravel : ROUGH.concrete;
-    switch (world.streetSurfaceAt?.(v.x, v.z) ?? world.surfaceAt(v.x, v.z)) {
+    switch (this.surface(v)) {
       case SURFACE.ROAD: return ROUGH.asphalt;
       case SURFACE.PATH: return ROUGH.path;
       case SURFACE.SAND: return ROUGH.sand;
@@ -26,15 +41,51 @@ export class DrivePlay {
     }
   }
 
-  /** After the car's own step. `cars` are the ones around it (roam.js othersNear). */
-  step(v, dt, cars) {
+  /** After the car's own step. `cars` are the ones around it (roam.js othersNear), `hits` what it ran into. */
+  step(v, dt, cars, hits = []) {
     const { r } = this;
     if (v.kind === 'heli') return;
+    if (this.car !== v) { this.car = v; this.reset(); }
     const near = passes(v, dt, { cars, posts: r.destruct?.state?.fixturesNear?.(v.x, v.z, 5, this.posts) ?? null, world: r.world });
     for (const p of near) {
       const loud = passLoudness(p);
       if (loud > 0) r.game.sound?.passBy?.(p.side, loud);
     }
+    let impact = 0;
+    for (const h of hits) if (h.kind !== 'ground') impact = Math.max(impact, h.kind === 'body' ? Infinity : h.absorbed ?? h.speed ?? 0, (h.scrape ?? 0) * .3);
+    this.fly(v, dt, impact);
+  }
+
+  /** Follow a flight from the lip to the landing, and write it down once the car has held its line. */
+  fly(v, dt, impact) {
+    if (v.air > 0) {
+      const f = this.flight ??= { x: v.x, z: v.z, time: 0 };
+      f.time += dt;
+      return;
+    }
+    if (this.flight) {
+      const { x, z, time } = this.flight, metres = Math.hypot(v.x - x, v.z - z);
+      this.flight = null;
+      if (isJump(time, metres, x, z)) this.landing = { x, z, time, metres, clean: !!v.cleanly, wait: JUMP.settle };
+    }
+    const done = this.landing;
+    if (!done) return;
+    if (v.wrecked || impact > 5 || Math.abs(v.tip || 0) > .7) { this.landing = null; return; }
+    if ((done.wait -= dt) > 0) return;
+    this.landing = null;
+    if (v.boost !== undefined) v.boost = Math.min(1, v.boost + .45);
+    void this.note(done);
+  }
+
+  async note({ x, z, metres, time, clean }) {
+    const { r } = this;
+    let kept = null;
+    try { kept = await r.town?.update({ type: 'stunt', x, z, metres, clean }); } catch { /* storage is off: nothing to show */ }
+    if (!kept?.id) return;
+    const what = kept.status === 'stunt-found' ? 'New stunt jump' : kept.status === 'stunt-best' ? 'Best jump yet' : 'Stunt jump';
+    r.hud.showNotice([what, stuntName(kept.id, r.course?.roads), `${feet(metres)} ft in ${time.toFixed(1)} s`, clean ? 'clean landing' : '',
+      kept.delta ? `+$${kept.delta}` : ''].filter(Boolean).join(' · '), kept.status === 'stunt-again' ? 2.2 : 3.6);
+    r.sfx?.('pickup', .45);
   }
 
   /** The small camera movements of the drive, on top of the placed camera. */
@@ -45,7 +96,7 @@ export class DrivePlay {
     const { cockpitActive, hoodActive } = r.cam, share = r.aiming ? 0 : cockpitActive ? .55 : hoodActive ? .8 : 1;
     if (!share) return;
     r.camera.rotateX(this.ride.pitch * share);
-    // The driver's-eye view already leans with the car (cockpit-view.js).
-    r.camera.rotateZ(this.ride.roll * share - (cockpitActive ? 0 : this.ride.bank * share));
+    // The driver's-eye view already leans with the car (cockpit-view.js), and a rider's with the motorcycle.
+    r.camera.rotateZ(this.ride.roll * share - (cockpitActive || vehicleSpec(v)?.bike ? 0 : this.ride.bank * share));
   }
 }
