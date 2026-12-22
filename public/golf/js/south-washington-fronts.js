@@ -7,7 +7,7 @@ const white = 0xf0efea, pale = 0xd9d9d5, dark = 0x23282f, tan = 0xc9bfae, roofGr
 export const southFronts = new Map([
   [469810449, { south: 'steel', height: 6.2, tint: 0xa05a43, text: 'KCHI' }],
   [841279051, { south: 'lowbrick', height: 4.95, tint: 0x8c5344, text: null }],
-  [86373853, { south: 'stepped', height: 4.7, tint: 0x8c5344, text: null }],
+  [86373853, { south: 'stepped', height: 5.45, tint: 0x8c5344, text: null }],
   [550779756, { south: 'porch', height: 7.95, tint: 0xb55a48, text: null }],
 ]);
 
@@ -121,15 +121,36 @@ function lowbrick(ctx, f, s, elevation) {
   }
 }
 
+// The garage (5615, October 2025): a plain brick front that climbs in two steps to a wide middle, three-light windows at both ends, a
+// small black door above two concrete steps and beside it the open drive-through, its bright far door seen through the shop.
 function stepped(ctx, f, s) {
-  const { L, box, panel, door } = f, M = ctx.mat;
-  for (const [u, v, top] of [[0, 1.4, 5.7], [1.4, 11.6, 6.7], [11.6, 13.4, 6.05], [13.4, L, 5.45]])
-    box(u, 4.4, v - u, top - 4.4, 0.03, 0.32, s.tint, M.VARIEGATED_BRICK, true);
-  panel(0, -0.5, L, 0.95, 0.04, 0xa8a096, M.CONCRETE);
+  const { L, box, panel, door, face, p } = f, M = ctx.mat, black = 0x26282b;
+  box(0, -0.6, L, 6.16, 0.085, 0.4, s.tint, M.VARIEGATED_BRICK, true);
+  for (const [u, v, top] of [[1.42, 2.71, 6.28], [2.71, 13.9, 6.97], [13.9, 15.24, 6.28]]) box(u, 5.5, v - u, top - 5.5, 0.085, 0.4, s.tint, M.VARIEGATED_BRICK, true);
+  panel(0, -0.6, L, 1.1, 0.1, 0xaaa294, M.CONCRETE);
+  panel(7.02, -0.3, 4.04, 3.27, 0.12, 0x453d36);
   if (!ctx.near) return;
-  shopWindows(f, [[0.5, 5.3, 4], [9.7, 13.6, 3]], 0.85, 1.85, M);
-  panel(6.1, 0, 2.6, 2.8, 0.05, white); door(6.4, 0, 1.0, 2.3, 0.09, 0x3f4a5a);
-  panel(7.6, 0.1, 0.95, 2.4, 0.08, 0x2b3a44, M.GLASS);
+  for (const [u, v, top] of [[0, 1.42, 5.56], [1.42, 2.71, 6.28], [2.71, 13.9, 6.97], [13.9, 15.24, 6.28], [15.24, L, 5.56]]) box(u, top, v - u, 0.05, 0.1, 0.43, 0xb9b2a6);
+  for (const [u, w] of [[0.78, 3.81], [11.89, 3.99]]) {
+    panel(u, 1.0, w, 1.99, 0.1, black);
+    for (let i = 0; i < 3; i++) panel(u + 0.08 + (i * (w - 0.1)) / 3, 1.09, (w - 0.1) / 3 - 0.06, 1.8, 0.115, 0x2b3a44, M.GLASS);
+    box(u - 0.06, 0.93, w + 0.12, 0.09, 0.14, 0.06, 0x8a5a4a, M.BRICK);
+  }
+  door(5.3, 0.59, 0.98, 2.15, 0.1, black);
+  for (const [y, d] of [[0.3, 0.55], [0, 0.95]]) box(5.1, y - 0.3, 1.35, 0.55, d, d - 0.05, 0xa9a59b, M.CONCRETE, true);
+  // Through the open bay: floor, ceiling, side walls, the lit far door and the low white wall on the right.
+  const q = (pts, c, d = 0.13) => face(pts.map(([u, y]) => p(u, y, d)), c);
+  q([[7.1, -0.02], [10.98, -0.02], [10.1, 1.42], [7.5, 1.42]], 0x99948b);
+  q([[7.5, 2.62], [10.1, 2.62], [10.98, 2.9], [7.1, 2.9]], 0x74695c);
+  q([[7.1, -0.02], [7.5, 1.42], [7.5, 2.62], [7.1, 2.9]], 0x8d7c69);
+  q([[7.5, 1.42], [10.1, 1.42], [10.1, 2.62], [7.5, 2.62]], 0x65594d);
+  q([[7.62, 1.42], [8.68, 1.42], [8.68, 2.55], [7.62, 2.55]], 0xe3e6e8, 0.14);
+  q([[9, 1.42], [9.32, 1.42], [9.32, 2.2], [9, 2.2]], 0x2f2b28, 0.14);
+  q([[10.1, 1.42], [10.98, -0.02], [10.98, 2.9], [10.1, 2.62]], 0x7a6d5f);
+  q([[10.12, 0.62], [10.98, 0.4], [10.98, 1.15], [10.12, 1.4]], 0xe9ebec, 0.14);
+  for (const u of [7.9, 8.9, 9.9]) q([[u, 2.7], [u + 0.45, 2.7], [u + 0.5, 2.78], [u - 0.02, 2.78]], 0xfff6da, 0.14);
+  for (const u of [6.94, 10.98]) box(u, -0.2, 0.12, 3.22, 0.16, 0.08, white);
+  box(6.94, 2.94, 4.16, 0.1, 0.16, 0.08, white);
 }
 
 // Porch depth taken out of the brick body along Washington; the footprint (and collision) still ends at the rail.
