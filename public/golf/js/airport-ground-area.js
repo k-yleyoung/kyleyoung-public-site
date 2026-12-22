@@ -3,7 +3,7 @@
 // OpenStreetMap, FEMA USA Structures and the FAA/MoDOT airport survey (local/airport-dec12/layout.json).
 import { SURFACE } from './config.js';
 import { joinAreaRoads } from './east-area.js';
-import { airportSolids, byId, destructibles, FUEL, rowBays, toWorld } from './airport-buildings-data.js';
+import { airportSolids, byId, destructibles, FUEL, openBays, toWorld } from './airport-buildings-data.js';
 import { FAMILY_HANGAR, FAMILY_PLANE_SOLID, TERMINAL_CARS } from './airport-ground-layout.js';
 import { airportMapFeatures } from './airport-ground-map.js';
 import { fillRoadNotches } from './road-culverts.js';
@@ -101,14 +101,16 @@ export function airportObstacles() {
 }
 
 /**
- * The floor of N5807R's bay, from the door line to the back wall between the partitions (world [x, z] ring). The
- * surveyed raster painted the whole row hangar as BUILDING with an older, narrower bay carved out; the loader opens
- * this floor again so the wide bay is walkable, then paints the partitions and the plane back in as obstacles.
+ * The floors of the hangars that stand open (N5807R's bay and the maintenance shop), from the door line to the back wall
+ * between the side walls (world [x, z] rings). The surveyed raster has both as BUILDING, with an older, narrower bay
+ * carved out of the first; the loader opens these floors so they are walkable, then paints walls, fittings and the plane
+ * back in as obstacles.
  */
-export function familyBayFloor() {
-  const b = byId(FAMILY_HANGAR.building), bay = rowBays(b).find((r) => r.family), d = b.depth / 2;
-  const x0 = bay.x0 + 0.2, x1 = bay.x1 - 0.2;
-  return [toWorld(b, x0, -d + 0.4), toWorld(b, x1, -d + 0.4), toWorld(b, x1, d + 0.3), toWorld(b, x0, d + 0.3)];
+export function openHangarFloors() {
+  return openBays().map(({ id, x0, x1, z0, z1 }) => {
+    const b = byId(id);
+    return [toWorld(b, x0 + 0.2, z0 + 0.4), toWorld(b, x1 - 0.2, z0 + 0.4), toWorld(b, x1 - 0.2, z1 + 0.3), toWorld(b, x0 + 0.2, z1 + 0.3)];
+  });
 }
 
 /** Paint one obstacle polygon as BUILDING cells (or `code`): posts take their own cell, thin walls every cell they touch. */
@@ -236,7 +238,7 @@ export function mergeAirportArea(course, heights, surface, trees, area, elevatio
   for (const road of area.roads) {
     if (road.pts.some(([x]) => x < seam)) paintRoad(nextSurface, surfaceGrid, road, seam);
   }
-  paintObstacle(nextSurface, surfaceGrid, familyBayFloor(), SURFACE.PATH);
+  for (const floor of openHangarFloors()) paintObstacle(nextSurface, surfaceGrid, floor, SURFACE.PATH);
   for (const poly of airportObstacles()) paintObstacle(nextSurface, surfaceGrid, poly);
 
   const nextTrees = new Float32Array(trees.length + newTrees.length);

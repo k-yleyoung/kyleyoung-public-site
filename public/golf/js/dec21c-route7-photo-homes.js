@@ -167,11 +167,14 @@ empty(2326924251, 5326, 'bare gravel between the display homes', [4745.8, 3777.3
 
 P = lot(1348.26, 748.29, 6.276, 234.951, 234.98, 20);
 Q = lot(1284.78, 756.34, 6.275, 236.177, 236.2, 27.5);
+S = lot(1373.24, 773, 6.275, 235.034, 235.03, 20);
 picture(5327, 'Trenton Road', [1316.72, 722.8], [], [
   // Flat drive-through canopy: deep cream fascia on buff stone piers.
   [971013103, { roof: 'flat', wall: 'stucco', form: 'carport', wallColour: '#d9cfbd', roofColour: '#cdc6b9', trim: '#ddd3c2' }, { kind: 'carport', from: 'house', extra: { door: null, coverThickness: .7, fit: { streetDetails: [3.7, -3.1].map(v => front(P, -4.7, 4.7, v, (g, f) => { for (const u of [.25, 2.9, 5.6, 8.5]) g.box(f, u, 0, .62, 3.2, 0, .62, '#cbb09a', 'BRICK'); })) } } }],
   // The nursing home behind it: long low wings in buff brick, rose-tan hip roofs.
-  [337934641, { wall: 'brick', wallColour: '#c9b8a5', roofColour: '#b5a094', trim: '#e0d8cc' }],
+  [337934641, { wall: 'brick', wallColour: '#c9b8a5', roofColour: '#b5a094', trim: '#e0d8cc' }, { parts: [
+    S(-31.9, 31.9, -.5, 13, 3, 5.2, 'gable', 'u'), S(-5, 8.8, -23.6, -.4, 2.9, 5.2, 'gable', 'v'), S(18.6, 29.75, -20, -.7, 3.1, 5, 'hip', 'v'), S(-4.85, 9.15, 13.5, 27.9, 2.9, 5.3, 'hip', 'v'),
+  ] }],
 ]);
 picture(5328, 'Trenton Road', [1316.72, 722.8], [
   // White ribbed steel shop with a dark green base, corners and eave line, tan roof, one broad white overhead door.

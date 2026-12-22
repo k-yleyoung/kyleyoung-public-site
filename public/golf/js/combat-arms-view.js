@@ -31,7 +31,7 @@ const CSS = `
 .cw-sector.empty.hover{opacity:.8}
 .cw-centre{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:43%;text-align:center;color:#fbfbf7;
   pointer-events:none;text-shadow:0 2px 5px rgba(0,0,0,.9)}
-.cw-centre::before{content:'';position:absolute;z-index:-1;left:50%;top:50%;width:124%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:rgba(8,9,10,.6)}
+.cw-centre::before{content:'';position:absolute;z-index:-1;left:50%;top:50%;width:104%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:rgba(8,9,10,.6)}
 .cw-centre strong{display:block;font:700 clamp(1.1875rem,3.1vmin,2.125rem)/1.02 "Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.015em}
 .cw-centre span{display:block;margin-top:5px;font:600 clamp(.75rem,1.4vmin,.875rem)/1.2 "Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;color:#c9cac4;text-transform:uppercase;letter-spacing:.14em}
 .cw-centre em{display:inline-block;margin-top:7px;padding:2px 9px;font:700 clamp(.875rem,2vmin,1.25rem)/1.25 "Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;font-style:normal;color:#fff;

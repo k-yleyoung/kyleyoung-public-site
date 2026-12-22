@@ -10,6 +10,7 @@ import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { DOWNTOWN_PHOTO_FITS } from './downtown-photo-fits.js';
 import { OUTER_WEST_PHOTO_FITS } from './outer-west-photo-fits.js';
 import { FOREST_DRIVE_PHOTO_FITS } from './forest-drive-photo-fits.js';
+import { sections } from './photo-kit.js';
 import { fairchildPhotoFit } from './fairchild-photo-fits.js';
 
 // Match the street views to existing footprints using the camera position and facing.
@@ -57,7 +58,7 @@ const FACADES = new Map([
   }],
   [1024771405, {
     form: 'bungalow', wall: 'siding', wallColour: '#e5e2da', trim: '#eeece3', windows: 'mixed',
-    porch: 'full', columns: 3, porchPosts: '#eeeae2', details: ['picket-rail'], garage: { type: 'none' },
+    porch: 'none', chimney: 'none', garage: { type: 'none' }, dormers: { count: 0 },
   }],
   [988634452, {
     wall: 'siding', wallColour: '#c3b981', trim: '#e5dfc9', windows: 'small',
@@ -142,6 +143,19 @@ const DETAILS = new Map([
     features: [
       { kind: 'window', face: 'front', style: 'double-hung', u: 0.76, w: 0.94, h: 1.04, y: 1.37, shutters: '#886447' },
       { kind: 'board-fence', path: [[-395.95, 1479.15], [-395.85, 1485.15]], height: 1.82, colour: '#a29b86' },
+    ],
+  }],
+  // Dickinson: a cross-gabled bungalow whose wide gabled porch stands on dark brick piers (0058 and the scan).
+  [1024771405, {
+    parts: sections(-3.132, 234.41, [-392.82, 1492.3, 9.9, 5.3, 3.4, 5.25], [-390.07, 1492.32, 9.9, 5.2, 3, 4.8, 'gable', 'd']),
+    features: [
+      { kind: 'porch', face: 'front', u0: .14, u1: .94, depth: 2.9, roof: 'gable', roofRise: 1.05, columns: 3, postWidth: .24, colour: '#eeeae2',
+        postBase: { width: .5, height: .95, material: 'brick', colour: '#5d4a44' }, railing: true, stepAt: .5 },
+      { kind: 'door', face: 'front', u: .5, w: .92, h: 2.05, colour: '#e9e6dc', glazedPanel: { sill: .7 } },
+      { kind: 'window', style: 'double-hung', face: 'front', u: .27, w: 1.3, h: 1.35, y: .75 },
+      { kind: 'window', style: 'double-hung', face: 'front', u: .74, w: 1.3, h: 1.35, y: .75 },
+      ...[.25, .7].map(u => ({ kind: 'window', style: 'double-hung', face: 'left', u, w: .8, h: 1.2, y: .9 })),
+      ...[.3, .75].map(u => ({ kind: 'window', style: 'double-hung', face: 'right', u, w: .8, h: 1.2, y: .9 })),
     ],
   }],
   // Bryan: the weathered timber ramp rises left-to-right to the porch landing (0062–0063).

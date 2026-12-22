@@ -2,6 +2,8 @@
 import { RoomSession, roomUrl } from './net.js';
 import { NetLink, WORLD_STATUS } from './city-link.js';
 import { startCloud } from './cloud-save.js';
+import { WORLD_MODULES, CITY_MODULES } from './module-graph.js';
+import { downloading, warmAudio } from './audio-warmup.js';
 
 const gate = document.getElementById('loading');
 const label = document.getElementById('loading-text');
@@ -76,11 +78,27 @@ async function prepareWorld(dataUrl) {
   return world;
 }
 
+// Ask for every start-up module at once instead of finding them 23 imports deep, one level per round trip: the world's
+// first, the city's once those are in, so they do not queue behind the city's 460 on a six-connection HTTP/1.1 link.
+function preloadModules(names) {
+  for (const name of names) {
+    let href;
+    try { href = import.meta.resolve ? import.meta.resolve(name) : name.startsWith('.') && new URL(name, import.meta.url).href; } catch { href = null; }
+    if (href) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href }));
+  }
+}
+
 async function prepare() {
   preparing = true;
   try {
     const dataUrl = document.querySelector('meta[name="golf-data"]')?.content ?? '/golf/data2/';
-    const [world, { startGame }] = await Promise.all([prepareWorld(dataUrl), import('./city.js')]);
+    preloadModules(WORLD_MODULES);
+    const city = import('./world.js').catch(() => {}).then(() => { preloadModules(CITY_MODULES); return import('./city.js'); });
+    const worldReady = prepareWorld(dataUrl);
+    // A first visit waits here for its downloads: make the page's first AudioContext (audio-warmup.js) once the map
+    // requests are out, rather than while the shader programs link.
+    if (downloading(import.meta.url)) import('./map-files.js').then(() => setTimeout(warmAudio, 0));
+    const [world, { startGame }] = await Promise.all([worldReady, city]);
     await startGame(link, {
       world, dataUrl, onProgress: progress,
       onStage(text) { stage = text; showStatus(); },
