@@ -139,7 +139,7 @@ export class AirMesh {
    * A smooth patch of rows x cols points; at(i, j) gives [x, y, z] (and optionally u, v). Normals are averaged over the
    * patch and turned to the side `out` points to: a direction, or 'in' / 'away' from the patch's own axis.
    */
-  grid(rows, cols, at, colour, { close = false, out = 'away', uv = null, wear = null, ao = null } = {}) {
+  grid(rows, cols, at, colour, { close = false, out = 'away', from = 0, uv = null, wear = null, ao = null } = {}) {
     const P = new Float64Array(rows * cols * 3), N = new Float64Array(rows * cols * 3), T = [];
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
       const q = at(i, j), o = (i * cols + j) * 3;
@@ -162,7 +162,7 @@ export class AirMesh {
       if (typeof out === 'string') {
         const mx = (P[a * 3] + P[d * 3]) / 2 - (cx[i * 3] + cx[i * 3 + 3]) / 2, my = (P[a * 3 + 1] + P[d * 3 + 1]) / 2 - (cx[i * 3 + 1] + cx[i * 3 + 4]) / 2, mz = (P[a * 3 + 2] + P[d * 3 + 2]) / 2 - (cx[i * 3 + 2] + cx[i * 3 + 5]) / 2;
         sign += x * mx + y * my + z * mz;
-      } else sign += x * out[0] + y * out[1] + z * out[2];
+      } else if (j >= from) sign += x * out[0] + y * out[1] + z * out[2];
       face.push(a, b, d, c);
     }
     if (out === 'in') sign = -sign;
@@ -414,7 +414,7 @@ export class AirMesh {
    * { part, from, to (0..1 along the sections), hinge (chord fraction, a number or one per section), colour }.
    * bands: paint along the chord as [[fraction (or one per section), colour], ...]; round: tip rounding in metres.
    */
-  wing(sections, up, colour, { moving = [], bands = null, round = 0, lower = null, gap = 0.012, cove = DARK, edge = null } = {}) {
+  wing(sections, up, colour, { moving = [], bands = null, round = 0, lower = null, gap = 0.012, cove = DARK, edge = null, stripe = null } = {}) {
     const n = this.pick(9, 6, 3), axis = [0, 0, 0];
     const root = sections[0], tip = sections[sections.length - 1];
     for (let k = 0; k < 3; k++) axis[k] = tip.at[k] - root.at[k];
@@ -436,6 +436,7 @@ export class AirMesh {
     const stations = sections.map((_, i) => along[i] / total);
     const list = this.level === 0 ? [] : moving;
     for (const m of list) stations.push(m.from, m.to);
+    if (stripe) stations.push(stripe.from, stripe.to); // a band painted across the chord, between two span fractions
     const cuts = [...new Set(stations.map((v) => +v.toFixed(5)))].sort((a, b) => a - b);
     // chord fractions of one surface from x0 to x1, closer together round the leading edge
     const steps = (x0, x1, count) => Array.from({ length: count + 1 }, (_, i) => { const t = i / count; return lerp(x0, x1, x0 < 0.02 ? 1 - Math.cos((t * Math.PI) / 2) : t); });
@@ -470,7 +471,7 @@ export class AirMesh {
             const pt = place(sec, x, foilAt(x, side, sec.thick, sec.camber));
             pt.push(sec.at[2] + side * x * sec.chord, sec.span);
             return pt;
-          }, lower ? (r, j) => (j < count ? under : c) : c, { out: [0, 0, -1], wear: (r, j) => (edge && (r ? xb : xa)[Math.abs(j - count)] < 0.05 ? edge : this.wear) });
+          }, lower ? (r, j) => (j < count ? under : c) : c, { out: up, from: count, wear: (r, j) => (edge && (r ? xb : xa)[Math.abs(j - count)] < 0.05 ? edge : this.wear) });
         } else { run(1, c); run(-1, under); }
       }));
       if (extra) extra();
@@ -484,7 +485,7 @@ export class AirMesh {
       if (cuts[k] - cuts[k - 1] < 1e-4) continue;
       const mid = (cuts[k] + cuts[k - 1]) / 2, m = list.find((v) => mid > v.from && mid < v.to);
       const a = cut(cuts[k - 1] + 1e-6), b = cut(cuts[k] - 1e-6);
-      if (!m) { shell(a, b, () => 0, () => 1); continue; }
+      if (!m) { shell(a, b, () => 0, () => 1, this.part, stripe && mid > stripe.from && mid < stripe.to ? stripe.colour : colour); continue; }
       const h = (s) => pickAt(m.hinge, s.i, s.t);
       shell(a, b, () => 0, h);
       // the cove ahead of the hinge

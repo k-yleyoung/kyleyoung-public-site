@@ -264,7 +264,7 @@ export class AirportLife {
   }
   removeWreck(w) {
     this.group.remove(w.root);
-    w.root.traverse((o) => { if (o.geometry && o.geometry !== this.flameGeo) o.geometry.dispose(); });
+    w.root.traverse((o) => { if (o.geometry && o.geometry !== this.flameGeo && !o.geometry.userData.shared) o.geometry.dispose(); });
     this.wrecks.splice(this.wrecks.indexOf(w), 1);
   }
   stepWrecks(dt) {

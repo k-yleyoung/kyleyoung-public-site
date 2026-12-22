@@ -186,13 +186,14 @@ const SKIN_SURFACE = /* glsl */ `
       airRough = 0.16 + 0.34 * vAirWear.x;
       airHeight += airWave * 0.0006;
       if (airStyle > 5.5 && airStyle < 6.5) {
-        // blued by heat along the nozzle
+        // browned and dulled by heat along the nozzle
         float heat = airNoise(vAirUv * vec2(3.0, 9.0)) * 0.35 + vAirWear.x;
-        airTone = mix(airTone, airTone * mix(vec3(0.62, 0.5, 0.36), vec3(0.42, 0.44, 0.58), smoothstep(0.45, 0.95, heat)), smoothstep(0.2, 0.7, heat));
+        airTone = mix(airTone, airTone * mix(vec3(0.55, 0.45, 0.36), vec3(0.33, 0.32, 0.34), smoothstep(0.45, 0.95, heat)), smoothstep(0.2, 0.7, heat));
+        airRough = max(airRough, 0.46);
       }
     } else if (airKind < 2.5) { airRough = 0.62; airF0 = 0.035; }
     else if (airKind < 3.5) { airRough = 0.7; airF0 = 0.03; }
-    else if (airKind < 4.5) { airRough = 0.42; airF0 = 0.04; airHeight += airWave * 0.0009; }
+    else if (airKind < 4.5) { airRough = 0.58; airF0 = 0.04; airHeight += airWave * 0.0009; }
     else if (airKind < 7.5) { airRough = 0.02; airF0 = 0.05; }
     else if (airKind < 8.5) { airTone = texture2D(uArt, vAirUv).rgb; airRough = 0.5; airF0 = 0.03; airGlow += airTone * airTone * uAir.z * 1.6; }
     else if (airKind < 9.5) { vec3 lit = texture2D(uArt, vAirUv).rgb; airTone = vec3(0.006); airRough = 0.12; airGlow += lit * uAtt.w; }
@@ -235,6 +236,8 @@ const SKIN_REFLECT = /* glsl */ `
     // the tree line and hangars round the field, on aircraft that stand on it
     env = mix(env, uHorizon * vec3(0.16, 0.17, 0.13), uAir.w * 0.75 * smoothstep(-0.05, 0.0, ray.y) * (1.0 - smoothstep(0.035 + rough * 0.3, 0.075 + rough * 0.5, ray.y)) * (1.0 - rough));
     env = matEnvironment(ray, rough, env);
+    // a dull surface gathers cloud, haze and ground along with the blue overhead
+    env = mix(env, dot(env, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.95, 0.99, 1.07), min(1.0, rough * 1.3));
     vec3 f0 = mix(vec3(airF0), airTone, airMetal);
     vec3 f = f0 + (max(vec3(1.0 - rough), f0) - f0) * grazing;
     // indoors the bay's lamps are all there is to mirror

@@ -649,12 +649,11 @@ function* falcon(m, g) {
     m.with({ part: PART.ELEV_R }, () => m.wing([section(1.15, 2.06, 4.9, 3.0, 0.045, 0), section(3.86, 2.0, 7.0, 1.35, 0.04, 0)], [0, 1, 0], body, {}));
     // outward-canted fin with its gold tip band, rudder low on the trailing edge
     const lean = 0.42;
-    m.wing([{ at: [1.15, 2.5, 2.7], chord: 3.6, thick: 0.05, camber: 0 }, { at: [1.15 + lean * 2.05, 4.55, 4.75], chord: 1.95, thick: 0.045, camber: 0 }, { at: [1.15 + lean * 2.2, 4.7, 4.92], chord: 1.8, thick: 0.045, camber: 0 }, { at: [1.15 + lean * 2.45, 4.95, 5.18], chord: 1.55, thick: 0.045, camber: 0 }], [0.922, -0.387, 0], body, { moving: [{ part: PART.RUD_R, from: 0.1, to: 0.72, hinge: 0.74 }], gap: 0.02 });
+    m.wing([{ at: [1.15, 2.5, 2.7], chord: 3.6, thick: 0.05, camber: 0 }, { at: [1.15 + lean * 2.05, 4.55, 4.75], chord: 1.95, thick: 0.045, camber: 0 }, { at: [1.15 + lean * 2.2, 4.7, 4.92], chord: 1.8, thick: 0.045, camber: 0 }, { at: [1.15 + lean * 2.45, 4.95, 5.18], chord: 1.55, thick: 0.045, camber: 0 }], [0.922, -0.387, 0], body, { moving: [{ part: PART.RUD_R, from: 0.1, to: 0.72, hinge: 0.74 }], gap: 0.012, stripe: { from: 0.9, to: 0.97, colour: gold } });
     // intake: a raked rounded box beside the fuselage, dark inside
     m.tube([1.15, 1.95, 0], [[-1.75, 0.46, 0.56, 0, 0, 4], [-1.2, 0.5, 0.6, 0, 0, 4], [1, 0.52, 0.62, 0, 0.02, 3.4], [3.5, 0.55, 0.62, -0.05, 0.05, 2.6], [5.6, 0.6, 0.6, -0.1, 0.1, 2.1], [6.6, 0.6, 0.6, -0.1, 0.1, 2]], m.pick(28, 14, 8), body);
     m.with({ finish: F.MATTE, panel: 0, ao: 0.4 }, () => { if (L) m.tube([1.15, 1.95, 0], [[-1.75, 0.45, 0.55, 0, 0, 4], [-0.2, 0.4, 0.46, 0, 0, 2.6]], m.pick(28, 14), C(0xa6b0b3), { inside: true }); m.pad(1.15, 1.95, L ? -0.2 : -1.74, 0.44, 0.52, 0.02, DARK); });
   }));
-  if (L) m.with({ finish: F.PAINT, panel: 0 }, () => { for (const s of [-1, 1]) m.box(0.075, 0.12, 1.5, s * (1.15 + 0.42 * 2.33), 4.83, 5.95, gold, 0, 0, -s * 0.4); });
   yield;
   for (const s of [-1, 1]) nozzle(m, s * 1.05, 2.05, 6.6, 0.6, 1.2);
   m.both(() => {

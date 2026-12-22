@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { FLEET, aircraft, disposeAircraft, shape } from '../../public/golf/js/airshow-fleet.js';
-import { PART } from '../../public/golf/js/aircraft-geo.js';
+import { AirMesh, PART } from '../../public/golf/js/aircraft-geo.js';
 import { COCKPIT, HAND, SEATS } from '../../public/golf/js/aircraft-cockpit.js';
 import { FlightMotion } from '../../public/golf/js/aircraft-motion.js';
 import { DIALS } from '../../public/golf/js/flight-panel.js';
@@ -34,6 +34,17 @@ test('each type has a near, a middle and a far shape of the same size, standing 
     }
     assert.ok(tris(near.body) < 46000 && tris(middle.body) < 10500 && tris(far.body) < 2800, `${spec.id} ${[near, middle, far].map((s) => tris(s.body))}`);
     assert.ok(tris(far.body) < tris(middle.body) && tris(middle.body) < tris(near.body));
+  }
+});
+
+test('every strip of a wing faces outwards, however it is cut up', () => {
+  for (const level of [0, 1, 2]) for (const sweep of [0, 0.4, 1.3]) for (const to of [0.5, 0.72, 0.9]) {
+    const m = new AirMesh(level), at = (x, chord) => ({ at: [x, 0, x * sweep], chord, thick: 0.1, camber: 0 });
+    m.wing([at(0, 3), at(2, 2.2), at(2.15, 2.1), at(4, 1)], [0, 1, 0], [1, 1, 1], { stripe: { from: 0.93, to: 0.97, colour: [1, 0, 0] } });
+    m.wing([at(0, 3), at(2, 2.2), at(2.15, 2.1), at(4, 1)], [0, 1, 0], [1, 1, 1], { moving: [{ part: 0, from: 0.1, to, hinge: 0.74 }] });
+    const { position: p, normal: n, aPaint: c } = m.pack();
+    // the dark coves and webs inside the wing face where they like, and the closed ends face along the span
+    for (let i = 0; i < p.length / 3; i++) if (c[i * 4] === 255 && Math.abs(p[i * 3 + 1]) > 0.02) assert.ok(n[i * 4 + 1] * Math.sign(p[i * 3 + 1]) > -1000, `level ${level} sweep ${sweep} to ${to}: vertex ${i}`);
   }
 });
 
