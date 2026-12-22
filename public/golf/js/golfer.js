@@ -1,5 +1,6 @@
 // Right-handed golfer in ball-local coordinates. The target is -Z and the chest faces +X at address.
 import * as THREE from 'three';
+import { ANKLE_Y, HIP_X, HIP_Y, solveLeg } from './person-gait.js';
 import { golfClubGeometry, golfClubProfile } from './golf-club-model.js';
 import { M, Mesher } from './vehicles-view.js';
 
@@ -17,6 +18,16 @@ const STANCE = {
   iron: { x: -0.768, spread: 0.208, y: 0.885 },
   putter: { x: -0.704, spread: 0.163, y: 0.865 },
 };
+
+// The town's own body (people.js), in its joint frames: shoulders over the hips, elbow, and the middle of the fist.
+const BODY = { shoulderX: 0.19, shoulderY: 0.49, upper: 0.3, fist: 0.318, neckY: 0.56 };
+const BALL_EYE = new THREE.Vector3(0, 0.03, 0);
+const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
+const _m = new THREE.Matrix4(), _pelvis = new THREE.Matrix4(), _trunk = new THREE.Matrix4(), _inverse = new THREE.Matrix4();
+const _e = new THREE.Euler(), _turn = new THREE.Matrix4();
+const _shoulder = [new THREE.Vector3(), new THREE.Vector3()], _fist = [new THREE.Vector3(), new THREE.Vector3()];
+// Ball-local (chest +X, target -Z) to a body facing -Z.
+const toBody = (v) => v.set(v.z, v.y, -v.x);
 
 function oval(m, center, size, color, tilt = 0, segments = 8, rings = 5) {
   m.geometry(new THREE.SphereGeometry(1, segments, rings), color, M(...center, 0, 0, tilt, ...size));
@@ -297,10 +308,105 @@ export function makeGolfer(color, world) {
     fitStance();
     poseBody();
   }
+  /**
+   * Pose one of People's figures (people.js, `s.swing`) on this swing: the same hips, spine, feet and grip,
+   * solved again for that body's own limbs. `k` is its scale and `breadth` its shoulders'.
+   */
+  function posePerson(p, k, breadth) {
+    const follow = Math.max(0, pose), putting = profile.kind === 'putter';
+    const hipY = (hips.position.y - 0.05) / k;
+    p.bodyY = hipY - HIP_Y; p.bodyRx = 0;
+    toBody(_a.set(1, 0, 0).applyQuaternion(hips.quaternion));
+    p.bodyRy = Math.atan2(-_a.x, -_a.z);
+    _pelvis.makeRotationY(p.bodyRy);
+    // Spine and chest.
+    toBody(_y.set(-WAIST.x, -WAIST.y, 0).applyQuaternion(torso.quaternion)).normalize();
+    toBody(_z.set(-1, 0, 0).applyQuaternion(torso.quaternion));
+    _z.addScaledVector(_y, -_z.dot(_y)).normalize();
+    _trunk.makeBasis(_x.crossVectors(_y, _z), _y, _z);
+    for (let n = 0; n < 2; n++) {
+      end.copy(equipment.position).addScaledVector(shaft, limbs[n].side * 0.037).sub(hips.position);
+      _fist[n].copy(toBody(end)).divideScalar(k);
+      _fist[n].y += hips.position.y / k - hipY;
+    }
+    // Lean into the grip where these arms would not quite reach it.
+    const reach = BODY.upper + BODY.fist - 0.004;
+    for (let pass = 0; pass < 4; pass++) {
+      for (let n = 0; n < 2; n++) {
+        const s = _shoulder[n].set((n ? 1 : -1) * BODY.shoulderX * breadth, BODY.shoulderY, 0).applyMatrix4(_trunk);
+        _a.subVectors(_fist[n], s);
+        const short = _a.length() - reach;
+        if (short <= 0) continue;
+        _a.normalize();
+        _b.crossVectors(s, _a);
+        const lever = _b.length();
+        if (lever > 0.05) _trunk.premultiply(_turn.makeRotationAxis(_b.divideScalar(lever), Math.min(0.2, short / lever)));
+      }
+    }
+    _inverse.copy(_pelvis).invert();
+    _e.setFromRotationMatrix(_m.multiplyMatrices(_inverse, _trunk), 'XYZ');
+    p.torsoRx = _e.x; p.torsoRy = _e.y; p.roll = _e.z;
+    _inverse.copy(_trunk).invert();
+    for (let n = 0; n < 2; n++) {
+      const { side, shoe } = limbs[n], arm = n ? p.armR : p.armL, foot = p.feet[n], leg = n ? p.legR : p.legL;
+      // Arm: the elbow keeps to the side the swing's own solver chose, then everything in the chest's frame.
+      const s = _shoulder[n].set((n ? 1 : -1) * BODY.shoulderX * breadth, BODY.shoulderY, 0).applyMatrix4(_trunk);
+      toBody(bend.set(-0.75, -0.48 - 0.16 * Math.abs(pose), side * (0.5 + 0.24 * Math.abs(pose))));
+      limbJoint(s, _fist[n], BODY.upper, BODY.fist);
+      _a.subVectors(joint, s).normalize().transformDirection(_inverse);
+      _b.subVectors(_fist[n], joint).normalize().transformDirection(_inverse);
+      const cos = THREE.MathUtils.clamp(_a.dot(_b), -1, 1);
+      _z.copy(_b).addScaledVector(_a, -cos);
+      if (_z.lengthSq() < 1e-6) _z.set(0, 0, -1).addScaledVector(_a, _a.z);
+      _z.normalize().negate(); _y.copy(_a).negate();
+      _e.setFromRotationMatrix(_m.makeBasis(_x.crossVectors(_y, _z), _y, _z), 'XZY');
+      arm[0] = _e.x; arm[1] = _e.z;
+      if (n) { p.twistR = _e.y; p.elbowR = Math.acos(cos); } else { p.twistL = _e.y; p.elbowL = Math.acos(cos); }
+      // Leg: the ankle where the shoe holds it, seen from the turned pelvis.
+      toBody(_a.set(-0.052, 0, 0).applyQuaternion(shoe.quaternion).add(shoe.position).sub(hips.position)).divideScalar(k);
+      _b.set(0, 1, 0).applyQuaternion(shoe.quaternion);
+      _a.y = shoe.position.y / k + ANKLE_Y * _b.y - 0.052 * Math.sin(shoe.rotation.z);
+      const c = Math.cos(p.bodyRy), sn = Math.sin(p.bodyRy);
+      foot.x = _a.x * c - _a.z * sn - side * HIP_X;
+      foot.forward = -(_a.x * sn + _a.z * c);
+      foot.y = _a.y;
+      foot.shoePitch = shoe.rotation.z; foot.shoeYaw = shoe.rotation.y;
+      foot.toe = 0;
+      solveLeg(foot, hipY);
+      leg[0] = foot.thigh; leg[1] = foot.roll;
+      if (n) p.kneeR = foot.knee; else p.kneeL = foot.knee;
+    }
+    // Eyes on the ball until it has gone, then up after it.
+    const through = putting ? 0 : THREE.MathUtils.smoothstep(follow, 0.32, 0.92);
+    _a.copy(BALL_EYE).lerp(_b.set(0, 1.6, -30), through ** 3).sub(hips.position);
+    toBody(_a).divideScalar(k);
+    _a.y += hips.position.y / k - hipY;
+    _a.sub(_b.set(0, BODY.neckY + 0.1, 0).applyMatrix4(_trunk)).transformDirection(_inverse);
+    p.headRy = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(-_a.x, -1, 1)), -1.15, 1.15);
+    p.headRx = THREE.MathUtils.clamp(Math.atan2(_a.y, -_a.z), -0.85, 0.5);
+    p.headRoll = 0;
+  }
+  const figure = [hips, torso, ...limbs.flatMap(({ upper, lower, hand, thigh, shin, shoe }) => [upper, lower, hand, thigh, shin, shoe])];
+
+  const plain = { id: 'golfer:' + group.uuid, look: [2, 1, 1, 1], tint: new THREE.Color(color).getHex(), outfit: -1 };
+
   setClub('DR');
-  return {
+  const golfer = {
+    /**
+     * Draw this golfer as one of the townspeople or players, dressed as `who` (else in their
+     * own shirt colour); the plain figure is for scenes without People. The clubs and the shadow under the shoes stay as they are.
+     */
+    person(people, who) {
+      if (!group.visible) return;
+      if (hips.visible) for (const part of figure) part.visible = false;
+      const c = Math.cos(aim), s = Math.sin(aim), { x, z } = hips.position;
+      people.add({ t: people.clock, ...(who ?? plain), x: group.position.x + x * c - z * s, y: group.position.y, z: group.position.z + x * s + z * c,
+        heading: aim + Math.PI / 2, anim: 'golf', swing: golfer, weapon: null });
+    },
+    pose: posePerson,
     group, setSwing, setClub, place,
     get swingPose() { return pose; },
     setVisible(visible) { group.visible = visible; },
   };
+  return golfer;
 }

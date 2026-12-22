@@ -128,7 +128,7 @@ function footing(out, x, z, yaw, scale, floorAt, y) {
  */
 export function stepFeet(out, gait, heading, scale, floorAt, { rest, balance = 0, width = 0.05 }) {
   const fresh = !gait.feet;
-  const st = gait.feet ??= { L: newFoot(), R: newFoot(), time: gait.time, moving: false, floor: NaN, dx: 0, dz: 0, last: 0, still: 0, heading };
+  const st = gait.feet ??= { L: newFoot(), R: newFoot(), time: gait.time, moving: false, floor: NaN, first: false, dx: 0, dz: 0, last: 0, still: 0, heading };
   const feet = [st.L, st.R];
   const c = Math.cos(heading), s = Math.sin(heading);
   const at = (lateral, forward) => [gait.x + (lateral * c + forward * s) * scale, gait.z + (lateral * s - forward * c) * scale];
@@ -162,8 +162,18 @@ export function stepFeet(out, gait, heading, scale, floorAt, { rest, balance = 0
     foot.lift = S;
     gait.phase = (S + foot.u * (1 - S) + (lead ? 0.5 : 0) + 1) % 1;
     for (let i = 0; i < 2; i++) feet[i].was = phaseOf(i);
+    st.first = true;
   }
   st.moving = moving;
+  if (dt > 0 && moving && st.first) {
+    // A quick first step: the foot in the air lands before the body has left the planted one too far behind.
+    const swing = feet[0].air ? 0 : 1, foot = feet[swing], stance = feet[1 - swing];
+    if (foot.air && !stance.air) {
+      const behind = -((stance.x - gait.x) * st.dx + (stance.z - gait.z) * st.dz) / scale;
+      const due = foot.lift + (1 - foot.lift) * clamp((behind - 0.04) / 0.38, 0, 1 - 0.45 * gait.run), late = due - phaseOf(swing);
+      if (late > 0 && late < 0.7) gait.phase = (gait.phase + Math.min(late, 2.4 * dt)) % 1;
+    } else st.first = false;
+  }
   // Once settled, a last small step or two brings the feet into the resting stance.
   st.still = moving || Math.abs(wrap(heading - st.heading)) > 0.4 * dt ? 0 : st.still + dt;
   st.heading = heading;
@@ -191,7 +201,7 @@ export function stepFeet(out, gait, heading, scale, floorAt, { rest, balance = 0
         else if (!go) {
           // Lift early rather than overstretch, twist or cross the legs.
           const across = (ox * c + oz * s) * sign / scale;
-          go = behind > 0.62 || Math.abs(wrap(foot.yaw - heading)) > 0.8 || (Math.abs(gait.side) > 0.5 && across < 0.02 && ox * st.dx + oz * st.dz < 0);
+          go = behind > 0.46 + 0.16 * gait.run || Math.abs(wrap(foot.yaw - heading)) > 0.8 || (Math.abs(gait.side) > 0.5 && across < 0.02 && ox * st.dx + oz * st.dz < 0);
         }
         if (go) lift(foot, phase > S && phase < S + 0.12 ? S - 0.012 : Math.min(phase, 0.86));
       } else if (!other.air) {

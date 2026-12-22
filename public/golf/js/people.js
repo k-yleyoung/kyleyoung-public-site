@@ -83,7 +83,7 @@ const PLANTED = new Set(['chat', 'browse', 'idle', 'hands-up', 'gawk', 'phone-ca
 
 /** A pose: angles in radians, offsets in metres. Reused for every person. */
 function newPose() {
-  return { bodyY: 0, bodyRx: 0, torsoRx: 0, torsoRy: 0, headRx: 0, headRy: 0,
+  return { bodyY: 0, bodyRx: 0, bodyRy: 0, twistL: 0, twistR: 0, torsoRx: 0, torsoRy: 0, headRx: 0, headRy: 0,
     armL: [0, 0], armR: [0, 0], elbowL: 0, elbowR: 0, legL: [0, 0], legR: [0, 0], kneeL: 0, kneeR: 0,
     feet: [{}, {}] };
 }
@@ -114,6 +114,30 @@ function seatPose(p, e, kind, scale, planted, prop) {
   p.plant = PLANT_FLAT;
 }
 
+const LOW_SEAT = { thigh: 1.6, knee: .3 }; // legs out ahead in a low car, above its floor
+/**
+ * Getting into or out of a car (vehicle-boarding.js): `e` runs 0 on the feet to 1 at the wheel. The hips go in
+ * first, the back bends and the head ducks under the roof last.
+ */
+function boardPose(p, e, side, low) {
+  const to = (a, b) => a + (b - a) * e, duck = Math.sin(Math.PI * e);
+  p.bodyY = to(p.bodyY, -HIP_Y + .1);
+  p.torsoRx = to(p.torsoRx, .06) - .62 * duck; p.torsoRy *= 1 - e;
+  p.roll = to(p.roll, 0) - .3 * side * duck;
+  p.headRx = to(p.headRx, 0) + .12 * duck; p.headRy *= 1 - e; p.headRoll *= 1 - e;
+  p.armL[0] = to(p.armL[0], .75); p.armR[0] = to(p.armR[0], .75); p.armL[1] = to(p.armL[1], -.05); p.armR[1] = to(p.armR[1], .05);
+  p.elbowL = to(p.elbowL, .55); p.elbowR = to(p.elbowR, .55);
+  // The leg by the door is the last one in.
+  const last = e * e;
+  for (let n = 0; n < 2; n++) {
+    const leg = n ? p.legR : p.legL, u = (n ? 1 : -1) === side ? last : 1 - (1 - e) * (1 - e);
+    leg[0] += ((low ? LOW_SEAT.thigh : 1.5) - leg[0]) * u; leg[1] += ((n ? .08 : -.08) - leg[1]) * u;
+    const knee = low ? LOW_SEAT.knee : .7;
+    if (n) p.kneeR += (knee - p.kneeR) * u; else p.kneeL += (knee - p.kneeL) * u;
+    p.feet[n].shoePitch += (.8 - p.feet[n].shoePitch) * u; p.feet[n].shoeYaw *= 1 - u; p.feet[n].toe *= 1 - u;
+  }
+}
+
 /** Palette entry for an index, wrapping and tolerating missing values. */
 const GREYING = new THREE.Color(0x8c8a86);
 function pick(list, idx) { return list[((Number.isInteger(idx) ? idx : 0) % list.length + list.length) % list.length]; }
@@ -122,6 +146,7 @@ function pick(list, idx) { return list[((Number.isInteger(idx) ? idx : 0) % list
 function pose(p, anim, t, look, carrying = false) {
   p.bodyY = 0; p.bodyRx = 0; p.torsoRx = 0; p.torsoRy = 0; p.headRx = 0; p.headRy = 0;
   p.roll = p.headRoll = 0; p.plant = null; p.phone = false;
+  p.bodyRy = p.twistL = p.twistR = 0; // the pelvis's own turn and the upper arms' roll (golfer.js)
   p.armL[0] = 0.02; p.armL[1] = -0.08; p.armR[0] = 0.02; p.armR[1] = 0.08; p.elbowL = 0.12; p.elbowR = 0.12;
   p.legL[0] = 0; p.legL[1] = -0.02; p.legR[0] = 0; p.legR[1] = 0.02; p.kneeL = 0.03; p.kneeR = 0.03;
   switch (anim) {
@@ -751,7 +776,7 @@ export class People {
     const i = this.count++;
     const P = this.parts;
     const dancing=anim==='dance' && Number.isFinite(s.danceBeat);
-    const articulated = dancing || !!sk || (gait && (gait.weight > 0.008 || s.floorAt || gait.curb));
+    const articulated = dancing || !!sk || !!s.swing || (gait && (gait.weight > 0.008 || s.floorAt || gait.curb));
     const natural = !sk && this.camera && !s.weapon && !s.guard && (anim === 'idle' || anim === 'walk' || anim === 'run' || watching);
     const rest = articulated && natural ? (1 - gait.weight) * (walking ? gait.curb || 0 : 1) : 0;
     const shift = this.still ? 0 : Math.sin(.81*t + .4*Math.sin(.52*t));
@@ -760,7 +785,7 @@ export class People {
     const skateShift = sk ? skatePose(p, sk, k) : 0;
     const wet = seed && !sk && !s.weapon && !s.guard && !s.hurt && !s.body && !s.ringPose &&
       !(s.punch >= 0 && s.punch < 1) ? this.rainForce : 0;
-    if (articulated && !sk && !dancing) locomotionPose(p, anim, gait, heading, k, s.floorAt, balance, natural, anim === 'walk' ? wet : 0,
+    if (articulated && !sk && !dancing && !s.swing) locomotionPose(p, anim, gait, heading, k, s.floorAt, balance, natural, anim === 'walk' ? wet : 0,
       body?.type === 'heavy' ? .018 : body?.female ? -.008 : 0);
     if (natural && !seed) {
       p.torsoRx -= .032;
@@ -875,13 +900,19 @@ export class People {
     if (s.body && !s.staticPose) heading = bodyPose(p, s, heading, articulated);
     if (s.hurt && !s.staticPose) hurtPose(p, s.hurt, anim, t); // a hand to the wound, a limp (gore-pose.js)
 
+    const build = Math.abs(look?.[2] | 0) % 3;
+    const breadth = body ? body.breadth : 1 + build * .03;
+    s.swing?.pose(p, k, breadth); // a golf swing (golfer.js)
     const sunk = seat ? seat.k * seat.k * (3 - 2 * seat.k) : 0;
     if (seat) {
       seatPose(p, sunk, seat.kind, k, articulated, prop);
       transfer -= SEATING[seat.kind].out * sunk / k;
     }
 
-    const armed =Object.hasOwn(ARMORY_STYLES, s.weapon) && anim !== 'swim' && anim !== 'down' && anim !== 'sit' && anim !== 'passenger';
+    if (s.board > 0) boardPose(p, s.board, s.boardSide, s.lowSeat);
+    else if (s.lowSeat && anim === 'sit') { p.legL[0] = p.legR[0] = LOW_SEAT.thigh; p.kneeL = p.kneeR = LOW_SEAT.knee; }
+
+    const armed = !s.board && Object.hasOwn(ARMORY_STYLES, s.weapon) && anim !== 'swim' && anim !== 'down' && anim !== 'sit' && anim !== 'passenger';
     const inFist = armed && ARMORY_STYLES[s.weapon].grip === 'hand'; // melee weapons and grenades ride in the right fist
     const reload = s.reloadProgress > 0 && s.reloadProgress < 1 ? 0.56 * Math.sin(Math.PI * s.reloadProgress) : 0;
     const propPitch = Math.PI / 2 + pitch - p.torsoRx - reload;
@@ -915,7 +946,7 @@ export class People {
       z - transfer * k * Math.cos(heading) + skateShift * Math.sin(heading));
     const root = this._root.compose(this._p, this._q, this._s.set(k, k, k));
     // Body: rotate the whole figure about the hip centre (swim, down), then put the hips back.
-    this.#joint(this._tmp2, root, balance, HIP_Y + p.bodyY, 0, p.bodyRx, 0, 0);
+    this.#joint(this._tmp2, root, balance, HIP_Y + p.bodyY, 0, p.bodyRx, p.bodyRy, 0);
     this._tmp.makeTranslation(0, -HIP_Y, 0);
     const frame = this._body.multiplyMatrices(this._tmp2, this._tmp);
 
@@ -945,8 +976,6 @@ export class People {
     const skin = pal.skin[tone];
     const torso = this.#joint(this._torso, frame, 0, HIP_Y, 0, p.torsoRx, p.torsoRy, p.roll);
     // Vary shoulder breadth and chest depth without changing stride or height.
-    const build = Math.abs(look?.[2] | 0) % 3;
-    const breadth = body ? body.breadth : 1 + build * .03;
     const depth = body ? body.depth : 1 + build * .055;
     const shoulderX = SHOULDER_X;
     this._tmp.makeScale(breadth, 1, depth);
@@ -957,6 +986,8 @@ export class People {
       const arm = side ? p.armR : p.armL;
       const j = i * 2 + side;
       this.#joint(this._upper, torso, (side ? shoulderX : -shoulderX) * breadth, SHOULDER_Y, 0, arm[0], 0, arm[1]);
+      const twist = side ? p.twistR : p.twistL;
+      if (twist) this._upper.multiply(this._tmp.makeRotationY(twist));
       if (side ? shield > 0 : shield < 0) this._upper.multiply(this._tmp.makeRotationY(shield));
       P.upperArm.setMatrixAt(j, body ? this.#limb(this._upper, body.arm) : this._upper);
       if (uniform) this.uniform.arm(side, this._upper);
@@ -972,7 +1003,7 @@ export class People {
         // A grip for whatever the hand holds: gun, wheel, phone, cup, handle; fists up to fight.
         const hand = anim === 'sit' ? (side ? P.fingersWheelR : P.fingersWheelL)
           : armed ? (side ? (inFist ? P.gripR : P.fingersPistol) : inFist ? P.fingersL : P.fingersSupport)
-          : s.guard ? (side ? P.gripR : P.gripL)
+          : s.guard || s.swing ? (side ? P.gripR : P.gripL)
           : side ? (prop === 'coffee' ? P.fingersCup : prop === 'phone' || p.phone ? P.fingersPhone : prop ? P.gripR : wave ? P.wave : P.fingersR)
           : carrying ? P.gripL : P.fingersL;
         hand.setMatrixAt(hand.count, this._lower);

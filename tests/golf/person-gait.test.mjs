@@ -188,3 +188,24 @@ test('late-stance running foot pushes off through the ball of the shoe before to
   gaitFoot(foot, gait, 0, 0, 1, null);
   assert.ok(foot.shoePitch < -0.05, `expected push-off heel rise pitch < -0.05, got ${foot.shoePitch}`);
 });
+
+test('a sudden start takes a quick first step instead of sinking into a lunge', () => {
+  const m = new THREE.Matrix4(), v = new THREE.Vector3();
+  for (const speed of [.7, 1.4, 2.2, 3.5, 5, 8]) {
+    const crowd = new People(1), dt = 1 / 60;
+    let t = 5, z = 0, low = Infinity;
+    const step = (s) => {
+      t += dt; z -= s * dt;
+      crowd.begin(t, { x: 0, y: 1.5, z: z + 4 });
+      crowd.add({ id: 'start', x: 0, y: 0, z, heading: 0, anim: s > 3 ? 'run' : s ? 'walk' : 'idle', t, look: [1, 0, 0, 1], outfit: -1, floorAt: () => 0 });
+      crowd.end();
+      crowd.parts.torso.getMatrixAt(0, m);
+      return v.setFromMatrixPosition(m).y;
+    };
+    let stand = 0;
+    for (let i = 0; i < 60; i++) stand = step(0);
+    for (let i = 0; i < 72; i++) low = Math.min(low, step(speed));
+    assert.ok(stand - low < .11, `hips sink ${(100 * (stand - low)).toFixed(1)} cm setting off at ${speed} m/s`);
+    crowd.dispose();
+  }
+});
