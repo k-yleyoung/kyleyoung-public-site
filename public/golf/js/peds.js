@@ -5,7 +5,8 @@
 
 import { hasCafe, squareObstacle } from './webster-square.js';
 import { SURFACE } from './config.js';
-import { pointInPolygon } from './world.js';
+import { World, pointInPolygon } from './world.js';
+import { SurfaceTiles } from './surface-tiles.js';
 import { canRobPedestrian } from './street-encounters.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
 import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
@@ -35,6 +36,7 @@ const CART_CLEAR = 1.2;
 const SAMPLE = 0.5;
 const MIN_PIECE = 3;
 const SEGMENT_CELL = 24;
+const STRETCH = 16; // samples looked at together
 
 // ---------- polyline helpers ----------
 
@@ -114,8 +116,44 @@ class SegGrid {
   }
 
   near(x, z) {
-    return this.map.get(this._key(Math.floor(x / this.cell), Math.floor(z / this.cell))) ?? EMPTY;
+    return this.at(Math.floor(x / this.cell), Math.floor(z / this.cell));
   }
+
+  /** The segments of one square of the grid. */
+  at(i, j) {
+    return this.map.get(this._key(i, j)) ?? EMPTY;
+  }
+}
+
+/** Whether the ground is the map's own raster, perhaps with paving on top (local-tower.js), and no stand-in. */
+function rasterGround(world) {
+  return world instanceof World && world.inBounds === World.prototype.inBounds
+    && (world.surfaceAt === World.prototype.surfaceAt || world.surfaceAt.pavedOver === true);
+}
+
+/** Whether a box of the map lies in bounds without a building, water or out-of-bounds cell. */
+function clearRaster(world, x0, z0, x1, z1) {
+  // The areas out of bounds are half planes and quarter planes along the axes: one that meets the box holds a corner.
+  if (!world.inBounds(x0, z0) || !world.inBounds(x1, z0) || !world.inBounds(x0, z1) || !world.inBounds(x1, z1)) return false;
+  const { surface, surfaceInner } = world.course;
+  if (!clearCells(world.surface, surface, x0, z0, x1, z1, true)) return false;
+  return !world.surfaceInner || clearCells(world.surfaceInner, surfaceInner, x0, z0, x1, z1, false);
+}
+
+/** Beyond the edges of the grid there is nothing to stand on (`whole`), or nothing to look at. */
+function clearCells(cells, g, x0, z0, x1, z1, whole) {
+  let i0 = Math.floor((x0 - g.x0) / g.cell), i1 = Math.floor((x1 - g.x0) / g.cell);
+  let j0 = Math.floor((z0 - g.z0) / g.cell), j1 = Math.floor((z1 - g.z0) / g.cell);
+  if (whole) { if (i0 < 0 || j0 < 0 || i1 >= g.w || j1 >= g.h) return false; }
+  else { i0 = Math.max(i0, 0); j0 = Math.max(j0, 0); i1 = Math.min(i1, g.w - 1); j1 = Math.min(j1, g.h - 1); }
+  const tiles = cells instanceof SurfaceTiles;
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const s = tiles ? cells.at(i, j) : cells[j * g.w + i];
+      if (s === SURFACE.BUILDING || s === SURFACE.WATER || s === SURFACE.OB) return false;
+    }
+  }
+  return true;
 }
 
 // ---------- walkways ----------
@@ -206,23 +244,93 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
     return true;
   };
 
+  const raster = rasterGround(world);
+  /**
+   * Whether a stretch of `half` metres to each side of (x, z), over the box x0..z1, is usable from end to end (1) or
+   * nowhere (-1). One look for a dozen samples; when it cannot tell (0), the samples are asked one by one.
+   */
+  const stretch = (x, z, half, x0, z0, x1, z1, ri, footpath) => {
+    const c = SEGMENT_CELL, reach = half + .01;
+    for (const zone of localZones) {
+      if (x1 < zone.x0 || x0 > zone.x1 || z1 < zone.z0 || z0 > zone.z1) continue;
+      // Away from the zone's outline a stretch is all inside or all outside.
+      const { poly } = zone;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        if (segDist(x, z, poly[j][0], poly[j][1], poly[i][0], poly[i][1]) < reach) return 0;
+      }
+      if (pointInPolygon(x, z, poly)) return -1;
+    }
+    if (footpath) for (const mark of marked) if (x1 > mark.west - .5 && x0 < mark.east + .5 && z1 > mark.z - 2.7 && z0 < mark.z + 2.7) return 0;
+    for (let i = Math.floor(x0 / c); i <= Math.floor(x1 / c); i++) {
+      for (let j = Math.floor(z0 / c); j <= Math.floor(z1 / c); j++) {
+        for (const rec of cartGrid.at(i, j)) if (segDist(x, z, rec.ax, rec.az, rec.bx, rec.bz) < CART_CLEAR + reach) return 0;
+        if (ri < 0) continue;
+        for (const rec of roadGrid.at(i, j)) {
+          if (rec.data.ri !== ri && segDist(x, z, rec.ax, rec.az, rec.bx, rec.bz) < rec.data.half + ROAD_CLEAR + reach) return 0;
+        }
+      }
+    }
+    const side = SIDE_CLEAR + .01;
+    return !world || raster && clearRaster(world, x0 - side, z0 - side, x1 + side, z1 + side) ? 1 : 0;
+  };
+
   Object.assign(stats, { sources: 0, pieces: 0, split: 0, dropped: 0, droppedLength: 0, crossings: 0, length: 0 });
+
+  // The leg of a polyline being walked, from (ax, az) along (dx, dz) in n steps, and the piece it adds to.
+  let ax, az, bx, bz, dx, dz, n, corner, road, onFoot;
+  let pieces, run = null, lastX, lastZ;
+  const xAt = (k) => k === 0 ? ax : k === n ? bx : ax + ((bx - ax) * k) / n;
+  const zAt = (k) => k === 0 ? az : k === n ? bz : az + ((bz - az) * k) / n;
+  const close = () => {
+    if (!run) return;
+    if (run.at(-1)[0] !== lastX || run.at(-1)[1] !== lastZ) run.push([lastX, lastZ]);
+    pieces.push(run);
+    run = null;
+  };
+  /** Samples from..to of the leg, all of them at once where the whole stretch is alike. */
+  const walk = (from, to) => {
+    if (to - from < 3) {
+      for (let k = from; k <= to; k++) sample(k);
+      return;
+    }
+    const x0 = xAt(from), z0 = zAt(from), x1 = xAt(to), z1 = zAt(to);
+    const free = stretch((x0 + x1) / 2, (z0 + z1) / 2, hypot(x1 - x0, z1 - z0) / 2,
+      Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), road, onFoot);
+    if (free > 0) {
+      // Allocate points only at corners or the ends of an uninterrupted run.
+      if (!run) run = [[x0, z0]];
+      if (to === n) run.push(corner); // keep the original corners
+      lastX = x1;
+      lastZ = z1;
+    } else if (free < 0) close();
+    else {
+      const mid = (from + to) >> 1;
+      walk(from, mid);
+      walk(mid + 1, to);
+    }
+  };
+  const sample = (k) => {
+    const x = xAt(k), z = zAt(k);
+    // The source sidewalk centerlines can include the carriageway. Give that part
+    // to the surveyed crossing so arrivals use the same kerb check in either direction.
+    if ((!onFoot || !onCrossing(x, z)) && usable(x, z, -dz, dx, road)) {
+      if (!run) run = [[x, z]];
+      else if (k === n) run.push(corner);
+      lastX = x;
+      lastZ = z;
+    } else close();
+  };
 
   /** Cut a polyline into the pieces the rules allow. */
   const cut = (pts, ri, footpath = false) => {
-    const pieces = [];
-    let run = null;
-    let lastX, lastZ;
-    const close = () => {
-      if (!run) return;
-      if (run.at(-1)[0] !== lastX || run.at(-1)[1] !== lastZ) run.push([lastX, lastZ]);
-      pieces.push(run);
-      run = null;
-    };
+    pieces = [];
+    road = ri;
+    onFoot = footpath;
     for (let i = 0; i + 1 < pts.length; i++) {
-      const [ax, az] = pts[i];
-      const [bx, bz] = pts[i + 1];
-      const [dx, dz] = unit(bx - ax, bz - az);
+      corner = pts[i + 1];
+      [ax, az] = pts[i];
+      [bx, bz] = corner;
+      [dx, dz] = unit(bx - ax, bz - az);
       // A whole block usually misses every exclusion. Keep only polygons
       // whose bounds overlap this leg for the exact point-in-polygon test.
       localZones.length = 0;
@@ -230,20 +338,8 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
         if (Math.max(ax, bx) >= zone.x0 && Math.min(ax, bx) <= zone.x1 &&
             Math.max(az, bz) >= zone.z0 && Math.min(az, bz) <= zone.z1) localZones.push(zone);
       }
-      const n = Math.max(1, Math.ceil(hypot(bx - ax, bz - az) / SAMPLE));
-      for (let k = i === 0 ? 0 : 1; k <= n; k++) {
-        // Allocate points only at corners or the ends of an uninterrupted run.
-        const x = k === 0 ? ax : k === n ? bx : ax + ((bx - ax) * k) / n;
-        const z = k === 0 ? az : k === n ? bz : az + ((bz - az) * k) / n;
-        // The source sidewalk centerlines can include the carriageway. Give that part
-        // to the surveyed crossing so arrivals use the same kerb check in either direction.
-        if ((!footpath || !onCrossing(x, z)) && usable(x, z, -dz, dx, ri)) {
-          if (!run) run = [[x, z]];
-          else if (k === n) run.push(pts[i + 1]); // keep the original corners
-          lastX = x;
-          lastZ = z;
-        } else close();
-      }
+      n = Math.max(1, Math.ceil(hypot(bx - ax, bz - az) / SAMPLE));
+      for (let k = i === 0 ? 0 : 1; k <= n; k += STRETCH) walk(k, Math.min(n, k + STRETCH - 1));
     }
     close();
     return pieces.map((q) => dedupe(q)).filter((q) => q.length >= 2);
