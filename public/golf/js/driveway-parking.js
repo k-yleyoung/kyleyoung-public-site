@@ -1,5 +1,6 @@
 // Deterministic local stock. Untouched cars need no multiplayer snapshot.
 // Keep the original park:0…N lots and trims intact; the address owns its ID.
+import {streetEdge} from './drive-direction.js';
 import { SURFACE } from './config.js';
 import { buildingPavements, pavementStations } from './pavement.js';
 import { newVehicle, doorPosition, VEHICLES } from './vehicle.js';
@@ -34,7 +35,17 @@ function fits(world,env,b,strip,v,walks) {
   return !env.blocked(x,z,.55) && !world.waterAt(x,z);
 }
 
-function drivewayCar(world,env,b) {
+/** Whether the whole body stands off every carriageway: a wide yard drive can cross the lane that serves it. */
+function offStreets(edge,v) {
+  const spec=VEHICLES[v.kind],c=Math.cos(v.heading),s=Math.sin(v.heading);
+  for(const side of [-1,0,1]) for(const end of [-1,0,1]) {
+    const u=side*spec.width*.5,f=end*spec.length*.5;
+    if(edge([v.x+c*u+s*f,v.z+s*u-c*f])<.9) return false; // a lane on a narrow service road reaches past its edge
+  }
+  return true;
+}
+
+function drivewayCar(world,env,b,edge) {
   const seed=hash(b.id),kind=kinds[seed%kinds.length];
   const id='park:'+(1000000+b.id),colour=paints[(seed>>>8)%paints.length];
   const walks=[];
@@ -58,7 +69,7 @@ function drivewayCar(world,env,b) {
       const x=p.x+p.nx*offset,z=p.z+p.nz*offset;
       const heading=Math.atan2(-p.nz,-p.nx)+(seed&128?Math.PI:0);
       const v=newVehicle(kind,[x,z],heading,{id,colour});
-      if(fits(world,env,b,strip,v,walks)) return v;
+      if(offStreets(edge,v) && fits(world,env,b,strip,v,walks)) return v;
     }
   }
   return null;
@@ -136,11 +147,11 @@ function apronCar(world,env,house) {
   return apronFits(world,env,c,house) ? c : null;
 }
 
-/** Whether a car can roll 3 m forward (way 1) or back (way -1) without its body meeting a building or tree. */
+/** Whether a car can roll 4.5 m forward (way 1) or back (way -1) without its body meeting a building or tree. */
 function clearRun(env,v,way) {
   const spec=VEHICLES[v.kind],c=Math.cos(v.heading),s=Math.sin(v.heading);
   // Five points across the body: a slim trunk stands between three.
-  for(let d=.5;d<=3;d+=.5) for(const side of [-1,-.5,0,.5,1]) for(const end of [-1,1]) {
+  for(let d=.5;d<=4.5;d+=.5) for(const side of [-1,-.5,0,.5,1]) for(const end of [-1,1]) {
     const u=side*(spec.width*.5+.1),f=end*(spec.length*.5+.1)+way*d;
     if(env.blocked(v.x+c*u+s*f,v.z+s*u-c*f,.15)) return false;
   }
@@ -175,6 +186,7 @@ export function drivewayParking(world,env,{share=DRIVE_OCCUPANCY}={}) {
     ...[...(course.siteParking??[]),...(course.residentialParking??[]),...(course.thirdStreetParking??[])].map(([,x,z])=>[x,z])];
   const houses=course.buildings.filter(b=>b.kind==='house' && Number.isInteger(b.id) && b.id>=0 && b.id<999000000 && occupied(b.id,share))
     .sort((a,b)=>hash(a.id)-hash(b.id)||a.id-b.id);
+  const edge=streetEdge(course.roads??[]);
   const result=[],grid=new Map(),key=(x,z)=>Math.floor(x/40)*100003+Math.floor(z/40);
   const near=(x,z,r)=>{
     for(let gx=Math.floor(x/40)-1;gx<=Math.floor(x/40)+1;gx++) for(let gz=Math.floor(z/40)-1;gz<=Math.floor(z/40)+1;gz++)
@@ -183,7 +195,7 @@ export function drivewayParking(world,env,{share=DRIVE_OCCUPANCY}={}) {
   };
   for(const house of houses) {
     const drive=house.driveways?.[0]??house.driveway;
-    const v=drive ? drivewayCar(world,env,house) : apronCar(world,env,house);
+    const v=drive ? drivewayCar(world,env,house,edge) : apronCar(world,env,house);
     // The way out: toward the street end of the surveyed drive, or backing off the apron.
     if(v && !clearRun(env,v,drive?.path?.[0] ? Math.sign((drive.path[0][0]-v.x)*Math.sin(v.heading)-(drive.path[0][1]-v.z)*Math.cos(v.heading)) : -1)) continue;
     if(!v || near(v.x,v.z,6.5) || others.some(([px,pz])=>Math.hypot(v.x-px,v.z-pz)<8)) continue;

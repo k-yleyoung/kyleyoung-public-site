@@ -1,7 +1,7 @@
 // Surveyed driveway and entry-walk surfaces. Stations run toward the building in world metres.
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
-import { buildingPavements, pavementStations } from './pavement.js';
+import { buildingPavements, curbRuns, pavementStations } from './pavement.js';
 export { pavementStations } from './pavement.js';
 import { MAT } from './houses.js';
 import { clearVerge } from './street-names.js';
@@ -88,7 +88,97 @@ function mailboxBesideApron(item, entrances, world) {
   return null;
 }
 
+const BANK_GRADE = 0.14; // rise over run
+const STEP_RISE = 0.17;
+
+// How far past the kerb line to look for paving that a car can roll onto, in metres.
+const BEYOND_KERB = 0.4;
+const CELL = 16;
+
+/**
+ * Traced lots and parking lanes (paving-survey.js) meet the street flush: the kerb stops where they begin. A lane
+ * carries the kerb along its own outer edge instead, open at every drive and lot behind it.
+ */
+function openKerbs(course, keyOf, streetItems) {
+  const rows = (course.features?.surveyedPavement ?? []).filter(row => row.driveable && row.source === 'paving-survey');
+  if (!rows.length) return;
+  const lots = new Map();
+  const put = (grid, poly, value) => {
+    const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);
+    for (let i = Math.floor((Math.min(...xs) - 1) / CELL); i <= Math.floor((Math.max(...xs) + 1) / CELL); i++) {
+      for (let j = Math.floor((Math.min(...zs) - 1) / CELL); j <= Math.floor((Math.max(...zs) + 1) / CELL); j++) {
+        const key = i * 100003 + j;
+        if (!grid.has(key)) grid.set(key, []);
+        grid.get(key).push(value);
+      }
+    }
+  };
+  const near = (grid, a, b, reach) => {
+    const found = new Set();
+    for (let i = Math.floor((Math.min(a[0], b[0]) - reach) / CELL); i <= Math.floor((Math.max(a[0], b[0]) + reach) / CELL); i++) {
+      for (let j = Math.floor((Math.min(a[1], b[1]) - reach) / CELL); j <= Math.floor((Math.max(a[1], b[1]) + reach) / CELL); j++) {
+        for (const value of grid.get(i * 100003 + j) ?? []) found.add(value);
+      }
+    }
+    return [...found];
+  };
+  for (const row of rows) put(lots, row.poly, row);
+  const kerbed = new Set();
+  for (const [key, items] of streetItems) {
+    streetItems.set(key, items.flatMap(item => {
+      if (item.type !== 'kerb' || !(item.half > 0)) return [item];
+      const beside = near(lots, item.a, item.b, item.half + 1);
+      if (!beside.length) return [item];
+      const whole = Math.hypot(item.b[0] - item.a[0], item.b[1] - item.a[1]);
+      let cut = false;
+      const pieces = (item.sides ?? [-1, 1]).flatMap(side => {
+        const runs = curbRuns(item.a, item.b, (item.half + BEYOND_KERB) * side, beside.map(row => row.poly));
+        if (runs.length === 1 && Math.hypot(runs[0][1][0] - runs[0][0][0], runs[0][1][1] - runs[0][0][1]) > whole - 0.03) return [{ ...item, sides: [side] }];
+        cut = true;
+        for (const row of beside) if (row.lane) kerbed.add(row);
+        return runs.map(([a, b]) => ({ ...item, a, b, x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, sides: [side] }));
+      });
+      return cut ? pieces : [item];
+    }));
+  }
+  if (!kerbed.size) return;
+  const drives = new Map();
+  for (const building of course.buildings ?? []) {
+    for (const [type, spec, minWidth] of buildingPavements(building)) {
+      if (type !== 'driveway') continue;
+      const stations = pavementStations(spec, minWidth);
+      if (!stations.length) continue;
+      const edge = side => stations.map(p => [p.x + side * p.nx * p.width / 2, p.z + side * p.nz * p.width / 2]);
+      const poly = [...edge(-1), ...edge(1).reverse()];
+      put(drives, poly, poly);
+    }
+  }
+  const older = (course.features?.surveyedPavement ?? []).filter(row => row.driveable && row.source !== 'paving-survey');
+  for (const row of older) put(drives, row.poly, row.poly);
+  for (const row of kerbed) {
+    const { outer, side } = row.lane, inner = row.poly.slice(0, outer.length);
+    // Along the outer edge, then across both ends where the lane steps back to the street.
+    const lines = [...outer.slice(1).map((b, i) => [outer[i], b, side]),
+      [inner[0], outer[0], side], [inner.at(-1), outer.at(-1), -side]];
+    for (const [a, b, out] of lines) {
+      const open = [...near(lots, a, b, 1).filter(other => other !== row).map(other => other.poly), ...near(drives, a, b, 1)];
+      for (const [from, to] of curbRuns(a, b, BEYOND_KERB * out, open)) {
+        const steps = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 4));
+        for (let i = 0; i < steps; i++) {
+          const p = [lerp(from[0], to[0], i / steps), lerp(from[1], to[1], i / steps)];
+          const q = [lerp(from[0], to[0], (i + 1) / steps), lerp(from[1], to[1], (i + 1) / steps)];
+          const x = (p[0] + q[0]) / 2, z = (p[1] + q[1]) / 2, key = keyOf(x, z);
+          if (key == null || Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.25) continue;
+          if (!streetItems.has(key)) streetItems.set(key, []);
+          streetItems.get(key).push({ type: 'kerb', half: 0, a: p, b: q, x, z, sides: [out] });
+        }
+      }
+    }
+  }
+}
+
 export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) {
+  openKerbs(world.course, keyOf, streetItems);
   const entrances = [];
   const surfaces = [];
   for (const building of world.course.buildings ?? []) {
@@ -116,7 +206,10 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
             entrances.push({ x: b.x, z: b.z, radius: b.width / 2 + 0.10, dx: -b.nz, dz: b.nx });
           }
         }
-        surfaces.push([key, { type, a, b, material: finish.material, brickEdge: spec.brickEdge, id: building.id, ...(joints ? { joints } : {}), ...(herringbone ? { herringbone } : {}) }]);
+        // A traced walk that climbs the bank behind the sidewalk does it in steps (photos 4693, 4701).
+        const steps = type === 'entry-walk' && spec.source === 'paving-survey'
+          && Math.abs(world.heightAt(b.x, b.z) - world.heightAt(a.x, a.z)) > BANK_GRADE * (b.along - a.along);
+        surfaces.push([key, { type, a, b, material: finish.material, ...(steps ? { steps } : {}), brickEdge: spec.brickEdge, id: building.id, ...(joints ? { joints } : {}), ...(herringbone ? { herringbone } : {}) }]);
       }
     }
   }
@@ -222,8 +315,38 @@ function herringboneWalk(buf, a, b, atHeight, { length, inlay }) {
   }
 }
 
-export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEdge, joints, herringbone }) {
+/** Concrete steps between two stations: level treads as high as the ground at their upper edge, closed at the front and sides. */
+function bankSteps(buf, world, a, b) {
+  const ground = p => world.heightAt(p.x, p.z), climb = ground(b) - ground(a);
+  const [low, high] = climb > 0 ? [a, b] : [b, a];
+  const count = Math.max(1, Math.ceil(Math.abs(climb) / STEP_RISE));
+  const mirror = low === a ? 1 : -1;
+  const edge = t => [-0.5, 0.5].map(side => {
+    const p = offset(low, side * mirror), q = offset(high, side * mirror);
+    return [lerp(p[0], q[0], t), lerp(p[1], q[1], t)];
+  });
+  const color = COLORS.concrete, dark = color.map(c => c * 0.8);
+  let floor = ground(low);
+  for (let i = 0; i < count; i++) {
+    const [l0, r0] = edge(i / count), [l1, r1] = edge((i + 1) / count);
+    const top = lerp(ground(low), ground(high), (i + 1) / count) + SURFACE_LIFT;
+    const at = ([x, z], y) => [x, y, z], sink = floor - 0.12;
+    const run = Math.hypot(l1[0] - l0[0], l1[1] - l0[1]), wide = Math.hypot(r0[0] - l0[0], r0[1] - l0[1]);
+    // The stations' left and right run with the path, so the winding holds whichever way the bank falls.
+    buf.face([at(l0, top), at(r0, top), at(r1, top), at(l1, top)], color, MAT.CONCRETE, [[0, 0], [wide, 0], [wide, run], [0, run]]);
+    buf.face([at(l0, sink), at(r0, sink), at(r0, top), at(l0, top)], dark, MAT.CONCRETE, [[0, 0], [wide, 0], [wide, 0.2], [0, 0.2]]);
+    buf.face([at(l1, sink), at(l0, sink), at(l0, top), at(l1, top)], dark, MAT.CONCRETE, [[0, 0], [run, 0], [run, 0.2], [0, 0.2]]);
+    buf.face([at(r0, sink), at(r1, sink), at(r1, top), at(r0, top)], dark, MAT.CONCRETE, [[0, 0], [run, 0], [run, 0.2], [0, 0.2]]);
+    floor = top - SURFACE_LIFT;
+  }
+}
+
+export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEdge, joints, herringbone, steps }) {
   const atHeight = ([x, z], lift = SURFACE_LIFT) => [x, world.heightAt(x, z) + lift, z];
+  if (steps) {
+    bankSteps(buf, world, a, b);
+    return;
+  }
   if (herringbone) {
     herringboneWalk(buf, a, b, atHeight, herringbone);
     return;

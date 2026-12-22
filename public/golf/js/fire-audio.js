@@ -37,7 +37,7 @@ export class FireAudio {
       f.Q.value = q;
       const g = ctx.createGain();
       g.gain.value = 0;
-      src.connect(f).connect(g).connect(s.master);
+      src.connect(f).connect(g).connect(s.world ?? s.master);
       src.start();
       return { src, f, g };
     };
@@ -50,7 +50,7 @@ export class FireAudio {
     sirenF.frequency.value = 2400;
     const sirenG = ctx.createGain();
     sirenG.gain.value = 0;
-    sirenOsc.connect(sirenF).connect(sirenG).connect(s.master);
+    sirenOsc.connect(sirenF).connect(sirenG).connect(s.alert ?? s.master);
     sirenOsc.start();
     this.nodes = { roar, hiss, siren: { osc: sirenOsc, g: sirenG } };
   }

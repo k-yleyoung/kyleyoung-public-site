@@ -189,7 +189,7 @@ export class FlightFx {
   out() {
     const c = this.sound.ctx, g = c.createGain();
     g.gain.value = 0;
-    g.connect(this.sound.master);
+    g.connect(this.sound.world ?? this.sound.master);
     return g;
   }
   burst(at, length, type, freq, q, level, gainNode = null) {

@@ -1039,7 +1039,7 @@ export class RoamNet {
           const eye = roam.camera?.position ?? roam.player;
           const distance = Math.hypot(d.x - eye.x, d.z - eye.z);
           if (distance <= GOLF_VIEW_DISTANCE) golfers.push({ id: r.id, color: r.color, ...d, distance,
-            club: r.golfPose?.club ?? 0, swing: r.golfPose?.swing ?? 0 });
+            club: r.golfPose?.club ?? 0, swing: r.golfPose?.swing ?? 0, who: { ...r.wardrobe, id, look: r.look, t } });
           tags.push({ id: r.id, name: r.name, color: r.color, x: d.x, y: y + 2.03, z: d.z });
           continue;
         }
@@ -1048,7 +1048,7 @@ export class RoamNet {
           const [sx, sy, sz] = roam.seatOffsets?.[v.kind]?.[0] ?? [0.3, 0.9, 0.2];
           const c = Math.cos(v.heading);
           const sn = Math.sin(v.heading);
-          people.add({ ...r.wardrobe, id, x: v.x + sx * c - sz * sn, y: v.y + sy, z: v.z + sx * sn + sz * c, heading: v.heading, anim: 'sit', t, look: r.look });
+          people.add({ ...r.wardrobe, id, x: v.x + sx * c - sz * sn, y: v.y + sy, z: v.z + sx * sn + sz * c, heading: v.heading, anim: 'sit', lowSeat: VEHICLES[v.kind].seatHeight < .4, t, look: r.look });
           y = v.y + sy;
         } else {
           if (st.mode === 2) y = roam.world.waterAt?.(d.x, d.z)?.level ?? d.y;
@@ -1072,6 +1072,7 @@ export class RoamNet {
     }
     golfers.sort((a, b) => a.distance - b.distance);
     roam.game?.drawObservedGolfers?.(golfers.slice(0, MAX_GOLF_OBSERVERS), roam.time);
+    for (const g of golfers) roam.game?.observers?.get(g.id)?.person(people, g.who); // golfer.js
     this.tags?.update(tags, roam.player);
   }
 

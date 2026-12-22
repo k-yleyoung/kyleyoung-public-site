@@ -88,7 +88,7 @@ async function request(code, body) {
 export function push(storage = browserStorage(), { force = false } = {}) {
   if (busy) return busy.then(() => push(storage, { force }));
   if (!SAVE_API || !storage || stopped) return Promise.resolve(false);
-  busy = (async () => {
+  const upload = async () => {
     try {
       const body = JSON.stringify(snapshot(storage));
       const code = storage.getItem(CODE_KEY);
@@ -102,10 +102,11 @@ export function push(storage = browserStorage(), { force = false } = {}) {
     } catch (err) {
       if (!warned) { warned = true; console.warn('Online save unavailable; progress stays on this browser.', err?.message ?? err); }
       return false;
-    } finally {
-      busy = null;
     }
-  })();
+  };
+  // Cleared by the promise itself, after this assignment: an unchanged save ends before `upload` first waits, and
+  // clearing it in there left `busy` set for good, so the next call queued behind it forever and froze the page.
+  busy = upload().finally(() => { busy = null; });
   return busy;
 }
 

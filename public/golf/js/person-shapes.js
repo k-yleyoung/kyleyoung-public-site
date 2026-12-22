@@ -19,7 +19,10 @@ function ellipsoid(m, x, y, z, rx, ry, rz, shade, segments = 8, rings = 5) {
 // Cross sections are measured from the joint, in metres. Smooth
 // normals along the contour and across the rings follow the actual taper,
 // including sloped shoulders, cheekbones and fabric folds.
-function contour(m, rings, segments, shade, shape, capBottom = true) {
+// `capBottom` false leaves the first ring open, 'open' both ends (joints that hide inside a neighbour).
+// `tucked` marks a last ring that hides inside the part above a joint: the ring below it is the
+// joint's own edge, and its normals must match the edge it meets.
+function contour(m, rings, segments, shade, shape, capBottom = true, tucked = false) {
   const points = rings.map(([y, rx, rz, z = 0, x = 0], i) =>
     Array.from({ length: segments }, (_, j) => {
       const a = TAU * j / segments;
@@ -28,7 +31,7 @@ function contour(m, rings, segments, shade, shape, capBottom = true) {
     }));
   // End caps remain visible when a joint flexes or the camera looks down.
   for (const i of [0, rings.length - 1]) {
-    if (!i && !capBottom) continue;
+    if (capBottom === 'open' || !i && !capBottom) continue;
     const dir = [0, i ? 1 : -1, 0];
     const end = points[i];
     const color = typeof shade === 'function' ? shade(i || 1) : shade;
@@ -36,7 +39,7 @@ function contour(m, rings, segments, shade, shape, capBottom = true) {
   }
   const normals = points.map((row, i) => row.map((_, j) => {
     const across = row[(j + 1) % segments].clone().sub(row[(j + segments - 1) % segments]);
-    const up = points[Math.min(points.length - 1, i + 1)][j].clone().sub(points[Math.max(0, i - 1)][j]);
+    const up = points[Math.min(points.length - 1, tucked && i === points.length - 2 ? i : i + 1)][j].clone().sub(points[Math.max(0, i - 1)][j]);
     return up.cross(across).normalize().toArray();
   }));
   for (let i = 1; i < points.length; i++) {
@@ -102,7 +105,7 @@ export function headGeometry() {
     const shift = (p, d) => [p[0], p[1] + d, p[2] - .0003];
     for (let j = 1; j < high.length; j++) {
       const a = high[j - 1], b = high[j], c = low[j], d = low[j - 1];
-      m.quad(a, b, c, d, [2.35, 3.94, 6.44], FRONT);
+      m.quad(a, b, c, d, [1.05, 1.55, 2.3], FRONT);
       m.quad(a, b, shift(b, .0019), shift(a, .0019), [.18, .12, .1], FRONT);
       m.quad(c, d, shift(d, -.0014), shift(c, -.0014), [.72, .49, .43], FRONT);
     }
@@ -216,10 +219,10 @@ export function torsoShift(body, x, y, z, out = [0, 0, 0]) {
   return out;
 }
 
-export const TORSO_SECTIONS = Object.freeze([[-.041, .192, .126], [-.024, .195, .127], [.012, .191, .121],
-  [.042, .188, .122, -.002], [.12, .172, .11], [.235, .174, .116], [.341, .19, .131, -.003],
-  [.418, .2, .135, -.006], [.492, .198, .112, .001], [.531, .17, .094, .005], [.556, .122, .076, .007],
-  [.584, .074, .062, .007]].map(Object.freeze));
+export const TORSO_SECTIONS = Object.freeze([[-.07, .197, .143, .012], [-.066, .202, .148, .012], [-.02, .202, .147, .012],
+  [.03, .196, .139, .01], [.09, .182, .126, .005], [.16, .167, .113, .001], [.235, .164, .114, -.001], [.31, .17, .124, -.004],
+  [.38, .177, .13, -.006], [.435, .182, .127, -.005], [.478, .186, .116, -.001], [.51, .178, .1, .004], [.534, .143, .086, .009],
+  [.553, .104, .075, .012], [.571, .079, .066, .012]].map(Object.freeze));
 
 /** Front (side -1) or back (side 1) surface depth of the bare torso at (x, y). */
 export function torsoSurface(x, y, side = -1) {
@@ -234,40 +237,48 @@ export function torsoSurface(x, y, side = -1) {
 
 export function torsoGeometry() {
   const m = new Mesher();
-  contour(m, TORSO_SECTIONS.map((row) => [...row]),
-    16, i => i === 1 || i === 3 ? STITCH : W,
+  // The shoulder line runs down from the neck into the caps of the upper arms, which stay in this
+  // frame (person-material.js skins them), so the shirt reads as one garment from cuff to cuff.
+  contour(m, TORSO_SECTIONS.map((row) => [...row]), 14, i => i === 1 ? STITCH : W,
     ([x, y, z], a, i) => {
-      // Square off the low hem to clear each trouser leg at the hip.
-      const hem = Math.max(0, 1 - i * .24);
-      const tuck = i > 1 && i < 7 ? Math.sin(4 * a + i * 1.7) * .006 : 0;
-      // Shoulder blades behind, a pectoral plane in front of the armpits.
-      const relief = i === 7 || i === 8 ? .007 * Math.cos(a) * Math.abs(Math.cos(a)) * Math.sin(a) ** 2 : 0;
-      return [x + tuck * Math.sin(a), y + (i < 6 ? .011 * Math.sin(a * 3 + .6 * i) : 0),
-        z * (1 + .65 * hem * Math.sin(a) ** 2) - tuck * Math.cos(a) - relief];
-    });
+      const back = Math.max(0, -Math.cos(a)), f = Math.max(0, Math.cos(a));
+      const drape = i > 0 && i < 6 ? Math.sin(4 * a + i * 1.7) * .0035 : 0;
+      // Shoulder blades with the spine between them; a hollow under the ribs; a flat breastbone.
+      const blades = i >= 7 && i <= 10 ? .009 * back * Math.sin(a) ** 2 * [0.6, 1, 1, .6][i - 7] : 0;
+      const spine = i >= 4 && i <= 10 ? .006 * back ** 12 : 0;
+      const chest = i === 8 || i === 9 ? .006 * f * Math.sin(2 * a) ** 2 : 0;
+      // The trapezius carries the slope of the shoulders a little behind the ears.
+      return [x + drape * Math.sin(a), y + (i < 5 ? .006 * Math.sin(a * 3 + .6 * i) : 0) + (i >= 11 ? .008 * back - (i - 10) * .0035 * f : 0),
+        z - drape * Math.cos(a) + blades - spine - chest];
+    }, 'open');
   dye(m, (x, y, z) => {
-    const underArm = Math.abs(x) > .148 && y > .22 && y < .5;
-    const folds = y < .29 ? .11 * Math.sin(y * 53 + x * 24) + .06 * Math.cos(x * 43 - z * 21) : 0;
-    return [(underArm ? .72 : .99) + folds];
+    // Shade under the arms and in the small of the back.
+    const underArm = Math.abs(x) > .14 && y > .2 && y < .46 ? .78 : 1;
+    const folds = y < .24 && y > -.06 ? .05 * Math.sin(y * 53 + x * 24) + .03 * Math.cos(x * 43 - z * 21) : 0;
+    return [underArm * (.99 + folds)];
   });
   const front = (x, y, lift = 0) => [x, y, torsoSurface(x, y) - lift];
-  const back = (x, y, lift = 0) => [x, y, torsoSurface(x, y, 1) + lift];
-  // Back yoke seam and narrow topstitch follow the slope of the shoulders.
+  // Back yoke seam and narrow topstitch follow the slope of the shoulders, over the blades above.
+  const back = (x, y) => {
+    const c = Math.sqrt(Math.max(0, 1 - (x / .184) ** 2));
+    return [x, y, torsoSurface(x, y, 1) + .0072 * c * (1 - c * c) - .006 * c ** 12 + .0016];
+  };
+  const yoke = [0, .036, .072, .108, .142];
   for (const side of [-1, 1]) {
     for (const [off, shade] of [[0, STITCH], [.005, HIGHLIGHT]]) {
-      m.quad(back(0, .478 + off, .002), back(side * .079, .468 + off, .002),
-        back(side * .079, .463 + off, .002), back(0, .473 + off, .002), shade, BACK);
-      m.quad(back(side * .079, .468 + off, .002), back(side * .15, .454 + off, .002),
-        back(side * .15, .449 + off, .002), back(side * .079, .463 + off, .002), shade, BACK);
+      for (let k = 1; k < yoke.length; k++) {
+        const x0 = yoke[k - 1], x1 = yoke[k], y0 = .469 - .1 * x0 + off, y1 = .469 - .1 * x1 + off;
+        m.quad(back(side * x0, y0 + .005), back(side * x1, y1 + .005), back(side * x1, y1), back(side * x0, y0), shade, BACK);
+      }
     }
   }
   // Sewn neckband, then the polo collar, placket and breast pocket laid on the chest. The collar
   // run is recorded so person-material.js can fold it away for crew-neck tees and scrubs.
   // A ribbed band hugging the base of the neck, with the front dipping
   // toward the sternum. The top row turns in so it has a finished edge.
-  contour(m, [[.561, .117, .083, .007], [.58, .09, .074, .006], [.588, .077, .068, .006],
-    [.588, .061, .058, .007]], 12, i => i === 2 ? HIGHLIGHT : STITCH,
-    ([x,y,z], a) => [x, y - .006 * Math.max(0, Math.cos(a)), z], false);
+  contour(m, [[.55, .082, .062, .012], [.571, .0815, .0685, .012], [.579, .075, .065, .012],
+    [.576, .06, .056, .012]], 10, i => i === 2 ? HIGHLIGHT : STITCH,
+    ([x, y, z], a) => [x, y - .016 * Math.max(0, Math.cos(a)) + .006 * Math.max(0, -Math.cos(a)), z], false);
   const collarFrom = m.p.length / 3;
   for (const side of [-1, 1]) {
     m.quad(front(side * .008, .55, .005), [side * .055, .582, -.049], front(side * .082, .536, .005),
@@ -293,28 +304,35 @@ export function torsoGeometry() {
   return g;
 }
 
+/** Skinned limbs bend across this distance either side of the elbow and knee (metres). */
+export const BEND = Object.freeze({ elbow: .07, knee: .085 });
+
 export function upperArmGeometry() {
   const m = new Mesher();
-  // Deltoid cap over the shoulder joint, biceps in front, triceps behind, narrowing to the elbow.
-  // The sleeve hem stitch sits above the biceps where a tee or polo ends.
-  // The cap stays under the sloping shoulder line rather than standing proud of it. Sleeve
-  // hems are drawn by person-material.js, so a bare upper arm carries no stitched ring.
-  contour(m, [[-UPPER_ARM - .032, .019, .022, .009], [-.304, .038, .042, .006],
-    [-.251, .044, .05], [-.19, .051, .057, -.004],
-    [-.143, .053, .061, -.004], [-.137, .057, .064, -.004], [-.092, .058, .065, -.003],
-    [-.035, .063, .069, -.002], [.004, .058, .063], [.027, .042, .047],
-    [.038, .009, .013]], 9, W);
+  // Deltoid cap over the shoulder joint, a sleeve hem, biceps in front and triceps behind, then the
+  // ring at the elbow (y = -UPPER_ARM) that the forearm shares: person-material.js bends both to the
+  // same angle there, and holds the cap in the torso's frame, so neither joint opens or steps.
+  contour(m, [[-UPPER_ARM, .0395, .0425, .001], [-.276, .0405, .044], [-.25, .0425, .0465, -.001], [-.2, .046, .051, -.004],
+    [-.146, .048, .054, -.004], [-.138, .0555, .0615, -.003], [-.09, .057, .0635, -.002], [-.042, .0585, .066],
+    [-.006, .057, .065, .002], [.016, .05, .058, .003], [.03, .035, .042, .004], [.037, .014, .017, .004]], 8, W,
+  ([x, y, z], a, i) => [x, y - (i > 8 ? .1 * Math.max(0, z * z * 4) : 0), z], false);
   return m.build();
 }
 
+// Palm and wrist in the forearm mesh; the mitten of joined fingers below the knuckles is what a
+// passer-by shows, and folds away when the sculpted fingers (npc-hands.js) are drawn.
+export const FINGER_LINE = -.312;
 export function forearmGeometry() {
   const m = new Mesher();
-  contour(m, [[-.239, .028, .035], [-.202, .029, .037], [-.085, .043, .051, -.008],
-    [-.045, .045, .052, -.006], [-.008, .042, .045], [.022, .036, .038, .003],
-    [.041, .01, .014]], 9, W);
-  contour(m, [[-.339, .008, .015, -.005], [-.329, .022, .032, -.005], [-.292, .029, .042],
-    [-.265, .028, .044, -.004], [-.232, .024, .032]], 8, [.96, .94, .92]);
-  ellipsoid(m, 0, -.278, -.045, .014, .03, .013, W, 5, 3);
+  contour(m, [[-.25, .025, .031], [-.21, .028, .0335], [-.165, .034, .0385], [-.115, .04, .0445, -.002], [-.07, .0425, .047, -.002],
+    [0, .0395, .0425, .001], [.014, .034, .037, .001]], 8, W, undefined, 'open', true);
+  contour(m, [[-.3105, .0125, .041, -.004], [-.302, .0155, .0432, -.004], [-.272, .0174, .0405, -.003],
+    [-.24, .0235, .0305]], 8, [.98, .96, .94], undefined, 'open');
+  ellipsoid(m, 0, -.272, -.034, .0115, .026, .0125, W, 5, 3);
+  // Joined fingers, relaxed toward the thigh, and the thumb lying in front of them.
+  contour(m, [[-.392, .004, .012, .002], [-.386, .0075, .024, .001], [-.355, .0095, .034, -.002], [-.33, .011, .038, -.004],
+    [-.3125, .0122, .0405, -.004]], 6, [.95, .91, .88], undefined, 'open');
+  m.beam([0, -.3135, -.05], [0, -.342, -.056], .0105, .008, [.97, .93, .91], 4);
   return m.build();
 }
 
@@ -382,34 +400,63 @@ export function shoppingBag() {
   return m.build();
 }
 
+// Each leg carries its half of the pelvis. The rings are symmetrical, and `aInner` holds where a
+// vertex goes when it lies on the inner side of its leg: out to the midline, where the two halves
+// meet in one seat, fly and crotch (person-material.js, frame 4). At rest without that shader the
+// shirt's hem covers the gap.
+const INNER_X = .1;
 export function thighGeometry() {
   const m = new Mesher();
-  // The seat rounds out behind the top of each thigh.
-  contour(m, [[-THIGH-.018, .057, .063], [-.38, .066, .068], [-.35, .067, .075], [-.337, .064, .072],
-    [-.22, .078, .091], [-.116, .089, .107, .006], [-.052, .089, .106, .009], [.002, .085, .099, .014], [.039, .066, .086, .016]],
-    10, i => i === 3 ? STITCH : W);
-  for (const side of [-1, 1]) {
-    const edge = side * .046;
-    m.quad([0, -.063, .114], [edge, -.063, .098], [edge, -.14, .094], [0, -.14, .113], STITCH, BACK);
-    m.tri([edge, -.14, .094], [0, -.14, .113], [0, -.163, .109], STITCH, BACK);
-    m.quad([0, -.063, .115], [edge, -.063, .099], [edge, -.077, .101], [0, -.077, .117], FOLD, BACK);
-  }
+  const rings = [[-THIGH, .057, .0635, .001], [-.39, .0585, .065, .001], [-.355, .061, .0675], [-.342, .0625, .07],
+    [-.27, .069, .0795], [-.19, .077, .0905, .002], [-.13, .082, .1005, .006], [-.075, .084, .11, .009],
+    [-.035, .082, .112, .009], [.005, .078, .107, .007], [.045, .069, .095, .004], [.08, .06, .08, .001]];
+  contour(m, rings, 10, W, ([x, y, z], a, i) => {
+    // Glutes round out behind and below the hip.
+    const back = Math.max(0, -Math.cos(a));
+    return [x, y, z + (i >= 6 && i <= 9 ? [.007, .014, .01, .004][i - 6] * back : 0)];
+  }, 'open');
   dye(m, (x, y, z) => {
-    const worn = z < -.058 ? .15 * Math.sin(y * 32 + x * 19) : 0;
-    return [(.88 + worn) * (Math.abs(x) > .08 ? .82 : 1)];
+    const worn = z < -.05 ? .06 * Math.sin(y * 32 + x * 19) : 0, k = step(-.4, -.33, y);
+    return [1 + k * ((.96 + worn) * (Math.abs(x) > .068 ? .9 : 1) - 1)];
   });
-  return m.build();
+  const g = m.build(), p = g.attributes.position, inner = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    let j = 1;
+    while (j < rings.length - 1 && rings[j][0] < y) j++;
+    const rx = rings[j][1] + (rings[j - 1][1] - rings[j][1]) * Math.min(1, Math.max(0, (rings[j][0] - y) / (rings[j][0] - rings[j - 1][0])));
+    const u = Math.min(1, Math.abs(x) / rx), k = step(-.128, -.072, y);
+    if (!(k > 0) || u < 1e-4) continue;
+    const reach = Math.min(1, u / .84), side = x < 0 ? -1 : 1;
+    // Front and back run nearly flat to the midline, then the hidden faces close the half.
+    const mid = z < 0 ? -.103 : .098, arch = step(-.115, -.03, y);
+    const across = Math.min(1, Math.sqrt(Math.max(0, 1 - u * u)) / Math.sqrt(1 - .84 * .84));
+    const own = z / Math.max(.08, Math.sqrt(Math.max(0, 1 - u * u)));
+    const flat = (own + (mid * (.45 + .55 * arch) - own) * reach) * across;
+    inner[2 * i] = (side * INNER_X * reach - x) * k;
+    inner[2 * i + 1] = (flat - z) * k;
+  }
+  g.setAttribute('aInner', new THREE.BufferAttribute(inner, 2));
+  return g;
 }
 
 export function shinGeometry() {
   const m = new Mesher();
-  // Round the knee into the same contour as the shin. A separate sphere
-  // poked through the shorts and left an extra seam under the kneecap.
-  contour(m, [[-SHIN+.005, .054, .059], [-.404, .055, .058], [-.376, .05, .053], [-.36, .056, .06],
-    [-.31, .05, .055], [-.13, .061, .071, .011], [-.047, .058, .062, .004],
-    [-.005, .063, .068, -.002], [.031, .054, .058], [.059, .026, .029]],
-    8, i => i === 1 || i === 3 ? STITCH : W);
+  // The top ring is the thigh's last one; calf behind, then a trouser hem breaking over the shoe.
+  // For bare legs the shader draws the ankle in.
+  contour(m, [[-SHIN + .002, .056, .077, -.001], [-.408, .0545, .069, -.002], [-.375, .0505, .0565, .001], [-.31, .051, .056, .004],
+    [-.22, .0545, .0605, .008], [-.13, .0575, .0655, .01], [-.05, .0565, .0625, .004],
+    [0, .057, .0635, .001], [.014, .05, .056, .001]], 10, i => i === 1 ? STITCH : W, undefined, 'open', true);
   return m.build();
+}
+
+/** Draw a modelled shoe in to a foot's outline: a narrow heel and waist under a broader ball. */
+export function footprint(m) {
+  for (let i = 0; i < m.p.length; i += 3) {
+    const z = m.p[i + 2], ball = Math.exp(-(((z + .125) / .06) ** 2));
+    m.p[i] *= .78 + .1 * ball;
+    m.p[i + 2] = z * .93;
+  }
 }
 
 export function shoeGeometry() {
@@ -419,7 +466,7 @@ export function shoeGeometry() {
   m.loft([[-ANKLE_Y, .054, .134, -.065], [-.069, .058, .138, -.065]], 10, SHOE);
   m.loft([[-.069, .058, .138, -.065], [-.05, .058, .138, -.065]], 10, rubber, null, false);
   contour(m, [[-.052, .057, .134, -.065], [-.026, .057, .13, -.063], [-.013, .054, .115, -.051],
-    [.001, .05, .089, -.026], [.036, .043, .053, .003]], 10, i => i === 1 ? SHOE : leather);
+    [.001, .05, .089, -.026], [.036, .043, .053, .003]], 10, i => i === 1 ? SHOE : leather, undefined, false);
   for (const side of [-1, 1]) {
     const p = (y, z) => [side * .054, y, z];
     m.quad(p(-.036, -.093), p(-.029, -.099), p(-.006, -.043), p(-.017, -.031), SOLE, [side, 0, 0]);
@@ -428,6 +475,7 @@ export function shoeGeometry() {
     const z = -.135 + i * .019, y = .016 + (z + .092)*.46;
     m.quad([-.031, y, z], [.031, y, z], [.031, y + .004, z + .007], [-.031, y + .004, z + .007], rubber, [0, 1, -1]);
   }
+  footprint(m);
   return m.build();
 }
 
