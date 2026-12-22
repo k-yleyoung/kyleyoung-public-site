@@ -1,8 +1,7 @@
 // Big static shapes cost all their triangles however far away they stand: the water slides seen from downtown are
-// 29,000 for a few pixels. In quiet frames each gets a second index list over its own vertices, simplified to within
+// 29,000 for a few pixels. A worker gives each a second index list over its own vertices, simplified to within
 // FAR_ERROR, and every camera farther than FAR_SHAPE from it draws that list (under half a pixel off).
 import { BufferAttribute, Matrix4, StaticDrawUsage, Vector3 } from 'three';
-import { farIndex } from './mesh-simplify.js';
 
 export const FAR_SHAPE = 250;
 const FAR_ERROR = 0.12;
@@ -24,8 +23,8 @@ function chooseByDistance(mesh, near, far) {
 export function canSimplify(mesh) {
   const g = mesh.geometry;
   return mesh.isMesh && !mesh.isInstancedMesh && !mesh.isSkinnedMesh && !mesh.castShadow && !Array.isArray(mesh.material)
-    && !mesh.material.transparent && !g.isInstancedBufferGeometry && !g.userData.near
-    && Object.values(g.attributes).every(a => a.usage === StaticDrawUsage && a.array.length)
+    && !mesh.material.transparent && !mesh.material.map && !g.isInstancedBufferGeometry && !g.userData.near
+    && Object.values(g.attributes).every(a => a.usage === StaticDrawUsage && a.array?.length)
     && g.drawRange.start === 0 && g.drawRange.count === Infinity && !Object.keys(g.morphAttributes).length;
 }
 
@@ -36,35 +35,46 @@ export function bigShapes(group, triangles = 1500) {
   return found;
 }
 
+/** The worker, or null where there is none (tests, old browsers): then everything keeps its near list. */
+function startWorker() {
+  try { return new Worker(new URL('./far-shape-worker.js', import.meta.url), { type: 'module' }); } catch { return null; }
+}
+
 /**
- * Work for quiet frames: `step(until)` prepares the far lists of `meshes`, and returns true when all are done.
- * Meshes that share a geometry must all be given: each chooses its part of the one index.
+ * Prepares the far lists of `meshes`, one after another. Meshes that share a geometry must all be given: each chooses
+ * its part of the one index. Returns a function that stops the work.
  * @param {THREE.Mesh[]} meshes
  */
-export function farShapes(meshes) {
+export function farShapes(meshes, start = startWorker) {
   const users = new Map();
   for (const m of meshes) users.set(m.geometry, [...users.get(m.geometry) ?? [], m]);
   const waiting = [...users.values()].filter(list => list.every(canSimplify));
-  let steps = null, shared = null;
-  return function step(until) {
-    while (steps || waiting.length) {
-      if (!steps) { shared = waiting.shift(); steps = farIndex(shared[0].geometry, { error: FAR_ERROR }); }
-      const s = steps.next();
-      if (s.done) {
-        steps = null;
-        const g = shared[0].geometry, old = g.index?.array ?? Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i);
-        // Not worth a longer index unless most of the triangles go.
-        if (s.value.length < old.length * .6) {
-          const list = new old.constructor(old.length + s.value.length);
-          list.set(old); list.set(s.value, old.length);
-          g.boundingBox ?? g.computeBoundingBox();
-          g.setIndex(new BufferAttribute(list, 1));
-          g.userData.near = old.length;
-          for (const mesh of shared) chooseByDistance(mesh, old.length, s.value.length);
-        }
-      }
-      if (performance.now() >= until) return false;
-    }
-    return true;
+  const worker = waiting.length ? start() : null;
+  if (!worker) return () => {};
+  let shared;
+  const next = () => {
+    shared = waiting.shift();
+    if (!shared) { worker.terminate(); return; }
+    const { index, attributes: { position, normal, color, uv, ...others } } = shared[0].geometry;
+    const kinds = Object.values(others).filter(a => a.itemSize === 1).map(a => a.array);
+    worker.postMessage({ mesh: { index: index?.array, position: position.array, normal: normal?.array, color: color?.array,
+      colorSize: color?.itemSize, kinds }, options: { error: FAR_ERROR } });
   };
+  worker.onmessage = ({ data: far }) => {
+    const g = shared[0].geometry, near = g.index?.count ?? g.attributes.position.count;
+    // Not worth a longer index unless most of the triangles go.
+    if (far.length < near * .6 && canSimplify(shared[0])) {
+      const list = new (g.attributes.position.count > 65535 ? Uint32Array : Uint16Array)(near + far.length);
+      if (g.index) list.set(g.index.array); else for (let i = 0; i < near; i++) list[i] = i;
+      list.set(far, near);
+      if (!g.boundingBox) g.computeBoundingBox();
+      g.setIndex(new BufferAttribute(list, 1));
+      g.userData.near = near;
+      for (const mesh of shared) chooseByDistance(mesh, near, far.length);
+    }
+    next();
+  };
+  worker.onerror = () => worker.terminate();
+  next();
+  return () => worker.terminate();
 }

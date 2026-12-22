@@ -1,7 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { readFile } from 'node:fs/promises';
 import { canSimplify, FAR_SHAPE, farShapes } from '../../public/golf/js/far-shape.js';
+import { farIndex } from '../../public/golf/js/mesh-collapse.js';
+
+/** Stands in for the browser's worker: the same work, answered at once, over copies as a real message makes them. */
+function fakeWorker() {
+  const log = { asked: 0, ended: false }, worker = {
+    postMessage(message) {
+      log.asked++;
+      const { mesh, options } = structuredClone(message);
+      worker.onmessage({ data: Uint32Array.from(farIndex(mesh, options)) });
+    },
+    terminate() { log.ended = true; },
+  };
+  return { start: () => worker, log };
+}
 
 // A long smooth tube on posts: hundreds of small triangles that a few flat ones replace.
 const tube = () => new THREE.CylinderGeometry(2, 2, 30, 48, 60);
@@ -12,9 +27,9 @@ test('a big still shape draws fewer triangles from afar, over the same place, an
   const mesh = new THREE.Mesh(tube(), new THREE.MeshLambertMaterial()), near = mesh.geometry.index.count, vertices = mesh.geometry.attributes.position.count;
   mesh.updateMatrixWorld(true);
   let called = 0; mesh.onBeforeRender = () => { called++; };
-  const step = farShapes([mesh]);
-  let steps = 1; while (!step(-1)) steps++;
-  assert.ok(steps > 10, 'the work is cut into short steps');
+  const { start, log } = fakeWorker();
+  farShapes([mesh], start);
+  assert.deepEqual(log, { asked: 1, ended: true }, 'one question per shape, and the worker goes when all are done');
   assert.equal(mesh.geometry.attributes.position.count, vertices, 'no new vertices');
   assert.deepEqual(drawn(mesh, 40), { start: 0, count: near });
   const far = drawn(mesh, FAR_SHAPE + 40);
@@ -39,6 +54,16 @@ test('moving, see-through, shadow-casting and already sparse shapes are left alo
   assert.ok(!canSimplify(new THREE.Mesh(tube(), glass)));
   assert.ok(!canSimplify(new THREE.InstancedMesh(tube(), plain, 2)));
   const box = new THREE.Mesh(new THREE.BoxGeometry(9, 9, 9), plain), count = box.geometry.index.count;
-  assert.equal(farShapes([box])(Infinity), true);
+  farShapes([box], fakeWorker().start);
   assert.equal(box.geometry.index.count, count);
+  const alone = new THREE.Mesh(tube(), plain), whole = alone.geometry.index.count;
+  farShapes([alone], () => null)();
+  assert.equal(alone.geometry.index.count, whole, 'without workers everything keeps its full list');
+});
+
+test('the worker loads without the import map of the page', async () => {
+  for (const file of ['far-shape-worker.js', 'mesh-collapse.js']) {
+    const source = await readFile(new URL('../../public/golf/js/' + file, import.meta.url), 'utf8');
+    for (const [, from] of source.matchAll(/^import .* from '([^']+)'/gm)) assert.equal(from, './mesh-collapse.js');
+  }
 });
