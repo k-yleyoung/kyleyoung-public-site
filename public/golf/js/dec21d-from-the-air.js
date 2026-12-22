@@ -3,9 +3,13 @@
 // and from the 2020 LiDAR: form, ridge, colour, wings, where the building really stands, and whether it still stands.
 //
 // The air shows no walls. So a row sets only the kind, the outline and the roof, and marks the building with
-// `aerial: { imagery, lidar?, by }`. Its walls are then dressed like the matched buildings around it (neighbour-style.js),
+// `aerial: { imagery, lidar?, by, place }`. Its walls are then dressed like the matched buildings around it (neighbour-style.js),
 // since the row leaves `style.source` unset. The few that show in the distance in a neighbour's photo (dec21d-far-photos.js)
 // also get the walls seen there, and count as seen.
+//
+// `place` says what puts it where it stands: 'scan' the 2020 laser survey (within about .3 m), 'picture' the imagery with the
+// lean of its roofs taken out (within about 1 m), 'map' the mapped outline (1.6 m off in the middle of a check of 19). A
+// later laser survey may move the last two.
 //
 // This pass runs after every photo pass: a later street photo of one of these buildings, given a row in any of those,
 // takes its place without touching this file.
@@ -17,6 +21,7 @@ import { farPhotos } from './dec21d-far-photos.js';
 const KINDS = { i: 'industrial', c: 'commercial', v: 'civic', h: 'house', g: 'garage', s: 'shed', p: 'pavilion' };
 const TYPES = { g: 'gable', h: 'hip', f: 'flat', b: 'gambrel' };
 const IMAGERY = { m: 'MSDIS 2023', n: 'NAIP 2024' };
+const PLACES = { s: 'scan', p: 'picture', m: 'map' };
 const plain = { condition: 'good', garage: { type: 'none', doors: 0 }, shutters: null, chimney: 'none', porch: 'none', dormers: { count: 0, style: 'gable' } };
 
 // One roof section: w runs along `angle` (a compass heading), d across it, eave and ridge in metres over the datum.
@@ -36,7 +41,20 @@ function cornerPosts(poly) {
   return poly.map(p => [+(p[0] + .12 * Math.sign(x - p[0])).toFixed(2), +(p[1] + .12 * Math.sign(z - p[1])).toFixed(2)]);
 }
 
-function fromTheAir(b, [, at, by, imagery, kindKey, roofColour, metal, outline, datum, parts]) {
+// A door is a point .6 m in front of its wall and a heading (0 south, a quarter turn west): it goes to the nearest wall on that side.
+function doorBeside(poly, door) {
+  const [x, z, heading] = door, way = [-Math.sin(heading), Math.cos(heading)], turn = Math.sign(poly.reduce((sum, [a, c], i) => { const [p, q] = poly[(i + 1) % poly.length]; return sum + a * q - p * c; }, 0));
+  let best = null;
+  poly.forEach(([a, c], i) => {
+    const [p, q] = poly[(i + 1) % poly.length], l = Math.hypot(p - a, q - c), out = [turn * (q - c) / l, -turn * (p - a) / l];
+    if (l < 1.2 || out[0] * way[0] + out[1] * way[1] < .8) return;
+    const s = Math.min(l - .6, Math.max(.6, ((x - a) * (p - a) + (z - c) * (q - c)) / l)), at = [a + (p - a) * s / l + out[0] * .6, c + (q - c) * s / l + out[1] * .6], d = Math.hypot(at[0] - x, at[1] - z);
+    if (!best || d < best.d) best = { d, at };
+  });
+  return best && best.d < 8 ? [+best.at[0].toFixed(2), +best.at[1].toFixed(2), heading] : door;
+}
+
+function fromTheAir(b, [, at, by, imagery, kindKey, roofColour, metal, outline, datum, parts, place]) {
   if (!nearby(b.poly, at)) return b; // another atlas revision: the row was measured for this outline
   const kind = KINDS[kindKey] ?? b.kind, { source, ...given } = b.style ?? {};
   // A guess made for a house says nothing of the shop it turned out to be.
@@ -50,8 +68,12 @@ function fromTheAir(b, [, at, by, imagery, kindKey, roofColour, metal, outline, 
   if (roofColour) style.roofColour = roofColour;
   if (metal) { style.roofMaterial = 'metal'; if (kind === 'industrial') style.wall = 'metal'; }
   else if (metal === 0) delete style.roofMaterial;
-  const next = { ...b, kind, style, aerial: { imagery: IMAGERY[imagery], ...(by === 'l' ? { lidar: 2020 } : {}), by: by === 'e' ? 'eye' : 'script, checked by eye' } };
-  if (outline) next.poly = outline;
+  const next = { ...b, kind, style, aerial: { imagery: IMAGERY[imagery], ...(by === 'l' ? { lidar: 2020 } : {}), by: by === 'e' ? 'eye' : 'script, checked by eye', place: PLACES[place] } };
+  if (outline) {
+    // either corners, or how far the mapped outline moves east and south
+    next.poly = Array.isArray(outline[0]) ? outline : b.poly.map(([x, z]) => [+(x + outline[0]).toFixed(2), +(z + outline[1]).toFixed(2)]);
+    if (Array.isArray(b.door) && b.door.length === 3 && b.door.every(Number.isFinite)) next.door = doorBeside(next.poly, b.door);
+  }
   if (parts?.length) {
     const roof = parts.map(part => section(part, datum));
     const main = roof.reduce((a, p) => p.w * p.d > a.w * a.d ? p : a);

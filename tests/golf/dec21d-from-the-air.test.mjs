@@ -36,6 +36,16 @@ test('every row reaches the city, marked as taken from the air or as seen in the
   }
 });
 
+test('every row says whether the laser survey, the picture or the map puts the building where it stands', () => {
+  const count = { scan: 0, picture: 0, map: 0 };
+  for (const id of pass.airIds) {
+    const { place } = live.get(id).aerial ?? {};
+    assert.ok(place in count, id + ' ' + place);
+    count[place]++;
+  }
+  assert.ok(count.scan > 50 && count.picture > 100, JSON.stringify(count));
+});
+
 test('an open shelter stands on posts, not on air', () => {
   const open = mine.map(id => live.get(id)).filter(b => b.kind === 'pavilion');
   assert.ok(open.length > 5);
