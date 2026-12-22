@@ -1,4 +1,5 @@
-// Locust Street, the east side of the square, as it stood in June 2026: the pink steel shops and The Grove (photo 5392), the white
+// Locust Street, the east side of the square, as it stood in June 2026: the old brick shop at the north end (photo 2180), the pink steel
+// shops and The Grove (5392; which plot is which from 2174, 2180 and 5606, whose bank ends at Webster Street), the white
 // arcade front, The Charmed Nook and Hometown Healthy Living (5616), Security Finance, Beemer's and the pharmacy (5617). The tops of the walls are from 2175 and 2170.
 // u runs to the viewer's right along the wall, y up from the walk, d out from the wall, all in metres.
 const WHITE = 0xf1f1ee, CREAM = 0xe4dfd0, IVORY = 0xdcd5c4, DARK = 0x2a2b2e, SKY = 0x86b2cd, SAGE = 0xa2a495, ALU = 0xb9babb;
@@ -50,6 +51,50 @@ const paint = (ctx, corners, text, drawLettering, extra) => ctx.signs.push({ cor
 /** Lettering helper: a board `W` by `H` units, whatever its size on the sheet. */
 const board = (W, H, draw) => (c, w, h) => { c.scale(w / W, h / H); c.textAlign = 'center'; c.textBaseline = 'middle'; draw(c); };
 
+/** The same drawing on a front of another width: everything along the wall is scaled, heights and depths stay. */
+function fitted(f, drawn) {
+  const k = f.L / drawn, out = { ...f, L: drawn, p: (u, y, d) => f.p(u * k, y, d) };
+  for (const name of ['rect', 'panel', 'box', 'door', 'window', 'label']) out[name] = (u, y, w, ...rest) => f[name](u * k, y, w * k, ...rest);
+  return out;
+}
+
+// ---- The north end: an old painted-brick shop with a pressed-metal cornice, a cream signboard and a shake awning (2180) ----
+const EMBLEM = board(480, 105, c => {
+  c.fillStyle = '#ece7d2'; c.fillRect(0, 0, 480, 105); c.fillStyle = '#d9e3c6'; c.fillRect(0, 0, 60, 105);
+  c.fillStyle = '#d86a56'; c.beginPath(); c.arc(240, 24, 19, 0, 2 * Math.PI); c.fill(); c.fillStyle = '#8f9fae'; c.fillRect(160, 14, 26, 26); c.fillRect(294, 14, 26, 26);
+  c.fillStyle = '#e08a74'; for (const [x, w] of [[52, 150], [214, 9], [236, 120], [372, 62]]) c.fillRect(x, 54, w, 34);
+});
+function northEnd(ctx, f, key, tint) {
+  const { L, box, panel, p, face } = f, brick = ctx.mat.BRICK, zinc = 0xa79d86, trim = 0x9c8d68, rust = 0x5d3d2f, cream = 0xe6dfcb;
+  // Worn paint in pale bands along the open side wall, and the red brick end pier.
+  const patch = (a, b, y0, y1, c) => face([p(-0.02, y0, -b), p(-0.02, y0, -a), p(-0.02, y1, -a), p(-0.02, y1, -b)], c, brick, b - a, y1 - y0);
+  patch(0, 0.75, -0.2, 6.75, 0xa8937c); patch(0.75, 13.5, 3.35, 4.2, 0xad987f); patch(0.75, 6.2, 0.9, 2.3, 0xa38a74); patch(7.6, 12, 0.2, 1.5, 0xa38a74); patch(2.4, 9, 5.6, 6.1, 0x9b7a68);
+  box(0, -0.35, 0.34, 7.2, 0.06, 0.3, 0x86473a, brick);
+  // Pressed metal over the shop: a plain faded field between two cornices on brackets.
+  panel(0.34, 5.1, L - 0.34, 1.5, 0.05, zinc);
+  box(0.1, 6.5, L - 0.1, 0.36, 0.55, 0.62, trim, undefined, true); box(0.18, 6.36, L - 0.26, 0.14, 0.4, 0.4, rust, undefined, true);
+  box(0.26, 4.86, L - 0.3, 0.3, 0.32, 0.3, trim, undefined, true); box(0.3, 4.76, L - 0.36, 0.1, 0.2, 0.2, rust, undefined, true);
+  for (const u of [0.12, L - 0.4]) { box(u, 5.65, 0.26, 0.85, 0.42, 0.4, rust, undefined, true); box(u, 4.55, 0.24, 0.4, 0.26, 0.24, rust, undefined, true); }
+  for (let u = 0.3; u < L - 0.1; u += 0.32) { panel(u, 6.47, 0.07, 0.07, 0.56, 0xf6e7b4); panel(u, 4.82, 0.06, 0.06, 0.33, 0xe9d8a2); }
+  panel(0.34, 4.46, L - 0.34, 0.32, 0.055, 0x2c2926);
+  box(0.42, 3.24, 4.8, 1.12, 0.1, 0.08, 0xc9b79a); panel(5.3, 3.2, L - 5.3, 1.26, 0.055, 0x7d6a58);
+  paint(ctx, f.rect(0.46, 3.28, 4.72, 1.04, 0.115), 'shop sign', EMBLEM);
+  // The awning: four courses of grey shakes, open at the ends.
+  for (let i = 0; i < 4; i++) {
+    const at = k => [3.18 - 0.2 * k, 0.08 + 0.3 * k], [y, d] = at(i), [t, e] = at(i + 1), v = [p(0.34, t - 0.03, e), p(L + 0.1, t - 0.03, e), p(L + 0.1, y, d), p(0.34, y, d)];
+    face(v, [0x958a7c, 0x857b6f, 0x9a9083, 0x8a8074][i], ctx.mat.WOOD); face([...v].reverse(), 0x4f463d);
+    for (let u = 0.34 + (i % 2) * 0.2; u < L; u += 0.42) face([p(u, t - 0.02, e + 0.004), p(u + 0.03, t - 0.02, e + 0.004), p(u + 0.03, y + 0.01, d), p(u, y + 0.01, d)], 0x5f564c);
+  }
+  box(0.34, 2.28, L - 0.24, 0.1, 1.29, 0.06, 0x6b5f52, undefined, true);
+  // Show windows in pale frames, a tan post, the set-back door and a cream end pier.
+  panel(0.34, -0.35, L - 0.34, 3.5, 0.02, cream);
+  panel(0.44, 0.02, 3.7, 2.95, 0.035, 0xeeebe0);
+  for (let i = 0; i < 4; i++) { const u = 0.5 + i * 0.91; pane(f, u, 0.95, 0.85, 1.2, 0.05, 0.2); panel(u, 0.08, 0.85, 0.82, 0.05, 0xc9ccc3); pane(f, u, 2.22, 0.85, 0.68, 0.05, 0.12); }
+  panel(4.2, -0.1, 0.3, 3.05, 0.06, 0xa88a5e);
+  panel(4.5, -0.1, 1.15, 3.05, 0.03, 0x3b352f); f.door(4.58, 0, 0.96, 2.15, 0.045, 0xd8d3c4);
+  box(5.68, -0.35, L - 5.68, 3.3, 0.12, 0.1, cream);
+}
+
 // ---- The Grove, orange brick with a white fascia (5392) ----
 const SOAPS = board(767, 36, c => {
   c.fillStyle = '#f5f4f0'; c.fillRect(0, 0, 767, 36); c.fillStyle = '#6d5f9e'; c.font = 'bold 29px "Rockwell","Georgia",serif';
@@ -62,8 +107,8 @@ const OVAL = board(100, 150, c => {
   c.fillStyle = '#4a2f7c'; c.font = 'italic bold 25px Georgia'; c.fillText('the', 50, 46); c.fillText('Grove', 50, 72);
   c.fillStyle = '#5b3d8f'; c.fillRect(0, 121, 100, 27); c.fillStyle = '#f4eefb'; c.font = 'bold 9px Arial'; c.fillText('Handcrafts and', 50, 129); c.fillText('Unique Finds', 50, 140);
 });
-function grove(ctx, f) {
-  const { L, box, panel } = f, brick = ctx.mat.BRICK, frame = 0xeceff0, stone = 0xd9d0bd;
+function grove(ctx, front) {
+  const f = fitted(front, 7.67), { L, box, panel } = f, brick = ctx.mat.BRICK, frame = 0xeceff0, stone = 0xd9d0bd;
   box(0, ctx.top - 0.1, L, 0.13, 0.08, 0.2, stone);
   // Upper floor: two steel windows with barred side lights between narrow slots of glass block, a brick course over them.
   panel(0, 6.95, L, 0.24, 0.02, 0xa5683f, brick);
@@ -377,7 +422,7 @@ function beemers(ctx, f) {
   paint(ctx, f.rect(6.6, 3.11, 5.8, 0.6, 1.365), 'YOUR Rx FOR HEALTH', HEALTH);
 }
 
-const FRONTS = { salmon: steelShops, salmon2: steelShops, salmon3: steelShops, jewelry: grove, striped: arcade, rose: nook, parapet: hometown, cool: security, red: beemers };
+const FRONTS = { cornice: northEnd, salmon: steelShops, salmon2: steelShops, salmon3: steelShops, jewelry: grove, striped: arcade, rose: nook, parapet: hometown, cool: security, red: beemers };
 /** Draws the photographed front of `key` if there is one. */
 export function buildEastFront(ctx, f, key, tint) {
   const front = FRONTS[key];

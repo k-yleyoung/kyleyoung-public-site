@@ -329,7 +329,7 @@ function amocoIsland(ctx, f) {
 function east(ctx, f, key, edge) {
   const { L, box, panel, label } = f,
     { top: t, near } = ctx;
-  const limestone = ['stone', 'portico'].includes(key),
+  const limestone = key === 'portico',
     corner = key === 'oriels';
   if (limestone) {
     // Cut-stone bank front (photo 2174, June 2026): entablature and plain parapet above fluted piers.
@@ -339,7 +339,7 @@ function east(ctx, f, key, edge) {
   } else cornice(f, t, dark, near);
   if (!near) return;
   if (limestone) {
-    const first = key === 'stone', n = first ? 2 : 3;
+    const n = 3;
     panel(0, -0.46, L, t + 0.4, 0.015, 0xd9cbb0, ctx.mat.STONE);
     for (let i = 0; i < n; i++) {
       const x = ((i + 0.5) * L) / n;
@@ -364,13 +364,18 @@ function east(ctx, f, key, edge) {
       }
     }
     box(0, 4.35, L, 0.36, 0.24, 0.26, tan);
-    if (first) label(3.3, 9.28, 2.75, 0.38, 0.05, 'FIRST', '#9c8d70');
-    else label(0.25, 9.28, 5.4, 0.38, 0.05, 'NATIONAL  BANK', '#9c8d70');
-    if (!first) {
-      f.door(L * 0.5 - 0.68, 0, 1.36, 2.6, 0.206, dark);
-      f.awning(L * 0.5 - 1.374, 2.7, 2.748, 0x933642);
-      websterSteel(ctx, edge(1, 2));
-    }
+    label(0.9, 9.28, L - 1.8, 0.38, 0.05, 'FIRST  NATIONAL  BANK', '#9c8d70');
+    // The way in is under the insurance office's red awning in the right-hand bay (5606, June 2026).
+    const way = (L * 5) / 6, a = way - 1.2, c = way + 1.2, red = 0x9c2f3f;
+    f.door(way - 0.68, 0, 1.36, 2.6, 0.206, dark);
+    for (const v of [
+      [f.p(a, 2.75, 1.35), f.p(c, 2.75, 1.35), f.p(c, 4.25, 0.12), f.p(a, 4.25, 0.12)],
+      [f.p(a, 2.5, 1.36), f.p(c, 2.5, 1.36), f.p(c, 2.75, 1.36), f.p(a, 2.75, 1.36)],
+      [f.p(a, 2.75, 0.1), f.p(a, 2.75, 1.35), f.p(a, 4.25, 0.12)],
+    ]) { f.face(v, red); f.face([...v].reverse(), red); }
+    f.face([f.p(c, 2.75, 1.35), f.p(c, 2.75, 0.1), f.p(c, 4.25, 0.12)], red);
+    ctx.signs.push({ corners: [f.p(a + 0.25, 3.08, 1.1), f.p(c - 0.25, 3.08, 1.1), f.p(c - 0.25, 3.72, 0.575), f.p(a + 0.25, 3.72, 0.575)], text: 'AMERICAN FAMILY INSURANCE', ink: '#f4ece6', painted: true });
+    websterSteel(ctx, edge(1, 2));
     return;
   }
   if (corner) {
