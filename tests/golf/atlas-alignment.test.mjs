@@ -15,12 +15,13 @@ import { CityNavigation } from '../../public/golf/js/city-navigation.js';
 import { mapCorrectionIds } from '../../public/golf/js/map-corrections.js';
 import { dec21NorthGoneIds } from '../../public/golf/js/dec21-north-photo-scenes.js';
 import { DEC21_SOUTH_GONE } from '../../public/golf/js/dec21-south-photo-scenes.js';
+import { STREET_VIEW_PASSES } from '../../public/golf/js/street-view-blocks.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
 const mapped = world.course.buildings.filter(b => b.alignment);
 // Footprints the Street View map corrections and photo scenes remove (photos show a lawn or lot).
-const gone = new Set([...mapCorrectionIds.gone, ...dec21NorthGoneIds, ...DEC21_SOUTH_GONE]);
+const gone = new Set([...mapCorrectionIds.gone, ...dec21NorthGoneIds, ...DEC21_SOUTH_GONE, ...STREET_VIEW_PASSES.flatMap(p => p.goneIds ?? [])]);
 const standing = cityFootprints.filter(row => !gone.has(Math.abs(row[0])));
 
 test('full-city roof overlay resolves once and protects photographed entries', () => {
