@@ -312,7 +312,7 @@ void main() {
   if (kind < 1.5) {
     float across = 1.0 - abs(vUv.x);
     float hot = (1.0 - t);
-    a = across * across * smoothstep(1.0, 0.6, abs(vUv.y)) * hot * vColor.a;
+    a = across * across * (1.0 - smoothstep(0.6, 1.0, abs(vUv.y))) * hot * vColor.a;
     col = mix(vec3(1.0, 0.93, 0.7), vec3(1.0, 0.42, 0.08), t) * (1.6 + 1.6 * hot);
     add = 1.0;
   } else if (kind < 2.5) {
@@ -333,7 +333,7 @@ void main() {
     float along = vUv.y * 0.5 + 0.5;
     float width = (1.0 - along * 0.85) * (0.35 + 0.65 * sin(min(1.0, along * 2.6) * 1.5708));
     float flick = 0.82 + 0.18 * sin(along * 17.0 + seed * 31.0) * sin(along * 9.0 - seed * 17.0);
-    a = (1.0 - smoothstep(width * 0.45, width, abs(vUv.x))) * smoothstep(1.0, 0.55, along) * flick * (1.0 - t);
+    a = (1.0 - smoothstep(width * 0.45, width, abs(vUv.x))) * (1.0 - smoothstep(0.55, 1.0, along)) * flick * (1.0 - t);
     col = mix(vec3(1.0, 0.88, 0.6), vec3(1.0, 0.4, 0.08), along) * 2.6;
     add = 1.0;
   } else if (kind < 5.5) {
