@@ -1,13 +1,14 @@
 // Static city meshes still use one draw per cell or tile. Keep contiguous
 // ranges together so the camera can pick the ones in sight, and each sun cascade
 // can skip the ends of the index buffer, without rewriting or uploading indices.
-import { Box3, Frustum, Matrix4 } from 'three';
+import { Box3, Frustum, Matrix4, Sphere, Vector3 } from 'three';
 import { hiddenBox } from './behind-buildings.js';
 import { finish } from './stream-work.js';
 
 const batches = new WeakMap();
 const clip = new Matrix4();
 const planes = new Frustum();
+const eye = new Vector3();
 
 // Morton order keeps adjacent street furniture together in both axes.
 // Never reorder the source array used by traffic, lighting and destruction.
@@ -32,9 +33,11 @@ export function streetOrder(items, tile) {
 // A batch ends after a complete building or group of fixtures. Bounds
 // come from the actual float vertices, including wires to adjacent tiles,
 // projecting roofs and sloped foundations. Record exclusive index ends.
-export function addBatch(parts, end, mask = 0) {
+// `from` and `to`: drawn only when the camera is that far away (m), for thin things and their simpler distant shape.
+// Distant shapes go last in the index: without WEBGL_multi_draw the near ones serve at any distance.
+export function addBatch(parts, end, mask = 0, from = 0, to = Infinity) {
   const start = parts.at(-1)?.end ?? 0;
-  if (end > start) parts.push({ start, end, mask, box: new Box3() });
+  if (end > start) parts.push({ start, end, mask, from, to, box: new Box3() });
 }
 
 const never = () => false;
@@ -42,6 +45,7 @@ function findRange(data, frustum, hidden, behind = never) {
   const parts = data.parts;
   let i = 0;
   let j = parts.length - 1;
+  while (j >= 0 && parts[j].from) j--;
   while (i <= j && ((parts[i].mask & hidden) || !frustum.intersectsBox(parts[i].box) || behind(parts[i].box))) i++;
   if (i > j) {
     data.start = data.count = 0;
@@ -72,14 +76,17 @@ function drawsPieces(gl) {
 }
 
 /** Collects the stretches in sight (in corners) and returns how many corners they have together. */
-function findPieces(data, frustum, hidden) {
+function findPieces(data, frustum, hidden, eye) {
   let all = 0, end = -Infinity;
   pieces = 0;
   for (const part of data.parts) {
-    if ((part.mask & hidden) || !frustum.intersectsBox(part.box) || hiddenBox(part.box)) continue;
+    if ((part.mask & hidden) || !frustum.intersectsBox(part.box)) continue;
+    if (part.from || part.to < Infinity) { const away = part.box.distanceToPoint(eye); if (away < part.from || away >= part.to) { end = -Infinity; continue; } } // never drawn along
+    if (hiddenBox(part.box)) continue;
     if (pieces && (part.start - end < JOIN || pieces === PIECES)) {
-      counts[pieces - 1] += part.end - end;
-      all += part.end - end;
+      const more = part.end - offsets[pieces - 1] - counts[pieces - 1];
+      counts[pieces - 1] += more;
+      all += more;
     } else {
       offsets[pieces] = part.start;
       counts[pieces++] = part.end - part.start;
@@ -98,7 +105,7 @@ function drawVisible(renderer, _scene, camera) {
     geometry.setDrawRange(range.start, range.count);
     return;
   }
-  const all = findPieces(data, planes, hidden);
+  const all = findPieces(data, planes, hidden, eye.setFromMatrixPosition(camera.matrixWorld));
   if (pieces < 2) {
     geometry.setDrawRange(pieces ? offsets[0] : 0, all);
     pieces = 0;
@@ -139,6 +146,7 @@ export function* batchSteps(mesh, parts) {
     if ((measured += end - start) > 30000) { measured = 0; yield; }
   }
   mesh.geometry.boundingBox = whole;
+  mesh.geometry.boundingSphere ??= whole.getBoundingSphere(new Sphere());
   batches.set(mesh, { parts, start: 0, count: index.count });
   mesh.onBeforeRender = drawVisible;
   mesh.onAfterRender = drawn;
