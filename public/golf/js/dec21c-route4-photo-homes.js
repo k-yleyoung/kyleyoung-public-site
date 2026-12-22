@@ -1372,7 +1372,7 @@ picture(5118, 'Garr Field Avenue', [-977.17, 2468.74], [
 picture(5119, 'Garr Field Avenue', [-977.17, 2468.74], [], [
   // Cream lap siding, long grey hip roof, dark shutters.
   [1648937947, { wall: 'siding', wallColour: '#e0dccd', roofColour: '#9c9b99', trim: '#ecebe4', shutters: '#4d4d4a' }, { planting: [bush(.62, .9, .55, '#4a5f36', .7, 'back'), bush(.7, .9, .5, '#4a5f36', .7, 'back'), bush(.9, .9, .55, '#4a5f36', .7, 'back')],
-    add: [overhead(.17, 4.7, 2.2, 'back', '#ecebe2'), { kind: 'lantern', u: .32, face: 'back', y: 1.75 }, { kind: 'lantern', u: .43, face: 'back', y: 1.75 }, { ...door(.375, '#ecebe4', .95, 'back'), lites: true }, sash(.8, 1, '#4d4d4a', .95, 1.15, 'back'), ...lights('front', [.25, .5, .75], 1, .9, 1.2, '#4d4d4a'), ...lights('left', [.2, .45, .7], .9, .9, 1.2), door(.6, '#ecebe4', .5, 'left'), sash(.8, .9, '#4d4d4a', .9, 1.2, 'right')] }],
+    add: [overhead(.17, 4.7, 2.2, 'back', '#ecebe2'), { kind: 'lantern', u: .337, face: 'back', y: 1.75 }, { kind: 'lantern', u: .43, face: 'back', y: 1.75 }, { ...door(.385, '#ecebe4', .95, 'back'), lites: true }, sash(.8, 1, '#4d4d4a', .95, 1.15, 'back'), ...lights('front', [.25, .5, .75], 1, .9, 1.2, '#4d4d4a'), ...lights('left', [.2, .45, .7], .9, .9, 1.2), door(.6, '#ecebe4', .5, 'left'), sash(.8, .9, '#4d4d4a', .9, 1.2, 'right')] }],
 ]);
 P = lot(-1001.85, 2452.03, 1.5979, 221.924, 222.24, 23.75);
 picture(5120, 'Garr Field Avenue', [-977.17, 2468.74], [
