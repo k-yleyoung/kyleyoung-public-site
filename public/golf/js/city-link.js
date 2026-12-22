@@ -7,8 +7,12 @@ export const WORLD_STATUS = Object.freeze({
   queued: 'Waiting for a place in Chillicothe…',
   offline: 'The city is temporarily unavailable. Reconnecting automatically…',
   reconnecting: 'Connection lost. Rejoining the city…',
+  restarting: 'The city is being updated. You’ll be back where you were in a moment…',
   online: 'Chillicothe · shared world',
 });
+
+/** A dropped connection is usually back within a second: play goes on meanwhile, in the city as it was (roam-net.js). */
+export const GRACE_MS = 1500;
 
 /** Admit play only after the shared relay assigns a seat. All retries target the same city. */
 export class NetLink {
@@ -22,6 +26,7 @@ export class NetLink {
     this.stopped = false;
     this.delay = 3000;
     this.timer = null;
+    this.grace = null;
     this.busy = false;
     this.session = null;
   }
@@ -40,6 +45,7 @@ export class NetLink {
   stop() {
     this.stopped = true;
     this.ct(this.timer);
+    this.ct(this.grace);
     this.session?.leave();
   }
 
@@ -55,7 +61,7 @@ export class NetLink {
     this.timer = null;
     if (this.status === 'idle') this.set('connecting');
     try {
-      const session = await this.RoomSession.world(this.url, { key: this.key, onQueue: position => {
+      const session = await this.RoomSession.world(this.url, { key: this.key, was: this.seat, onQueue: position => {
         if (this.stopped) return;
         this.position = position;
         this.set('queued');
@@ -63,11 +69,16 @@ export class NetLink {
       if (this.stopped) { session.leave(); return; }
       this.session = session;
       this.net?.attach(session);
-      session.on('reconnecting', () => this.set('reconnecting'));
-      session.on('reconnected', () => this.set('online'));
+      session.on('reconnecting', event => {
+        this.ct(this.grace);
+        this.grace = this.st(() => this.set(event?.restart ? 'restarting' : 'reconnecting'), GRACE_MS);
+      });
+      session.on('reconnected', () => { this.ct(this.grace); this.set('online'); });
       session.on('closed', event => {
         if (session !== this.session) return;
+        this.ct(this.grace);
         this.session = null;
+        this.seat = session.me; // asked for again if the relay restarts
         this.net?.detach();
         if (event?.reason === 'replaced') {
           // An independently opened copy of this tab now uses our old seat.

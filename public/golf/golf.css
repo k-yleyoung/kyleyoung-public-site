@@ -483,7 +483,7 @@ body.touch .nh { --nh-left: 62px; }
 .nh-btn { display: inline-flex; align-items: center; gap: 7px; }
 .nh-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
 .nh-dot[data-state="online"] { background: #7fd08a; }
-.nh-dot[data-state="offline"], .nh-dot[data-state="reconnecting"] { background: var(--accent); }
+.nh-dot[data-state="offline"], .nh-dot[data-state="reconnecting"], .nh-dot[data-state="restarting"] { background: var(--accent); }
 .nh-count { font: 650 11px var(--mono); color: #b8e4ba; white-space: nowrap; }
 .nh-unread { color: var(--ink); background: var(--action); border-radius: 4px; padding: 3px 5px; font: 750 10px var(--mono); }
 .nh-count:empty, .nh-unread:empty, .nh-golf .nh-count { display: none; }
