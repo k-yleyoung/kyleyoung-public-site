@@ -137,8 +137,8 @@ test('the street that runs on paves a junction, not the side street that ends th
   dispose();
 });
 
-test('downtown crossings, stop lines and arrows are painted on the drawn streets only', () => {
-  const ribbon = [...drawnRoads(city.course), ...city.course.parkingBays], shapes = streetMarkings(city.course, ribbon); // as buildRoads draws them
+test('crossings, stop lines and arrows are painted on the drawn streets only', () => {
+  const ribbon = [...drawnRoads(city.course), ...city.course.parkingBays, ...city.course.sidePaving], shapes = streetMarkings(city.course, ribbon); // as buildRoads draws them
   assert.ok(shapes.length > 300, `${shapes.length} painted pieces`);
   assert.ok(shapes.some(({ yellow }) => yellow) && shapes.some(({ yellow }) => !yellow));
   for (const { poly } of shapes) {
@@ -150,18 +150,21 @@ test('downtown crossings, stop lines and arrows are painted on the drawn streets
     }
     assert.ok(area > 0, 'every piece is wound the same way, so it faces up');
   }
-  // An arrow has all its heads (the only triangles) or is absent, as the one on the unbuilt turning lane.
+  // Every arrow is there, whole: heads are the only triangles, two on an arrow for two ways.
   const heads = ARROWS.map(({ x, z }) => shapes.filter(({ poly }) => poly.length === 3 && Math.hypot(poly[0][0] - x, poly[0][1] - z) < 2).length);
-  assert.deepEqual(heads, [0, 2, 2]);
+  assert.deepEqual(heads, ARROWS.map(({ ways }) => ways.length));
+  // Each surveyed place has its marks: downtown, Business 36 at South Washington, MO 190 at Hornet Road.
+  const within = (x0, z0, x1, z1) => shapes.filter(({ poly: [[x, z]] }) => x > x0 && x < x1 && z > z0 && z < z1).length;
+  for (const [x, z] of [...STOP_BARS.map(([ax, az, bx, bz]) => [(ax + bx) / 2, (az + bz) / 2]), ...ARROWS.map((arrow) => [arrow.x, arrow.z])]) assert.ok(within(x - 3, z - 3, x + 3, z + 3), `no mark at ${x}, ${z}`);
   // Nothing lies across North Washington's own crossings.
   for (const { minX, maxX, minZ, maxZ } of washingtonMarkings(city.course).flatMap(({ crossings }) => crossings ?? []).filter(row => row?.minX !== undefined)) {
     assert.ok(!shapes.some(({ poly }) => poly.some(([x, z]) => x > minX && x < maxX && z > minZ && z < maxZ)));
   }
   assert.deepEqual(streetMarkings({ roads: [] }), [], 'other maps have none');
-  assert.ok(CROSSINGS.length > 12 && STOP_BARS.length && LANE_LINES.length && ARROWS.length === 3);
+  assert.ok(CROSSINGS.length > 12 && STOP_BARS.length && LANE_LINES.length && ARROWS.length === 8);
 
   const { group, dispose } = buildRoads(city, {});
-  const ribbons = ribbon.flatMap(road => road.pts.slice(1).map((b, i) => [...road.pts[i], ...b, road.width / 2 + 0.3]));
+  const ribbons = ribbon.flatMap(road => road.pts.slice(1).map((b, i) => [...road.pts[i], ...b, (road.halves ? Math.max(road.halves[i], road.halves[i + 1]) : road.width / 2) + 0.3]));
   const onStreet = (x, z) => ribbons.some(([ax, az, bx, bz, reach]) => {
     const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 || 1)));
     return Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)) < reach;
@@ -183,10 +186,12 @@ test('downtown crossings, stop lines and arrows are painted on the drawn streets
   }
   dispose();
   assert.equal(off, 0, 'no paint beside a street');
-  // The rest are the turn arrows of Washington Street (street-lanes.test.mjs): six pieces, 23 corners and 11 triangles each.
-  const arrows = (painted - shapes.reduce((n, { poly }) => n + poly.length, 0)) / 23;
-  assert.ok(arrows > 60 && Number.isInteger(arrows), `${arrows} turn arrows`);
-  const triangles = shapes.reduce((n, { poly }) => n + poly.length - 2, 0) + 11 * arrows;
+  // The rest belong to Washington Street (street-lanes.test.mjs): turn arrows of six pieces, 23 corners and 11 triangles
+  // each, and the bars of the hatched medians, 4 corners and 2 triangles each.
+  const corners = painted - shapes.reduce((n, { poly }) => n + poly.length, 0), rest = up[0] - shapes.reduce((n, { poly }) => n + poly.length - 2, 0);
+  const arrows = corners - 2 * rest, bars = (corners - 23 * arrows) / 4;
+  assert.ok(arrows > 60 && bars >= 0 && Number.isInteger(bars), `${arrows} turn arrows, ${bars} bars`);
+  const triangles = shapes.reduce((n, { poly }) => n + poly.length - 2, 0) + 11 * arrows + 2 * bars;
   assert.deepEqual(up, [triangles, triangles], 'all paint faces up, near and far');
 });
 

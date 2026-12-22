@@ -52,7 +52,9 @@ export const CROSSINGS = Object.freeze([
 /** Stop bars: [ax, az, bx, bz, width]. */
 export const STOP_BARS = Object.freeze([[138.6, 1537.9, 146.4, 1537.9, 0.45],
   // Business 36 at South Washington, both legs
-  [230.0, 3780.9, 230.0, 3784.5, 0.5], [234.0, 3784.5, 234.0, 3787.9, 0.5], [199.7, 3785.0, 199.7, 3789.0, 0.5], [203.0, 3789.3, 203.0, 3792.3, 0.5]]);
+  [230.0, 3780.9, 230.0, 3784.5, 0.5], [234.0, 3784.5, 234.0, 3787.9, 0.5], [199.7, 3785.0, 199.7, 3789.0, 0.5], [203.0, 3789.3, 203.0, 3792.3, 0.5],
+  // MO 190 at Hornet Road
+  [-117.0, -1117.1, -117.1, -1123.7, 0.6]]);
 
 /** Lane lines before the signals: yellow pairs and the white line between Jackson's two westbound lanes. */
 export const LANE_LINES = Object.freeze([
@@ -66,6 +68,9 @@ export const LANE_LINES = Object.freeze([
   { line: [234.3, 3784.3, 258.9, 3783.6] },
   { line: [199.4, 3785.0, 181.5, 3786.2], yellow: true, pair: true },
   { line: [199.4, 3789.2, 181.5, 3790.0] },
+  // The outer line of MO 190's right-turn lane for Hornet Road, and its taper.
+  ...[[-116.5, -1123.8], [-97.7, -1124.2], [-79.7, -1123.5], [-59.7, -1122.7], [-39.7, -1121.9], [-21.7, -1121.2], [-9.7, -1120.1], [5.2, -1118.3], [22.2, -1116.2]]
+    .flatMap(([x, z], i, all) => (i ? [{ line: [...all[i - 1], x, z] }] : [])),
 ]);
 
 /** Lane arrows: the middle of the shaft, the heading of the traffic (0 north, clockwise) and the ways it may go. */
@@ -74,7 +79,11 @@ export const ARROWS = Object.freeze([
   { x: 170.6, z: 1738.0, heading: -Math.PI / 2, ways: 'sl' },
   { x: 122.7, z: 1744.4, heading: Math.PI / 2, ways: 'sr' },
   { x: 239.7, z: 3786.1, heading: -Math.PI / 2, ways: 'L' }, { x: 192.5, z: 3787.4, heading: Math.PI / 2, ways: 'L' },
+  { x: -97.8, z: -1122.5, heading: -Math.PI / 2, ways: 'R' }, { x: -60.8, z: -1121.1, heading: -Math.PI / 2, ways: 'R' }, { x: -32.8, z: -1120.0, heading: -Math.PI / 2, ways: 'R' },
 ]);
+
+/** Where the marks above lie, [x0, z0, x1, z1]: only the streets there are looked at. */
+const AREAS = [[20, 1510, 370, 1880], [170, 3765, 270, 3805], [-130, -1135, 40, -1100]];
 
 // Arrow outlines in metres, [right, forward], as convex pieces: about nine feet long, as on city streets.
 const HEAD = [[-0.36, 0.0], [0.36, 0.0], [0, 0.95]];
@@ -121,7 +130,7 @@ export function streetMarkings(course, ribbons = course?.roads ?? []) {
   const shapes = [], segments = [];
   for (const { pts, width } of ribbons) for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
-    if (Math.max(ax, bx) > 20 && Math.min(ax, bx) < 370 && Math.max(az, bz) > 1510 && Math.min(az, bz) < 1880) segments.push([ax, az, bx - ax, bz - az, (width / 2 - 0.03) ** 2]);
+    if (AREAS.some(([x0, z0, x1, z1]) => Math.max(ax, bx) > x0 && Math.min(ax, bx) < x1 && Math.max(az, bz) > z0 && Math.min(az, bz) < z1)) segments.push([ax, az, bx - ax, bz - az, (width / 2 - 0.03) ** 2]);
   }
   const onRoad = ([x, z]) => segments.some(([ax, az, dx, dz, reach]) => {
     const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));

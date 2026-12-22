@@ -279,12 +279,12 @@ function widen(course, before) {
   if (strips.length) {
     course.sidePaving = [...strips.map((strip) => strip.ribbon), ...medianRibbons(course.roads)];
     const roads = course.roads.slice();
-    for (const { road, index, side, from, to, kerb, sections: ends } of strips) {
+    for (const { road, index, side, from, to, whole, kerb, sections: ends } of strips) {
       sections.push(ends);
       for (let k = 1; k < ends.length; k++) quads.push([ends[k - 1][0], ends[k][0], ends[k][1], ends[k - 1][1]]);
       // Stop signs stand behind a shoulder that runs the whole length of the street.
-      const span = Math.abs(road.pts.at(-1)[1] - road.pts[0][1]), reach = Math.max(...ends.map(([inner, outer]) => Math.hypot(outer[0] - inner[0], outer[1] - inner[1])));
-      if (Math.abs(to - from) > .7 * span) roads[index] = { ...roads[index], verge: Math.max(roads[index].verge ?? 0, road.width / 2 + reach) };
+      const reach = Math.max(...ends.map(([inner, outer]) => Math.hypot(outer[0] - inner[0], outer[1] - inner[1])));
+      if (whole) roads[index] = { ...roads[index], verge: Math.max(roads[index].verge ?? 0, road.width / 2 + reach) };
       if (!kerb) continue;
       const south = road.pts.at(-1)[1] > road.pts[0][1];
       roads[index] = openKerb(roads[index], [{ s0: stationOf(road.pts, south ? from : to), s1: stationOf(road.pts, south ? to : from), sign: south ? -side : side }]);

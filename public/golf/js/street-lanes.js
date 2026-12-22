@@ -252,7 +252,7 @@ export function lanePaint(road, half, sections) {
       for (let k = 0; k < steps; k++) {
         if (!inside(za + (zb - za) * (k + .5) / steps)) continue;
         const [p, q] = [at(k / steps), at((k + 1) / steps)], d = Math.hypot(q[0] - p[0], q[1] - p[1]), ox = (q[1] - p[1]) / d * width / 2, oz = -(q[0] - p[0]) / d * width / 2;
-        shapes.push({ poly: [[p[0] + ox, p[1] + oz], [q[0] + ox, q[1] + oz], [q[0] - ox, q[1] - oz], [p[0] - ox, p[1] - oz]].reverse(), yellow: colour === 'y' });
+        shapes.push({ poly: [[p[0] + ox, p[1] + oz], [q[0] + ox, q[1] + oz], [q[0] - ox, q[1] - oz], [p[0] - ox, p[1] - oz]], yellow: colour === 'y' });
       }
     }
   }

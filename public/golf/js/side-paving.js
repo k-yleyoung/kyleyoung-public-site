@@ -8,7 +8,7 @@
 /**
  * `edge` is the outer edge of the paving, [z, e], from north to south; negative e lies on the west. It begins at the edge
  * of the drawn street. `surface` if it differs from the street's, `kerb` the kind of kerb along the outer edge
- * ('none' leaves the kerb of the street out as well).
+ * ('none' leaves the kerb of the street out as well). With `along: 'x'` the street runs east: [x, metres south of its middle].
  */
 export const SIDE_PAVING = Object.freeze([
   // The one-way pair: the point of the median at each end, the southbound left bay, the northbound shoulder and right bay.
@@ -27,6 +27,9 @@ export const SIDE_PAVING = Object.freeze([
   { ids: [550181770], edge: [[-262, 9.4], [-256, 12.4], [48.7, 12.4]], kerb: 'none' },
   // Business 36: the lanes that lead to the right-turn slips.
   { ids: [550181761], edge: [[3664, -9.3], [3686, -11.6], [3730, -13.2], [3752, -13.6]] },
+  // MO 190 by the high school: paved shoulders, and the right-turn lane for Hornet Road in the northern one.
+  { ids: [18570528], along: 'x', edge: [[-120, -7.3], [130, -7.2], [150, -7.5], [247, -7.6]] },
+  { ids: [18570528], along: 'x', edge: [[-120, 6.6], [0, 6.7], [140, 6.9], [160, 7.4], [247, 9]] },
   // US 65 at the interchange with US 36: concrete medians and shoulders.
   { ids: [550179264], edge: [[3936, 6.4], [3965.8, 6]], surface: 'concrete' },
   { ids: [550179267], edge: [[4017.2, 6.4], [4052, 5.4]], surface: 'concrete' },
@@ -102,11 +105,12 @@ export function straightenPair(roads) {
  */
 export function sideStrips(roads, table = SIDE_PAVING) {
   const strips = [];
-  for (const { ids, edge, surface, kerb } of table) {
+  for (const { ids, along, edge, surface, kerb } of table) {
+    const turned = (list) => (along === 'x' ? list.map(([x, z]) => [z, x]) : list); // an eastward street is read as one that runs south
     const side = edge.some(([, e]) => e < 0) ? -1 : 1, from = edge[0][0], to = edge.at(-1)[0];
     for (const [index, road] of roads.entries()) {
       if (!ids.includes(road.id)) continue;
-      const pts = road.pts.at(-1)[1] > road.pts[0][1] ? road.pts : road.pts.slice().reverse();
+      const own = turned(road.pts), pts = own.at(-1)[1] > own[0][1] ? own : own.slice().reverse();
       const a = Math.max(from, pts[0][1]), b = Math.min(to, pts.at(-1)[1]);
       if (b - a < .5) continue;
       const stops = [...new Set([a, ...pts.map((p) => p[1]), ...edge.map((p) => p[0]), b].filter((z) => z >= a && z <= b))].sort((p, q) => p - q);
@@ -119,10 +123,10 @@ export function sideStrips(roads, table = SIDE_PAVING) {
         while (k < edge.length - 1 && z > edge[k][0]) k++;
         const s = (z - edge[k - 1][0]) / (edge[k][0] - edge[k - 1][0]), out = edge[k - 1][1] + (edge[k][1] - edge[k - 1][1]) * s;
         const x = p[0] + (q[0] - p[0]) * t, inner = side * (road.width / 2 - .04), outer = side * Math.max(Math.abs(inner) + .06, Math.abs(out));
-        return [[x + nx * inner, z + nz * inner], [x + nx * outer, z + nz * outer]];
+        return turned([[x + nx * inner, z + nz * inner], [x + nx * outer, z + nz * outer]]);
       });
       const widths = sections.map(([p, q]) => Math.hypot(q[0] - p[0], q[1] - p[1]));
-      strips.push({ road, index, side, from: a, to: b, kerb, sections, ribbon: { id: road.id, kind: road.kind, markings: 'none', surface: surface ?? road.surface,
+      strips.push({ road, index, side, from: a, to: b, whole: b - a > .7 * (pts.at(-1)[1] - pts[0][1]), kerb, sections, ribbon: { id: road.id, kind: road.kind, markings: 'none', surface: surface ?? road.surface,
         tone: road.tone, ...(surface === 'concrete' && !kerb ? WHOLE : {}), raised: surface && surface !== road.surface ? .012 : 0, a: -1, b: -1, width: Math.max(...widths), halves: widths.map((w) => w / 2), pts: sections.map(([p, q]) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]) } });
     }
   }

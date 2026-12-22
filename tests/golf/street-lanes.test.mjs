@@ -140,7 +140,8 @@ test('turning bays and shoulders join the street, are road underfoot and keep th
     for (const [k, [inner, outer]] of sections.entries()) {
       const wide = Math.hypot(outer[0] - inner[0], outer[1] - inner[1]);
       assert.ok(wide > .05 && wide < 9, `${road.name} ${wide}`);
-      assert.ok((outer[0] - inner[0]) * side > 0, 'on its own side');
+      const eastward = Math.abs(road.pts.at(-1)[0] - road.pts[0][0]) > Math.abs(road.pts.at(-1)[1] - road.pts[0][1]);
+      assert.ok((eastward ? outer[1] - inner[1] : outer[0] - inner[0]) * side > 0, 'on its own side');
       if (k && k < sections.length - 1 && wide > 1.5) {
         const x = inner[0] + (outer[0] - inner[0]) * .7, z = inner[1] + (outer[1] - inner[1]) * .7;
         assert.equal(city.streetSurfaceAt(x, z), SURFACE.ROAD, `${road.name} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
