@@ -309,6 +309,11 @@ function metalShop({W,b,M,detail,paint,base,cx,cz,fill,P,wall,grade,beam,steel,z
     west.box(3.82,.69,.78,.64,steel,.23);
     west.box(3.54,-.19,.061,.94,steel,.095);
     wall(cx,cz-d/2,0,-1,y).shutter(1,-.23,4.32,3.87);
+    // From Industrial Road (5816): a white sliding door across the middle of the east end, an open
+    // dark one and a small window on the south side.
+    east.box(.4,3.95,8.6,.12,white,.13); east.box(.4,-.1,6.7,4.05,white,.07,.05,M.METAL);
+    south.box(10.1,-.2,3.3,4.1,paint('#43474a'),.05); south.box(8.3,-.2,.1,4.4,white,.09);
+    south.window(-11.4,.8,1.35,1,ivory);
   } else south.window(-2.91,.95,1.44,1.24);
   return 3.5;
 }
@@ -489,22 +494,24 @@ function gloveWorks({W,M,detail,paint,base,fill,P,wall,grade,beam,steel,zinc,bla
   return 13;
 }
 
-function foodOffice({M,detail,paint,base,fill,wall,grade,steel,zinc,black,tin,ivory}) {
+function foodOffice({W,P,M,detail,paint,base,fill,wall,grade,steel,zinc,black,tin,ivory}) {
   const wallTin=paint('#454947'), band=paint('#ded0a0');
   const y=grade(1023.73,3249)+.084;
   function block(x,z,w,d,h,c){
     fill(x,z,base,w,d,y+h-base,c,M.METAL);
     fill(x,z,y+h,w+.29,d+.26,.123,steel,M.MEMBRANE);
   }
-  // The shop wing beside the office is buff brick (1848), with the taller steel buildings behind it.
-  const brick=paint('#ab8f63');
+  // The shop wing beside the office is olive-buff brick under a slate metal edge (1848, 5803),
+  // with the taller steel buildings behind it: white, then tan, then the grey dock.
+  const brick=paint('#a89165'), slate=paint('#3a434c'), buff=paint('#c9ab74');
   if(detail){
     block(1050.46,3250.7,38.8,22.1,4.74,tin); block(1053.96,3266.2,31.8,8.95,4.74,tin);
-    fill(1034.4,3269,base,6.8,14.6,y+3.75-base,brick,M.BRICK); fill(1034.4,3269,y+3.75,7,14.8,.16,steel,M.MEMBRANE);
+    fill(1034.4,3269,base,6.8,14.6,y+3.75-base,brick,M.BRICK); fill(1034.4,3269,y+3.62,7,14.8,.3,slate);
   }else{
     block(1050.46,3255.11,38.8,30.93,4.74,tin); fill(1034,3269,base,6.1,14.6,y+3.75-base,brick,M.BRICK);
   }
-  block(1062.8,3278.98,25.53,16.68,5.99,tin);
+  block(1062.8,3278.98,25.53,16.68,5.99,paint('#b4b7b8'));
+  fill(1062.8,3278.98,y+4.82,25.62,16.77,1.17,buff,M.METAL);
   block(1072.64,3250.5,8.3,20.45,4.64,tin);
   block(1074.08,3235.32,12.74,10.18,4.7,tin);
   block(1027.48,3249.06,7.49,25.23,3.46,wallTin);
@@ -520,12 +527,35 @@ function foodOffice({M,detail,paint,base,fill,wall,grade,steel,zinc,black,tin,iv
   f.box(2.54,.043,.065,2.6,ivory,.061,.13);
   f.box(2.71,2.26,2.11,.066,ivory,.061,.13);
   f.box(2.85,1.07,.076,.31,steel,.14,.135);
-  f.label(10.89,2.44,1.02,.62,["McG's"],'#454744','#dbdcc5',.147);
-  // Three boards on the brick: menus, the round red McG's plate, and food service.
+  f.label(10.89,2.44,1.02,.62,["Mr. G's"],'#454744','#dbdcc5',.147);
+  // Three boards on the brick: meat, the red Mr. G's plate, and food service (1848).
   const shop=wall(1031,3269,-1,0,y);
-  shop.label(-4.9,2.25,4.3,.5,['Custom Menu Solutions'],'#2f5a40','#e9ecdf',.06);
-  shop.label(-1.25,2.0,2.5,.95,["McG's"],'#f6efe2','#a8322c',.07);
-  shop.label(3.1,2.25,5.1,.5,['Foodservice & Retail'],'#2f5a40','#e9ecdf',.06);
+  shop.box(-4.83,2.2,4.2,.6,black,.05); shop.box(-1.08,1.95,2.56,1.2,black,.05); shop.box(3.32,2.2,5.5,.62,black,.05);
+  shop.label(-4.83,2.25,4.1,.5,['Custom Meat Solutions'],'#64913d','#dfe7e8',.06);
+  shop.label(-1.08,2.0,2.46,1.1,["Mr. G's"],'#f6efe2','#b3322d',.07);
+  shop.label(3.32,2.25,5.4,.52,['Foodservice & Retail'],'#64913d','#dfe7e8',.06);
+  // Five tall bushes in a low stone-edged bed along the brick (5803).
+  const leaf=[[0,.62,.42],[.42,1,.9],[.8,.78,1.2]], green=paint('#4c6c34');
+  for(const [z,r,h] of [[3262.8,1.15,2.1],[3265.1,1.25,2.2],[3267.9,1.2,2.15],[3270.3,1.2,2.2],[3273,1.15,2.05]]){
+    const x=1029.55,g=grade(x,z)-.04,n=9;
+    const at=([k,w],i)=>{const a=(i+k*3)*2*Math.PI/n,q=r*w*(.93+.09*Math.sin(3*a+z));return P(x+q*Math.cos(a),g+h*(k+.05*Math.cos(5*a+z)),z-q*Math.sin(a));};
+    for(let j=0;j<leaf.length;j++)for(let i=0;i<n;i++){
+      const c=green.map(v=>v*leaf[j][2]);
+      if(j<leaf.length-1)W.face([at(leaf[j],i),at(leaf[j],i+1),at(leaf[j+1],i+1),at(leaf[j+1],i)],c,M.LEAF);
+      else W.face([at(leaf[j],i),at(leaf[j],i+1),P(x,g+h,z)],c,M.LEAF);
+    }
+  }
+  for(let i=0;i<13;i++)fill(1028.1,3262.3+i,grade(1028.1,3262.3+i)-.2,.28,1.02,.42,paint('#a39683'),M.STONE);
+  // Timber lean-to under brown shingles at the south end of the brick, and the board fence past it.
+  const board=[paint('#7d6a57'),paint('#8a7763'),paint('#746251')], hut=grade(1031,3278.5);
+  for(let i=0;i<9;i++)fill(1031.05,3276.45+i*.265,hut-.15,.05,.25,1.95,board[i%3],M.WOOD);
+  for(const z of [3278.68,3279.85,3281.0])fill(1031.1,z,hut-.15,.13,.13,1.95,board[2],M.WOOD);
+  for(const z of [3278.68,3281])fill(1033.3,z,hut-.15,.13,.13,2.75,board[2],M.WOOD);
+  W.face([P(1030.75,hut+1.82,3281.15),P(1033.6,hut+2.72,3281.15),P(1033.6,hut+2.72,3276.35),P(1030.75,hut+1.82,3276.35)],paint('#9a7658'),M.SHINGLE);
+  W.face([P(1030.75,hut+1.76,3276.35),P(1033.6,hut+2.66,3276.35),P(1033.6,hut+2.66,3281.15),P(1030.75,hut+1.76,3281.15)],board[2],M.WOOD);
+  fill(1030.74,3278.75,hut+1.7,.03,4.8,.15,ivory);
+  for(let i=0;i<33;i++){const z=3279.95+i*.168;fill(1031.05,z,grade(1031.05,z)-.08,.03,.15,1.78+.05*(i%3),board[i%3],M.WOOD);}
+  for(const h of [.45,1.3])fill(1031.1,3282.7,grade(1031.1,3282.7)+h,.05,5.5,.09,board[2],M.WOOD);
   const side=wall(1027.48,3261.675,0,1,y);
   side.window(1.33,.97,2.69,1.21,zinc);
   side.box(1.33,1.551,2.63,.047,zinc,.074,.123);

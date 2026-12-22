@@ -50,7 +50,7 @@ test('Industrial Road office, parcel depot and warehouse have different elevatio
     assert.equal(distant.report.signs.length,0);
   }
   assert.ok(near<32_000 && far<4_000);
-  for(const [name,label] of [['warehouse','BURRUS WAREHOUSE'],['parcel','UPS'],['gloves','MID WEST QUALITY GLOVES'],['foods',"McG's"]]){
+  for(const [name,label] of [['warehouse','BURRUS WAREHOUSE'],['parcel','UPS'],['gloves','MID WEST QUALITY GLOVES'],['foods',"Mr. G's"]]){
     const {report}=build(model(name));
     assert.ok(report.signs.some(s=>s.text===label),name);
   }

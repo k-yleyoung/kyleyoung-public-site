@@ -12,7 +12,7 @@ import * as rows from '../../public/golf/js/street-photo-rows.js';
 import { PHOTO_BEDS, PHOTO_FLAGPOLES, PHOTO_SHEDS } from '../../public/golf/js/street-photo-sheds.js';
 import { buildStreetItems, planStreets, roadIndex } from '../../public/golf/js/streetkit.js';
 import { poleSpans, surveySamples } from '../../public/golf/js/utility-lines.js';
-import { UTILITY_SURVEY } from '../../public/golf/js/utility-survey.js';
+import { CLEAR_VIEWS, UTILITY_SURVEY } from '../../public/golf/js/utility-survey.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -105,9 +105,26 @@ test('no planned pole is left where a photo shows a street without one', () => {
   for (const s of surveySamples(roads, nearest)) if (none.has(s.photo) && s.road) {
     for (const p of planned) if (p.road === s.road.id && Math.hypot(p.x - s.x, p.z - s.z) < 24) left.push(`${s.photo} ${p.street} ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
   }
+  for (const [photo, x, z, heading] of CLEAR_VIEWS) {
+    const a = heading * Math.PI / 180;
+    for (const p of planned) {
+      const ahead = (p.x - x) * Math.sin(a) - (p.z - z) * Math.cos(a), d = Math.hypot(p.x - x, p.z - z);
+      if (d < 24 && ahead > d * .55) left.push(`${photo} ${p.street} ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
+    }
+  }
   assert.deepEqual(left, []);
   // Beside a measured pole the plan adds none of its own.
   for (const p of poles) for (const q of planned) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 6, `${where(p)} beside ${q.x},${q.z}`);
+});
+
+test('poles of earlier runs stand where the nearer photo shows them, and not where it shows none', () => {
+  const standing = (x, z, r) => items.filter(i => i.type === 'pole' && Math.hypot(i.x - x, i.z - z) < r);
+  assert.ok(rows.PHOTO_CLEAR.length > 8 && rows.PHOTO_MOVED.length > 10);
+  for (const [x, z, photo] of rows.PHOTO_CLEAR) assert.equal(standing(x, z, 2).length, 0, `${photo} shows ${x},${z} clear`);
+  for (const [x, z, tx, tz, photo] of rows.PHOTO_MOVED) {
+    assert.ok(Math.hypot(tx - x, tz - z) < 25, `${photo} moves a pole along its own verge`);
+    assert.equal(standing(tx, tz, .3).length, 1, `${photo} pole at ${tx},${tz}`);
+  }
 });
 
 test('photographed sheds and carports stand on their own ground and are solid', () => {

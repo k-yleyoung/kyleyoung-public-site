@@ -170,6 +170,7 @@ export const WORLD_MODULES = [
   './dec21c-route11-photo-homes.js',
   './dec21c-route12-photo-homes.js',
   './dec21c-route13-photo-homes.js',
+  './dec21c-route15-photo-homes.js',
   './dec21d-from-the-air.js',
   './paving-survey-data.js',
   './paving-clear.js',
@@ -314,6 +315,7 @@ export const WORLD_MODULES = [
   './turf-detail.js',
   './land-grade.js',
   './veg-uniforms.js',
+  './noise-map.js',
   './gfx-post.js',
   './bishop-hogan-exterior.js',
   './locust-row-fronts.js',
@@ -325,6 +327,7 @@ export const WORLD_MODULES = [
   './paving-texture.js',
   './lawn-ground.js',
   './veg-season.js',
+  './locust-east-fronts.js',
   './civic-murals.js',
   './walnut-row-fronts.js',
 ];

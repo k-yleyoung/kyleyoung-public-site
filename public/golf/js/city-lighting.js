@@ -14,7 +14,7 @@ import { gfxPath, gfxSettings, GFX_TIERS, HALTON, JITTER } from './gfx-quality.j
 import { movers, MOVER_FLOATS, MOVERS_WGSL } from './gfx-movers.js';
 import { ACES_WGSL, GRADE_WGSL, postParameters } from './gfx-post.js';
 import { webglPost } from './gfx-webgl-post.js';
-import { installSky, skyTemporal } from './gfx-sky.js';
+import { installSky, scatterTable, skyTemporal } from './gfx-sky.js';
 import { GFX_MAX_LAMPS, LAMPS_WGSL, lampList } from './gfx-lights.js';
 import { CASCADE_REACH, CASCADE_REACH_M } from './canopy-shadows.js';
 
@@ -954,10 +954,12 @@ export async function cityLighting(renderer, tier) {
   const render = pipeline.render;
   let skyFor = null;
   const temporal = !!(pipeline.device && pipeline.settings?.taa);
+  const scatter = temporal ? scatterTable(renderer) : null;
   const hide = pipeline.hide;
   pipeline.render = (scene, camera, weather) => {
     if (skyFor !== scene && installSky(scene, null, tier) && skyTemporal(scene, temporal)) skyFor = scene;
     if (temporal) skyTemporal(scene, true);
+    scatter?.draw(scene);
     return render(scene, camera, weather);
   };
   // Direct frames (no TAA) must not jitter the clouds.
