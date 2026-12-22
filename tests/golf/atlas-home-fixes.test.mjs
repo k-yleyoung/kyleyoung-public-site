@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
-import { encloseHome, enclosedHomeIds } from '../../public/golf/js/enclosed-walls.js';
+import { encloseHome, enclosedHomeIds } from '../../public/golf/js/atlas-home-fixes.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld('/golf/data2/', null, async path => new Response(await readFile(new URL(path.replace('/golf/data2/', ''), data))));
