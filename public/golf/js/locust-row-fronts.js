@@ -208,40 +208,6 @@ function amocoIsland(ctx, f) {
   for (const u of [L * 0.24 - 0.06, L * 0.24 + 0.84]) box(u, 2.08, 0.08, 0.72, 0.2, 0.4, 0x9a9c9c, ctx.mat.METAL, true);
   box(L * 0.24 - 0.1, 2.75, 1.02, 0.12, 0.25, 0.5, back, ctx.mat.PLAIN, true);
 }
-// Cut-stone front of two bays north of the bank (photo 2174, June 2026): entablature and plain parapet above fluted piers.
-function stone(ctx, f) {
-  const { L, box, panel, label } = f,
-    { top: t, near } = ctx;
-  box(0, t - 1.15, L, 0.4, 0.42, 0.46, tan);
-  box(-0.03, t - 0.79, L + 0.06, 0.12, 0.55, 0.6, 0xb9a98a);
-  box(0, t - 0.1, L, 0.12, 0.16, 0.24, tan);
-  if (!near) return;
-  panel(0, -0.46, L, t + 0.4, 0.015, 0xd9cbb0, ctx.mat.STONE);
-  for (let i = 0; i < 2; i++) {
-    const x = ((i + 0.5) * L) / 2;
-    f.window(x - 0.95, 0.5, 1.9, 3.35, 0.084, tan, 2, 2);
-    upper(f, x - 0.58, 5.55, 1.16, 2.65, ivory, tan);
-  }
-  for (let i = 0; i <= 2; i++) {
-    const x = 0.273 + (i * (L - 0.546)) / 2;
-    box(x - 0.2, -0.1, 0.4, 9.3, 0.394, 0.42, 0xdccdb0, ctx.mat.STONE);
-    for (let j = 0; j < 4; j++) panel(x - 0.137 + j * 0.082, 0.455, 0.017, 7.95, 0.41, 0xb9a98a);
-    for (const [y, w, h] of [
-      [0.01, 0.503, 0.208],
-      [0.29, 0.423, 0.14],
-      [8.45, 0.46, 0.12],
-      [9.02, 0.72, 0.16],
-    ])
-      box(x - w / 2, y, w, h, 0.475, 0.497, tan);
-    // Carved capitals: two rows of stubby leaves.
-    for (let j = -1; j <= 1; j++) {
-      box(x - 0.07 + j * 0.17, 8.57, 0.13, 0.24, 0.5, 0.2, ivory);
-      box(x - 0.05 + j * 0.2, 8.79, 0.11, 0.23, 0.56, 0.2, 0xe2d6bd);
-    }
-  }
-  box(0, 4.35, L, 0.36, 0.24, 0.26, tan);
-  label(3.3, 9.28, 2.75, 0.38, 0.05, 'FIRST', '#9c8d70');
-}
 
 // Jackson Street side and yard end of the corner brick block (4559 and 5227, June 2026): eight tall white-framed windows
 // on a stone course, small sashes below, the green corner awning, a white area wall, and a shopfront at the east end.
@@ -281,7 +247,6 @@ export function buildLocustRow(ctx, { i, j, key, tint }, elevation) {
     fashionWall(ctx, edge(4, 3));
   } else if (key === 'chucks') chucks(ctx, f, edge);
   else if (key === 'service') service(ctx, f, edge);
-  else if (key === 'stone') stone(ctx, f);
   else if (buildEastFront(ctx, f, key, tint)) {
     if (key === 'red') redSides(ctx, edge(0, 3), edge(3, 2));
   } else if (buildWebsterFront(ctx, f, key, edge)) {

@@ -327,7 +327,7 @@ function portico(ctx, f) {
   box(0, 9.25, L, 0.3, 0.45, 0.5, tan); box(-0.03, 9.55, L + 0.06, 0.14, 0.62, 0.68, shade); box(0, 8.32, L, 0.14, 0.3, 0.32, tan);
   if (!ctx.near) { for (const x of axes) { panel(x - 0.45, 5.6, 0.9, 2.1, 0.03, 0x9aa7b0); panel(x - 0.8, 0.2, 1.6, 3.7, 0.03, 0x5a5f61); } panel(6.25, 2.6, 2.15, 1.5, 0.7, wine); return; }
   box(0, t - 0.1, L, 0.12, 0.1, 0.24, tan); for (let x = 0.1; x < L; x += 0.32) box(x, 9.08, 0.16, 0.17, 0.4, 0.4, tan);
-  label(0.5, 8.58, L - 1, 0.42, 0.03, 'NATIONAL   BANK', '#9c8d70');
+  label(0.5, 8.58, L - 1, 0.42, 0.03, 'FIRST   NATIONAL   BANK', '#9c8d70');
   for (const x of [0.38, 3.08, 5.95, L - 0.4]) {
     box(x - 0.31, 0.45, 0.62, 7.1, 0.34, 0.36, 0xdccdb0, M.STONE); for (let j = 0; j < 6; j++) panel(x - 0.255 + j * 0.095, 0.7, 0.035, 6.7, 0.345, shade);
     box(x - 0.42, -0.4, 0.84, 0.6, 0.48, 0.5, tan, M.STONE); box(x - 0.37, 0.2, 0.74, 0.26, 0.42, 0.44, tan);
