@@ -9,6 +9,7 @@ import { buildRollerFront } from './roller-front.js';
 import * as THREE from 'three';
 import { STREET_REFLECTION_GLSL } from './street-reflections.js';
 import { PAVING_GLSL } from './surface-material.js';
+import { PAVED_BASE_GLSL } from './paving-colours.js';
 import { MAT_FACADE_GLSL, matFacadeDefines, matFacadeUniforms } from './mat-facade.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { patioChair } from './dale-yard.js';
@@ -4100,10 +4101,25 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     const vf = Number.isFinite(fit.frontV) ? mv(fit.frontV) : v1 - clamp(num(fit.setback, 0.9), 0.2, 2.6);
     const yb = yAt(u, vf);
     if (yb == null) return false;
-    const fh = clamp(num(fit.wallHeight, 1.35), 0.6, 2.8);
+    let fh = clamp(num(fit.wallHeight, 1.35), 0.6, 2.8);
+    let rise = Number.isFinite(fit.rise) ? clamp(fit.rise, 0.35, 2.4) : (dwid / 2 + 0.15) * 0.9;
+    // A dormer stays under the ridge behind it. One drawn taller found no roof to end on, and
+    // its own roof ran on over the whole house.
+    let top = yb, vr = vf;
+    for (let v = vf - 0.2; v > v0; v -= 0.2) {
+      const y = yAt(u, v);
+      if (y == null || y < top - 0.02) break;
+      if (y > top) [top, vr] = [y, v];
+    }
+    const tall = fh + (style === 'shed' ? 0.25 : rise);
+    if (fh > top - yb - 0.05 || (style === 'hip' && tall > top - yb + 0.15)) {
+      const k = (top - yb) / tall;
+      fh = Math.max(0.6, fh * k);
+      rise = Math.max(0.35, rise * k);
+    }
     const yt = yb + fh;
     let vb = vf;
-    while (vb > v0 && (yAt(u, vb) ?? 0) < yt) vb -= 0.2;
+    while (vb > vr && (yAt(u, vb) ?? 0) < yt) vb -= 0.2;
     const l = u - dwid / 2;
     const r = u + dwid / 2;
     const dw = isHex(fit.colour) ? lin(fit.colour) : w2?.where === 'gables' ? w2Col : S.wall === 'brick' ? lin('#e8e2d0') : wallCol;
@@ -4156,7 +4172,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     if (style === 'shed') {
       W.face(D([[l - 0.15, yt + 0.1, nose], [r + 0.15, yt + 0.1, nose], [r + 0.15, yt + 0.25, vb], [l - 0.15, yt + 0.25, vb]]), cap, roofMat);
     } else {
-      const peak = yt + (Number.isFinite(fit.rise) ? clamp(fit.rise, 0.35, 2.4) : (dwid / 2 + 0.15) * 0.9);
+      const peak = yt + rise;
       let ridgeBack = vb;
       if (Number.isFinite(fit.ridgeDepth)) {
         ridgeBack = clamp(vf - fit.ridgeDepth, v0, vb);
@@ -4935,8 +4951,12 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     }
     return null;
   };
-  // How tall a head casing can be before it would come out through the eave.
-  const headRoom = (e, top, width) => clamp(e.top - top - 0.01, 0.015, width);
+  // How tall the head casing over an opening centred at s can be before it would come out through the eave: the
+  // roof has already dropped a little where the casing's face stands.
+  const headRoom = (e, s, top, width, proud) => {
+    const roofs = [s - 0.5, s + 0.5].map(at => roofLine(e, at)).filter(r => r && r.rise > 0.05 && r.y > top - 0.5);
+    return clamp(Math.min(e.top, ...roofs.map(r => r.y - r.rise * (r.gap + proud))) - top - 0.01, 0.015, width);
+  };
   let patioReach = 0;
   features.forEach((f, i) => {
     if (f.kind === 'awning' || f.kind === 'clerestory' || f.kind === 'site-wall' || f.kind === 'board-fence' || f.kind === 'yard-playset'
@@ -5038,7 +5058,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
         if (arched) {
           roundArchDoor(W, P, s, dy, w, h, col, isHex(f.archColour) ? lin(f.archColour) : trim, casing);
         } else {
-          openingCasing(W, P, s - w / 2, s + w / 2, dy, dy + h, 0.1, DOOR_CASING, DOOR_LEAF, trim, MAT.PLAIN, headRoom(e, dy + h, 0.1));
+          openingCasing(W, P, s - w / 2, s + w / 2, dy, dy + h, 0.1, DOOR_CASING, DOOR_LEAF, trim, MAT.PLAIN, headRoom(e, s, dy + h, 0.1, DOOR_CASING));
           const D = setBack(P, 0.04 - DOOR_LEAF);
           const leaves = dbl ? 2 : 1;
           const panel = f.glazedPanel && typeof f.glazedPanel === 'object' ? f.glazedPanel : null;
@@ -5129,7 +5149,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
         if (s - w / 2 < -0.05 || s + w / 2 > e.L + 0.05) warnings.push(`${label} runs off the end of its wall`);
         if (fy + h > e.top + 0.05) warnings.push(`${label} is above the eaves`);
         occupy(e, s - w / 2, s + w / 2, fy, fy + h, label);
-        openingCasing(W, P, s - w / 2, s + w / 2, fy, fy + h, 0.12, GARAGE_CASING, GARAGE_LEAF, trim, MAT.PLAIN, headRoom(e, fy + h, 0.12));
+        openingCasing(W, P, s - w / 2, s + w / 2, fy, fy + h, 0.12, GARAGE_CASING, GARAGE_LEAF, trim, MAT.PLAIN, headRoom(e, s, fy + h, 0.12, GARAGE_CASING));
         garageLeaf(W, setBack(P, 0.04 - GARAGE_LEAF), s, fy, w, h, isHex(f.colour) ? lin(f.colour) : garageCol,
           f, details.has('garage-windows'));
       }
@@ -5245,7 +5265,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       }
       occupy(hit.e, hit.s - .15, hit.s + .15, grade, grade + 1.66, label);
       meter(W, P, hit.s, grade, MAT);
-    } else if (f.kind === 'lantern') {
+    } else if (f.kind === 'lantern' || f.kind === 'wall-light') {
       const hit = faceSpot(face, clamp(num(f.u, .5), 0, 1), f.wallAt);
       const y = floor + num(f.y, 1.65);
       if (!hit || hit.s < .11 || hit.s > hit.e.L - .11 || y + .23 > hit.e.top) {
@@ -5916,9 +5936,10 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         return wall;
       }
       ${MAT_FACADE_GLSL}
+      ${PAVED_BASE_GLSL}
       void main() {
         int m = int(vMat + 0.5);
-        vec3 base = vCol;
+        vec3 base = pavedBase(vCol, m);
         vec2 uv = vUv;
         float dist = distance(cameraPosition, vWorld);
         vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);

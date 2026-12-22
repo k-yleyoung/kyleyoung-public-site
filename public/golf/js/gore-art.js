@@ -460,6 +460,8 @@ export function goreArt() {
  * `gloss` adds the reflection of the sky (or the lighting pass's environment, mat-pbr.js) in the
  * wet film, by Fresnel; `sky` supplies uZenith and uHorizon and, outdoors, the uGfx* sky uniforms
  * the environment hook reads (pass the weather uniforms themselves; indoors a warm ceiling tone). `clot` darkens the painted rim inward and dulls it as goreInfo.w rises 0..1.
+ * The numbers are uniforms, not constants in the code, so all wet decals share one program, the wounds a second
+ * and the mist a third: a program is made afresh for every number of lamps, and there used to be eight.
  */
 export function goreMaterial({ map, atlas = true, roughness = .62, wet = .14, nudge = 0, billboard = false, metalness = 0, soft = false,
   gloss = 0, sky = null, clot = false } = {}) {
@@ -468,12 +470,14 @@ export function goreMaterial({ map, atlas = true, roughness = .62, wet = .14, nu
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: billboard ? THREE.FrontSide : THREE.DoubleSide,
     forceSinglePass: true, // flat sheets; two passes would look the material's program up again twice a frame
   });
-  const tile = atlas ? '0.5' : '1.0';
+  const tile = atlas ? '0.5' : '1.0', film = gloss > 0;
+  const dials = { value: new THREE.Vector4(nudge, wet, gloss, clot ? 1 : 0) };
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = 'attribute vec4 goreInfo;\nvarying vec2 vGore;\nvarying vec2 vGoreUv;\n' + (clot ? 'varying float vGoreClot;\n' : '') + shader.vertexShader
+    shader.uniforms.uGoreDials = dials;
+    shader.vertexShader = 'uniform vec4 uGoreDials; // nudge, wet, gloss, clotting on\nattribute vec4 goreInfo;\nvarying vec2 vGore;\nvarying vec2 vGoreUv;\n' + (film ? 'varying float vGoreClot;\n' : '') + shader.vertexShader
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         vGore = goreInfo.xy;
-        vGoreUv = uv;${clot ? '\n        vGoreClot = goreInfo.w;' : ''}
+        vGoreUv = uv;${film ? '\n        vGoreClot = goreInfo.w;' : ''}
         #ifdef USE_MAP
           vMapUv = vMapUv * ${tile} + vec2(mod(goreInfo.z, 2.0), 1.0 - floor(goreInfo.z / 2.0)) * ${atlas ? '0.5' : '0.0'};
         #endif`)
@@ -483,11 +487,11 @@ export function goreMaterial({ map, atlas = true, roughness = .62, wet = .14, nu
           mvPosition = goreCenter + vec4(position.xy * length(instanceMatrix[0].xyz), 0.0, 0.0);
           gl_Position = projectionMatrix * mvPosition;
         #endif` : ''}
-        ${nudge > 0 ? `{
+        ${billboard ? '' : `if (uGoreDials.x > 0.0) {
           float goreDepth = length(mvPosition.xyz);
-          mvPosition.xyz *= max(0.5, 1.0 - ${nudge.toFixed(4)} / max(goreDepth, 0.001));
+          mvPosition.xyz *= max(0.5, 1.0 - uGoreDials.x / max(goreDepth, 0.001));
           gl_Position = projectionMatrix * mvPosition;
-        }` : ''}`);
+        }`}`);
     if (billboard) {
       shader.vertexShader = shader.vertexShader.replace('#include <normal_vertex>', `#include <normal_vertex>
         #ifndef FLAT_SHADED
@@ -500,21 +504,23 @@ export function goreMaterial({ map, atlas = true, roughness = .62, wet = .14, nu
         float goreB = sin(vGoreUv.x * 23.0 + vGoreUv.y * 7.0) * sin(vGoreUv.y * 19.0 - vGoreUv.x * 5.0);
         diffuseColor.a *= pow(clamp(1.0 - goreR, 0.0, 1.0), 0.65) * (0.88 + 0.12 * goreB);` : '';
     // Clotting: the painted rim (darker texels) blackens and widens inward, and turns matte.
-    const clotting = clot ? `
+    const clotting = film ? `
         #ifdef USE_MAP
+        if (uGoreDials.w > 0.5) {
           float goreShade = max(sampledDiffuseColor.r, 0.04);
           goreClot = clamp((1.0 - goreShade) * (1.2 + 3.4 * vGoreClot) + 0.18 * vGoreClot, 0.0, 1.0);
           diffuseColor.rgb *= (1.0 - 0.86 * goreClot) / goreShade;
+        }
         #endif` : '';
     if (sky) Object.assign(shader.uniforms, sky);
-    shader.fragmentShader = 'varying vec2 vGore;\nvarying vec2 vGoreUv;\n' + (clot ? 'varying float vGoreClot;\n' : '')
-      + (gloss > 0 ? `uniform vec3 uZenith;\nuniform vec3 uHorizon;\n${MAT_PBR_GLSL}\n${matEnvironmentGLSL()}\n` : '')
+    shader.fragmentShader = 'uniform vec4 uGoreDials;\nvarying vec2 vGore;\nvarying vec2 vGoreUv;\n' + (film ? 'varying float vGoreClot;\n' : '')
+      + (film ? `uniform vec3 uZenith;\nuniform vec3 uHorizon;\n${MAT_PBR_GLSL}\n${matEnvironmentGLSL()}\n` : '')
       + shader.fragmentShader
       .replace('#include <map_fragment>', '#include <map_fragment>\n float goreClot = 0.0;\n diffuseColor.a *= vGore.x;' + puff + clotting)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, ${wet.toFixed(3)}, vGore.y);
+        roughnessFactor = mix(roughnessFactor, uGoreDials.y, vGore.y);
         roughnessFactor = mix(roughnessFactor, 0.82, goreClot);`)
-      .replace('#include <opaque_fragment>', (gloss > 0 ? `{
+      .replace('#include <opaque_fragment>', (film ? `{
         // The wet film mirrors the sky: Fresnel from the view angle, sharp while wet.
         vec3 goreV = normalize(vViewPosition);
         vec3 goreN = normalize(normal);
@@ -527,12 +533,12 @@ export function goreMaterial({ map, atlas = true, roughness = .62, wet = .14, nu
         float goreLum = dot(goreEnv, vec3(0.2126, 0.7152, 0.0722));
         goreEnv = min(mix(vec3(goreLum), goreEnv, 0.3) * vec3(1.0, 0.94, 0.9), vec3(2.5));
         float goreF = matFresnel(0.022, goreNv);
-        float goreGloss = ${gloss.toFixed(3)} * vGore.y * (1.0 - goreClot) * (1.0 - goreRough);
+        float goreGloss = uGoreDials.z * vGore.y * (1.0 - goreClot) * (1.0 - goreRough);
         outgoingLight = mix(outgoingLight, goreEnv, clamp(goreF * goreGloss, 0.0, 0.85));
       }
       ` : '') + '#include <opaque_fragment>');
   };
-  material.customProgramCacheKey = () => `gore|${atlas}|${nudge}|${billboard}|${wet}|${soft}|${gloss}|${clot}`;
+  material.customProgramCacheKey = () => `gore|${atlas}|${billboard}|${soft}|${film}`;
   return material;
 }
 

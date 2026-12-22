@@ -10,6 +10,7 @@
 // corner, right wall: from the front corner). Several Clay Street outlines
 // carry a west "front"; their Clay walls are then the left or right face.
 import { frontage as ebFrontage, applyStreetFit as ebApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: ebWhite, sash: ebSash, door: ebDoor, lamp: ebLamp, drain: ebDrain, porch: ebPorch, bush: ebBush } = ebFrontage;
 
@@ -239,7 +240,7 @@ ebSurvey('3rd Street', [1225.66, 2139.79], [
   // of the north wall (2968, 2970).
   [248450548, [2968, 2970], {
     kind: 'garage',
-    style: ebSteel('#aaa592', '#ddd8ca', '#f2f1ec', .3),
+    style: ebSteel('#8e9088', '#ddd8ca', '#f2f1ec', .3),
     add: [ebOverhead(.27, 3.0, 3.0, 'front', '#f2f2ee'), ebOverhead(.68, 3.0, 3.0, 'front', '#f2f2ee'),
       ebDoor(.15, '#f2f2ee', 1.2, 'right')],
   }],
@@ -306,8 +307,8 @@ ebSurvey('Webster Street', [984.89, 1638.98], [
   // white overhead door; seen at 38-46 m past young maples (2751).
   [823001277, [2751], {
     style: ebSteel('#a8362e', '#b9c3c6', '#f2f2ee', .25),
-    fit: { parts: [ebPart('gable', [980.79, 1596.98], 8.25, 6.75, -1.485, .086, 2.55, 3.5, 237.1)] },
-    add: [ebOverhead(.58, 2.9, 2.4, 'front', '#efefeb')],
+    fit: { parts: sections(1.5764, 237.28, [980.81, 1596.99, 9.2, 7.8, 3.4, 4.5, 'gable', 'd']) },
+    add: [ebOverhead(.29, 3.0, 2.7, 'front', '#efefeb'), ebOverhead(.7, 3.0, 2.7, 'front', '#efefeb')],
   }],
 ]);
 

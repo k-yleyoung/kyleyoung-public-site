@@ -17,7 +17,8 @@ import { loadScenicHeight, pavementPolygon, WorldLoadError } from './world.js';
 import { createGround, rectDistance, tileGrid } from './tiles.js';
 import { buildScenery, buildTrees } from './scenery.js';
 import { buildCivicSurfaces } from './civic-surfaces.js';
-import { buildRoads, makePavementGrain } from './roads.js';
+import { buildRoads } from './roads.js';
+import { pavingTexture } from './paving-texture.js';
 import { GeoBuffer, buildBuilding, buildingMaterial, buildSigns, resolveStyle, NEAR_DISTANCE } from './houses.js';
 import { planStreets, buildStreetItems } from './streetkit.js';
 import { groundNormals, sunDirection } from './terrain.js';
@@ -317,7 +318,6 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const finishPromise = finishFile ? loadAtlasTexture(dataUrl, world, finishFile, {}, surfaces).catch(() => null) : null;
   const materialUrl = new URL('./materials/', import.meta.url).href;
   const lawnPromise = loadTexture(materialUrl, 'terrain-detail.webp').catch(() => null);
-  const pavingPromise = loadTexture(materialUrl, 'paving.jpg').catch(() => null);
   const courseMaterials = world.course.golfMaterials;
   const golfData = golfSurfaceData(world, courseMaterials, { holeCuts: true });
   const golfPromise = !golfData && courseMaterials ? loadTexture(dataUrl, courseMaterials.file) : null;
@@ -328,7 +328,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   // height and surface files were still being transferred.
   const layers = [
     ...files.map(([, file, opts]) => loadAtlasTexture(dataUrl, world, file, opts)),
-    coverPromise, scenicPromise, finishPromise, lawnPromise, pavingPromise, edgePromise, golfPromise,
+    coverPromise, scenicPromise, finishPromise, lawnPromise, edgePromise, golfPromise,
   ];
   let done = 0;
   const loading = Promise.all(layers.map(async layer => {
@@ -336,13 +336,15 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     onProgress?.(++done / (layers.length + 2));
     return texture;
   }));
-  // Build the two normal maps while the browser fetches the imagery.
+  // Build the two normal maps and the paving tile while the browser fetches the imagery.
   const makeNormals = (world) => groundNormals(world); // again after a lost graphics context, with the same arguments
   const normals = makeNormals(world);
+  const anisotropy = renderer?.capabilities?.getMaxAnisotropy?.() ?? 1;
+  const paving = pavingTexture((q.terrainDetail ?? 1) < 0.8 ? 256 : 512, anisotropy);
   const loaded = await loading;
   const textures = loaded.slice(0, files.length);
   textures[1] = redTexture(textures[1]); // shade.jpg
-  const [cover, scenicAssets, finish, lawn, paving, edgeMap, legacyGolf] = loaded.slice(files.length);
+  const [cover, scenicAssets, finish, lawn, edgeMap, legacyGolf] = loaded.slice(files.length);
   let golf = legacyGolf;
   if (golfData) {
     golf = new THREE.DataTexture(golfData.data, golfData.width, golfData.height, THREE.RGBAFormat);
@@ -360,9 +362,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     tex.scenic = scenicAssets;
     if (scenicAssets.photo) textures.push(scenicAssets.photo);
   }
-  const anisotropy = renderer?.capabilities?.getMaxAnisotropy?.() ?? 1;
   tex.aerial.anisotropy = Math.min(8, anisotropy);
-  tex.pavementGrain = paving ?? makePavementGrain(anisotropy);
+  tex.pavementGrain = paving;
   tex.lawn = lawn;
   for (const texture of [tex.pavementGrain, lawn]) {
     if (!texture) continue;

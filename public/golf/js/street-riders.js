@@ -145,7 +145,7 @@ export const RIDERS = Object.freeze({
   walt: {
     name: 'Walt', job: 'waplesRide', number: '660-555-0135', note: 'Retired body man · museum',
     walk: { pace: 0.7, stroll: 1.2, rest: 8, stand: 'idle' }, need: 5,
-    car: { id: 'park:7995', kind: 'coupe', colour: 0x5b7f86, name: 'Walt’s coupe', at: [190.2, 2660, 0] },
+    car: { id: 'park:7995', kind: 'coupe', colour: 0x5b7f86, name: 'Walt’s coupe', at: [167.5, 2680, 0] },
     gift: { kind: 'bodyshop', soon: 'He painted cars on Waples Street for forty years, and they still listen to him.',
       open: 'Waples Street Body & Paint: $25 for you',
       text: 'I told the boys on Waples Street you are all right. New paint and plates is twenty-five for you from now on. They will not ask why you need it.' },
@@ -169,7 +169,7 @@ export const RIDERS = Object.freeze({
       { id: 'closing', situation: 'hurry', reason: 'They lock up early and I left my glasses on the bench.',
         lines: ['I can see the road. I just cannot see it well.', 'Lights are on. We made it.'] },
     ],
-    recall: { great: 'I told the boys about your driving. High praise, from me.', late: 'They had locked up when I got there last time. I waved at my own coupe through a window.',
+    recall: { great: 'I told the boys about your driving. High praise, from me.', late: 'They had locked up when I got there last time. I waved at my own coupe from the road.',
       rough: 'I felt every pothole last time. I could name them for you.', left: 'It is a long walk to Waples Street with these knees. You owe me one.' },
     ends: { great: 'Like a fresh clear coat. Not a ripple.', fair: 'A little orange peel in that one. It will do.', late: 'They will have gone home. Never mind, I will sit outside.', rough: 'That will not buff out.' },
   },
