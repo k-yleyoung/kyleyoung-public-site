@@ -15,6 +15,11 @@ rows.forEach((r, n) => { const xs = r.poly.map(p => p[0]), zs = r.poly.map(p => 
   for (let x = a + .75; x < b; x += 1.5) for (let z = c + .75; z < d; z += 1.5) if (ins(x, z, r)) { all++; const s = w.surfaceAt(x, z); if (s === SURFACE.ROUGH && w.streetSurfaceAt(x, z) !== SURFACE.PATH && ed(x, z, r.poly) > .3) grass++; if ((s === SURFACE.ROAD || w.buildingAt(x, z)) && [r.poly, ...(r.holes ?? [])].every(q => ed(x, z, q) >= .45)) s === SURFACE.ROAD ? road++ : wall++; }
   if (road) note('road ' + k, [...here, road, all]); if (wall) note('wall ' + k, [...here, wall, all]); if (grass) note('reads as grass ' + k, [...here, grass, all]);
   for (let i = Math.floor(a / 8); i <= Math.floor(b / 8); i++) for (let j = Math.floor(c / 8); j <= Math.floor(d / 8); j++) for (const t of cell.get(i * 100003 + j) ?? []) if (ins(...t, r)) note('tree ' + k, [t[0].toFixed(1), t[1].toFixed(1), ed(...t, r.poly).toFixed(2)].join(' ')); });
+// Parking bays and the shoulders beside a street are drawn by roads.js; no traced piece may lie on them.
+for (const [name, list] of [['bay', w.course.parkingBays ?? []], ['side strip', w.course.sidePaving ?? []]]) for (const { pts, width, halves } of list) { const on = new Map(); let all = 0;
+  for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az) || 1, n = Math.max(1, Math.round(l)); for (let k = 0; k < n; k++) for (const f of [-.6, 0, .6]) { const t = (k + .5) / n, h = f * (halves ? halves[i - 1] + (halves[i] - halves[i - 1]) * t : width / 2), x = ax + (bx - ax) * t - (bz - az) / l * h, z = az + (bz - az) * t + (bx - ax) / l * h; all++;
+    for (const r of rows) if (ins(x, z, r)) on.set(r, (on.get(r) ?? 0) + 1); } }
+  for (const [r, n] of on) if (n > 2) note(`${name} under ${kind(r)}`, [...pts[pts.length >> 1].map(Math.round), n, all]); }
 // The table itself, the drives and walks of houses included, as the test reads it.
 const { stripPolygon } = await import(J + 'paving-survey.js'), own = new Map(w.course.buildings.map(b => [b.id, b]));
 for (const r of pavingSurvey()) { const q = r.poly ? r : { ...r, poly: stripPolygon(r.path, r.widths) }, m = r.widths ? Math.max(...r.widths) / 2 + .6 : -1, xs = q.poly.map(p => p[0]), zs = q.poly.map(p => p[1]); let wall = 0, road = 0, at;
