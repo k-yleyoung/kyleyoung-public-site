@@ -413,7 +413,8 @@ export class DestructionEffects {
     const cam = this.dv.roam?.camera;
     let n = 0;
     if (cam) this.q.copy(cam.quaternion);
-    for (const p of this.flashes) {
+    for (let i = 0; i < this.flashes.length; i++) {
+      const p = this.flashes[i];
       if (!p.live) continue;
       p.age += dt;
       if (p.age >= p.life) { p.live = false; continue; }

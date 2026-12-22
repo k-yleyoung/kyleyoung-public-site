@@ -3,11 +3,14 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { worldEnv } from '../../public/golf/js/avatar.js';
-import { layoutFor } from '../../public/golf/js/interiors.js';
+import { canEnter, exteriorAccess, layoutFor, roofOnly } from '../../public/golf/js/interiors.js';
+import { knownTrade } from '../../public/golf/js/place-rooms.js';
+import { venueKey } from '../../public/golf/js/town-stations.js';
+import { HomeStore } from '../../public/golf/js/home-store.js';
 import { HOME_TYPES, LISTINGS, extraHomes, resolveHomes } from '../../public/golf/js/home-listings.js';
 import { GARAGE_SPECS, bayAt, bayPose, insideSite, setDoorSolid, siteSolids, siteToWorld, worldToSite } from '../../public/golf/js/home-sites.js';
 import { furnishHome, truckPath } from '../../public/golf/js/home-life.js';
-import { PLOT_ID } from '../../public/golf/js/property.js';
+import { PLOT_ID, readProperty } from '../../public/golf/js/property.js';
 
 const url = new URL('../../public/golf/data2/', import.meta.url);
 const load = () => loadCityWorld(url.href, null, async (p) => new Response(await readFile(new URL(p))));
@@ -126,4 +129,40 @@ test('the custom Adam Drive build and older purchases join your homes', () => {
   assert.equal(extraHomes({ plan: null, homes: [] }).length, 0);
   assert.ok(extra.some((h) => h.building === 555 && h.type === 'house'));
   assert.equal(extra.some((h) => h.building === 871), false, 'a listed house stays a listing');
+});
+
+test('an old save that owns a roof or a house that is a business today loses nothing', async () => {
+  const fresh = await load(), env = worldEnv(fresh), safe = (b) => { const a = exteriorAccess(b, env); return a && !fresh.safeZoneAt?.(a[0], a[1]) ? a : null; };
+  const changed = fresh.course.buildings.filter((b) => b.id >= 0 && (roofOnly(b) || (b.kind === 'house' && knownTrade(b))));
+  // Houses on the map that a photo showed to be shops or halls: their kind itself is another today (REAL_KIND, `from: 'house'` in the photo modules).
+  const retyped = [775221644, 317086958, 125468624, 803554956, 348810989, 165321126].map((id) => fresh.course.buildings.find((b) => b.id === id)).filter((b) => b?.kind === 'commercial');
+  assert.ok(changed.filter(roofOnly).length > 15 && changed.filter((b) => b.kind === 'house').length > 15 && retyped.length > 4, 'all three sorts are covered');
+  // No job, errand or service counter is inside one of them (town-life.js finds its doors by venueKey), and nothing the game sells is one.
+  assert.deepEqual(changed.filter((b) => venueKey(b) || b.serviceVenue || b.photoVenue || b.nightclub).map((b) => b.id), []);
+  // No clear ground at its door, in a safe zone, or too small for a room: nobody could ever go in to buy it.
+  const older = [...changed, ...retyped], skipped = older.filter((b) => !safe(b) || !canEnter(fresh, { ...b, ownedHome: true })).map((b) => b.id), bought = older.filter((b) => !skipped.includes(b.id));
+  const extra = []; // a wallet holds twelve houses, so this is several players' worth, in one town
+  for (let i = 0; i < bought.length; i += 12) extra.push(...extraHomes(readProperty({ homes: bought.slice(i, i + 12).map((b) => b.id) })));
+  assert.equal(extra.length, bought.length);
+  const world = await load(), { listings } = resolveHomes(world, { extra }), now = worldEnv(world), ids = new Set(older.map((b) => b.id));
+  assert.deepEqual(listings.filter((h) => h.market && ids.has(h.buildingId)).map((h) => h.buildingId), []);
+  let kept = 0;
+  for (const was of bought) {
+    const home = listings.find((h) => h.buildingId === was.id), b = world.course.buildings.find((q) => q.id === was.id);
+    assert.ok(home && !home.market, `home ${was.id} is still yours`);
+    assert.ok(canEnter(world, b), `home ${was.id} still opens`);
+    assert.equal(now.blocked(home.pos[0], home.pos[1], 0.3), false, `home ${was.id}: you wake up on clear ground outside`);
+    const room = layoutFor(b, b.id >>> 0);
+    assert.equal(room.place, undefined, `home ${was.id} is not a shop`);
+    assert.equal(room.kind, 'house');
+    assert.ok(room.rooms.some((r) => ['living room', 'kitchen', 'bedroom'].includes(r.name)), `home ${was.id} has a home's rooms`);
+    kept++;
+  }
+  assert.ok(kept > 30, `${kept} homes looked at, not ${skipped}`);
+  assert.ok([...changed.filter((b) => b.kind === 'house'), ...retyped].every((b) => !skipped.includes(b.id)), `every house that is a business was looked at, not ${skipped}`);
+  // The home record itself: where you wake up, the safe and the door colour come back as they were saved.
+  const id = 'home:' + changed.at(-1).id, record = { version: 1, owned: [id], spawn: id, stash: { [id]: { pistol: [7, 30] } }, door: { [id]: 0x334455 }, decor: {}, biz: { 'biz:6309284': { cash: 90, carry: 0.5, bought: 3 } }, slept: 2, migrated: true };
+  const store = new HomeStore({ getItem: () => JSON.stringify(record), setItem() {} });
+  assert.equal(store.state.spawn, id);
+  assert.deepEqual([store.state.stash[id], store.state.door[id], store.state.biz['biz:6309284'].cash], [{ pistol: [7, 30] }, 0x334455, 90]);
 });

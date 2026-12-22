@@ -69,18 +69,18 @@ w2Survey('Bryan Street', [-623.92, 1275.01], [
   // north end of the ridge. Its fish-scale gable shingles are not modelled
   // (63; the lower west wall is behind the fitted house at 1530).
   [612518157, [63], {
-    style: w2Siding('#d9e0e2', '#9a9286', '#f4f4ef'),
+    style: w2Siding('#eaecea', '#a08d7b', '#f4f4ef'),
     fit: { ...w2Base('stone', '#a39d92', .55), parts: [
-      w2Part('gable', [-590.16, 1295.28], 11.671, 8.491, -.013, 233.43, 3.97, 6.33),
-      w2Part('gable', [-592.3, 1295.54], 4.4, 4.27, 1.5578, 233.43, 3.97, 6.3)] },
+      { ...w2Part('gable', [-590.16, 1295.28], 11.671, 8.491, -.013, 233.43, 3.97, 6.33), gableColour: '#8494a3' },
+      { ...w2Part('gable', [-592.3, 1295.54], 4.4, 4.27, 1.5578, 233.43, 3.97, 6.3), gableColour: '#9fb0b8' }] },
     add: [{ ...w2Sash(.41, .72, null, .85, 1.85), panes: [1, 2] }, { ...w2Sash(.59, .72, null, .85, 1.85), panes: [1, 2] },
       w2Vent(.5, 4.8, 'front', .4, .45),
       w2Porch(.72, 1.0, 1.8, 'shed', 2, { face: 'left', colour: '#f4f4ef', postWidth: .14, roofRise: .4,
         roofColour: '#9a9286', deckColour: '#a39d92', concreteColour: '#a39d92', stepAt: .7 }),
       w2Door(.86, '#f2f2ec', .45, 'left'),
       { ...w2Sash(.152, .75, null, .8, 1.7, 'right'), panes: [1, 2] },
-      { ...w2Sash(.492, .45, null, 3.75, .95, 'right'), gable: true, panes: [1, 2] },
-      { ...w2Sash(.545, .45, null, 3.75, .95, 'right'), gable: true, panes: [1, 2] },
+      { ...w2Sash(.518, .8, null, 3.9, 1.05, 'right'), gable: true, panes: [1, 2] },
+      
       w2Stack([-590.16, 1291.6], 1.0, '#9c5f4a'), w2Drain(.005, 'right')],
   }],
 ]);

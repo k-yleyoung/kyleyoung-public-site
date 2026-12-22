@@ -5,6 +5,7 @@
 // the same clock face the phone shows. A player's own sky choice (roam.js `sky`) never reaches it.
 
 import { gameClock } from './phone-core.js';
+import { hypot } from './object-shape.js';
 
 /** Sunday first. The town's clock starts at noon on a Friday, so a new game runs into the busiest evening. */
 export const WEEKDAYS = Object.freeze(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']);
@@ -34,9 +35,9 @@ const HIGHWAY = { z0: 3620, z1: 4060 };
 /** The part of town a spot belongs to: 'downtown', 'school', 'highway' or 'town'. */
 export function areaAt(x, z) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return 'town';
-  if (Math.hypot(x - DOWNTOWN.x, z - DOWNTOWN.z) < DOWNTOWN.r) return 'downtown';
+  if (hypot(x - DOWNTOWN.x, z - DOWNTOWN.z) < DOWNTOWN.r) return 'downtown';
   if (z > HIGHWAY.z0 && z < HIGHWAY.z1) return 'highway';
-  for (const [sx, sz] of SCHOOLS) if (Math.hypot(x - sx, z - sz) < SCHOOL_REACH) return 'school';
+  for (const [sx, sz] of SCHOOLS) if (hypot(x - sx, z - sz) < SCHOOL_REACH) return 'school';
   return 'town';
 }
 

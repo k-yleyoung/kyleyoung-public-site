@@ -21,6 +21,7 @@ import { createFieldCrops } from './field-crops.js';
 import { hasLandFields, landFields } from './land-fields.js';
 import { MOWN } from './airport-ground-layout.js';
 import { createThickets } from './veg-hedges.js';
+import { readStrips } from './atlas-memory.js';
 
 // One tuft per STEP cell. Every tuft has its own reach, between NEAR and FAR metres from the
 // player, where it has sunk into the ground: all of them stand close by, none past FAR.
@@ -84,6 +85,7 @@ for (let b = 0; b < 32; b++) {
  * back from the GPU (about 10 ms whatever the part's size) and every getImageData costs a few ms more, so the windows
  * read these copies instead of drawing their own. High keeps the pixels (about 16 MB per atlas in the city); `compact`
  * (medium, phones) keeps one byte of lawn classes per pixel (about 4 MB), for a little more work at each read.
+ * A strip that arrives late ('patch', atlas-memory.js stripPortions) brings its own pixels, so the atlas isn't read again.
  * Exported for tests.
  */
 export function atlasPixels(cover, finish, { compact = false } = {}) {
@@ -101,28 +103,54 @@ export function atlasPixels(cover, finish, { compact = false } = {}) {
   const bits = compact ? new Uint8Array(width * height) : null;
   // The texture versions read (none yet) and, on high, their pixels.
   let coverRead = NaN, finishRead = NaN, plants = null, surface = null;
+  // Take the w x h pixels at column x, row z of the cover (p) or the finish (f) into the compact copy.
+  const sortCover = (p, x, z, w, h) => {
+    for (let r = 0, k = 0; r < h; r++) {
+      for (let c = 0, i = (z + r) * width + x; c < w; c++, i++, k += 4) {
+        bits[i] = (bits[i] & ~(BIT_FIELD | BIT_LAWN)) | (p[k + 2] > 56 ? BIT_FIELD : 0) | (p[k] > 132 && p[k + 1] < 124 ? BIT_LAWN : 0);
+      }
+    }
+  };
+  const sortFinish = (f, x, z, w, h) => {
+    for (let r = 0, k = 0; r < h; r++) {
+      for (let c = 0, i = (z + r) * width + x; c < w; c++, i++, k += 4) {
+        bits[i] = (bits[i] & (BIT_FIELD | BIT_LAWN)) | (f[k] <= 82 ? BIT_UNPAVED : 0) | (f[k + 2] >= 100 ? BIT_GRASS : 0) | (f[k + 2] > 193 ? BIT_ISLAND : 0) | (f[k] || f[k + 2] ? 0 : BIT_BLANK);
+      }
+    }
+  };
   const update = () => {
     if (!Object.is(coverRead, cover.version)) {
       coverRead = cover.version;
       plants = null; // let the old pixels go before reading the new ones
       const p = pixels(cover.image);
-      if (!bits) plants = p;
-      else for (let i = 0, k = 0; i < bits.length; i++, k += 4) {
-        bits[i] = (bits[i] & ~(BIT_FIELD | BIT_LAWN)) | (p[k + 2] > 56 ? BIT_FIELD : 0) | (p[k] > 132 && p[k + 1] < 124 ? BIT_LAWN : 0);
-      }
-      if (bits) discard(p); // 15 MB
+      if (bits) { sortCover(p, 0, 0, width, height); discard(p); } else plants = p; // 15 MB, given back at once
     }
     if (!Object.is(finishRead, finish.version)) {
       finishRead = finish.version;
       surface = null;
       const f = pixels(finish.image);
-      if (!bits) surface = f;
-      else for (let i = 0, k = 0; i < bits.length; i++, k += 4) {
-        bits[i] = (bits[i] & (BIT_FIELD | BIT_LAWN)) | (f[k] <= 82 ? BIT_UNPAVED : 0) | (f[k + 2] >= 100 ? BIT_GRASS : 0) | (f[k + 2] > 193 ? BIT_ISLAND : 0) | (f[k] || f[k + 2] ? 0 : BIT_BLANK);
-      }
-      if (bits) discard(f);
+      if (bits) { sortFinish(f, 0, 0, width, height); discard(f); } else surface = f;
     }
   };
+  // A late strip, at this copy's size. An atlas that hasn't been read yet has the strip in it when it is.
+  const patched = (texture, sort) => texture.addEventListener?.('patch', e => {
+    if (!Object.is(texture === cover ? coverRead : finishRead, texture.version)) return;
+    const s = width / texture.image.width, x = Math.round(e.x * s), z = Math.round(e.y * s);
+    const w = Math.min(width, Math.round((e.x + e.width) * s)) - x, h = Math.min(height, Math.round((e.y + e.height) * s)) - z;
+    if (w < 1 || h < 1) return;
+    let { data } = e;
+    if (s !== 1) {
+      canvas.width = w; canvas.height = h;
+      ctx.drawImage(e.canvas, 0, 0, e.width, e.height, 0, 0, w, h);
+      ({ data } = ctx.getImageData(0, 0, w, h));
+      canvas.width = canvas.height = 1;
+    }
+    if (bits) { sort(data, x, z, w, h); return; }
+    const whole = texture === cover ? plants : surface;
+    for (let r = 0; r < h; r++) whole.set(data.subarray(r * w * 4, (r + 1) * w * 4), ((z + r) * width + x) * 4);
+  });
+  patched(cover, sortCover);
+  patched(finish, sortFinish);
   return {
     width, height,
     /**
@@ -191,35 +219,55 @@ export function lawnMask(atlas, { minX, minZ, maxX, maxZ }, margin = MASK_MARGIN
     return area.grass[(r - area.z) * area.width + c - area.x];
   }
 
-  return { prepare, densityAt, grassAt, invalidate() { area = null; } };
+  return {
+    prepare, densityAt, grassAt,
+    invalidate() { area = null; },
+    /** Whether any of this rectangle (world m) is in the window. */
+    covers: (x0, z0, x1, z1) => area !== null && column(x0) < area.right && column(x1) >= area.x && row(z0) < area.bottom && row(z1) >= area.z,
+  };
 }
 
-// One pixel (RGBA bytes) of a world-aligned atlas image, read from a window around the queries.
-function atlasReader(texture, { minX, minZ, maxX, maxZ }, reach = 96) {
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return null;
-  const pixel = [0, 0, 0, 0];
-  let area = null;
-  return {
-    at(x, z) {
-      const { width, height } = texture.image;
-      const c = Math.floor((x - minX) * width / (maxX - minX)), r = Math.floor((z - minZ) * height / (maxZ - minZ));
-      pixel[0] = pixel[1] = pixel[2] = pixel[3] = 0;
-      if (c < 0 || r < 0 || c >= width || r >= height) return pixel;
-      if (!area || c < area.x || r < area.z || c >= area.x + area.w || r >= area.z + area.h) {
-        const x0 = Math.max(0, c - reach), z0 = Math.max(0, r - reach);
-        const w = Math.min(width, c + reach) - x0, h = Math.min(height, r + reach) - z0;
-        canvas.width = w; canvas.height = h;
-        ctx.clearRect(0, 0, w, h);
-        ctx.drawImage(texture.image, -x0, -z0, width, height);
-        area = { x: x0, z: z0, w, h, data: ctx.getImageData(0, 0, w, h).data };
+/**
+ * Where a ground atlas is above each of `levels` ([channel, value] pairs), one bit per pixel. Read once, when the plants
+ * are made, and kept up to date by the strips that arrive later. In play the page must not read the atlas: it would wait
+ * for the graphics chip to hand the whole canvas back, 11 to 15 ms each time the player had gone 200 m.
+ * `over(n, x, z)`: whether the pixel at world x, z is above level n; false outside the atlas. Exported for tests.
+ */
+export function atlasBits(texture, { minX, minZ, maxX, maxZ }, levels) {
+  const { width, height } = texture.image;
+  const planes = levels.map(() => new Uint8Array(Math.ceil(width * height / 8)));
+  const take = (p, x, z, w, h) => planes.forEach((plane, n) => {
+    const [channel, level] = levels[n];
+    for (let r = 0; r < h; r++) {
+      let k = r * w * 4 + channel, i = (z + r) * width + x;
+      for (const end = i + w; i < end;) {
+        const at = i >> 3;
+        let byte = plane[at], bit = 1 << (i & 7);
+        do {
+          byte = p[k] > level ? byte | bit : byte & ~bit;
+          bit <<= 1; i++; k += 4;
+        } while (bit < 256 && i < end);
+        plane[at] = byte;
       }
-      const k = ((r - area.z) * area.w + c - area.x) * 4;
-      for (let i = 0; i < 4; i++) pixel[i] = area.data[k + i];
-      return pixel;
+    }
+  });
+  let ctx = texture.image.getContext?.('2d'), copy = null;
+  if (!ctx) { // a plain picture, not put together from regions
+    copy = Object.assign(document.createElement('canvas'), { width, height });
+    ctx = copy.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(texture.image, 0, 0, width, height);
+  }
+  readStrips(ctx, width, height, (p, first, count) => take(p, 0, first / width, width, count / width));
+  if (copy) copy.width = copy.height = 0;
+  texture.addEventListener?.('patch', e => take(e.data, e.x, e.y, e.width, e.height));
+  return {
+    over(n, x, z) {
+      const c = Math.floor((x - minX) * width / (maxX - minX)), r = Math.floor((z - minZ) * height / (maxZ - minZ));
+      if (c < 0 || r < 0 || c >= width || r >= height) return false;
+      const i = r * width + c;
+      return (planes[n][i >> 3] >> (i & 7) & 1) === 1;
     },
-    invalidate() { area = null; },
   };
 }
 
@@ -500,16 +548,16 @@ export function createLawnBlades(world, tex, { compactAtlas = false, tier = comp
 
   // Unmown grass out to TALL_RANGE and undergrowth out to THICKET_RANGE.
   const browser = typeof document !== 'undefined';
-  const coverAt = tex.cover?.image && browser ? atlasReader(tex.cover, world.bounds) : null;
-  const finishAt = tex.finish?.image && browser ? atlasReader(tex.finish, world.bounds) : null;
+  const cover = tex.cover?.image && browser ? atlasBits(tex.cover, world.bounds, [[2, 56], [1, 140]]) : null; // crop fields; woodland
+  const finish = tex.finish?.image && browser ? atlasBits(tex.finish, world.bounds, [[0, 82]]) : null; // paved or built
   const ground = typeof world.streetSurfaceAt === 'function' ? groundContext(world) : null;
-  // Paved or built finish, and crop fields (the row crops have them).
-  const tilled = (x, z) => (finishAt && finishAt.at(x, z)[0] > 82) || (coverAt && coverAt.at(x, z)[2] > 56);
+  const slab = finish && ((x, z) => finish.over(0, x, z));
+  const tilled = (x, z) => slab?.(x, z) || !!cover?.over(0, x, z); // crop fields have their own rows
   const tall = ground ? createTallGrass(world, ground, common, { skip: tilled }) : null;
   const thickets = ground ? createThickets(world, ground, common, {
     canopyShadows: tex.canopyShadows,
-    coverAt: coverAt && ((x, z) => coverAt.at(x, z)[1] / 255),
-    skip: finishAt && ((x, z) => finishAt.at(x, z)[0] > 82),
+    wooded: cover && ((x, z) => cover.over(1, x, z)),
+    skip: slab,
   }) : null;
   if (tall) group.add(tall.mesh);
   if (thickets) group.add(thickets.mesh);
@@ -522,6 +570,15 @@ export function createLawnBlades(world, tex, { compactAtlas = false, tier = comp
   let oldX, oldZ;
   let lastSeason = -1, litCloud = 0, litNight = 0, litTwilight = 0;
   let lastTime = 0, lastX = NaN, lastZ = NaN, pushSpeed = 0;
+  // Part of an atlas came after the plants there were laid out: only those are laid out again.
+  const patched = ({ target, x, y, width, height }) => {
+    const mx = (maxX - minX) / target.image.width, mz = (maxZ - minZ) / target.image.height;
+    const box = [minX + x * mx, minZ + y * mz, minX + (x + width) * mx, minZ + (y + height) * mz];
+    if (lawn?.covers(...box)) { lawn.invalidate(); oldX = Infinity; }
+    tall?.forget(...box);
+    thickets?.forget(...box);
+  };
+  for (const texture of [tex.cover, tex.finish]) texture?.addEventListener?.('patch', patched);
 
   function nativeRough(x, z) {
     if (!survey) return false;
@@ -720,8 +777,6 @@ export function createLawnBlades(world, tex, { compactAtlas = false, tier = comp
       coverVersion = tex.cover?.version;
       finishVersion = tex.finish?.version;
       lawn?.invalidate();
-      coverAt?.invalidate();
-      finishAt?.invalidate();
       tall?.reset();
       thickets?.reset();
       oldX = Infinity;
@@ -792,7 +847,7 @@ function insideRing(x, z, poly) {
  * mown lawns and managed grounds, from coarse buckets built once. Pure apart from `world`;
  * exported for veg-hedges.js and tests.
  */
-export function groundContext(world) {
+export function groundContext(world, { fields = hasLandFields(world.course) ? landFields() : [] } = {}) {
   const course = world.course;
   const grid = new Map();
   const bucket = (layer, x0, z0, x1, z1, item) => {
@@ -847,7 +902,7 @@ export function groundContext(world) {
     }
   }
   // Farm fields (land-fields.js): what grows in them, and their edges.
-  for (const field of hasLandFields(course) ? landFields() : []) {
+  for (const field of fields) {
     bucket('f', field.minX, field.minZ, field.maxX, field.maxZ, field);
     if (field.kind !== 'mown') field.poly.forEach(([ax, az], k) => {
       const [bx, bz] = field.poly[(k + 1) % field.poly.length];
@@ -933,14 +988,20 @@ export function groundContext(world) {
       }
       return far;
     },
-    /** Pasture or hay within a few steps, on this side of the road: beside it the verge is left to grow. */
+    /**
+     * Pasture or hay within a few steps, on this side of the road: beside it the verge is left to
+     * grow. Not where mown ground lies between them: who mows that mows the verge too (photo 3695).
+     */
     rough(x, z) {
+      let grown = false;
       for (const [dx, dz] of AROUND) {
         const kind = this.field(x + dx, z + dz);
-        if (kind !== 'pasture' && kind !== 'hay') continue;
-        if (this.road(x + dx / 3, z + dz / 3).edge > 0 && this.road(x + dx / 1.5, z + dz / 1.5).edge > 0) return true;
+        if (kind !== 'pasture' && kind !== 'hay' && kind !== 'mown') continue;
+        if (this.road(x + dx / 3, z + dz / 3).edge <= 0 || this.road(x + dx / 1.5, z + dz / 1.5).edge <= 0) continue;
+        if (kind === 'mown') return false;
+        grown = true;
       }
-      return false;
+      return grown;
     },
     /** The kind of farm field at a point, or null. */
     field: (x, z) => at('f', x, z)?.find(f => x > f.minX && x < f.maxX && z > f.minZ && z < f.maxZ && insideRing(x, z, f.poly))?.kind ?? null,
@@ -1226,15 +1287,15 @@ export function createTallGrass(world, ctx, common, { skip = null } = {}) {
   mesh.frustumCulled = false;
   mesh.count = 0;
   mesh.visible = false;
-  const chunks = new Map();
+  const chunks = new Map(), stale = new Set(); // stale: laid out before the map there was complete; shown until redone
   const matrix = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const pos = new THREE.Vector3(), scale = new THREE.Vector3();
-  let lastX = Infinity, lastZ = Infinity, pending = false, built = 0;
+  let lastX = Infinity, lastZ = Infinity, pending = false, arriving = false, built = 0;
 
   function chunk(ci, cj) {
     const key = ci * 100003 + cj;
     let data = chunks.get(key);
-    if (data) return data;
+    if (data && !stale.delete(key)) return data;
     const out = [];
     const n = Math.round(TALL_CHUNK / TALL_STEP);
     for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
@@ -1281,8 +1342,11 @@ export function createTallGrass(world, ctx, common, { skip = null } = {}) {
       const cx = (ci + 0.5) * TALL_CHUNK - x, cz = (cj + 0.5) * TALL_CHUNK - z;
       if (Math.hypot(cx, cz) > TALL_RANGE + TALL_CHUNK * 0.75) continue;
       const key = ci * 100003 + cj;
-      if (!chunks.has(key) && (globalThis.performance?.now?.() ?? Date.now()) - start > budgetMs) { complete = false; continue; }
-      const data = chunk(ci, cj);
+      let data = chunks.get(key);
+      if (!data || stale.has(key)) {
+        if ((globalThis.performance?.now?.() ?? Date.now()) - start < budgetMs) data = chunk(ci, cj);
+        else { complete = false; if (!data) continue; }
+      }
       for (let k = 0; k < data.length && count < TALL_CAPACITY; k += 8) {
         const dx = data[k] - x, dz = data[k + 2] - z;
         if (dx * dx + dz * dz > TALL_RANGE * TALL_RANGE) continue;
@@ -1304,7 +1368,7 @@ export function createTallGrass(world, ctx, common, { skip = null } = {}) {
     if (chunks.size > 900) {
       for (const key of chunks.keys()) {
         const ci = Math.round(key / 100003), cj = key - ci * 100003;
-        if (Math.hypot((ci + 0.5) * TALL_CHUNK - x, (cj + 0.5) * TALL_CHUNK - z) > TALL_RANGE * 3) chunks.delete(key);
+        if (Math.hypot((ci + 0.5) * TALL_CHUNK - x, (cj + 0.5) * TALL_CHUNK - z) > TALL_RANGE * 3) { chunks.delete(key); stale.delete(key); }
       }
     }
     return complete;
@@ -1317,13 +1381,24 @@ export function createTallGrass(world, ctx, common, { skip = null } = {}) {
       if (eyeHeight >= 40) return;
       const moved = (x - lastX) ** 2 + (z - lastZ) ** 2;
       if (moved < 16 && !pending) return;
-      // After a jump, build everything at once; while moving, a little per frame.
-      pending = !fill(x, z, moved > 60 * 60 ? Infinity : 2.5);
+      // The first time everything at once; while moving a little per frame, nearest first; in a jump's own frame nothing, then some more
+      // (everything was 45 to 95 ms in one frame, while the houses there were still going up).
+      const jump = moved > 60 * 60;
+      pending = !fill(x, z, moved === Infinity ? Infinity : jump ? 0 : arriving ? 5 : 2.5);
+      arriving ||= jump;
+      arriving &&= pending;
       lastX = x; lastZ = z;
       mesh.visible = mesh.count > 0;
     },
     /** Forget cached chunks (the cover map changed). */
-    reset() { chunks.clear(); lastX = lastZ = Infinity; },
+    reset() { chunks.clear(); stale.clear(); lastX = lastZ = Infinity; },
+    /** The map changed within these bounds: do the chunks there again, a little per frame. */
+    forget(x0, z0, x1, z1) {
+      for (const key of chunks.keys()) {
+        const ci = Math.round(key / 100003), cj = key - ci * 100003;
+        if ((ci + 1) * TALL_CHUNK > x0 && ci * TALL_CHUNK < x1 && (cj + 1) * TALL_CHUNK > z0 && cj * TALL_CHUNK < z1) { stale.add(key); pending = true; }
+      }
+    },
     stats: () => ({ tallGrass: mesh.count, tallChunks: chunks.size, tallBuilt: built }),
     dispose() { geometry.dispose(); material.dispose(); texture.dispose(); },
   };
