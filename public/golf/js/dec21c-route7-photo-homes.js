@@ -147,6 +147,7 @@ picture(5325, 'West Calhoun Street', [-191.78, 1549.97], [
 
 // ================================================= Highway 36 east, the home lot
 
+// The two display homes on this lot are in route 9, which measured them again from the same photo.
 empty(2326924251, 5326, 'bare gravel between the display homes', [4745.8, 3777.3]);
 
 // ================================================= Trenton Road
