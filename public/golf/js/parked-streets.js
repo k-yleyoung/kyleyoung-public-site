@@ -23,6 +23,7 @@ import { SURFACE } from './config.js';
 import { drivewayParking } from './driveway-parking.js';
 import { EMS } from './ems-core.js';
 import { newVehicle, vehicleStep, VEHICLES } from './vehicle.js';
+import { simplify } from './mesh-simplify.js';
 import { M, Mesher, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { insideSite } from './home-sites.js';
@@ -559,10 +560,14 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
 const SHAPE_OF = (kind) => (kind === 'pickup' ? 'pickup' : kind === 'suv' ? 'suv' : 'car');
 function shapeGeometry(shape) {
   const m = new Mesher();
-  m.geometry(vehicleGeometry(shape, VEHICLES, false), null);
-  // Plain eight-sided tyres: past WAKE the rims are a pixel or two (vehicles-view.js drops them at 20 m).
+  // Past WAKE a car is under 45 pixels long: the far body with every edge that moves its surface less than a pixel gone.
+  m.geometry(simplify(vehicleGeometry(shape, VEHICLES, false), { error: .08, underside: false }), null);
+  // Of the tyres only what shows: an eight-sided outer face, and the tread below the arch.
   for (const w of vehicleWheelMounts(shape, VEHICLES)) {
-    m.geometry(new THREE.CylinderGeometry(1, 1, 1, 8), TYRE, M(w.x, w.y, w.z, 0, 0, Math.PI / 2, w.r, w.w, w.r));
+    const side = Math.sign(w.x), out = w.x + side * w.w / 2, inner = w.x - side * w.w / 2;
+    const at = (x, k) => { const a = (k + .5) * Math.PI / 4; return [x, w.y + w.r * Math.sin(a), w.z + w.r * Math.cos(a)]; };
+    for (let k = 1; k < 7; k++) m.tri(at(out, 0), at(out, k), at(out, k + 1), TYRE, [side, 0, 0]);
+    for (let k = 3; k < 8; k++) { const a = (k + 1) * Math.PI / 4; m.quad(at(out, k), at(out, k + 1), at(inner, k + 1), at(inner, k), TYRE, [0, Math.sin(a), Math.cos(a)]); }
   }
   return m.build();
 }
