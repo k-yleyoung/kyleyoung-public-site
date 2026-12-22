@@ -6,7 +6,7 @@
 // so vehicle.js picks the right trim and Prenger's four service bays accept the same car.
 import { VEHICLES, VESPER, PIONEER } from './vehicle.js';
 import { PERFORMANCE_PARTS } from './vehicle-parts.js';
-import { carName } from './car-models.js';
+import { realCarName } from './car-models.js';
 
 export const VEHICLES_KEY = 'cta.vehicles.v1';
 export const VEHICLES_VERSION = 1;
@@ -28,8 +28,8 @@ const CLASSES = {
   rally: 'Rally hatch', vesper: 'Grand tourer', crawler: 'Expedition crawler',
 };
 const NAMES = {
-  car: carName('compact', 'Honda Civic LX'), suv: carName('midsuv', 'Ford Explorer XLT'),
-  pickup: carName('crewcab', 'Ford F-150 Lariat'), truck: carName('box', 'Isuzu NPR-HD'),
+  car: realCarName('compact', 'Honda Civic LX'), suv: realCarName('midsuv', 'Ford Explorer XLT'),
+  pickup: realCarName('crewcab', 'Ford F-150 Lariat'), truck: realCarName('box', 'Isuzu NPR-HD'),
 };
 const NOT_FOR_SALE = new Set(['heli', 'cart', 'police']);
 const TRIMS = [
