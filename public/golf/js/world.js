@@ -263,6 +263,10 @@ export class World {
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
     this.treeSourceIds = vegetation.treeSourceIds;
     applyPavingSurvey(this); // paving-survey.js: traced lots, lanes, walks and drives, once the buildings and trees are settled
+    // The traced drives are new: a return at the end of one was a parked car too, or a crown whose trunk stands beside it.
+    const settled = clearSurveyedDrives(this.course, { trees: this.trees, treeSourceIds: this.treeSourceIds });
+    this.trees = settled.trees;
+    this.treeSourceIds = settled.treeSourceIds;
     this.bounds = course.bounds;
     this._bridges = (course.drivableBridges ?? []).map(bridgeFrame);
     this._bridgesByRoad = new Map();
