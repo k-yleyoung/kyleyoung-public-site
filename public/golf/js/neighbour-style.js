@@ -49,10 +49,10 @@ function shapeOf(b) {
 const sizeClass = (kind, s) => kind === HOUSE ? s.trailer ? 0 : s.height >= 5 ? 1 : s.area < 95 ? 2 : s.area < 140 ? 3 : s.area < 210 ? 4 : s.area < 420 ? 5 : 6
   : kind === YARD ? s.area < 32 ? 0 : 1 : s.area < 350 ? 0 : 1;
 
-/** True where the main roof is a steep gable whose ridge runs along the street. */
+/** True where the main roof is steep enough for dormers and slopes towards the street. */
 function streetSlope(b, s) {
   const main = b.roofParts?.[0];
-  return s.rise >= 2.4 && main?.type === 'gable' && Math.abs(Math.sin(main.ridgeDir - b.front)) > .8;
+  return s.rise >= 2.2 && ((main?.type ?? b.roof) === 'hip' || main?.type === 'gable' && Math.abs(Math.sin(main.ridgeDir - b.front)) > .8);
 }
 
 /** What a photo-matched building shows, from its fitted features or its light style row. */
@@ -119,8 +119,10 @@ export function unseen(b) {
   return POOL[b.kind] !== undefined && b.poly?.length > 2 && !b.style?.source && !NEVER.some(key => b[key]);
 }
 
-// The old town grid and the subdivisions north and west of it were built decades apart, so each has its own town-wide pool.
-const newer = s => s.z < 1200 || s.x < -600 ? 1 : 0;
+// The parts of town were built decades apart, so each has its own pool for the streets where matched homes are few:
+// the far north, the north, the west, the south edge, the south, the east and the old town grid.
+const DISTRICTS = 7;
+const district = s => s.z < -200 ? 0 : s.x < -600 ? 1 : s.z < 1200 ? 2 : s.z > 3000 ? 3 : s.z > 2300 ? 4 : s.x > 1200 ? 5 : 6;
 
 /** The matched buildings, by place and by size, sorted the first time one is needed. */
 class Evidence {
@@ -132,13 +134,13 @@ class Evidence {
 
   index() {
     this.cells = [HOUSE, YARD, WORKS, SHOP].map(() => new Array(SPAN * SPAN));
-    this.pools = this.cells.map(() => [[], []]);
+    this.pools = this.cells.map(() => Array.from({ length: DISTRICTS }, () => []));
     this.all = this.cells.map(() => []);
     this.corners = this.houses.flatMap(b => b.poly[0]);
     for (const b of this.seen) {
       const kind = POOL[b.kind], e = evidence(b);
       if (!e) continue;
-      (this.pools[kind][kind === HOUSE ? newer(e) : 0][sizeClass(kind, e)] ??= []).push(e);
+      (this.pools[kind][kind === HOUSE ? district(e) : 0][sizeClass(kind, e)] ??= []).push(e);
       this.all[kind].push(e);
       (this.cells[kind][slot(e.x) * SPAN + slot(e.z)] ??= []).push(e);
     }
@@ -161,16 +163,21 @@ class Evidence {
         near[at] = e; weights[at] = w;
       }
     }
-    const pools = this.pools[kind][kind === HOUSE ? newer(s) : 0], pool = pools[sizeClass(kind, s)];
-    return { near, weights, pool: pool?.length > 7 ? pool : pools.flat(), all: this.all[kind] };
+    const pools = this.pools[kind][kind === HOUSE ? district(s) : 0], pool = pools[sizeClass(kind, s)];
+    const wide = pools.flat();
+    return { near, weights, pool: pool?.length > 7 ? pool : wide.length > 7 ? wide : this.all[kind], district: wide, all: this.all[kind] };
   }
 }
 
-/** One matched building to copy a trait from: near and alike, or from the town-wide pool in proportion as those are few. */
+/**
+ * One matched building to copy a trait from: near and alike, or from the district in proportion as those are few.
+ * The district weighs as much as one identical house next door: of the weights from .1 to 8, about 1 best foretells the
+ * porch, door, siding, brick, shutters and chimney of matched homes from the others around them.
+ */
 function pick({ near, weights, pool, all }, id, salt, fits = null) {
   let total = 0;
   for (let i = 0; i < near.length; i++) if (!fits || fits(near[i])) total += weights[i];
-  let at = chance(id, salt) * (total + .25);
+  let at = chance(id, salt) * (total + 1);
   if (at < total) for (let i = 0; i < near.length; i++) {
     if (fits && !fits(near[i])) continue;
     at -= weights[i];
@@ -206,19 +213,17 @@ function likelyHome(b, s, town) {
   out.wallColour = weathered(paint.wallColour, id);
   out.trim = paint.trim;
   out.wall2 = paint.wall2 ?? null;
-  out.shutters = paint.shutters ?? null;
+  out.shutters = (paint.shutters !== undefined ? paint : pick(around, id, 16, e => e.shutters !== undefined))?.shutters ?? null;
   // The build. A second donor keeps a street from repeating whole houses.
   const build = pick(around, id, 2, e => e.porch) ?? paint, two = s.height >= 5, big = s.area > 600;
-  const busy = b.poly.length > 7 && s.area > 230 || b.poly.length > 9 || s.area > 340; // many walls already: fewer openings keep the mesh in budget
-  // Dormers sit on a steep gable roof that slopes towards the street, so only homes with such a roof lend them.
-  const dormers = !two && streetSlope(b, s) ? clamp(pick(around, id, 14, e => e.slope && e.height < 5)?.dormers ?? 0, 0, 3) : 0;
+  const busy = b.poly.length > 9 || s.area > 340; // many walls already: fewer openings keep the mesh in budget
+  // Dormers sit on a steep roof that slopes towards the street, so only homes with such a roof lend them.
+  const dormers = streetSlope(b, s) ? clamp(pick(around, id, 14, e => e.slope && e.dormers !== undefined)?.dormers ?? 0, 0, 3) : 0;
   out.form = s.trailer && build.form === 'mobile' ? 'mobile' : two ? 'two-storey' : build.form === 'duplex' && s.wide > 13 ? 'duplex'
     : dormers ? 'one-and-half' : build.form === 'bungalow' || (!build.form || build.form === 'one-and-half') && s.rise >= 2.6 ? 'bungalow' : 'ranch';
   // The wall behind a full porch would rise through a hip roof that has no measured parts.
-  const narrow = b.roof === 'hip' && !b.roofParts?.length || busy && s.area > 340;
+  const narrow = b.roof === 'hip' && !b.roofParts?.length || big;
   out.porch = build.porch === 'full' && narrow ? 'portico' : build.porch ?? 'stoop';
-  if (b.poly.length > 9 || s.area > 340) out.shutters = null;
-  if (busy && two) { out.shutters = null; if (out.porch !== 'recessed') out.porch = 'stoop'; }
   out.dormers = { count: dormers, style: 'gable' };
   out.frontGable = false;
   out.bay = 'none';
@@ -235,7 +240,7 @@ function likelyHome(b, s, town) {
     const like = build.garage > 0 ? build : pick(around, id, 7, e => e.garage > 0), width = like?.garage ?? 4.9, at = drive >= 0 ? drive : chance(id, 8) < .5 ? 1 : 8;
     const pair = width >= 4.3 && s.wide > 9.5;
     out.garage = { type: 'attached', doors: width >= 6.9 && s.wide > 16 ? 3 : pair && (like?.garageDoors ?? 1) > 1 ? 2 : 1,
-      wide: pair && !((like?.garageDoors ?? 1) === 2 && width < 5.8), side: at < 4 ? 'left' : at > 5 ? 'right' : 'centre', faces: 'street',
+      wide: pair && !((like?.garageDoors ?? 1) === 2 && width < 5.8), side: at === 11 || at < 4 ? 'left' : at > 5 ? 'right' : 'centre', faces: at > 10 ? 'side' : 'street',
       colour: like?.garageColour ?? '#eeeeea' };
   }
   const entry = build.entry ?? pick(around, id, 10, e => e.entry != null)?.entry ?? .5;
