@@ -183,8 +183,10 @@ test('downtown crossings, stop lines and arrows are painted on the drawn streets
   }
   dispose();
   assert.equal(off, 0, 'no paint beside a street');
-  assert.equal(painted, shapes.reduce((n, { poly }) => n + poly.length, 0));
-  const triangles = shapes.reduce((n, { poly }) => n + poly.length - 2, 0);
+  // The rest are the turn arrows of Washington Street (street-lanes.test.mjs): six pieces, 23 corners and 11 triangles each.
+  const arrows = (painted - shapes.reduce((n, { poly }) => n + poly.length, 0)) / 23;
+  assert.ok(arrows > 60 && Number.isInteger(arrows), `${arrows} turn arrows`);
+  const triangles = shapes.reduce((n, { poly }) => n + poly.length - 2, 0) + 11 * arrows;
   assert.deepEqual(up, [triangles, triangles], 'all paint faces up, near and far');
 });
 

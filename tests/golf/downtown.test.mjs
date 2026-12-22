@@ -107,7 +107,7 @@ test('named parked cars in the south atlas preserve the First Tee Favor', () => 
   assert.equal(firstTeeRoute(city)?.loanerId, 'park:5');
 });
 
-test('North Washington crosswalks and stop bars are draped onto the actual roadway', () => {
+test('North Washington crosswalks are draped onto the actual roadway', () => {
   const { group, dispose } = buildRoads(city, {});
   const markedRows = new Set();
   try {
@@ -123,7 +123,7 @@ test('North Washington crosswalks and stop bars are draped onto the actual roadw
         markedRows.add(z);
       }
     }
-    assert.equal(markedRows.size, 36);
+    assert.equal(markedRows.size, 24); // two lines at each of six crossings; the stop bars are in street-lanes.test.mjs
   } finally {
     dispose();
   }

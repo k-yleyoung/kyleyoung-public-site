@@ -16,6 +16,7 @@
 //   photos    reference photos that show the finish
 import { gravelLotPavement } from './gravel-lots.js';
 import { toneRoads } from './road-tones.js';
+import { surveyLanes } from './street-lanes.js';
 
 export const ROAD_SURVEY = [
   // ----- State routes: the only centre lines in the photos -----
@@ -251,7 +252,7 @@ export function surveyRoads(roads, survey = ROAD_SURVEY) {
 /** World-build hook: surveyed street finishes and gravel lots. Mutates and returns the course. */
 export function withRoadSurvey(course) {
   if (!Array.isArray(course?.roads)) return course;
-  course.roads = toneRoads(surveyRoads(course.roads)); // road-tones.js: how worn each block is
+  course.roads = surveyLanes(toneRoads(surveyRoads(course.roads))); // road-tones.js: how worn each block is; street-lanes.js: Washington Street's lanes
   course.features = {
     ...course.features,
     surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...gravelLotPavement()],

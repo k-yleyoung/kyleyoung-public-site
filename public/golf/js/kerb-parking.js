@@ -4,9 +4,9 @@
 // OSM gives every side street one 7 m carriageway, but downtown the kerbs stand 11 to 15 m apart. The room between is
 // the parking lane, so a bay is laid beside the carriageway, outside both traffic lanes, with its own kerb, a kerb
 // extension at each corner (which keeps stop signs, signals and crosswalks where they are) and the walk moved behind
-// it. North Washington has room inside its own 18.6 m: photos 4540-4542 and 4620-4623 show two lanes each way, a
-// double yellow line and a parking lane against each kerb between Calhoun and Clay, not the centre turn lane that
-// the blocks north and south of there have (4608-4611).
+// it. North Washington's lanes lie towards its west kerb between Calhoun and Clay (street-lanes.js): the parking lane
+// there is a bay as well, and so is the east side by the courthouse, behind a right-turn lane. Only north of Webster
+// does the east parking lane lie inside the mapped 18.6 m (photos 4540-4542, 4620-4623; the 2023 orthophoto).
 //
 // withKerbParking(course) is the world-build hook. It leaves course.kerbStalls for parked-streets.js to fill.
 import { washingtonMarkings } from './washington-crossings.js';
@@ -15,14 +15,14 @@ import { washingtonMarkings } from './washington-crossings.js';
 export const BAY_DEPTH = Object.freeze({ parallel: 2.45, angle: 4.9 });
 /** Stall length along the kerb (m): a parallel stall, and a 2.8 m wide stall at 45 degrees. */
 export const STALL_PITCH = Object.freeze({ parallel: 6.4, angle: 3.96 });
-/** Lane width (m) of North Washington's four downtown lanes, and where the parking lane line runs. */
-export const DOWNTOWN_LANE = 3.3;
+/** Where the line of the parking lane inside North Washington's own width runs, metres from the mapped middle. */
 export const PARKING_LINE = 6.6;
 /** Room (m) a stall leaves to a signal's stop line, and to a junction without one beyond its cross street's edge. */
 const STOP_LINE_ROOM = 6;
 const CORNER_ROOM = 6;
 const ALLEY_ROOM = 1.6;
 const SHOP_WALK = 7; // a wall this near the kerb is a shop front with paving up to it
+const TURN_LANE_ROOM = 5.6; // a turning lane beside the carriageway goes on to the stop line
 const CHAMFER = 1.3; // the kerb's slant at each end of a bay
 
 const COMPASS = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
@@ -30,16 +30,16 @@ const COMPASS = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 /**
  * The surveyed kerbs. `from` and `to` are the ends of a mapped block (or of several mapped pieces in a row);
  * `share` the part of its stalls taken; `walk` the metres of concrete behind the kerb where no shop front is near;
+ * `lane`, metres of the bay beside the carriageway that are a turning lane; the bay then runs from stop line to stop line.
  * `lamps` moves the block's own lamps behind the bay. `id` numbers the save ids of its cars, so append new kerbs and never renumber.
  */
 export const KERBS = Object.freeze([
-  // North Washington, Calhoun to Clay: 4540-4542, 4620-4623, 4814, 4815.
-  { id: 0, street: 'Washington', road: 550181764, from: [147.7, 1548.5], to: [148.7, 1643.9], side: 'w', style: 'lane', share: .42 },
+  // North Washington, Calhoun to Clay: 4540-4542, 4620-4623, 4814, 4815. Nobody parks on the east side south of Jackson.
+  { id: 0, street: 'Washington', road: 550181764, from: [147.7, 1548.5], to: [148.7, 1643.9], side: 'w', style: 'parallel', share: .42, walk: 3.4 },
   { id: 1, street: 'Washington', road: 550181764, from: [147.7, 1548.5], to: [148.7, 1643.9], side: 'e', style: 'lane', share: .42 },
-  { id: 2, street: 'Washington', road: 550181764, from: [148.7, 1643.9], to: [148.6, 1741.4], side: 'w', style: 'lane', share: .72 },
-  { id: 3, street: 'Washington', road: 550181764, from: [148.7, 1643.9], to: [148.6, 1741.4], side: 'e', style: 'lane', share: .6 },
-  { id: 4, street: 'Washington', road: 550181764, from: [148.6, 1741.4], to: [149, 1839.4], side: 'w', style: 'lane', share: .55 },
-  { id: 5, street: 'Washington', road: 550181764, from: [148.6, 1741.4], to: [149, 1839.4], side: 'e', style: 'lane', share: .45 },
+  { id: 2, street: 'Washington', road: 550181764, from: [148.7, 1643.9], to: [148.6, 1741.4], side: 'w', style: 'parallel', share: .72, walk: 3.4 },
+  { id: 3, street: 'Washington', road: 550181764, from: [148.7, 1643.9], to: [148.6, 1741.4], side: 'e', style: 'parallel', share: .6, walk: 1.8, lane: 2 },
+  { id: 4, street: 'Washington', road: 550181764, from: [148.6, 1741.4], to: [149, 1839.4], side: 'w', style: 'parallel', share: .55, walk: 3.4 },
   // Locust, the east side of the square: marked 45 degree stalls on both sides, nearly full (2175, 2176).
   { id: 6, street: 'Locust', road: 18568646, from: [244.6, 1645.2], to: [246.6, 1741.4], side: 'e', style: 'angle', share: .85, walk: 2.2 },
   { id: 7, street: 'Locust', road: 18568646, from: [244.6, 1645.2], to: [246.6, 1741.4], side: 'w', style: 'angle', share: .8, walk: 1.6 },
@@ -298,12 +298,13 @@ export function withKerbParking(course) {
       const mid = line.at(line.length / 2), right = line.at(line.length / 2, 1);
       const sign = (right[0] - mid[0]) * cx + (right[1] - mid[1]) * cz > 0 ? 1 : -1;
       const lane = kerb.style === 'lane', style = lane ? 'parallel' : kerb.style;
-      const inner = lane ? PARKING_LINE : road.width / 2;
+      const edge = lane ? PARKING_LINE : road.width / 2, inner = edge + (kerb.lane ?? 0); // a turning lane, then the stalls
       const outer = lane ? road.width / 2 : inner + BAY_DEPTH[style];
       const startRoom = endRoom(streets, road, line, sign, road.a, false);
       const endRoomAt = line.length - endRoom(streets, road, line, sign, road.b, true);
       let closed = mouths(services, line, sign, outer + 1.5);
-      if (lane) closed = [...closed, ...stopLines(course, line)].sort((a, b) => a[0] - b[0]);
+      const stops = stopLines(course, line);
+      closed = [...closed, ...stops].sort((a, b) => a[0] - b[0]);
       const runs = freeRuns(startRoom, endRoomAt, closed, style === 'angle' ? 11 : 9.5);
       // Traffic keeps right, so cars on the right of travel face along the street and those on the left against it.
       const along = (s) => line.heading(s) + (sign > 0 ? 0 : Math.PI);
@@ -326,29 +327,30 @@ export function withKerbParking(course) {
           list.push({ s, x, z, nx: u - x, nz: v - z, depth: outer - inner, length: b - a, heading: along(s) + (style === 'angle' ? Math.PI / 4 : 0) });
         }
         if (lane) continue;
-        const s0 = Math.max(run[0], lines[0] - .6), s1 = Math.min(run[1], lines.at(-1) + lean + .6);
+        const s0 = kerb.lane ? run[0] - TURN_LANE_ROOM : Math.max(run[0], lines[0] - .6);
+        const s1 = kerb.lane ? run[1] + TURN_LANE_ROOM : Math.min(run[1], lines.at(-1) + lean + .6);
         const at = line.stations(s0, s1);
         const strip = (l0, l1, shorten = 0) => at.map((s, i) => {
           const p = s + (i === 0 ? shorten : i === at.length - 1 ? -shorten : 0);
           return [line.at(s, sign * l0), line.at(p, sign * l1)];
         });
-        const middle = (inner + outer) / 2;
+        const middle = (edge + outer) / 2;
         bays.push({ id: road.id, kind: 'residential', markings: 'none', surface: road.surface, tone: road.tone, a: -1, b: -1,
-          width: outer - inner + .04, pts: at.map((s) => line.at(s, sign * middle)) });
-        course.surveyedRoadSurfaces = [...(course.surveyedRoadSurfaces ?? []), strip(inner - .1, outer, CHAMFER)];
-        const kerbLine = [line.at(s0, sign * inner), line.at(s0 + CHAMFER, sign * outer),
-          ...at.slice(1, -1).map((s) => line.at(s, sign * outer)), line.at(s1 - CHAMFER, sign * outer), line.at(s1, sign * inner)];
+          width: outer - edge + .04, pts: at.map((s) => line.at(s, sign * middle)) });
+        course.surveyedRoadSurfaces = [...(course.surveyedRoadSurfaces ?? []), strip(edge - .1, outer, CHAMFER)];
+        const kerbLine = [line.at(s0, sign * edge), line.at(s0 + CHAMFER, sign * outer),
+          ...at.slice(1, -1).map((s) => line.at(s, sign * outer)), line.at(s1 - CHAMFER, sign * outer), line.at(s1, sign * edge)];
         returns.push({ path: kerbLine, side: sign, gutter: .2 });
-        const ring = [line.at(s0, sign * inner), ...at.map((s) => line.at(s, sign * outer)),
-          ...at.slice().reverse().slice(0, -1).map((s) => line.at(s, sign * inner))];
+        const ring = [line.at(s0, sign * edge), ...at.map((s) => line.at(s, sign * outer)),
+          ...at.slice().reverse().slice(0, -1).map((s) => line.at(s, sign * edge))];
         paving = paving.flatMap((row) => (overlaps(row.poly, ring) && !row.holes
           ? outside(row.poly, ring).map((poly) => (poly === row.poly ? row : { ...row, poly })) : [row]));
         // Concrete behind the kerb, and at the bay's two slanted corners.
         const back = outer + kerb.walk;
         const concrete = (poly) => paving.push({ material: 'concrete', traction: 'path', colour: '#bdb6a9', poly });
         paving = paving.slice();
-        concrete([line.at(s0, sign * (inner + .16)), line.at(s0 + CHAMFER, sign * (outer + .16)), line.at(s0, sign * (outer + .16))]);
-        concrete([line.at(s1, sign * (inner + .16)), line.at(s1, sign * (outer + .16)), line.at(s1 - CHAMFER, sign * (outer + .16))]);
+        concrete([line.at(s0, sign * (edge + .16)), line.at(s0 + CHAMFER, sign * (outer + .16)), line.at(s0, sign * (outer + .16))]);
+        concrete([line.at(s1, sign * (edge + .16)), line.at(s1, sign * (outer + .16)), line.at(s1 - CHAMFER, sign * (outer + .16))]);
         // Shop fronts have paving up to the wall; a lawn or a lot starts behind the walk.
         const depthAt = (s) => {
           const wall = wallAhead(buildings, line.at(s, sign * outer), line.at(s, sign * (outer + SHOP_WALK)));
@@ -366,7 +368,7 @@ export function withKerbParking(course) {
         // The kerb extension at a street corner is part of the shops' walk.
         for (const [s, way, corner] of [[s0, -1, s0 - startRoom < 4 && startRoom > CORNER_ROOM], [s1, 1, endRoomAt - s1 < 4 && line.length - endRoomAt > CORNER_ROOM]]) {
           const deep = depthAt(s - way * 1.5);
-          if (corner && deep !== back) concrete([line.at(s, sign * (inner + .16)), line.at(s, sign * deep), line.at(s + way * 4.4, sign * deep), line.at(s + way * 4.4, sign * (inner + .16))]);
+          if (corner && deep !== back) concrete([line.at(s, sign * (edge + .16)), line.at(s, sign * deep), line.at(s + way * 4.4, sign * deep), line.at(s + way * 4.4, sign * (edge + .16))]);
         }
         if (!cuts.has(index)) cuts.set(index, []);
         cuts.get(index).push({ s0, s1, sign });
@@ -381,7 +383,7 @@ export function withKerbParking(course) {
       }
       list.sort((a, b) => (forward ? a.s - b.s : b.s - a.s));
       for (const { s, ...stall } of list) stalls.push({ kerb: kerb.id, street: kerb.street, side: kerb.side, style, n: n++, share: kerb.share, ...stall });
-      if (lane) roads[index] = { ...road, lanes: 4, turnLane: false, laneWidth: DOWNTOWN_LANE, travelWidth: 2 * PARKING_LINE, markings: 'downtown-parking' };
+      if (lane) roads[index] = { ...road, travelWidth: 2 * PARKING_LINE }; // nobody pulls over into the parked cars
     }
   }
 

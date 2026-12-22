@@ -384,6 +384,8 @@ function smoothLine(pts) {
 
 /** Lateral offsets of a road's lanes for each direction, leftmost first (positive = right of travel). */
 function laneOffsets(road) {
+  // Surveyed lanes that do not lie evenly about the mapped line (street-lanes.js).
+  if (road.laneCentres) return [{ dir: 1, offsets: road.laneCentres.along }, { dir: -1, offsets: road.laneCentres.against }];
   const lanes = Math.max(1, road.lanes | 0);
   if (road.oneway) {
     return [{ dir: 1, offsets: Array.from({ length: lanes }, (_, k) => (k - (lanes - 1) / 2) * LANE_W) }];

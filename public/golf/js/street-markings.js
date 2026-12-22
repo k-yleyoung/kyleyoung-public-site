@@ -77,6 +77,22 @@ const ARROW = {
     HEAD.map(([r, f]) => [0.34 + f, 0.17 - r])],
 };
 ARROW.l = ARROW.r.map((piece) => piece.map(([r, f]) => [-r, f]).reverse());
+// The large arrow of a turning lane: a shaft that swings round to the left, three metres long (photos 1339, 1340).
+ARROW.L = (() => {
+  const wide = 0.11, turn = 0.8, at = (a, out) => [0.6 - turn + (turn + out) * Math.cos(a), -0.5 + (turn + out) * Math.sin(a)];
+  const bend = [0, 1, 2, 3].map((i) => [i, i + 1].map((k) => k * Math.PI / 8))
+    .map(([a, b]) => [at(a, -wide), at(a, wide), at(b, wide), at(b, -wide)]);
+  return [[[0.6 - wide, -1.5], [0.6 + wide, -1.5], [0.6 + wide, -0.5], [0.6 - wide, -0.5]], ...bend, [[-0.2, -0.25], [-0.2, 0.85], [-1.15, 0.3]]];
+})();
+ARROW.R = ARROW.L.map((piece) => piece.map(([r, f]) => [-r, f]).reverse());
+
+/** The convex pieces of an arrow on the map, moved `aside` metres to the right of its traffic. */
+export function arrowShapes({ x, z, heading, ways }, aside = 0) {
+  const sin = Math.sin(heading), cos = Math.cos(heading);
+  // z runs south, so the outline turns over on the map: reversed, it faces up like all other paint.
+  return [...ways].flatMap((way) => ARROW[way])
+    .map((piece) => piece.map(([r, f]) => [x + (r + aside) * cos + f * sin, z + (r + aside) * sin - f * cos]).reverse());
+}
 
 /** Cut a line into its painted lengths, no piece longer than 1.25 m so that it follows the ground. */
 function pieces([ax, az, bx, bz], dash) {
@@ -115,13 +131,9 @@ export function streetMarkings(course, ribbons = course?.roads ?? []) {
   for (const { lines, dash } of CROSSINGS) for (const l of lines) line(l, LINE, { dash });
   for (const [ax, az, bx, bz, width] of STOP_BARS) line([ax, az, bx, bz], width);
   for (const { line: l, yellow, pair } of LANE_LINES) for (const shift of pair ? [-0.13, 0.13] : [0]) line(l, 0.11, { yellow, shift });
-  for (const { x, z, heading, ways } of ARROWS) {
-    const sin = Math.sin(heading), cos = Math.cos(heading);
-    // z runs south, so the outline turns over on the map: reversed, it faces up like all other paint.
-    const at = (aside) => [...ways].flatMap((way) => ARROW[way])
-      .map((piece) => piece.map(([r, f]) => [x + (r + aside) * cos + f * sin, z + (r + aside) * sin - f * cos]).reverse());
+  for (const arrow of ARROWS) {
     // A whole arrow or none: one whose head just crosses the edge of the drawn street moves in by a hand's width.
-    const whole = [0, -0.1, 0.1].map(at).find((arrow) => arrow.every((piece) => piece.every(onRoad)));
+    const whole = [0, -0.1, 0.1].map((aside) => arrowShapes(arrow, aside)).find((pieces) => pieces.every((piece) => piece.every(onRoad)));
     for (const piece of whole ?? []) add(piece);
   }
   return shapes;
