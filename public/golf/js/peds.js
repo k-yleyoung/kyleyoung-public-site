@@ -14,7 +14,7 @@ import { HAIRCUTS, HAIR_COLOURS } from './appearance.js';
 import { streetRhythm, densityAt, crowdCap, lingerFactor, paceFactor, inDowntown } from './street-rhythm.js';
 import { inSight } from './despawn-sight.js';
 import { StreetVisits, seatAt } from './street-visits.js';
-import { settleShape } from './object-shape.js';
+import { hypot, settleShape } from './object-shape.js';
 
 /** Sidewalk centre lines lie this far beyond the edge of the carriageway. */
 const SIDEWALK_OFFSET = 1.6;
@@ -42,19 +42,19 @@ function dedupe(pts) {
   const out = [];
   for (const p of pts) {
     if (!Array.isArray(p) || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
-    if (!out.length || Math.hypot(p[0] - out.at(-1)[0], p[1] - out.at(-1)[1]) > 0.05) out.push([p[0], p[1]]);
+    if (!out.length || hypot(p[0] - out.at(-1)[0], p[1] - out.at(-1)[1]) > 0.05) out.push([p[0], p[1]]);
   }
   return out;
 }
 
 function polyLength(pts) {
   let l = 0;
-  for (let i = 1; i < pts.length; i++) l += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  for (let i = 1; i < pts.length; i++) l += hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
   return l;
 }
 
 function unit(dx, dz) {
-  const l = Math.hypot(dx, dz) || 1;
+  const l = hypot(dx, dz) || 1;
   return [dx / l, dz / l];
 }
 
@@ -82,7 +82,7 @@ function segDist(x, z, ax, az, bx, bz) {
   const dz = bz - az;
   const l2 = dx * dx + dz * dz;
   const t = l2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
-  return Math.hypot(x - ax - t * dx, z - az - t * dz);
+  return hypot(x - ax - t * dx, z - az - t * dz);
 }
 
 // Expand the segment bounds once by the largest clearance used for it.
@@ -230,7 +230,7 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
         if (Math.max(ax, bx) >= zone.x0 && Math.min(ax, bx) <= zone.x1 &&
             Math.max(az, bz) >= zone.z0 && Math.min(az, bz) <= zone.z1) localZones.push(zone);
       }
-      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / SAMPLE));
+      const n = Math.max(1, Math.ceil(hypot(bx - ax, bz - az) / SAMPLE));
       for (let k = i === 0 ? 0 : 1; k <= n; k++) {
         // Allocate points only at corners or the ends of an uninterrupted run.
         const x = k === 0 ? ax : k === n ? bx : ax + ((bx - ax) * k) / n;
@@ -305,7 +305,7 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
         let bestD = 20;
         for (const w of pieces) {
           for (const p of [w.pts[0], w.pts.at(-1)]) {
-            const d = Math.hypot(p[0] - jx, p[1] - jz);
+            const d = hypot(p[0] - jx, p[1] - jz);
             if (d < bestD) { bestD = d; best = p; }
           }
         }
@@ -314,7 +314,7 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
       const a = nearestEnd(left);
       const b = nearestEnd(right);
       if (!a || !b) continue;
-      const gap = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const gap = hypot(b[0] - a[0], b[1] - a[1]);
       if (gap < width || gap > width + 2 * SIDEWALK_OFFSET + 3) continue;
       const pts = [[a[0], a[1]], [b[0], b[1]]];
       const pieces = cut(pts, -1);
@@ -605,7 +605,7 @@ function sameLevel(vehicle, x, y, z) {
   if (vehicle.airborne) return false;
   if (!finite(vehicle.y) || !finite(y)) return true;
   // Allow for sloping streets, but keep the two decks of an overpass independent.
-  return Math.abs(vehicle.y - y) < 1.55 + 0.09 * Math.hypot(vehicle.x - x, vehicle.z - z);
+  return Math.abs(vehicle.y - y) < 1.55 + 0.09 * hypot(vehicle.x - x, vehicle.z - z);
 }
 
 /** Whether `vehicleArrival` can be finite for anybody at all. */
@@ -718,7 +718,7 @@ export class Peds {
       for (let i = 0; i < n; i++) {
         xs[i] = pts[i][0];
         zs[i] = pts[i][1];
-        if (i) cum[i] = cum[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]);
+        if (i) cum[i] = cum[i - 1] + hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]);
       }
       for (let i = 0; i + 1 < n; i++) {
         const l = cum[i + 1] - cum[i] || 1;
@@ -784,7 +784,7 @@ export class Peds {
               const o = this._ww[oi];
               const ox = o.xs[oe ? o.n - 1 : 0];
               const oz = o.zs[oe ? o.n - 1 : 0];
-              if (Math.hypot(ox - x, oz - z) > LINK_RANGE || !this._clearLine(x, z, ox, oz)) continue;
+              if (hypot(ox - x, oz - z) > LINK_RANGE || !this._clearLine(x, z, ox, oz)) continue;
               w.links[e].push(packed);
             }
           }
@@ -845,7 +845,7 @@ export class Peds {
   }
 
   _clearLine(ax, az, bx, bz) {
-    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.4));
+    const n = Math.max(1, Math.ceil(hypot(bx - ax, bz - az) / 0.4));
     for (let k = 0; k <= n; k++) if (this._blocked(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n)) return false;
     return true;
   }
@@ -913,7 +913,7 @@ export class Peds {
     const u = l2 > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
     const px = ax + dx * u;
     const pz = az + dz * u;
-    return { w: wi, s: w.cum[i] + Math.sqrt(l2) * u, x: px, z: pz, d: Math.hypot(x - px, z - pz), tx: dx, tz: dz };
+    return { w: wi, s: w.cum[i] + Math.sqrt(l2) * u, x: px, z: pz, d: hypot(x - px, z - pz), tx: dx, tz: dz };
   }
 
   // ---------- people ----------
@@ -1154,7 +1154,7 @@ export class Peds {
       const id = pl.id ?? i;
       const last = this._anchors.get(id);
       next.set(id, { x: pl.x, z: pl.z });
-      const arriving = !last || Math.hypot(pl.x - last.x, pl.z - last.z) > 90;
+      const arriving = !last || hypot(pl.x - last.x, pl.z - last.z) > 90;
       const count = this.peds.filter(q => (q.x - pl.x) ** 2 + (q.z - pl.z) ** 2 < 55 ** 2).length;
       return { pl, arriving, count };
     });
@@ -1195,7 +1195,7 @@ export class Peds {
         this.peds.push(p);
         remaining--;
         if (remaining > 0 && this.peds.length < this.max && (w.shop || this.rng() < .23)
-            && !this.peds.some(q => q._why === WHY_CHAT && Math.hypot(q.x-x,q.z-z) < 32)) {
+            && !this.peds.some(q => q._why === WHY_CHAT && hypot(q.x-x,q.z-z) < 32)) {
           // Leave the other side of the path clear for through traffic.
           const partner = s + dir * 1.45;
           if (partner > .9 && partner < w.len - .9) {
@@ -1222,7 +1222,7 @@ export class Peds {
   _roomForWalker(x, z, focus, companion) {
     for (const { pl, arriving } of focus) {
       const dx = x - pl.x, dz = z - pl.z;
-      const d = Math.hypot(dx, dz);
+      const d = hypot(dx, dz);
       if (d < (arriving ? 6 : 16)) return false;
       const yaw = finite(pl.view) ? pl.view : pl.heading;
       if (!arriving && d < 63 && (!finite(yaw) ||
@@ -1232,7 +1232,7 @@ export class Peds {
     if (!this._clearForStop(x, z)) return false;
     if (EXCLUDED_ZONES.has(this.world?.safeZoneAt?.(x,z)?.kind)) return false;
     if (this.world?.treesNear?.(x,z,.75)?.length) return false;
-    for (const v of this._ctx.vehicles) if (v && Math.hypot(v.x-x, v.z-z) < halfLength(v) + 2) return false;
+    for (const v of this._ctx.vehicles) if (v && hypot(v.x-x, v.z-z) < halfLength(v) + 2) return false;
     return !this.peds.some(q => q !== companion && (q.x-x) ** 2 + (q.z-z) ** 2 < SPAWN_SPACING ** 2);
   }
 
@@ -1401,11 +1401,11 @@ export class Peds {
   witnessIncident(victim, x, z, identity = 0) {
     for (const witness of this.peds) {
       if (witness === victim || witness.state === DOWN || witness.state === GONE ||
-          Math.hypot(witness.x - victim.x, witness.z - victim.z) > 11) continue;
+          hypot(witness.x - victim.x, witness.z - victim.z) > 11) continue;
       const mx = (witness.x + victim.x)/2, mz = (witness.z + victim.z)/2;
       if (this.world?.buildingAt?.(mx,mz)) continue;
       if (identity) { witness.remembers = identity; witness.memorySeconds = 45; }
-      if (witness.id % 3 || witness.state === FLEE) this._alarm(witness, x, z, Math.hypot(witness.x - x, witness.z - z));
+      if (witness.id % 3 || witness.state === FLEE) this._alarm(witness, x, z, hypot(witness.x - x, witness.z - z));
       else if (!this._ww[witness._w]?.crossing) {
         // Onlookers stop and stare at the victim for a while, a hand to the mouth.
         witness.state = STAND; witness.speed = 0; witness._why = WHY_PAUSE; witness._react = REACT_GAWK;
@@ -1457,7 +1457,7 @@ export class Peds {
       if (!pl?.armed || pl.onFoot === false || !finite(pl.x) || !finite(pl.z)) continue;
       if (finite(pl.y) && finite(p.y) && Math.abs(pl.y - p.y) > 2.5) continue;
       const dx = p.x - pl.x, dz = p.z - pl.z;
-      const d = Math.hypot(dx, dz);
+      const d = hypot(dx, dz);
       if (d > AIM_RANGE || d < 0.2) continue;
       const onTarget = finite(pl.aim) && Math.abs(wrap(Math.atan2(dx, -dz) - pl.aim)) < Math.atan2(0.8, d) + 0.06;
       if (!onTarget && (aimed || d >= near)) continue;
@@ -1530,7 +1530,7 @@ export class Peds {
     const fx = Math.sin(v.heading) * dir, fz = -Math.cos(v.heading) * dir;
     const along = (p.x - v.x) * fx + (p.z - v.z) * fz;
     let sx = v.x + fx * along, sz = v.z + fz * along;
-    if (Math.hypot(p.x - sx, p.z - sz) < 0.1) {
+    if (hypot(p.x - sx, p.z - sz) < 0.1) {
       sx -= fz * p._bias * 0.3;
       sz += fx * p._bias * 0.3;
     }
@@ -1547,7 +1547,7 @@ export class Peds {
     for (const p of this.peds) {
       if ((p.state !== WALK && p.state !== STAND) || p._react || p._w < 0 || this._ww[p._w].crossing) continue;
       if (p.state === STAND && p._why !== WHY_PAUSE && p._why !== WHY_CHAT && p._why !== WHY_BROWSE && p._why !== WHY_NONE) continue;
-      const d = Math.hypot(p.x - x, p.z - z);
+      const d = hypot(p.x - x, p.z - z);
       if (d > 32 || this.world?.buildingAt?.((p.x + x) / 2, (p.z + z) / 2)) continue;
       if (d < 5) {
         this._startFlee(p, x, z);
@@ -1592,7 +1592,7 @@ export class Peds {
   _steer(p, tx, tz, speed, rate, h, fallback, passing = false) {
     const dx = tx - p.x;
     const dz = tz - p.z;
-    const d = Math.hypot(dx, dz);
+    const d = hypot(dx, dz);
     let want = d > 0.4 ? Math.atan2(dx, -dz) : fallback;
     // A lateral passing target may be much closer than a full stride.
     // Probing through it into a shop wall rejects a perfectly open lane.
@@ -1622,7 +1622,7 @@ export class Peds {
     p.x = nx;
     p.z = nz;
     if (this.world) p.y = this.world.heightAt(nx, nz);
-    return passing ? Math.hypot(mx, mz) : v * h;
+    return passing ? hypot(mx, mz) : v * h;
   }
 
   /** Whether the way ahead along heading `a` is free both right in front and a step further on. */
@@ -1652,7 +1652,7 @@ export class Peds {
       else if (p.state === WALK) {
         const known = this._ctx.players.find(q => q && q.onFoot !== false &&
           (q.id === 'p' + p.remembers || p.remembers === 100 && (!q.id || q.id === 'me')) &&
-          Math.hypot(q.x - p.x, q.z - p.z) < 5);
+          hypot(q.x - p.x, q.z - p.z) < 5);
         if (known) this._startFlee(p, known.x, known.z);
       }
     }
@@ -1665,7 +1665,7 @@ export class Peds {
     let best = Infinity;
     for (const t of this._ctx.threats) {
       if (!t || t.kind === 'drawn' || !finite(t.x) || !finite(t.z) || !finite(t.r)) continue;
-      const d = Math.hypot(p.x - t.x, p.z - t.z);
+      const d = hypot(p.x - t.x, p.z - t.z);
       if (d < t.r && d < best) { best = d; tx = t.x; tz = t.z; }
     }
     if (best < Infinity) this._alarm(p, tx, tz, best);
@@ -1818,7 +1818,7 @@ export class Peds {
 
   _updateStand(p, h) {
     if (p._why === WHY_CHAT && this._parking && !this.peds.some(q => q !== p && q.state === STAND &&
-      q._why === WHY_CHAT && Math.hypot(q.x - p.x, q.z - p.z) < 2.1)) p._timer = 0;
+      q._why === WHY_CHAT && hypot(q.x - p.x, q.z - p.z) < 2.1)) p._timer = 0;
     p._timer -= h;
     let moved = 0;
     if (p._why === WHY_CROSS && p._pending >= 0 && finite(p._watchHeading)) {
@@ -1838,7 +1838,7 @@ export class Peds {
       // Step along a sampled verge while watching the actual vehicle.
       const dx = p._yieldX - p.x;
       const dz = p._yieldZ - p.z;
-      const d = Math.hypot(dx, dz);
+      const d = hypot(dx, dz);
       const step = Math.min(d, STEP_BACK_RATE * h);
       if (step > 1e-6) {
         const nx = p.x + (dx / d) * step;
@@ -1895,7 +1895,7 @@ export class Peds {
       // At the end of a conversation some friends continue together.
       // Use the same walk countdown as an implicit pairing key on handoff.
       const q = this.peds.find(o => o.id === p.id + 1 && o._why === WHY_CHAT && o.state === STAND &&
-        o._w === p._w && Math.abs(o._timer - p._timer) < .15 && Math.hypot(o.x - p.x, o.z - p.z) < 2.1);
+        o._w === p._w && Math.abs(o._timer - p._timer) < .15 && hypot(o.x - p.x, o.z - p.z) < 2.1);
       const w = this._ww[p._w];
       if (q && p._pace < 2 && q._pace < 2 && !w?.crossing && w?.len > 16 && p.id % 4 !== 0) {
         const dir = (p._s + q._s) / 2 > w.len / 2 ? -1 : 1;
@@ -2020,7 +2020,7 @@ export class Peds {
       const path = this._at(w, p._s, 0);
       const along = (p.x - path.x) * path.tx + (p.z - path.z) * path.tz;
       p._s = clamp(p._s + clamp(along, -speed * h, speed * h), 0, w.len);
-    } else if (Math.hypot(tx - p.x, tz - p.z) < LOOK + 0.8) {
+    } else if (hypot(tx - p.x, tz - p.z) < LOOK + 0.8) {
       p._s = clamp(p._s + p._dir * Math.max(moved, 0.3 * speed * h), 0, w.len);
     }
     if ((p._dir > 0 && p._s >= w.len) || (p._dir < 0 && p._s <= 0)) this._arrive(p);
@@ -2061,7 +2061,7 @@ export class Peds {
     }
     let ax = p.x - p._fx;
     let az = p.z - p._fz;
-    const d = Math.hypot(ax, az);
+    const d = hypot(ax, az);
     if (d > 0.1) { ax /= d; az /= d; } else { ax = Math.sin(p.heading); az = -Math.cos(p.heading); }
     const run = FLEE_SPEED * (1 - (p._limp || 0));
     const moved = this._steer(p, p.x + ax * 10, p.z + az * 10, run, FLEE_TURN, h, p.heading);
@@ -2086,7 +2086,7 @@ export class Peds {
   }
 
   _slide(p, h) {
-    const v = Math.hypot(p._vx, p._vz);
+    const v = hypot(p._vx, p._vz);
     let moved = 0;
     if (v > 1e-6) {
       const nv = Math.max(0, v - SLIDE_DECEL * h);
@@ -2134,11 +2134,11 @@ export class Peds {
       left -= k;
       if (!b.onGround) b.vy -= BODY_G * k;
       else {
-        const v = Math.hypot(b.vx, b.vz);
+        const v = hypot(b.vx, b.vz);
         const keep = v > 0 ? Math.max(0, v - BODY_FRICTION * k) / v : 0;
         b.vx *= keep;
         b.vz *= keep;
-        if (Math.hypot(b.vx, b.vz) < 0.05) b.vx = b.vz = 0;
+        if (hypot(b.vx, b.vz) < 0.05) b.vx = b.vz = 0;
       }
       const nx = b.x + b.vx * k, nz = b.z + b.vz * k;
       if (this._blocked(nx, nz)) b.vx = b.vz = 0;
@@ -2160,7 +2160,7 @@ export class Peds {
     p.z = b.z;
     p.y = b.y;
     p.heading = b.heading;
-    p.speed = Math.hypot(b.vx, b.vz);
+    p.speed = hypot(b.vx, b.vz);
   }
 
   /** Start (or renew) the flight of someone thrown at (vx, vy, vz) m/s; the body squares up to the push. */
@@ -2170,14 +2170,14 @@ export class Peds {
       onGround: true, air: 0, impact: 0, rise: 0, recover: 0, recoverFor: 0, rolling: false, swimming: false,
       heading: p.heading, knockFront: false, knockSpeed: 0,
     };
-    const hs = Math.hypot(vx, vz);
+    const hs = hypot(vx, vz);
     b.vx = vx;
     b.vy = vy;
     b.vz = vz;
     b.onGround = !(vy > 0);
     b.air = 0;
     b.rise = 0;
-    b.knockSpeed = Math.hypot(hs, Math.max(0, vy));
+    b.knockSpeed = hypot(hs, Math.max(0, vy));
     if (hs > 1e-3) {
       const kx = vx / hs, kz = vz / hs;
       b.knockFront = Math.sin(p.heading) * kx - Math.cos(p.heading) * kz < 0;
@@ -2206,7 +2206,7 @@ export class Peds {
     if (Array.isArray(from) && finite(from[0]) && finite(from[1])) {
       const ex = p.x - from[0];
       const ez = p.z - from[1];
-      const l = Math.hypot(ex, ez);
+      const l = hypot(ex, ez);
       if (l > 0.01) { dx = ex / l; dz = ez / l; }
       p._fx = from[0];
       p._fz = from[1];
@@ -2290,7 +2290,7 @@ export class Peds {
       if (dx * dx + dz * dz > BODY_NOTICE * BODY_NOTICE || dx * fx + dz * fz < -1) continue;
       if (this.world?.buildingAt?.((p.x + b.x) / 2, (p.z + b.z) / 2)) continue;
       p._sawBody = b.id;
-      if (b.downFor > HARD_DOWN - BODY_FRESH && !b._overtime) { this._alarm(p, b.x, b.z, Math.hypot(dx, dz)); return; }
+      if (b.downFor > HARD_DOWN - BODY_FRESH && !b._overtime) { this._alarm(p, b.x, b.z, hypot(dx, dz)); return; }
       p.state = STAND; p.speed = 0; p._why = WHY_PAUSE; p._react = REACT_GAWK;
       p._timer = 3 + (p.id % 4); p._friend = 0; p._wary = false;
       p.heading = p._watchHeading = Math.atan2(dx, -dz);
@@ -2343,7 +2343,7 @@ export class Peds {
       const sample = walkway && finite(s) ? this._at(walkway, clamp(s, 0, walkway.len), 0) : null;
       // Older clients can have different indices after the city acquires a new sidewalk.
       const followingWalkway = p.state === WALK || p.state === STAND;
-      if (sample && (!followingWalkway || Math.hypot(x - sample.x, z - sample.z) < LINK_RANGE) && (dir === 1 || dir === -1)) {
+      if (sample && (!followingWalkway || hypot(x - sample.x, z - sample.z) < LINK_RANGE) && (dir === 1 || dir === -1)) {
         p._w = wi;
         p._s = clamp(s, 0, walkway.len);
         p._dir = dir;
@@ -2401,7 +2401,7 @@ export class Peds {
       const previous = new Map(this.peds.map(p => [p.id, p]));
       for (const p of out) {
         const old = previous.get(p.id);
-        if (old && Math.hypot(old.x - p.x, old.z - p.z) < 4) {
+        if (old && hypot(old.x - p.x, old.z - p.z) < 4) {
           p.glance = old.glance;
           p.greeting = old.greeting;
           p._cool = old._cool;
@@ -2412,7 +2412,7 @@ export class Peds {
         if (p.state !== WALK || p._friend || p._pace >= 2 || p._walkFor > 30 || p.id % 4 === 0 ||
             !this._ww[p._w] || this._ww[p._w].crossing) continue;
         const q = out.find(o => o.id === p.id + 1 && o._pace < 2 && o.state === WALK && o._dir === p._dir &&
-          o._w === p._w && o._walkFor === p._walkFor && Math.hypot(o.x - p.x, o.z - p.z) < 2.6);
+          o._w === p._w && o._walkFor === p._walkFor && hypot(o.x - p.x, o.z - p.z) < 2.6);
         if (q) { p._friend = q.id; q._friend = p.id; }
       }
     }

@@ -2,6 +2,7 @@
 // Pure: no DOM, no three.js. Each car rides on its two trucks: the trucks follow the rails, the body spans the
 // chord between their centre pins, so long cars overhang curves the way real ones do.
 import { CAR } from './train-consist.js';
+import { hypot } from './object-shape.js';
 
 const COUPLER_REACH = 0.94; // draft gear pivot to the knuckle face
 
@@ -69,7 +70,7 @@ export class TrainBody {
       }
       const a = i * 2, b = a + 1;
       const dx = this.tx[a] - this.tx[b], dz = this.tz[a] - this.tz[b], dy = this.ty[a] - this.ty[b];
-      const flat = Math.hypot(dx, dz) || 1e-6;
+      const flat = hypot(dx, dz) || 1e-6;
       this.x[i] = (this.tx[a] + this.tx[b]) / 2;
       this.z[i] = (this.tz[a] + this.tz[b]) / 2;
       this.y[i] = (this.ty[a] + this.ty[b]) / 2;

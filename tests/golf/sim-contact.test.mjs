@@ -9,6 +9,7 @@ import { Peds, buildWalkways } from '../../public/golf/js/peds.js';
 import { building, paintedWorld, rect, townWorld } from './vehicle-helpers.mjs';
 import { townWorld as pavements } from './peds-helpers.mjs';
 import { realWorld, seeded } from './drive-helpers.mjs';
+import { hypot, hypot3 } from '../../public/golf/js/object-shape.js';
 
 const dt = 1 / 60;
 
@@ -117,4 +118,15 @@ test('traffic cars and pedestrians share one property list each', () => {
   assert.ok(traffic.cars.length && peds.peds.length);
   assert.equal(cars.size, 1);
   assert.equal(people.size, 1);
+});
+
+test('the quick hypot is Math.hypot to the last bit, at any size and for what is not a number', () => {
+  const rng = seeded(8), odd = [0, -0, 1, -3, 1e-320, 1e-160, 1e160, 1.7e308, Infinity, -Infinity, NaN, undefined];
+  const some = [() => 400 * (rng() - .5), () => Math.sin(9 * rng()), () => 10 ** (300 * (rng() - .5)), () => odd[Math.floor(odd.length * rng())]];
+  const pick = () => some[Math.floor(4 * rng())]();
+  for (let i = 0; i < 200000; i++) {
+    const x = pick(), y = pick(), z = pick();
+    if (!Object.is(hypot(x, y), Math.hypot(x, y))) assert.fail(`hypot(${x}, ${y})`);
+    if (!Object.is(hypot3(x, y, z), Math.hypot(x, y, z))) assert.fail(`hypot3(${x}, ${y}, ${z})`);
+  }
 });

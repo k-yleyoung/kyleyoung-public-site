@@ -12,6 +12,7 @@ import { pointInPolygon } from './world.js';
 import { activePolice } from './wanted.js';
 import { throughWallsWorld } from './combat-penetration.js';
 import { COMBO } from './combat-melee.js';
+import { hypot, hypot3 } from './object-shape.js';
 
 const HARDEST_BLOW = Math.max(...COMBO.blows.map((b) => b.power));
 export { policeSees, newArrest, clearArrest, arrestStep } from './wanted.js';
@@ -485,7 +486,7 @@ export function pickupSpots(course, world, { count = 10 } = {}) {
     for (let i = 0; i + 1 < pts.length; i++) {
       const [ax, az] = pts[i];
       const [bx, bz] = pts[i + 1];
-      const L = Math.hypot(bx - ax, bz - az);
+      const L = hypot(bx - ax, bz - az);
       if (!(L > 0)) continue;
       const off = (r.width ?? 6) / 2 + 4;
       for (; acc < L; acc += 90) {
@@ -516,7 +517,7 @@ export function pickupSpots(course, world, { count = 10 } = {}) {
   for (const spacing of [150, 110, 80, 62]) {
     for (const [x, z] of cands) {
       if (out.length >= count) break;
-      if (out.some((o) => Math.hypot(o.x - x, o.z - z) < spacing)) continue;
+      if (out.some((o) => hypot(o.x - x, o.z - z) < spacing)) continue;
       if (!ok(x, z)) continue;
       out.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
     }
@@ -552,7 +553,7 @@ export class Pickups {
   /** The pickup within `r` of (x, z), taken (or null). */
   take(x, z, r = 1.2) {
     for (const s of this.spots) {
-      if (s.wait > 0 || Math.abs(s.x - x) > r || Math.abs(s.z - z) > r || Math.hypot(s.x - x, s.z - z) > r) continue;
+      if (s.wait > 0 || Math.abs(s.x - x) > r || Math.abs(s.z - z) > r || hypot(s.x - x, s.z - z) > r) continue;
       s.wait = PICKUP_RESPAWN;
       return s;
     }
@@ -578,7 +579,7 @@ function distToBox(v, px, pz) {
   const dz = pz - v.z;
   const a = Math.max(0, Math.abs(dx * fx + dz * fz) - v.length / 2);
   const c = Math.max(0, Math.abs(dx * -fz + dz * fx) - v.width / 2);
-  return Math.hypot(a, c);
+  return hypot(a, c);
 }
 
 /**
@@ -704,9 +705,9 @@ function acceptBlast(claim, me, world, slack = 3) {
   const from = claim.from, by = claim.shooter;
   if (!Array.isArray(from) || from.length !== 3 || !finite(...from) || !by || !finite(by.x, by.z) || by.protected) return 0;
   if (!(claim.damage > 0) || !finite(me.x, me.z) || noCombatZoneAt(world, from[0], from[2]) || noCombatZoneAt(world, by.x, by.z)) return 0;
-  if (Math.hypot(from[0] - by.x, from[2] - by.z) > w.range + slack) return 0;
+  if (hypot(from[0] - by.x, from[2] - by.z) > w.range + slack) return 0;
   const centre = (finite(me.y) ? me.y : from[1]) + 1;
-  const d = Math.hypot(me.x - from[0], centre - from[1], me.z - from[2]);
+  const d = hypot3(me.x - from[0], centre - from[1], me.z - from[2]);
   if (d > w.radius + slack) return 0;
   return claim.damage <= blastDamage(w, Math.max(0, d - slack)) + 1e-6 ? claim.damage : 0;
 }
@@ -743,10 +744,10 @@ export function policeVehicleApi({ newVehicle, vehicleStep }, { assumed = 0.55 }
 export function witnessed(peds, units, x, z, r) {
   for (const q of peds ?? []) {
     if (q.state === 'down' || q.state === 'gone') continue;
-    if (Math.abs(q.x - x) <= r && Math.abs(q.z - z) <= r && Math.hypot(q.x - x, q.z - z) <= r) return true;
+    if (Math.abs(q.x - x) <= r && Math.abs(q.z - z) <= r && hypot(q.x - x, q.z - z) <= r) return true;
   }
   for (const u of units ?? []) {
-    if (activePolice(u) && Math.hypot(u.vehicle.x - x, u.vehicle.z - z) <= r) return true;
+    if (activePolice(u) && hypot(u.vehicle.x - x, u.vehicle.z - z) <= r) return true;
   }
   return false;
 }

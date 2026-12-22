@@ -6,6 +6,7 @@
 //   const body = physics.spawn({ x, y, z, hx, hy, hz, mass, vx, vy, vz, wx, wy, wz, q, source, data });
 //   physics.step(dt, { vehicles, people });   // every frame
 //   physics.onSleep = (body) => ...; physics.onHit = (body, hit) => ...; physics.onRemove = (body, why) => ...
+import { hypot, hypot3 } from './object-shape.js';
 
 const G = 9.81;
 const SUB = 1 / 60;
@@ -113,7 +114,7 @@ export class DebrisPhysics {
       id: this.nextId++, x, y, z, vx, vy, vz, wx, wy, wz, hx, hy, hz, m, invM: 1 / m,
       ix: 12 / (m * (hy * hy + hz * hz) * 4), iy: 12 / (m * (hx * hx + hz * hz) * 4), iz: 12 / (m * (hx * hx + hy * hy) * 4),
       friction, restitution, source, data, asleep: false, still: 0, age: 0, alive: true, hitAt: -1, settled: false,
-      r: Math.hypot(hx, hy, hz), bigHit: 0,
+      r: hypot3(hx, hy, hz), bigHit: 0,
     });
     b.local = samplePoints(hx, hy, hz, b.local);
     b.world = b.world && b.world.length >= b.local.length ? b.world : new Float64Array(b.local.length);
@@ -152,7 +153,7 @@ export class DebrisPhysics {
   /** Push every body within r of a point (a blast or a heavy impact): dv in m/s at the centre. */
   blast(x, y, z, r, dv) {
     for (const b of this.bodies) {
-      const dx = b.x - x, dy = b.y - y, dz = b.z - z, d = Math.hypot(dx, dy, dz);
+      const dx = b.x - x, dy = b.y - y, dz = b.z - z, d = hypot3(dx, dy, dz);
       if (d > r) continue;
       const k = dv * (1 - d / r) / Math.max(0.5, d);
       this.wake(b);
@@ -220,9 +221,9 @@ export class DebrisPhysics {
       b.vy -= G * h;
       b.vx *= ld; b.vy *= ld; b.vz *= ld;
       b.wx *= ad; b.wy *= ad; b.wz *= ad;
-      const sp = Math.hypot(b.vx, b.vy, b.vz);
+      const sp = hypot3(b.vx, b.vy, b.vz);
       if (sp > 40) { const k = 40 / sp; b.vx *= k; b.vy *= k; b.vz *= k; }
-      const w = Math.hypot(b.wx, b.wy, b.wz);
+      const w = hypot3(b.wx, b.wy, b.wz);
       if (w > 25) { const k = 25 / w; b.wx *= k; b.wy *= k; b.wz *= k; }
     }
     this.collect(vehicles, people);
@@ -241,7 +242,7 @@ export class DebrisPhysics {
     this.correct();
     for (const b of bodies) {
       if (b.asleep) continue;
-      const v = Math.hypot(b.vx, b.vy, b.vz), w = Math.hypot(b.wx, b.wy, b.wz);
+      const v = hypot3(b.vx, b.vy, b.vz), w = hypot3(b.wx, b.wy, b.wz);
       if (v < SLEEP_V && w < SLEEP_W) b.still += h; else b.still = 0;
       if (b.still > SLEEP_T) {
         b.asleep = true;
@@ -303,7 +304,7 @@ export class DebrisPhysics {
             const o = bodies[j];
             // Each awake pair once (the lower index does it); sleeping partners are done from the awake side.
             if (!o.asleep && j < i) continue;
-            const d = Math.hypot(o.x - b.x, o.y - b.y, o.z - b.z);
+            const d = hypot3(o.x - b.x, o.y - b.y, o.z - b.z);
             if (d > b.r + o.r) continue;
             this.boxCorners(i, b, j, o);
             this.boxCorners(j, o, i, b);
@@ -321,7 +322,7 @@ export class DebrisPhysics {
         for (let k = 0; k < b.points; k++) {
           const px = c[k * 3], py = c[k * 3 + 1], pz = c[k * 3 + 2];
           if (py < y0 || py > y1) continue;
-          const dx = px - p.x, dz = pz - p.z, d = Math.hypot(dx, dz);
+          const dx = px - p.x, dz = pz - p.z, d = hypot(dx, dz);
           if (d >= pr || d < 1e-6) continue;
           this.addContact(i, -2, 3, px, py, pz, dx / d, 0, dz / d, pr - d, p.vx ?? 0, 0, p.vz ?? 0, 0.3, p);
         }
@@ -383,8 +384,8 @@ export class DebrisPhysics {
       if (a < (v.length ?? 4.5) / 2 + b.r && s < (v.width ?? 1.8) / 2 + b.r && b.y - b.r < (v.y ?? 0) + 0.18 + (v.height ?? 1.45)) return true;
     }
     for (const p of people) {
-      if (Math.hypot(p.vx ?? 1, p.vz ?? 0) < 0.2) continue;
-      if (Math.hypot(b.x - p.x, b.z - p.z) < (p.r ?? 0.3) + b.r && b.y - b.r < (p.y ?? 0) + (p.h ?? 1.8)) return true;
+      if (hypot(p.vx ?? 1, p.vz ?? 0) < 0.2) continue;
+      if (hypot(b.x - p.x, b.z - p.z) < (p.r ?? 0.3) + b.r && b.y - b.r < (p.y ?? 0) + (p.h ?? 1.8)) return true;
     }
     return false;
   }
@@ -421,7 +422,7 @@ export class DebrisPhysics {
         const o = bodies[bi];
         if (o.asleep) {
           const a = bodies[this.cA[i]];
-          const rel = Math.hypot(a.vx - o.vx, a.vy - o.vy, a.vz - o.vz);
+          const rel = hypot3(a.vx - o.vx, a.vy - o.vy, a.vz - o.vz);
           if (rel > 1.2 || a.m > o.m * 2) this.wake(o);
         }
       }
@@ -482,7 +483,7 @@ export class DebrisPhysics {
         this.apply(A, B, ra, rb, nx * lambda, ny * lambda, nz * lambda);
         // Friction along the sliding direction, limited by the normal impulse.
         const tx0 = vx - vn * nx, ty0 = vy - vn * ny, tz0 = vz - vn * nz;
-        const tl = Math.hypot(tx0, ty0, tz0);
+        const tl = hypot3(tx0, ty0, tz0);
         if (tl > 1e-5) {
           const tx = tx0 / tl, ty = ty0 / tl, tz = tz0 / tl;
           const kt = (A.asleep ? 0 : this.effMass(A, ra, tx, ty, tz)) + (B && !B.asleep ? this.effMass(B, rb, tx, ty, tz) : 0);
