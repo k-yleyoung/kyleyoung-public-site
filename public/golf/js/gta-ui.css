@@ -429,6 +429,8 @@ body.gta-ui .btn {
   min-height: 42px; padding: 9px 15px; border: 1px solid rgba(255,255,255,.24); border-radius: 0; background: rgba(255,255,255,.07); color: #f3f3ed;
   font: 600 0.875rem/1.2 var(--gta-condensed); letter-spacing: .065em; text-transform: uppercase; text-decoration: none; transition: background .1s, color .1s, border-color .1s;
 }
+/* Buttons with the city behind them instead of a panel. */
+body.gta-ui :is(.nh > .nh-btn, .nh-emotes .btn) { background: rgba(8,9,9,.74); border-color: rgba(255,255,255,.34); }
 body.gta-ui .btn:not(:disabled):hover, body.gta-ui .btn:not(:disabled):focus-visible { background: #f2f2ec; border-color: #fff; color: #0b0c0d; }
 body.gta-ui .btn.primary { background: #f2f2ec; border-color: #fff; color: #0b0c0d; font-weight: 700; }
 body.gta-ui .btn.primary:not(:disabled):hover, body.gta-ui .btn.primary:not(:disabled):focus-visible { background: #8fd284; border-color: #8fd284; color: #0b0c0d; }
