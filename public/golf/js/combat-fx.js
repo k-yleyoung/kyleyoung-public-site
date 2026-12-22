@@ -472,7 +472,8 @@ export class CombatFx {
     this.wispAt = -Infinity;
     this.mags = []; // dropped magazines: {weapon, x, y, z, vx, vy, vz, q, w, born, rest}
     this.magPool = {};
-    this.blasts = null; // combat-blast-view.js, made with the first grenade
+    // Made with the rest, so that its shader programs are there before the first grenade (program-warmup.js).
+    this.blasts = new BlastView(this.root, { floorAt: (x, z, y) => this.floor(x, z, y), particles: this.particles, random });
   }
 
   // ---------- events ----------
@@ -533,7 +534,7 @@ export class CombatFx {
     this.scheduled.length = 0;
     this.mags.length = 0;
     for (const mesh of Object.values(this.magPool)) mesh.count = 0;
-    this.blasts?.clear();
+    this.blasts.clear();
     this.heat = 0;
   }
 
@@ -566,7 +567,7 @@ export class CombatFx {
     if (loadout) this.watchReload(loadout, time, held);
     this.wisp(dt, time, held);
     const light = 1 - 0.68 * Math.max(0, Math.min(1, night ?? 0));
-    this.blasts?.frame(time, light);
+    this.blasts.frame(time, light);
     this.particles.update(time, light);
   }
 
@@ -1094,7 +1095,6 @@ export class CombatFx {
     const floorY = this.floor(x, z, y0 + 0.5) ?? y0;
     const y = Math.max(y0, floorY + 0.1);
     const ground = indoor ? 'concrete' : this.world ? impactSurface(this.world, [x, floorY, z], [0, -1, 0], 'ground').material : 'dirt';
-    this.blasts ??= new BlastView(this.root, { floorAt: (fx, fz, fy) => this.floor(fx, fz, fy), particles: P, random: rnd });
     this.blasts.blast(point, time, { indoor, ground });
     P.emit(FX.STAR, x, y + 0.4, z, 0, 0, 0, time, 0.09, 2.6, 4.2, 0, 0, 1, 1, 1, 1, rnd());
     for (let i = 0; i < 14; i++) {
@@ -1273,7 +1273,7 @@ export class CombatFx {
       this.rig = null;
     }
     this.particles.dispose();
-    this.blasts?.dispose();
+    this.blasts.dispose();
     for (const mesh of [...Object.values(this.thrownPool ?? {}), ...Object.values(this.magPool)]) {
       mesh.removeFromParent();
       mesh.geometry.dispose();

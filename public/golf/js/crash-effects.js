@@ -6,6 +6,8 @@ function batch(geometry, material) {
   const mesh = new THREE.InstancedMesh(geometry, material, LIMIT);
   mesh.count = 0;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  // There from the start: a mesh that gets its colours with the first crash needs another shader program then.
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(LIMIT * 3), 3).setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;
   return mesh;
 }
