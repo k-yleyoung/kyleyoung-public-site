@@ -12,11 +12,12 @@ import * as THREE from 'three';
 import { streetReflections } from './street-reflections.js';
 import { buildWaterTowers } from './water-towers.js';
 import { buildCanopyShadows } from './canopy-shadows.js';
-import { QUALITY } from './config.js';
+import { QUALITY, discard } from './config.js';
 import { createLawnBlades } from './grass.js';
 import { loadScenicHeight, pavementPolygon, WorldLoadError } from './world.js';
 import { createGround, rectDistance, tileGrid } from './tiles.js';
 import { buildScenery, buildTrees } from './scenery.js';
+import { speciesKit } from './veg-trees.js';
 import { buildCivicSurfaces } from './civic-surfaces.js';
 import { buildRoads } from './roads.js';
 import { pavingTexture } from './paving-texture.js';
@@ -278,7 +279,7 @@ function worldPhotoSampler(world, image, compact) {
   canvas.width = canvas.height = 0;
   const scaleX = W / (b.maxX - b.minX), scaleZ = H / (b.maxZ - b.minZ);
   const rgb = new Uint8Array(3);
-  return (x, z) => {
+  const sample = (x, z) => {
     const i = Math.floor((x - b.minX) * scaleX);
     const j = Math.floor((z - b.minZ) * scaleZ);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
@@ -289,6 +290,8 @@ function worldPhotoSampler(world, image, compact) {
     rgb[0] = px[k]; rgb[1] = px[k + 1]; rgb[2] = px[k + 2];
     return rgb;
   };
+  sample.done = () => discard(packed ?? px);
+  return sample;
 }
 
 function roofSampler(sample) {
@@ -333,6 +336,7 @@ export function mergeFit(base, over) {
  */
 export async function createWorldView({ world, scene, renderer, camera = null, quality, dataUrl, onProgress }) {
   const q = typeof quality === 'string' ? QUALITY[quality] ?? QUALITY.medium : quality ?? QUALITY.medium;
+  speciesKit((q.terrainDetail ?? 1) < 1); // main.js has asked for the trees' pictures already, unless its import failed
   const files = [['aerial', 'aerial.jpg', { srgb: true }], ['shade', 'shade.jpg', {}], ['m0', 'masks0.png', {}], ['m1', 'masks1.png', {}], ['m2', 'masks2.png', {}]];
   // The material map is optional. Older data and incomplete preview caches can use the aerial.
   const surfaces = surfaceStream(file => loadStrip(dataUrl, world.course.phone ? phonePicture(file) : file), () => feed);
@@ -502,14 +506,20 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       if (performance.now() >= until) return false;
     }
     if (trees.readPhoto?.(until) === false) return false;
+    tex.samplePhoto?.done();
     tex.samplePhoto = sampleRoof = null;
     return true;
   }
   // Memory to give back in frames that have nothing to build, a millisecond at a time.
   const quietWork = [readPhoto];
   if (world.surface instanceof Uint8Array && course.surface) {
-    world.surface = new SurfaceTiles(world.surface, course.surface.w, course.surface.h);
-    quietWork.push((until) => world.surface.pack(until));
+    const plain = world.surface;
+    world.surface = new SurfaceTiles(plain, course.surface.w, course.surface.h);
+    quietWork.push((until) => {
+      if (!world.surface.pack(until)) return false;
+      discard(plain);
+      return true;
+    });
   }
   let stopShapes = null; // the big still things of the town get a far list from a worker (far-shape.js)
   quietWork.push(() => { stopShapes = farShapes(bigShapes(sceneryGroup)); return true; });
@@ -1071,6 +1081,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     for (const t of textures) t.dispose();
   }
 
+  await trees.painted;
   return {
     terrain, roads, scenery, streetLights, trafficSignals, headlights, textures: tex, update, setWeather, ready, stats, dispose,
     // Extras for tools and the dev page.

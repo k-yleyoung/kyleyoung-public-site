@@ -148,10 +148,15 @@ function townEdge({ rowZ = -150 } = {}) {
   };
 }
 
+// Pasture along the north side of the highway; the south side has none.
+const PASTURE = { kind: 'pasture', minX: -300, minZ: 12, maxX: 300, maxZ: 120, poly: [[-300, 12], [300, 12], [300, 120], [-300, 120]] };
+const groundOf = world => groundContext(world, { fields: [PASTURE] });
+
 test('long grass grows in rural ditches, on banks and by the railway, not in town or mown ground', () => {
-  const ctx = groundContext(townEdge());
+  const ctx = groundOf(townEdge());
   const at = (x, z, field = 0) => tallPlant(ctx, x, z, 0.3, 0.5, field);
   assert.ok(at(0, 7), 'highway ditch past the mown shoulder');
+  assert.equal(at(0, -7), null, 'mown verge where no pasture lies behind it');
   assert.equal(at(0, 4.6), null, 'mown shoulder strip');
   assert.equal(at(0, 290), null, 'town street verge in front of the houses');
   assert.equal(at(-80, 30), null, 'surveyed mown lawn');
@@ -206,7 +211,7 @@ test('thickets fill tree rows in open country and stay out of town and off pavin
 
 test('tall grass and thicket layers: one draw each, nearest first, culled from the air', () => {
   const world = townEdge();
-  const ctx = groundContext(world);
+  const ctx = groundOf(world);
   const common = { uNight: { value: 0 }, uCloud: { value: 0 } };
   const tall = createTallGrass(world, ctx, common);
   const brush = createThickets(world, ctx, common, { capacity: 12 });
@@ -229,7 +234,7 @@ test('tall grass and thicket layers: one draw each, nearest first, culled from t
 });
 
 test('a jump lays the plants out over some frames, nearest first, and ends with the same plants', () => {
-  const world = townEdge(), ctx = groundContext(world), common = { uNight: { value: 0 }, uCloud: { value: 0 } };
+  const world = townEdge(), ctx = groundOf(world), common = { uNight: { value: 0 }, uCloud: { value: 0 } };
   const now = performance.now;
   for (const [make, from, to, built] of [[createTallGrass, [400, 700], [-30, 10], 'tallBuilt'], [createThickets, [600, 900], [-30, -150], 'thicketBuilt']]) {
     const layer = make(world, ctx, common), fresh = make(world, ctx, common);
@@ -253,7 +258,7 @@ test('a jump lays the plants out over some frames, nearest first, and ends with 
 });
 
 test('new ground under plants that stand: only those are laid out again, a little per frame, and none goes missing meanwhile', () => {
-  const world = townEdge(), ctx = groundContext(world);
+  const world = townEdge(), ctx = groundOf(world);
   const common = { uNight: { value: 0 }, uCloud: { value: 0 } };
   let paved = false; // what the map says east of this line, once the rest of it has come
   const LINE = -32, skip = x => paved && x > LINE;

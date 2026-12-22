@@ -161,6 +161,19 @@ export function runwayFrame(from = '14', to = '32', runway = RUNWAY) {
 
 const MAIN = runwayFrame('14', '32');
 
+const strip = (frame, before, after, left, right) => [[before, left], [after, left], [after, right], [before, right]].map(([s, t]) => frame.at(s, t));
+
+/**
+ * What the airport keeps mown, from the aerial of August 2024: the main runway's strip out past taxiway A, the strip of
+ * the grass runway, and the grounds round the hangars, the terminal and the entrance. The rest inside the fence is hay.
+ */
+export const MOWN = [
+  strip(MAIN, -95, 1235, -60, 105),
+  strip(runwayFrame('2', '20', TURF), -45, 1097, -25, 25),
+  [[5089, 3149], [5050, 3165], [5050, 3290], [5085, 3370], [4975, 3405], [4975, 3540], [5000, 3560], [4990, 3660], [5300, 3662],
+    [5300, 3640], [5400, 3575], [5420, 3500], [5300, 3330], [5140, 3140]],
+];
+
 /** Runway centreline elevation at the projection of (x, z), clamped to the thresholds. */
 export function runwayLevel(x, z) {
   const [s] = MAIN.local(x, z);

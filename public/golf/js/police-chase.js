@@ -33,6 +33,7 @@ import { packScene, unpackScene, shouldSend, sceneBytes, RemoteScenes, PZ, packC
 import { authorityOf } from './roam-sync.js';
 import { Cover } from './police-cover.js';
 import { inSight } from './despawn-sight.js';
+import { hypot, hypot3 } from './object-shape.js';
 
 /** Real places in Chillicothe (OpenStreetMap): the police department and the hospital's emergency entrance. */
 export const STATIONS = Object.freeze({
@@ -297,8 +298,8 @@ export class PoliceChase {
     if (!car || car.driver) { if (!car) this.abandoned = null; return; }
     const p = r.player;
     const near = this._nearestUnit(car.x, car.z);
-    const away = Math.hypot(p.x - car.x, p.z - car.z) > 45;
-    if (near && away && Math.hypot(near.vehicle.x - car.x, near.vehicle.z - car.z) < 25) a.t += dt;
+    const away = hypot(p.x - car.x, p.z - car.z) > 45;
+    if (near && away && hypot(near.vehicle.x - car.x, near.vehicle.z - car.z) < 25) a.t += dt;
     // Towed off once officers have it, but not while the player can see it go (despawn-sight.js).
     if (a.t > 6 && (a.t > 600 || !inSight([{ x: p.x, z: p.z, heading: p.heading, view: r.cam?.yaw }], car.x, car.z))) {
       this._impound(a.id, 'abandoned in a pursuit');
@@ -353,7 +354,7 @@ export class PoliceChase {
   nearestHeli(x, z) {
     let best = null, bd = Infinity;
     for (const h of this.helicopters()) {
-      const d = Math.hypot(h.x - x, h.z - z);
+      const d = hypot(h.x - x, h.z - z);
       if (d < bd) { bd = d; best = h; }
     }
     return best;
@@ -480,7 +481,7 @@ export class PoliceChase {
   call(c) {
     if (!c || c.id !== this.roam.playerId) return;
     const k = crimeKind(c.crime) ?? 'brandish';
-    const open = this.desk.pending.find((q) => q.kind === k && Math.hypot(q.x - c.x, q.z - c.z) < 90);
+    const open = this.desk.pending.find((q) => q.kind === k && hypot(q.x - c.x, q.z - c.z) < 90);
     if (open) { open.due = this.desk.time; open.by = 'caller'; }
     // A late call about an incident already reported joins it (police-crime.js CrimeDesk).
     else if (this.desk.report(k, c.x, c.z, 1, 1, { offender: c.id, immediate: true, vehicle: c.vehicle ?? null }).status === 'merged') this._described();
@@ -517,13 +518,13 @@ export class PoliceChase {
     let who = null;
     for (const u of this.roam.systems?.police?.units ?? []) {
       const pv = u.vehicle;
-      if (!pv || pv.wrecked || Math.hypot(pv.x - v.x, pv.z - v.z) > CHASE.boloRange || !this.clear(pv.x, pv.z, v.x, v.z)) continue;
+      if (!pv || pv.wrecked || hypot(pv.x - v.x, pv.z - v.z) > CHASE.boloRange || !this.clear(pv.x, pv.z, v.x, v.z)) continue;
       who = u;
       break;
     }
     if (!who) {
       for (const o of this.crews?.officers ?? []) {
-        if (o.down || Math.hypot(o.x - v.x, o.z - v.z) > CHASE.boloRange || !this.clear(o.x, o.z, v.x, v.z)) continue;
+        if (o.down || hypot(o.x - v.x, o.z - v.z) > CHASE.boloRange || !this.clear(o.x, o.z, v.x, v.z)) continue;
         who = { id: o.unit, vehicle: o };
         break;
       }
@@ -569,7 +570,7 @@ export class PoliceChase {
     const v = r.myVehicle?.();
     const vx = v ? Math.sin(v.heading) * v.speed : r.avatar?.vx ?? 0;
     const vz = v ? -Math.cos(v.heading) * v.speed : r.avatar?.vz ?? 0;
-    if (!(Math.hypot(vx, vz) > 3) || Math.hypot(p.x - rep.x, p.z - rep.z) > CHASE.callerSight) return [];
+    if (!(hypot(vx, vz) > 3) || hypot(p.x - rep.x, p.z - rep.z) > CHASE.callerSight) return [];
     return [vx, vz];
   }
 
@@ -598,7 +599,7 @@ export class PoliceChase {
     let best = null, bd = Infinity;
     for (const q of this._civilians()) {
       if (q.state === 'down' || q.state === 'gone' || q.child) continue;
-      const d = Math.hypot(q.x - x, q.z - z);
+      const d = hypot(q.x - x, q.z - z);
       if (d < bd && (d <= c.hear || (d <= c.see && this.clear(q.x, q.z, x, z)))) { best = q; bd = d; }
     }
     return best;
@@ -608,7 +609,7 @@ export class PoliceChase {
     let best = null, bd = Infinity;
     for (const u of this.roam.systems?.police?.units ?? []) {
       if (!activePolice(u)) continue;
-      const d = Math.hypot(u.vehicle.x - x, u.vehicle.z - z);
+      const d = hypot(u.vehicle.x - x, u.vehicle.z - z);
       if (d < bd) { best = u; bd = d; }
     }
     return best;
@@ -764,7 +765,7 @@ export class PoliceChase {
     const host = r.systems.authority === 'host';
     for (const rep of this.desk.step(dt)) this._apply(rep);
     const v = r.myVehicle();
-    const speed = v ? Math.hypot(v.speed, v.lat ?? 0) : Math.hypot(r.avatar?.vx ?? 0, r.avatar?.vz ?? 0);
+    const speed = v ? hypot(v.speed, v.lat ?? 0) : hypot(r.avatar?.vx ?? 0, r.avatar?.vz ?? 0);
     const heading = v ? v.heading : p.heading;
     const vx = v ? Math.sin(v.heading) * v.speed : r.avatar?.vx ?? 0;
     const vz = v ? -Math.cos(v.heading) * v.speed : r.avatar?.vz ?? 0;
@@ -931,7 +932,7 @@ export class PoliceChase {
     h.step(dt, live ? { x: p.x, z: p.z, vx, vz, known } : null, (x, z) => r.world.heightAt(x, z), covered);
     this.heliSees = !h.leaving && h.sees && live && !p.protected;
     if (wasSeeing && !this.heliSees && live && stars > 0) this.scanner.say('heliLost', { street: this.places.radioStreet(p.x, p.z) });
-    if (h.leaving && Math.hypot(h.x - p.x, h.z - p.z) > 700) this.heli = null;
+    if (h.leaving && hypot(h.x - p.x, h.z - p.z) > 700) this.heli = null;
   }
 
   _stepRoadblocks(dt, stars, live, v, speed) {
@@ -1031,7 +1032,7 @@ export class PoliceChase {
     const crews = this.crews;
     if (!crews) return;
     const spec = VEHICLES[v.kind] ?? VEHICLES.car;
-    const sp = Math.hypot(v.speed, v.lat ?? 0);
+    const sp = hypot(v.speed, v.lat ?? 0);
     if (sp < 3) return;
     const fx = Math.sin(v.heading), fz = -Math.cos(v.heading);
     for (const o of crews.officers) {
@@ -1154,7 +1155,7 @@ export class PoliceChase {
     const ground = world.heightAt(p.x, p.z);
     const aim = [p.x, (v ? (v.y ?? ground) + 0.95 : ground + 1.22), p.z];
     const dx = aim[0] - origin[0], dy = aim[1] - origin[1], dz = aim[2] - origin[2];
-    const d = Math.hypot(dx, dy, dz);
+    const d = hypot3(dx, dy, dz);
     const range = CHASE.shootRange[gun] ?? 40;
     if (d > range || d < 0.5) return false;
     if (!this.clear(origin[0], origin[2], aim[0], aim[2])) return false;
@@ -1163,8 +1164,8 @@ export class PoliceChase {
       if (q.state === 'down' || q.state === 'gone') continue;
       if (lineNear(origin, aim, q.x, q.z, 1.1)) return false;
     }
-    for (const o of this.crews?.officers ?? []) if (!o.down && lineNear(origin, aim, o.x, o.z, 0.9) && Math.hypot(o.x - origin[0], o.z - origin[2]) > 0.8) return false;
-    const speed = v ? Math.abs(v.speed) : Math.hypot(r.avatar?.vx ?? 0, r.avatar?.vz ?? 0);
+    for (const o of this.crews?.officers ?? []) if (!o.down && lineNear(origin, aim, o.x, o.z, 0.9) && hypot(o.x - origin[0], o.z - origin[2]) > 0.8) return false;
+    const speed = v ? Math.abs(v.speed) : hypot(r.avatar?.vx ?? 0, r.avatar?.vz ?? 0);
     const sway = (CHASE.aimBase[gun] ?? 0.03) + d * 0.0008 + speed * 0.0032 + extraSway;
     const dir = [dx / d, dy / d, dz / d];
     const targets = this._targets(origin, range, v, ownCar);
@@ -1380,5 +1381,5 @@ function lineNear(a, b, x, z, r) {
   if (!(l2 > 0)) return false;
   const t = ((x - a[0]) * dx + (z - a[2]) * dz) / l2;
   if (t <= 0.04 || t >= 0.96) return false;
-  return Math.hypot(x - a[0] - dx * t, z - a[2] - dz * t) < r;
+  return hypot(x - a[0] - dx * t, z - a[2] - dz * t) < r;
 }

@@ -1,4 +1,4 @@
-import { SURFACE } from './config.js';
+import { SURFACE, groundCopy } from './config.js';
 
 export const SPRINGHILL_LAUNDRY_ID = 932;
 export const SPRINGHILL_LAUNDRY = 'springhill-laundry';
@@ -81,7 +81,7 @@ export function withSpringhillLaundryGround(grid,course,raw,contains) {
     if(raw[index]!==SURFACE.BUILDING) continue;
     const x=grid.x0+(i+.5)*grid.cell, z=grid.z0+(j+.5)*grid.cell;
     if (contains(x,z,wallOutline)) continue;
-    if (repaired===raw) repaired=raw.slice();
+    if (repaired===raw) repaired=groundCopy(raw);
     repaired[index]=SURFACE.PATH;
   }
   return repaired;

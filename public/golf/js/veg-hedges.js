@@ -520,7 +520,7 @@ export function createThickets(world, ctx, common, { canopyShadows = null, woode
       const key = ci * 100003 + cj;
       let data = chunks.get(key);
       if (!data || stale.has(key)) {
-        if (now() - start <= budgetMs) data = chunk(ci, cj);
+        if (now() - start < budgetMs) data = chunk(ci, cj);
         else { complete = false; if (!data) continue; }
       }
       for (let k = 0; k < data.length && count < capacity; k += 6) {
@@ -565,7 +565,7 @@ export function createThickets(world, ctx, common, { canopyShadows = null, woode
       if (eyeHeight > 120) { mesh.visible = false; return; }
       const moved = (x - lastX) ** 2 + (z - lastZ) ** 2;
       if (moved < 64 && !pending) { mesh.visible = mesh.count > 0; return; }
-      pending = !fill(x, z, moved === Infinity ? Infinity : 3); // the first time everything at once
+      pending = !fill(x, z, moved === Infinity ? Infinity : moved > 150 * 150 ? 0 : 3); // as in grass.js createTallGrass
       lastX = x; lastZ = z;
     },
     /** Forget cached chunks (the cover map changed). */

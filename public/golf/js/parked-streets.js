@@ -192,7 +192,8 @@ export function parkingClearance(course, streetItems) {
   const points = keyPoints(course);
   return (v) => {
     for (const [x, z, clear] of grid.near(v.x, v.z, 10)) if (bodyDistance(v, x, z) < clear) return false;
-    return points.every(([x, z]) => bodyDistance(v, x, z) >= KEEP_CLEAR);
+    // No body reaches 12 m from its middle, so most points are out of the question at a glance.
+    return points.every(([x, z]) => Math.abs(x - v.x) > KEEP_CLEAR + 12 || Math.abs(z - v.z) > KEEP_CLEAR + 12 || bodyDistance(v, x, z) >= KEEP_CLEAR);
   };
 }
 

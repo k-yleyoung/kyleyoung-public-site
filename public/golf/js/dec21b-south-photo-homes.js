@@ -587,9 +587,6 @@ const light = [
   // White lap house with maroon doors and panels, a full porch on white posts, steep dark grey roof (1542).
   [1057860507, { street: 'Keith Avenue', camera: [-201.88, 3484.1], views: [1542, 1476],
     style: { wall: 'siding', wallColour: '#eeeeea', roofColour: '#55575a', trim: '#f2f1ed', door: '#6b2329', garage: { type: 'none' }, porch: 'full', porchPosts: '#f2f1ed', shutters: null, chimney: 'none', dormers: { count: 0 } } }],
-  // Not a house: a blue steel building, light blue trim, white steel roof (1261).
-  [854345870, { street: 'Walnut Street', camera: [-43.2, 2394.94], views: [1261], from: 'house', kind: 'industrial',
-    style: { wall: 'metal', wallColour: '#7389ab', roofColour: '#dfe1e0', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#a9bdd6', door: '#e9e9e5', garage: { type: 'none' }, chimney: 'none' } }],
   // Not a house: a dark blue-grey steel shop with a wide door in the same colour and a white man door, white steel roof (1216, 750, 751).
   [995114208, { street: 'Page Street', camera: [-263.02, 2463.43], views: [1216, 750, 751], from: 'house', kind: 'industrial',
     style: { wall: 'metal', wallColour: '#5c6f85', roofColour: '#dcdedd', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#5c6f85', door: '#ecebe7', garage: { type: 'attached', doors: 1, wide: true, colour: '#5c6f85' }, chimney: 'none' } }],

@@ -2,6 +2,8 @@
 // Here it is kept as 16 m squares: a uniform one is a number in the index, only the others keep their 256 codes (10 MB).
 // Packing takes a few dozen short steps in quiet frames; until it is done, and in the tests, the plain grid answers.
 
+import { discard } from './config.js';
+
 const BITS = 4, SIZE = 1 << BITS, MASK = SIZE - 1, AREA = SIZE * SIZE, PLAIN = 256;
 
 export class SurfaceTiles {
@@ -43,6 +45,7 @@ export class SurfaceTiles {
     if ((this.used + 1) * AREA > this.cells.length) {
       const grown = new Uint8Array(this.cells.length + 4096 * AREA);
       grown.set(this.cells);
+      discard(this.cells);
       this.cells = grown;
     }
     const n = this.used++;

@@ -15,6 +15,7 @@
  * civilian takes to call; discover: seconds until it is found with no witness (null: never);
  * label: plain-language dispatch text. Codes are kept to the plain language most dispatchers use.
  */
+import { hypot } from './object-shape.js';
 export const CRIMES = Object.freeze({
   gunshot: Object.freeze({ points: 4, see: 70, hear: 110, delay: [3, 7], discover: null, label: 'shots fired' }),
   brandish: Object.freeze({ points: 8, see: 25, hear: 0, delay: [6, 12], discover: null, label: 'a person with a gun' }),
@@ -130,12 +131,12 @@ export function witnessesOf(kind, x, z, { civilians = [], officers = [], clear =
     if (!q || q.state === 'down' || q.state === 'gone' || !finite(q.x) || !finite(q.z)) continue;
     const dx = q.x - x, dz = q.z - z;
     if (Math.abs(dx) > Math.max(c.see, c.hear) || Math.abs(dz) > Math.max(c.see, c.hear)) continue;
-    const d = Math.hypot(dx, dz);
+    const d = hypot(dx, dz);
     if (d <= c.hear || (d <= c.see && clear(q.x, q.z, x, z))) { civ++; nearest = Math.min(nearest, d); }
   }
   for (const o of officers) {
     if (!o || !finite(o.x) || !finite(o.z) || o.down) continue;
-    const d = Math.hypot(o.x - x, o.z - z);
+    const d = hypot(o.x - x, o.z - z);
     if (d <= c.hear || (d <= DESK.officerRange && clear(o.x, o.z, x, z))) { cops++; nearest = Math.min(nearest, d); }
   }
   return { civilians: civ, officers: cops, nearest };
@@ -190,7 +191,7 @@ export class CrimeDesk {
     // A 911 call arriving after the incident was already reported is about that incident: it joins
     // it (and fills in the car if the first report had none) instead of filing a second report.
     if (by === 'caller' && immediate) {
-      const old = this.filed.find((f) => f.kind === k && f.offender === offender && Math.hypot(f.x - x, f.z - z) < DESK.merge && this.time - f.t <= DESK.late);
+      const old = this.filed.find((f) => f.kind === k && f.offender === offender && hypot(f.x - x, f.z - z) < DESK.merge && this.time - f.t <= DESK.late);
       if (old) {
         if (car && !old.vehicle) { old.vehicle = car; old.described = true; }
         return { status: 'merged', delay: 0, points: 0 };
@@ -198,7 +199,7 @@ export class CrimeDesk {
     }
     const due = this.time + delay;
     // Merge with a pending call about the same thing nearby: callers describe one incident.
-    const open = this.pending.find((p) => p.kind === k && p.offender === offender && Math.hypot(p.x - x, p.z - z) < DESK.merge);
+    const open = this.pending.find((p) => p.kind === k && p.offender === offender && hypot(p.x - x, p.z - z) < DESK.merge);
     if (open) {
       open.points += points * DESK.repeat;
       open.count++;
@@ -298,7 +299,7 @@ export class SearchArea {
       return this;
     }
     if (report) {
-      if (!this.active || Math.hypot(report[0] - this.x, report[1] - this.z) > this.r * 0.5) {
+      if (!this.active || hypot(report[0] - this.x, report[1] - this.z) > this.r * 0.5) {
         this.x = report[0];
         this.z = report[1];
         // A caller who saw which way the suspect went ([x, z, vx, vz]): the search drifts that way.
@@ -332,7 +333,7 @@ export class SearchArea {
   }
 
   contains(x, z) {
-    return this.active && Math.hypot(x - this.x, z - this.z) <= this.r;
+    return this.active && hypot(x - this.x, z - this.z) <= this.r;
   }
 
   /** Extra heat to remove this step (points), for a suspect out of sight beyond the circle. */
@@ -355,7 +356,7 @@ export function recklessNearPolice(car, cops, state, dt, clear = () => true) {
   state.t = Math.max(0, (state.t ?? 0) - (dt > 0 ? dt : 0));
   if (!car || state.t > 0 || !(Math.abs(car.speed) > 24)) return null;
   for (const c of cops) {
-    const d = Math.hypot(c.x - car.x, c.z - car.z);
+    const d = hypot(c.x - car.x, c.z - car.z);
     if (d < 55 && clear(c.x, c.z, car.x, car.z)) {
       state.t = 8;
       return 'reckless';
