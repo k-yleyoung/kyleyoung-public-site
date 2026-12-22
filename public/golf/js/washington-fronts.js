@@ -9,6 +9,7 @@ import { buildCherryBlock } from './cherry-corridor-fronts.js';
 import { Color, ShapeUtils, Vector2 } from 'three';
 import { buildCherryFront } from './cherry-fronts.js';
 import { pumpSheds } from './washington-district.js';
+import { buildFire, buildSalon, buildToro, buildWash } from './washington-photo-fronts.js';
 
 const ivory = 0xeee2cb,
   white = 0xecefe8,
@@ -368,52 +369,6 @@ function blockOffice(ctx) {
   sign.label(0.9, 3.8, 2.9, 0.61, 0.135, 'H&R BLOCK');
 }
 
-function serviceDoor(f, u, w, h, M, colour) {
-  f.panel(u - 0.08, -1.39, w + 0.16, h + 1.52, 0.042, shadow);
-  // Keep the shutter shader below its built-in residential glazing band.
-  // These service doors have a separate three-lite strip at their own height.
-  f.face(f.rect(u, -1.37, w, h + 1.37, 0.068), colour, M.SECTIONAL_GARAGE, 4, 4);
-  for (let k = 0; k < 3; k++)
-    f.window(u + 0.12 + (k * (w - 0.18)) / 3, h * 0.55, (w - 0.45) / 3, 0.47, 0.096, shadow, 1, 1, 0.25);
-  f.box(u - 0.17, h + 0.13, w + 0.34, 0.19, 0.18, 0.21, stone);
-}
-
-function wash(ctx) {
-  if (!ctx.near) return;
-  const { mat: M } = ctx;
-  for (const [x, z, w, n] of [
-    [112.86, 2125.05, 23.42, 5],
-    [113.52, 2141.4, 10.72, 2],
-  ]) {
-    const f = elevation(ctx, [x, z], [x, z - w]);
-    f.box(0, 3.91, w, 0.49, 0.12, 0.15, steel, M.METAL);
-    for (let j = 0; j < n; j++) {
-      const u = (w * j) / n;
-      serviceDoor(f, u + 0.5, w / n - 1, 3.36, M, 0xabaca6);
-      f.box(u + 0.19, -0.54, 0.13, 1.5, 0.66, 0.14, red, M.PLAIN, true);
-      f.panel(u + 0.1, 3.59, 0.36, 0.19, 0.06, white, M.PORCH_LAMP);
-    }
-  }
-  const f = elevation(ctx, [116.12, 2130.68], [116.11, 2125.06]);
-  f.door(0.62, 0, 1.18, 2.41);
-  f.window(2.12, 0.68, 2.92, 1.73, 0.14, white, 3, 1);
-  f.box(0.08, 3.04, 5.4, 1.18, 0.28, 0.29, red);
-  f.label(0.23, 3.25, 5.1, 0.73, 0.31, 'HORNET EXPRESS');
-  const post = elevation(ctx, [136, 2145.5], [136, 2140.5]);
-  post.box(2.3, -1, 0.4, 7.24, 0.06, 0.42, red, M.PLAIN, true);
-  post.box(0, 5.08, 5, 1.91, 0.12, 0.48, red, M.PLAIN, true);
-  post.label(0.15, 6.07, 4.7, 0.74, 0.15, 'HORNET EXPRESS');
-  post.label(0.51, 5.25, 3.98, 0.61, 0.15, 'TUNNEL WASH');
-  for (const side of [-1, 1])
-    for (let i = 0; i < 3; i++) {
-      const u = 2.5 + side * 0.25,
-        y = 7.04 + 0.21 * i,
-        v = u + side * (1.17 + i * 0.54);
-      const pts = [post.p(u, y, 0.05), post.p(v, y + 0.35, 0.05), post.p(v, y + 0.52, 0.05), post.p(u, y + 0.16, 0.05)];
-      post.face(side === 1 ? pts : pts.reverse(), red);
-    }
-}
-
 function store(ctx) {
   if (!ctx.near) return;
   const f = elevation(ctx, [100.78, 2224.41], [115.55, 2224.26]);
@@ -433,114 +388,6 @@ function store(ctx) {
   side.awning(1.1, 2.77, 9, blue);
 }
 
-function toro(ctx) {
-  const { mat: M } = ctx;
-  const f = elevation(ctx, [133.16, 2304.25], [133.17, 2294.31]);
-  f.box(0.31, 3.31, 9.3, 0.93, 2.96, 2.99, 0xd8b692, M.STUCCO, true);
-  for (const u of [0.31, 4.68, 9.05]) {
-    f.box(u, -0.9, 0.55, 4.25, 2.93, 0.53, shadow, M.PLAIN, true);
-    f.box(u - 0.06, -0.89, 0.67, 2.22, 3, 0.67, stone, M.STONE, true);
-  }
-  if (!ctx.near) return;
-  for (const [u, v] of [
-    [0.85, 4.68],
-    [5.23, 9.05],
-  ]) {
-    const base = (i) => 2.59 + 0.76 * Math.sin((Math.PI * i) / 12);
-    const x = (i) => u + ((v - u) * i) / 12;
-    for (let i = 0; i < 12; i++) {
-      const a = x(i),
-        b = x(i + 1),
-        y = base(i),
-        h = base(i + 1);
-      f.face([f.p(a, y, 2.96), f.p(b, h, 2.96), f.p(b, 3.4, 2.96), f.p(a, 3.4, 2.96)], 0xd8b692, M.STUCCO, 0.31, 0.7);
-      f.face([f.p(a, y, 2.97), f.p(b, h, 2.97), f.p(b, h + 0.12, 2.97), f.p(a, y + 0.12, 2.97)], ivory);
-      f.face([f.p(a, y, 2.49), f.p(b, h, 2.49), f.p(b, h, 2.97), f.p(a, y, 2.97)], stone);
-    }
-  }
-  f.panel(0, -0.66, f.L, 1.45, 0.041, stone, M.STONE);
-  f.door(1.17, 0.01, 1.65, 2.51);
-  for (let j = 0; j < 3; j++) f.arch(3.39 + j * 2.13, 0.79, 1.71, 2.13, 0.09, 0x253441, ivory);
-  f.panel(0.31, 4.13, 9.3, 0.11, 2.98, shadow);
-  f.label(2.1, 3.47, 5.72, 0.57, 3, 'EL TORO', '#aa2623');
-  for (const facade of [
-    elevation(ctx, [98.57, 2308.76], [122.44, 2308.76]),
-    elevation(ctx, [133.17, 2294.31], [98.57, 2294.31]),
-  ]) {
-    facade.panel(0, -0.69, facade.L, 1.44, 0.04, stone, M.STONE);
-    for (let i = 0; i < 6; i++) facade.arch(1 + i * 3.64, 0.75, 2.28, 2.37, 0.095, 0x37414b, ivory);
-  }
-  const sign = elevation(ctx, [125, 2300], [131, 2300]);
-  sign.box(0, 5.69, 6, 1.7, 0.24, 0.48, ivory, M.PLAIN, true);
-  sign.label(0.18, 5.87, 5.64, 1.3, 0.27, 'EL TORO', '#b82e21');
-  elevation(ctx, [131, 2300], [125, 2300]).label(0.18, 5.87, 5.64, 1.3, 0.27, 'EL TORO', '#b82e21');
-}
-
-function fire(ctx) {
-  if (!ctx.near) return;
-  const { mat: M } = ctx;
-  const f = elevation(ctx, [202.14, 2322.08], [236.23, 2321.78]);
-  for (let j = 0; j < 7; j++) {
-    const u = (f.L * j) / 7;
-    serviceDoor(f, u + 0.46, f.L / 7 - 0.92, 4.66, M, 0xbba992);
-    for (const x of [u + 0.25, u + f.L / 7 - 0.29]) f.box(x - 0.06, -1, 0.12, 2, 0.62, 0.12, red, M.PLAIN, true);
-    f.box(u + 0.04, 4.16, 0.32, 0.25, 0.21, 0.22, white, M.PORCH_LAMP);
-    f.label(u + 2.08, 5.23, 0.73, 0.65, 0.05, String(j + 1));
-  }
-  const east = elevation(ctx, [236.23, 2321.78], [236, 2294.78]);
-  const wing = elevation(ctx, [232.68, 2294.82], [232.37, 2260.84]);
-  for (const [wall, count] of [
-    [east, 4],
-    [wing, 8],
-  ]) {
-    for (let j = 0; j < count; j++) {
-      const u = 1.17 + j * 4.18;
-      wall.panel(u, 0.62, 1.61, 6.44, 0.063, shadow);
-      for (let i = 0; i < 2; i++) wall.window(u + 0.04, 0.72 + 3.4 * i, 1.53, 2.8, 0.081, shadow, 2, 2, 0.21);
-      wall.box(u - 0.06, 0.52, 1.73, 0.12, 0.22, 0.24, stone);
-    }
-  }
-  east.window(18.44, 0.12, 7.71, 4.45, 0.11, shadow, 6, 4, 0.19);
-  east.door(20.87, 0.1, 1.4, 2.59, 0.18);
-  east.door(22.27, 0.1, 1.4, 2.59, 0.18);
-  east.box(18, 3.06, 8.6, 0.27, 2.7, 2.72, shadow, M.METAL, true);
-  east.label(17.08, 5.23, 9.45, 0.77, 0.085, 'FIRE DEPARTMENT');
-  east.label(18.35, 6.16, 6.9, 0.52, 0.085, 'CHILLICOTHE');
-}
-
-function salon(ctx) {
-  if (!ctx.near) return;
-  const f = elevation(ctx, [81.48, 2327.55], [91.26, 2327.51]);
-  for (const y of [0.56, 3.48]) for (const u of [0.72, 6.89]) f.window(u, y, 2.13, 1.65, 0.1, white, 3, 2);
-  f.door(4.17, 0.02, 1.33, 2.28, 0.18, red);
-  f.box(3.1, -0.54, 3.5, 0.57, 1.62, 1.64, stone, ctx.mat.CONCRETE, true);
-  f.face([f.p(3.1, 2.41, 1.39), f.p(6.6, 2.41, 1.39), f.p(4.85, 3.62, 1.39)], red);
-  for (const [u, y, v, h] of [
-    [3.1, 2.41, 4.85, 3.62],
-    [4.85, 3.62, 6.6, 2.41],
-  ])
-    f.face([f.p(u, y, 1.39), f.p(v, h, 1.39), f.p(v, h, -0.02), f.p(u, y, -0.02)], red);
-  for (const u of [3.17, 6.41]) f.box(u, -0.71, 0.13, 3.21, 1.31, 0.13, white, ctx.mat.PLAIN, true);
-  f.label(3.78, 2.5, 2.14, 0.51, 1.42, 'IMAGES');
-  const e = elevation(ctx, [91.26, 2327.51], [91.24, 2321.28]);
-  for (let i = 0; i < 15; i++) {
-    const u = i * 0.325 + 0.08,
-      y = i * 0.19;
-    e.box(u, y - 0.07, 0.33, 0.15, 1.65, 1.49, red, ctx.mat.PLAIN, true);
-    e.box(u, y, 0.058, 0.97, 1.64, 0.058, red, ctx.mat.PLAIN, true);
-  }
-  e.box(4.95, 2.56, 1.28, 0.18, 1.65, 1.49, red, ctx.mat.PLAIN, true);
-  for (const u of [4.97, 6.13]) e.box(u, -0.75, 0.08, 4.43, 1.62, 0.08, red, ctx.mat.PLAIN, true);
-  e.box(4.95, 3.65, 1.28, 0.075, 1.65, 0.09, red, ctx.mat.PLAIN, true);
-  e.door(4.99, 2.74, 1.17, 2.24, 0.14, red);
-  const side = elevation(ctx, [94.71, 2321.27], [94.67, 2309.82]);
-  for (const u of [1.05, 4.76, 8.36]) side.window(u, 3.49, 1.93, 1.53, 0.1, white, 2, 2);
-  side.box(0.56, 1.41, 5.82, 1.13, 0.19, 0.21, red);
-  side.label(0.73, 1.63, 5.48, 0.69, 0.22, 'IMAGES SALON');
-  for (const y of [-0.18, 0.98])
-    e.face([e.p(0.08, y, 1.67), e.p(4.96, y + 2.85, 1.67), e.p(4.96, y + 3, 1.67), e.p(0.08, y + 0.15, 1.67)], red);
-}
-
 function shell(ctx, s) {
   const { mat: M, b, buf, top, near, floor } = ctx;
   const shape = b.poly.map((p) => new Vector2(...p));
@@ -553,12 +400,8 @@ function shell(ctx, s) {
     locustRow: [s.tint, M.BRICK],
     civic: [s.tint, M.BRICK],
     square: [s.tint ?? masonry[s.i % 8], M.VARIEGATED_BRICK],
-    wash: [brick, M.VARIEGATED_BRICK],
-    fire: [0x884838, M.VARIEGATED_BRICK],
     heaven: [0xceae86, M.STUCCO],
-    toro: [0xd4ae87, M.STUCCO],
     block: [0xd6d8d4, M.SIDING],
-    images: [0x939398, M.BLOCK],
   }[s.kind];
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i],
@@ -579,6 +422,7 @@ function shell(ctx, s) {
   }
 }
 
+const photoFronts = { wash: buildWash, toro: buildToro, images: buildSalon, fire: buildFire };
 export function buildWashingtonFront(buf, b, site, { ground, lod, style, mat }) {
   const signs = [],
     before = buf.triangles,
@@ -598,9 +442,10 @@ export function buildWashingtonFront(buf, b, site, { ground, lod, style, mat }) 
     if (site.key !== 'bank') shell(ctx, site);
     buildCherryBlock(ctx, site, elevation);
   } else if (site.kind === 'bp' || site.kind === 'mfa') canopy(ctx, site.kind === 'bp');
+  else if (photoFronts[site.kind]) photoFronts[site.kind](ctx, elevation);
   else {
     shell(ctx, site);
-    const build = { square, block: blockOffice, wash, heaven: store, toro, images: salon, fire };
+    const build = { square, block: blockOffice, heaven: store };
     if (site.cherry) buildCherryFront(ctx, site, elevation);
     else build[site.kind](ctx, site);
   }

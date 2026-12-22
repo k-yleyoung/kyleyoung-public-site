@@ -92,12 +92,17 @@ test('Locust front faces wind outward with world-metre UVs and west-facing signs
   } };
   const out = buildSeasonsFront(buf, building, { ground: 2, mat: { PLAIN: 0 } });
   // Nothing on the west storefront faces east, except awning soffits facing down.
-  for (const { n, cx } of normals) if (cx < 280) assert.ok(n[0] <= 0.02 || n[1] < 0, `east-facing face at x=${cx}`);
+  // Farther back the roofs fall to the east and two rear walls face it.
+  for (const { n, cx } of normals) if (cx < 262) assert.ok(n[0] <= 0.02 || n[1] < 0, `east-facing face at x=${cx}`);
   assert.ok(normals.some(f => f.cx > 289 && f.n[0] > 0), 'rear wall faces +X');
   assert.ok(normals.some(f => f.n[2] < -0.99 && f.cx > 270), 'north end faces -Z');
   assert.ok(normals.some(f => f.n[1] > 0 && f.pts[0][1] > 11), 'roof faces up');
+  // Photo 2166 and the LiDAR: three storeys at Clay Street, one at the south end.
+  const roof = z => Math.max(...normals.filter(f => f.n[1] > 0.9 && f.pts.every(q => Math.abs(q[2] - z) < 8 && q[0] < 292)).flatMap(f => f.pts.map(q => q[1] - 2)));
+  assert.ok(roof(1856) > 14 && roof(1918) < 7);
+  assert.ok(out.signs.some(sg => sg.text === 'WENZEL’S' && sg.corners[0][0] > sg.corners[1][0]), 'ghost sign reads from the north');
   // Vertical faces use ground-relative metres for V.
-  for (const f of normals) if (Math.abs(f.n[1]) < 1e-4) f.uv.forEach(t => assert.ok(t[1] >= -1e-6 && t[1] <= 9.6));
+  for (const f of normals) if (Math.abs(f.n[1]) < 1e-4) f.uv.forEach(t => assert.ok(t[1] >= -1.21 && t[1] <= 14.8));
   // Front wall closes the storefront/upper-floor seam (no gap 3.3-3.55).
   assert.ok(normals.some(f => f.n[0] < 0 && Math.min(...f.pts.map(q => q[1])) <= 2 + 3.15 && Math.max(...f.pts.map(q => q[1])) >= 2 + 3.55));
   const sign = out.signs.find(sg => sg.text === 'Joyful Seasons');

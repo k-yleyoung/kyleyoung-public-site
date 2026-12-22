@@ -104,9 +104,9 @@ test('surveyed walks carry the street lamps and obsolete roof peaks no longer sp
 
 test('photo-specific landmarks have distinct silhouettes, signs and entrances', () => {
   const fire = mesh(building('fire'));
-  assert.ok(fire.signs.some((s) => s.text === 'FIRE DEPARTMENT'));
-  assert.equal(fire.signs.filter((s) => /^\d$/.test(s.text)).length, 7);
-  assert.equal(fire.buf.mat.filter((m) => m === MAT.SECTIONAL_GARAGE).length, 28);
+  // 1352, 1356: raised letters by the door; the seven engine doors carry small lights and no numbers.
+  assert.deepEqual(fire.signs.map((s) => s.text), ['FIRE', 'DEPARTMENT']);
+  assert.equal(mesh(building('fire'), 'far').buf.mat.filter((m) => m === MAT.GARAGE).length, 28);
   assert.ok(mesh(building('block')).buf.mat.includes(MAT.SHINGLE));
   for (const [kind, text] of [
     ['wash', 'HORNET EXPRESS'],
