@@ -1257,8 +1257,8 @@ export function atExit(layout, x, z) {
   return !!exit && finite(x, z) && Math.hypot(x - exit.x, z - exit.z) <= INTERIOR.exitReach;
 }
 
-/** A roof on posts, or a billboard: there is no room under it to walk into. */
-export const roofOnly = (building) => building?.kind === 'carport' || building?.kind === 'pavilion' || building?.name === 'Billboard';
+/** A roof on posts, or a billboard: there is no room under it to walk into (unless somebody bought it as a home before that was so). */
+export const roofOnly = (building) => !building?.ownedHome && (building?.kind === 'carport' || building?.kind === 'pavilion' || building?.name === 'Billboard');
 
 /**
  * May a player go into this building? Protected facilities and malformed or undersized
