@@ -36,6 +36,9 @@ const BACK_FINISH = {
   kitchen: { wall: 0xe6e7e3, floor: [0x9c5a44, 'tiles'], ceiling: 'grid', wains: { h: 1.4, colour: 0xf2f2ee, pattern: 'tile', cap: 0xd8d8d2 } },
   store: { wall: 0xd9d6cb, floor: [0xa8a59d, 'slab'], ceiling: 'grid' },
   court: { floor: [0x6b3f36, 'carpet'] },
+  guest: { wall: 0xe6d3a4, floor: [0x39435a, 'carpet'], ceiling: 'plaster', trim: 0x5a3a26, windows: 'office' },
+  vault: { wall: 0xc9ccce, floor: [0x8f9294, 'slab'], ceiling: 'grid' },
+  studio: { wall: 0x5b6470, floor: [0x3f444b, 'carpet'], ceiling: 'grid', trim: 0x2b2f33 },
 };
 function finishOf(place, room, i) {
   const f = place.finish, use = room.use ?? room.name ?? '';
@@ -44,7 +47,9 @@ function finishOf(place, room, i) {
   if (isMain(place, room, i)) return f;
   if (/hallway/.test(use)) return { ...f, brick: null, accent: null };
   if (/office/.test(use)) return place.base === 'civic' ? { ...BACK_FINISH.office, wains: { h: 1, colour: 0xddd2b8, pattern: 'panel', cap: 0xe9e0c9 } } : BACK_FINISH.office;
+  if (/guest|resident/.test(use)) return place.finish.trim === 0x6a5038 ? BACK_FINISH.guest : { ...BACK_FINISH.guest, wall: f.wall, floor: [0x5a5f58, 'carpet'] };
   if (/exam/.test(use)) return BACK_FINISH.exam;
+  if (/vault|studio/.test(use)) return BACK_FINISH[use];
   if (/kitchen|bakery/.test(use)) return BACK_FINISH.kitchen;
   if (/service bay|tool room|cutting/.test(use)) return { ...BACK_FINISH.store, ceiling: 'deck' };
   return BACK_FINISH.store;

@@ -45,7 +45,7 @@ import { getIn, getOut, boardingPose, boardingDoor, stillOutside, lowSeat } from
 import { buildLanes, Traffic } from './traffic.js';
 import { streetStopSigns } from './streetkit.js';
 import { buildWalkways, Peds, pedestrianAnimation, pedestrianLook, pedestrianMover, STAGGER_SECONDS } from './peds.js';
-import { layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess } from './interiors.js';
+import { layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess, roofOnly } from './interiors.js';
 import { stairLanding } from './dale-interior.js';
 import { respawnPoint, MAX_HEALTH, WEAPONS, fire, vehicleHitDamage, canDamage, combatWorld, noCombatZoneAt, bodyPart } from './combat.js';
 import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, activePolice } from './wanted.js';
@@ -295,7 +295,7 @@ export class Roam {
     this.vehicles = new Map();
     this.buildVehicles();
     this.doors = this.course.buildings.flatMap((b) => {
-      if (b.closed === true && !b.roomDoor) return [];
+      if ((b.closed === true && !b.roomDoor) || roofOnly(b)) return [];
       const exit = exteriorAccess(b, this.env);
       if (!exit && !(Array.isArray(b.door) && b.door.length >= 3 && b.door.every(Number.isFinite))) return [];
       const [x, z, outward] = exit ?? exitPoint(b);

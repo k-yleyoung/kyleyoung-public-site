@@ -23,7 +23,7 @@ import { SERVICE_VENUES, serviceVenue } from './service-venues.js';
 import { serviceFurniture } from './service-venue-layout.js';
 import { storefrontFor } from './storefronts.js';
 import { arcadeTenant, retailFurniture } from './retail.js';
-import { placeBands, placeFor, placeFurniture, typedFinish, typedFurniture } from './place-rooms.js';
+import { knownTrade, placeBands, placeFor, placeFurniture, typedFinish, typedFurniture } from './place-rooms.js';
 
 /** Interior tuning (metres). */
 export const INTERIOR = Object.freeze({
@@ -1049,6 +1049,7 @@ function reachable(layout) {
 
 function interiorKind(building) {
   const kind = building?.kind;
+  if (kind === 'house' && knownTrade(building)) return 'commercial'; // the inns and a few shops are houses on the map
   if (['house', 'garage', 'shed', 'apartments', 'commercial', 'industrial', 'civic', 'clubhouse'].includes(kind)) return kind;
   if (CLOSED_KINDS.has(kind)) return 'civic';
   return 'house';
@@ -1256,6 +1257,9 @@ export function atExit(layout, x, z) {
   return !!exit && finite(x, z) && Math.hypot(x - exit.x, z - exit.z) <= INTERIOR.exitReach;
 }
 
+/** A roof on posts, or a billboard: there is no room under it to walk into. */
+export const roofOnly = (building) => building?.kind === 'carport' || building?.kind === 'pavilion' || building?.name === 'Billboard';
+
 /**
  * May a player go into this building? Protected facilities and malformed or undersized
  * footprints are closed. A safe-zone buffer may cover nearby homes; the mapped building kind
@@ -1266,7 +1270,7 @@ export function atExit(layout, x, z) {
  */
 export function canEnter(world, building) {
   if (!building || !validPoly(building.poly)) return false;
-  if ((building.closed === true && !building.roomDoor) || CLOSED_KINDS.has(building.kind)) return false;
+  if ((building.closed === true && !building.roomDoor) || CLOSED_KINDS.has(building.kind) || roofOnly(building)) return false;
   if (polyArea(building.poly) < INTERIOR.minArea) return false;
   if (RESIDENTIAL_KINDS.has(building.kind)) return true;
   const center = centroid(building.poly);
