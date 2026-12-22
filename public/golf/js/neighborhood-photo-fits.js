@@ -308,10 +308,11 @@ survey('15th', [524.5, 729.96], [
   }],
   [670, [425, 426], {
     style: siding('#898d84', '#616361'),
-    add: [drain(.018), drain(.983), picture(.414, 2.09), sash(.133, 1.07, white),
-      porch(.071, .524, 2.66, 'gable', 4, { postWidth: .18, roofRise: .99 }),
+    add: [drain(.018), drain(.983), 
+      porch(.56, 1, 2.6, 'main', 3, { surveyedSupports: true, eave: 2.55, datum: 240.26, postWidth: .22, colour: '#efeeea', deckColour: '#b3b0a8' }), { ...sash(.79, .75, '#2c2c2c'), y: .75 }, { ...sash(.89, .75, '#2c2c2c'), y: .75 },
       door(.491, white, .79, 'left'), lamp(.552, 'left'), sash(.769, 1.48, white, .88, 1.07, 'left')],
     planting: [bush(.611, 1.24, 1.39, '#324229'), bush(.045, .71, .79, '#405435', 3.14)],
+    outline: [[510.3, 758.6], [523.8, 758.9], [524.1, 744.6], [516.48, 744.43], [516.43, 747.03], [510.45, 746.9]], fit: { roofOutline: [[510.3, 758.6], [523.8, 758.9], [524.1, 744.6], [510.5, 744.3]] },
   }],
 ]);
 
@@ -671,8 +672,9 @@ survey('Northwood Terrace',[-1191.3,1218.69],[
     style:{ ...siding('#e2dbc0','#776b60'),form:'ranch',storeys:1 },
     add:[sash(.189,1.16,coal),sash(.391,1.1,coal),{...picture(.73,2.26,.89,1.31),shutters:coal},drain(.97),
       door(.683,'#534636',.62,'left'),porch(.585,.781,1.29,'shed',2,{face:'left'}),lamp(.752,'left'),
-      sash(.227,.91,coal,.91,1.16,'left')],
-    planting:[...row([.076,.211,.385,.61,.752,.91],1.34,.84,'#506330'),bed(.715,3.79,.87,5,blush,1.59)],
+      sash(.227,.91,coal,.91,1.16,'left'),
+      { kind: 'gable-vent', face: 'front', u: .5, y: 3.9, w: .4, h: .4, colour: '#e2dbc0', gable: true }],
+    planting:[...row([.076,.211,.385,.61,.752,.91],1.34,.84,'#506330'),bed(.715,3.79,.87,5,blush,1.59)], fit: { parts: [{c: [-1212.62, 1220.13], w: 9, d: 7.2, angle: -0.0078, datum: 225.87, eave: 3.7, ridge: 5.75, type: 'gable', ridgeDir: 1.563, heading: 'compass', continuous: true}, {c: [-1205.92, 1220.07], w: 9, d: 6.6, angle: -0.0078, datum: 225.87, eave: 2.95, ridge: 4.8, type: 'gable', ridgeDir: 1.563, heading: 'compass', continuous: true}] },
   }],
 ]);
 
@@ -692,10 +694,9 @@ export function streetFitReach(b, streetReference) {
   return LONG_REACH_KINDS.has(b?.kind) && Number.isFinite(m) && m > 39 && m <= 75 ? m : 39;
 }
 
-export function applyStreetFit(b, survey) {
+export function applyStreetFit(b, survey, reach = streetFitReach(b, survey.streetReference)) {
   const { streetReference, planting, style, add = [], amend, keep = () => true } = survey;
   const [x, z] = streetReference.camera;
-  const reach = streetFitReach(b, streetReference);
   if (!b.poly?.some(([a, c]) => Math.hypot(a - x, c - z) < reach)) return b;
   if (survey.turnWalk && b.entryWalks?.[1]?.path?.length !== 5) return b;
   const existing = (b.fit?.features ?? []).filter(keep);
