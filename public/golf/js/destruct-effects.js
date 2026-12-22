@@ -1,5 +1,5 @@
 // The small stuff of destruction, drawn by DestructionView (destruct-view.js): grit and small rubble, wood splinters,
-// insulation tufts and roof shingles (one pool of boxes), window glass with glints and bullet holes; sparks and flashes
+// insulation tufts and roof shingles (one pool of boxes), window glass and bullet holes; sparks, flashes and glints
 // go into the town's one particle system. Every pool is a fixed set of instance slots reused in turn, so nothing is
 // allocated per frame; there are no scene lights (no shader recompiles) and no physics bodies, only ballistics
 // against the ground.
@@ -9,7 +9,6 @@ import { strikeSparks } from './effect-recipes.js';
 
 const GRIT_MAX = 720;
 const GLASS_MAX = 280;
-const GLINT_MAX = 40;
 const HOLE_MAX = 480;
 const GRAVITY = 9.8;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -22,22 +21,6 @@ const GRIT = {
   tuft: { size: [[0.07, 0.2], [0.05, 0.12], [0.07, 0.18]], drag: 2.4, grav: 0.22, rest: 0, life: [14, 22] },
   shingle: { size: [[0.3, 0.36], [0.012, 0.018], [0.22, 0.26]], drag: 0.35, grav: 1, rest: 0.15, life: [18, 28] },
 };
-
-/** A soft star (alpha in every channel, so it works as a map or an alphaMap) for glints. */
-function starTexture() {
-  const N = 64, data = new Uint8Array(N * N * 4);
-  for (let j = 0; j < N; j++) {
-    for (let i = 0; i < N; i++) {
-      const u = (i + 0.5) / N * 2 - 1, v = (j + 0.5) / N * 2 - 1, r = Math.hypot(u, v);
-      const core = Math.exp(-r * r * 9), rays = Math.exp(-Math.abs(u) * 26) * Math.max(0, 1 - Math.abs(v)) + Math.exp(-Math.abs(v) * 26) * Math.max(0, 1 - Math.abs(u));
-      const k = (j * N + i) * 4, a = clamp(core + 0.55 * rays * Math.max(0, 1 - r), 0, 1);
-      data[k] = data[k + 1] = data[k + 2] = data[k + 3] = Math.round(255 * a);
-    }
-  }
-  const tex = new THREE.DataTexture(data, N, N);
-  tex.needsUpdate = true;
-  return tex;
-}
 
 function instanced(geometry, material, count, name, shadow = false) {
   const mesh = new THREE.InstancedMesh(geometry, material, count);
@@ -83,12 +66,9 @@ export class DestructionEffects {
     this.glassMax = low ? 140 : GLASS_MAX;
     this.glassMesh = instanced(tri, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0.35, transparent: true,
       opacity: 0.62, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }), this.glassMax, 'destruction glass');
-    this.shards = slots(this.glassMax, () => ({ size: 0, axis: new THREE.Vector3(1, 0, 0), ang: 0, spin: 0, phase: 0, gy: 0, gx: Infinity, gz: Infinity, settled: false }));
+    this.shards = slots(this.glassMax, () => ({ size: 0, axis: new THREE.Vector3(1, 0, 0), ang: 0, spin: 0, phase: 0, gy: 0, gx: Infinity, gz: Infinity, settled: false, lit: false }));
     this.shardNext = 0;
     this.shardTop = 0;
-
-    this.flashMesh = instanced(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.star = starTexture(), transparent: true,
-      blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true }), GLINT_MAX, 'destruction glints');
 
     this.holeMesh = instanced(new THREE.CircleGeometry(1, 10), new THREE.MeshStandardMaterial({ roughness: 1, polygonOffset: true,
       polygonOffsetFactor: -3, polygonOffsetUnits: -4 }), HOLE_MAX, 'bullet holes');
@@ -97,7 +77,7 @@ export class DestructionEffects {
 
     this.arcs = [];
     this.soundAt = new Map();
-    for (const m of [this.gritMesh, this.glassMesh, this.flashMesh, this.holeMesh]) this.group.add(m);
+    for (const m of [this.gritMesh, this.glassMesh, this.holeMesh]) this.group.add(m);
   }
 
   /** The town's particles (effect-particles.js), null where there are none. */
@@ -171,7 +151,7 @@ export class DestructionEffects {
     p.vy = this.rand(-0.5, 1.2);
     p.size = this.rand(0.04, 0.2);
     p.axis.set(this.rng() - 0.5, this.rng() - 0.5, this.rng() - 0.5).normalize();
-    p.ang = this.rng() * 6.28; p.spin = this.rand(5, 16); p.phase = this.rng() * 6.28; p.gx = Infinity;
+    p.ang = this.rng() * 6.28; p.spin = this.rand(5, 16); p.phase = this.rng() * 6.28; p.gx = Infinity; p.lit = false;
     const tint = this.rand(0.85, 1);
     this.glassMesh.setColorAt(slot, this.v.set(0.78 * tint, 0.9 * tint, 0.92 * tint));
     this.glassMesh.instanceColor.needsUpdate = true;
@@ -259,7 +239,6 @@ export class DestructionEffects {
     this.stepGrit(dt);
     this.stepGlass(dt);
     this.stepArcs();
-    this.drawGlints();
     if (this.holesDirty) this.drawHoles();
   }
 
@@ -307,6 +286,7 @@ export class DestructionEffects {
   stepGlass(dt) {
     const mesh = this.glassMesh;
     const cam = this.dv.roam?.camera;
+    const P = this.particles, now = P ? this.dv.roam.time : 0;
     let any = false, glints = 0;
     for (let i = 0; i < this.shardTop; i++) {
       const p = this.shards[i];
@@ -326,26 +306,20 @@ export class DestructionEffects {
         }
       }
       // Glints: a shard catching the light as it turns, or as the camera moves past one lying on the ground.
-      if (cam && glints < 40 && Math.abs(p.x - cam.position.x) + Math.abs(p.z - cam.position.z) < 45) {
+      if (P && cam && glints < 24 && Math.abs(p.x - cam.position.x) + Math.abs(p.z - cam.position.z) < 45) {
         const k = p.settled ? Math.sin((cam.position.x * 0.8 + cam.position.z * 1.1) * 0.9 + p.phase * 7) : Math.sin(p.ang * 1.7 + p.phase);
-        const glint = Math.max(0, k) ** (p.settled ? 70 : 24);
-        if (glint > 0.2) { this.glint(p.x, p.y, p.z, p.size * 2.2 * glint, glints); glints++; }
+        const lit = k > (p.settled ? 0.985 : 0.95);
+        if (lit && !p.lit) { P.emit(FX.STAR, p.x, p.y + 0.02, p.z, p.vx, p.vy, p.vz, now, 0.07 + 0.08 * this.rng(), p.size * 0.8, p.size * 0.5, 0, 0, 0.55, 0.85, 1.05, 0.7 - 0.5 * P.uniforms.uNight.value, this.rng()); glints++; }
+        p.lit = lit;
       }
       const fade = Math.min(1, (p.life - p.age) / 1);
       this.q.setFromAxisAngle(p.axis, p.ang);
       this.m4.compose(this.v.set(p.x, p.y, p.z), this.q, this.s.set(p.size * fade, p.size * fade, p.size * fade));
       mesh.setMatrixAt(i, this.m4);
     }
-    this.glintCount = glints;
     mesh.count = this.shardTop;
     if (any) mesh.instanceMatrix.needsUpdate = true;
     else this.shardTop = 0;
-  }
-
-  glint(x, y, z, size, n) {
-    this.glints ??= Array.from({ length: 40 }, () => ({ x: 0, y: 0, z: 0, size: 0 }));
-    const g = this.glints[n];
-    g.x = x; g.y = y; g.z = z; g.size = size;
   }
 
   stepArcs() {
@@ -361,20 +335,6 @@ export class DestructionEffects {
       this.play(this.at, 'arc', 0.9);
       a.next = now + this.rand(0.08, 0.7) * (1 + 2.5 * age);
     }
-  }
-
-  drawGlints() {
-    const mesh = this.flashMesh, cam = this.dv.roam?.camera;
-    let n = 0;
-    if (cam) this.q.copy(cam.quaternion);
-    for (let i = 0; i < (this.glintCount ?? 0) && n < GLINT_MAX; i++) {
-      const g = this.glints[i];
-      this.m4.compose(this.v.set(g.x, g.y + 0.02, g.z), this.q, this.s.set(g.size, g.size, 1));
-      mesh.setMatrixAt(n, this.m4);
-      mesh.setColorAt(n++, this.v.set(1.4, 1.4, 1.3));
-    }
-    mesh.count = n;
-    if (n) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; }
   }
 
   drawHoles() {
@@ -406,8 +366,7 @@ export class DestructionEffects {
   }
 
   dispose() {
-    for (const m of [this.gritMesh, this.glassMesh, this.flashMesh, this.holeMesh]) { m.geometry.dispose(); m.material.dispose(); }
-    this.star?.dispose();
+    for (const m of [this.gritMesh, this.glassMesh, this.holeMesh]) { m.geometry.dispose(); m.material.dispose(); }
     this.group.removeFromParent();
   }
 }

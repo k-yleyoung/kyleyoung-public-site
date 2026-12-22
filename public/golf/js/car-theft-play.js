@@ -106,7 +106,6 @@ export class CarTheft {
     this.#owners(dt);
     this.hot.prune(r.time);
     this.#doors(dt);
-    this.view.step(dt);
     this.net.step(dt);
     if (r.player.mode === 'vehicle') return this.garage.step(dt, intent);
     this.garage.idle();
