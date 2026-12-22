@@ -161,3 +161,13 @@ test('no large flat clump cards cut through the crown: every leaf card is spray-
     assert.ok(largest > 0 && largest < .9, `${species.id} card diagonal ${largest.toFixed(2)}`);
   }
 });
+
+test('crowns are lit by the same clear-day sun and sky as the ground', async () => {
+  const { treeMaterials } = await import('../../public/golf/js/veg-tree-material.js');
+  const { GROUND_SUN, GROUND_AMBIENT } = await import('../../public/golf/js/terrain.js');
+  const band = [0, 80, 0, 1];
+  const materials = treeMaterials({ impostor: { texture: null, columns: 16 }, bands: { near: band, mid: band, trunk: band, far: band }, sunDirection: new Vector3(0, 1, 0) });
+  const u = materials.near.uniforms;
+  assert.deepEqual(u.uSunColor.value.toArray().map(v => +v.toFixed(4)), [...GROUND_SUN]);
+  assert.deepEqual(u.uAmbient.value.toArray().map(v => +v.toFixed(4)), [...GROUND_AMBIENT]);
+});

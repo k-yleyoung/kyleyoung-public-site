@@ -686,10 +686,12 @@ export function treeSkeleton(species, variant = 0, density = 1) {
     p.y = THREE.MathUtils.clamp(p.y, -.97, .97);
     let lobe = lobes[0], near = Infinity;
     for (const l of lobes) { const d = l.centre.distanceToSquared(p); if (d < near) { near = d; lobe = l; } }
-    // Below the middle, sprays hang out flat so their leaves face the ground.
-    const up = dir.y < 0 ? dir.clone().setY(dir.y * .2 - .15).normalize()
+    // Below the middle, sprays hang out and down, smaller: their leaves face the ground
+    // without one broad flat sheet showing from below.
+    const up = dir.y < 0 ? dir.clone().setY(dir.y * .6 - .1).normalize()
       : dir.clone().addScaledVector(new THREE.Vector3(0, 1, 0), .5).normalize();
-    clusters.push({ p, up, flex: 1, phase: lobe.phase, size: species.card * (1.1 + .45 * random()), out: dir.clone(), lobe });
+    const size = species.card * (1.1 + .45 * random()) * (dir.y < -.2 ? .8 : 1);
+    clusters.push({ p, up, flex: 1, phase: lobe.phase, size, out: dir.clone(), lobe });
   }
   return { branches, clusters, lobes, hull };
 }
@@ -889,12 +891,22 @@ class Builder {
   }
 }
 
-// Scale the template so its widest leaves reach x, z = +-1 and it stays within y -1..1.
-function normalize(geometry) {
+// Scale the template so its leaves fill the unit circle in plan, the surveyed crown radius,
+// and it stays within y -1..1. Fitting broadleaf crowns to a box instead let them reach 1.4
+// radii on their diagonals; only the tips of the outermost sprays (the last 2 % of leaf
+// corners, mostly the cut-out ends of their cards) now pass the radius. Conifers, already
+// round in plan and capped below their surveyed radius, keep the box fit. `fit` reuses
+// another level of detail's scale.
+function normalize(geometry, fit = null, round = true) {
+  const pos = geometry.attributes.position, nrm = geometry.attributes.normal, kind = geometry.attributes.aFoliage;
+  const reach = [];
+  for (let i = 0; i < pos.count; i++) if (kind.getX(i) > .5) reach.push(Math.hypot(pos.getX(i), pos.getZ(i)));
+  reach.sort((a, b) => a - b);
   geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox;
-  const sx = 1 / Math.max(-min.x, max.x, .2), sz = 1 / Math.max(-min.z, max.z, .2);
-  const pos = geometry.attributes.position, nrm = geometry.attributes.normal;
+  const widest = reach.length ? reach[Math.floor(reach.length * .98)] : Math.max(-min.x, max.x, -min.z, max.z);
+  const [sx, sz] = fit ?? (round ? [1 / Math.max(widest, .2), 1 / Math.max(widest, .2)]
+    : [1 / Math.max(-min.x, max.x, .2), 1 / Math.max(-min.z, max.z, .2)]);
   for (let i = 0; i < pos.count; i++) {
     pos.setX(i, pos.getX(i) * sx);
     pos.setZ(i, pos.getZ(i) * sz);
@@ -939,7 +951,36 @@ export function nearTreeGeometry(skeleton, species, lowDetail = false) {
     const seed = ((i * 0.6180339887) % 1);
     b.sprays(cl.p, cl.up, cl.size * (lowDetail ? 1.25 : 1), cell, outward, clusterLight(species, cl.p, cl.out), cl.flex, cl.phase, seed, 2, needle);
   });
-  return normalize(b.geometry());
+  if (!lowDetail && skeleton.hull.type === 'spheres') veil(b, skeleton, species, cell, needle);
+  return normalize(b.geometry(), null, !species.conifer);
+}
+
+// Near crowns spend what is left of their triangles on a veil of smaller sprays lying on the
+// leaf masses, most on the sides and underside a passer-by looks at: up close the masses'
+// faces then show leaf clumps with their own outlines, not flat planes.
+const NEAR_VEIL_BUDGET = 1900;
+function veil(b, skeleton, species, cell, needle) {
+  const { hull } = skeleton;
+  const room = Math.floor((NEAR_VEIL_BUDGET - b.index.length / 3) / 4);
+  const dir = new THREE.Vector3(), up = new THREE.Vector3();
+  let seed = (skeleton.clusters.length * 7919 + hull.spheres.length * 104729) % 2147483647 || 1;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let k = 0, made = 0; k < room * 3 && made < room; k++) {
+    // Even directions on the sphere (golden spiral), the top third skipped half the time:
+    // the outer sprays already crowd the sunlit top.
+    const y = 1 - 2 * (k + .5) / (room * 3), s = Math.sqrt(1 - y * y), az = k * 2.39996;
+    dir.set(s * Math.cos(az), y, s * Math.sin(az));
+    if ((y > .45 && random() < .6) || random() < .55) continue;
+    const reach = hullRadius(hull, dir);
+    if (reach <= 0) continue;
+    const p = hull.centre.clone().addScaledVector(dir, reach * (.98 + .08 * random()));
+    p.x = THREE.MathUtils.clamp(p.x, -1, 1); p.z = THREE.MathUtils.clamp(p.z, -1, 1);
+    p.y = THREE.MathUtils.clamp(p.y, -.97, .97);
+    // The sprays lean out from the mass, so they are seen face on from below and the side.
+    up.copy(dir).addScaledVector(new THREE.Vector3(0, 1, 0), .35).normalize();
+    b.sprays(p, up, species.card * (.75 + .3 * random()), cell, dir, clusterLight(species, p, dir) * .92, 1, random(), random(), 2, needle);
+    made++;
+  }
 }
 
 // Every other point of a branch: mid-distance limbs need only their bends.
@@ -951,7 +992,8 @@ function thin(branch) {
 
 const MID_BUDGET = 316;
 /** Mid model: leaders, a coarse crown hull and large clump cards on the sub-crowns. */
-export function midTreeGeometry(skeleton, species) {
+// `fit`: the near tree's scale, so the two levels of detail are the same size.
+export function midTreeGeometry(skeleton, species, fit = null) {
   const b = new Builder();
   const triangles = () => b.index.length / 3;
   for (const branch of skeleton.branches) if (branch.order === 0) b.tube(thin(branch), 3);
@@ -986,7 +1028,7 @@ export function midTreeGeometry(skeleton, species) {
       }
     });
   }
-  return normalize(b.geometry());
+  return normalize(b.geometry(), fit, !species.conifer);
 }
 
 /** Shared trunk: a ribbed root flare tapering into a gently bowed bole, 0..1 tall. */
@@ -1029,11 +1071,12 @@ export function speciesTemplates(lowDetail = false) {
   return SPECIES.map((species) => {
     const variants = lowDetail ? 1 : (species.conifer || species.envelope === 'round' ? 1 : 2);
     const skeletons = Array.from({ length: variants }, (_, v) => treeSkeleton(species, v, lowDetail ? .7 : 1));
+    const near = skeletons.map(s => nearTreeGeometry(s, species, lowDetail));
     return {
       species,
       skeletons,
-      near: skeletons.map(s => nearTreeGeometry(s, species, lowDetail)),
-      mid: midTreeGeometry(skeletons[0], species),
+      near,
+      mid: midTreeGeometry(skeletons[0], species, near[0].userData.unitScale),
     };
   });
 }

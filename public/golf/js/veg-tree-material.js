@@ -8,7 +8,7 @@
 //                  leaves) plus 16 x fire damage level (0..15, see setTreeBurn)
 import * as THREE from 'three';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
-import { ATMOSPHERE_GLSL, NOISE_GLSL } from './terrain.js';
+import { ATMOSPHERE_GLSL, GROUND_AMBIENT, GROUND_SUN, NOISE_GLSL } from './terrain.js';
 import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { VEG_SEASON_GLSL } from './veg-uniforms.js';
@@ -234,19 +234,15 @@ void main() {
     vec2 leafUv = vLeafUv;
     vec4 leaf;
     if (hull) {
-      // The leaf masses take their leaves from the crown's own space, projected three ways
-      // and blended by the mass's own normal (so no face is projected edge-on into streaks):
-      // one continuous skin of leaves over all the masses, with no seam or pinwheel where
-      // facets meet. A mirrored wave tiles the clump cell's dense middle about every 0.8 m.
+      // The leaf masses take their leaves from the crown's own space, projected in the plane
+      // of each face, so no face shows its leaves stretched into streaks; the faces' seams
+      // lie on their frayed edges. A mirrored wave tiles the clump cell's dense middle
+      // about every 0.8 m.
       vec2 cell = floor(vLeafUv * 4.) * .25;
-      vec3 q = vLocal * 1.25 + vSeed * 7.;
-      vec3 w = pow(abs(massN), vec3(4.));
-      w /= w.x + w.y + w.z;
-      vec4 lx = texture2D(tLeafAtlas, cell + .25 * (.28 + .44 * (1. - abs(mod(q.zy, 2.) - 1.))), -.35);
-      vec4 ly = texture2D(tLeafAtlas, cell + .25 * (.28 + .44 * (1. - abs(mod(q.xz, 2.) - 1.))), -.35);
-      vec4 lz = texture2D(tLeafAtlas, cell + .25 * (.28 + .44 * (1. - abs(mod(q.xy, 2.) - 1.))), -.35);
-      leaf = lx * w.x + ly * w.y + lz * w.z;
-      leaf.g = w.x > max(w.y, w.z) ? lx.g : w.y > w.z ? ly.g : lz.g;
+      vec3 faceN = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+      vec3 across = normalize(abs(faceN.y) < .9 ? cross(faceN, vec3(0., 1., 0.)) : cross(faceN, vec3(1., 0., 0.)));
+      vec2 q = vec2(dot(vLocal, across), dot(vLocal, cross(faceN, across))) * 1.25 + vSeed * 7.;
+      leaf = texture2D(tLeafAtlas, cell + .25 * (.28 + .44 * (1. - abs(mod(q, 2.) - 1.))), -.35);
       leafUv = vLocal.xz;
     } else {
       leaf = texture2D(tLeafAtlas, leafUv, -.35);
@@ -266,6 +262,9 @@ void main() {
       float turned = 1. - abs(dot(faceN, V));
       float cut = max(smoothstep(.42, .92, 1. - abs(dot(massN, V))),
                       (1. - smoothstep(0., .55, edge)) * smoothstep(.15, .75, turned));
+      // Up close a mass is no flat sheet: the gaps between its leaves open, showing the
+      // darker far side of the mass and the masses behind it, as in the photos of near crowns.
+      cut = max(cut, .55 * (1. - smoothstep(16., 40., dist)));
       if (leaf.r < cut * 1.15) discard;
       if (twig || id < .004) id = fract(sin(dot(floor(leafUv * 40.), vec2(12.9898, 78.233))) * 43758.5453);
       twig = false;
@@ -312,6 +311,8 @@ void main() {
                        + .25 * sin(dot(c, vec3(3.7, -2.9, 2.3)) + 1.3);
       pigment *= mix(.94, .66, gap);
       ao *= mix(.94, .72, gap) * mix(.74, 1.12, clump);
+      // The inside of a mass, seen through its gaps, is in the crown's own shade.
+      if (!gl_FrontFacing) ao *= .6;
       translucent *= .35;
     }
     if (uSnow > 0.) pigment = mix(pigment, vec3(.66, .71, .76), uSnow * smoothstep(.2, .9, normal.y) * .55);
@@ -441,8 +442,9 @@ export function treeMaterials({ shadowLeaves, leafAtlas, bark, impostor, canopyS
     ...canopyShadows?.uniforms,
     uTime: { value: 0 },
     uSunDir: { value: sunDirection },
-    uSunColor: { value: new THREE.Color(0.7, 0.66, 0.56) },
-    uAmbient: { value: new THREE.Color(0.4, 0.44, 0.48) },
+    // The same clear-day sun and sky as the ground (terrain.js), so crowns and lawns agree.
+    uSunColor: { value: new THREE.Color(...GROUND_SUN) },
+    uAmbient: { value: new THREE.Color(...GROUND_AMBIENT) },
     uFogColor: { value: new THREE.Color(0xb8d1e2) },
     uFogDensity: { value: 0.00088 },
     uSnow: { value: 0 }, uTwilight: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 },

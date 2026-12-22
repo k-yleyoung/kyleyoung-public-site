@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { atlasCell, makeLeafDetailTexture } from './veg-tree-models.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
-import { ATMOSPHERE_GLSL, sunDirection } from './terrain.js';
+import { ATMOSPHERE_GLSL, GROUND_AMBIENT, GROUND_SUN, sunDirection } from './terrain.js';
 import { VEG_SEASON_GLSL } from './veg-uniforms.js';
 import { SURFACE } from './config.js';
 
@@ -455,8 +455,9 @@ export function createThickets(world, ctx, common, { canopyShadows = null, cover
     uOutdoorCloud: canopyShadows?.uniforms?.uOutdoorCloud ?? common.uCloud ?? { value: 0 },
     tLeafAtlas: { value: atlas },
     uSunDir: { value: sunDirection() },
-    uSunColor: { value: new THREE.Color(0.7, 0.66, 0.56) },
-    uAmbient: { value: new THREE.Color(0.4, 0.44, 0.48) },
+    // The same clear-day sun and sky as the ground (terrain.js), so crowns and lawns agree.
+    uSunColor: { value: new THREE.Color(...GROUND_SUN) },
+    uAmbient: { value: new THREE.Color(...GROUND_AMBIENT) },
   };
   for (const name of ['uFogColor', 'uFogDensity', 'uSnow', 'uTwilight', 'uCloud', 'uNight']) uniforms[name] ??= { value: name === 'uFogColor' ? new THREE.Color(0xb8d1e2) : 0 };
   uniforms.uLowSun ??= { value: new THREE.Vector3(-.99, .105, -.139).normalize() };
