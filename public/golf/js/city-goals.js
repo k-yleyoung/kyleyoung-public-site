@@ -50,7 +50,7 @@ export const GOALS = Object.freeze([
     hint: 'Menu → Park Lane Circuit. Beat the bronze time through every gate.',
     done: (s) => s.circuits >= 1 },
   { id: 'escape', title: 'Shake a police chase', reward: 60,
-    hint: 'If police see you, break their line of sight, then leave the red search circle or get new plates at Prenger’s.',
+    hint: 'If police see you, break their line of sight, then leave the red search circle. Waples Street Body & Paint gives a car new plates for $40.',
     done: (s) => s.escapes >= 1 },
   { id: 'flight', title: 'Fly over Chillicothe', reward: 60, where: { place: 'airport' },
     hint: 'Menu → Town guide → Airport takes you straight up, or walk up to a parked plane at the airport and press E.',

@@ -29,7 +29,7 @@ export class TapeField {
     const key = active.run + ':' + active.stage;
     if (this.key !== key) {
       this.key = key;
-      Object.assign(this, { taken: 0, limit: 0, left: 0, tries: 0, heated: false, spoken: null });
+      Object.assign(this, { taken: 0, limit: 0, left: 0, tries: 0, heated: false, lent: null });
     }
     return this;
   }
@@ -40,6 +40,19 @@ export class TapeField {
     if (step[1] === 'record') return t.goals?.spots.get(step[0]) ?? null;
     if (step[1] === 'rush') return t.doors[step[0]] ? t.arrival(t.doors[step[0]]) : null;
     return null;
+  }
+
+  /** On foot with a drive ahead: June has a car for you, so nobody has to steal one. */
+  car() {
+    const { r } = this.town, jobs = r.streetJobs, p = r.player;
+    const held = r.vehicles?.get(this.lent);
+    if (held && !held.driver && !held.wrecked && Math.hypot(held.x - p.x, held.z - p.z) < 300) return held;
+    if (!jobs?.carNear || r.time < (this.lookAt ?? 0)) return null;
+    this.lookAt = r.time + 1;
+    const car = jobs.carNear('ride', [p.x, p.z]);
+    if (car) jobs.lendCar(car);
+    this.lent = car?.id ?? null;
+    return car ?? null;
   }
 
   still() {
@@ -68,6 +81,12 @@ export class TapeField {
         if (p.mode !== 'vehicle') return;
         own.limit = own.left = rushTime(this.town.atlas.routeFor(p, at)?.distance ?? Math.hypot(p.x - at[0], p.z - at[1]) * 1.3, own.tries);
         r.hud.showJobLine('June: “You have ' + clock(own.limit) + '. Go!”', 4);
+        return;
+      }
+      if (p.mode === 'down' || r.busted) {
+        // Knocked out or arrested: the next try starts with the next car, from wherever that leaves you.
+        own.limit = 0;
+        own.tries++;
         return;
       }
       const v = p.mode === 'vehicle' ? r.myVehicle() : null;
@@ -99,6 +118,12 @@ export class TapeField {
   objective(step, active, title) {
     const t = this.town, { r } = t, p = r.player, own = this.state(active);
     const base = { title, text: step[2], active: true, colour: COLOUR };
+    const lent = p.mode === 'foot' && (step[1] === 'shake' ? !r.heatState.level : step[1] === 'rush' && !own.limit) ? this.car() : null;
+    if (lent) {
+      const far = Math.hypot(p.x - lent.x, p.z - lent.z);
+      return { ...base, pos: [lent.x, lent.z], distance: far, detail: distanceText(far),
+        text: step[1] === 'rush' ? 'Get in the marked car. The clock starts when you do.' : 'Get in the marked car. The police are looking for the reel.' };
+    }
     if (step[1] === 'shake') return r.heatState.level && r.chase?.getaway ? { ...r.chase.getaway(), title } : base;
     const at = this.place(step);
     if (!at) return base;

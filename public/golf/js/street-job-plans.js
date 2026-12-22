@@ -101,6 +101,7 @@ export function situatedPlan(world, plan, id) {
     if (!extra || !legs.every(Number.isFinite)) return plan;
     stops = [...plan.stops.slice(0, -1), extra, to];
     length = plan.distance + legs[0] + legs[1] - legs[2];
+    if (length > plan.distance * 1.6 + 250) return plan; // by road it is not on the way at all
     limit = targetTime(plan.type, length, stops.length - 1);
   }
   return { ...plan, stops, distance: length, limit: Math.max(30, Math.round(limit * (rule.time ?? 1))), situation: id,

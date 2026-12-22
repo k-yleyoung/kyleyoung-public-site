@@ -2155,7 +2155,7 @@ export class Roam {
     for (const t of this.tees) if (near(t[0], t[1], 6)) out.push({ kind: 'golf', id: 'tee', x: t[0], z: t[1] });
     for (const start of this.golfStarts ?? []) if (near(start.x, start.z, 6)) out.push(start);
     for (const practice of this.golfPractice ?? []) if (near(practice.x, practice.z, 6)) out.push(practice);
-    const fare = this.streetJobs?.candidate(p, out.length); // street-jobs-view.js: a waiting rider, or another try
+    const fare = this.streetJobs?.candidate(p); // street-jobs-view.js: a waiting rider, or another try
     if (fare) out.push(fare);
     return out;
   }
@@ -2950,7 +2950,7 @@ export class Roam {
     const jobVisible = p.mode !== 'golf' && p.mode !== 'interior';
     const circuit = jobVisible && p.mode !== 'down' ? this.circuitObjective() : null;
     const streetJob = jobVisible ? this.streetJobs?.objective() : null;
-    const mainJob = streetJob?.active ? streetJob : circuit ?? this.town?.objective() ?? streetJob;
+    const mainJob = streetJob?.active || streetJob?.result ? streetJob : circuit ?? this.town?.objective() ?? streetJob;
     const help = jobVisible && (!mainJob || mainJob.personalRoute) ? this.roadside?.objective() : null;
     const first = !mainJob && jobVisible ? this.firstTeeObjective() : null;
     const atBoard = first && !this.teeFavor.unlocked && first.distance < 10 && this.target?.kind !== 'roadside';

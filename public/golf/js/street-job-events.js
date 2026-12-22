@@ -34,9 +34,9 @@ export function situationPay(id) {
 export function situationFor(id, type, completed, trips) {
   const open = IDS.filter((s) => SITUATIONS[s].types.includes(type) && trips >= SITUATIONS[s].from);
   if (!open.length || (!completed && trips < 2)) return null;
-  let seed = 0;
-  for (const c of id) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
-  return [...open, null][(seed + completed) % (open.length + 1)];
+  let seed = 2166136261;
+  for (const c of id) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0;
+  return [...open, null][((seed >>> 9) + completed) % (open.length + 1)];
 }
 
 // Said when the trip passes each share of the way. Riders talk; deliveries get the dispatcher.

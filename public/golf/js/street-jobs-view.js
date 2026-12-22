@@ -117,9 +117,14 @@ export class StreetJobs {
     const { r, run } = this;
     if (r.player.mode === 'vehicle' || run?.phase !== 'pickup') return;
     const [x, z] = run.stop.pos;
-    const mine = r.vehicles.get(r.lastRide);
-    if (mine && !mine.driver && streetJobVehicle(mine, run.plan.type) && metres(mine, [x, z]) < 60) return this.lendCar(mine);
-    this.lendCar(this.loaner && metres(this.loaner, [x, z]) < 90 ? this.loaner : this.spareCar(run.plan.type, [x, z]));
+    this.lendCar(this.carNear(run.plan.type, [x, z]));
+  }
+
+  /** A car to use near [x, z]: the one you came in, then the club pickup, then a parked one to lend. */
+  carNear(type, at) {
+    const mine = this.r.vehicles.get(this.r.lastRide);
+    if (mine && !mine.driver && !mine.wrecked && streetJobVehicle(mine, type) && metres(mine, at) < 60) return mine;
+    return this.loaner && metres(this.loaner, at) < 90 ? this.loaner : this.spareCar(type, at);
   }
 
   /** Yours to use from now on, this session. */
@@ -175,8 +180,8 @@ export class StreetJobs {
     return best;
   }
 
-  /** E beside a waiting rider or parcel takes the job; with nothing else about, E goes again after a failure. */
-  candidate(p, others = 0) {
+  /** E beside a waiting rider or parcel takes the job; with nothing else in reach, E goes again after a failure. */
+  candidate(p) {
     if (this.active || !this.available || p.mode !== 'foot' || this.startReason()) return null;
     for (const plan of this.offers()) {
       const [x, z] = plan.stops[0].contact;
@@ -185,8 +190,9 @@ export class StreetJobs {
       return { kind: 'mission', id: 'fare', fare: plan, x, z, reach: OFFER_REACH,
         label: (plan.type === 'ride' ? 'Drive ' + plan.rider + ' · ' : 'Take ') + plan.name + ' · $' + this.pays(trip)[0] };
     }
-    if (!others && this.retry && this.r.time < this.retry.until) {
-      return { kind: 'mission', id: 'retry', fare: this.retry.plan, x: p.x, z: p.z, reach: 1, label: 'Try ' + this.retry.plan.name + ' again' };
+    if (this.retry && this.r.time < this.retry.until) {
+      // Set at arm's length and more, so any door, car or person in reach comes first (roam-core.js pickInteraction).
+      return { kind: 'mission', id: 'retry', fare: this.retry.plan, x: p.x + 6.5, z: p.z, reach: 7, label: 'Try ' + this.retry.plan.name + ' again' };
     }
     return null;
   }
@@ -212,8 +218,9 @@ export class StreetJobs {
     this.retry = null;
     this.begin(retry.plan, retry.from);
     const [x, z] = this.run.stop.pos;
-    const car = r.vehicles.get(this.lent) ?? this.spareCar(retry.plan.type, [x, z]);
-    if (car && r.player.mode === 'foot') {
+    // At the wheel you keep your car and drive back to that stop; on foot you are put beside one there.
+    const car = r.player.mode === 'foot' ? r.vehicles.get(this.lent) ?? this.spareCar(retry.plan.type, [x, z]) : null;
+    if (car) {
       this.lendCar(car);
       const door = [doorPosition(car, 'left'), doorPosition(car, 'right')].find(([a, b]) => !r.env.blocked(a, b, 0.35) && !r.world.waterAt(a, b));
       if (door) {
@@ -321,6 +328,7 @@ export class StreetJobs {
     const honked = r.nextHornAt !== this.hornSeen;
     this.hornSeen = r.nextHornAt;
     const v = r.player.mode === 'vehicle' ? r.myVehicle() : null;
+    if (honked && v && !this.hailed && this.retry && r.time < this.retry.until && streetJobVehicle(v, this.retry.plan.type)) { void this.again(); return; }
     if (!v || Math.abs(v.speed) > 0.8) { this.hailed = null; return; }
     if (r.time < (this.hailAt ?? 0)) { if (honked && this.hailed) this.start(this.hailed); return; }
     this.hailAt = r.time + 0.4;
@@ -443,8 +451,9 @@ export class StreetJobs {
     const run = this.run;
     if (!this.active) {
       if (this.result && r.time < this.result.until) return this.result;
-      if (this.retry && r.time < this.retry.until && r.player.mode === 'foot' && !this.startReason()) {
-        const how = { pad: 'Press Y', touch: 'Tap Use' }[r.device] ?? 'Press E';
+      if (this.retry && r.time < this.retry.until && !this.startReason()) {
+        const how = r.player.mode === 'vehicle' ? { pad: 'Honk', touch: 'Tap the horn' }[r.device] ?? 'Honk (B)'
+          : { pad: 'Press Y', touch: 'Tap Use' }[r.device] ?? 'Press E';
         return { title: this.retry.plan.name, result: true, clock: streetJobTime(this.retry.until - r.time), colour: COLORS[this.retry.plan.type],
           text: how + ' to try again from ' + this.retry.plan.stops[this.retry.from.index].name + '.' };
       }
@@ -459,17 +468,21 @@ export class StreetJobs {
     const loaner = left ?? (pickup && !driving && r.player.mode !== 'vehicle' ? (lent && !lent.driver && !lent.wrecked ? lent : this.loaner) : null);
     const pos = loaner ? [loaner.x, loaner.z] : run.stop.pos;
     const direct = metres(r.player, pos);
+    const ride = run.plan.type === 'ride';
+    if (run.plan.hot && !pickup && !left && driving && r.heatState.level && r.chase?.getaway) {
+      // The parcel cannot be handed over yet: the card is about getting away (police-getaway.js).
+      const time = run.secondsLeft;
+      return { ...r.chase.getaway(), title: run.plan.name, clock: streetJobTime(Math.abs(time)) + (time >= 0 ? ' left' : ' late'), colour: COLORS.cargo };
+    }
     let navigation = null;
-    if (direct > STREET_JOB_RADIUS) {
+    if (direct > STREET_JOB_RADIUS && !(pickup && direct < 45)) { // across the lot needs no street route
       navigation = loaner ? r.town.atlas.routeFor(r.player, pos) : streetJobJourney(r.town.atlas, r.player, run.stop);
     }
     const guidance = driving && navigation?.street && direct > 22
       ? drivingInstruction(navigation, r.player.x, r.player.z, v.heading) : null;
-    const ride = run.plan.type === 'ride';
     let text;
     if (left) text = 'Get back in the car. ' + (ride ? run.plan.rider : 'The parcel') + ' waits ' + Math.ceil(STREET_JOB_AWAY - run.away) + ' s.';
     else if (loaner) text = 'Take the marked car, it is lent to you, or bring your own.';
-    else if (run.plan.hot && !pickup && r.heatState.level) text = 'Lose the police before the drop at ' + name + '.';
     else if (pickup && !driving) text = ride ? 'Get into a street car with a passenger seat.' : 'Get into a street car or truck.';
     else if (pickup && r.heatState.level) text = 'Lose police attention before pickup.';
     else if (run.hold > 0) text = pickup ? (ride ? 'Keep stopped while your rider boards.' : 'Keep stopped while the cargo loads.')

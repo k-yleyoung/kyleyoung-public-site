@@ -21,7 +21,8 @@ const TASKS = {
   phone: { keys: 'Press N to take out your phone.', pad: 'Hold up on the D-pad to take out your phone.', touch: 'Tap the phone button to take out your phone.' },
   map: { keys: 'Press M to open the city map.', pad: 'Press Start, then City map.', touch: 'Tap the minimap to open the city map.' },
   fare: { keys: 'Press E beside Nora at the bay, or stop in it and honk (B).', pad: 'Press Y beside Nora at the bay, or stop in it and honk.', touch: 'Tap Use beside Nora at the bay, or stop in it and honk.' },
-  slicedBread: 'Head downtown to the Sliced Bread welcome center.',
+  slicedBread: { keys: 'Drive downtown to the welcome center, or press M, pick it and ride a cab.', pad: 'Drive downtown to the welcome center, or open the map, pick it and ride a cab.',
+    touch: 'Drive downtown to the welcome center, or tap the minimap, pick it and ride a cab.' },
   townJob: 'Menu → Goals → Jobs lists the nearest job first.',
   golf: 'Play three holes from the first tee. The club pays by the hole.',
   escape: 'Get seen, get chased, get away. Alleys and lots hide you.',
@@ -369,9 +370,17 @@ export class CityGoals {
   }
 
   task(goal) {
-    if (goal.id === 'townJob') {
+    if (goal.where?.job) {
       const job = this.town.nearestJob?.();
       if (job) return 'Nearest: ' + job.name + ' at ' + job.place + ', $' + job.pay + '. Take it in Menu → Goals → Jobs.';
+    }
+    if (goal.where?.fare) {
+      const plan = this.r.streetJobs?.nearestOffer?.(this.r.player.x, this.r.player.z);
+      if (plan) {
+        const how = { pad: 'press Y', touch: 'tap Use' }[this.r.device] ?? 'press E';
+        return 'Nearest: ' + plan.name + ' at ' + plan.stops[0].name + ', $' + this.r.streetJobs.pays(this.r.streetJobs.trip(plan)).join('–$')
+          + '. Walk up and ' + how + ', or stop in the bay and honk.';
+      }
     }
     const t = TASKS[goal.id];
     if (!t) return goal.hint;
@@ -398,7 +407,7 @@ export class CityGoals {
     if (!goal || (goal.id === 'cora' && r.teeFavor && !r.teeFavor.unlocked)) return null; // First Tee Favor guides itself
     const index = GOALS.indexOf(goal) + 1;
     const pos = this.where(goal);
-    const base = { title: (idea ? (idea.day ? 'Today · ' : 'Next · ') : '') + goal.title, text: idea?.day || idea?.landmark ? goal.hint : this.task(goal),
+    const base = { title: (idea ? (idea.day ? 'Today · ' : 'Next · ') : '') + goal.title, text: idea?.day || idea?.landmark ? (goal.where?.fare || goal.where?.job ? this.task(goal) : goal.hint) : this.task(goal),
       active: true, personalRoute: true, colour: COLOUR, goal: goal.id };
     if (!pos) return { ...base, detail: this.progress(goal) ?? (index ? 'Goal ' + index + ' · $' : '$') + goal.reward };
     const direct = Math.hypot(p.x - pos[0], p.z - pos[1]);

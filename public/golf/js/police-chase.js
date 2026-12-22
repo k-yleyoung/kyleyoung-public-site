@@ -14,7 +14,7 @@
 // 911 calls with no crime or offender (the phone's `emergency-call`, 'shots heard', 'suspicious
 // person') go through `dispatchCall(x, z, {nature})` (see local/gameplay-dec12/police/NOTES.md).
 
-import { clearHeat, reportPoints, starsFor, heatForStars, HEAT, unitType, UNIT_TYPES, lineOfSight, activePolice } from './wanted.js';
+import { reportPoints, starsFor, heatForStars, HEAT, unitType, UNIT_TYPES, lineOfSight, activePolice } from './wanted.js';
 import { CRIMES, crimeKind, witnessesOf, CrimeDesk, SearchArea, SEARCH, recklessNearPolice, CALL_NATURES, callNature, reportVehicle, sameVehicle } from './police-crime.js';
 import { PursuitTactics } from './police-pursuit.js';
 import { RESPONSE, Places, chokepoints, chokeAhead, layoutRoadblock, Helicopter, HELI, spikeTyres } from './police-response.js';
@@ -24,7 +24,8 @@ import { fire, canFight, combatWorld, vehicleHitDamage } from './combat.js';
 import { drivebySway } from './combat-driveby.js';
 import { VEHICLES, puncture, wheelPoint } from './vehicle.js';
 import * as cmb from './roam-combat.js';
-import { LOSS_SHARE, PLATES, feeFor, getawayCard, platesStep } from './police-getaway.js';
+import { SHOPS } from './car-theft-shops.js';
+import { LOSS_SHARE, feeFor, getawayCard } from './police-getaway.js';
 import { PoliceView, liveryColour } from './police-view.js';
 import { PoliceHud } from './police-hud.js';
 import { PoliceAudio } from './police-audio.js';
@@ -719,49 +720,18 @@ export class PoliceChase {
     })?.catch?.(() => {});
   }
 
-  /** Prenger's forecourt, [x, z], once the town is up. */
-  get platesShop() {
-    const town = this.roam.town, door = town?.doors?.garage;
-    return door ? town.arrival(door) : null;
+  /** What the HUD shows someone police are after (city-goals-view.js, town-tape-field.js). */
+  getaway() {
+    return getawayCard(this, SHOPS.spray.at);
   }
 
-  /** The street route to it, refreshed once a second. */
+  /** The street route to the body shop, refreshed once a second. */
   shopRoute(shop) {
     const r = this.roam, c = this._shopRoute;
     if (c && this.time - c.t < 1) return c.nav;
     const nav = r.town?.atlas?.routeFor(r.player, [shop[0], shop[1]]) ?? null;
     this._shopRoute = { t: this.time, nav };
     return nav;
-  }
-
-  /** What the HUD shows someone police are after (city-goals-view.js, town-tape-field.js). */
-  getaway() {
-    return getawayCard(this, this.platesShop);
-  }
-
-  /** Out of sight at Prenger's: new plates and a coat of paint, and the call goes cold. No escape money for that. */
-  _stepPlates(dt, v, stars, seen) {
-    this.unseen = seen || !stars ? 0 : (this.unseen ?? 0) + dt;
-    if (!stars || !v || v.kind === 'heli' || v.wrecked) { this.platesHold = 0; return; }
-    const shop = this.platesShop;
-    if (!shop) return;
-    const r = this.roam;
-    const step = platesStep(this.platesHold ?? 0, dt, { stars, distance: Math.hypot(v.x - shop[0], v.z - shop[1]), speed: v.speed, unseen: this.unseen, cash: r.wallet?.cash ?? 0 });
-    this.platesHold = step.hold;
-    if (step.status === 'seen' && this.time - (this._platesSaid ?? -Infinity) > 8) {
-      this._platesSaid = this.time;
-      r.hud?.toast?.('Prenger’s won’t touch it with police looking. Lose them first.', 'bad');
-    }
-    if (step.status !== 'done') return;
-    const price = PLATES.price[stars];
-    this.bought = true;
-    clearHeat(r.heatState);
-    this.bolo.length = 0;
-    // A parked or traffic car changes colour; one of your own keeps the paint you chose.
-    if (!v.garageFinish && !v.licence) v.colour = [0x367998, 0xcc583e, 0x3a7260, 0xe0b143, 0x303848].find((c) => c !== v.colour);
-    r.sfx?.('door', 0.7);
-    r.hud?.showNotice?.('New plates at Prenger’s · -$' + price, 4);
-    this._charge(price, 'Plates and paint');
   }
 
   /** Lift everything (arrest, death, cold). */
@@ -809,8 +779,8 @@ export class PoliceChase {
       if (stars >= RESPONSE.shootStars && !this.weaponsFree) this.scanner.say('weaponsFree');
     }
     if (stars === 0 && this.stars > 0 && live) {
-      // Escape money is for a chase: police have to have seen you, and new plates do the job for you.
-      if (!this.outcome && this.contact && !this.bought) {
+      // Escape money is for a chase: police have to have seen you.
+      if (!this.outcome && this.contact) {
         this._rewardEscape(clamp(Math.max(this.peakStars, this.stars) | 0, 1, 5));
         r.town?.update?.({ type: 'police-shaken' })?.catch?.(() => {});
       }
@@ -818,7 +788,7 @@ export class PoliceChase {
       this._reset(true);
     }
     this.stars = stars;
-    if (!stars) { this.contact = this.bought = false; this.coldFrom = 0; }
+    if (!stars) { this.contact = false; this.coldFrom = 0; }
     else if (seen || this.heliSees) this.contact = true;
     if (stars > 0) this.peakStars = stars;
     else if (!this.outcome) this.peakStars = 0;
@@ -880,8 +850,6 @@ export class PoliceChase {
     if (!stars || seen || this.heliSees) heat.cool = 1;
     else if (this.search.contains(p.x, p.z)) heat.cool = 0.4;
     else heat.cool = this.search.outside >= SEARCH.outsideGrace ? 1 + SEARCH.outsideCool : 1;
-
-    if (live) this._stepPlates(dt, v, stars, seen || this.heliSees);
 
     // Escalation.
     this._stepHeli(dt, stars, live, vx, vz);

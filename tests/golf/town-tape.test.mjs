@@ -216,6 +216,27 @@ test('a race starts with the car, and a missed clock starts again with more time
   assert.equal(f.calls.length, 1);
 });
 
+test('a knockout in a race stops the clock, and June lends the next car', () => {
+  const f = field(['cinema', 'rush', '']);
+  const parked = { id: 'park:4', kind: 'suv', x: 20, z: 0 };
+  const lent = [];
+  f.r.vehicles = new Map([[parked.id, parked]]);
+  f.r.streetJobs = { carNear: () => parked, lendCar: (v) => lent.push(v.id) };
+  const card = () => f.own.objective(['cinema', 'rush', 'Race.'], { run: 'a', stage: 1 }, 'Town Voices');
+  assert.deepEqual(card().pos, [20, 0], 'on foot the marker is the car');
+  assert.deepEqual(lent, ['park:4']);
+  f.r.player.mode = 'vehicle';
+  f.r.car = { kind: 'car', x: 0, z: 0, speed: 12 };
+  f.run(3);
+  assert.ok(f.own.left > 0);
+  f.r.player.mode = 'down';
+  f.run(20);
+  assert.deepEqual([f.own.limit, f.own.tries], [0, 1], 'one try spent, no clock while you recover');
+  f.r.player.mode = 'vehicle';
+  f.run(0.2);
+  assert.equal(f.own.limit, rushTime(500, 1));
+});
+
 test('the police step ends when they lose you; an arrest sets it up again', () => {
   const f = field(['caseys', 'shake', '']);
   f.run(1);
