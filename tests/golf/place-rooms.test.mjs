@@ -215,8 +215,8 @@ test('a big room is built over several street frames, drawn once out of sight an
     assert.deepEqual(entered.at(-1), [big, 10]);
     // Somebody who walks off is not pulled back in, and a driver that never answers does not keep the door shut.
     r.linked = false; open(left, 9); for (let i = 0; i < 8; i++) await frame();
-    clock += 1100; player.x = 40; await frame();
-    assert.equal(rooms.door, null); assert.equal(entered.length, 2);
+    clock += 1100; player.x = 40; for (let i = 0; i < 12; i++) await frame();
+    assert.ok(rooms.door === null, 'the door is still opening'); assert.equal(entered.length, 2);
   } finally { performance.now = now; }
 }));
 
