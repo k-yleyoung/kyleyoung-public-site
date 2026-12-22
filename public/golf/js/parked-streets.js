@@ -93,6 +93,32 @@ export function streetClearance(roads) {
   };
 }
 
+/** Paving this shallow (m) from a street's edge to a wall is a sidewalk, not a lot. */
+export const FRONT_STRIP = 9;
+
+/** A test for the strip of paving between a building and the street it fronts, as along the downtown shops. */
+export function sidewalkStrip(world, roads) {
+  const grid = buckets(40);
+  for (const r of roads) {
+    if (r.kind === 'service' || r.kind === 'track') continue;
+    const reach = r.width / 2 + FRONT_STRIP;
+    for (let i = 0; i + 1 < r.pts.length; i++) {
+      const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1];
+      grid.add(Math.min(ax, bx) - reach, Math.min(az, bz) - reach, Math.max(ax, bx) + reach, Math.max(az, bz) + reach, [ax, az, bx, bz, r.width / 2]);
+    }
+  }
+  return (x, z) => {
+    for (const [ax, az, bx, bz, half] of grid.near(x, z, 0)) {
+      const dx = bx - ax, dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      const ox = x - ax - t * dx, oz = z - az - t * dz, far = Math.hypot(ox, oz), edge = far - half;
+      if (edge > FRONT_STRIP || far < 0.1) continue;
+      for (let d = 0.5; d <= FRONT_STRIP - edge; d += 0.5) if (world.buildingAt(x + ox / far * d, z + oz / far * d)) return true;
+    }
+    return false;
+  };
+}
+
 /** Whether two parked cars' bodies come within `margin` m (separating axes of the two rectangles). */
 export function bodiesOverlap(a, b, margin = 0.4) {
   const dx = b.x - a.x, dz = b.z - a.z;
@@ -236,6 +262,7 @@ export function lotParking(world, env, taken = []) {
   const course = world.course;
   if (!course?.outerEastAtlas || !world.streetSurfaceAt || !env) return [];
   const room = streetClearance((course.roads ?? []).filter(r => !['footway', 'path', 'steps', 'cycleway'].includes(r.kind)));
+  const strip = sidewalkStrip(world, (course.roads ?? []).filter(r => !['footway', 'path', 'steps', 'cycleway'].includes(r.kind)));
   const clear = keepClear(course);
   const placed = buckets(16);
   for (const v of taken) placed.add(v.x, v.z, v.x, v.z, v);
@@ -279,7 +306,7 @@ export function lotParking(world, env, taken = []) {
       const [fx, fz] = along ? [ux, uz] : [vx, vz];
       const flip = seed & 0x100000 ? 1 : -1;
       const heading = Math.atan2(fx * flip, -fz * flip);
-      if (crowded({ x, z, heading, kind }) || !lotFits(world, env, clear, room, kind, x, z, heading)) return;
+      if (crowded({ x, z, heading, kind }) || !lotFits(world, env, clear, room, kind, x, z, heading) || strip(x, z)) return;
       const v = newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: PAINTS[(seed >>> 4) % PAINTS.length] });
       placed.add(x, z, x, z, { x, z, heading, kind, lot: true });
       out.push(v);
