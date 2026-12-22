@@ -3,6 +3,7 @@
 // at all times — the only "reveal" is an outer capelet / boa / tailcoat that is peeled off and tossed.
 // Everything is built per call (no shared singletons) so disposeInterior() can release it all.
 import * as THREE from 'three';
+import { finish } from './stream-work.js';
 
 const TAU = Math.PI * 2;
 export const STAGE_TOP = 0.78;
@@ -630,10 +631,14 @@ function stageContacts(group, performers) {
   };
 }
 
-export function createRevue(layout = {}) {
+export function createRevue(layout) { return finish(revueSteps(layout)); }
+
+/** createRevue a performer at a time. */
+export function* revueSteps(layout = {}) {
   const venue = LOOKS[layout.nightclub] ? layout.nightclub : 'rail';
   const group = new THREE.Group(); group.name = `revue-${venue}`;
-  const performers = LOOKS[venue].map((look, i) => buildPerformer(look, i, venue));
+  const performers = [];
+  for (const [i, look] of LOOKS[venue].entries()) { performers.push(buildPerformer(look, i, venue)); yield; }
   performers.forEach((pf, i) => { pf.root.position.set(REVUE_POLES[i][0], STAGE_TOP, REVUE_POLES[i][1]); group.add(pf.root); });
   // Afterglow hits land hard on the beat; The Velvet Rail lingers between beats.
   const swing = venue === 'glow' ? -0.075 : venue === 'gilt' ? -0.02 : 0.06;

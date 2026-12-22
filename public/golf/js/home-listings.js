@@ -159,6 +159,7 @@ export function resolveHomes(world, { extra = [], env = worldEnv(world) } = {}) 
   const used = new Set();
   const add = (entry, b, owned) => {
     if (!b || used.has(b.id)) return;
+    if (owned) b.ownedHome = true; // place-rooms.js, interiors.js: whatever the building is to others, an older purchase stays this player's home
     const access = exteriorAccess(b, env);
     if (!access || !canEnter(world, b) || world.safeZoneAt?.(access[0], access[1])) return;
     used.add(b.id);

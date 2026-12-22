@@ -114,8 +114,8 @@ const DRIVEWAYS = new Map([
     widths: [4.0, 3.45, 3.25],
   }],
   [460569486, {
-    material: 'concrete', path: [[-602.1, 1270.6], [-602.2, 1266.4], [-602.4, 1256.85]],
-    widths: [4.7, 3.9, 4.1], alignGarage: true,
+    material: 'concrete', path: [[-599.4, 1270.6], [-601.9, 1264.1], [-604.5, 1256.95]],
+    widths: [4.7, 3.9, 3.4], alignGarage: true,
   }],
   [187596463, {
     material: 'concrete', path: [[-609.7, 1277.7], [-609.7, 1281.2], [-609.2, 1286.7]],
