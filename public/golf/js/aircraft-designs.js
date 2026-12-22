@@ -600,7 +600,7 @@ function bubble(m, g, shape, z0, z1, tint, opacity, frame, seatZ, floor, bow) {
     for (const z of bow) { shape(z, r); const [w, y, , h] = r, n = m.pick(18, 8); m.grid(n + 1, 2, (i, j) => { const a = (Math.PI * i) / n, q = 1.012; return [Math.cos(a) * w * q, y + Math.sin(a) * h * q, z + (j ? 0.035 : -0.035)]; }, frame, { out: 'away' }); }
     for (const s of [-1, 1]) m.grid(m.pick(20, 8), 2, (i, j) => { const z = z0 + ((z1 - z0) * i) / (m.pick(20, 8) - 1); shape(z, r); return [s * (r[0] * 1.02 + 0.006), r[1] + (j ? 0.035 : -0.05), z]; }, frame, { out: [s, 0, 0] });
   });
-  m.with({ finish: F.MATTE, panel: 0, ao: 0.55 }, () => {
+  m.with({ part: PART.DECK, finish: F.MATTE, panel: 0, ao: 0.55 }, () => { // makes room for the detailed cockpit (aircraft-cockpit.js)
     shape((z0 + z1) / 2, r);
     const half = r[0] * 0.92, sill = r[1] - 0.02;
     for (const s of [-1, 1]) m.flat([[s * half * 0.55, floor + 0.3, z0 + 0.35], [s * half, floor + 0.3, z1 - 0.3], [s * half, sill, z1 - 0.3], [s * half * 0.62, sill, z0 + 0.35]], panelGrey, [-s, 0, 0]);

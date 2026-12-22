@@ -238,9 +238,10 @@ const SKIN_REFLECT = /* glsl */ `
     env = mix(env, uHorizon * vec3(0.16, 0.17, 0.13), uAir.w * 0.75 * smoothstep(-0.05, 0.0, ray.y) * (1.0 - smoothstep(0.035 + rough * 0.3, 0.075 + rough * 0.5, ray.y)) * (1.0 - rough));
     env = matEnvironment(ray, rough, env);
     // a dull surface gathers cloud, haze and ground along with the blue overhead
-    env = mix(env, dot(env, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.95, 0.99, 1.07), min(1.0, rough * 1.3));
+    env = mix(env, dot(env, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.95, 0.99, 1.07), min(1.0, 0.25 + rough * 1.2));
     vec3 f0 = mix(vec3(airF0), airTone, airMetal);
-    vec3 f = f0 + (max(vec3(1.0 - rough), f0) - f0) * grazing;
+    // weathered paint scatters part of what a perfect gloss would mirror at a glancing angle
+    vec3 f = f0 + (max(vec3(1.0 - rough), f0) - f0) * grazing * mix(0.5, 1.0, airMetal);
     // indoors the bay's lamps are all there is to mirror
     env = mix(env, vec3(0.30, 0.29, 0.27) * (0.4 + 0.6 * smoothstep(-0.2, 0.8, ray.y)), smoothstep(0.0, 0.05, uAir.x));
     outgoingLight = outgoingLight * (1.0 - f * 0.9) + env * f * mix(1.0, airAo, 0.8);
@@ -364,7 +365,7 @@ void main() {
     bool inner = vAirKind.y > 0.5 || uShade.x > 0.5; // seen from the seat: a faint image of the panel top, lighter toward the roof
     if (inner) { env = mix(uHorizon * 0.12, env, smoothstep(-0.1, 0.5, ray.y)); f *= 0.75; }
     float glint = pow(max(dot(ray, uGfxSun), 0.0), 900.0) * (1.0 - uGfxCloud) * (inner ? 0.25 : 1.0);
-    float body = vAirWear.x * (1.0 - f);
+    float body = vAirWear.x * (1.0 - f) * (uShade.x > 0.5 ? 0.25 : 1.0); // the eye takes a tint for granted once it sits behind it
     a = body + f;
     c = airOut(tone * (0.2 + 0.8 * dot(uHorizon, vec3(0.33)))) * body + airOut(env) * f + airOut(uGfxSunLight * glint * 2.0);
     if (uRain * uAir.w > 0.02) {
