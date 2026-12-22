@@ -232,7 +232,11 @@ export function buildRoads(world, tex) {
     if (j < 0 || !junctions[j]) continue;
     if (!junctionRoads.has(j)) junctionRoads.set(j, []);
     junctionRoads.get(j).push(road);
-    if (road.width > (junctionWidth.get(j)?.width ?? 0)) junctionWidth.set(j, road);
+  }
+  // The widest road paves the junction; of equally wide ones the street that runs on, not the one that ends there.
+  for (const [j, arms] of junctionRoads) {
+    const runs = (road) => arms.filter((arm) => arm.id === road.id || (arm.name && arm.name === road.name)).length;
+    junctionWidth.set(j, arms.reduce((best, road) => (road.width > best.width || (road.width === best.width && runs(road) > runs(best)) ? road : best)));
   }
   const signals = new Set(world.course.signals ?? []);
   const deckJoins = bridgeJoins(world.course, junctionRoads, signals);

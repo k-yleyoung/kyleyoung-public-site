@@ -123,6 +123,20 @@ test('surface, tone and stone survive packing into the vertex data', () => {
   assert.ok(Math.abs(red - 0.4) < 1e-6 && Math.floor(red + 0.5) === 0);
 });
 
+test('the street that runs on paves a junction, not the side street that ends there', () => {
+  const { group, dispose } = buildRoads(city, {}), corners = [
+    [-229, 1083, 0, 'McNally Street past Normal Street'], [431, 1233, 0, 'John F Kennedy Avenue past Vine Street'], [703, 728, 0, 'Maple Street past 15th Street'],
+    [-258, 977, 1, 'Irving Avenue past Forest Drive'], [1022, 727, 1, 'Trenton Road past McVey Street'], [299, 2760, 0, 'Curtis Street past Church Street'],
+  ];
+  for (const [x, z, surface, name] of corners) { // all seen on the aerial photos
+    const found = new Set();
+    for (const { geometry: { attributes: { position, aStyle } } } of group.children) for (let i = 0; i < position.count; i++)
+      if (aStyle.getX(i) === 4 && Math.hypot(position.getX(i) - x, position.getZ(i) - z) < 1) found.add(aStyle.getZ(i));
+    assert.deepEqual([...found].map(Math.floor), [surface], name);
+  }
+  dispose();
+});
+
 test('downtown crossings, stop lines and arrows are painted on the drawn streets only', () => {
   const ribbon = [...drawnRoads(city.course), ...city.course.parkingBays], shapes = streetMarkings(city.course, ribbon); // as buildRoads draws them
   assert.ok(shapes.length > 300, `${shapes.length} painted pieces`);
