@@ -1,970 +1,963 @@
-// Road vehicles at real-world size, lofted from cross-sections: a rounded nose and tail, cut wheel arches
-// with liners, shut lines and hinged doors, tagged glass panes and generic fascias with no badges or logos.
+// Road vehicles at real-world size, described by a few curves each and drawn from one smooth surface (car-shape.js):
+// rounded noses and tails, cut wheel arches with liners, shut lines and hinged doors, tagged glass panes and generic
+// fascias. Each body follows the proportions, lamps and grille of the real car it is named after (car-models.js), drawn
+// from our own curves and without badges. Parts are laid on in car-parts.js; the paint shader draws their fine detail.
 // Model space is metres with x right, y up and the nose towards -z, ground at y = 0.
-// Each body is built at a level of detail: 'near' (rich), 'mid' or 'far' (a few hundred triangles).
-import * as THREE from 'three';
-import { ROOF_PANE, MIRROR_GLASS, LIVERY_WHITE, licensePlate } from './fleet-detail.js';
+// Each body is built at a level of detail: 'near' (whose doors open on a cabin), 'mid' or 'far'.
+import { ROOF_PANE, LIVERY_WHITE } from './fleet-detail.js';
 import { CAR_MODELS, carModel } from './vehicle-variants.js';
+import { Cab, Lid, Shell, Skin, mirrorTag, smooth, spline } from './car-shape.js';
+import {
+  AMBER, BEDLINER, BLACK, CABIN, CHROME, CLAD, DECK, DIAMOND, FINE, GLASS, GRILLE, HEAD, LAMP, LINER, MESH, PAINT, PLAIN, REFLECTOR, REVERSE, SATIN,
+  SEAM, SEAT, STEEL, STOP, TAIL, UNDER, along, arch, block, blocks, byHeight, clamp, flare, flipX, grille, handle, lamp, lerp, licence,
+  mirrors, panel, panelDetail, plate, roofRails, shutLine, tailpipe, wipers,
+} from './car-parts.js';
+import * as THREE from 'three';
 
-// Finish colours, matched exactly by markFinishes() in vehicles-view.js.
-export const PAINT = [1, 1, 1];
-const GLASS = [0.035, 0.045, 0.06],
-  CHROME = [0.5, 0.51, 0.53],
-  HEAD = [0.24, 0.28, 0.31],
-  TAIL = [0.33, 0.025, 0.034],
-  REVERSE = [0.214, 0.229, 0.236],
-  STOP = [0.185, 0.018, 0.026];
-/** Police black: drawn as paint (class 1) but never takes the instance colour's hue. */
-export const POLICE_BLACK = [0.025, 0.028, 0.032];
-// Plain finishes (plastic class).
-const BLACK = [0.011, 0.014, 0.018],
-  RUBBER = [0.028, 0.032, 0.037],
-  SATIN = [0.24, 0.26, 0.29],
-  STEEL = [0.089, 0.106, 0.123],
-  AMBER = [0.81, 0.274, 0.021],
-  REFLECTOR = [0.385, 0.018, 0.015],
-  SEAM = [0.007, 0.008, 0.01],
-  UNDER = [0.03, 0.03, 0.034],
-  LINER = [0.016, 0.017, 0.02],
-  CLAD = [0.042, 0.044, 0.048],
-  CABIN = [0.058, 0.056, 0.055],
-  SEAT = [0.05, 0.047, 0.046],
-  MESH = [0.017, 0.019, 0.022],
-  DRL = [0.62, 0.66, 0.7],
-  SMOKE = [0.07, 0.012, 0.016],
-  BEDLINER = [0.033, 0.034, 0.037],
-  DECK = [0.12, 0.115, 0.11],
-  DIAMOND = [0.3, 0.315, 0.33],
-  POLICE_RED = [0.42, 0.02, 0.03],
-  POLICE_BLUE = [0.02, 0.07, 0.42];
-// Recovery-board accessories (finish 9), shown only on the trail trim.
-const TRAIL_METAL = [0.063, 0.074, 0.082],
-  TRAIL_BOARD = [0.62, 0.29, 0.071];
+export { PAINT };
+const POLICE_RED = [0.42, 0.02, 0.03], POLICE_BLUE = [0.02, 0.07, 0.42];
+// Accessories (finish 9): recovery boards, shown only on the trail trim, and the sprint trim's stripes and second blade.
+const SPRINT_GRAPHIC = [.67, .77, .13], SPRINT_AERO = [.049, .054, .062];
+const CLUBSPORT_STRIPE = [.73, .56, .29]; // finish 8
+const TRAIL_METAL = [0.063, 0.074, 0.082], TRAIL_BOARD = [0.62, 0.29, 0.071];
 
 /** Doors a caller can open: index into `doorOpen`. The driver sits on the left. */
 export const CAR_DOOR = Object.freeze({ FRONT_LEFT: 0, FRONT_RIGHT: 1, REAR_LEFT: 2, REAR_RIGHT: 3 });
 /** Glass panes: bit index into the broken-glass mask. */
 export const CAR_PANE = Object.freeze({ WINDSCREEN: 0, REAR: 1, FRONT_LEFT: 2, FRONT_RIGHT: 3, REAR_LEFT: 4, REAR_RIGHT: 5, QUARTER_LEFT: 6, QUARTER_RIGHT: 7 });
+const PANE_OF = { front: CAR_PANE.FRONT_RIGHT + 1, rear: CAR_PANE.REAR_RIGHT + 1, quarter: CAR_PANE.QUARTER_RIGHT + 1 };
 
-const TAU = Math.PI * 2;
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const lerp = (a, b, t) => a + (b - a) * t;
-const smooth = (a, b, x) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
-const gauss = (x) => Math.exp(-x * x);
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const norm = (a) => {
-  const l = Math.hypot(a[0], a[1], a[2]);
-  return l > 1e-12 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 1, 0];
-};
-const flipX = (p) => [-p[0], p[1], p[2]];
+/** Smooth profile through sorted [z, y] points, level beyond both ends. */
+export const curve = spline;
 
-/** Piecewise-linear profile through sorted [z, y] points, clamped at both ends. */
-export function curve(points) {
-  return (z) => {
-    if (z <= points[0][0]) return points[0][1];
-    for (let i = 1; i < points.length; i++) {
-      if (z <= points[i][0]) {
-        const [z0, y0] = points[i - 1],
-          [z1, y1] = points[i];
-        return lerp(y0, y1, (z - z0) / (z1 - z0 || 1));
-      }
-    }
-    return points.at(-1)[1];
-  };
+// ---------- the body ----------
+
+const paintOf = (shade) => (shade === PAINT ? FINE.PAINT : shade === LIVERY_WHITE ? FINE.WHITE : 0);
+const LOD_ROWS = { near: [0, 1, 2, 3, 4, 5, 6, 7], mid: [0, 1, 3, 5, 7], far: [0, 3, 5, 7] };
+const ARCH_STEPS = { near: 8, mid: 6, far: 4 };
+const SHOULDER = { near: [1.5, 2], mid: [2], far: [2] };
+const SIDE_ROWS = [0, .07, .16, .36, .58, .73, .82, 1];
+
+/** Plan coordinates round a superellipse corner, spaced by how far the skin has turned. */
+function corner(e, angles) {
+  // A tight corner needs a column where the flank starts too, or its turn smears along the side.
+  return (e < .45 ? [...angles, 90] : angles).map((a) => (a <= 0 ? 0 : Math.atan(Math.tan(a * Math.PI / 180) ** (1 / (2 - e))) / (Math.PI / 2)));
 }
-
-// ---------- surface probe ----------
-
-/** Right-half skin triangles, bucketed along z, for projecting lamps, handles and trim onto the body. */
-class Probe {
-  constructor() {
-    this.buckets = new Map();
-    this.stamp = 0;
-  }
-  add(a, b, c) {
-    const lo = Math.floor(Math.min(a[2], b[2], c[2]) / 0.2),
-      hi = Math.floor(Math.max(a[2], b[2], c[2]) / 0.2);
-    // Origin and both edges, precomputed for the ray test.
-    const t = { a, e1: sub(b, a), e2: sub(c, a), seen: 0 };
-    for (let k = lo; k <= hi; k++) {
-      let list = this.buckets.get(k);
-      if (!list) this.buckets.set(k, (list = []));
-      list.push(t);
-    }
-  }
-  /** First hit of a ray, or null: {p, n} with n facing the ray's origin. */
-  cast(o, d, zLo, zHi) {
-    let hit = null,
-      bt = Infinity;
-    const stamp = ++this.stamp;
-    const [ox, oy, oz] = o,
-      [dx, dy, dz] = d;
-    for (let k = Math.floor(zLo / 0.2); k <= Math.floor(zHi / 0.2); k++) {
-      const list = this.buckets.get(k);
-      if (!list) continue;
-      for (let i = 0; i < list.length; i++) {
-        const t = list[i];
-        if (t.seen === stamp) continue;
-        t.seen = stamp;
-        const { a, e1, e2 } = t;
-        // Moller-Trumbore, unrolled.
-        const px = dy * e2[2] - dz * e2[1],
-          py = dz * e2[0] - dx * e2[2],
-          pz = dx * e2[1] - dy * e2[0];
-        const det = e1[0] * px + e1[1] * py + e1[2] * pz;
-        if (Math.abs(det) < 1e-12) continue;
-        const sx = ox - a[0],
-          sy = oy - a[1],
-          sz = oz - a[2];
-        const u = (sx * px + sy * py + sz * pz) / det;
-        if (u < -1e-6 || u > 1 + 1e-6) continue;
-        const qx = sy * e1[2] - sz * e1[1],
-          qy = sz * e1[0] - sx * e1[2],
-          qz = sx * e1[1] - sy * e1[0];
-        const v = (dx * qx + dy * qy + dz * qz) / det;
-        if (v < -1e-6 || u + v > 1 + 1e-6) continue;
-        const tt = (e2[0] * qx + e2[1] * qy + e2[2] * qz) / det;
-        if (tt > 1e-6 && tt < bt) {
-          bt = tt;
-          hit = t;
-        }
-      }
-    }
-    if (!hit) return null;
-    let n = norm(cross(hit.e1, hit.e2));
-    if (dot(n, d) > 0) n = scale(n, -1);
-    return { p: add(o, scale(d, bt)), n };
-  }
-  /** Side skin at (z, y), seen from +x; mirrored for x < 0 by the caller. */
-  side(z, y) {
-    return this.cast([6, y, z], [-1, 0, 0], z - 0.01, z + 0.01);
-  }
-  /** Nose (dir -1) or tail (dir 1) skin at (x, y). */
-  end(x, y, dir, zEnd) {
-    const h = this.cast([Math.abs(x), y, dir * 20], [0, 0, -dir], dir < 0 ? -20 : zEnd - 2.5, dir < 0 ? zEnd + 2.5 : 20);
-    if (h && x < 0) return { p: flipX(h.p), n: flipX(h.n) };
-    return h;
-  }
-  /** Upper skin at (x, z) seen from above. */
-  top(x, z) {
-    const h = this.cast([Math.abs(x), 9, z], [0, -1, 0], z - 0.01, z + 0.01);
-    if (h && x < 0) return { p: flipX(h.p), n: flipX(h.n) };
-    return h;
-  }
-}
-
-// ---------- loft ----------
-
-const ROW_SETS = {
-  near: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
-  mid: [0, 1, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13],
-  far: [0, 2, 6, 9, 11, 13],
-};
-const CREASE_ROWS = new Set([3, 4, 7, 9, 10]);
-const SMOOTH_COS = Math.cos((38 * Math.PI) / 180);
-
-/** Rounded end rings beyond the last station: a quarter-round edge of radius r, then a face bowed forward. */
-function endRings(base, idx, zEnd, dir, E, lod) {
-  const hw = Math.max(...base.map((p) => p[0]), 1e-3);
-  const nr = lod === 'near' ? 4 : lod === 'mid' ? 2 : 1;
-  const faces = lod === 'near' ? [0.64, 0.3, 0] : lod === 'mid' ? [0.42, 0] : [0];
-  const total = nr + faces.length;
-  const place = (x, y, j, adv, t) => {
-    const bow = E.bow * (1 - (x / hw) ** 2) * t;
-    return [x, y, zEnd + dir * Math.max(0, adv + bow - (E.rake[idx[j]] ?? 0))];
-  };
-  const rings = [];
-  let last = base;
-  for (let k = 1; k <= nr; k++) {
-    const phi = ((k / nr) * Math.PI) / 2,
-      d = E.r * (1 - Math.cos(phi)),
-      adv = E.r * Math.sin(phi);
-    last = base.map(([x, y], j) => {
-      const H = Math.abs(y - E.cy);
-      const sy = H > 1e-6 ? Math.max(0, H - d * (E.ry ?? 1)) / H : 1;
-      return place((x * Math.max(0, hw - d)) / hw, E.cy + (y - E.cy) * sy, j, adv, k / total);
-    });
-    rings.push(last);
-  }
-  faces.forEach((q, f) => rings.push(last.map(([x, y], j) => place(x * q, y, j, E.r, (nr + f + 1) / total))));
-  return rings;
-}
+const TURNS = { near: [0, 13, 27, 42, 57, 72], mid: [0, 24, 48, 70], far: [0, 45] };
 
 /**
- * Loft the right half of a body through `stations` and mirror it. `rows(z)` gives the section's right-hand points
- * {p: [[x, y] x 14], cl: [arch-clamped...]}. `front` / `rear` are rounded ends ({r, bow, cy, rake}), 'flat' caps or null.
- * `colour(a, b, zMid, end, clamped)` and `tag(a, b, zMid, end)` decide each strip's finish and door/pane.
+ * The skin's columns, nose to tail: {q, yb the arch edge under it or null, seam: 0 on a shut line, 1 away from it}.
+ * `fixed` are depths that need a column (door edges, hood and deck corners).
  */
-function loft(m, probe, L) {
-  const idx = L.idx ?? ROW_SETS[L.lod];
-  const rings = [],
-    info = [];
-  const secs = L.stations.map((z) => {
-    const s = L.rows(z);
-    return { z, ring: idx.map((j) => [s.p[j][0], s.p[j][1], z]), cl: idx.map((j) => !!s.cl[j]) };
-  });
-  const flat2 = (ring) => ring.map(([x, y]) => [x, y]);
-  if (L.front && L.front !== 'flat') {
-    const f = endRings(flat2(secs[0].ring), idx, secs[0].z, -1, L.front, L.lod);
-    for (let k = f.length - 1; k >= 0; k--) {
-      rings.push(f[k]);
-      info.push({ end: 'front', cl: [] });
-    }
-  }
-  for (const s of secs) {
-    rings.push(s.ring);
-    info.push({ end: null, z: s.z, cl: s.cl, crease: L.creaseZ?.some((c) => Math.abs(c - s.z) < 1e-4) });
-  }
-  if (L.rear && L.rear !== 'flat') {
-    const r = endRings(flat2(secs.at(-1).ring), idx, secs.at(-1).z, 1, L.rear, L.lod);
-    for (const ring of r) {
-      rings.push(ring);
-      info.push({ end: 'rear', cl: [] });
-    }
-  }
-  const nI = rings.length,
-    nS = idx.length;
-  // Face normals (area weighted) per quad.
-  const N = [];
-  for (let i = 0; i < nI - 1; i++) {
-    N.push([]);
-    for (let s = 0; s < nS - 1; s++) {
-      const A = rings[i][s],
-        B = rings[i][s + 1],
-        C = rings[i + 1][s + 1],
-        D = rings[i + 1][s];
-      const dj = scale(add(sub(B, A), sub(C, D)), 0.5),
-        di = scale(add(sub(D, A), sub(C, B)), 0.5);
-      const n = cross(dj, di);
-      const l = Math.hypot(n[0], n[1], n[2]);
-      N[i].push(l > 1e-10 ? { n, u: scale(n, 1 / l) } : null);
-    }
-  }
-  const creaseRing = (i) => info[i]?.crease;
-  const corner = (qi, qs, vi, vs) => {
-    const own = N[qi][qs];
-    let x = 0, y = 0, z = 0;
-    for (let ai = vi - 1; ai <= vi; ai++) {
-      for (let as = vs - 1; as <= vs; as++) {
-        if (ai < 0 || ai >= nI - 1 || as < 0 || as >= nS - 1) continue;
-        const q = N[ai][as];
-        if (!q) continue;
-        if (as !== qs && CREASE_ROWS.has(idx[vs])) continue;
-        if (ai !== qi && creaseRing(vi)) continue;
-        if (dot(q.u, own.u) < SMOOTH_COS) continue;
-        x += q.n[0]; y += q.n[1]; z += q.n[2];
-      }
-    }
-    return norm([x, y, z]);
+function columns(B, shell, arches, fixed, seams) {
+  const { near, far } = B, lod = near ? 'near' : far ? 'far' : 'mid', list = [];
+  const archY = (z) => {
+    for (const [za, R, ya] of arches) if (Math.abs(z - za) < R - 1e-4) return ya + Math.sqrt(R * R - (z - za) ** 2);
+    return null;
   };
-  const ringZ = (i) => rings[i].reduce((a, p) => a + p[2], 0) / nS;
-  for (let i = 0; i < nI - 1; i++) {
-    const end = info[i].end ?? info[i + 1].end;
-    const zm = (ringZ(i) + ringZ(i + 1)) / 2;
-    for (let s = 0; s < nS - 1; s++) {
-      const q = N[i][s];
-      if (!q) continue;
-      const a = idx[s],
-        b = idx[s + 1];
-      const clamped = !!(info[i].cl[s] && info[i].cl[s + 1] && info[i + 1].cl[s] && info[i + 1].cl[s + 1]);
-      const shade = L.colour(a, b, zm, end, clamped);
-      if (!shade) continue;
-      const tag = L.tag ? L.tag(a, b, zm, end, clamped) : null;
-      const P = [rings[i][s], rings[i][s + 1], rings[i + 1][s + 1], rings[i + 1][s]];
-      const nn = [corner(i, s, i, s), corner(i, s, i, s + 1), corner(i, s, i + 1, s + 1), corner(i, s, i + 1, s)];
-      for (const [x, y, z] of [[0, 1, 2], [0, 2, 3]]) {
-        m.tag = tag;
-        m.tri(P[x], P[y], P[z], shade, q.u, nn[x], nn[y], nn[z]);
-        m.tag = tag && mirrorTag(tag);
-        m.tri(flipX(P[x]), flipX(P[y]), flipX(P[z]), shade, flipX(q.u), flipX(nn[x]), flipX(nn[y]), flipX(nn[z]));
-        probe?.add(P[x], P[y], P[z]);
-      }
-    }
+  const put = (z, rank, seam = 1, h = shell.foot(z) * .7 + shell.low(z) * .3) => { const y = archY(z), q = shell.qz(z, y ?? h); list.push({ q, yb: y, seam, rank, z }); };
+  // Round the corners the skin leans, so whether a column stands over an arch depends on where it is at that height.
+  const over = (q) => { let y = archY(shell.refZ(q)); for (let k = 0; k < 3 && y !== null; k++) y = archY(shell.at(q, shell.v(q, y), [0, 0, 0])[2]); return y; };
+  for (const q of corner(shell.eF, TURNS[lod])) list.push({ q, yb: over(q), seam: 1, rank: q ? 1 : 9, z: shell.refZ(q) });
+  for (const q of corner(shell.eR, TURNS[lod])) list.push({ q: 3 - q, yb: over(3 - q), seam: 1, rank: q ? 1 : 9, z: shell.refZ(3 - q) });
+  // A wheel opening has upright ends: a full column and, right beside it, the first one over the arch.
+  const n = ARCH_STEPS[lod];
+  for (const [za, R, ya] of arches) {
+    for (const d of [-R, R]) put(za + d, 9.2, 1, ya);
+    for (let k = far ? 1 : 0; k <= (far ? n - 1 : n); k++) put(za - (R - .003) * Math.cos(Math.PI * k / n), far ? 3 : 9.1);
   }
-  m.tag = null;
-  // Flat caps close a U-shaped bed or a box.
-  for (const [which, ring, facing] of [['front', secs[0].ring, -1], ['rear', secs.at(-1).ring, 1]]) {
-    if (L[which] !== 'flat') continue;
-    const outline = [...ring.map(([x, y]) => [x, y]), ...ring.slice(1, -1).reverse().map(([x, y]) => [-x, y])];
-    const z = ring[0][2];
-    const tris = THREE.ShapeUtils.triangulateShape(outline.map(([x, y]) => new THREE.Vector2(x, y)), []);
-    const shade = L.capColour?.(which) ?? PAINT;
-    for (const [i, j, k] of tris) {
-      const A = [...outline[i], z],
-        B = [...outline[j], z],
-        C = [...outline[k], z];
-      m.tri(A, B, C, shade, [0, 0, facing]);
-      if (facing > 0) probe?.add(A, B, C);
-    }
+  for (const z of fixed) put(z, 7);
+  if (near) for (const z of seams) { put(z, 10, 0); put(z - .014, 9.5); put(z + .014, 9.5); }
+  else if (!far) for (const z of seams) put(z, 10);
+  list.sort((a, b) => a.q - b.q);
+  // Drop the less important of two columns that nearly coincide, then fill long gaps.
+  const gap = near ? .035 : far ? .12 : .06, out = [];
+  for (const c of list) {
+    const p = out.at(-1);
+    if (p && Math.abs(c.z - p.z) < gap && Math.abs(c.q - p.q) < .12 && !(c.rank >= 9 && p.rank >= 9)) {
+      if (c.rank > p.rank) out[out.length - 1] = c;
+    } else out.push(c);
   }
-  return { rings, info, idx };
-}
-
-/** Left-hand copy of a right-hand door/pane tag. */
-function mirrorTag(t) {
-  if (t[0] >= 9) return t; // a trailer swings as one piece
-  const door = t[0] > 0 ? t[0] - 1 : 0; // right doors are even ids
-  const pane = t[3] - 1;
-  const p = pane >= 2 ? pane - 1 : pane; // right panes are odd from 3 up
-  return [door, -t[1], t[2], t[3] ? p + 1 : 0];
-}
-
-// ---------- decals and parts on the skin ----------
-
-/**
- * A curved patch projected onto the skin. `axis` 'front' | 'rear' (coords x, y), 'side' (z, y; right side,
- * mirrored when `both`), 'top' (x, z). `shape(u, v)` maps the unit square to those coords.
- */
-function decal(B, axis, shape, nu, nv, shade, lift = 0.004, both = false, tag = null) {
-  const { m, probe } = B;
-  const hit = (a, b) => {
-    if (axis === 'front') return probe.end(a, b, -1, B.zNose);
-    if (axis === 'rear') return probe.end(a, b, 1, B.zTail);
-    if (axis === 'side') return probe.side(a, b);
-    return probe.top(a, b);
-  };
-  const grid = [];
-  for (let i = 0; i <= nu; i++) {
-    const row = [];
-    for (let k = 0; k <= nv; k++) {
-      const [a, b] = shape(i / nu, k / nv);
-      const h = hit(a, b);
-      row.push(h && { p: add(h.p, scale(h.n, lift)), n: h.n });
-    }
-    grid.push(row);
-  }
-  const emit = (mirror) => {
-    m.tag = (mirror && tag ? mirrorTag(tag) : tag) ?? B.baseTag ?? null;
-    const f = mirror ? flipX : (p) => p;
-    for (let i = 0; i < nu; i++) {
-      for (let k = 0; k < nv; k++) {
-        const A = grid[i][k],
-          Bq = grid[i + 1][k],
-          C = grid[i + 1][k + 1],
-          D = grid[i][k + 1];
-        if (!A || !Bq || !C || !D) continue;
-        const want = f(norm(add(add(A.n, Bq.n), add(C.n, D.n))));
-        m.tri(f(A.p), f(Bq.p), f(C.p), shade, want, f(A.n), f(Bq.n), f(C.n));
-        m.tri(f(A.p), f(C.p), f(D.p), shade, want, f(A.n), f(C.n), f(D.n));
-      }
-    }
-  };
-  emit(false);
-  if (both) emit(true);
-  m.tag = B.baseTag ?? null;
-  return grid;
-}
-
-/** Rectangle in decal coordinates, optionally slanted: corners (a0..a1) x (b0..b1), top edge shifted by `lean`. */
-const rectShape = (a0, a1, b0, b1, lean = 0) => (u, v) => [lerp(a0, a1, u) + lean * v, lerp(b0, b1, v)];
-/** Quad from four corners in decal coordinates (bottom-left, bottom-right, top-right, top-left). */
-const quadShape = (p0, p1, p2, p3) => (u, v) => {
-  const b = [lerp(p0[0], p1[0], u), lerp(p0[1], p1[1], u)],
-    t = [lerp(p3[0], p2[0], u), lerp(p3[1], p2[1], u)];
-  return [lerp(b[0], t[0], v), lerp(b[1], t[1], v)];
-};
-/** Thin outline (a frame) of a rectangle in decal coordinates. */
-function frame(B, axis, a0, a1, b0, b1, w, shade, lift, both = false, tag = null) {
-  decal(B, axis, rectShape(a0, a1, b0, b0 + w), 4, 1, shade, lift, both, tag);
-  decal(B, axis, rectShape(a0, a1, b1 - w, b1), 4, 1, shade, lift, both, tag);
-  decal(B, axis, rectShape(a0, a0 + w, b0, b1), 1, 3, shade, lift, both, tag);
-  decal(B, axis, rectShape(a1 - w, a1, b0, b1), 1, 3, shade, lift, both, tag);
-}
-
-/** A rounded housing lofted along +x (mirror heads, light pods): rings [x, halfY, halfZ, cy, cz]. */
-function pod(m, rings, seg, shade, side) {
-  // Mesher.loft runs along +Y through [y, halfX, halfZ, centreZ, centreX]; a quarter turn about z lays it along +-x.
-  const M = new THREE.Matrix4().makeRotationZ(-side * Math.PI / 2);
-  m.loft(rings.map(([x, hy, hz, cy, cz]) => [x, hy, hz, cz, -side * cy]), seg, shade, M);
-}
-
-// ---------- body description ----------
-
-/** Lifted [z, y] profile helper: adds `dy` to every height. */
-const lift = (points, dy) => points.map(([z, y]) => [z, y + dy]);
-
-function regionOf(S, z) {
-  if (z < S.cowl - S.cowlPanel) return 'hood';
-  if (z < S.cowl) return 'cowl';
-  if (z < S.roofFront) return 'screen';
-  if (S.deck === null || z < S.roofRear) return 'roof';
-  if (z < S.deck) return 'back';
-  return 'deck';
-}
-
-/** Half width of the body shell at z, before haunches and flares. */
-function halfWidthAt(S, z) {
-  const [zf, zr] = S.axles;
-  let hw = (S.shellW ?? S.W) / 2 - S.haunchMax - (S.flareOut ?? 0);
-  if (z < zf) hw -= S.taper[0] * ((zf - z) / (zf - S.z0)) ** 2;
-  if (z > zr) hw -= S.taper[1] * ((z - zr) / (S.z1 - zr)) ** 2;
-  return hw;
-}
-
-/** Section function for a car-like shell (hood, greenhouse and deck or tailgate). */
-function carRows(S) {
-  const top = curve(S.top),
-    belt = curve(S.belt),
-    under = curve(S.under),
-    sill = curve(S.sill),
-    tumble = typeof S.tumble === 'number' ? () => S.tumble : curve(S.tumble);
-  const [zf, zr] = S.axles;
-  return (z) => {
-    const hw = halfWidthAt(S, z);
-    const t = top(z);
-    const region = regionOf(S, z);
-    const crown = region === 'screen' ? S.crown.screen : region === 'roof' ? S.crown.roof : region === 'back' ? S.crown.back : S.crown.hood;
-    const b0 = Math.min(belt(z), t - S.crown.hood);
-    const rail = Math.max(b0, t - crown);
-    const yb = under(z),
-      ys = sill(z);
-    let h = [ys, ys + 0.008, lerp(ys, b0, 0.3), lerp(ys, b0, 0.58), b0 - S.shoulder, b0 - 0.008];
-    const wf = S.front.rows ? smooth(S.z0 + S.front.blend, S.z0, z) : 0,
-      wr = S.rear.rows ? smooth(S.z1 - S.rear.blend, S.z1, z) : 0;
-    if (wf > 0) h = h.map((v, k) => lerp(v, Math.min(S.front.rows[k], b0 - 0.01 * (6 - k)), wf));
-    if (wr > 0) h = h.map((v, k) => lerp(v, Math.min(S.rear.rows[k], b0 - 0.01 * (6 - k)), wr));
-    const hn = (S.haunch[0] * gauss((z - zf) / 0.55) + S.haunch[1] * gauss((z - zr) / 0.6));
-    const xr = hw - 0.045 - (rail - b0) * tumble(z);
-    const o = S.side;
-    const p = [
-      [0, yb + 0.025],
-      [hw - o[0] - 0.12, yb],
-      [hw - o[0] - 0.02, yb + 0.022],
-      [hw - o[0] + hn * 0.4, h[0]],
-      [hw - o[1] + hn * 0.45, h[1]],
-      [hw - o[2] + hn * 0.9, h[2]],
-      [hw - o[3] + hn, h[3]],
-      [hw - o[4] + hn, h[4]],
-      [hw - o[5] + hn * 0.6, h[5]],
-      [hw - o[6] + hn * 0.4, b0],
-      [xr, rail],
-      [xr - S.roofEdge, rail + S.roofEdge * 0.5],
-      [xr * 0.52, t - (t - rail) * 0.2],
-      [0, t],
-    ];
-    const cl = [];
-    for (const [za, R, ya] of S.arches) {
-      const dz = z - za;
-      if (Math.abs(dz) >= R) continue;
-      const ay = ya + Math.sqrt(R * R - dz * dz);
-      for (let j = 1; j <= 7; j++) {
-        if (p[j][1] < ay) {
-          p[j][1] = ay;
-          cl[j] = true;
-        }
-      }
-    }
-    return { p, cl };
-  };
-}
-
-/** Stations along a car-like shell: profile breaks, windows, doors, arches and fill. */
-function carStations(S, lod) {
-  const near = lod === 'near',
-    far = lod === 'far';
-  const z = new Set([S.z0, S.z1]);
-  const key = [S.cowl, S.cowl - S.cowlPanel, S.roofFront, S.roofRear, S.deck ?? S.z1];
-  for (const k of key) z.add(k);
-  if (!far) for (const [k] of S.top) z.add(k);
-  for (const [a, b] of S.windows) {
-    z.add(a);
-    z.add(b);
-  }
-  for (const [a, b] of S.doors) {
-    z.add(a);
-    z.add(b);
-  }
-  if (S.sunroof && !far) {
-    z.add(S.sunroof[0]);
-    z.add(S.sunroof[1]);
-  }
-  const archSteps = near ? 12 : lod === 'mid' ? 7 : 3;
-  for (const [za, R, ya] of S.arches) {
-    const yb = curve(S.under)(za);
-    const t0 = Math.asin(clamp((yb - ya) / R, -1, 1));
-    for (let k = 0; k <= archSteps; k++) {
-      const t = lerp(t0, Math.PI - t0, k / archSteps);
-      z.add(za + R * Math.cos(t));
-    }
-  }
-  let list = [...z].filter((v) => v >= S.z0 - 1e-6 && v <= S.z1 + 1e-6).sort((a, b) => a - b);
-  // Merge near-duplicates, then fill long gaps.
-  const merged = [];
-  // Mid bodies merge stations closer than 4 cm (a far-off car shows no crease that fine).
-  const merge = far ? 0.06 : lod === 'mid' ? Math.max(S.merge ?? 0, 0.04) : S.merge ?? 0.018;
-  for (const v of list) if (!merged.length || v - merged.at(-1) > merge) merged.push(v);
-  merged[merged.length - 1] = S.z1;
-  const gap = near ? 0.24 : lod === 'mid' ? 0.42 : 1.2;
-  list = [];
-  for (let i = 0; i < merged.length; i++) {
+  for (let i = out.length - 1; i > 0; i--) if (out[i].rank >= 9 && out[i - 1].rank < 9 && out[i].z - out[i - 1].z < gap && out[i].q - out[i - 1].q < .12) out.splice(i - 1, 1);
+  const longest = near ? .32 : far ? 1.6 : .65, full = [];
+  out.forEach((c, i) => {
     if (i) {
-      const n = Math.floor((merged[i] - merged[i - 1]) / gap);
-      for (let k = 1; k <= n; k++) list.push(lerp(merged[i - 1], merged[i], k / (n + 1)));
+      const p = out[i - 1], count = p.q >= .9 && c.q <= 2.1 ? Math.ceil((c.z - p.z) / longest) - 1 : 0;
+      for (let k = 1; k <= count; k++) { const z = lerp(p.z, c.z, k / (count + 1)); full.push({ q: shell.qz(z, .5 * (shell.low(z) + shell.foot(z))), yb: archY(z), seam: 1, rank: 0, z }); }
     }
-    list.push(merged[i]);
-  }
-  // Shut lines: a narrow dark strip behind each door edge (near only).
-  if (near) {
-    for (const s of S.seams) {
-      list = list.filter((v) => v <= s - 0.012 || v >= s + SEAM_GAP + 0.012 || v === s);
-      if (!list.includes(s)) list.push(s);
-      list.push(s + SEAM_GAP);
-    }
-    list.sort((a, b) => a - b);
-  }
-  return list;
-}
-const SEAM_GAP = 0.007;
-
-/** Normalised description of a car-like body: derived positions shared by every level of detail. */
-function prepare(S) {
-  if (S.ready) return S;
-  S.z0 = -S.L / 2 + S.front.r + S.front.bow;
-  S.z1 = S.rear === 'flat' ? S.cabEnd : S.L / 2 - S.rear.r - S.rear.bow;
-  S.haunchMax = Math.max(S.haunch[0], S.haunch[1]);
-  S.cowlPanel ??= 0.06;
-  S.side ??= [0.05, 0.046, 0.014, 0, 0.004, 0.04, 0.058];
-  S.arches = S.axles.slice(0, S.archCount ?? S.axles.length).map((za, i) => [za, S.arch.r[i] ?? S.arch.r, S.arch.y]);
-  S.seams = [];
-  for (const [a, b] of S.doors) S.seams.push(a - SEAM_GAP, b);
-  S.seams = [...new Set(S.seams.map((v) => +v.toFixed(4)))];
-  S.ready = true;
-  return S;
-}
-
-function doorAt(S, z) {
-  return S.doors.findIndex(([a, b]) => z > a && z < b);
-}
-function windowAt(S, z) {
-  return S.windows.find(([a, b]) => z > a && z < b);
-}
-
-/** Paint and pane classification of one strip of a car-like shell. */
-function carColour(S, a, zm, end, clamped) {
-  const body = S.body ?? PAINT;
-  if (clamped) return LINER;
-  if (end) {
-    const bands = end === 'front' ? S.front.bands : S.rear.bands;
-    return bands?.[a] ?? (a <= 1 ? UNDER : body);
-  }
-  const region = regionOf(S, zm);
-  const glassBand = S._band(zm) > 0.015;
-  const seam = S.seams.some((s) => zm > s && zm < s + SEAM_GAP);
-  if (a <= 1) return UNDER;
-  // A blind panel van: no glass or frames above the belt behind `blind`.
-  if (S.blind !== undefined && zm > S.blind && a >= 8 && a <= 10) return seam && S.lod === 'near' ? SEAM : body;
-  if (a === 2) return S.rocker ?? body;
-  if (seam && a >= 3 && a <= 10 && S.lod === 'near') return SEAM;
-  if (a === 3) return doorAt(S, zm) >= 0 && S.lod === 'near' ? SEAM : S.lowerBody ?? body;
-  if (a <= 7) return a <= 4 && S.lowerBody ? S.lowerBody : S.bodyAt?.(a, zm) ?? body;
-  if (a === 8) return glassBand ? S.beltTrim ?? BLACK : body;
-  if (a === 9) {
-    if (!glassBand) return region === 'hood' || region === 'deck' || region === 'cowl' ? SEAM : body;
-    if (windowAt(S, zm)) return GLASS;
-    return S.pillar?.(zm) ?? body;
-  }
-  if (a === 10) {
-    if (region === 'screen') return S.aPillar ?? body;
-    if (region === 'cowl') return BLACK;
-    return glassBand ? S.frame ?? body : body;
-  }
-  if (region === 'screen' || region === 'back') return GLASS;
-  if (region === 'cowl') return BLACK;
-  if (region === 'roof') {
-    if (S.sunroof && a === 12 && zm > S.sunroof[0] && zm < S.sunroof[1]) return ROOF_PANE;
-    return S.roof ?? body;
-  }
-  return body;
-}
-
-function carTag(S, a, zm, end) {
-  if (end) return end === 'rear' && S.hatch && a === 9 ? [0, 0, 0, CAR_PANE.REAR + 1] : null;
-  const region = regionOf(S, zm);
-  if (a >= 11 && region === 'screen') return [0, 0, 0, CAR_PANE.WINDSCREEN + 1];
-  if (a >= 11 && region === 'back') return [0, 0, 0, CAR_PANE.REAR + 1];
-  const d = doorAt(S, zm);
-  const win = a === 9 && S._band(zm) > 0.015 ? windowAt(S, zm) : null;
-  const pane = win ? (win[2] === 'front' ? CAR_PANE.FRONT_RIGHT : win[2] === 'rear' ? CAR_PANE.REAR_RIGHT : CAR_PANE.QUARTER_RIGHT) + 1 : 0;
-  if (d >= 0 && a >= 4 && a <= 10) {
-    const [z0] = S.doors[d];
-    const right = d === 0 ? 2 : 4;
-    if (S.sliding && d === 1) return [right + 4, 0.14, S.doors[1][1] - S.doors[1][0] - 0.05, pane];
-    return [right, halfWidthAt(S, z0) + 0.01, z0, pane];
-  }
-  return pane ? [0, 0, 0, pane] : null;
-}
-
-// ---------- shared parts ----------
-
-/** Wheel-well liner, inner wall and an arch flare lip around one wheel (right side, mirrored). */
-function archParts(B, za, R, ya, flare) {
-  const { m, probe, S } = B;
-  const near = S.lod === 'near';
-  const yb = curve(S.under)(za);
-  const t0 = Math.asin(clamp((yb - ya) / R, -1, 1)),
-    t1 = Math.PI - t0;
-  const n = near ? 12 : S.lod === 'mid' ? 6 : 3;
-  const hw = halfWidthAt(S, za);
-  const xi = hw - 0.3,
-    xo = hw - S.side[0] - 0.12;
-  for (const side of [1, -1]) {
-    const X = (x) => side * x;
-    for (let k = 0; k < n; k++) {
-      const a = lerp(t0, t1, k / n),
-        b = lerp(t0, t1, (k + 1) / n);
-      const P = (x, t, r) => [X(x), ya + r * Math.sin(t), za + r * Math.cos(t)];
-      const c = (a + b) / 2;
-      // Liner roof over the tyre, facing the axle.
-      m.quad(P(xi, a, R + 0.01), P(xo, a, R + 0.004), P(xo, b, R + 0.004), P(xi, b, R + 0.01), LINER, [0, -Math.sin(c), -Math.cos(c)]);
-      // Inner wall behind the tyre.
-      m.tri([X(xi), ya, za], P(xi, a, R + 0.01), P(xi, b, R + 0.01), LINER, [side, 0, 0]);
-    }
-  }
-  if (!flare || S.lod === 'far') return;
-  // Flare: a lip proud of the skin around the opening.
-  const { out, width, shade } = flare;
-  const ring = [];
-  const ys = curve(S.sill)(za);
-  const tl = Math.asin(clamp((ys + 0.02 - ya) / R, -1, 1));
-  for (let k = 0; k <= n; k++) {
-    const t = lerp(tl, Math.PI - tl, k / n);
-    const zi = za + (R + 0.002) * Math.cos(t),
-      yi = ya + (R + 0.002) * Math.sin(t);
-    const zo = za + (R + width) * Math.cos(t),
-      yo = ya + (R + width) * Math.sin(t);
-    const hi = probe.side(zi, yi + 0.004) ?? probe.side(zi, yi + 0.03);
-    const ho = probe.side(zo, yo);
-    const xi2 = (hi?.p[0] ?? hw) + out,
-      xo2 = (ho?.p[0] ?? hw) + 0.002;
-    ring.push({ i: [xi2, yi, zi], o: [xo2, yo, zo], under: [xi2 - 0.05, yi, zi], t });
-  }
-  for (const side of [1, -1]) {
-    const f = side > 0 ? (p) => p : flipX;
-    for (let k = 0; k < n; k++) {
-      const A = ring[k],
-        Bq = ring[k + 1];
-      const c = (A.t + Bq.t) / 2;
-      m.quad(f(A.i), f(Bq.i), f(Bq.o), f(A.o), shade, [side * 0.8, 0.4 * Math.sin(c), 0.4 * Math.cos(c)]);
-      m.quad(f(A.under), f(Bq.under), f(Bq.i), f(A.i), shade, [0, -Math.sin(c), -Math.cos(c)]);
-    }
-  }
-}
-
-/** Door skin thickness, inner trim and edges, so an open door is a solid panel (near only). */
-function doorInners(B, shell) {
-  const { m, S } = B;
-  const { rings, info, idx } = shell;
-  const top = idx.indexOf(9),
-    bottom = idx.indexOf(4);
-  S.doors.forEach(([z0, z1], d) => {
-    const list = [];
-    for (let i = 0; i < rings.length; i++) if (!info[i].end && info[i].z >= z0 - 1e-4 && info[i].z <= z1 + 1e-4) list.push(i);
-    if (list.length < 2) return;
-    const tag = S.sliding && d === 1 ? [8, 0.14, z1 - z0 - 0.05, 0] : [d === 0 ? 2 : 4, halfWidthAt(S, z0) + 0.01, z0, 0];
-    const inner = (p) => [p[0] - 0.085, p[1], p[2]];
-    for (const side of [1, -1]) {
-      const f = side > 0 ? (p) => p : flipX;
-      m.tag = side > 0 ? tag : mirrorTag(tag);
-      for (let k = 0; k < list.length - 1; k++) {
-        for (let s = bottom; s < top; s++) {
-          const P = [rings[list[k]][s], rings[list[k]][s + 1], rings[list[k + 1]][s + 1], rings[list[k + 1]][s]].map(inner);
-          m.quad(f(P[0]), f(P[1]), f(P[2]), f(P[3]), CABIN, [-side, 0, 0]);
-        }
-        // Top of the door at the belt and the bottom edge.
-        for (const s of [top, bottom]) {
-          const a = rings[list[k]][s],
-            b = rings[list[k + 1]][s];
-          m.quad(f(a), f(b), f(inner(b)), f(inner(a)), s === top ? BLACK : CABIN, [0, s === top ? 1 : -1, 0]);
-        }
-      }
-      // Leading and trailing edges.
-      for (const [i, dz] of [[list[0], -1], [list.at(-1), 1]]) {
-        for (let s = bottom; s < top; s++) {
-          const a = rings[i][s],
-            b = rings[i][s + 1];
-          m.quad(f(a), f(b), f(inner(b)), f(inner(a)), CABIN, [0, 0, dz]);
-        }
-      }
-    }
+    full.push(c);
   });
-  m.tag = null;
+  return full;
 }
 
-/** A plain cabin behind the glass: floor, seats, dash and headliner, seen through an open door. */
-function interior(B, I) {
-  const { m } = B;
-  const { floor, dash, front, rear, roof, half } = I;
-  m.box(half * 2, 0.04, rear ? rear - dash + 0.55 : front - dash + 0.5, 0, floor, (dash + (rear ?? front) + 0.3) / 2, CABIN);
-  m.box(half * 2, 0.36, 0.5, 0, floor + 0.42, dash - 0.05, CABIN);
-  // Headliner under the roof panel, inside the rails.
-  m.box(roof.half * 2, 0.02, roof.z1 - roof.z0, 0, roof.y, (roof.z0 + roof.z1) / 2, [0.17, 0.165, 0.155]);
-  for (const x of [-0.4, 0.4]) {
-    m.box(0.5, 0.12, 0.5, x, floor + 0.22, front + 0.12, SEAT);
-    m.box(0.5, 0.62, 0.12, x, floor + 0.6, front + 0.4, SEAT, -0.18);
-    m.box(0.26, 0.2, 0.1, x, floor + 1.0, front + 0.47, SEAT, -0.15);
+/** Heights of the skin's rows under one column: the body's section lines, squeezed together over a wheel arch. */
+function rowHeights(S, shell, col, rows) {
+  const z = shell.refZ(col.q), low = shell.low(z), foot = shell.foot(z), side = S.rows ?? SIDE_ROWS;
+  const wf = S.front && col.q < 1 ? 1 - smooth(.45, .95, col.q) : 0, wr = S.rear && col.q > 2 ? 1 - smooth(.45, .95, 3 - col.q) : 0;
+  const n = rows.length, out = [];
+  rows.forEach((r, j) => {
+    let y = low + (foot - low) * side[r];
+    if (wf && r > 0 && r < 7) y = lerp(y, S.front.rows[r - 1], wf);
+    if (wr && r > 0 && r < 7) y = lerp(y, S.rear.rows[r - 1], wr);
+    y = Math.min(y, foot - (n - 1 - j) * .002);
+    if (col.yb !== null) y = Math.max(y, col.yb + j * Math.min(.02, (foot - col.yb) / (n + 1)));
+    out.push(Math.max(y, out.length ? out.at(-1) + .001 : -9));
+  });
+  return out;
+}
+
+const between = (n, m) => {
+  const s = [n[0] + m[0], n[1] + m[1], n[2] + m[2]], l = Math.hypot(s[0], s[1], s[2]) || 1;
+  return [s[0] / l, s[1] / l, s[2] / l];
+};
+/** Normal along the shoulder's top edge. Where the hood or deck begins there, both share one, so light runs on over the edge. */
+function rimNormal(B, q) {
+  const { S, shell } = B, n = shell.normal(q, 2), z = shell.refZ(q), lid = z < S.hood.end ? B.hood : S.deck && z > S.deck.start ? B.deck : null;
+  return lid ? between(n, lid.normal(q, 0)) : n;
+}
+
+/** The painted lower body between columns, both sides. `look(q, z, row, col)` gives {shade, finish, tag}. */
+function skinShell(B, shell, cols, look) {
+  const { skin, S } = B, lod = B.near ? 'near' : B.far ? 'far' : 'mid', rows = LOD_ROWS[lod], over = SHOULDER[lod];
+  const P = cols.map((c) => {
+    const e = c.seam ? PLAIN : [0, 1, 1];
+    const V = (v) => ({ p: shell.at(c.q, v, [0, 0, 0]), n: v === 2 ? rimNormal(B, c.q) : shell.normal(c.q, v), e });
+    const col = rowHeights(S, shell, c, rows).map((y) => V(shell.v(c.q, y)));
+    for (const v of over) col.push(V(v));
+    return col;
+  });
+  // Its vertices with their plan coordinate and height, for parts to be laid on.
+  B.net = { P, Q: cols.map((c) => c.q), way: (q) => shell.way(q), A: cols.map((c) => shell.way(c.q)), C: P.map((col) => col.map((v) => v.p[1])) };
+  skin.grid(P, (i, j) => look((cols[i].q + cols[i + 1].q) / 2, (cols[i].z + cols[i + 1].z) / 2, j < rows.length - 1 ? rows[j] + (B.far ? 1 : 0) : 7, i)); // a coarse row takes the shade from its middle
+  return P;
+}
+
+/** Everything the parts need to know about a body's side: door edges, their hinge tags and which door is at a depth. */
+function doorsOf(B) {
+  const { S, shell } = B, D = S.doors ?? [], out = [];
+  for (let d = 0; d < D.length - 1; d++) {
+    const z0 = D[d], z1 = D[d + 1], right = d === 0 ? 2 : 4;
+    out.push({ z0, z1, tag: S.sliding && d === 1 ? [8, .14, z1 - z0 - .05, 0] : [right, shell.half(z0) + .005, z0, 0] });
+  }
+  return out;
+}
+
+/** Hood, belt ledge, deck and cowl: everything between the shoulder line and the glass. */
+function topSkin(B, cols) {
+  const { S, shell, cab, skin, near, far } = B, body = S.body ?? PAINT, paint = { shade: body, finish: paintOf(body) };
+  const fs = near ? [0, .1, .34, .66, 1] : far ? [0, 1] : [0, .4, 1];
+  const lidGrid = (lid, list, look) => {
+    const P = list.map((c) => fs.map((f) => ({ p: lid.at(c.q, f, [0, 0, 0]), n: f ? lid.normal(c.q, f) : rimNormal(B, c.q), e: PLAIN })));
+    lid.net = { P, way: (q) => shell.way(q), A: list.map((c) => shell.way(c.q)), C: P.map(() => fs) };
+    skin.grid(P, look);
+  };
+  const qh = shell.qz(S.hood.end, shell.edge(S.hood.end)), qd = S.deck ? shell.qz(S.deck.start, shell.edge(S.deck.start)) : 3;
+  const hoodCols = cols.filter((c) => c.q < qh - .002), deckCols = S.deck ? cols.filter((c) => c.q > qd + .002) : [];
+  const E = { q: qh, z: S.hood.end }, D = { q: qd, z: S.deck?.start };
+  lidGrid(B.hood, [...hoodCols, E], paint);
+  if (S.deck) lidGrid(B.deck, [D, ...deckCols], paint);
+  // The ledge under the side glass, with its weather strip.
+  const ledge = [E, ...cols.filter((c) => c.q > qh + .002 && c.q < qd - .002), D], strip = S.beltTrim ?? BLACK, tagAt = B.tagAt;
+  const P = ledge.map((c) => {
+    const e = shell.at(c.q, 2, [0, 0, 0]), n = shell.normal(c.q, 2), s = Math.min(c.q, 3), k = s > 2 ? Math.sin((3 - s) * Math.PI / 2) : 1, w = (S.cab.ledge ?? .03) + .02;
+    const inX = s >= 2 ? k : 1, inZ = s >= 2 ? Math.cos((3 - s) * Math.PI / 2) : 0;
+    return [{ p: e, n, e: PLAIN }, { p: [Math.max(0, e[0] - w * inX), e[1] + .006, e[2] - w * inZ], n: [n[0] * .3, 1, n[2] * .3], e: PLAIN }];
+  });
+  skin.grid(P, (i) => {
+    const z = (P[i][0].p[2] + P[i + 1][0].p[2]) / 2;
+    const shade = S.blind !== undefined && z > S.blind ? body : strip;
+    return { shade, finish: paintOf(shade), tag: tagAt(z, 0) };
+  });
+  // Cowl: the black panel the wipers stand on, from the hood's trailing edge down under the glass.
+  const m = near ? 5 : far ? 1 : 3, C = [];
+  for (let i = 0; i <= m; i++) {
+    const f = i / m, h = B.hood.at(qh, f, [0, 0, 0]), L = cab.loops[0], x = Math.min(h[0], L.half(L.zA) * .985);
+    const s = Math.asin(clamp(x / L.half(L.zA), 0, 1) ** (1 / L.eF)) / (Math.PI / 2), g = cab.at(s, .06, [0, 0, 0]);
+    C.push([{ p: [h[0], h[1] - .004, h[2]], n: [0, .95, .3] }, { p: [g[0], g[1], g[2] + .01], n: [0, .95, .3] }]);
+  }
+  skin.grid(C, { shade: BLACK });
+}
+
+/**
+ * The greenhouse. Stations run from the windscreen's centre round to the back glass; each is a line from the belt to
+ * the roof edge given by its coordinate at both ends, and a cell between two of them is glass, seal, post or panel.
+ */
+function greenhouse(B) {
+  const { S, cab, skin, near, far } = B, G = S.glass, body = S.body ?? PAINT, roof = S.roof ?? body;
+  const lines = [], kinds = [];
+  const to = (sb, st, kind) => { if (lines.length) kinds.push(kind); lines.push([sb, st]); };
+  const z = (zb, zt, kind) => to(cab.sz(0, zb), cab.sz(1, zt), kind);
+  const seal = far ? 0 : .02;
+  // Away from up close the glass takes in its seals, so the posts stay as slim.
+  const glassTo = G.screen + (near ? 0 : .035);
+  for (const f of near ? [0, .3, .56, .78, 1] : far ? [0, 1] : [0, .5, 1]) to(f * glassTo, f * glassTo, { is: 'screen' });
+  if (near) to(G.screen + .03, G.screen + .03, { is: 'seal' });
+  let door = 0;
+  for (const p of G.panes) {
+    const own = p.door ?? 0;
+    // A post between two doors parts in the middle; so does the frame ahead of the first one.
+    if (door && own && own !== door && !far) z((p.a[0] + lines.end[0]) / 2, (p.a[1] + lines.end[1]) / 2, { is: 'post', door });
+    if (near && p.pane) { z(p.a[0] - seal, p.a[1] - seal, { is: door ? 'post' : 'pillar', door: door ? own : 0 }); z(p.a[0], p.a[1], { is: 'seal', door: own }); }
+    else { const d = door ? 0 : .025; z(p.a[0] - d, p.a[1] - d, { is: door ? 'post' : 'pillar', door: door ? own : 0 }); }
+    const n = far ? 1 : Math.max(1, Math.round((p.b[0] - p.a[0]) / (near ? .45 : .8)));
+    for (let k = 1; k <= n; k++) z(lerp(p.a[0], p.b[0], k / n), lerp(p.a[1], p.b[1], k / n), { is: 'pane', pane: PANE_OF[p.pane], door: own });
+    if (near && p.pane) z(p.b[0] + seal, p.b[1] + seal, { is: 'seal', door: own });
+    lines.end = [p.b[0] + (near ? seal : 0), p.b[1] + (near ? seal : 0)];
+    door = own;
+  }
+  const back = G.back ?? 3;
+  const from = lines.at(-1), turn = back < 3 ? (near ? [.35, .7] : far ? [] : [.5]).map((f) => [lerp(from[0], back, f), lerp(from[1], back, f)]) : far ? [] : [[1.6, 1.6], [1.98, 1.98]].filter(([a]) => a > from[0] + .05);
+  for (const [a, b] of turn) to(a, b, { is: 'pillar' });
+  if (back < 3) {
+    if (near) to(back - .02, back - .02, { is: 'pillar' });
+    to(back, back, { is: near ? 'seal' : 'pillar' });
+    for (const f of near ? [.35, .7, 1] : [1]) to(lerp(back, 3, f), lerp(back, 3, f), { is: 'back' });
+  } else for (const q of [...corner(cab.loops[0].eR, near ? [66, 45, 24] : far ? [45] : [55, 30]).map((a) => 3 - a), 3]) to(q, q, { is: 'pillar' });
+  const ts = near ? [0, .05, .5, .94, 1, 1.5, 2] : [0, 1, 2];
+  B.roofLid = new Lid((s, out) => cab.at(s, 2, out), { z: (s, zE) => zE, y: spline(S.cab.crest), curl: 2 });
+  const rail = (s) => between(cab.normal(s, 2), B.roofLid.normal(s, 0)); // the glass and the roof skin meet in one normal
+  const P = lines.map(([sb, st]) => ts.map((t) => { const s = lerp(sb, st, Math.min(t, 1)); return { p: cab.at(s, t, [0, 0, 0]), n: t === 2 ? rail(s) : cab.normal(s, t), e: PLAIN }; }));
+  const post = S.post ?? BLACK, painted = { shade: S.pillar ?? body, finish: paintOf(S.pillar ?? body) }, top = { shade: roof, finish: paintOf(roof) }, dark = { shade: BLACK };
+  skin.grid(P, (i, j) => {
+    const k = kinds[i], t = (ts[j] + ts[j + 1]) / 2, tag = !far && k.door && t < 1 ? B.doors[k.door - 1]?.tag ?? null : null;
+    if (t > 1) return top;
+    if (k.is === 'pillar') return painted;
+    if (k.is === 'post') return { shade: post, finish: paintOf(post), tag };
+    if (k.is === 'seal' || (k.pane !== undefined || k.is !== 'pane') && (t < .05 || t > .94)) return { ...dark, tag };
+    if (k.is === 'pane' && !k.pane) return { ...painted, tag };
+    const pane = k.is === 'screen' ? CAR_PANE.WINDSCREEN + 1 : k.is === 'back' ? CAR_PANE.REAR + 1 : k.pane;
+    return { shade: GLASS, tag: far ? null : [tag?.[0] ?? 0, tag?.[1] ?? 0, tag?.[2] ?? 0, pane] };
+  });
+  // The roof skin shares the greenhouse's stations, so their edges meet.
+  const fs = near ? [0, .28, .62, 1] : far ? [0, 1] : [0, .45, 1];
+  skin.grid(lines.map(([, s]) => fs.map((f) => ({ p: B.roofLid.at(s, f, [0, 0, 0]), n: f ? B.roofLid.normal(s, f) : rail(s), e: PLAIN }))), top);
+  if (S.sunroof && !far) {
+    const [z0, z1] = S.sunroof, L = cab.loops[2];
+    skin.patch(B.roofLid, (u, v) => { const zz = lerp(z0, z1, u), s = cab.sz(2, zz); return [s, lerp(1 - .43 / L.half(zz), 1, v)]; }, 2, 1, { shade: ROOF_PANE }, { lift: near ? .003 : .006 });
+  }
+}
+
+/** Door skins seen from inside, their edges, and the cabin behind them, for when a door opens. */
+function openDoors(B, cols) {
+  const { S, shell, skin, m } = B;
+  for (const { z0, z1, tag } of B.doors) {
+    const list = cols.filter((c) => c.z >= z0 - 1e-3 && c.z <= z1 + 1e-3), vs = [.07, .35, .7, 1, 2];
+    if (list.length < 2) continue;
+    const ring = (c, v, inset) => { const p = shell.at(c.q, Math.max(v, c.yb !== null ? shell.v(c.q, c.yb) + .01 : 0), [0, 0, 0]); p[0] -= inset; return p; };
+    skin.grid(list.map((c) => vs.map((v) => ({ p: ring(c, v, .085), n: [-1, 0, 0] }))), { shade: CABIN, tag });
+    for (const [v, ny] of [[.07, -1], [2, 1]]) skin.grid(list.map((c) => [0, .085].map((k) => ({ p: ring(c, v, k), n: [0, ny, 0] }))), { shade: ny > 0 ? BLACK : CABIN, tag });
+    for (const [c, nz] of [[list[0], -1], [list.at(-1), 1]]) skin.grid(vs.map((v) => [0, .085].map((k) => ({ p: ring(c, v, k), n: [0, 0, nz] }))), { shade: CABIN, tag });
+  }
+  m.tag = null;
+  const { floor, front, rear, half, size: k = 1 } = S.seats, dash = S.cab.base.zA - .1, R = B.cab.loops[2];
+  m.box(half * 2, .04, (rear ?? front) - dash + .75, 0, floor, (dash + (rear ?? front) + .45) / 2, CABIN);
+  m.box(half * 2, .3, .42, 0, floor + .5, dash + .1, CABIN);
+  m.box(R.half(0) * 1.9, .02, R.zB - R.zA, 0, R.y((R.zA + R.zB) / 2) - .05, (R.zA + R.zB) / 2, [.17, .165, .155]);
+  const zs = Math.min(front, S.cab.base.z1 - .62); // clear of the back wall in a single cab
+  for (const x of [-.4, .4]) {
+    m.box(.5, .13 * k, .5, x, floor + .22 * k, zs + .1, SEAT);
+    m.box(.48, .62 * k, .13, x, floor + .58 * k, zs + .38, SEAT, -.2);
+    m.box(.26, .19 * k, .1, x, floor + .98 * k, zs + .46, SEAT, -.15);
   }
   if (rear) {
-    m.box(half * 2 - 0.2, 0.12, 0.5, 0, floor + 0.24, rear + 0.12, SEAT);
-    m.box(half * 2 - 0.2, 0.58, 0.12, 0, floor + 0.6, rear + 0.42, SEAT, -0.2);
+    const zb = Math.min(rear + .4, S.cab.base.z1 - .18); // a pickup's bench stands close to the back wall
+    m.box(half * 2 - .2, .13, .5, 0, floor + .24, zb - .3, SEAT);
+    m.box(half * 2 - .2, .58, .13, 0, floor + .58, zb, SEAT, -.24);
   }
-  m.box(0.2, 0.2, 0.6, 0, floor + 0.2, front + 0.05, CABIN);
-  // Steering wheel on the left.
-  const wheel = new THREE.TorusGeometry(0.18, 0.018, 4, 12);
-  m.geometry(wheel, BLACK, new THREE.Matrix4().compose(new THREE.Vector3(-0.4, floor + 0.62, dash + 0.32), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.4, 0, 0)), new THREE.Vector3(1, 1, 1)));
+  m.box(.2, .22, .7, 0, floor + .2, front + .05, CABIN);
+  m.geometry(new THREE.TorusGeometry(.18, .016, 5, 14), BLACK, new THREE.Matrix4().compose(new THREE.Vector3(-.4, floor + .66 * k, dash + .42), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.42, 0, 0)), new THREE.Vector3(1, 1, 1)));
 }
 
-/** Door mirror on a stalk, glass facing back. `at` is [x, y, z] of the mount on the right side. */
-function mirrors(B, at, size, shade, tag) {
-  const { m } = B;
-  const [, y, z] = at;
-  const x = (B.probe.side(z + 0.03, y - 0.02)?.p[0] ?? at[0]) - 0.01;
-  const [w, h, d] = size;
-  for (const side of [1, -1]) {
-    m.tag = tag && (side > 0 ? tag : mirrorTag(tag));
-    const X = (v) => side * v;
-    // Sail and stalk.
-    m.beam([X(x - 0.03), y - 0.01, z + 0.03], [X(x + 0.06), y + 0.015, z + 0.035], 0.018, 0.014, BLACK, 5);
-    const near = B.S.lod === 'near';
-    pod(m, [[x + 0.04, h * 0.32, d * 0.35, y + 0.02, z + 0.03], [x + 0.06, h * 0.5, d * 0.5, y + 0.02, z + 0.02], [x + 0.06 + w * 0.5, h * 0.52, d * 0.52, y + 0.025, z + 0.01],
-      [x + 0.06 + w * 0.95, h * 0.44, d * 0.42, y + 0.03, z + 0.01], [x + 0.06 + w, h * 0.2, d * 0.2, y + 0.03, z + 0.012]], near ? 10 : 6, shade, side);
-    const gz = z + 0.012 + d * 0.5;
-    const g = (u, v) => [X(x + 0.075 + u * (w - 0.04)), y + 0.025 + (v - 0.5) * h * 0.82 * (1 - 0.25 * Math.abs(u - 0.5) * 2 * Math.abs(v - 0.5) * 2), gz + 0.004];
-    m.quad(g(0, 0), g(1, 0), g(1, 1), g(0, 1), MIRROR_GLASS, [0, 0, 1]);
+/** An open two-seater: the windscreen's frame, a cabin seen from above at any distance, and the roof folded behind it. */
+function openTop(B) {
+  const { S, cab, skin, m, near, far } = B, { floor, front, half, size: k = 1 } = S.seats, L = cab.loops[0], w = S.glass.screen, seg = near ? 6 : 3;
+  const at = (s, t) => cab.at(s, t, [0, 0, 0]);
+  for (const sd of [1, -1]) m.beam(at(sd * w, 0), at(sd * w, 1), .034, .024, BLACK, seg);
+  const parts = near ? 6 : 2;
+  for (let i = 0; i < parts; i++) m.beam(at(lerp(-w, w, i / parts), 1), at(lerp(-w, w, (i + 1) / parts), 1), .022, .022, BLACK, seg);
+  // Trim from the belt down to the floor, all the way round, and the floor.
+  const ss = near ? [.8, 1, 1.5, 2, 2.3, 2.6, 3] : [.8, 1, 2, 2.5, 3];
+  skin.grid(ss.map((s) => [0, 1].map((d) => { const p = at(s, 0), n = cab.normal(s, 0); return { p: [p[0] - .02 * d, d ? floor : p[1] + .004, p[2]], n: [-n[0], 0, -n[2]], e: PLAIN }; })), { shade: CABIN });
+  const x = L.half(L.zA) - .02, dash = L.zA;
+  m.quad([-x, floor, dash - .2], [x, floor, dash - .2], [x, floor, L.z1], [-x, floor, L.z1], CABIN, [0, 1, 0]);
+  const top = at(w, 0)[1];
+  m.extrude([[dash - .28, top + .02], [dash - .02, top + .03], [dash + .04, top - .05], [dash - .02, top - .2], [dash - .28, top - .2]], -half, half, BLACK);
+  for (const sx of [-.39, .39]) {
+    m.box(.48, .14 * k, .5, sx, floor + .16 * k, front + .06, SEAT);
+    m.box(.46, .62 * k, .13, sx, floor + .5 * k, front + .33, SEAT, -.22);
+    if (!far) m.box(.24, .18 * k, .09, sx, floor + .9 * k, front + .42, SEAT, -.18);
+    // A hoop behind each seat.
+    if (near) {
+      const y = top - .05, z = L.z1 - .02, P = [[sx - .17, y, z], [sx - .13, y + .23, z], [sx + .13, y + .23, z], [sx + .17, y, z]];
+      for (let i = 1; i < 4; i++) m.beam(P[i - 1], P[i], .022, .022, BLACK, 6);
+    } else m.box(.32, .2, .05, sx, top + .05, L.z1 - .02, BLACK);
   }
-  m.tag = null;
+  if (near) {
+    m.box(.2, .2, .75, 0, floor + .12, front, CABIN);
+    m.geometry(new THREE.TorusGeometry(.175, .015, 5, 14), BLACK, new THREE.Matrix4().compose(new THREE.Vector3(-.39, floor + .5, dash + .2), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.35, 0, 0)), new THREE.Vector3(1, 1, 1)));
+  }
+  // The folded roof under its cover.
+  const zz = S.deck.start, y = B.deck.at(B.shell.qz(zz, B.shell.edge(zz)), 1, [0, 0, 0])[1];
+  m.extrude([[zz - .1, y - .1], [zz - .08, y + .012], [zz + .04, y + .03], [zz + .2, y + .012], [zz + .24, y - .06]], -half * .86, half * .86, BLACK);
 }
 
-/** A door pull: dark recess with a raised bar, on both sides. */
-function handle(B, z, y, len, shade, tag) {
-  decal(B, 'side', rectShape(z - len * 0.55, z + len * 0.55, y - 0.024, y + 0.024), 2, 1, SEAM, 0.002, true, tag);
-  decal(B, 'side', rectShape(z - len * 0.5, z + len * 0.5, y - 0.016, y + 0.016), 3, 1, shade, 0.014, true, tag);
-}
-
-/** Licence plate on the nose (dir -1) or tail (dir 1) skin at height y, `inset` behind the surface there. */
-function plateOn(B, dir, y, inset = 0) {
-  const { m } = B;
-  const h = B.probe.end(0, y, dir, dir < 0 ? B.zNose : B.zTail);
-  const z = Math.abs(h ? h.p[2] : dir < 0 ? B.zNose : B.zTail) - inset + 0.012;
-  if (dir > 0) return licensePlate(m, z, y);
-  // The plate is authored facing back; turn it half a turn about y for the nose.
-  const f = (p) => [-p[0], p[1], -p[2]];
-  licensePlate({
-    box: (w, hh, d, x, yy, zz, c) => m.box(w, hh, d, -x, yy, -zz, c),
-    quad: (a, b, c, d, col, want) => m.quad(f(a), f(b), f(c), f(d), col, want && f(want)),
-  }, z, y);
-}
-
-/** Tailpipe tip under the rear bumper on the given side (-1 left). */
-function tailpipe(B, x, y, r = 0.032, shade = CHROME) {
-  const h = B.probe.end(x, y + r + 0.03, 1, B.zTail);
-  const z = (h ? h.p[2] : B.zTail) - 0.06;
-  B.m.beam([x, y, z - 0.25], [x, y, z + 0.06], r * 0.8, r, shade, 8);
-  B.m.geometry(new THREE.CircleGeometry(r * 0.78, 8), BLACK, new THREE.Matrix4().makeTranslation(x, y, z + 0.061));
-}
-
-/** Wiper arms resting on the cowl, driver's side first. */
-function wipers(B, zc, spread, len) {
-  const { m, probe } = B;
-  for (const [x0, ang] of [[-spread, 0.18], [spread * 0.25, 0.1]]) {
-    const pts = [];
-    for (let k = 0; k <= 4; k++) {
-      const u = k / 4;
-      const x = x0 + Math.cos(ang) * len * u,
-        z = zc + 0.02 + Math.sin(ang) * len * u * 0.4 + 0.03 * u;
-      const h = probe.top(x, z);
-      pts.push(h ? add(h.p, scale(h.n, 0.012)) : [x, B.yCowl + 0.03, z]);
-    }
-    for (let k = 0; k < 4; k++) m.beam(pts[k], pts[k + 1], 0.009, 0.008, BLACK, 4);
+/** Twin stripes over hood and deck, shown only on the roadster's sport trim (finish 8). */
+function stripes(B) {
+  const { skin, shell, far, near } = B, n = near ? 6 : far ? 2 : 4, look = { shade: CLUBSPORT_STRIPE };
+  for (const [lid, z0, z1] of [[B.hood, -1.93, -.66], [B.deck, .86, 1.93]]) {
+    // Surface coordinates of a point x metres off the middle.
+    const at = (u, x) => { const z = lerp(z0, z1, u), q = shell.qz(z, shell.edge(z)); return [q, 1 - x / Math.max(.13, lid.edge(q, [0, 0, 0])[0])]; };
+    if (far) skin.patch(lid, (u, v) => at(u, lerp(.026, .124, v)), n, 1, look, { lift: .016 });
+    else for (let k = 0; k < n; k++) skin.lay(lid.net, [at(k / n, .026), at((k + 1) / n, .026), at((k + 1) / n, .124), at(k / n, .124)], look, { lift: near ? .003 : .006 });
   }
 }
 
-/** Lamp: black bezel, clear or red lens and a few internal details, projected onto a face. */
-function lamp(B, axis, shape, lens, opts = {}) {
-  const near = B.S.lod === 'near';
-  const n = near ? opts.n ?? 4 : 1;
-  if (near && opts.bezel !== false) {
-    const grow = opts.grow ?? 0.012;
-    const [ca, cb] = shape(0.5, 0.5);
-    const corners = [shape(0, 0), shape(1, 0), shape(1, 1), shape(0, 1)];
-    const ha = Math.max(...corners.map(([a]) => Math.abs(a - ca)), 1e-3),
-      hb = Math.max(...corners.map(([, b]) => Math.abs(b - cb)), 1e-3);
-    decal(B, axis, (u, v) => {
-      const [a, b] = shape(u, v);
-      return [ca + (a - ca) * (1 + grow / ha), cb + (b - cb) * (1 + grow / hb)];
-    }, n, 2, opts.bezelShade ?? BLACK, 0.003, opts.both ?? true);
+/** Shut lines that never open: hood, trunk, bumper covers, fuel door and door bottoms. */
+function shutLines(B) {
+  const { S, shell, near } = B, L = S.lines ?? {};
+  const dz = (z, h) => (shell.qz(z + .01, h) - shell.qz(z - .01, h)) / .02;
+  const vertical = (z0, z1, y0, y1, opt = {}) => shutLine(B, B.net, (u) => { const h = lerp(y0, y1, u); return [shell.qz(lerp(z0, z1, u), h), h]; }, 5, (u) => [dz(lerp(z0, z1, u), lerp(y0, y1, u)), 0], opt);
+  const along2 = (z0, z1, y0, y1, n, opt = {}) => shutLine(B, B.net, (u) => { const h = lerp(y0, y1, u); return [shell.qz(lerp(z0, z1, u), h), h]; }, n, [0, 1], opt);
+  const over = (lid, q0, q1, f, n) => shutLine(B, lid.net, (u) => [lerp(q0, q1, u), f], n, (u) => [0, 1 / Math.max(.2, lid.edge(lerp(q0, q1, u), [0, 0, 0])[0])]);
+  const qh = shell.qz(S.hood.end, shell.edge(S.hood.end));
+  over(B.hood, L.hood ?? 0, qh, S.hood.cut ?? .1, 12);
+  if (S.deck) over(B.deck, shell.qz(S.deck.start, shell.edge(S.deck.start)) + .03, 2.6, .1, 6);
+  if (!near) for (const z of S.doors) {
+    const shade = S.bodyAt?.(z, 3) ?? PAINT;
+    vertical(z, z, Math.max(shell.low(z) + .05, archAt(S, z) + .02), shell.foot(z), { shade, finish: paintOf(shade) });
   }
-  decal(B, axis, shape, n, near ? 2 : 1, lens, near ? 0.008 : 0.004, opts.both ?? true);
-}
-
-// ---------- vehicles ----------
-
-/** Rows 3-8 at a nose or tail: valance edge, seam, lower opening, bumper, upper opening, hood/deck edge. */
-
-/** Grille: dark mesh in a frame with horizontal bars, projected onto the nose. */
-function grille(B, shape, { bars = 0, bar = CHROME, mesh = MESH, surround = null, n = 6, barLift = 0.012, barW = 0.4 } = {}) {
-  const near = B.S.lod === 'near';
-  decal(B, 'front', shape, near ? n : 2, near ? 3 : 1, mesh, 0.005, false);
+  for (const [z0, z1, y0, y1] of L.side ?? []) along2(z0, z1, y0, y1, 4);
+  for (const [z0, z1, y0, y1] of L.cuts ?? []) vertical(z0, z1, y0, y1);
+  for (const [x0, x1, y0, y1] of L.back ?? []) {
+    const flat = Math.abs(y1 - y0) < Math.abs(x1 - x0);
+    shutLine(B, B.net, (u) => { const h = lerp(y0, y1, u); return [shell.qx(lerp(x0, x1, u), h, true), h]; }, 5,
+      flat ? [0, 1] : (u) => { const h = lerp(y0, y1, u), x = lerp(x0, x1, u); return [(shell.qx(x + .01, h, true) - shell.qx(x - .01, h, true)) / .02, 0]; });
+  }
   if (!near) return;
-  if (surround) {
-    const s = 0.018;
-    decal(B, 'front', (u, v) => { const a = shape(u, 0); return [a[0], a[1] - s * (1 - v)]; }, n, 1, surround, 0.008, false);
-    decal(B, 'front', (u, v) => { const a = shape(u, 1); return [a[0], a[1] + s * v]; }, n, 1, surround, 0.008, false);
-    for (const e of [0, 1]) decal(B, 'front', (u, v) => { const a = shape(e, v); return [a[0] + (e ? 1 : -1) * s * u, a[1]]; }, 1, 3, surround, 0.008, false);
+  for (const door of B.doors) {
+    let { z0, z1 } = door;
+    for (const [za, R] of S.arches) { // the door stops at a wheel arch it reaches into
+      if (z1 > za - R && z0 < za - R) z1 = za - R;
+      else if (z0 < za + R && z1 > za + R) z0 = za + R;
+    }
+    shutLine(B, B.net, (u) => { const z = lerp(z0, z1, u), low = shell.low(z), h = low + (shell.foot(z) - low) * .07; return [shell.qz(z, h), h]; }, 3, [0, -1], { one: 1, shade: S.rocker ?? PAINT, finish: S.rocker ? 0 : FINE.PAINT });
   }
-  for (let k = 1; k <= bars; k++) {
-    const v = k / (bars + 1);
-    decal(B, 'front', (u, w) => {
-      const a = shape(u, v - 0.5 * barW / (bars + 1)), b = shape(u, v + 0.5 * barW / (bars + 1));
-      return [lerp(a[0], b[0], w) * 0.98, lerp(a[1], b[1], w)];
-    }, n, 1, bar, barLift, false);
+  if (L.fuel) {
+    const [z, h] = L.fuel, r = .085;
+    shutLine(B, B.net, (u) => { const a = u * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), g = (Math.abs(c) ** 5 + Math.abs(s) ** 5) ** -.2; const yy = h + r * s * g * .8; return [shell.qz(z + r * c * g, yy), yy]; }, 12,
+      (u) => { const a = u * Math.PI * 2; return [Math.cos(a) * dz(z, h), Math.sin(a)]; }, { both: false });
   }
 }
-
-/** The 1990s-2000s three-box sedan the older cars are derived from (not drawn itself). */
-const LEGACY = {
-  name: 'legacy', kind: 'car', L: 4.63, W: 1.78, H: 1.44,
-  axles: [-1.395, 1.305], arch: { r: 0.37, y: 0.325 }, tyre: { r: 0.318, w: 0.205 }, wheelStyle: 'touring',
-  under: [[-2.3, 0.22], [-1.85, 0.17], [-1.1, 0.16], [1.0, 0.165], [1.75, 0.24], [2.3, 0.32]],
-  sill: [[-2.3, 0.3], [-1.1, 0.3], [1.0, 0.31], [2.3, 0.42]],
-  top: [[-2.14, 0.765], [-1.85, 0.82], [-1.45, 0.88], [-1.1, 0.93], [-1.0, 0.955], [-0.62, 1.16], [-0.3, 1.335], [-0.13, 1.395], [0.05, 1.43], [0.35, 1.44], [0.62, 1.425], [0.82, 1.385], [1.05, 1.28], [1.3, 1.16], [1.58, 1.035], [1.75, 1.03], [2.0, 1.02], [2.17, 1.0]],
-  belt: [[-1.05, 0.96], [0.9, 1.01], [1.6, 1.03]],
-  crown: { hood: 0.045, screen: 0.1, roof: 0.06, back: 0.08 },
-  cowl: -1.0, roofFront: -0.13, roofRear: 0.82, deck: 1.58,
-  tumble: 0.34, taper: [0.09, 0.06], haunch: [0.004, 0.014], shoulder: 0.1, roofEdge: 0.045,
-  front: { r: 0.1, ry: 0.45, bow: 0.075, cy: 0.48, blend: 0.45, rows: [0.24, 0.248, 0.34, 0.48, 0.6, 0.7],
-    rake: [0.17, 0.15, 0.11, 0.085, 0.08, 0.03, 0, 0.03, 0.065, 0.095, 0.1, 0.1, 0.1, 0.1],
-    bands: [UNDER, BLACK, BLACK, BLACK, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT] },
-  rear: { r: 0.1, ry: 0.5, bow: 0.06, cy: 0.66, blend: 0.45, rows: [0.34, 0.348, 0.46, 0.64, 0.8, 0.92],
-    rake: [0.14, 0.12, 0.08, 0.05, 0.045, 0.01, 0, 0.005, 0.02, 0.045, 0.05, 0.05, 0.05, 0.05],
-    bands: [UNDER, BLACK, BLACK, BLACK, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT] },
-  windows: [[-0.97, -0.05, 'front'], [0.06, 0.8, 'rear']],
-  doors: [[-1.02, 0.0], [0.007, 0.93]],
-  pillar: () => BLACK, frame: BLACK, beltTrim: BLACK,
-  sunroof: [-0.05, 0.55],
-  seats: { front: 0.02, rear: 0.85, cushion: 0.46, floor: 0.3, half: 0.7 },
-  dress: dressCompact,
+const archAt = (S, z) => {
+  for (const [za, R, ya] of S.arches) if (Math.abs(z - za) < R) return ya + Math.sqrt(R * R - (z - za) ** 2);
+  return -1;
 };
 
-/** Door hinge tag for door d (0 front, 1 rear) on the right side. */
-const doorTag = (S, d) => S.sliding && d === 1 ? [8, 0.14, S.doors[1][1] - S.doors[1][0] - 0.05, 0] : [d === 0 ? 2 : 4, halfWidthAt(S, S.doors[d][0]) + 0.01, S.doors[d][0], 0];
-
-/** Mirrors, handles, wipers and the small side parts most cars share. */
-function sideParts(B, { mirror, handles, wiper, marker = true, fuel = null, fin = null, mirrorShade = PAINT, handleShade = PAINT }) {
-  const { S, m } = B;
-  if (S.lod === 'far') return;
-  mirrors(B, mirror.at, mirror.size, mirrorShade, doorTag(S, 0));
-  if (S.lod !== 'near') return;
-  handles.forEach(([z, y], d) => handle(B, z, y, 0.17, handleShade, doorTag(S, d)));
-  wipers(B, S.cowl + 0.02, wiper[0], wiper[1]);
-  if (fuel) frame(B, 'side', fuel[0], fuel[0] + 0.17, fuel[1], fuel[1] + 0.12, 0.005, SEAM, 0.002);
-  if (marker) {
-    const zf = S.z0 + 0.12, zr = (marker.zr ?? S.z1) - 0.1;
-    decal(B, 'side', rectShape(zf, zf + 0.09, marker.y ?? 0.6, (marker.y ?? 0.6) + 0.03), 1, 1, AMBER, 0.005, true);
-    decal(B, 'side', rectShape(zr - 0.09, zr, marker.yr ?? 0.66, (marker.yr ?? 0.66) + 0.03), 1, 1, REFLECTOR, 0.005, true);
-  }
-  if (fin) {
-    const h = B.probe.top(0, fin);
-    if (h) m.extrude([[fin - 0.08, h.p[1] - 0.005], [fin + 0.1, h.p[1] - 0.01], [fin + 0.07, h.p[1] + 0.055], [fin + 0.02, h.p[1] + 0.06]], -0.024, 0.024, BLACK);
-  }
-}
-
-function dressCompact(B) {
-  const { S } = B;
-  const near = S.lod === 'near',
-    far = S.lod === 'far';
-  // Headlamps sweep back into the fenders from a point beside the upper grille.
-  lamp(B, 'front', quadShape([0.37, 0.615], [0.8, 0.6], [0.79, 0.715], [0.46, 0.69]), HEAD, { n: 5 });
-  if (near) {
-    for (const side of [1, -1]) {
-      decal(B, 'front', (u, v) => [side * lerp(0.44, 0.78, u), lerp(0.68, 0.7, u) + 0.009 * v], 5, 1, DRL, 0.012);
-      for (const [cx, r] of [[0.58, 0.036], [0.69, 0.03]]) decal(B, 'front', (u, v) => [side * (cx + r * Math.cos(u * TAU) * v), 0.645 + r * Math.sin(u * TAU) * v], 10, 1, CHROME, 0.012);
-      decal(B, 'front', quadShape([0.66, 0.3], [0.76, 0.3], [0.74, 0.45], [0.62, 0.45]), 2, 2, BLACK, 0.006);
-      decal(B, 'front', rectShape(0.665, 0.735, 0.35, 0.39), 2, 1, HEAD === HEAD ? DRL : DRL, 0.009);
-    }
-  }
+/** Lamps, grilles, plates and side parts from a model's `face`. */
+function dress(B) {
+  const { S, shell, near, far } = B, F = S.face;
+  for (const h of far ? F.head.slice(0, 1) : F.head) lamp(B, h.at, HEAD, FINE.HEAD, h.style);
+  for (const g of far ? F.grilles.filter((k) => !k.both).slice(0, 2) : F.grilles) grille(B, g.at, g.style, { both: g.both, shade: g.shade });
   if (!far) {
-    grille(B, quadShape([-0.36, 0.615], [0.36, 0.615], [0.33, 0.675], [-0.33, 0.675]), { bars: 1, bar: CHROME, n: 6, barW: 0.25 });
-    grille(B, quadShape([-0.56, 0.27], [0.56, 0.27], [0.47, 0.46], [-0.47, 0.46]), { bars: 3, bar: BLACK, n: 8, barW: 0.18, surround: BLACK });
-    if (near) plateOn(B, -1, 0.37);
+    for (const p of F.plates ?? []) plate(B, p.at, p.shade, p);
+    licence(B, false, F.licence[0]);
   }
-  // Tail lamps on the deck corners, wrapping onto the quarters.
-  lamp(B, 'rear', quadShape([0.47, 0.79], [0.77, 0.78], [0.77, 0.92], [0.42, 0.915]), TAIL, { n: 4 });
-  if (!far) decal(B, 'side', quadShape([2.0, 0.79], [2.21, 0.79], [2.21, 0.915], [2.04, 0.915]), near ? 3 : 1, 1, TAIL, 0.008, true);
-  decal(B, 'rear', rectShape(0.5, 0.62, 0.8, 0.835), 1, 1, REVERSE, near ? 0.013 : 0.006, true);
-  if (!far) decal(B, 'rear', quadShape([-0.6, 0.27], [0.6, 0.27], [0.62, 0.36], [-0.62, 0.36]), near ? 4 : 1, 1, BLACK, 0.004);
-  if (near) {
-    frame(B, 'rear', -0.45, 0.45, 0.74, 0.99, 0.005, SEAM, 0.003);
-    plateOn(B, 1, 0.8, 0.02);
-    for (const side of [1, -1]) decal(B, 'rear', rectShape(side * 0.7 - 0.05, side * 0.7 + 0.05, 0.42, 0.44), 1, 1, REFLECTOR, 0.006);
-    tailpipe(B, -0.5, 0.25);
-  }
-  // Centre stop lamp at the top of the backlight.
-  decal(B, 'top', rectShape(-0.15, 0.15, 0.86, 0.9), 1, 1, STOP, 0.006);
-  sideParts(B, { mirror: { at: [0.82, 1.0, -0.86], size: [0.17, 0.12, 0.07] }, handles: [[-0.18, 0.88], [0.78, 0.895]], wiper: [0.55, 0.55], fuel: [1.32, 0.86], fin: 0.74 });
+  if (!S.bed) tailLamps(B);
+  if (F.stop) stopLamp(B, F.stop);
+  F.outline?.(B);
+  sideParts(B, F);
+  if (far) return;
+  if (F.licence[1]) licence(B, true, F.licence[1], { out: F.licence[2] ?? .012 });
+  if (near) for (const x of F.pipes ?? []) tailpipe(B, x, F.pipeY ?? .28);
+  F.extra?.(B);
 }
 
-// ---------- shared dressing for the road fleet ----------
-
-/** A variant derived from another: shallow overrides, with the nose and tail merged. */
-function derive(base, over) {
-  const S = { ...base, ...over, ready: false };
-  if (base.front !== 'flat' && over.front && over.front !== 'flat') S.front = { ...base.front, ...over.front };
-  if (base.rear !== 'flat' && over.rear && over.rear !== 'flat') S.rear = { ...base.rear, ...over.rear };
-  return S;
-}
-const zScale = (points, k) => points.map(([z, y]) => [z * k, y]);
-const PAINT_BANDS = (lower) => [UNDER, lower, lower, lower, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT];
-
-/** An axis-aligned block whose faces join the probe, so lamps and handles can be laid on it. */
-function block(B, [x0, x1], [y0, y1], [z0, z1], shade, opts = {}) {
-  const { m, probe } = B;
-  const faces = [
-    [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], [1, 0, 0]],
-    [[x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [x0, y0, z0], [-1, 0, 0]],
-    [[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [0, 1, 0]],
-    [[x0, y0, z1], [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [0, -1, 0]],
-    [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1]],
-    [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1]],
-  ];
-  faces.forEach(([a, b, c, d, n], k) => {
-    if (opts.skip?.includes(k)) return;
-    m.quad(a, b, c, d, opts.faces?.[k] ?? shade, n);
-    if (opts.probe !== false) {
-      probe.add(a, b, c);
-      probe.add(a, c, d);
-    }
+/** Tail lamps, and the white reversing lamp set into or beside each: always two triangles a side, as the lamp code expects. */
+function tailLamps(B) {
+  const F = B.S.face;
+  for (const t of B.far ? F.tail.slice(0, 1) : F.tail) lamp(B, t.at, TAIL, FINE.TAIL, t.style, { rear: true });
+  if (!F.reverse) return;
+  const [[x0, y0], [x1], , [, y1]] = F.reverse, P = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => {
+    const q = B.shell.qx(x, y, true), p = B.byY.at(q, y, [0, 0, 0]), n = B.byY.normal(q, y);
+    return { p: along(p, n, B.far ? .024 : .009), n };
   });
+  const d = panelDetail(x1 - x0, y1 - y0, LAMP.BULB);
+  [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(([u, v], k) => { P[k].e = d(u, v); });
+  const look = { shade: REVERSE, finish: FINE.REVERSE };
+  B.skin.grid([[P[0], P[3]], [P[1], P[2]]], look);
 }
-/** A block on both sides: x0..x1 on the right and its mirror. */
-const blocks = (B, [x0, x1], ys, zs, shade, opts) => {
-  block(B, [x0, x1], ys, zs, shade, opts);
-  block(B, [-x1, -x0], ys, zs, shade, opts && opts.faces ? { ...opts, faces: [opts.faces[1], opts.faces[0], ...opts.faces.slice(2)] } : opts);
+
+/** Centre stop lamp: on the back glass or roof edge ({s, t}) or the tail ({y}). One lens, both sides of the centre. */
+function stopLamp(B, { t, y, w = .15, h = .022 }) {
+  const { skin, cab, shell, far } = B, lift = far ? .02 : .006;
+  const surface = t !== undefined ? cab : B.byY;
+  const p = t !== undefined ? cab.at(3, t, [0, 0, 0]) : shell.at(3, shell.v(3, y), [0, 0, 0]);
+  // Placed square to the car: a small lens needs no curve.
+  const n = surface.normal(t !== undefined ? 2.98 : 2.98, t !== undefined ? t : y), up = Math.hypot(n[1], n[2]) || 1, uy = n[2] / up, uz = -n[1] / up, f = [0, n[1] / up, n[2] / up];
+  const v = (a, b) => ({ p: [a * w, p[1] + f[1] * lift + b * h * uy, p[2] + f[2] * lift + b * h * uz], n: f, e: panelDetail(w * 2, h * 2, LAMP.GUIDE)((a + 1) / 2, (b + 1) / 2) });
+  skin.quad(v(-1, -1), v(1, -1), v(1, 1), v(-1, 1), STOP, FINE.STOP);
+}
+
+/** Mirrors, handles, wipers, markers and mouldings. */
+function sideParts(B, F) {
+  const { S, near, far, shell, doors } = B;
+  if (far) return;
+  const M = F.mirror;
+  if (M) mirrors(B, M.at, M.size, M.shade ?? PAINT, doors[0]?.tag, M);
+  for (const [z, y, shade, len] of F.markers ?? []) plate(B, z < 0 ? [[z, y], [z + (len ?? .1), y], [z + (len ?? .1), y + .032], [z, y + .032]] : [[z - (len ?? .1), y], [z, y], [z, y + .032], [z - (len ?? .1), y + .032]], shade, { rear: z > 0, n: 1 });
+  for (const [z0, z1, y0, y1, shade] of F.strips ?? []) {
+    for (let k = 0; k < 3; k++) plate(B, [[lerp(z0, z1, k / 3), y0], [lerp(z0, z1, (k + 1) / 3), y0], [lerp(z0, z1, (k + 1) / 3), y1], [lerp(z0, z1, k / 3), y1]], shade, { rear: true, lift: .007 });
+  }
+  if (!near) return;
+  (F.handles ?? []).forEach(([z, y], d) => handle(B, z, y, F.pull ?? .19, F.handle ?? PAINT, paintOf(F.handle ?? PAINT), doors[Math.min(d, doors.length - 1)].tag));
+  wipers(B, F.wiper ?? .56, F.blade ?? .56);
+  if (F.fin) {
+    const p = B.roofLid.at(B.cab.sz(2, F.fin), 1, [0, 0, 0]), y = p[1] - .006, z = F.fin;
+    B.m.extrude([[z - .1, y], [z + .07, y - .004], [z + .065, y + .05], [z + .035, y + .058]], -.02, .02, BLACK);
+  }
+}
+
+/** The body, resolved once per model: curves as functions, arches, plan. */
+function shapeOf(S) {
+  if (S.shape) return S.shape;
+  const front = S.z0 ?? -S.L / 2, rear = S.z1 ?? S.L / 2;
+  S.arches = S.axles.slice(0, S.archCount ?? S.axles.length).map((za) => [za, S.arch.r, S.arch.y]);
+  const swell = S.arches.map(([z, r, y]) => ({ z, y, r, out: S.arch.out ?? .01, k: S.arch.k ?? .09 }));
+  const shell = new Shell({ ...S.plan, z0: front, z1: rear, half: S.half, low: S.low, edge: S.edge, side: S.side, nose: S.nose, tail: S.tail, rx: S.round[0], ry: S.round[1], swell });
+  const edgeAt = (q, out) => shell.at(q, 2, out), crownH = spline(S.hood.crown);
+  const sweepH = (z) => S.hood.sweep * smooth(S.hood.end - .8, S.hood.end, z);
+  const hood = new Lid(edgeAt, { z: (q, zE) => zE - sweepH(zE), y: (z) => shell.edge(z) + crownH(z), curl: S.hood.curl ?? 2.4, dome: S.hood.dome });
+  let deck = null;
+  if (S.deck) {
+    const crownD = spline(S.deck.crown), k = S.deck.centre - S.deck.start;
+    deck = new Lid(edgeAt, { z: (q, zE) => zE + k * (1 - smooth(S.deck.start, rear, zE)), y: (z) => shell.edge(z) + crownD(z), curl: 2.2 });
+  }
+  const C = S.cab, base = C.base, ledge = C.ledge ?? .03, e = [0, 0, 0];
+  const xAt = (z) => { const y = shell.edge(z); return shell.at(shell.qz(z, y), 2, e)[0] - ledge; };
+  const ya = shell.edge(base.zA), yb = shell.edge(base.zB), y0 = shell.edge(base.z0) + crownH(base.z0) - .014;
+  const y1 = deck ? shell.edge(base.z1) + spline(S.deck.crown)(base.z1) - .014 : shell.edge(rear);
+  const baseY = (z) => (z < base.zA ? lerp(y0, ya + .004, smooth(base.z0, base.zA, z)) : z > base.zB ? lerp(yb + .004, y1, smooth(base.zB, base.z1, z)) : shell.edge(z) + .004);
+  // Half widths along the belt, sampled once: the glass follows the body's own plan.
+  const halves = [];
+  for (let k = 0; k <= 8; k++) { const z = lerp(base.zA, base.zB, k / 8); halves.push([z, xAt(z)]); }
+  const cab = new Cab({ base: { ...base, half: halves, y: baseY }, top: C.top, roof: C.roof, bow: C.bow });
+  return (S.shape = { shell, hood, deck, cab });
+}
+
+/** The underside. It follows every column round the corners: a gap there lets a line of sun through the car's shadow. */
+function floorPan(B, shell, cols) {
+  const list = cols.filter((c, i) => c.q < .9 || c.q > 2.1 || i === 0 || i % (B.near ? 4 : 3) === 0);
+  B.skin.grid(list.map((c) => { const p = shell.at(c.q, 0, [0, 0, 0]); return [{ p, n: [0, -1, 0] }, { p: [0, p[1], p[2]], n: [0, -1, 0] }]; }), { shade: UNDER });
+}
+
+/** The front or whole body: skin, top panels, greenhouse and their parts, a piece at a time. */
+function* buildBody(B) {
+  const { S, shell, far } = B, body = S.body ?? PAINT, arches = S.arches.filter(([z]) => z < shell.z1);
+  const fixed = [S.hood.end, ...(S.deck ? [S.deck.start] : []), ...(S.stations ?? [])];
+  const cols = columns(B, shell, arches, fixed, far ? [] : S.doors ?? []);
+  B.doors = doorsOf(B);
+  B.tagAt = (z, row) => (far || row < 0 ? null : B.doors.find((d) => z > d.z0 && z < d.z1)?.tag ?? null);
+  const F = S.front, T = S.rear;
+  skinShell(B, shell, cols, (q, z, row, i) => {
+    let shade = S.bodyAt?.(z, row) ?? body;
+    if (row < (S.rockerRows ?? 1)) shade = S.rocker ?? shade;
+    // The bumpers' own colours stop at the wheel openings, where the rows bunch up over the arch.
+    const open = cols[i].yb !== null || cols[i + 1].yb !== null;
+    if (F && !open && q < (F.to ?? .8)) shade = F.shade[row] ?? shade;
+    if (T && !open && q > 3 - (T.to ?? .8)) shade = T.shade[row] ?? shade;
+    return { shade, finish: paintOf(shade), tag: row > 0 ? B.tagAt(z, row) : null };
+  });
+  yield;
+  topSkin(B, cols);
+  yield;
+  (S.open ? openTop : greenhouse)(B);
+  yield;
+  const n = ARCH_STEPS[B.near ? 'near' : far ? 'far' : 'mid'];
+  for (const [za, R, ya] of arches) {
+    arch(B, za, R, ya, shell.low(za), n);
+    if (S.flare) flare(B, za, R, ya, shell.low(za), n, S.flare);
+  }
+  // Floor pan.
+  if (far) return;
+  yield;
+  floorPan(B, shell, cols);
+  shutLines(B);
+  yield;
+  if (S.open) return;
+  if (B.near) openDoors(B, cols);
+  else { // something dark to see behind a door that stands open
+    const { floor, front, rear, half } = S.seats, z0 = S.cab.base.zA, z1 = Math.min((rear ?? front) + .4, S.cab.base.z1 - .1);
+    B.m.box(half * 1.7, .42, z1 - z0, 0, floor + .22, (z0 + z1) / 2, CABIN);
+  }
+}
+
+/**
+ * Build a model into a Mesher at a level of detail. Returns the model's layout at real size:
+ * {L, W, H, wheels [[x, z, r, w, front]], seats, hood, smoke, wheelStyle, hitch, glows}.
+ */
+export function buildCarBody(m, name, lod = 'near') {
+  const steps = carBodySteps(m, name, lod);
+  for (;;) { const { done, value } = steps.next(); if (done) return value; }
+}
+
+/** The same a step at a time, so a body can be built over several frames without holding up any of them. */
+export function* carBodySteps(m, name, lod = 'near') {
+  const S = MODELS[name], shape = shapeOf(S);
+  const skin = new Skin(m, lod);
+  const B = { S, m, skin, ...shape, byY: byHeight(shape.shell), near: lod === 'near', far: lod === 'far' };
+  yield* buildBody(B);
+  yield;
+  dress(B);
+  yield;
+  S.bed?.build(B, S.bed);
+  m.tag = null;
+  const tyre = (i) => S.tyres?.[i] ?? [S.tyre.r, S.tyre.w];
+  const track = (i) => S.tracks?.[i] ?? S.W / 2 - tyre(i)[1] / 2 - .03;
+  const zh = S.hood.end - .35;
+  return {
+    L: S.L, W: S.W, H: S.H,
+    wheels: S.axles.flatMap((z, i) => [-1, 1].map((s) => [s * track(i), z, tyre(i)[0], tyre(i)[1], i === 0 ? 1 : 0])),
+    hitch: S.hitch ?? null,
+    wheelStyle: S.wheelStyle,
+    seats: [[-.38, S.seats.cushion, S.seats.front], [.38, S.seats.cushion, S.seats.front], ...(S.seats.rear ? [[-.38, S.seats.cushion - .02, S.seats.rear], [.38, S.seats.cushion - .02, S.seats.rear]] : [])],
+    hood: [-.16, shape.hood.y(zh) + .02, zh],
+    smoke: [0, shape.hood.y(shape.shell.z0 + .5) - .05, shape.shell.z0 + .5],
+    glows: S.glows ?? [],
+  };
+}
+
+// ---------- models ----------
+//
+// Fields, in metres: axles, arch {r, y, out, k}; plan {zA, zB, nF, nR} where the corners start and how square they are;
+// half width; low and edge: lower and upper edge of the flank along z; side: how far the flank stands in, by relative
+// height; nose and tail: how far the ends stand in, by height; round: shoulder radii across and up; hood and deck:
+// where they meet the glass and how they crown over the edge line; cab: greenhouse loops; glass: panes, each a leaning
+// line [z at the belt, z at the roof] at both ends; doors: shut line depths; face: lamps, grilles and parts.
+// Corners of a part are [half width or depth, height]: bottom inner, bottom outer, top outer, top inner.
+
+const FLANK = [[0, .06], [.06, .022], [.14, .004], [.36, .024], [.58, .014], [.73, 0], [.76, 0], [.82, .013], [1, .036]];
+const FLANK_OLD = [[0, .045], [.1, .014], [.4, .001], [.62, 0], [.8, .008], [1, .034]];
+
+// Honda Civic sedan (2025): a long level hood, the windscreen set well back, one straight line from lamp to lamp, a
+// slim slot between flat lamps over a wide mesh mouth, and wide tail lamps with a bent light line.
+const COMPACT = {
+  name: 'compact', kind: 'car', L: 4.63, W: 1.8, H: 1.435,
+  axles: [-1.39, 1.31], arch: { r: .35, y: .33, out: .012 }, tyre: { r: .318, w: .225 }, wheelStyle: 'split',
+  plan: { zA: -1.3, zB: 1.3, nF: 3.1, nR: 3.2 }, half: .888,
+  low: [[-2.31, .2], [-1.8, .172], [-1, .165], [1, .17], [1.8, .2], [2.31, .27]],
+  edge: [[-2.31, .72], [-2.05, .785], [-1.6, .85], [-1.2, .887], [-.8, .912], [.2, .942], [1, .966], [1.5, .984], [2, .986], [2.31, .968]],
+  side: FLANK,
+  nose: [[.18, .13], [.25, .045], [.36, .008], [.46, 0], [.56, .014], [.65, .04], [.72, .08]],
+  tail: [[.24, .16], [.33, .06], [.46, .01], [.58, 0], [.7, .012], [.84, .045], [.95, .06]],
+  round: [[[-2.31, .06], [-1.6, .08], [-.9, .06], [-.6, .035], [1, .035], [1.5, .06], [2.31, .05]], [[-2.31, .05], [-1.6, .06], [-.7, .035], [1, .035], [1.6, .05], [2.31, .045]]],
+  hood: { end: -.76, sweep: .2, crown: [[-2.31, 0], [-2.1, .022], [-1.7, .034], [-1, .04]], dome: (x) => .014 * smooth(.62, .46, x) },
+  deck: { start: 1.3, centre: 1.6, crown: [[1.2, .03], [1.7, .035], [2.1, .026], [2.31, 0]] },
+  cab: {
+    ledge: .028,
+    base: { z0: -.97, zA: -.48, zB: 1.12, z1: 1.72, nF: 2.7, nR: 2.7 },
+    top: { z0: -.27, zA: -.04, zB: .78, z1: 1.1, nF: 2.8, nR: 2.8, half: [[0, .605], [.78, .58]], y: [[-.27, 1.345], [.15, 1.384], [.7, 1.362], [1.1, 1.286]] },
+    roof: { z0: -.18, zA: .05, zB: .72, z1: 1.0, nF: 2.8, nR: 2.8, half: [[0, .54], [.72, .515]], y: [[-.18, 1.38], [.2, 1.412], [.65, 1.394], [1.0, 1.332]] },
+    crest: [[-.18, 1.38], [.08, 1.422], [.32, 1.435], [.65, 1.42], [1.0, 1.332]],
+  },
+  glass: {
+    screen: .82, back: 2.24,
+    panes: [{ pane: 'front', door: 1, a: [-.56, -.1], b: [.16, .19] }, { pane: 'rear', door: 2, a: [.23, .255], b: [.86, .78] }, { pane: 'quarter', a: [.91, .83], b: [1.16, .93] }],
+  },
+  doors: [-.79, .2, 1],
+  front: { rows: [.235, .32, .42, .52, .59, .645], shade: { 0: BLACK }, to: .95 },
+  rear: { rows: [.33, .42, .55, .68, .8, .88], shade: { 0: BLACK, 1: BLACK }, to: .95 },
+  sunroof: [.02, .5],
+  seats: { front: .06, rear: .86, cushion: .44, floor: .28, half: .71 },
+  lines: {
+    side: [[-1.93, -1.72, .655, .66], [1.66, 2.02, .66, .7]],
+    back: [[.48, .5, .985, .66], [0, .5, .66, .66]], fuel: [1.42, .84],
+  },
+  face: {
+    head: [{ at: [[.47, .605], [-1.9, .66], [-1.84, .745], [.47, .69]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .628], [.45, .628], [.45, .672], [0, .676]], style: GRILLE.MESH },
+      { at: [[0, .255], [.6, .255], [.5, .52], [0, .53]], style: GRILLE.MESH },
+      { at: [[.7, .27], [.84, .3], [.84, .47], [.74, .45]], style: GRILLE.HOLE, both: true }],
+    licence: [.36, .74],
+    tail: [{ at: [[.44, .8], [1.97, .805], [1.95, .925], [.36, .91]], style: LAMP.GUIDE }],
+    reverse: [[.45, .757], [.6, .757], [.6, .79], [.45, .79]],
+    stop: { t: .93 },
+    pipes: [-.5],
+    plates: [{ at: [[.68, .4], [.8, .4], [.8, .425], [.68, .425]], shade: REFLECTOR, rear: true }],
+    mirror: { at: [.83, .985, -.6], size: [.17, .115, .11] }, handles: [[.02, .83], [.8, .85]], wiper: .55, blade: .56, fin: .82,
+    markers: [[-2.02, .56, AMBER], [2.12, .56, REFLECTOR]],
+  },
 };
 
-/** Roof rails on feet, following the roof `h` above it. Returns the rail tops. */
-function roofRails(B, { x, z0, z1, h }, shade = BLACK) {
-  const { m, probe, S } = B;
-  const n = S.lod === 'near' ? 6 : 3;
-  const pts = [];
-  for (let k = 0; k <= n; k++) {
-    const z = lerp(z0, z1, k / n),
-      t = probe.top(x, z);
-    pts.push([x, (t ? t.p[1] : S.H - 0.08) + h, z]);
-  }
-  for (const sd of [1, -1]) {
-    const f = (p) => [sd * p[0], p[1], p[2]];
-    for (let k = 0; k < n; k++) m.beam(f(pts[k]), f(pts[k + 1]), 0.016, 0.016, shade, 4);
-    for (const k of [0, n]) m.beam(f(pts[k]), f([x, pts[k][1] - h - 0.01, pts[k][2] + (k ? -0.04 : 0.04)]), 0.024, 0.02, shade, 4);
-  }
-  return pts;
+/** Whether a corner of a part is given by its depth rather than its half width. */
+const isDepth = (S, a) => a < 0 || a > (S.deep ?? 1.3);
+const isPlain = (v) => v && typeof v === 'object' && !Array.isArray(v);
+function merge(a, b) {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b)) out[k] = isPlain(v) && isPlain(a?.[k]) ? merge(a[k], v) : v;
+  return out;
 }
+const mapper = (pairs) => {
+  if (!pairs) return (v) => v;
+  return (v) => {
+    let i = 1;
+    while (i < pairs.length - 1 && v > pairs[i][0]) i++;
+    const [a, A] = pairs[i - 1], [b, C] = pairs[i];
+    return A + (v - a) / (b - a) * (C - A);
+  };
+};
+/**
+ * A model on another's bones: depths and heights carried over through [from, to] points, widths scaled, then fields
+ * replaced one by one (their values are the new model's own).
+ */
+function derive(S, { z, y, x = 1, ...over }) {
+  const Z = mapper(z), Y = mapper(y), X = (v) => v * x;
+  const zy = (l) => l.map(([a, b]) => [Z(a), Y(b)]), zv = (l) => l.map(([a, b]) => [Z(a), b]), yv = (l) => (typeof l === 'number' ? l : l.map(([a, b]) => [Y(a), b]));
+  const corners = (l) => l.map(([a, b]) => [isDepth(S, a) ? Z(a) : X(a), Y(b)]);
+  const loop = (l) => ({ ...l, z0: Z(l.z0), zA: Z(l.zA), zB: Z(l.zB), z1: Z(l.z1), ...(l.half ? { half: l.half.map(([a, b]) => [Z(a), X(b)]), y: zy(l.y) } : {}) });
+  const F = S.face, G = S.glass, C = S.cab, L = S.lines ?? {};
+  const out = {
+    ...S, shape: null, axles: S.axles.map(Z), plan: { ...S.plan, zA: Z(S.plan.zA), zB: Z(S.plan.zB) }, half: X(S.half), low: zy(S.low), edge: zy(S.edge),
+    nose: yv(S.nose), tail: yv(S.tail), round: S.round.map(zv), hood: { ...S.hood, end: Z(S.hood.end), crown: zv(S.hood.crown) },
+    deck: S.deck && { start: Z(S.deck.start), centre: Z(S.deck.centre), crown: zv(S.deck.crown) },
+    cab: { ...C, base: loop(C.base), top: loop(C.top), roof: loop(C.roof), crest: zy(C.crest) },
+    glass: { ...G, panes: G.panes.map((p) => ({ ...p, a: p.a.map(Z), b: p.b.map(Z) })) }, doors: S.doors.map(Z),
+    front: S.front && { ...S.front, rows: S.front.rows.map(Y) }, rear: S.rear && { ...S.rear, rows: S.rear.rows.map(Y) }, sunroof: S.sunroof?.map(Z),
+    seats: { ...S.seats, front: Z(S.seats.front), rear: S.seats.rear && Z(S.seats.rear), cushion: Y(S.seats.cushion), floor: Y(S.seats.floor), half: X(S.seats.half) },
+    lines: { ...L, side: L.side?.map(([a, b, c, d]) => [Z(a), Z(b), Y(c), Y(d)]), cuts: L.cuts?.map(([a, b, c, d]) => [Z(a), Z(b), Y(c), Y(d)]), back: L.back?.map(([a, b, c, d]) => [X(a), X(b), Y(c), Y(d)]), fuel: L.fuel && [Z(L.fuel[0]), Y(L.fuel[1])] },
+    face: {
+      ...F, head: F.head.map((h) => ({ ...h, at: corners(h.at) })), tail: F.tail.map((h) => ({ ...h, at: corners(h.at) })), grilles: F.grilles.map((h) => ({ ...h, at: corners(h.at) })),
+      plates: F.plates?.map((h) => ({ ...h, at: corners(h.at) })), licence: F.licence.map((v, i) => (v && i < 2 ? Y(v) : v)), reverse: F.reverse && corners(F.reverse),
+      mirror: { ...F.mirror, at: [X(F.mirror.at[0]), Y(F.mirror.at[1]), Z(F.mirror.at[2])] }, handles: F.handles && zy(F.handles), fin: F.fin && Z(F.fin),
+      markers: F.markers?.map(([a, b, ...r]) => [Z(a), Y(b), ...r]), strips: F.strips?.map(([a, b, c, d, e]) => [Z(a), Z(b), Y(c), Y(d), e]),
+    },
+  };
+  return merge(out, over);
+}
+
+// Toyota Camry SE (2025): lamps like brackets joined by a thin slot high on the nose, a deep black mouth below.
+const MIDSIZE = derive(COMPACT, {
+  z: [[-2.315, -2.45], [-1.39, -1.46], [-.5, -.54], [1.31, 1.38], [2.315, 2.45]], y: [[0, 0], [.97, .965], [1.435, 1.445]], x: 1.85 / 1.8,
+  name: 'midsize', L: 4.9, W: 1.85, H: 1.445, half: .913,
+  arch: { r: .367, y: .345 }, tyre: { r: .335, w: .235 }, wheelStyle: 'sport', beltTrim: BLACK,
+  side: [[0, .055], [.06, .02], [.14, .006], [.34, .016], [.56, .01], [.7, 0], [.8, .01], [1, .034]],
+  nose: [[.18, .1], [.25, .03], [.38, 0], [.5, .002], [.59, .02], [.66, .03], [.74, .075]],
+  face: {
+    head: [{ at: [[.54, .625], [-2.02, .655], [-1.93, .755], [.5, .7]], style: LAMP.GUIDE }],
+    grilles: [{ at: [[0, .665], [.52, .65], [.5, .695], [0, .706]], style: GRILLE.HOLE },
+      { at: [[0, .25], [.56, .25], [.7, .57], [0, .6]], style: GRILLE.SLATS },
+      { at: [[.76, .28], [.89, .32], [.885, .54], [.83, .55]], style: GRILLE.HOLE, both: true }],
+    licence: [.36, .7],
+    tail: [{ at: [[.5, .82], [2.12, .79], [2.06, .92], [.4, .915]], style: LAMP.GUIDE }],
+    reverse: [[.52, .775], [.68, .77], [.67, .805], [.52, .81]],
+    pipes: [-.56, .56],
+  },
+});
+
+// Toyota Corolla Hatchback (2024): the compact's cabin on a short tail, a wide mouth low on the nose, a steep hatch.
+const HATCHBACK = derive(COMPACT, {
+  z: [[-2.315, -2.185], [-1.39, -1.31], [-.5, -.5], [1.31, 1.33], [2.315, 2.185]], x: 1.79 / 1.8,
+  name: 'hatchback', L: 4.37, W: 1.79, H: 1.46, wheelStyle: 'blade',
+  arch: { r: .35, y: .33 }, tyre: { r: .318, w: .215 }, deck: null, plan: { zB: 1.45, nR: 3 },
+  edge: [[-2.185, .7], [-1.95, .77], [-1.5, .84], [-1.1, .885], [-.76, .915], [.2, .955], [1, 1.0], [1.6, 1.035], [2.185, 1.04]],
+  tail: [[.24, .1], [.33, .03], [.46, 0], [.6, .004], [.74, .03], [.88, .035], [1.04, .055]],
+  cab: {
+    base: { z0: -.97, zA: -.48, zB: 1.58, z1: 2.08, nR: 3 },
+    top: { zB: 1.12, z1: 1.6, nR: 3, half: [[0, .6], [1.1, .55]], y: [[-.2, 1.37], [.15, 1.405], [.8, 1.4], [1.6, 1.325]] },
+    roof: { zB: 1.12, z1: 1.62, nR: 3, half: [[0, .535], [1.1, .49]], y: [[-.11, 1.405], [.2, 1.435], [.8, 1.43], [1.62, 1.372]] },
+    crest: [[-.11, 1.405], [.12, 1.446], [.35, 1.46], [.9, 1.45], [1.62, 1.372]],
+  },
+  glass: { back: 2.32, panes: [{ pane: 'front', door: 1, a: [-.56, 0], b: [.14, .17] }, { pane: 'rear', door: 2, a: [.21, .235], b: [.86, .8] }, { pane: 'quarter', a: [.92, .855], b: [1.32, 1.08] }] },
+  doors: [-.79, .18, 1], sunroof: null,
+  rear: { rows: [.33, .43, .56, .7, .84, .95], shade: { 0: BLACK, 1: BLACK }, to: .9 },
+  lines: { side: [[-1.82, -1.62, .66, .665], [1.68, 1.95, .68, .7]], back: [[.6, .62, 1.03, .62], [0, .6, .62, .62]], fuel: [1.42, .88] },
+  face: {
+    head: [{ at: [[.46, .61], [-1.8, .67], [-1.72, .75], [.5, .685]], style: LAMP.GUIDE }],
+    grilles: [{ at: [[0, .64], [.46, .63], [.48, .665], [0, .672]], style: GRILLE.HOLE }, { at: [[0, .25], [.66, .25], [.5, .555], [0, .565]], style: GRILLE.MESH },
+      { at: [[.74, .28], [.84, .31], [.84, .46], [.72, .42]], style: GRILLE.HOLE, both: true }],
+    licence: [.34, .76], tail: [{ at: [[.44, .86], [1.86, .87], [1.78, .99], [.36, .97]], style: LAMP.GUIDE }],
+    reverse: [[.47, .815], [.6, .815], [.6, .85], [.46, .85]], stop: { t: 1.14 }, fin: 1.3,
+    markers: [[-1.92, .57, AMBER], [1.98, .57, REFLECTOR]], extra: rearWiper,
+  },
+});
+
+// Tesla Model 3 (2024): no grille at all, thin lamps on a low rounded nose, cabin well forward under a glass roof.
+const EVSEDAN = derive(COMPACT, {
+  z: [[-2.315, -2.36], [-1.39, -1.42], [-.5, -.62], [.2, .16], [1.31, 1.46], [2.315, 2.36]], y: [[0, 0], [1.435, 1.44]], x: 1.85 / 1.8,
+  name: 'evsedan', L: 4.72, W: 1.85, H: 1.44, wheelStyle: 'blade', half: .913,
+  arch: { r: .37, y: .345 }, tyre: { r: .333, w: .235 }, plan: { nF: 2.35, nR: 2.5 },
+  edge: [[-2.36, .655], [-2.1, .735], [-1.7, .815], [-1.3, .868], [-.9, .905], [.2, .935], [1, .965], [1.6, 1.0], [2.05, 1.012], [2.36, .985]],
+  nose: [[.18, .12], [.25, .045], [.36, .006], [.46, 0], [.56, .022], [.64, .055], [.72, .1]],
+  cab: {
+    crest: [[-.26, 1.391], [0, 1.43], [.24, 1.44], [.56, 1.428], [.94, 1.345]],
+  },
+  sunroof: [-.12, .72], beltTrim: BLACK,
+  lines: { hood: .42, fuel: null },
+  face: {
+    head: [{ at: [[.5, .59], [-2.0, .65], [-1.86, .735], [.53, .662]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .225], [.62, .225], [.56, .3], [0, .315]], style: GRILLE.HOLE }],
+    licence: [.4, .72], tail: [{ at: [[.42, .8], [2.02, .815], [1.96, .93], [.36, .905]], style: LAMP.GUIDE }],
+    reverse: [[.46, .752], [.6, .752], [.6, .788], [.45, .788]], pipes: null, fin: null,
+  },
+});
+
+// Toyota Avalon (2000), the town's older family car: a tall upright cabin with a thick rear pillar, soap-bar sides, a
+// chrome-barred grille, big fluted lamps, wide tail lamps, rubbing strips and hubcaps.
+const SEDAN2000 = derive(COMPACT, {
+  z: [[-2.315, -2.425], [-1.39, -1.42], [1.31, 1.34], [2.315, 2.425]], x: 1.83 / 1.8,
+  name: 'sedan2000', L: 4.85, W: 1.83, H: 1.46, half: .9,
+  arch: { r: .372, y: .34, out: .006, k: .06 }, tyre: { r: .33, w: .215 }, wheelStyle: 'hubcap',
+  plan: { zA: -1.4, zB: 1.4, nF: 2.9, nR: 3.3 }, side: FLANK_OLD,
+  low: [[-2.42, .24], [-1.9, .2], [-1, .19], [1, .195], [1.9, .24], [2.42, .3]],
+  edge: [[-2.42, .7], [-2.2, .755], [-1.7, .81], [-1.2, .85], [-.8, .885], [.4, .915], [1.2, .94], [1.8, .95], [2.42, .935]],
+  nose: [[.2, .1], [.3, .03], [.4, .002], [.5, 0], [.56, .02], [.64, .03], [.72, .055]],
+  tail: [[.24, .1], [.34, .03], [.46, 0], [.58, .004], [.64, .025], [.8, .035], [.93, .05]],
+  hood: { end: -.86, sweep: .2, crown: [[-2.42, 0], [-2.2, .03], [-1.7, .045], [-1, .05]], dome: null },
+  deck: { start: 1.24, centre: 1.42, crown: [[1.2, .03], [1.6, .04], [2.2, .028], [2.42, 0]] },
+  cab: {
+    ledge: .035,
+    base: { z0: -1.04, zA: -.6, zB: 1.02, z1: 1.5, nF: 2.7, nR: 3 },
+    top: { z0: -.34, zA: -.1, zB: .7, z1: .98, nF: 2.8, nR: 3, half: [[-.1, .625], [.7, .615]], y: [[-.34, 1.368], [0, 1.395], [.6, 1.39], [.98, 1.35]] },
+    roof: { z0: -.24, zA: 0, zB: .64, z1: .88, nF: 2.8, nR: 3, half: [[0, .555], [.7, .545]], y: [[-.24, 1.402], [0, 1.425], [.6, 1.42], [.88, 1.39]] },
+    crest: [[-.24, 1.402], [0, 1.446], [.3, 1.46], [.6, 1.45], [.88, 1.39]],
+  },
+  glass: { screen: .82, back: 2.4, panes: [{ pane: 'front', door: 1, a: [-.68, -.14], b: [.1, .11] }, { pane: 'rear', door: 2, a: [.18, .19], b: [.72, .69] }] },
+  doors: [-.9, .14, .9],
+  sunroof: null,
+  front: { rows: [.3, .38, .46, .54, .6, .66], shade: {}, to: .95 }, rear: { rows: [.34, .42, .52, .62, .74, .86], shade: {}, to: .9 },
+  seats: { front: -.02, rear: .8, cushion: .46, floor: .3, half: .7 },
+  lines: { hood: .36, side: [[-2.1, -1.8, .58, .58], [1.74, 2.1, .6, .6]], back: [[.56, .58, .94, .66], [0, .56, .66, .66]], fuel: [1.32, .8] },
+  face: {
+    head: [{ at: [[.5, .575], [-2.12, .59], [-2.08, .715], [.49, .69]], style: LAMP.BULB }],
+    grilles: [{ at: [[0, .575], [.42, .575], [.41, .675], [0, .69]], style: GRILLE.BARS }, { at: [[0, .3], [.52, .3], [.5, .375], [0, .375]], style: GRILLE.SLATS }],
+    licence: [.45, .8],
+    tail: [{ at: [[.52, .7], [2.16, .7], [2.12, .86], [.5, .87]], style: LAMP.BULB }],
+    reverse: [[.4, .72], [.5, .72], [.49, .8], [.39, .8]],
+    stop: { t: .1 },
+    plates: [{ at: [[.7, .36], [.82, .36], [.82, .385], [.7, .385]], shade: REFLECTOR, rear: true }],
+    pipes: [-.58], pipeY: .28, fin: null,
+    strips: [[-1.0, .94, .52, .555, BLACK]],
+    mirror: { at: [.83, .955, -.72], size: [.155, .115, .1], shade: BLACK }, handles: [[-.06, .8], [.7, .815]], handle: BLACK,
+    markers: [[-2.28, .47, AMBER, .14], [2.3, .47, REFLECTOR, .14]],
+  },
+});
+
+// Dodge Charger Pursuit (2024): long hood, blunt nose with one dark band from lamp to lamp, the belt kicking up over
+// the rear wheels, and a single loop of red light across the whole tail.
+const POLICE = derive(MIDSIZE, {
+  name: 'police', kind: 'police', H: 1.56, wheelStyle: 'steel', sunroof: null, beltTrim: BLACK, plan: { zA: -1.6, zB: 1.7, nF: 3, nR: 3.6 },
+  edge: [[-2.45, .775], [-2.2, .845], [-1.7, .905], [-1.2, .935], [-.78, .95], [0, .945], [.6, .955], [1.1, 1.0], [1.6, 1.045], [2.1, 1.05], [2.45, 1.03]],
+  side: [[0, .05], [.06, .02], [.14, .006], [.34, .028], [.56, .022], [.7, .004], [.82, .002], [1, .03]],
+  nose: [[.18, .09], [.25, .03], [.4, 0], [.54, .004], [.62, .02], [.76, .03], [.86, .07]],
+  tail: [[.24, .12], [.34, .04], [.5, 0], [.66, .004], [.76, .03], [.94, .03], [1.03, .05]],
+  hood: { end: -.72, sweep: .18, crown: [[-2.45, 0], [-2.25, .024], [-1.8, .034], [-1, .036]], dome: (x) => .02 * smooth(.44, .3, x) },
+  cab: { base: { z0: -.93, zA: -.44 } }, glass: { panes: [{ pane: 'front', door: 1, a: [-.54, -.005], b: [.16, .19] }, { pane: 'rear', door: 2, a: [.23, .255], b: [.96, .72] }] },
+  doors: [-.76, .2, 1.05],
+  front: { rows: [.24, .33, .46, .6, .66, .765] }, rear: { rows: [.34, .44, .58, .74, .84, .94] },
+  roof: LIVERY_WHITE, bodyAt: (z, row) => (z > -.76 && z < 1.05 && row >= 1 ? LIVERY_WHITE : PAINT),
+  lines: { hood: .44, back: [[.7, .7, 1.04, .7], [0, .7, .7, .7]], fuel: [1.5, .92] },
+  face: {
+    head: [{ at: [[.56, .655], [-2.14, .668], [-2.06, .785], [.56, .77]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .65], [.56, .65], [.56, .768], [0, .768]], style: GRILLE.MESH }, { at: [[0, .26], [.62, .26], [.7, .47], [0, .5]], style: GRILLE.MESH }],
+    licence: [.56, .58], tail: [{ at: [[0, .8], [2.24, .8], [2.2, .945], [0, .945]], style: LAMP.GUIDE }],
+    reverse: [[.6, .6], [.76, .6], [.76, .645], [.6, .645]],
+    mirror: { at: [.85, 1.01, -.56] }, handles: [[.02, .85], [.86, .885]],
+    fin: null, handle: BLACK, pipes: [-.56, .56], outline: policeKit,
+  },
+});
+
+// Ford Explorer (2024): a high hood over a wide mesh grille with slim lamps beside it, an upright tailgate, dark pillars
+// but the thick painted one behind the rear doors, cladding round the arches and sills.
+const MIDSUV = {
+  name: 'midsuv', kind: 'suv', L: 4.95, W: 1.97, H: 1.76, deep: 1.3,
+  axles: [-1.5, 1.37], arch: { r: .412, y: .4, out: .012, k: .07 }, tyre: { r: .378, w: .255 }, wheelStyle: 'trail',
+  plan: { zA: -1.4, zB: 1.55, nF: 2.9, nR: 3.8 }, half: .962,
+  low: [[-2.47, .36], [-2, .27], [-1.1, .24], [1, .24], [2, .3], [2.47, .4]],
+  edge: [[-2.47, .97], [-2.2, 1.035], [-1.7, 1.08], [-1.1, 1.11], [0, 1.135], [1.2, 1.17], [2, 1.2], [2.47, 1.2]],
+  side: [[0, .05], [.06, .02], [.16, .008], [.36, .02], [.6, .008], [.73, 0], [.84, .008], [1, .032]],
+  nose: [[.3, .15], [.4, .05], [.52, .008], [.66, 0], [.8, .012], [.92, .036], [1, .07]],
+  tail: [[.36, .1], [.46, .025], [.6, 0], [.74, .01], [.8, .022], [1.05, .034], [1.2, .05]],
+  round: [[[-2.47, .07], [-1.6, .09], [-1.05, .05], [-.8, .035], [2.47, .035]], [[-2.47, .06], [-1.6, .07], [-1.05, .04], [-.8, .03], [2.47, .03]]],
+  hood: { end: -1.02, sweep: .2, crown: [[-2.47, 0], [-2.25, .026], [-1.7, .036], [-1.1, .04]], dome: (x) => .016 * smooth(.66, .52, x) },
+  cab: {
+    ledge: .03,
+    base: { z0: -1.24, zA: -.76, zB: 1.9, z1: 2.4, nF: 2.8, nR: 3.2 },
+    top: { z0: -.42, zA: -.18, zB: 1.82, z1: 2.2, nF: 2.9, nR: 3.2, half: [[-.2, .715], [1.8, .69]], y: [[-.42, 1.622], [0, 1.652], [1.2, 1.642], [2.2, 1.58]] },
+    roof: { z0: -.32, zA: -.08, zB: 1.74, z1: 2.13, nF: 2.9, nR: 3.2, half: [[-.2, .64], [1.8, .615]], y: [[-.32, 1.662], [0, 1.692], [1.2, 1.688], [2.13, 1.64]] },
+    crest: [[-.32, 1.662], [0, 1.716], [.6, 1.733], [1.4, 1.722], [2.13, 1.64]],
+  },
+  glass: { screen: .83, back: 2.36, panes: [{ pane: 'front', door: 1, a: [-.84, -.25], b: [.12, .14] }, { pane: 'rear', door: 2, a: [.2, .21], b: [.98, .94] }, { pane: 'quarter', a: [1.08, 1.03], b: [1.9, 1.68] }] },
+  doors: [-1.05, .16, 1.09],
+  front: { rows: [.43, .55, .67, .78, .86, .93], shade: { 0: CLAD, 1: CLAD }, to: .95 }, rear: { rows: [.46, .58, .72, .84, .98, 1.1], shade: { 0: CLAD, 1: CLAD }, to: .95 },
+  rocker: CLAD, rockerRows: 1, flare: { out: .008, width: .05, shade: CLAD },
+  sunroof: [-.02, .75],
+  seats: { front: .02, rear: .88, cushion: .68, floor: .5, half: .76 },
+  lines: { hood: .4, side: [[-2.02, -1.9, .86, .86], [1.8, 2.1, .84, .84]], back: [[.64, .66, 1.2, .7], [0, .64, .7, .7]], fuel: [1.82, 1.0] },
+  face: {
+    head: [{ at: [[.52, .85], [-2.04, .885], [-1.98, .985], [.54, .935]], style: LAMP.GUIDE }],
+    grilles: [{ at: [[0, .66], [.5, .69], [.52, .93], [0, .95]], style: GRILLE.EGG }, { at: [[0, .43], [.6, .43], [.55, .58], [0, .58]], style: GRILLE.MESH },
+      { at: [[.7, .46], [.88, .5], [.88, .72], [.78, .7]], style: GRILLE.HOLE, both: true }],
+    licence: [.6, .95],
+    tail: [{ at: [[.5, 1.04], [2.05, 1.03], [2.02, 1.155], [.47, 1.15]], style: LAMP.GUIDE }],
+    reverse: [[.5, .99], [.66, .99], [.66, 1.025], [.5, 1.025]],
+    stop: { t: 1.12, w: .16, h: .014 },
+    pipes: [-.6, .6], pipeY: .38,
+    plates: [{ at: [[.7, .6], [.84, .6], [.84, .625], [.7, .625]], shade: REFLECTOR, rear: true }],
+    mirror: { at: [.93, 1.2, -.86], size: [.19, .15, .12] }, handles: [[-.05, 1.0], [.9, 1.03]], wiper: .6, blade: .62, fin: 1.7,
+    markers: [[-2.1, .74, AMBER], [2.2, .74, REFLECTOR]],
+    extra: (B) => {
+      roofRails(B, { s0: 1.08, s1: 1.94, h: .028 }, B.S.rail ?? BLACK);
+      rearWiper(B);
+    },
+    outline: (B) => { if (B.S.kit) trailKit(B, Math.min(B.roofLid.at(B.cab.sz(2, .6), 1, [0, 0, 0])[1], B.far ? B.S.H - .059 : 9)); },
+  },
+  kit: true,
+};
+/** The back glass's own wiper. */
+function rearWiper(B) {
+  if (!B.near) return;
+  const at = (s, t) => along(B.cab.at(s, t, [0, 0, 0]), B.cab.normal(s, t), .02);
+  B.m.beam(at(3, .06), at(2.8, .16), .009, .007, BLACK, 3);
+  B.m.beam(at(2.97, .1), at(2.6, .2), .006, .006, BLACK, 3);
+}
+
+// Toyota RAV4 (2024): square-cut, the grille widest at its foot, thin angular lamps, blocky cladding.
+const CROSSOVER = derive(MIDSUV, {
+  z: [[-2.475, -2.3], [-1.5, -1.39], [1.37, 1.3], [2.475, 2.3]], y: [[0, 0], [.4, .385], [1.2, 1.115], [1.76, 1.69]], x: 1.86 / 1.97,
+  name: 'crossover', L: 4.6, W: 1.86, H: 1.69, kit: false,
+  arch: { r: .395, y: .385 }, tyre: { r: .362, w: .235 }, wheelStyle: 'blade',
+  cab: { top: { zB: 1.62, z1: 1.94 }, roof: { zB: 1.54, z1: 1.86 } },
+  glass: { panes: [{ pane: 'front', door: 1, a: [-.78, -.22], b: [.12, .14] }, { pane: 'rear', door: 2, a: [.2, .21], b: [.93, .88] }, { pane: 'quarter', a: [1.02, .95], b: [1.62, 1.36] }] },
+  doors: [-.97, .16, 1.03],
+  face: {
+    head: [{ at: [[.46, .775], [-1.88, .82], [-1.76, .905], [.44, .86]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .655], [.54, .655], [.4, .855], [0, .865]], style: GRILLE.MESH }, { at: [[0, .42], [.46, .42], [.6, .6], [0, .6]], style: GRILLE.SLATS },
+      { at: [[.7, .5], [.84, .52], [.84, .68], [.74, .66]], style: GRILLE.HOLE, both: true }],
+    tail: [{ at: [[.44, .955], [1.78, .95], [1.72, 1.075], [.4, 1.05]], style: LAMP.GUIDE }],
+    reverse: [[.46, .905], [.6, .905], [.6, .94], [.45, .94]], licence: [.55, .86], fin: 1.4,
+  },
+});
+
+// Honda HR-V (2025), on the car footprint: rounded and plain, one large mesh grille, a falling roof, thin wide tail lamps.
+const SMALLCROSS = derive(CROSSOVER, {
+  z: [[-2.3, -2.175], [-1.39, -1.3], [1.3, 1.31], [2.3, 2.175]], y: [[0, 0], [.385, .36], [1.115, 1.03], [1.69, 1.6]], x: 1.8 / 1.86,
+  name: 'smallcross', kind: 'car', L: 4.35, W: 1.8, H: 1.6, sunroof: null,
+  arch: { r: .366, y: .36 }, tyre: { r: .334, w: .215 }, wheelStyle: 'split',
+  cab: { top: { zB: 1.5, z1: 1.76 }, roof: { zB: 1.42, z1: 1.68 } },
+  glass: { panes: [{ pane: 'front', door: 1, a: [-.72, -.2], b: [.12, .14] }, { pane: 'rear', door: 2, a: [.2, .21], b: [.88, .8] }, { pane: 'quarter', a: [.97, .88], b: [1.32, 1.08] }] },
+  doors: [-.9, .16, .98],
+  face: {
+    head: [{ at: [[.5, .705], [-1.72, .76], [-1.62, .84], [.48, .8]], style: LAMP.PROJECTOR }],
+    tail: [{ at: [[.42, .885], [1.68, .885], [1.6, .985], [.38, .975]], style: LAMP.GUIDE }],
+    grilles: [{ at: [[0, .56], [.42, .56], [.48, .8], [0, .815]], style: GRILLE.MESH }, { at: [[0, .37], [.56, .37], [.5, .47], [0, .47]], style: GRILLE.SLATS },
+      { at: [[.66, .42], [.8, .44], [.8, .56], [.68, .56]], style: GRILLE.HOLE, both: true }],
+  },
+});
+
+// Chrysler Pacifica (2024): a wedge nose, narrow grille between long lamps, sliding doors, one thin red line across the tail.
+const MINIVAN = derive(MIDSUV, {
+  z: [[-2.475, -2.585], [-1.5, -1.6], [1.37, 1.43], [2.475, 2.585]], y: [[0, 0], [.4, .36], [1.2, 1.1], [1.76, 1.78]], x: 1.99 / 1.97,
+  name: 'minivan', L: 5.17, W: 1.99, H: 1.78, kit: false, rail: SATIN,
+  arch: { r: .392, y: .36, out: .008 }, tyre: { r: .36, w: .235 }, wheelStyle: 'touring', rocker: null, flare: null, sunroof: null, sliding: true,
+  low: [[-2.58, .28], [-2.1, .21], [-1.2, .18], [1.1, .18], [2.1, .23], [2.58, .32]],
+  edge: [[-2.58, .84], [-2.35, .92], [-1.95, 1.0], [-1.5, 1.06], [-1, 1.075], [1.2, 1.09], [2.58, 1.1]],
+  round: [[[-2.58, .07], [-1.9, .09], [-1.5, .05], [-1.2, .03], [2.58, .03]], [[-2.58, .06], [-1.9, .07], [-1.5, .04], [-1.2, .03], [2.58, .03]]],
+  hood: { end: -1.5, sweep: .2, crown: [[-2.58, 0], [-2.3, .03], [-1.9, .04], [-1.6, .04]], dome: null },
+  cab: {
+    base: { z0: -1.74, zA: -1.2, zB: 2.05, z1: 2.52 },
+    top: { z0: -.74, zA: -.48, zB: 1.98, z1: 2.36, half: [[-.5, .735], [2, .73]], y: [[-.74, 1.63], [-.3, 1.665], [1.4, 1.67], [2.36, 1.63]] },
+    roof: { z0: -.63, zA: -.38, zB: 1.9, z1: 2.28, half: [[-.5, .655], [2, .65]], y: [[-.63, 1.672], [-.2, 1.708], [1.4, 1.715], [2.28, 1.68]] },
+    crest: [[-.63, 1.672], [-.2, 1.735], [.5, 1.75], [1.6, 1.748], [2.28, 1.68]],
+  },
+  glass: { panes: [{ pane: 'front', door: 1, a: [-1.28, -.52], b: [-.37, -.35] }, { pane: 'rear', door: 2, a: [-.27, -.26], b: [.68, .66] }, { pane: 'quarter', a: [.78, .76], b: [2.08, 1.92] }] },
+  doors: [-1.44, -.32, .74],
+  front: { rows: [.3, .4, .52, .64, .73, .8], shade: { 0: BLACK } }, rear: { rows: [.34, .46, .6, .74, .88, 1.0], shade: { 0: BLACK } },
+  seats: { front: -.32, rear: .62, cushion: .64, floor: .42, half: .76 },
+  lines: { hood: .4, side: [[1.8, 2.2, .7, .7]], back: [[.7, .72, 1.1, .56], [0, .7, .56, .56]], fuel: [2.0, .86] },
+  face: {
+    head: [{ at: [[.55, .7], [-2.16, .74], [-2.08, .89], [.56, .8]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .61], [.42, .62], [.46, .79], [0, .8]], style: GRILLE.SLATS }, { at: [[0, .29], [.62, .29], [.56, .46], [0, .46]], style: GRILLE.MESH }],
+    licence: [.5, .8],
+    tail: [{ at: [[0, .985], [2.26, .965], [2.2, 1.075], [0, 1.06]], style: LAMP.GUIDE }],
+    reverse: [[.7, .915], [.86, .915], [.86, .955], [.7, .955]],
+    plates: [{ at: [[.7, .46], [.84, .46], [.84, .485], [.7, .485]], shade: REFLECTOR, rear: true }], pipes: [-.62], pipeY: .29,
+    mirror: { at: [.95, 1.15, -1.28], size: [.18, .15, .12] }, handles: [[-.5, .93], [-.1, .935]], fin: 1.9,
+    strips: [[.78, 2.2, 1.0, 1.016, SEAM]],
+    markers: [[-2.26, .52, AMBER], [2.32, .56, REFLECTOR]],
+  },
+});
+
+// Chevrolet Tahoe (2024): the long full-size SUV: slab nose, tall barred grille between bracket lamps, upright tail lamps.
+const FULLSIZE = derive(MIDSUV, {
+  z: [[-2.475, -2.675], [-1.5, -1.58], [-1.02, -1.17], [0, -.1], [1.37, 1.49], [2.475, 2.675]], y: [[0, 0], [.4, .42], [1.11, 1.23], [1.2, 1.3], [1.76, 1.93]], x: 2.05 / 1.97,
+  name: 'fullsize', L: 5.35, W: 2.05, H: 1.93, kit: false, rail: CHROME, wheelStyle: 'trail', half: 1.0,
+  arch: { r: .435, y: .42 }, tyre: { r: .395, w: .265 }, plan: { zA: -1.9, zB: 1.95, nF: 3.4, nR: 5 }, flare: null, rocker: BLACK,
+  edge: [[-2.675, 1.12], [-2.45, 1.185], [-2, 1.215], [-1.2, 1.24], [0, 1.262], [1.3, 1.29], [2.2, 1.305], [2.675, 1.3]],
+  nose: [[.34, .1], [.46, .03], [.58, 0], [.76, .004], [.94, .012], [1.08, .03], [1.18, .07]],
+  cab: {
+    base: { zB: 2.3, z1: 2.6, nR: 5 }, top: { zB: 2.24, z1: 2.47, nR: 5, half: [[-.4, .76], [2.2, .745]] }, roof: { zB: 2.14, z1: 2.4, nR: 5, half: [[-.4, .685], [2.2, .67]] },
+  },
+  glass: { back: 2.44, panes: [{ pane: 'front', door: 1, a: [-1.0, -.38], b: [.0, .02] }, { pane: 'rear', door: 2, a: [.08, .09], b: [.92, .9] }, { pane: 'quarter', a: [1.02, 1.0], b: [2.18, 2.08] }] },
+  doors: [-1.2, .04, 1.03],
+  front: { rows: [.45, .57, .7, .82, .96, 1.08], shade: { 0: BLACK, 1: PAINT } }, rear: { rows: [.48, .6, .74, .88, 1.04, 1.18], shade: { 0: BLACK, 1: PAINT } },
+  lines: { back: [[.72, .74, 1.29, .76], [0, .72, .76, .76]] },
+  face: {
+    head: [{ at: [[.6, .88], [-2.42, .9], [-2.36, 1.1], [.6, 1.08]], style: LAMP.STACK }],
+    grilles: [{ at: [[0, .74], [.58, .74], [.58, 1.09], [0, 1.09]], style: GRILLE.BARS }, { at: [[0, .47], [.62, .47], [.58, .6], [0, .6]], style: GRILLE.MESH },
+      { at: [[.76, .56], [.9, .58], [.9, .7], [.78, .7]], style: GRILLE.HOLE, both: true }],
+    licence: [.66, 1.0], tail: [{ at: [[.79, .92], [2.48, .92], [2.44, 1.26], [.79, 1.26]], style: LAMP.STACK }],
+    reverse: [[.8, .84], [.93, .84], [.93, .89], [.8, .89]], handle: CHROME, fin: 1.95,
+  },
+});
+
+// Jeep Wrangler Rubicon, four doors (2024): a flat tub with bolt-on fenders, seven slots between round lamps, a short
+// upright windscreen, black hard top, and the spare on the tailgate.
+const slot = (k) => ({ at: [[k * .098 - (k ? .033 : 0), .85], [k * .098 + .033, .85], [k * .098 + .033, 1.12], [k * .098 - (k ? .033 : 0), 1.12]], style: GRILLE.HOLE, both: k > 0 });
+const OFFROAD = {
+  name: 'offroad', kind: 'suv', L: 4.88, W: 1.9, H: 1.85, z1: 2.18,
+  axles: [-1.52, 1.49], arch: { r: .49, y: .46, out: 0, k: .02 }, tyre: { r: .415, w: .275 }, wheelStyle: 'offroad',
+  plan: { zA: -2.2, zB: 2.1, nF: 6, nR: 9 }, half: .8,
+  low: [[-2.44, .5], [-2.1, .47], [-1, .45], [1, .45], [2.18, .52]],
+  edge: [[-2.44, 1.17], [-2.2, 1.195], [-1.2, 1.235], [0, 1.25], [2.18, 1.26]],
+  side: [[0, .02], [.06, .004], [.3, 0], [.8, 0], [1, .012]],
+  nose: [[.48, .04], [.54, 0], [.7, 0], [.745, .17], [1.0, .175], [1.2, .2]], tail: [[.5, 0], [.7, 0], [.74, .05], [1.26, .05]],
+  round: [[[-2.44, .05], [-1.2, .05], [2.18, .035]], [[-2.44, .045], [-1.2, .04], [2.18, .03]]],
+  hood: { end: -1.16, sweep: .04, crown: [[-2.44, 0], [-2.2, .028], [-1.2, .045]], dome: (x) => .02 * smooth(.42, .3, x) },
+  cab: {
+    ledge: .03, bow: .006,
+    base: { z0: -1.23, zA: -1.03, zB: 2.02, z1: 2.1, nF: 5, nR: 9 },
+    top: { z0: -.98, zA: -.82, zB: 1.98, z1: 2.06, nF: 5, nR: 9, half: [[-.9, .7], [2, .7]], y: [[-.98, 1.755], [2.06, 1.765]] },
+    roof: { z0: -.92, zA: -.78, zB: 1.93, z1: 2.02, nF: 5, nR: 8, half: [[-.9, .655], [2, .655]], y: [[-.92, 1.805], [2.02, 1.812]] },
+    crest: [[-.92, 1.805], [-.6, 1.842], [1.4, 1.85], [2.02, 1.812]],
+  },
+  glass: { screen: .82, back: 2.3, panes: [{ pane: 'front', door: 1, a: [-.96, -.78], b: [-.13, -.12] }, { pane: 'rear', door: 2, a: [-.03, -.02], b: [.84, .84] }, { pane: 'quarter', a: [.98, .98], b: [1.9, 1.88] }] },
+  doors: [-1.04, -.08, .92], roof: BLACK, pillar: BLACK,
+  front: { rows: [.52, .62, .705, .75, .9, 1.06], shade: { 0: BLACK, 1: BLACK, 2: BLACK, 3: BLACK }, to: .97 }, rear: { rows: [.54, .63, .71, .76, .92, 1.1], shade: { 0: BLACK, 1: BLACK, 2: BLACK, 3: BLACK }, to: .97 },
+  rocker: BLACK, flare: { out: .125, width: .07, shade: BLACK },
+  seats: { front: -.1, rear: .8, cushion: .8, floor: .6, half: .68 },
+  lines: { hood: .16, back: [[.62, .62, .8, 1.25]], fuel: [1.86, 1.08] },
+  face: {
+    head: [{ at: [[.42, .9], [.64, .9], [.64, 1.12], [.42, 1.12]], style: LAMP.ROUND }],
+    grilles: [0, 1, 2, 3].map(slot), licence: [.62, .62],
+    tail: [{ at: [[.65, .96], [.78, .96], [.78, 1.2], [.65, 1.2]], style: LAMP.STACK }], reverse: [[.65, .87], [.78, .87], [.78, .93], [.65, .93]],
+    stop: { t: .92 }, mirror: { at: [.8, 1.33, -.92], size: [.2, .19, .1], shade: BLACK, arm: .06 }, handles: [[-.24, 1.14], [.76, 1.15]], handle: BLACK, wiper: .58, blade: .5,
+    markers: [[-2.02, .98, AMBER, .1]],
+    outline: (B) => { // the spare, with its cover plate
+      const z = B.shell.z1 + .14, seg = B.near ? 22 : B.far ? 8 : 12, turn = new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, .98, z);
+      B.m.geometry(new THREE.CylinderGeometry(.385, .4, .23, seg, 1, B.far), [.03, .031, .033], turn);
+      if (B.far) B.m.geometry(new THREE.CircleGeometry(.385, seg), [.03, .031, .033], new THREE.Matrix4().makeTranslation(0, .98, z + .115));
+      else B.m.geometry(new THREE.CircleGeometry(.23, seg), SATIN, new THREE.Matrix4().makeTranslation(0, .98, z + .118));
+    },
+    extra: (B) => {
+      steps(B, BLACK, .47);
+      if (!B.near) return;
+      for (const d of B.S.doors.slice(0, 2)) for (const y of [.86, 1.12]) for (const sd of [1, -1]) B.m.box(.03, .035, .11, sd * .81, y, d - .01, PAINT); // door hinges
+      for (const sd of [1, -1]) {
+        B.m.box(.03, .05, .1, sd * .775, 1.2, -1.75, BLACK); // hood latches
+        B.m.box(.05, .07, .08, sd * .46, .62, B.shell.z0 - .02, [.42, .03, .03]);
+      }
+    },
+  },
+};
 
 /** Recovery boards on two crossbars (finish 9: drawn only on the trail trim). Exactly 64 triangles. */
 function trailKit(B, y) {
@@ -973,10 +966,7 @@ function trailKit(B, y) {
   for (const sd of [1, -1]) {
     m.box(0.36, 0.02, 1.4, sd * 0.31, y + 0.047, 0.675, TRAIL_BOARD);
     for (let k = 0; k < 4; k++) {
-      const z = 0.08 + k * 0.33,
-        x0 = sd * 0.31 - 0.15,
-        x1 = sd * 0.31 + 0.15,
-        yy = y + 0.058;
+      const z = 0.08 + k * 0.33, x0 = sd * 0.31 - 0.15, x1 = sd * 0.31 + 0.15, yy = y + 0.058;
       m.quad([x0, yy, z], [x0, yy, z + 0.06], [x1, yy, z + 0.06], [x1, yy, z], TRAIL_METAL, [0, 1, 0]);
     }
   }
@@ -984,1090 +974,654 @@ function trailKit(B, y) {
 
 /** Light bar, push bar and spotlight for the patrol car. */
 function policeKit(B) {
-  const { m, S, probe } = B;
-  const far = S.lod === 'far',
-    near = S.lod === 'near';
-  const z = 0.2,
-    t = probe.top(0, z),
-    y = t ? t.p[1] : 1.44;
-  m.box(1.3, 0.035, 0.3, 0, y + 0.03, z, BLACK);
-  for (const [x, c] of [[-0.33, POLICE_RED], [0.33, POLICE_BLUE]]) m.box(0.6, 0.06, 0.25, x, y + 0.077, z, c);
-  S.glows = [[-0.33, y + 0.077, z, 0.6, 0.06, 0.25, 'red'], [0.33, y + 0.077, z, 0.6, 0.06, 0.25, 'blue']];
+  const { m, S, near, far, shell } = B, z = .28, y = B.roofLid.at(B.cab.sz(2, z), .75, [0, 0, 0])[1];
+  m.box(1.16, .035, .28, 0, y + .03, z, BLACK);
+  for (const [x, c] of [[-.3, POLICE_RED], [.3, POLICE_BLUE]]) m.box(.54, .055, .24, x, y + .072, z, c);
+  S.glows = [[-.3, y + .072, z, .54, .055, .24, 'red'], [.3, y + .072, z, .54, .055, .24, 'blue']];
   if (far) return;
-  for (const sd of [1, -1]) m.box(0.06, 0.03, 0.12, sd * 0.56, y + 0.005, z, BLACK);
-  const h = probe.end(0, 0.55, -1, B.zNose),
-    zf = (h ? h.p[2] : B.zNose) - 0.04;
-  for (const sd of [1, -1]) m.box(0.05, 0.42, 0.05, sd * 0.3, 0.52, zf, BLACK);
-  for (const yy of [0.4, 0.68]) m.box(0.72, 0.05, 0.05, 0, yy, zf - 0.008, BLACK);
+  for (const sd of [1, -1]) m.box(.05, .04, .1, sd * .5, y + .005, z, BLACK);
+  const zf = shell.z0 - .025;
+  for (const sd of [1, -1]) m.box(.05, .42, .05, sd * .28, .5, zf, BLACK);
+  for (const yy of [.38, .66]) m.box(.7, .05, .05, 0, yy, zf - .008, BLACK);
   if (!near) return;
   // Pillar spotlight on the driver's side, and two roof antennas.
-  const s = probe.side(-0.95, 1.02);
-  const x = -(s ? s.p[0] : 0.85) - 0.04;
-  m.beam([x + 0.04, 1.02, -0.95], [x, 1.03, -0.95], 0.012, 0.012, BLACK, 4);
-  m.beam([x, 1.03, -0.98], [x, 1.03, -0.86], 0.05, 0.045, CHROME, 8);
-  for (const zz of [0.55, 0.75]) {
-    const r = probe.top(0.1, zz);
-    if (r) m.beam(r.p, add(r.p, [0, 0.09, 0.02]), 0.006, 0.003, BLACK, 3);
+  const p = B.cab.at(.96, .16, [0, 0, 0]), x = -p[0] - .05;
+  m.beam([-p[0] + .02, p[1], p[2]], [x, p[1] + .01, p[2]], .012, .012, BLACK, 4);
+  m.beam([x, p[1] + .01, p[2] - .06], [x, p[1] + .01, p[2] + .06], .055, .045, CHROME, 8);
+  for (const zz of [.62, .8]) {
+    const r = B.roofLid.at(B.cab.sz(2, zz), .8, [0, 0, 0]);
+    m.beam(r, along(r, [0, .1, .02]), .006, .003, BLACK, 3);
   }
 }
-
-/**
- * LED graphics inside a lamp: a smoked inner panel over the lens leaves only a thin lit outline (a C or an L),
- * with optional light-guide bars across it. `led` is {u: [u0, u1], v: [v0, v1], bars, shade}.
- */
-function ledLamp(B, axis, shape, led) {
-  const [u0, u1] = led.u ?? [0.16, 0.86],
-    [v0, v1] = led.v ?? [0.28, 0.74];
-  const inner = (u, v) => shape(lerp(u0, u1, u), lerp(v0, v1, v));
-  decal(B, axis, inner, 3, 1, led.shade ?? SMOKE, 0.011, true);
-  for (let k = 1; k <= (led.bars ?? 0); k++) {
-    const v = k / ((led.bars ?? 0) + 1);
-    decal(B, axis, (u, w) => inner(u, v + (w - 0.5) * 0.12), 3, 1, led.lens ?? TAIL, 0.013, true);
-  }
-}
-
-/** Generic fascias, lamps and side parts from a variant's `look`. */
-function dressCar(B) {
-  const { S } = B;
-  const D = S.look,
-    near = S.lod === 'near',
-    far = S.lod === 'far';
-  lamp(B, 'front', quadShape(...D.head), HEAD, { n: 5, bezelShade: D.bezel ?? BLACK });
-  if (near && D.drl) decal(B, 'front', quadShape(...D.drl), 4, 1, DRL, 0.012, true);
-  if (near && D.fog) decal(B, 'front', (u, v) => [D.fog[0] + D.fog[2] * Math.cos(u * TAU) * v, D.fog[1] + D.fog[2] * Math.sin(u * TAU) * v], 10, 1, DRL, 0.008, true);
-  if (!far) {
-    for (const g of D.grilles) grille(B, quadShape(...g.shape), g);
-    if (near) plateOn(B, -1, D.plate[0]);
-  }
-  if (!far && D.headWrap) decal(B, 'side', quadShape(...D.headWrap), near ? 3 : 1, 1, HEAD, 0.008, true);
-  lamp(B, 'rear', quadShape(...D.tail), TAIL, { n: 4 });
-  if (near && D.led) ledLamp(B, 'rear', quadShape(...D.tail), D.led);
-  if (near && D.ledHead) ledLamp(B, 'front', quadShape(...D.head), D.ledHead);
-  if (!far && D.tailWrap) decal(B, 'side', quadShape(...D.tailWrap), near ? 3 : 1, 1, TAIL, 0.008, true);
-  if (!far && D.tailBar) decal(B, 'rear', rectShape(...D.tailBar), near ? 6 : 2, 1, TAIL, 0.006);
-  decal(B, 'rear', rectShape(...D.reverse), 1, 1, REVERSE, near ? 0.013 : 0.006, true);
-  if (!far && D.rearLower) decal(B, 'rear', quadShape(...D.rearLower), near ? 4 : 1, 1, D.rearLowerShade ?? BLACK, 0.004);
-  if (near) {
-    if (D.trunk) frame(B, 'rear', ...D.trunk, 0.005, SEAM, 0.003);
-    if (D.plate[1] !== null) plateOn(B, 1, D.plate[1], D.plate[2] ?? 0);
-    for (const x of D.pipes ?? []) tailpipe(B, x, D.pipeY ?? 0.27, 0.036);
-    if (D.moulding) decal(B, 'side', rectShape(...D.moulding), 10, 1, BLACK, 0.006, true);
-    if (D.reflectors) for (const sd of [1, -1]) decal(B, 'rear', rectShape(sd * D.reflectors[0] - 0.05, sd * D.reflectors[0] + 0.05, D.reflectors[1], D.reflectors[1] + 0.02), 1, 1, REFLECTOR, 0.006);
-    if (D.rearWiper) {
-      const a = B.probe.end(0.02, D.rearWiper[0], 1, B.zTail),
-        b = B.probe.end(0.42, D.rearWiper[1], 1, B.zTail);
-      if (a && b) B.m.beam(add(a.p, [0, 0, 0.015]), add(b.p, [0, 0, 0.012]), 0.008, 0.007, BLACK, 4);
-    }
-  }
-  const chY = D.chmsl?.[1] === 'auto' ? curve(S.top)(S.z1) - 0.05 : D.chmsl?.[1];
-  if (D.chmsl?.[0] === 'top') decal(B, 'top', rectShape(-0.15, 0.15, chY, chY + 0.04), 1, 1, STOP, 0.006);
-  else if (D.chmsl) decal(B, 'rear', rectShape(-0.15, 0.15, chY, chY + 0.025), 1, 1, STOP, near ? 0.01 : 0.006);
-  if (D.rails && !far) roofRails(B, D.rails, D.railShade ?? BLACK);
-  if (D.kit) trailKit(B, B.probe.top(0, 0.6)?.p[1] ?? S.H - 0.08);
-  sideParts(B, D.side);
-  D.extra?.(B);
-}
-
-// Modern (2015-2023) sedans: a low, sloping hood, a laid-back windscreen running into a fastback roof, a short
-// high deck, rounded corners in plan, wheels filling tight arches, slim swept lamps and a small upper grille.
-const COMPACT = {
-  name: 'compact', kind: 'car', L: 4.63, W: 1.8, H: 1.435,
-  axles: [-1.39, 1.31], arch: { r: 0.356, y: 0.33 }, tyre: { r: 0.318, w: 0.225 }, wheelStyle: 'split',
-  under: [[-2.3, 0.2], [-1.85, 0.16], [-1.1, 0.15], [1.0, 0.155], [1.75, 0.22], [2.3, 0.3]],
-  sill: [[-2.3, 0.27], [-1.1, 0.27], [1.0, 0.28], [2.3, 0.4]],
-  top: [[-2.17, 0.715], [-2.0, 0.765], [-1.75, 0.815], [-1.45, 0.86], [-1.15, 0.895], [-0.97, 0.915], [-0.92, 0.925],
-    [-0.62, 1.085], [-0.34, 1.245], [-0.12, 1.355], [0.08, 1.413], [0.32, 1.435], [0.58, 1.422], [0.8, 1.385],
-    [1.05, 1.29], [1.3, 1.17], [1.55, 1.07], [1.68, 1.048], [1.92, 1.05], [2.17, 1.03]],
-  belt: [[-0.95, 0.925], [0.9, 0.995], [1.65, 1.04]],
-  crown: { hood: 0.055, screen: 0.11, roof: 0.075, back: 0.09 },
-  cowl: -0.94, roofFront: -0.04, roofRear: 0.82, deck: 1.66,
-  tumble: 0.44, taper: [0.17, 0.12], haunch: [0.008, 0.02], shoulder: 0.085, roofEdge: 0.065,
-  side: [0.078, 0.066, 0.024, 0.006, 0, 0.03, 0.054],
-  front: { r: 0.17, ry: 0.5, bow: 0.13, cy: 0.48, blend: 0.5, rows: [0.22, 0.23, 0.33, 0.46, 0.58, 0.665],
-    rake: [0.2, 0.18, 0.14, 0.1, 0.05, 0.015, 0, 0, 0.035, 0.11, 0.15, 0.16, 0.16, 0.16],
-    bands: [UNDER, BLACK, BLACK, BLACK, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT] },
-  rear: { r: 0.15, ry: 0.5, bow: 0.09, cy: 0.66, blend: 0.45, rows: [0.3, 0.31, 0.44, 0.62, 0.8, 0.93],
-    rake: [0.16, 0.14, 0.1, 0.06, 0.025, 0.005, 0, 0.005, 0.025, 0.055, 0.075, 0.075, 0.075, 0.075],
-    bands: [UNDER, BLACK, BLACK, BLACK, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT] },
-  windows: [[-0.9, -0.06, 'front'], [0.04, 0.76, 'rear'], [0.84, 1.08, 'quarter']],
-  doors: [[-0.96, -0.01], [-0.003, 0.95]],
-  pillar: () => BLACK, frame: BLACK, beltTrim: BLACK,
-  sunroof: [-0.02, 0.55],
-  seats: { front: 0.04, rear: 0.86, cushion: 0.44, floor: 0.28, half: 0.71 },
-  dress: dressCar,
-  look: {
-    head: [[0.4, 0.615], [0.8, 0.645], [0.8, 0.712], [0.47, 0.676]],
-    drl: [[0.47, 0.668], [0.79, 0.702], [0.79, 0.711], [0.47, 0.677]],
-    headWrap: [[-2.2, 0.645], [-2.06, 0.66], [-2.04, 0.71], [-2.18, 0.712]],
-    grilles: [{ shape: [[-0.34, 0.6], [0.34, 0.6], [0.3, 0.66], [-0.3, 0.66]], bars: 1, bar: CHROME, barW: 0.22, n: 6 },
-      { shape: [[-0.52, 0.26], [0.52, 0.26], [0.42, 0.5], [-0.42, 0.5]], n: 8 },
-      { shape: [[0.56, 0.28], [0.74, 0.3], [0.72, 0.44], [0.6, 0.44]], n: 2 },
-      { shape: [[-0.74, 0.3], [-0.56, 0.28], [-0.6, 0.44], [-0.72, 0.44]], n: 2 }],
-    plate: [0.32, 0.7, 0.02],
-    tail: [[0.44, 0.79], [0.8, 0.78], [0.79, 0.895], [0.38, 0.91]],
-    led: { u: [0.14, 0.9], v: [0.32, 0.68] },
-    tailWrap: [[2.02, 0.78], [2.2, 0.785], [2.2, 0.895], [2.06, 0.9]],
-    tailBar: [-0.4, 0.4, 0.878, 0.892],
-    reverse: [0.5, 0.62, 0.8, 0.82],
-    rearLower: [[-0.62, 0.24], [0.62, 0.24], [0.66, 0.33], [-0.66, 0.33]],
-    trunk: [-0.5, 0.5, 0.64, 0.925],
-    pipes: [-0.48],
-    reflectors: [0.72, 0.4],
-    chmsl: ['top', 0.97],
-    side: { mirror: { at: [0.84, 0.98, -0.82], size: [0.17, 0.11, 0.07] }, handles: [[-0.2, 0.895], [0.72, 0.92]], wiper: [0.56, 0.56], fuel: [1.36, 0.88], fin: 0.72 },
-  },
-};
-
-const MIDSIZE = derive(COMPACT, {
-  name: 'midsize', L: 4.9, W: 1.85, H: 1.445,
-  axles: [-1.46, 1.38], arch: { r: 0.372, y: 0.345 }, tyre: { r: 0.335, w: 0.235 }, wheelStyle: 'sport',
-  under: [[-2.45, 0.2], [-1.95, 0.16], [-1.15, 0.15], [1.05, 0.155], [1.85, 0.22], [2.45, 0.31]],
-  sill: [[-2.45, 0.27], [-1.15, 0.27], [1.05, 0.28], [2.45, 0.41]],
-  top: [[-2.3, 0.7], [-2.1, 0.755], [-1.85, 0.805], [-1.5, 0.855], [-1.2, 0.89], [-1.0, 0.91], [-0.95, 0.92],
-    [-0.62, 1.1], [-0.32, 1.27], [-0.1, 1.37], [0.12, 1.425], [0.4, 1.445], [0.68, 1.428], [0.9, 1.385],
-    [1.15, 1.28], [1.42, 1.155], [1.7, 1.06], [1.82, 1.045], [2.1, 1.045], [2.3, 1.02]],
-  belt: [[-0.98, 0.92], [0.95, 0.99], [1.8, 1.04]],
-  cowl: -0.97, roofFront: -0.02, roofRear: 0.92, deck: 1.8,
-  taper: [0.17, 0.12],
-  windows: [[-0.93, -0.04, 'front'], [0.06, 0.82, 'rear'], [0.9, 1.18, 'quarter']],
-  doors: [[-0.99, 0.01], [0.017, 1.0]],
-  sunroof: [0.0, 0.62],
-  seats: { front: 0.06, rear: 0.94, cushion: 0.44, floor: 0.28, half: 0.73 },
-  look: {
-    ...COMPACT.look,
-    head: [[0.42, 0.62], [0.83, 0.655], [0.83, 0.715], [0.5, 0.682]],
-    drl: [[0.5, 0.674], [0.82, 0.706], [0.82, 0.714], [0.5, 0.682]],
-    headWrap: [[-2.34, 0.655], [-2.18, 0.668], [-2.16, 0.714], [-2.32, 0.716]],
-    grilles: [{ shape: [[-0.4, 0.58], [0.4, 0.58], [0.34, 0.665], [-0.34, 0.665]], bars: 1, bar: CHROME, barW: 0.2, surround: CHROME, n: 6 },
-      { shape: [[-0.56, 0.26], [0.56, 0.26], [0.46, 0.52], [-0.46, 0.52]], n: 5, bars: 1, bar: BLACK, barW: 0.2 },
-      { shape: [[0.6, 0.28], [0.78, 0.3], [0.76, 0.44], [0.64, 0.44]], n: 2 },
-      { shape: [[-0.78, 0.3], [-0.6, 0.28], [-0.64, 0.44], [-0.76, 0.44]], n: 2 }],
-    plate: [0.32, 0.7, 0.02],
-    tail: [[0.4, 0.8], [0.84, 0.79], [0.83, 0.89], [0.34, 0.905]],
-    led: { u: [0.1, 0.92], v: [0.34, 0.66], bars: 1 },
-    tailWrap: [[2.14, 0.79], [2.34, 0.795], [2.34, 0.89], [2.18, 0.895]],
-    tailBar: [-0.36, 0.36, 0.875, 0.89],
-    reverse: [0.46, 0.58, 0.81, 0.83],
-    rearLower: [[-0.66, 0.24], [0.66, 0.24], [0.7, 0.34], [-0.7, 0.34]],
-    trunk: [-0.52, 0.52, 0.64, 0.925],
-    pipes: [-0.52, 0.52],
-    chmsl: ['top', 1.06],
-    side: { mirror: { at: [0.88, 0.975, -0.85], size: [0.17, 0.11, 0.07] }, handles: [[-0.18, 0.9], [0.76, 0.925]], wiper: [0.58, 0.58], fuel: [1.46, 0.88], fin: 0.82 },
-  },
-});
-
-// Toyota Corolla Hatchback: the compact nose and cabin shortened into a five-door hatch.
-const HATCHBACK = derive(COMPACT, {
-  name: 'hatchback', kind: 'car', L: 4.37, W: 1.79, H: 1.46,
-  axles: [-1.31, 1.33], arch: { r: 0.35, y: 0.325 }, tyre: { r: 0.318, w: 0.215 }, wheelStyle: 'split',
-  under: [[-2.17, 0.2], [-1.75, 0.16], [-1.05, 0.15], [1.02, 0.155], [1.75, 0.22], [2.17, 0.3]],
-  sill: [[-2.17, 0.27], [-1.05, 0.27], [1.02, 0.28], [2.17, 0.4]],
-  top: [[-2.05, 0.72], [-1.88, 0.77], [-1.62, 0.82], [-1.32, 0.865], [-1.04, 0.9], [-0.9, 0.92], [-0.85, 0.93],
-    [-0.54, 1.1], [-0.26, 1.27], [-0.04, 1.38], [0.16, 1.435], [0.4, 1.46], [0.72, 1.445], [1.14, 1.4],
-    [1.52, 1.32], [1.78, 1.18], [1.93, 1.07], [2.02, 1.0], [2.1, 0.95]],
-  belt: [[-0.88, 0.93], [0.9, 1.0], [1.82, 1.1]],
-  cowl: -0.88, roofFront: 0.04, roofRear: 1.7, deck: null, hatch: true,
-  tumble: 0.42, taper: [0.16, 0.11],
-  rear: { r: 0.14, ry: 0.48, bow: 0.06, cy: 0.7, blend: 0.45, rows: [0.3, 0.31, 0.44, 0.62, 0.8, 0.93],
-    rake: [0.15, 0.13, 0.09, 0.055, 0.025, 0.008, 0, 0.005, 0.02, 0.045, 0.07, 0.08, 0.085, 0.085],
-    bands: [UNDER, BLACK, BLACK, BLACK, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT] },
-  windows: [[-0.84, 0.02, 'front'], [0.1, 0.82, 'rear'], [0.9, 1.62, 'quarter']],
-  doors: [[-0.9, 0.04], [0.047, 0.98]],
-  sunroof: null,
-  seats: { ...COMPACT.seats, front: 0.05, rear: 0.86 },
-  look: {
-    ...COMPACT.look,
-    tail: [[0.46, 0.86], [0.8, 0.86], [0.79, 0.98], [0.42, 0.99]],
-    tailWrap: [[1.86, 0.86], [2.05, 0.86], [2.04, 0.98], [1.88, 0.99]],
-    tailBar: [-0.38, 0.38, 0.948, 0.962],
-    reverse: [0.52, 0.64, 0.79, 0.82],
-    rearLower: [[-0.62, 0.24], [0.62, 0.24], [0.66, 0.33], [-0.66, 0.33]],
-    trunk: [-0.48, 0.48, 0.62, 0.92],
-    pipes: [-0.5], reflectors: [0.72, 0.4], chmsl: ['rear', 1.1],
-    rearWiper: [1.05, 1.13],
-    side: { ...COMPACT.look.side, mirror: { at: [0.84, 0.98, -0.78], size: [0.17, 0.11, 0.07] }, handles: [[-0.2, 0.9], [0.72, 0.94]], fuel: [1.32, 0.9], fin: 0.76 },
-  },
-});
-
-// Tesla Model 3: the midsize sedan shortened around a smooth, grille-free nose and a glass roof.
-const EVSEDAN = derive(MIDSIZE, {
-  name: 'evsedan', kind: 'car', L: 4.72, W: 1.85, H: 1.44,
-  axles: [-1.42, 1.46], arch: { r: 0.365, y: 0.34 }, tyre: { r: 0.333, w: 0.235 }, wheelStyle: 'sport',
-  under: [[-2.36, 0.2], [-1.9, 0.16], [-1.1, 0.15], [1.05, 0.155], [1.8, 0.22], [2.36, 0.3]],
-  sill: [[-2.36, 0.27], [-1.1, 0.27], [1.05, 0.28], [2.36, 0.4]],
-  top: [[-2.21, 0.7], [-2.02, 0.76], [-1.78, 0.81], [-1.45, 0.855], [-1.16, 0.89], [-0.95, 0.91], [-0.9, 0.92],
-    [-0.58, 1.1], [-0.28, 1.27], [-0.06, 1.37], [0.16, 1.425], [0.44, 1.44], [0.72, 1.42], [0.94, 1.38],
-    [1.18, 1.28], [1.44, 1.16], [1.7, 1.07], [1.82, 1.05], [2.04, 1.045], [2.21, 1.02]],
-  belt: [[-0.93, 0.92], [0.95, 0.99], [1.78, 1.04]],
-  cowl: -0.92, roofFront: 0.02, roofRear: 0.96, deck: 1.78,
-  windows: [[-0.88, 0.0, 'front'], [0.08, 0.86, 'rear'], [0.94, 1.22, 'quarter']],
-  doors: [[-0.95, 0.04], [0.047, 1.04]],
-  sunroof: [0.02, 0.66],
-  seats: { ...MIDSIZE.seats, front: 0.04, rear: 0.94 },
-  look: {
-    ...MIDSIZE.look,
-    head: [[0.43, 0.63], [0.84, 0.655], [0.84, 0.71], [0.5, 0.69]],
-    drl: [[0.5, 0.682], [0.83, 0.704], [0.83, 0.712], [0.5, 0.69]],
-    headWrap: [[-2.2, 0.66], [-2.04, 0.672], [-2.02, 0.712], [-2.18, 0.714]],
-    grilles: [{ shape: [[-0.56, 0.27], [0.56, 0.27], [0.46, 0.46], [-0.46, 0.46]], n: 8, surround: BLACK }],
-    plate: [0.36, 0.72, 0.02],
-    tail: [[0.42, 0.8], [0.84, 0.79], [0.83, 0.89], [0.36, 0.905]],
-    tailWrap: [[2.02, 0.79], [2.22, 0.795], [2.22, 0.89], [2.06, 0.895]],
-    tailBar: [-0.36, 0.36, 0.875, 0.89],
-    reverse: [0.48, 0.6, 0.8, 0.825],
-    rearLower: [[-0.66, 0.24], [0.66, 0.24], [0.7, 0.34], [-0.7, 0.34]],
-    trunk: [-0.52, 0.52, 0.64, 0.925],
-    pipes: [], reflectors: [0.72, 0.4], chmsl: ['top', 1.08],
-    side: { ...MIDSIZE.look.side, mirror: { at: [0.88, 0.975, -0.82], size: [0.17, 0.11, 0.07] }, handles: [[-0.16, 0.9], [0.76, 0.925]], fuel: null, fin: 0.84 },
-  },
-});
-
-const SEDAN2000 = derive(LEGACY, {
-  name: 'sedan2000', L: 4.85, W: 1.83, H: 1.46,
-  axles: [-1.42, 1.34], arch: { r: 0.395, y: 0.34 }, tyre: { r: 0.338, w: 0.225 }, wheelStyle: 'hubcap',
-  under: [[-2.42, 0.24], [-1.9, 0.18], [-1.1, 0.16], [1.0, 0.165], [1.8, 0.25], [2.42, 0.34]],
-  sill: [[-2.42, 0.3], [-1.1, 0.3], [1.0, 0.31], [2.42, 0.42]],
-  top: [[-2.24, 0.74], [-1.9, 0.8], [-1.45, 0.85], [-1.0, 0.91], [-0.95, 0.93], [-0.6, 1.16], [-0.22, 1.42], [0, 1.455], [0.4, 1.46], [0.82, 1.43], [0.95, 1.36], [1.18, 1.18], [1.4, 1.03], [1.6, 1.02], [2.0, 1.005], [2.24, 0.98]],
-  belt: [[-0.97, 0.92], [0.9, 0.95], [1.4, 0.97]],
-  crown: { hood: 0.05, screen: 0.08, roof: 0.05, back: 0.06 },
-  cowl: -0.97, roofFront: -0.2, roofRear: 0.9, deck: 1.4,
-  tumble: 0.3, taper: [0.1, 0.07], haunch: [0.006, 0.008], shoulder: 0.06,
-  front: { r: 0.14, bow: 0.08, cy: 0.52, rows: [0.26, 0.27, 0.36, 0.5, 0.6, 0.7] },
-  rear: { r: 0.13, bow: 0.06, cy: 0.66, rows: [0.34, 0.35, 0.47, 0.62, 0.78, 0.9] },
-  windows: [[-0.93, -0.17, 'front'], [-0.12, 0.6, 'rear'], [0.64, 0.86, 'quarter']],
-  doors: [[-0.98, -0.12], [-0.113, 0.66]],
-  sunroof: null,
-  seats: { front: -0.05, rear: 0.78, cushion: 0.46, floor: 0.3, half: 0.7 },
-  dress: dressCar,
-  look: {
-    head: [[0.44, 0.59], [0.74, 0.58], [0.73, 0.71], [0.47, 0.72]],
-    bezel: CHROME,
-    fog: [0.6, 0.36, 0.04],
-    grilles: [{ shape: [[-0.36, 0.58], [0.36, 0.58], [0.34, 0.7], [-0.34, 0.7]], bars: 2, bar: CHROME, barW: 0.35, surround: CHROME, n: 6 },
-      { shape: [[-0.45, 0.3], [0.45, 0.3], [0.42, 0.4], [-0.42, 0.4]], n: 6 }],
-    plate: [0.46, 0.82, 0.02],
-    tail: [[0.46, 0.74], [0.78, 0.74], [0.77, 0.92], [0.5, 0.92]],
-    tailWrap: [[2.02, 0.74], [2.2, 0.74], [2.2, 0.9], [2.05, 0.92]],
-    reverse: [0.52, 0.64, 0.75, 0.79],
-    rearLower: [[-0.7, 0.3], [0.7, 0.3], [0.72, 0.38], [-0.72, 0.38]], rearLowerShade: CLAD,
-    trunk: [-0.46, 0.46, 0.72, 0.99],
-    pipes: [-0.55],
-    moulding: [-1.6, 1.9, 0.54, 0.575],
-    reflectors: [0.68, 0.42],
-    chmsl: ['top', 0.93],
-    side: { mirror: { at: [0.82, 0.98, -0.8], size: [0.15, 0.11, 0.065] }, handles: [[-0.3, 0.85], [0.47, 0.86]], wiper: [0.56, 0.56], fuel: [1.28, 0.84] },
-  },
-});
-
-const POLICE = derive(MIDSIZE, {
-  name: 'police', kind: 'police', H: 1.56, wheelStyle: 'steel', sunroof: null, merge: 0.028,
-  body: POLICE_BLACK, roof: LIVERY_WHITE,
-  bodyAt: (a, z) => (z > MIDSIZE.doors[0][0] && z < MIDSIZE.doors[1][1] && a >= 3 ? LIVERY_WHITE : POLICE_BLACK),
-  // The push bar covers the corner vents; the light bar and kit pay for them in the near budget.
-  look: { ...MIDSIZE.look, grilles: MIDSIZE.look.grilles.slice(0, 2), led: { ...MIDSIZE.look.led, bars: 0 }, extra: policeKit, fog: null, side: { ...MIDSIZE.look.side, fin: null } },
-});
-
-// Modern crossovers and SUVs: a high hood sloping to a short nose, a raked windscreen and D-pillar, a rising
-// beltline, black cladding over the arches and sills, slim lamps and a modest upper grille over a wide lower one.
-const MIDSUV = {
-  name: 'midsuv', kind: 'suv', L: 4.95, W: 1.97, H: 1.76,
-  axles: [-1.5, 1.37], arch: { r: 0.42, y: 0.4 }, tyre: { r: 0.378, w: 0.255 }, wheelStyle: 'trail',
-  under: [[-2.47, 0.4], [-2.0, 0.28], [-1.4, 0.22], [1.25, 0.22], [1.9, 0.3], [2.47, 0.42]],
-  sill: [[-2.47, 0.44], [-1.3, 0.42], [1.2, 0.42], [2.47, 0.5]],
-  top: [[-2.36, 1.0], [-2.15, 1.06], [-1.8, 1.1], [-1.45, 1.13], [-1.18, 1.15], [-1.12, 1.16], [-0.8, 1.37], [-0.5, 1.55],
-    [-0.3, 1.625], [0, 1.67], [0.6, 1.7], [1.4, 1.695], [1.9, 1.675], [2.2, 1.64], [2.4, 1.58]],
-  belt: [[-1.15, 1.13], [0.9, 1.17], [2.0, 1.24]],
-  crown: { hood: 0.045, screen: 0.1, roof: 0.06, back: 0.07 },
-  cowl: -1.14, roofFront: -0.24, roofRear: 2.15, deck: null, hatch: true,
-  tumble: 0.3, taper: [0.15, 0.08], haunch: [0.01, 0.016], shoulder: 0.09, roofEdge: 0.065,
-  side: [0.072, 0.062, 0.022, 0.004, 0, 0.026, 0.05],
-  front: { r: 0.17, ry: 0.5, bow: 0.1, cy: 0.8, blend: 0.55, rows: [0.4, 0.41, 0.52, 0.7, 0.86, 0.97],
-    rake: [0.18, 0.15, 0.1, 0.06, 0.025, 0.01, 0, 0, 0.03, 0.1, 0.13, 0.14, 0.14, 0.14], bands: PAINT_BANDS(CLAD) },
-  rear: { r: 0.13, ry: 0.55, bow: 0.05, cy: 0.95, blend: 0.4, rows: [0.44, 0.45, 0.58, 0.74, 0.9, 1.05],
-    rake: [0.12, 0.1, 0.06, 0.035, 0.015, 0.005, 0, 0, 0.015, 0.05, 0.13, 0.17, 0.19, 0.19],
-    bands: [UNDER, CLAD, CLAD, CLAD, PAINT, PAINT, PAINT, PAINT, PAINT, GLASS, PAINT, PAINT, PAINT] },
-  windows: [[-1.08, -0.3, 'front'], [-0.22, 0.68, 'rear'], [0.76, 1.95, 'quarter']],
-  doors: [[-1.13, -0.26], [-0.253, 0.74]],
-  pillar: () => BLACK, frame: BLACK, beltTrim: BLACK, rocker: CLAD,
-  flare: { out: 0.018, width: 0.045, shade: CLAD },
-  sunroof: [-0.2, 0.5],
-  seats: { front: -0.05, rear: 0.85, cushion: 0.68, floor: 0.5, half: 0.76 },
-  dress: dressCar,
-  look: {
-    head: [[0.46, 0.88], [0.86, 0.9], [0.86, 0.97], [0.52, 0.955]],
-    drl: [[0.52, 0.947], [0.85, 0.96], [0.85, 0.97], [0.52, 0.957]],
-    headWrap: [[-2.42, 0.9], [-2.26, 0.91], [-2.24, 0.97], [-2.4, 0.972]],
-    fog: [0.7, 0.52, 0.035],
-    grilles: [{ shape: [[-0.46, 0.66], [0.46, 0.66], [0.44, 0.94], [-0.44, 0.94]], bars: 2, bar: CHROME, barW: 0.22, surround: CHROME, n: 8 },
-      { shape: [[-0.6, 0.44], [0.6, 0.44], [0.54, 0.58], [-0.54, 0.58]], n: 6, surround: CLAD }],
-    plate: [0.53, 0.84, 0],
-    tail: [[0.54, 1.02], [0.86, 1.02], [0.85, 1.12], [0.5, 1.13]],
-    led: { u: [0.12, 0.9], v: [0.32, 0.68] },
-    tailWrap: [[2.2, 1.02], [2.38, 1.02], [2.37, 1.12], [2.22, 1.13]],
-    tailBar: [-0.5, 0.5, 1.1, 1.115],
-    reverse: [0.62, 0.74, 0.97, 0.995],
-    rearLower: [[-0.7, 0.46], [0.7, 0.46], [0.72, 0.58], [-0.72, 0.58]], rearLowerShade: CLAD,
-    trunk: [-0.6, 0.6, 0.66, 1.58],
-    pipes: [-0.55, 0.55], pipeY: 0.38,
-    reflectors: [0.74, 0.62],
-    chmsl: ['rear', 'auto'],
-    rearWiper: [1.24, 1.32],
-    rails: { x: 0.62, z0: -0.1, z1: 1.95, h: 0.03 }, kit: true,
-    side: { mirror: { at: [0.94, 1.19, -0.98], size: [0.19, 0.13, 0.08] }, handles: [[-0.44, 1.08], [0.56, 1.11]], wiper: [0.62, 0.62], fuel: [1.7, 1.04], marker: { y: 0.74, yr: 0.86 } },
-  },
-};
-
-const CROSSOVER = derive(MIDSUV, {
-  name: 'crossover', L: 4.6, W: 1.86, H: 1.69,
-  axles: [-1.39, 1.3], arch: { r: 0.4, y: 0.385 }, tyre: { r: 0.362, w: 0.235 }, wheelStyle: 'blade',
-  under: [[-2.3, 0.37], [-1.85, 0.26], [-1.3, 0.2], [1.15, 0.2], [1.75, 0.28], [2.3, 0.4]],
-  sill: [[-2.3, 0.41], [-1.2, 0.39], [1.1, 0.39], [2.3, 0.48]],
-  top: [[-2.2, 0.9], [-1.95, 0.965], [-1.6, 1.015], [-1.25, 1.05], [-1.02, 1.07], [-0.97, 1.08], [-0.62, 1.3], [-0.3, 1.5],
-    [-0.08, 1.6], [0.2, 1.66], [0.6, 1.69], [1.1, 1.685], [1.55, 1.655], [1.9, 1.6], [2.12, 1.52], [2.24, 1.44]],
-  belt: [[-1.0, 1.06], [0.9, 1.1], [1.85, 1.2]],
-  cowl: -0.98, roofFront: -0.1, roofRear: 1.9,
-  tumble: 0.34, taper: [0.15, 0.09],
-  front: { cy: 0.72, rows: [0.36, 0.37, 0.48, 0.64, 0.78, 0.87] },
-  rear: { cy: 0.92, rows: [0.4, 0.41, 0.54, 0.7, 0.86, 1.0], rake: [0.12, 0.1, 0.06, 0.035, 0.015, 0.005, 0, 0, 0.02, 0.07, 0.19, 0.25, 0.27, 0.27] },
-  windows: [[-0.94, -0.16, 'front'], [-0.08, 0.68, 'rear'], [0.76, 1.6, 'quarter']],
-  doors: [[-0.99, -0.12], [-0.113, 0.74]],
-  sunroof: [-0.05, 0.5],
-  seats: { front: 0.0, rear: 0.8, cushion: 0.64, floor: 0.46, half: 0.74 },
-  look: {
-    ...MIDSUV.look,
-    head: [[0.44, 0.8], [0.83, 0.835], [0.83, 0.885], [0.5, 0.86]],
-    drl: [[0.5, 0.852], [0.82, 0.874], [0.82, 0.884], [0.5, 0.862]],
-    headWrap: [[-2.25, 0.835], [-2.1, 0.845], [-2.08, 0.888], [-2.23, 0.89]],
-    fog: [0.66, 0.5, 0.03],
-    grilles: [{ shape: [[-0.38, 0.74], [0.38, 0.74], [0.34, 0.84], [-0.34, 0.84]], bars: 1, bar: BLACK, barW: 0.3, n: 6 },
-      { shape: [[-0.6, 0.44], [0.6, 0.44], [0.5, 0.68], [-0.5, 0.68]], n: 8, surround: CLAD },
-      { shape: [[-0.42, 0.37], [0.42, 0.37], [0.38, 0.43], [-0.38, 0.43]], n: 4, mesh: SATIN }],
-    plate: [0.56, 0.84, 0],
-    tail: [[0.5, 0.98], [0.82, 0.98], [0.81, 1.07], [0.46, 1.09]],
-    tailWrap: [[2.02, 0.98], [2.18, 0.98], [2.17, 1.07], [2.03, 1.09]],
-    tailBar: null,
-    reverse: [0.56, 0.68, 0.935, 0.965],
-    trunk: [-0.56, 0.56, 0.62, 1.34],
-    rearWiper: [1.16, 1.24],
-    rails: { x: 0.6, z0: -0.05, z1: 1.7, h: 0.02 }, kit: false,
-    side: { mirror: { at: [0.86, 1.12, -0.9], size: [0.18, 0.12, 0.075] }, handles: [[-0.3, 1.0], [0.56, 1.04]], wiper: [0.6, 0.6], fuel: [1.5, 0.98], marker: { y: 0.68, yr: 0.8 } },
-  },
-});
-
-/** A subcompact crossover on the car footprint: a raised hatch with cladding and a coupe-like roof. */
-const SMALLCROSS = derive(CROSSOVER, {
-  name: 'smallcross', kind: 'car', L: 4.35, W: 1.8, H: 1.6,
-  axles: [-1.3, 1.31], arch: { r: 0.372, y: 0.36 }, tyre: { r: 0.334, w: 0.215 }, wheelStyle: 'split',
-  under: [[-2.17, 0.34], [-1.75, 0.24], [-1.2, 0.18], [1.1, 0.18], [1.65, 0.26], [2.17, 0.38]],
-  sill: [[-2.17, 0.38], [-1.1, 0.36], [1.05, 0.36], [2.17, 0.45]],
-  top: [[-2.07, 0.84], [-1.85, 0.9], [-1.55, 0.95], [-1.2, 0.985], [-0.98, 1.005], [-0.92, 1.015], [-0.6, 1.23], [-0.3, 1.43],
-    [-0.08, 1.53], [0.2, 1.585], [0.55, 1.6], [0.95, 1.585], [1.35, 1.54], [1.7, 1.46], [1.98, 1.36], [2.1, 1.3]],
-  belt: [[-0.95, 1.0], [0.85, 1.05], [1.6, 1.14]],
-  cowl: -0.93, roofFront: -0.08, roofRear: 1.62,
-  taper: [0.15, 0.09],
-  front: { cy: 0.68, rows: [0.34, 0.35, 0.45, 0.6, 0.73, 0.82] },
-  rear: { cy: 0.88, rows: [0.38, 0.39, 0.5, 0.66, 0.82, 0.96], rake: [0.12, 0.1, 0.06, 0.035, 0.015, 0.005, 0, 0, 0.03, 0.09, 0.22, 0.28, 0.3, 0.3] },
-  windows: [[-0.9, -0.12, 'front'], [-0.04, 0.66, 'rear'], [0.74, 1.3, 'quarter']],
-  doors: [[-0.95, -0.08], [-0.073, 0.72]],
-  sunroof: null,
-  seats: { front: 0.0, rear: 0.78, cushion: 0.58, floor: 0.4, half: 0.72 },
-  look: {
-    ...CROSSOVER.look,
-    head: [[0.42, 0.75], [0.79, 0.785], [0.79, 0.825], [0.48, 0.805]],
-    drl: [[0.48, 0.798], [0.78, 0.816], [0.78, 0.824], [0.48, 0.806]],
-    headWrap: [[-2.13, 0.785], [-1.99, 0.792], [-1.97, 0.826], [-2.11, 0.828]],
-    fog: [0.62, 0.46, 0.028],
-    grilles: [{ shape: [[-0.34, 0.7], [0.34, 0.7], [0.3, 0.78], [-0.3, 0.78]], bars: 1, bar: BLACK, barW: 0.3, n: 6 },
-      { shape: [[-0.56, 0.42], [0.56, 0.42], [0.46, 0.64], [-0.46, 0.64]], n: 8, surround: CLAD },
-      { shape: [[-0.38, 0.35], [0.38, 0.35], [0.34, 0.41], [-0.34, 0.41]], n: 4, mesh: SATIN }],
-    plate: [0.53, 0.8, 0],
-    tail: [[0.46, 0.92], [0.78, 0.92], [0.77, 1.0], [0.42, 1.02]],
-    tailWrap: [[1.9, 0.92], [2.06, 0.92], [2.05, 1.0], [1.91, 1.02]],
-    reverse: [0.52, 0.64, 0.875, 0.905],
-    rearLower: [[-0.66, 0.4], [0.66, 0.4], [0.68, 0.52], [-0.68, 0.52]], rearLowerShade: CLAD,
-    pipes: [-0.5], pipeY: 0.36,
-    reflectors: [0.7, 0.56],
-    trunk: [-0.52, 0.52, 0.6, 1.24],
-    rearWiper: [1.08, 1.16],
-    rails: null, kit: false,
-    side: { mirror: { at: [0.84, 1.07, -0.86], size: [0.17, 0.12, 0.07] }, handles: [[-0.26, 0.95], [0.52, 0.99]], wiper: [0.56, 0.56], fuel: [1.38, 0.94], marker: { y: 0.64, yr: 0.76 } },
-  },
-});
-
-const MINIVAN = derive(MIDSUV, {
-  name: 'minivan', L: 5.17, W: 1.99, H: 1.78,
-  axles: [-1.6, 1.43], arch: { r: 0.42, y: 0.36 }, tyre: { r: 0.36, w: 0.235 }, wheelStyle: 'touring',
-  under: [[-2.58, 0.3], [-2.1, 0.2], [-1.5, 0.15], [1.3, 0.15], [2.0, 0.24], [2.58, 0.36]],
-  sill: [[-2.58, 0.36], [-1.4, 0.32], [1.3, 0.32], [2.58, 0.44]],
-  top: [[-2.46, 0.92], [-2.2, 1.0], [-1.9, 1.06], [-1.62, 1.1], [-1.55, 1.12], [-1.15, 1.42], [-0.75, 1.66], [-0.5, 1.735], [0, 1.765], [1.8, 1.77], [2.25, 1.74], [2.5, 1.68]],
-  belt: [[-1.55, 1.1], [0, 1.1], [2.2, 1.12]],
-  cowl: -1.55, roofFront: -0.5, roofRear: 2.4,
-  taper: [0.07, 0.03], haunch: [0.004, 0.006], rocker: null,
-  front: { cy: 0.66, rows: [0.3, 0.31, 0.42, 0.6, 0.78, 0.92], bands: PAINT_BANDS(BLACK) },
-  rear: { cy: 0.9, rows: [0.36, 0.37, 0.5, 0.66, 0.84, 0.98], rake: [0.1, 0.08, 0.05, 0.03, 0.02, 0.01, 0, 0, 0.01, 0.03, 0.06, 0.08, 0.09, 0.09],
-    bands: [UNDER, BLACK, BLACK, BLACK, PAINT, PAINT, PAINT, PAINT, PAINT, GLASS, PAINT, PAINT, PAINT] },
-  windows: [[-1.5, -0.55, 'front'], [-0.45, 0.56, 'rear'], [0.66, 2.05, 'quarter']],
-  doors: [[-1.56, -0.5], [-0.42, 0.62]], sliding: true,
-  flare: { out: 0.004, width: 0.022, shade: PAINT },
-  sunroof: null,
-  seats: { front: -0.3, rear: 0.62, cushion: 0.64, floor: 0.42, half: 0.76 },
-  look: {
-    ...MIDSUV.look,
-    head: [[0.5, 0.74], [0.82, 0.7], [0.81, 0.82], [0.55, 0.84]],
-    drl: [[0.55, 0.83], [0.81, 0.81], [0.81, 0.82], [0.55, 0.838]],
-    fog: [0.68, 0.42, 0.035],
-    grilles: [{ shape: [[-0.42, 0.6], [0.42, 0.6], [0.38, 0.78], [-0.38, 0.78]], bars: 3, bar: CHROME, barW: 0.25, surround: CHROME, n: 6 },
-      { shape: [[-0.55, 0.33], [0.55, 0.33], [0.5, 0.46], [-0.5, 0.46]], n: 6 }],
-    plate: [0.44, 0.86, 0],
-    tail: [[0.66, 0.95], [0.82, 0.95], [0.8, 1.33], [0.71, 1.33]],
-    tailWrap: null,
-    reverse: [0.72, 0.84, 0.9, 0.94],
-    rearLower: [[-0.75, 0.36], [0.75, 0.36], [0.77, 0.5], [-0.77, 0.5]], rearLowerShade: BLACK,
-    trunk: [-0.66, 0.66, 0.6, 1.66],
-    pipes: [-0.6], pipeY: 0.3,
-    reflectors: [0.75, 0.52],
-    rearWiper: [1.2, 1.28],
-    rails: { x: 0.64, z0: -0.2, z1: 2.1, h: 0.03 }, kit: false,
-    side: { mirror: { at: [0.94, 1.15, -1.4], size: [0.18, 0.14, 0.08] }, handles: [[-0.68, 1.0], [-0.3, 1.0]], wiper: [0.62, 0.66], fuel: [1.75, 1.0], marker: { y: 0.6, yr: 0.72 } },
-    extra: (B) => {
-      // The sliding door runs in a track along the quarter, under the glass.
-      if (B.S.lod === 'near') decal(B, 'side', rectShape(0.66, 2.05, 1.065, 1.085), 8, 1, BLACK, 0.006, true);
-    },
-  },
-});
-
-// Jeep Wrangler Unlimited Rubicon: a tall, boxy off-roader with flat glass, a seven-slot grille and big flares.
-const OFFROAD = derive(MIDSUV, {
-  name: 'offroad', kind: 'suv', L: 4.88, W: 1.9, H: 1.85,
-  axles: [-1.52, 1.49], arch: { r: 0.52, y: 0.47 }, tyre: { r: 0.415, w: 0.275 }, wheelStyle: 'offroad',
-  under: [[-2.44, 0.52], [-2.0, 0.4], [-1.5, 0.34], [1.45, 0.34], [2.0, 0.42], [2.44, 0.54]],
-  sill: [[-2.44, 0.6], [-1.4, 0.56], [1.4, 0.56], [2.44, 0.64]],
-  top: [[-2.34, 1.15], [-2.2, 1.19], [-1.9, 1.22], [-1.5, 1.24], [-1.24, 1.25], [-1.19, 1.26], [-1.13, 1.4], [-1.04, 1.66],
-    [-0.96, 1.78], [-0.8, 1.84], [0, 1.85], [1.5, 1.85], [2.15, 1.84], [2.33, 1.8], [2.4, 1.72]],
-  belt: [[-1.2, 1.25], [0.8, 1.27], [2.05, 1.31]],
-  crown: { hood: 0.035, screen: 0.05, roof: 0.05, back: 0.03 },
-  cowl: -1.21, roofFront: -0.96, roofRear: 2.25,
-  tumble: 0.08, taper: [0.07, 0], haunch: [0.004, 0], shoulder: 0.07, roofEdge: 0.05,
-  front: { r: 0.08, ry: 0.3, bow: 0.03, cy: 0.98, blend: 0.3, rows: [0.54, 0.55, 0.66, 0.86, 1.04, 1.17],
-    rake: [0.05, 0.04, 0.02, 0.01, 0.005, 0, 0, 0, 0.005, 0.015, 0.03, 0.04, 0.04, 0.04], bands: PAINT_BANDS(CLAD) },
-  rear: { r: 0.07, ry: 0.4, bow: 0.02, cy: 1.1, blend: 0.25, rows: [0.56, 0.57, 0.68, 0.84, 1.04, 1.18],
-    rake: [0.04, 0.035, 0.02, 0.01, 0.005, 0, 0, 0, 0.004, 0.015, 0.03, 0.045, 0.05, 0.05],
-    bands: [UNDER, CLAD, CLAD, CLAD, PAINT, PAINT, PAINT, PAINT, PAINT, GLASS, PAINT, PAINT, PAINT] },
-  windows: [[-1.16, -0.98, 'front'], [-0.9, 0.34, 'rear'], [0.42, 2.08, 'quarter']],
-  doors: [[-1.2, -0.92], [-0.913, 0.38]],
-  pillar: () => BLACK, frame: BLACK, beltTrim: BLACK, rocker: CLAD,
-  flare: { out: 0.04, width: 0.08, shade: BLACK },
-  sunroof: null,
-  seats: { front: -0.06, rear: 0.86, cushion: 0.76, floor: 0.58, half: 0.76 },
-  look: {
-    ...MIDSUV.look,
-    head: [[0.52, 0.95], [0.82, 0.95], [0.82, 1.08], [0.55, 1.08]],
-    drl: [[0.55, 1.07], [0.81, 1.07], [0.81, 1.08], [0.55, 1.08]],
-    headWrap: [[-2.35, 0.95], [-2.22, 0.95], [-2.22, 1.08], [-2.35, 1.08]],
-    fog: [0.68, 0.76, 0.04],
-    grilles: [{ shape: [[-0.42, 0.86], [0.42, 0.86], [0.42, 1.15], [-0.42, 1.15]], bars: 7, bar: BLACK, barW: 0.35, surround: BLACK, n: 6 },
-      { shape: [[-0.58, 0.52], [0.58, 0.52], [0.54, 0.64], [-0.54, 0.64]], n: 5, surround: CLAD }],
-    plate: [0.62, 1.04, 0],
-    tail: [[0.74, 0.96], [0.86, 0.96], [0.86, 1.28], [0.78, 1.28]],
-    tailWrap: null, tailBar: null,
-    reverse: [0.76, 0.84, 0.9, 0.94],
-    rearLower: [[-0.74, 0.6], [0.74, 0.6], [0.76, 0.74], [-0.76, 0.74]], rearLowerShade: CLAD,
-    trunk: [-0.86, 0.86, 0.66, 1.8],
-    pipes: [-0.62], pipeY: 0.42, reflectors: [0.76, 0.76], chmsl: ['rear', 1.74], rearWiper: [1.58, 1.68],
-    rails: null, kit: false,
-    side: { mirror: { at: [0.9, 1.38, -1.12], size: [0.22, 0.16, 0.09] }, handles: [[-0.64, 1.2], [0.12, 1.22]], wiper: [0.64, 0.64], fuel: [2.0, 1.14], marker: { y: 0.76, yr: 0.9 } },
-  },
-});
-
-// Chevrolet Tahoe: the long full-size SUV with a tall glasshouse, three rows of seats and chrome trim.
-const FULLSIZE = derive(MIDSUV, {
-  name: 'fullsize', kind: 'suv', L: 5.35, W: 2.05, H: 1.93,
-  axles: [-1.58, 1.49], arch: { r: 0.44, y: 0.42 }, tyre: { r: 0.395, w: 0.265 }, wheelStyle: 'trail',
-  under: [[-2.67, 0.43], [-2.2, 0.31], [-1.5, 0.25], [1.3, 0.25], [2.05, 0.33], [2.67, 0.45]],
-  sill: [[-2.67, 0.47], [-1.4, 0.45], [1.3, 0.45], [2.67, 0.53]],
-  top: [[-2.56, 1.1], [-2.35, 1.16], [-2.0, 1.2], [-1.65, 1.23], [-1.38, 1.25], [-1.32, 1.26], [-0.98, 1.48], [-0.68, 1.68],
-    [-0.48, 1.78], [0, 1.86], [0.8, 1.92], [1.5, 1.93], [2.1, 1.91], [2.42, 1.86], [2.62, 1.78]],
-  belt: [[-1.35, 1.24], [0.9, 1.28], [2.2, 1.36]],
-  cowl: -1.34, roofFront: -0.45, roofRear: 2.36,
-  tumble: 0.26, taper: [0.14, 0.08],
-  front: { cy: 0.86, rows: [0.43, 0.44, 0.55, 0.74, 0.91, 1.03] },
-  rear: { cy: 1.02, rows: [0.46, 0.47, 0.6, 0.77, 0.94, 1.09], rake: [0.11, 0.09, 0.055, 0.03, 0.015, 0.005, 0, 0, 0.015, 0.05, 0.12, 0.16, 0.18, 0.18] },
-  windows: [[-1.28, -0.48, 'front'], [-0.42, 0.68, 'rear'], [0.76, 2.18, 'quarter']],
-  doors: [[-1.33, -0.42], [-0.413, 0.76]],
-  sunroof: [-0.1, 0.62],
-  seats: { front: -0.12, rear: 0.84, cushion: 0.76, floor: 0.55, half: 0.78 },
-  look: {
-    ...MIDSUV.look,
-    head: [[0.48, 0.98], [0.9, 1.0], [0.9, 1.08], [0.54, 1.06]],
-    drl: [[0.54, 1.052], [0.89, 1.07], [0.89, 1.08], [0.54, 1.062]],
-    headWrap: [[-2.59, 1.0], [-2.44, 1.01], [-2.42, 1.08], [-2.57, 1.082]],
-    fog: [0.74, 0.58, 0.04],
-    grilles: [{ shape: [[-0.5, 0.7], [0.5, 0.7], [0.48, 1.06], [-0.48, 1.06]], bars: 3, bar: CHROME, barW: 0.28, surround: CHROME, n: 8 },
-      { shape: [[-0.64, 0.46], [0.64, 0.46], [0.58, 0.62], [-0.58, 0.62]], n: 6, surround: CLAD }],
-    plate: [0.57, 0.88, 0],
-    tail: [[0.58, 1.12], [0.9, 1.12], [0.89, 1.38], [0.56, 1.38]],
-    tailWrap: [[2.42, 1.12], [2.6, 1.12], [2.59, 1.38], [2.44, 1.38]],
-    tailBar: [-0.54, 0.54, 1.32, 1.345],
-    reverse: [0.64, 0.78, 1.07, 1.1],
-    rearLower: [[-0.76, 0.48], [0.76, 0.48], [0.78, 0.62], [-0.78, 0.62]], rearLowerShade: CLAD,
-    trunk: [-0.64, 0.64, 0.7, 1.78],
-    pipes: [-0.6, 0.6], pipeY: 0.42, reflectors: [0.8, 0.68], chmsl: ['rear', 'auto'], rearWiper: [1.42, 1.5],
-    rails: { x: 0.68, z0: -0.2, z1: 2.2, h: 0.035 }, kit: false,
-    side: { mirror: { at: [1.0, 1.34, -1.16], size: [0.2, 0.14, 0.085] }, handles: [[-0.6, 1.2], [0.48, 1.22]], wiper: [0.66, 0.66], fuel: [1.95, 1.16], marker: { y: 0.8, yr: 0.92 } },
-  },
-});
 
 // ---------- pickups and work trucks ----------
 
-/** Section of a pickup bed: the body side up to the rail, the rail cap, the inner wall and the floor. */
-function bedRows(S, bed) {
-  const under = curve(S.under),
-    sill = curve(S.sill);
-  return (z) => {
-    const hw = halfWidthAt(S, z),
-      o = S.side;
-    const yb = under(z),
-      ys = sill(z),
-      b0 = bed.rail - 0.035;
-    const h = [ys, ys + 0.008, lerp(ys, b0, 0.3), lerp(ys, b0, 0.58), b0 - S.shoulder, b0 - 0.008];
-    const p = [
-      [0, yb + 0.025], [hw - o[0] - 0.12, yb], [hw - o[0] - 0.02, yb + 0.022],
-      [hw - o[0], h[0]], [hw - o[1], h[1]], [hw - o[2], h[2]], [hw - o[3], h[3]], [hw - o[4], h[4]], [hw - o[5], h[5]],
-      [hw - o[6], b0], [hw - o[6] - 0.025, bed.rail], [hw - bed.wall, bed.rail], [hw - bed.wall, bed.floor], [0, bed.floor],
-    ];
-    const cl = [];
-    for (const [za, R, ya] of S.arches) {
-      const dz = z - za;
-      if (Math.abs(dz) >= R) continue;
-      const ay = ya + Math.sqrt(R * R - dz * dz);
-      for (let j = 1; j <= 7; j++) {
-        if (p[j][1] < ay) {
-          p[j][1] = ay;
-          cl[j] = true;
-        }
-      }
-    }
-    return { p, cl };
-  };
+/** A short closed skin of its own: bumpers and tubs. */
+function band(B, shell, cols, vs, shade, finish = paintOf(shade)) {
+  B.skin.grid(cols.map((q) => vs.map((v) => ({ p: shell.at(q, v, [0, 0, 0]), n: shell.normal(q, v), e: PLAIN }))), { shade, finish });
 }
-
-/** Pickup bed, service body or flatbed behind the cab, with its tail lamps and bumper. */
-function buildBed(B, bed) {
-  const { m, probe, S } = B;
-  const lod = S.lod,
-    near = lod === 'near',
-    far = lod === 'far';
-  const body = S.body ?? PAINT;
-  if (bed.type === 'box') {
-    buildBox(B, bed);
-    return;
-  }
-  if (bed.type === 'semi') {
-    buildSemi(B, bed);
-    return;
-  }
-  const hw = halfWidthAt(S, bed.z1);
-  B.zTail = bed.z1 + 0.14;
-  if (bed.type === 'pickup') {
-    const BS = { ...S, z0: bed.z0, z1: bed.z1, windows: [], doors: [], seams: [], sunroof: null, top: [], cowl: bed.z0, cowlPanel: 0,
-      roofFront: bed.z0, roofRear: bed.z1, deck: null, arches: S.arches.filter(([za]) => za > bed.z0) };
-    loft(m, probe, {
-      lod, idx: far ? [0, 2, 6, 9, 11, 12, 13] : null,
-      stations: carStations(BS, lod), rows: bedRows(BS, bed), front: 'flat', rear: 'flat',
-      colour: (a, b, zm, end, cl) => (cl ? LINER : a <= 1 ? UNDER : a === 2 ? S.rocker ?? body : a <= 9 ? body : a === 10 ? bed.cap ?? body : BEDLINER),
-      capColour: (w) => (w === 'front' ? BEDLINER : body),
-    });
-    const w = hw - bed.wall;
-    // Bulkhead and tailgate between the inner walls.
-    block(B, [-w, w], [bed.floor, bed.rail - 0.01], [bed.z0, bed.z0 + 0.04], BEDLINER, { probe: false });
-    block(B, [-w, w], [bed.floor - 0.1, bed.rail], [bed.z1 - 0.05, bed.z1 + 0.005], body, { faces: [body, body, bed.cap ?? body, UNDER, body, BEDLINER] });
-    if (!far) {
-      decal(B, 'rear', rectShape(-0.13, 0.13, bed.rail - 0.12, bed.rail - 0.075), 2, 1, bed.cap === BLACK || !bed.cap ? BLACK : CHROME, 0.006);
-      if (near) {
-        frame(B, 'rear', -w, w, bed.floor - 0.1, bed.rail, 0.006, SEAM, 0.002);
-        for (let k = -3; k <= 3; k++) m.box(0.04, 0.012, bed.z1 - bed.z0 - 0.1, k * 0.22, bed.floor + 0.006, (bed.z0 + bed.z1) / 2, [0.045, 0.046, 0.05]);
-        for (const z of [bed.z0 + 0.12, bed.z1 - 0.12]) decal(B, 'top', rectShape(hw - 0.15, hw - 0.09, z, z + 0.06), 1, 1, BLACK, 0.004, true);
-      }
-    }
-    const t = (x0, x1, y0, y1) => quadShape([x0, y0], [x1, y0], [x1, y1], [x0 + 0.02, y1]);
-    lamp(B, 'rear', t(hw - 0.19, hw - 0.06, bed.rail - 0.42, bed.rail - 0.06), TAIL, { n: 3 });
-    decal(B, 'rear', rectShape(hw - 0.17, hw - 0.08, bed.rail - 0.4, bed.rail - 0.33), 1, 1, REVERSE, near ? 0.013 : 0.006, true);
-  } else {
-    const box = bed.type === 'service';
-    const xi = hw - (box ? 0.44 : 0),
-      top = box ? bed.top : bed.floor;
-    const arch = S.arches.find(([za]) => za > bed.z0);
-    // Frame rails under the body.
-    if (!far) for (const sd of [1, -1]) m.box(0.08, 0.2, bed.z1 - bed.z0, sd * 0.48, bed.sill - 0.08, (bed.z0 + bed.z1) / 2, UNDER);
-    if (box) {
-      // Side boxes, cut around the rear wheel.
-      const [za, R, ya] = arch;
-      const yw = ya + R + 0.03;
-      blocks(B, [xi, hw], [bed.sill, top], [bed.z0, za - R], body);
-      blocks(B, [xi, hw], [yw, top], [za - R, za + R], body, { skip: [] });
-      blocks(B, [xi, hw], [bed.sill, top], [za + R, bed.z1], body);
-      block(B, [-xi, xi], [bed.sill, bed.floor], [bed.z0, bed.z1], BEDLINER, { faces: [BEDLINER, BEDLINER, BEDLINER, UNDER, body, body] });
-      block(B, [-xi, xi], [bed.floor, bed.floor + 0.3], [bed.z1 - 0.04, bed.z1 + 0.004], body, { faces: [body, body, body, body, body, BEDLINER] });
-      block(B, [-xi, xi], [bed.floor, top - 0.15], [bed.z0, bed.z0 + 0.04], body, { probe: false });
-      if (!far) {
-        // Compartment doors with T-handles; diamond plate on the lids.
-        const cuts = [[bed.z0 + 0.04, za - R - 0.03, bed.sill + 0.05], [za - R + 0.02, za + R - 0.02, yw + 0.04], [za + R + 0.03, bed.z1 - 0.04, bed.sill + 0.05]];
-        for (const [z0, z1, y0] of cuts) {
-          if (near) frame(B, 'side', z0, z1, y0, top - 0.05, 0.008, SEAM, 0.002, true);
-          decal(B, 'side', rectShape((z0 + z1) / 2 - 0.05, (z0 + z1) / 2 + 0.05, top - 0.2, top - 0.17), 1, 1, CHROME, 0.012, true);
-        }
-        if (near) decal(B, 'top', rectShape(xi + 0.02, hw - 0.02, bed.z0 + 0.02, bed.z1 - 0.02), 1, 4, DIAMOND, 0.004, true);
-      }
-      lamp(B, 'rear', rectShape(hw - 0.16, hw - 0.05, bed.sill + 0.14, bed.sill + 0.42), TAIL, { n: 2 });
-      decal(B, 'rear', rectShape(hw - 0.15, hw - 0.06, bed.sill + 0.06, bed.sill + 0.12), 1, 1, REVERSE, near ? 0.013 : 0.006, true);
-    } else {
-      // Steel flatbed with a rear sill, stake pockets and a headache rack.
-      block(B, [-hw - 0.01, hw + 0.01], [bed.floor - 0.1, bed.floor], [bed.z0, bed.z1 - 0.12], STEEL, { faces: [STEEL, STEEL, DECK, UNDER, STEEL, STEEL] });
-      block(B, [-hw - 0.01, hw + 0.01], [bed.floor - 0.3, bed.floor], [bed.z1 - 0.12, bed.z1], STEEL, { faces: [STEEL, STEEL, DECK, UNDER, STEEL, STEEL] });
-      if (!far) {
-        const y1 = bed.floor + 0.85;
-        for (const sd of [1, -1]) {
-          m.box(0.06, y1 - bed.floor, 0.06, sd * (hw - 0.06), (bed.floor + y1) / 2, bed.z0 + 0.06, BLACK);
-          if (near) for (let k = 0; k < 4; k++) m.box(0.05, 0.06, 0.05, sd * (hw + 0.005), bed.floor - 0.05, lerp(bed.z0 + 0.4, bed.z1 - 0.3, k / 3), BLACK);
-        }
-        m.box(2 * hw - 0.06, 0.06, 0.06, 0, y1, bed.z0 + 0.06, BLACK);
-        m.quad([-hw + 0.09, bed.floor, bed.z0 + 0.06], [hw - 0.09, bed.floor, bed.z0 + 0.06], [hw - 0.09, y1 - 0.03, bed.z0 + 0.06], [-hw + 0.09, y1 - 0.03, bed.z0 + 0.06], MESH, [0, 0, 1]);
-        if (near) for (let k = 1; k < 9; k++) m.box(0.07, 0.005, bed.z1 - bed.z0 - 0.15, lerp(-hw, hw, k / 9), bed.floor + 0.003, (bed.z0 + bed.z1) / 2 - 0.06, STEEL);
-      }
-      lamp(B, 'rear', rectShape(hw - 0.3, hw - 0.08, bed.floor - 0.25, bed.floor - 0.13), TAIL, { n: 2 });
-      decal(B, 'rear', rectShape(hw - 0.42, hw - 0.32, bed.floor - 0.25, bed.floor - 0.13), 1, 1, REVERSE, near ? 0.013 : 0.006, true);
-    }
-  }
-  // Rear bumper with a step pad and hitch receiver.
-  const [b0, b1] = bed.bumper;
-  block(B, [-hw + 0.05, hw - 0.05], [b0, b1], [bed.z1 - 0.06, bed.z1 + 0.14], bed.bumperShade);
-  if (!far) {
-    m.box(0.6, 0.008, 0.1, 0, b1 + 0.004, bed.z1 + 0.08, BLACK);
-    m.box(0.08, 0.08, 0.22, 0, b0 - 0.03, bed.z1 + 0.04, BLACK);
-  }
+/** Truck bumper across the tail: a rounded bar with a tread pad, plate pocket and hitch receiver. */
+function rearBumper(B, z, [y0, y1], half, shade) {
+  const { near, far, m, skin } = B;
+  const bar = new Shell({ z0: z - .1, z1: z + .16, zA: z - .02, zB: z + .02, nF: 6, nR: 3.4, half, low: y0, edge: y1, side: [[0, .03], [.2, 0], [1, 0]], nose: 0, tail: [[y0, .05], [y0 + .06, .004], [y1, 0]], rx: .02, ry: .02 });
+  const qs = near ? [1.2, 2, ...corner(bar.eR, [70, 45, 20, 8]).map((q) => 3 - q), 3] : far ? [1.5, 2.6, 3] : [1.5, 2.3, 2.7, 3];
+  band(B, bar, qs, near ? [0, .25, .7, 1, 2] : [0, 1, 2], shade);
+  skin.grid(qs.map((q) => { const p = bar.at(q, 2, [0, 0, 0]); return [{ p, n: [0, 1, 0], e: PLAIN }, { p: [Math.max(0, p[0] - .02), p[1], z - .1], n: [0, 1, 0], e: PLAIN }]; }), { shade: BLACK });
+  if (near) m.box(.07, .07, .2, 0, y0 + .01, z + .04, BLACK);
 }
-
-/**
- * A box truck's body behind the cab: a van box on frame rails with rub rails, marker lamps, a roll-up door and
- * a rear underride bar. The box face is the vehicle's tail (z1).
- */
-function buildBox(B, bed) {
-  const { m, S } = B;
-  const near = S.lod === 'near',
-    far = S.lod === 'far';
-  const body = S.body ?? PAINT;
-  const { z0, z1, floor, top, half: h } = bed;
-  B.zTail = z1;
-  // The door face stands back by the lamps' lift, so the lenses end exactly at the truck's length.
-  block(B, [-h, h], [floor, top], [z0, z1 - 0.006], body, { faces: [body, body, body, UNDER, body, body] });
-  // Underride bar and its two hangers, inside the footprint.
-  block(B, [-h + 0.12, h - 0.12], [0.44, 0.56], [z1 - 0.12, z1 - 0.02], STEEL, { probe: false });
-  if (far) return;
-  for (const sd of [1, -1]) {
-    m.box(0.1, 0.22, z1 - z0 + 0.2, sd * 0.46, floor - 0.13, (z0 + z1) / 2 - 0.1, UNDER);
-    m.box(0.08, floor - 0.56, 0.08, sd * (h - 0.3), (floor + 0.56) / 2, z1 - 0.07, STEEL);
-  }
-  // Floor sill and corner posts, then a rub rail along each side.
-  decal(B, 'side', rectShape(z0 + 0.02, z1 - 0.02, floor + 0.01, floor + 0.09), near ? 8 : 2, 1, STEEL, 0.006, true);
-  decal(B, 'side', rectShape(z0 + 0.02, z1 - 0.02, floor + 0.62, floor + 0.67), near ? 8 : 2, 1, BLACK, 0.006, true);
-  decal(B, 'rear', rectShape(h - 0.1, h, floor, top), 1, 2, STEEL, 0.006, true);
-  // Roll-up door: frame, panel joints and a pull handle.
-  if (near) {
-    frame(B, 'rear', -h + 0.12, h - 0.12, floor + 0.08, top - 0.14, 0.012, SEAM, 0.004);
-    for (let k = 1; k < 8; k++) {
-      const y = lerp(floor + 0.08, top - 0.14, k / 8);
-      decal(B, 'rear', rectShape(-h + 0.13, h - 0.13, y, y + 0.008), 4, 1, SEAM, 0.004);
-    }
-    decal(B, 'rear', rectShape(-0.12, 0.12, floor + 0.2, floor + 0.25), 1, 1, CHROME, 0.01);
-    // Mud flaps behind the rear wheels.
-    const zr = S.axles[1] + S.tyre.r + 0.12;
-    for (const sd of [1, -1]) m.quad([sd * (h - 0.05), 0.2, zr], [sd * (h - 0.45), 0.2, zr], [sd * (h - 0.45), floor - 0.02, zr], [sd * (h - 0.05), floor - 0.02, zr], BLACK, [0, 0, 1]);
-  }
-  // Clearance lamps: amber across the front top, red at the rear corners (plastic; they do not light).
-  for (const sd of [1, -1]) {
-    m.box(0.03, 0.05, 0.08, sd * (h + 0.012), top - 0.1, z0 + 0.15, AMBER);
-    m.box(0.03, 0.05, 0.08, sd * (h + 0.012), top - 0.1, z1 - 0.15, REFLECTOR);
-  }
-  if (near) for (let k = -1; k <= 1; k++) m.box(0.08, 0.04, 0.02, k * 0.18, top - 0.08, z1 + 0.006, REFLECTOR);
-}
-
-/** Front of a pickup cab: grille, lamps, bumpers, back window and side parts. */
-function dressPickup(B) {
-  const { S, m } = B;
-  const P = S.pick,
-    near = S.lod === 'near',
-    far = S.lod === 'far';
-  const dy = S.dy ?? 0,
-    Y = (pts) => pts.map(([x, y]) => [x, y + dy]);
-  lamp(B, 'front', quadShape(...Y(P.head)), HEAD, { n: 4, bezelShade: P.trim === CHROME ? CHROME : BLACK });
-  if (near) {
-    const [a, b, , d] = Y(P.head);
-    decal(B, 'front', (u, v) => [lerp(a[0] + 0.02, b[0] - 0.02, u), lerp(d[1], a[1], 0.5) + 0.02 * v], 4, 1, DRL, 0.012, true);
-    for (const sd of [1, -1]) decal(B, 'front', (u, v) => [sd * (0.7 + 0.042 * Math.cos(u * TAU) * v), P.fog + dy + 0.042 * Math.sin(u * TAU) * v], 10, 1, DRL, 0.01);
-  }
-  if (!far) {
-    grille(B, quadShape(...Y(P.grille)), { bars: P.bars, bar: P.barShade, barW: P.barW ?? 0.4, surround: P.trim, n: 8 });
-    if (near) {
-      plateOn(B, -1, P.plate + dy);
-      for (const sd of [1, -1]) {
-        const y = P.plate + dy - 0.13,
-          h = B.probe.end(sd * 0.55, y, -1, B.zNose);
-        if (h) m.box(0.05, 0.05, 0.1, sd * 0.55, y, h.p[2] - 0.03, P.hooks ?? BLACK);
-      }
-    }
-  }
-  // Cab back window with a sliding centre pane, and the stop lamp above it.
-  const [w0, w1, y0, y1] = P.backWindow;
-  decal(B, 'rear', quadShape([-w0, y0 + dy], [w0, y0 + dy], [w1, y1 + dy], [-w1, y1 + dy]), near ? 4 : 1, 1, GLASS, 0.004, false, far ? null : [0, 0, 0, CAR_PANE.REAR + 1]);
-  if (near) {
-    frame(B, 'rear', -w0, w0, y0 + dy, y1 + dy, 0.02, BLACK, 0.006);
-    for (const x of [-0.22, 0.22]) decal(B, 'rear', rectShape(x - 0.012, x + 0.012, y0 + dy, y1 + dy), 1, 2, BLACK, 0.007);
-  }
-  decal(B, 'rear', rectShape(-0.12, 0.12, y1 + dy + 0.04, y1 + dy + 0.065), 1, 1, STOP, near ? 0.01 : 0.006);
-  // Roof clearance lamps, required on wide trucks.
-  if (!far && P.markers) {
-    for (let k = -2; k <= 2; k++) {
-      const h = B.probe.top(k * 0.16, S.roofFront + 0.1);
-      if (h) m.box(0.07, 0.02, 0.035, k * 0.16, h.p[1] + 0.006, S.roofFront + 0.1, AMBER);
-    }
-  }
-  const hw = halfWidthAt(S, 0);
-  if (!far && P.steps) {
-    for (const sd of [1, -1]) {
-      block(B, sd > 0 ? [hw - 0.06, hw + 0.08] : [-hw - 0.08, -hw + 0.06], [0.4 + dy, 0.44 + dy], [S.doors[0][0] + 0.08, S.doors.at(-1)[1] - 0.06], P.steps, { probe: false });
-    }
-  }
-  const belt = curve(S.belt);
-  sideParts(B, {
-    mirror: { at: [hw, belt(S.doors[0][0]) + 0.07, S.doors[0][0] + 0.17], size: P.mirror },
-    handles: S.doors.map(([, z1]) => [z1 - 0.2, belt(z1) - 0.1]),
-    wiper: [0.64, 0.64],
-    marker: { y: P.fog + dy + 0.2, yr: S.bed.rail - 0.15, zr: S.bed.z1 },
-    mirrorShade: P.mirrorShade,
-    handleShade: P.handle,
+/** Open pickup bed: one more body side behind the cab, with rail caps, liner, wheel tubs, tailgate and lamps. */
+function pickupBed(B, bed) {
+  const { S, near, far, skin } = B, body = S.body ?? PAINT, lod = near ? 'near' : far ? 'far' : 'mid';
+  const arches = S.arches.filter(([z]) => z > bed.z0);
+  const shell = new Shell({ ...S.plan, z0: bed.z0, z1: bed.z1, zA: bed.z0 + .012, zB: bed.z1 - .14, nF: 14, nR: 5, half: S.half, low: S.low, edge: bed.rail, side: S.side, nose: 0,
+    tail: [[.4, .02], [.8, 0], [bed.rail, .012]], rx: .03, ry: .03, swell: arches.map(([z, r, y]) => ({ z, y, r, out: S.arch.out ?? .01, k: S.arch.k ?? .09 })) });
+  const D = { ...B, shell, byY: byHeight(shell), S: { ...S, front: null, rear: bed.rear ?? null } };
+  const cols = columns(D, shell, arches, [bed.z0 + .012], []).filter((c) => c.q >= .999); // the front end faces the cab
+  skinShell(D, shell, cols, (q, z, row) => {
+    const shade = row < (S.rockerRows ?? 1) && q < 2.5 ? S.rocker ?? body : body;
+    return { shade, finish: paintOf(shade) };
   });
+  for (const [za, R, ya] of arches) {
+    arch(D, za, R, ya, shell.low(za), ARCH_STEPS[lod]);
+    if (S.flare) flare(D, za, R, ya, shell.low(za), ARCH_STEPS[lod], S.flare);
+  }
+  if (!far) floorPan(D, shell, cols);
+  // Dark between cab and bed.
+  blocks(B, [0, S.half - .035], [S.low[1][1] + .03, bed.rail - .03], [bed.z0 - .035, bed.z0 + .03], UNDER, [UNDER, null, far ? null : UNDER, null, null, null]);
+  // Rail caps, then the liner: sides, floor, bulkhead and the back of the tailgate.
+  const w = bed.wall, floor = bed.floor, hw = shell.half(0) - .06, xi = hw - w + .02, z0 = bed.z0 + .05, z1 = bed.z1 - .055, y = bed.rail;
+  const cap = { shade: bed.cap ?? BLACK, finish: paintOf(bed.cap ?? BLACK) }, rail = cols.filter((c) => c.q < 2.98);
+  skin.grid(rail.map((c) => { const p = shell.at(c.q, 2, [0, 0, 0]); return [{ p, n: [0, 1, 0], e: PLAIN }, { p: [Math.min(p[0], xi), y + .004, clamp(p[2], z0, z1)], n: [0, 1, 0], e: PLAIN }]; }), cap);
+  const wall = (a, b, n) => panel(B, (u, v) => [lerp(a[0], b[0], u), lerp(floor, y, v), lerp(a[1], b[1], u)], n, BEDLINER, {});
+  for (const sd of [1, -1]) wall([sd * xi, z0], [sd * xi, z1], [-sd, 0, 0]);
+  wall([-xi, z0], [xi, z0], [0, 0, 1]);
+  wall([-xi, z1], [xi, z1], [0, 0, -1]);
+  panel(B, (u, v) => [lerp(-xi, xi, u), floor, lerp(z0, z1, v)], [0, 1, 0], bed.lining ?? BEDLINER, {});
+  if (near) {
+    for (const [za, R] of arches) for (const sd of [1, -1]) block(B, sd > 0 ? [xi - .22, xi] : [-xi, -xi + .22], [floor, floor + .24], [za - R * .95, za + R * .95], BEDLINER, [BEDLINER, BEDLINER, BEDLINER, null, BEDLINER, BEDLINER]);
+    for (let k = -3; k <= 3; k++) panel(B, (u, v) => [k * .2 + (u - .5) * .07, floor + .008, lerp(z0, z1, v)], [0, 1, 0], [.05, .051, .055], {});
+  }
+  // Tailgate seams, handle, lamps down the corners.
+  const g = bed.gate ?? .7;
+  if (!far) {
+    for (const [a, b, c, d] of [[g, g, floor - .12, y - .01], [0, g, floor - .12, floor - .12]]) shutLine(D, D.net, (u) => { const h = lerp(c, d, u); return [shell.qx(lerp(a, b, u), h, true), h]; }, 3,
+      a === b ? (u) => { const h = lerp(c, d, u); return [(shell.qx(a + .01, h, true) - shell.qx(a - .01, h, true)) / .02, 0]; } : [0, 1]);
+    plate(D, [[0, y - .16], [.13, y - .16], [.13, y - .1], [0, y - .1]], BLACK, { rear: true, both: false });
+    if (near) panel(B, (u, v) => { const p = shell.at(3, .5, [0, 0, 0]); return [lerp(-.1, .1, u), lerp(y - .15, y - .11, v), p[2] + .018]; }, [0, 0, 1], bed.pull ?? BLACK, { finish: paintOf(bed.pull ?? BLACK) });
+    if (bed.stamp) for (const [y0, y1] of bed.stamp) shutLine(D, D.net, (u) => { const h = lerp(y0, y1, 0); return [shell.qx(.56 * (1 - u), h, true), h]; }, 3, [0, 1.6]);
+  }
+  tailLamps(D);
+  rearBumper(B, bed.z1, bed.bumper, S.half - .02, bed.bumperShade);
+  if (!far) licence({ ...D, shell }, true, bed.bumper[1] + .11, { out: .014 });
 }
 
-// 2015-2023 full-size trucks: a tall, flat hood over a big upright grille that runs between the headlamps.
-const CREW_PICK = {
-  head: [[0.62, 1.0], [0.9, 0.99], [0.9, 1.21], [0.64, 1.23]],
-  grille: [[-0.6, 0.79], [0.6, 0.79], [0.62, 1.24], [-0.62, 1.24]],
-  bars: 2, barShade: CHROME, barW: 0.5, trim: CHROME, fog: 0.64, plate: 0.62,
-  backWindow: [0.6, 0.58, 1.44, 1.78], markers: true, steps: SATIN,
-  mirror: [0.2, 0.2, 0.08], mirrorShade: CHROME, handle: CHROME,
-};
-const PICKUP_SIDE = [0.03, 0.028, 0.008, 0, 0.002, 0.016, 0.026];
-
+// Ford F-150 Lariat (2024): a tall, flat hood, a big barred grille held between bracket lamps, chrome bumpers.
+const TRUCK_FLANK = [[0, .05], [.05, .02], [.13, .006], [.34, .016], [.56, .006], [.72, 0], [.84, .004], [1, .014]];
 const CREWCAB = {
-  name: 'crewcab', kind: 'pickup', L: 5.89, W: 2.03, H: 1.96,
-  axles: [-1.99, 1.69], arch: { r: 0.49, y: 0.44 }, tyre: { r: 0.419, w: 0.275 }, wheelStyle: 'trail',
-  under: [[-2.83, 0.48], [-2.4, 0.42], [-1.9, 0.38], [2.8, 0.42]],
-  sill: [[-2.83, 0.64], [-2.3, 0.58], [-1.4, 0.56], [2.8, 0.58]],
-  top: [[-2.83, 1.27], [-2.65, 1.3], [-2.3, 1.325], [-1.7, 1.345], [-1.18, 1.365], [-1.12, 1.375], [-0.78, 1.64], [-0.48, 1.88], [-0.34, 1.935], [0, 1.96], [0.9, 1.955], [1.12, 1.94]],
-  belt: [[-1.12, 1.36], [0, 1.375], [1.12, 1.385]],
-  crown: { hood: 0.03, screen: 0.08, roof: 0.04, back: 0.04 },
-  cowl: -1.12, cowlPanel: 0.05, roofFront: -0.34, roofRear: 1.12, deck: null, cabEnd: 1.12,
-  tumble: 0.18, taper: [0.07, 0], haunch: [0.012, 0.012], shoulder: 0.11, roofEdge: 0.06, side: PICKUP_SIDE,
-  front: { r: 0.12, ry: 0.4, bow: 0.05, cy: 0.95, blend: 0.45, rows: [0.46, 0.47, 0.54, 0.78, 1.0, 1.23],
-    rake: [0.12, 0.09, 0.05, 0.02, 0.01, 0, 0, 0, 0.005, 0.015, 0.04, 0.05, 0.05, 0.05],
-    bands: [UNDER, UNDER, BLACK, BLACK, BLACK, CHROME, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT] },
-  rear: 'flat',
-  windows: [[-1.07, -0.06, 'front'], [0.02, 0.98, 'rear']],
-  doors: [[-1.12, -0.02], [-0.013, 1.04]],
-  pillar: () => BLACK, frame: BLACK, beltTrim: BLACK,
-  sunroof: null,
-  flare: { out: 0.012, width: 0.045, shade: PAINT },
-  seats: { front: -0.08, rear: 0.78, cushion: 0.82, floor: 0.62, half: 0.8 },
-  bed: { type: 'pickup', z0: 1.15, z1: 2.8, rail: 1.4, floor: 0.99, wall: 0.2, cap: BLACK, bumper: [0.48, 0.72], bumperShade: CHROME },
-  pick: CREW_PICK,
-  dress: dressPickup,
-};
-
-const LIFT = 0.1;
-const LIFTED = derive(CREWCAB, {
-  name: 'lifted', H: CREWCAB.H + LIFT, dy: LIFT,
-  under: lift(CREWCAB.under, LIFT), sill: lift(CREWCAB.sill, LIFT), top: lift(CREWCAB.top, LIFT), belt: lift(CREWCAB.belt, LIFT),
-  arch: { r: 0.51, y: 0.54 }, tyre: { r: 0.445, w: 0.315 }, wheelStyle: 'offroad',
-  front: { cy: CREWCAB.front.cy + LIFT, rows: CREWCAB.front.rows.map((v) => v + LIFT), bands: [UNDER, UNDER, BLACK, BLACK, BLACK, BLACK, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT] },
-  flare: { out: 0.045, width: 0.085, shade: BLACK },
-  seats: { ...CREWCAB.seats, cushion: CREWCAB.seats.cushion + LIFT, floor: CREWCAB.seats.floor + LIFT },
-  bed: { ...CREWCAB.bed, rail: CREWCAB.bed.rail + LIFT, floor: CREWCAB.bed.floor + LIFT, bumper: [0.56, 0.8], bumperShade: BLACK },
-  pick: { ...CREW_PICK, trim: BLACK, barShade: BLACK, mirrorShade: BLACK, handle: BLACK, steps: BLACK, hooks: [0.45, 0.04, 0.03] },
-});
-
-const EXTCAB = derive(CREWCAB, {
-  name: 'extcab', L: 5.75, W: 2.0, H: 1.88,
-  axles: [-1.97, 1.675], arch: { r: 0.47, y: 0.41 }, tyre: { r: 0.4, w: 0.255 }, wheelStyle: 'touring',
-  under: [[-2.74, 0.42], [-2.3, 0.37], [-1.9, 0.34], [2.73, 0.38]],
-  sill: [[-2.74, 0.56], [-2.2, 0.52], [-1.4, 0.5], [2.73, 0.52]],
-  top: [[-2.74, 1.22], [-2.56, 1.26], [-2.2, 1.285], [-1.6, 1.305], [-1.14, 1.325], [-1.08, 1.335], [-0.75, 1.58], [-0.48, 1.8], [-0.36, 1.86], [0, 1.88], [0.42, 1.875], [0.56, 1.86]],
-  belt: [[-1.08, 1.32], [0.56, 1.345]],
-  cowl: -1.08, roofFront: -0.36, roofRear: 0.56, cabEnd: 0.56,
-  tumble: 0.22, shoulder: 0.07,
-  front: { r: 0.14, bow: 0.05, cy: 0.9, rows: [0.44, 0.45, 0.52, 0.75, 0.97, 1.18] },
-  windows: [[-1.05, -0.12, 'front'], [-0.04, 0.42, 'rear']],
-  doors: [[-1.1, -0.08], [-0.073, 0.5]],
-  seats: { front: -0.15, rear: 0.35, cushion: 0.76, floor: 0.58, half: 0.78 },
-  bed: { type: 'pickup', z0: 0.59, z1: 2.73, rail: 1.35, floor: 0.95, wall: 0.18, cap: null, bumper: [0.46, 0.68], bumperShade: CHROME },
-  pick: { ...CREW_PICK, head: [[0.6, 0.98], [0.88, 0.97], [0.88, 1.17], [0.62, 1.19]], grille: [[-0.58, 0.77], [0.58, 0.77], [0.6, 1.19], [-0.6, 1.19]], bars: 3, barShade: PAINT, barW: 0.42, trim: BLACK,
-    backWindow: [0.6, 0.58, 1.36, 1.7], markers: false, steps: null, mirror: [0.18, 0.18, 0.07], mirrorShade: BLACK, handle: BLACK, fog: 0.55, plate: 0.56 },
-});
-
-// Toyota Tacoma TRD Off-Road: the midsize crew cab, shorter and narrower than the full-size trucks.
-const PICKUP_MID = derive(CREWCAB, {
-  name: 'pickup_mid', kind: 'pickup', L: 5.39, W: 1.91, H: 1.88,
-  axles: [-1.72, 1.52], arch: { r: 0.46, y: 0.4 }, tyre: { r: 0.39, w: 0.255 }, wheelStyle: 'trail',
-  under: [[-2.6, 0.44], [-2.2, 0.38], [-1.75, 0.34], [2.55, 0.38]],
-  sill: [[-2.6, 0.58], [-2.1, 0.53], [-1.3, 0.51], [2.55, 0.53]],
-  top: [[-2.59, 1.23], [-2.42, 1.26], [-2.08, 1.285], [-1.55, 1.305], [-1.08, 1.325], [-1.02, 1.335], [-0.7, 1.56],
-    [-0.42, 1.79], [-0.3, 1.845], [0, 1.88], [0.8, 1.875], [1.01, 1.86]],
-  belt: [[-1.02, 1.32], [0, 1.335], [1.02, 1.345]],
-  cowl: -1.02, cowlPanel: 0.05, roofFront: -0.3, roofRear: 1.02, cabEnd: 1.02,
-  tumble: 0.2, taper: [0.07, 0], shoulder: 0.1, roofEdge: 0.055,
-  front: { r: 0.13, bow: 0.05, cy: 0.92, rows: [0.45, 0.46, 0.53, 0.76, 0.97, 1.2] },
-  windows: [[-0.97, -0.04, 'front'], [0.03, 0.88, 'rear']],
-  doors: [[-1.02, -0.01], [-0.003, 0.94]],
-  seats: { front: -0.08, rear: 0.78, cushion: 0.79, floor: 0.6, half: 0.78 },
-  bed: { type: 'pickup', z0: 1.05, z1: 2.55, rail: 1.36, floor: 0.96, wall: 0.19, cap: BLACK, bumper: [0.46, 0.68], bumperShade: BLACK },
-  pick: { ...CREW_PICK, head: [[0.58, 0.98], [0.85, 0.97], [0.85, 1.16], [0.6, 1.18]], grille: [[-0.56, 0.78], [0.56, 0.78], [0.58, 1.18], [-0.58, 1.18]],
-    bars: 2, barShade: BLACK, barW: 0.45, trim: BLACK, fog: 0.6, plate: 0.58, backWindow: [0.56, 0.54, 1.36, 1.7],
-    markers: false, steps: SATIN, mirror: [0.18, 0.18, 0.07], mirrorShade: BLACK, handle: BLACK, hooks: [0.42, 0.04, 0.03] },
-});
-
-const SERVICE = derive(CREWCAB, {
-  name: 'service', L: 5.85, W: 2.0, H: 1.98,
-  axles: [-1.95, 1.65], arch: { r: 0.48, y: 0.42 }, tyre: { r: 0.4, w: 0.245 }, wheelStyle: 'steel',
-  under: [[-2.8, 0.46], [-2.4, 0.4], [-1.9, 0.36], [2.9, 0.4]],
-  sill: [[-2.8, 0.62], [-2.3, 0.56], [-1.4, 0.54], [2.9, 0.56]],
-  top: [[-2.8, 1.27], [-2.6, 1.3], [-2.2, 1.325], [-1.6, 1.345], [-1.08, 1.365], [-1.02, 1.375], [-0.68, 1.65], [-0.38, 1.9], [-0.26, 1.95], [0, 1.98], [0.3, 1.975], [0.46, 1.96]],
-  belt: [[-1.02, 1.34], [0.46, 1.36]],
-  cowl: -1.02, roofFront: -0.26, roofRear: 0.46, cabEnd: 0.46,
-  windows: [[-0.99, 0.34, 'front']], doors: [[-1.04, 0.4]],
-  seats: { front: -0.05, rear: null, cushion: 0.84, floor: 0.64, half: 0.8 },
-  bed: { type: 'service', z0: 0.5, z1: 2.76, rail: 1.42, floor: 0.95, sill: 0.56, top: 1.42, bumper: [0.44, 0.64], bumperShade: BLACK },
-  pick: { ...CREW_PICK, trim: SATIN, barShade: SATIN, mirrorShade: BLACK, handle: BLACK, steps: null, backWindow: [0.62, 0.6, 1.46, 1.8], mirror: [0.2, 0.2, 0.08] },
-});
-
-const FLATBED = derive(SERVICE, {
-  name: 'flatbed',
-  bed: { type: 'flatbed', z0: 0.5, z1: 2.76, rail: 1.0, floor: 1.0, sill: 0.56, bumper: [0.48, 0.66], bumperShade: STEEL },
-});
-
-// Full-size van: a short hood, a steep windscreen, a tall slab-sided box with a sliding side door and barn doors.
-const VAN_LOOK = {
-  head: [[0.52, 0.86], [0.88, 0.85], [0.88, 1.0], [0.56, 1.01]],
-  drl: [[0.56, 0.99], [0.87, 0.985], [0.87, 0.995], [0.56, 1.0]],
-  grilles: [{ shape: [[-0.5, 0.74], [0.5, 0.74], [0.5, 1.0], [-0.5, 1.0]], bars: 2, bar: CHROME, barW: 0.3, surround: CHROME, n: 8 },
-    { shape: [[-0.62, 0.5], [0.62, 0.5], [0.62, 0.62], [-0.62, 0.62]], n: 6 }],
-  plate: [0.6, 0.8, 0],
-  tail: [[0.84, 0.8], [0.96, 0.8], [0.96, 1.3], [0.86, 1.3]],
-  reverse: [0.86, 0.95, 0.83, 0.88],
-  trunk: [-0.9, 0.9, 0.56, 2.0],
-  pipes: [-0.6], pipeY: 0.36,
-  reflectors: [0.8, 0.62],
-  chmsl: ['rear', 2.02],
-  moulding: [-1.6, 2.7, 0.9, 0.94],
-  side: { mirror: { at: [1.0, 1.36, -1.55], size: [0.24, 0.3, 0.08] }, handles: [[-1.15, 1.08], [-0.5, 1.1]], wiper: [0.66, 0.66], fuel: [1.9, 1.0], marker: { y: 0.6, yr: 0.7 } },
-};
-const VAN = {
-  name: 'van', kind: 'pickup', L: 5.72, W: 2.02, H: 2.12,
-  axles: [-1.86, 1.58], arch: { r: 0.43, y: 0.41 }, tyre: { r: 0.38, w: 0.245 }, wheelStyle: 'steel',
-  under: [[-2.86, 0.42], [-2.4, 0.34], [-1.9, 0.3], [2.4, 0.3], [2.86, 0.36]],
-  sill: [[-2.86, 0.5], [-2.3, 0.46], [-1.4, 0.44], [2.86, 0.46]],
-  top: [[-2.76, 1.06], [-2.55, 1.12], [-2.2, 1.16], [-1.85, 1.185], [-1.72, 1.2], [-1.66, 1.21], [-1.35, 1.6], [-1.08, 1.93],
-    [-0.92, 2.04], [-0.6, 2.1], [0, 2.12], [2.5, 2.12], [2.8, 2.09]],
-  belt: [[-1.66, 1.2], [-0.9, 1.21], [2.8, 1.22]],
-  crown: { hood: 0.04, screen: 0.08, roof: 0.05, back: 0.03 },
-  cowl: -1.68, roofFront: -0.95, roofRear: 2.8, deck: null,
-  tumble: 0.1, taper: [0.12, 0.02], haunch: [0.004, 0.004], shoulder: 0.06, roofEdge: 0.08,
-  side: [0.035, 0.03, 0.01, 0, 0, 0.012, 0.022],
-  front: { r: 0.16, ry: 0.45, bow: 0.07, cy: 0.78, blend: 0.5, rows: [0.42, 0.43, 0.52, 0.74, 0.9, 1.02],
-    rake: [0.12, 0.1, 0.06, 0.03, 0.01, 0, 0, 0, 0.01, 0.04, 0.08, 0.09, 0.09, 0.09],
-    bands: [UNDER, UNDER, BLACK, BLACK, BLACK, BLACK, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT] },
-  rear: { r: 0.07, ry: 0.6, bow: 0.015, cy: 1.2, blend: 0.3, rows: [0.46, 0.47, 0.56, 0.74, 1.0, 1.18],
-    rake: [0.06, 0.05, 0.03, 0.015, 0.005, 0, 0, 0, 0, 0, 0.004, 0.008, 0.01, 0.01],
-    bands: [UNDER, BLACK, BLACK, BLACK, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT] },
-  windows: [[-1.62, -1.0, 'front']],
-  doors: [[-1.68, -0.96], [-0.9, 0.3]], sliding: true, blind: -0.93,
-  pillar: () => BLACK, frame: BLACK, beltTrim: BLACK,
-  flare: { out: 0.006, width: 0.03, shade: PAINT },
-  sunroof: null,
-  seats: { front: -0.72, rear: null, cushion: 0.78, floor: 0.55, half: 0.8 },
-  dress: dressCar,
-  look: {
-    ...VAN_LOOK,
+  name: 'crewcab', kind: 'pickup', L: 5.89, W: 2.03, H: 1.96, deep: 1.8,
+  axles: [-1.99, 1.69], arch: { r: .475, y: .44, out: .022, k: .07 }, tyre: { r: .419, w: .275 }, wheelStyle: 'trail',
+  z1: 1.12, plan: { zA: -2.2, zB: 1.04, nF: 4.2, nR: 14 }, half: .992,
+  low: [[-2.94, .5], [-2.5, .44], [-1.4, .4], [2.8, .42]],
+  edge: [[-2.94, 1.185], [-2.8, 1.235], [-2.4, 1.275], [-1.8, 1.3], [-1.1, 1.325], [0, 1.345], [1.12, 1.355]],
+  side: TRUCK_FLANK,
+  nose: [[.42, .1], [.5, .03], [.56, 0], [.74, .004], [.79, .035], [.86, .045], [1.05, .05], [1.2, .075]], tail: 0,
+  round: [[[-2.94, .05], [-2.4, .07], [-1.2, .05], [-.9, .03], [1.12, .03]], [[-2.94, .05], [-2.4, .06], [-1.2, .045], [-.9, .03], [1.12, .03]]],
+  hood: { end: -1.12, sweep: .16, cut: .09, crown: [[-2.94, 0], [-2.75, .022], [-2.3, .03], [-1.1, .035]], dome: (x, z) => .028 * smooth(.6, .5, x) * smooth(-2.9, -2.4, z) },
+  cab: {
+    ledge: .03, bow: .014,
+    base: { z0: -1.3, zA: -.95, zB: 1.02, z1: 1.09, nF: 3, nR: 10 },
+    top: { z0: -.5, zA: -.3, zB: .98, z1: 1.05, nF: 3, nR: 9, half: [[-.3, .725], [1, .72]], y: [[-.5, 1.845], [-.1, 1.872], [1.05, 1.86]] },
+    roof: { z0: -.4, zA: -.2, zB: .9, z1: .985, nF: 3, nR: 7, half: [[-.3, .65], [1, .645]], y: [[-.4, 1.892], [0, 1.922], [.985, 1.905]] },
+    crest: [[-.4, 1.892], [-.15, 1.94], [.3, 1.955], [.985, 1.905]],
+  },
+  glass: { screen: .84, back: 2.5, panes: [{ pane: 'front', door: 1, a: [-1.02, -.4], b: [-.03, -.01] }, { pane: 'rear', door: 2, a: [.07, .08], b: [.9, .87] }] },
+  doors: [-1.12, .02, 1.0],
+  front: { rows: [.54, .64, .75, .8, .93, 1.07], shade: { 0: BLACK, 1: CHROME, 2: CHROME, 3: BLACK }, to: .93 },
+  seats: { front: -.08, rear: .78, cushion: .82, floor: .62, half: .8 },
+  lines: { hood: .3, cuts: [[-2.44, -2.44, .8, .98]] },
+  bed: { build: pickupBed, z0: 1.145, z1: 2.8, rail: 1.4, floor: .98, wall: .13, cap: BLACK, bumper: [.5, .72], bumperShade: CHROME, pull: CHROME, stamp: [[1.24, 1.24], [1.03, 1.03]] },
+  face: {
+    head: [{ at: [[.67, .97], [-2.66, .985], [-2.6, 1.16], [.66, 1.15]], style: LAMP.STACK, n: 4 }],
+    grilles: [{ at: [[0, .82], [.635, .82], [.645, 1.155], [0, 1.155]], style: GRILLE.BARS, n: 6 }, { at: [[0, .53], [.5, .53], [.52, .6], [0, .6]], style: GRILLE.MESH, n: 4 },
+      { at: [[.68, .58], [.82, .58], [.82, .68], [.68, .68]], style: GRILLE.HOLE, both: true, n: 2 }],
+    licence: [.68, null],
+    tail: [{ at: [[.79, .98], [2.7, .98], [2.7, 1.33], [.79, 1.33]], style: LAMP.STACK, n: 3 }],
+    reverse: [[.82, .92], [.93, .92], [.93, .97], [.82, .97]],
+    stop: { t: 1.06, w: .16, h: .016 },
+    mirror: { at: [.98, 1.42, -.9], size: [.18, .22, .12], shade: CHROME, arm: .06 }, handles: [[-.13, 1.22], [.82, 1.235]], handle: CHROME, pull: .2, wiper: .64, blade: .62,
+    markers: [[-2.72, .84, AMBER, .12]],
     extra: (B) => {
-      // Rear door windows (one pane) over a centre seam.
-      const far = B.S.lod === 'far';
-      for (const sd of [1, -1]) decal(B, 'rear', rectShape(sd > 0 ? 0.06 : -0.86, sd > 0 ? 0.86 : -0.06, 1.42, 1.92), far ? 1 : 3, 1, GLASS, 0.004, false, far ? null : [0, 0, 0, CAR_PANE.REAR + 1]);
-      if (B.S.lod === 'near') decal(B, 'rear', rectShape(-0.006, 0.006, 0.58, 1.98), 1, 3, SEAM, 0.006);
+      steps(B, SATIN, .45);
+      clearance(B);
     },
   },
 };
+/** Running boards under the doors. */
+function steps(B, shade, y) {
+  const { S } = B, x = S.half - .02;
+  blocks(B, [x - .08, x + .07], [y - .035, y], [S.doors[0] + .1, S.doors.at(-1) + .02], shade, [shade, null, BLACK, shade, shade, shade]);
+}
+/** Five amber lamps over the windscreen, required on wide trucks. */
+function clearance(B) {
+  for (let k = -2; k <= 2; k++) {
+    const p = B.roofLid.at(.35, 1, [0, 0, 0]);
+    B.m.box(.075, .022, .04, k * .17, p[1] - .002 * k * k + .004, p[2] + .05, AMBER);
+  }
+}
 
-// Box truck: a cutaway van cab on a medium-duty chassis with a 6 m box. The box is the truck's full width.
-const shiftZ = (points, dz) => points.map(([z, y]) => [z + dz, y]);
-const BOX_DZ = -1.39;
-const BOX = {
-  ...VAN, name: 'box', kind: 'truck', L: 8.5, W: 2.45, H: 3.35, shellW: 2.02,
-  axles: [-3.25, 1.85], archCount: 1, tyres: [[0.4, 0.245], [0.4, 0.5]], tracks: [0.86, 0.92], wheelStyle: 'steel',
-  under: [[-4.25, 0.42], [-3.79, 0.34], [-3.29, 0.3], [-1.75, 0.32]],
-  sill: [[-4.25, 0.5], [-3.69, 0.46], [-2.79, 0.44], [-1.75, 0.46]],
-  top: shiftZ(VAN.top.filter(([z]) => z < -0.4), BOX_DZ),
-  belt: [[-3.05, 1.2], [-1.75, 1.21]],
-  cowl: -1.68 + BOX_DZ, roofFront: -0.95 + BOX_DZ, roofRear: -1.75, cabEnd: -1.75, rear: 'flat',
-  windows: [[-1.62 + BOX_DZ, -1.0 + BOX_DZ, 'front']],
-  doors: [[-1.68 + BOX_DZ, -0.98 + BOX_DZ]], sliding: false, blind: -0.93 + BOX_DZ,
-  seats: { front: -0.72 + BOX_DZ, rear: null, cushion: 0.8, floor: 0.56, half: 0.8 },
-  bed: { type: 'box', z0: -1.68, z1: 4.25, floor: 1.02, top: 3.35, half: 1.225 },
-  look: {
-    ...VAN_LOOK,
-    plate: [0.6, null],
-    tail: [[0.98, 1.1], [1.16, 1.1], [1.16, 1.32], [0.98, 1.32]],
-    reverse: [1.0, 1.14, 1.36, 1.42],
-    trunk: null, pipes: [], reflectors: null, chmsl: null, moulding: null,
-    side: { ...VAN_LOOK.side, mirror: { at: [1.0, 1.4, -2.95], size: [0.24, 0.32, 0.08] }, handles: [[-2.55, 1.1]], fuel: null, marker: { y: 0.6, yr: 1.2, zr: 4.25 } },
-    extra: null,
+// Ford F-150 Raptor (2024): the same truck on long legs, wide black flares, a coarse black grille with amber lamps in it.
+const LIFT = .1, LIFTED_Y = [[0, LIFT], [1, 1 + LIFT]];
+const LIFTED = derive(CREWCAB, {
+  y: LIFTED_Y, name: 'lifted', H: CREWCAB.H + LIFT,
+  arch: { r: .505, y: .53, out: .03 }, tyre: { r: .445, w: .315 }, wheelStyle: 'offroad', tracks: [.9, .9],
+  front: { shade: { 0: BLACK, 1: BLACK, 2: BLACK, 3: BLACK } }, flare: { out: .035, width: .075, shade: BLACK }, half: .96,
+  bed: { rail: 1.5, floor: 1.08, bumper: [.6, .8], bumperShade: BLACK, pull: BLACK, stamp: [[1.34, 1.34], [1.13, 1.13]] },
+  face: {
+    grilles: [{ at: [[0, .92], [.635, .92], [.645, 1.255], [0, 1.255]], style: GRILLE.EGG }, { at: [[0, .62], [.5, .62], [.52, .7], [0, .7]], style: GRILLE.MESH }],
+    mirror: { shade: BLACK, at: [.95, 1.52, -.9] }, handle: BLACK,
+    extra: (B) => {
+      steps(B, BLACK, .56);
+      // Recovery hooks and a light bar under the grille.
+      for (const sd of [1, -1]) B.m.box(.045, .06, .1, sd * .4, .62, B.shell.z0 - .005, [.45, .04, .03]);
+    },
+  },
+});
+
+// Toyota Tacoma TRD Off-Road (2024): smaller all round, a trapezium grille, muscular arches with black trim.
+const PICKUP_MID = derive(CREWCAB, {
+  z: [[-2.945, -2.695], [-1.99, -1.72], [-1.12, -1.0], [.02, -.02], [1.12, 1.02], [1.69, 1.52], [2.945, 2.695]], y: [[0, 0], [.44, .41], [1.36, 1.29], [1.96, 1.88]], x: 1.91 / 2.03,
+  name: 'pickup_mid', L: 5.39, W: 1.91, H: 1.88, z1: 1.02, half: .925, wheelStyle: 'trail',
+  arch: { r: .45, y: .405, out: .03 }, tyre: { r: .39, w: .255 }, plan: { nF: 3.4 }, flare: { out: .014, width: .06, shade: BLACK },
+  nose: [[.4, .1], [.48, .03], [.56, 0], [.72, .01], [.82, .04], [1.0, .05], [1.16, .09]],
+  hood: { dome: (x) => .024 * smooth(.42, .32, x) },
+  front: { rows: [.5, .6, .7, .76, .9, 1.04], shade: { 0: BLACK, 1: BLACK, 2: PAINT, 3: PAINT } },
+  bed: { z0: 1.045, z1: 2.55, rail: 1.345, floor: .93, bumper: [.47, .67], bumperShade: BLACK, pull: BLACK, stamp: [[1.17, 1.17]] },
+  face: {
+    head: [{ at: [[.6, .93], [-2.4, .95], [-2.3, 1.1], [.56, 1.09]], style: LAMP.STACK }],
+    grilles: [{ at: [[0, .72], [.6, .72], [.5, 1.09], [0, 1.1]], style: GRILLE.MESH }, { at: [[0, .5], [.52, .5], [.56, .64], [0, .64]], style: GRILLE.SLATS },
+      { at: [[.68, .58], [.8, .6], [.8, .74], [.7, .74]], style: GRILLE.HOLE, both: true }],
+    licence: [.58, null], tail: [{ at: [[.74, .93], [2.45, .93], [2.45, 1.27], [.74, 1.27]], style: LAMP.STACK }], reverse: [[.77, .86], [.88, .86], [.88, .91], [.77, .91]],
+    mirror: { at: [.91, 1.35, -.8], size: [.18, .18, .11], shade: BLACK, arm: .05 }, handle: BLACK, extra: null,
+  },
+});
+
+// Chevrolet Silverado 1500 LT (2024), extended cab: a broad nose with thin lamps set high over the main ones and a
+// heavy bright bar through the grille.
+const EXTCAB = derive(CREWCAB, {
+  z: [[-2.945, -2.875], [-1.99, -1.97], [-1.12, -1.1], [1.69, 1.675], [2.945, 2.875]], y: [[0, 0], [.44, .41], [1.36, 1.3], [1.96, 1.88]], x: 2 / 2.03,
+  name: 'extcab', L: 5.75, W: 2, H: 1.88, z1: .56, half: .978,
+  arch: { r: .452, y: .41, out: .014 }, tyre: { r: .4, w: .255 }, wheelStyle: 'touring',
+  plan: { zB: .5, nF: 3.2 }, side: [[0, .04], [.08, .012], [.4, .002], [.62, 0], [.82, .008], [1, .022]],
+  cab: {
+    base: { zB: .46, z1: .53 }, top: { zB: .4, z1: .48, half: [[-.3, .7], [.5, .695]], y: [[-.5, 1.768], [-.1, 1.792], [.48, 1.785]] },
+    roof: { zB: .34, z1: .42, half: [[-.3, .625], [.5, .62]], y: [[-.4, 1.812], [0, 1.84], [.42, 1.828]] }, crest: [[-.4, 1.812], [-.15, 1.862], [.2, 1.872], [.42, 1.828]],
+  },
+  glass: { panes: [{ pane: 'front', door: 1, a: [-1, -.4], b: [-.05, -.03] }, { pane: 'rear', door: 2, a: [.04, .05], b: [.38, .35] }] },
+  doors: [-1.1, 0, .47],
+  hood: { crown: [[-2.875, 0], [-2.65, .035], [-2.2, .045], [-1.1, .04]], dome: null },
+  front: { rows: [.5, .6, .7, .76, .9, 1.03] },
+  seats: { front: -.12, rear: .3, cushion: .76, floor: .58, half: .78 },
+  bed: { z0: .59, z1: 2.73, rail: 1.32, floor: .93, bumper: [.46, .67], pull: BLACK, stamp: null, cap: PAINT },
+  lines: { cuts: [] },
+  face: {
+    head: [{ at: [[.64, .86], [-2.62, .87], [-2.58, .99], [.64, .99]], style: LAMP.PROJECTOR }, { at: [[.62, 1.03], [-2.58, 1.045], [-2.5, 1.09], [.62, 1.085]], style: LAMP.GUIDE }],
+    grilles: [{ at: [[0, .8], [.61, .8], [.6, 1.085], [0, 1.085]], style: GRILLE.BARS }, { at: [[0, .5], [.5, .5], [.5, .57], [0, .57]], style: GRILLE.SLATS }],
+    licence: [.62, null], tail: [{ at: [[.8, .86], [2.62, .86], [2.62, 1.26], [.8, 1.26]], style: LAMP.BULB }], reverse: [[.82, .8], [.94, .8], [.94, .85], [.82, .85]],
+    mirror: { at: [.965, 1.36, -.88], size: [.18, .19, .11], shade: BLACK }, handles: [[-.16, 1.17], [.38, 1.175]], handle: BLACK, extra: null,
+  },
+});
+
+// Work trucks share a regular cab. Ram 2500 Tradesman with a utility body: plain black grille, twin-bulb lamps.
+const SERVICE = derive(CREWCAB, {
+  z: [[-2.945, -2.925], [-1.99, -1.95], [-1.12, -1.08], [1.69, 1.65], [2.945, 2.925]], y: [[0, 0], [.44, .42], [1.36, 1.35], [1.96, 1.98]], x: 2 / 2.03,
+  name: 'service', L: 5.85, W: 2, H: 1.98, z1: .46, half: .978,
+  arch: { r: .455, y: .42 }, tyre: { r: .4, w: .245 }, wheelStyle: 'steel', plan: { zB: .4 },
+  cab: {
+    base: { zB: .36, z1: .43 }, top: { zB: .32, z1: .39, half: [[-.3, .715], [.5, .71]], y: [[-.5, 1.86], [-.1, 1.888], [.39, 1.88]] },
+    roof: { zB: .26, z1: .33, half: [[-.3, .64], [.5, .635]], y: [[-.4, 1.908], [0, 1.938], [.33, 1.925]] }, crest: [[-.4, 1.908], [-.15, 1.958], [.1, 1.966], [.33, 1.925]],
+  },
+  glass: { panes: [{ pane: 'front', door: 1, a: [-.98, -.38], b: [.2, .22] }] }, doors: [-1.08, .3],
+  seats: { front: -.05, rear: null, cushion: .84, floor: .64, half: .8 }, front: { shade: { 0: BLACK, 1: SATIN, 2: SATIN, 3: BLACK } },
+  lines: { cuts: [] },
+  bed: { build: serviceBed, z0: .5, z1: 2.76, rail: 1.42, floor: .95, sill: .52, top: 1.42, bumper: [.46, .64], bumperShade: BLACK },
+  face: {
+    head: [{ at: [[.62, .92], [-2.66, .93], [-2.58, 1.12], [.62, 1.11]], style: LAMP.BULB }], grilles: [{ at: [[0, .8], [.6, .8], [.58, 1.13], [0, 1.15]], style: GRILLE.SLATS }, { at: [[0, .53], [.5, .53], [.52, .6], [0, .6]], style: GRILLE.MESH }],
+    mirror: { shade: BLACK, size: [.2, .26, .12], at: [.965, 1.43, -.86] }, handles: [[.12, 1.21]], handle: BLACK, extra: clearance,
+    tail: [{ at: [[.76, .66], [.9, .66], [.9, .94], [.76, .94]], style: LAMP.BULB }], reverse: [[.76, .57], [.9, .57], [.9, .63], [.76, .63]],
+  },
+});
+// Ford F-450 chassis cab with a steel flatbed: tall bracket lamps and a two-bar grille.
+const FLATBED = { ...SERVICE, shape: null, name: 'flatbed', bed: { build: flatBed, z0: .5, z1: 2.76, floor: 1, sill: .56, bumper: [.5, .66], bumperShade: STEEL },
+  face: { ...SERVICE.face, head: [{ at: [[.64, .88], [-2.68, .9], [-2.62, 1.15], [.64, 1.14]], style: LAMP.STACK }], grilles: [{ at: [[0, .8], [.62, .8], [.62, 1.14], [0, 1.14]], style: GRILLE.EGG }, SERVICE.face.grilles[1]],
+    tail: [{ at: [[.66, .74], [.88, .74], [.88, .87], [.66, .87]], style: LAMP.BULB }], reverse: [[.54, .74], [.64, .74], [.64, .87], [.54, .87]] } };
+
+/** Lamps on a flat steel face at depth z: tail pair, reversing pair. */
+function boxLamps(B, z) {
+  const F = B.S.face, k = B.far ? .012 : .008;
+  for (const [corners, shade, finish, style] of [[F.tail[0].at, TAIL, FINE.TAIL, F.tail[0].style], [F.reverse, REVERSE, FINE.REVERSE, LAMP.BULB]]) {
+    const [[x0, y0], [x1], [, y1]] = corners;
+    panel(B, (u, v) => [lerp(x0, x1, u), lerp(y0, y1, v), z + k], [0, 0, 1], shade, { finish, both: true, detail: panelDetail(x1 - x0, y1 - y0, style) });
+  }
+}
+/** A dark thin rectangle on a box side (both sides) or back. */
+const mark = (B, x, z0, z1, y0, y1, shade, look = {}) => panel(B, (u, v) => [x, lerp(y0, y1, v), lerp(z0, z1, u)], [1, 0, 0], shade, { ...look, both: true });
+const markBack = (B, z, x0, x1, y0, y1, shade, look = {}) => panel(B, (u, v) => [lerp(x0, x1, u), lerp(y0, y1, v), z], [0, 0, 1], shade, look);
+
+/** Utility body: locking boxes down both sides, cut round the rear wheel, over an open bed. */
+function serviceBed(B, bed) {
+  const { S, near, far, m } = B, body = S.body ?? PAINT, hw = S.half, xi = hw - .44, { top, sill, floor, z0, z1 } = bed;
+  const [za, R, ya] = S.arches.find(([z]) => z > z0), yw = ya + R + .02;
+  if (!far) for (const sd of [1, -1]) m.box(.08, .2, z1 - z0, sd * .46, sill - .08, (z0 + z1) / 2, UNDER);
+  blocks(B, [xi, hw], [sill, top], [z0, za - R], body);
+  blocks(B, [xi, hw], [yw, top], [za - R, za + R], body, [body, body, body, LINER, null, null]);
+  blocks(B, [xi, hw], [sill, top], [za + R, z1], body);
+  block(B, [-xi, xi], [sill, floor], [z0, z1], BEDLINER, [null, null, BEDLINER, UNDER, body, body]);
+  block(B, [-xi, xi], [floor, floor + .3], [z1 - .04, z1 + .002], body, [null, null, body, null, body, BEDLINER]);
+  block(B, [-xi, xi], [floor, top - .1], [z0, z0 + .04], body, [null, null, body, null, BEDLINER, body]);
+  if (!far) {
+    // Doors with drip rails and folding handles.
+    for (const [a, b, y0] of [[z0 + .03, za - R - .02, sill + .04], [za - R + .02, za + R - .02, yw + .03], [za + R + .02, z1 - .03, sill + .04]]) {
+      const line = (p, q, r, s, across) => panel(B, (u, v) => [hw + .004, lerp(r, s, across ? v : u), lerp(p, q, across ? u : v)], [1, 0, 0], PAINT, { finish: FINE.PAINT, both: true, detail: (u, v) => [2 * v - 1, 1, 1] });
+      for (const y of [y0, top - .06]) line(a, b, y - .014, y + .014, true);
+      for (const z of [a, b]) line(z - .014, z + .014, y0, top - .06, false);
+      if (near) mark(B, hw + .012, (a + b) / 2 - .06, (a + b) / 2 + .06, top - .2, top - .165, CHROME);
+    }
+    if (near) panel(B, (u, v) => [lerp(xi + .02, hw - .02, u), top + .003, lerp(z0 + .02, z1 - .02, v)], [0, 1, 0], DIAMOND, { both: true });
+  }
+  boxLamps(B, z1);
+  rearBumper(B, z1, bed.bumper, hw - .02, bed.bumperShade);
+}
+
+/** Steel flatbed with stake pockets, a headache rack and a rear sill. */
+function flatBed(B, bed) {
+  const { S, near, far, m } = B, hw = S.half + .01, { floor, z0, z1, sill } = bed;
+  if (!far) for (const sd of [1, -1]) m.box(.08, .2, z1 - z0, sd * .46, sill + .02, (z0 + z1) / 2, UNDER);
+  block(B, [-hw, hw], [floor - .1, floor], [z0, z1 - .12], STEEL, [STEEL, STEEL, DECK, UNDER, null, STEEL]);
+  block(B, [-hw, hw], [floor - .3, floor], [z1 - .12, z1], STEEL, [STEEL, STEEL, DECK, UNDER, STEEL, STEEL]);
+  if (!far) {
+    const y1 = floor + .85, z = z0 + .06;
+    for (const sd of [1, -1]) {
+      m.box(.06, y1 - floor, .06, sd * (hw - .06), (floor + y1) / 2, z, BLACK);
+      if (near) for (let k = 0; k < 5; k++) m.box(.04, .06, .06, sd * (hw + .006), floor - .05, lerp(z0 + .35, z1 - .3, k / 4), BLACK);
+    }
+    m.box(2 * hw - .06, .06, .06, 0, y1, z, BLACK);
+    if (near) for (let k = 0; k < 9; k++) m.box(.022, y1 - floor, .022, lerp(-hw + .2, hw - .2, k / 8), (floor + y1) / 2, z, BLACK);
+    if (near) for (let k = 1; k < 9; k++) panel(B, (u, v) => [lerp(-hw, hw, k / 9) + (u - .5) * .012, floor + .003, lerp(z0 + .1, z1 - .14, v)], [0, 1, 0], SEAM, {});
+    // Fenders over the rear wheels.
+    for (const [za, R] of S.arches.slice(1)) for (const sd of [1, -1]) m.box(.3, .03, R * 1.7, sd * (hw - .17), floor - .13, za, BLACK);
+  }
+  boxLamps(B, z1);
+  rearBumper(B, z1 - .02, bed.bumper, hw - .03, bed.bumperShade);
+}
+
+// Chevrolet Express (2024), the plain full-size van: a short hood, a steep windscreen, tall slab sides with a sliding door and barn doors at the back.
+const VAN = {
+  name: 'van', kind: 'pickup', L: 5.72, W: 2.02, H: 2.12, deep: 1.8,
+  axles: [-1.86, 1.58], arch: { r: .415, y: .41, out: .01, k: .06 }, tyre: { r: .38, w: .245 }, wheelStyle: 'steel',
+  plan: { zA: -1.95, zB: 2.62, nF: 3.1, nR: 6 }, half: .99,
+  low: [[-2.86, .4], [-2.3, .34], [-1.5, .32], [2.2, .33], [2.86, .4]],
+  edge: [[-2.86, .99], [-2.65, 1.07], [-2.3, 1.13], [-1.8, 1.175], [-1.3, 1.2], [2.86, 1.2]],
+  side: [[0, .03], [.07, .01], [.3, .003], [.5, 0], [.62, .006], [1, .008]],
+  nose: [[.38, .08], [.48, .015], [.58, 0], [.7, .008], [.76, .03], [.94, .045], [1.04, .08]], tail: [[.4, .04], [.52, 0], [.66, 0], [.7, .02], [1.2, .022]],
+  round: [[[-2.86, .06], [-2, .07], [-1.6, .04], [-1.3, .012], [2.86, .012]], [[-2.86, .05], [-2, .06], [-1.6, .04], [-1.3, .012], [2.86, .012]]],
+  hood: { end: -1.56, sweep: .17, crown: [[-2.86, 0], [-2.65, .03], [-2.2, .045], [-1.7, .045]] },
+  cab: {
+    ledge: .012, bow: .012,
+    base: { z0: -1.78, zA: -1.34, zB: 2.6, z1: 2.826, nF: 2.8, nR: 5.6 },
+    top: { z0: -1.06, zA: -.82, zB: 2.58, z1: 2.8, nF: 2.9, nR: 5.6, half: [[-.8, .87], [-.4, .9], [2.6, .9]], y: [[-1.06, 1.955], [-.5, 1.985], [2.8, 1.98]] },
+    roof: { z0: -.94, zA: -.7, zB: 2.5, z1: 2.72, nF: 2.9, nR: 5, half: [[-.8, .78], [-.4, .8], [2.6, .8]], y: [[-.94, 2.01], [-.4, 2.066], [2.72, 2.062]] },
+    crest: [[-.94, 2.01], [-.6, 2.09], [0, 2.12], [2.3, 2.118], [2.72, 2.062]],
+  },
+  blind: -.5,
+  glass: { screen: .83, back: 3, panes: [{ pane: 'front', door: 1, a: [-1.42, -.88], b: [-.62, -.6] }, { pane: null, door: 2, a: [-.5, -.49], b: [.6, .59] }] },
+  doors: [-1.52, -.55, .64], sliding: true,
+  front: { rows: [.5, .6, .7, .76, .85, .94], shade: { 0: BLACK, 1: BLACK, 2: BLACK }, to: .93 }, rear: { rows: [.5, .58, .66, .72, .9, 1.06], shade: { 0: BLACK, 1: BLACK, 2: BLACK }, to: .95 },
+  seats: { front: -.72, rear: null, cushion: .78, floor: .55, half: .8 },
+  lines: { hood: .36, back: [[.015, .015, .74, 1.2], [.86, .86, .74, 1.2]], fuel: [2.05, .92] },
+  face: {
+    head: [{ at: [[.55, .8], [-2.44, .82], [-2.38, 1.0], [.55, .965]], style: LAMP.BULB }],
+    grilles: [{ at: [[0, .78], [.5, .78], [.5, .955], [0, .955]], style: GRILLE.BARS }, { at: [[0, .47], [.6, .47], [.6, .56], [0, .56]], style: GRILLE.SLATS }],
+    licence: [.63, .84],
+    tail: [{ at: [[.895, .8], [2.62, .8], [2.62, 1.17], [.895, 1.17]], style: LAMP.STACK }],
+    reverse: [[.74, .77], [.84, .77], [.84, .83], [.74, .83]],
+    stop: { t: 1.05, w: .15, h: .016 },
+    pipes: [-.62], pipeY: .36,
+    mirror: { at: [.965, 1.38, -1.28], size: [.2, .28, .13], shade: BLACK, arm: .05 }, handles: [[-.72, 1.02], [-.38, 1.02]], handle: BLACK, wiper: .64, blade: .64,
+    strips: [[-1.1, 1.1, .72, .77, BLACK]],
+    markers: [[-2.56, .66, AMBER, .12], [2.58, .64, REFLECTOR, .12]],
+    extra: vanDoors,
   },
 };
+/** Barn door windows, seams and hinges. */
+function vanDoors(B) {
+  const { cab, skin, near } = B, L = cab.loops[0], sx = (x) => 3 - Math.asin(clamp(x / L.half(L.zB), 0, 1) ** (1 / L.eR)) / (Math.PI / 2);
+  skin.patch(cab, (u, v) => [lerp(sx(.8), sx(.07), u), lerp(.3, .86, v)], near ? 2 : 1, near ? 2 : 1, { shade: GLASS, tag: [0, 0, 0, CAR_PANE.REAR + 1] }, { lift: .006 });
+  if (!near) return;
+  for (const [x0, x1, t0, t1] of [[.03, .85, .25, .3], [.03, .85, .86, .91], [.8, .85, .3, .86], [.03, .075, .3, .86]]) skin.patch(cab, (u, v) => [lerp(sx(x1), sx(x0), u), lerp(t0, t1, v)], 1, 1, { shade: BLACK }, { lift: .007 });
+  skin.patch(cab, (u, v) => [lerp(sx(.02), 3, u), lerp(0, 1, v)], 1, 2, { shade: SEAM }, { lift: .004 });
+  // The hold behind the sliding doors: plywood floor, lined sides clear of the wheels, back and ceiling.
+  const { m } = B, x = .67, y0 = .56, y1 = 1.98, z0 = -.4, z1 = 2.6, wall = [.2, .195, .185];
+  m.quad([-.88, y0, z0], [.88, y0, z0], [.88, y0, z1], [-.88, y0, z1], [.16, .125, .085], [0, 1, 0]);
+  m.quad([-.8, y1, z0], [.8, y1, z0], [.8, y1, z1], [-.8, y1, z1], wall, [0, -1, 0]);
+  m.quad([-x, y0, z1], [x, y0, z1], [x, y1, z1], [-x, y1, z1], wall, [0, 0, -1]);
+  for (const sd of [1, -1]) m.quad([sd * x, y0, .7], [sd * x, y0, z1], [sd * x, y1, z1], [sd * x, y1, .7], wall, [-sd, 0, 0]);
+}
 
+// Isuzu NPR box truck: a flat-faced tilt cab over the front axle, a huge windscreen, and a 6 m box as wide as the truck.
+const BOX = {
+  name: 'box', kind: 'truck', L: 8.5, W: 2.45, H: 3.35, z1: -2.36, deep: 3,
+  axles: [-3.25, 1.85], archCount: 1, arch: { r: .45, y: .42, out: .015, k: .03 }, tyre: { r: .4, w: .245 }, tyres: [[.4, .245], [.4, .5]], tracks: [.86, .92], wheelStyle: 'steel',
+  plan: { zA: -4.02, zB: -2.42, nF: 4.2, nR: 14 }, half: 1.015,
+  low: [[-4.25, .44], [-4, .42], [-2.36, .52]], edge: [[-4.25, 1.2], [-4.1, 1.235], [-3.6, 1.25], [-2.36, 1.25]],
+  side: [[0, .02], [.1, .004], [.6, 0], [1, .012]], nose: [[.42, .06], [.48, 0], [.66, 0], [.71, .025], [.95, .03], [1.22, .06]], tail: 0,
+  round: [[[-4.25, .03], [-2.36, .02]], [[-4.25, .03], [-2.36, .02]]],
+  hood: { end: -4.05, sweep: .03, crown: [[-4.25, 0], [-4.05, .02]] },
+  cab: {
+    ledge: .02, bow: .03,
+    base: { z0: -4.17, zA: -3.98, zB: -2.44, z1: -2.38, nF: 3.6, nR: 12 },
+    top: { z0: -3.95, zA: -3.76, zB: -2.46, z1: -2.4, nF: 3.6, nR: 12, half: [[-3.8, .89], [-2.4, .89]], y: [[-3.95, 2.1], [-2.4, 2.12]] },
+    roof: { z0: -3.84, zA: -3.66, zB: -2.52, z1: -2.45, nF: 3.4, nR: 9, half: [[-3.8, .8], [-2.4, .8]], y: [[-3.84, 2.2], [-2.45, 2.21]] },
+    crest: [[-3.84, 2.2], [-3.55, 2.25], [-2.8, 2.26], [-2.45, 2.21]],
+  },
+  glass: { screen: .85, back: 2.6, panes: [{ pane: 'front', door: 1, a: [-3.93, -3.72], b: [-3.02, -3.0] }] }, doors: [-4.0, -2.92],
+  front: { rows: [.5, .58, .68, .73, .9, 1.06], shade: { 0: BLACK, 1: SATIN, 2: SATIN, 3: BLACK }, to: .96 },
+  seats: { front: -3.2, rear: null, cushion: 1.2, floor: .98, half: .84 },
+  lines: { hood: .1, cuts: [] },
+  bed: { build: boxBody, z0: -2.2, z1: 4.25, floor: 1.02, top: 3.35, half: 1.225 },
+  face: {
+    head: [{ at: [[.62, .75], [.93, .755], [.92, .92], [.6, .9]], style: LAMP.BULB }],
+    grilles: [{ at: [[0, .76], [.56, .76], [.54, .9], [0, .9]], style: GRILLE.SLATS }, { at: [[0, .5], [.42, .5], [.42, .56], [0, .56]], style: GRILLE.SLATS }],
+    licence: [.62, null], tail: [{ at: [[.98, 1.1], [1.16, 1.1], [1.16, 1.32], [.98, 1.32]], style: LAMP.BULB }], reverse: [[1, 1.36], [1.14, 1.36], [1.14, 1.42], [1, 1.42]],
+    mirror: { at: [1.0, 1.72, -3.96], size: [.18, .36, .13], shade: BLACK, arm: .12 }, handles: [[-3.06, 1.12]], handle: BLACK, wiper: .66, blade: .66,
+    markers: [[-3.98, .84, AMBER, .1]],
+  },
+};
+/** The box: rub rails, corner posts, marker lamps, a roll-up door and an underride bar. */
+function boxBody(B, bed) {
+  const { m, S, near, far } = B, { z0, z1, floor, top, half: h } = bed, body = LIVERY_WHITE;
+  block(B, [-h, h], [floor, top], [z0, z1 - .012], body, [body, body, body, UNDER, body, body], { id: FINE.WHITE, shade: body });
+  block(B, [-h + .12, h - .12], [.44, .56], [z1 - .12, z1 - .02], STEEL);
+  boxLamps(B, z1 - .012);
+  if (far) return;
+  for (const sd of [1, -1]) {
+    m.box(.1, .22, z1 - z0 + .2, sd * .46, floor - .13, (z0 + z1) / 2 - .1, UNDER);
+    m.box(.08, floor - .56, .08, sd * (h - .3), (floor + .56) / 2, z1 - .07, STEEL);
+  }
+  const s = h + .004, e = z1 - .006;
+  mark(B, s, z0 + .02, z1 - .02, floor + .01, floor + .09, STEEL);
+  mark(B, s, z0 + .02, z1 - .02, floor + .62, floor + .67, SATIN);
+  mark(B, s, z0, z0 + .07, floor + .09, top, SATIN);
+  mark(B, s, z1 - .08, z1 - .012, floor + .09, top, SATIN);
+  mark(B, s, z0, z1 - .012, top - .07, top, SATIN);
+  for (const sd of [1, -1]) markBack(B, e, sd * h - (sd > 0 ? .1 : 0), sd * h + (sd > 0 ? 0 : .1), floor, floor + .06, STEEL);
+  // Roll-up door: panel joints and a pull handle.
+  const d0 = floor + .06, d1 = top - .14;
+  if (near) for (let k = 0; k <= 7; k++) {
+    const y = lerp(d0, d1, k / 7);
+    panel(B, (u, v) => [lerp(-h + .1, h - .1, u), y + (v - .5) * .028, e], [0, 0, 1], body, { finish: FINE.WHITE, detail: (u, v) => [2 * v - 1, 1, 1] });
+  }
+  if (near) markBack(B, e + .004, -.12, .12, floor + .2, floor + .25, CHROME);
+  if (near) for (const sd of [1, -1]) panel(B, (u, v) => [sd * (h - .05 - .4 * u), lerp(.2, floor - .02, v), S.axles[1] + S.tyres[1][0] + .12], [0, 0, 1], BLACK, {});
+  for (const sd of [1, -1]) {
+    m.box(.03, .05, .08, sd * (h + .012), top - .1, z0 + .15, AMBER);
+    m.box(.03, .05, .08, sd * (h + .012), top - .1, z1 - .15, REFLECTOR);
+  }
+  if (near) for (let k = -1; k <= 1; k++) m.box(.08, .04, .02, k * .18, top - .06, z1 - .004, REFLECTOR);
+}
 
-/** Door tag for the trailer: it swings about the kingpin (see vehicle-paint.js, door id 9). */
-const trailerTag = (kingpin) => [9, 0, kingpin, 0];
+// Freightliner Cascadia day cab: a smooth sloping hood with swept lamps, a tapering barred grille, painted bumper and
+// fairings, hauling a 48 ft dry van.
+const SEMI = {
+  name: 'semi', kind: 'truck', L: 19.6, W: 2.6, H: 4.1, deep: 3,
+  axles: [-8.35, -4.35, -3.05, 6.55, 7.8], archCount: 1, hitch: -3.9,
+  arch: { r: .6, y: .52, out: .05, k: .12 }, tyre: { r: .51, w: .29 }, tyres: [[.51, .29], [.51, .56], [.51, .56], [.51, .56], [.51, .56]], tracks: [1.03, .96, .96, 1.02, 1.02], wheelStyle: 'steel',
+  z1: -5.92, plan: { zA: -7.7, zB: -6.02, nF: 2.7, nR: 14 }, half: 1.17,
+  low: [[-9.8, .5], [-9.2, .46], [-7.9, .5], [-7.5, .72], [-5.92, .78]],
+  edge: [[-9.8, 1.52], [-9.5, 1.66], [-9, 1.78], [-8.2, 1.88], [-7.4, 1.95], [-6.9, 2.0], [-5.92, 2.02]],
+  side: [[0, .04], [.08, .01], [.4, 0], [.7, .004], [1, .02]],
+  nose: [[.46, .12], [.6, .02], [.72, 0], [.88, .01], [.95, .05], [1.3, .07], [1.6, .12]], tail: 0,
+  round: [[[-9.8, .1], [-8.4, .2], [-7.4, .08], [-7, .03], [-5.92, .03]], [[-9.8, .1], [-8.4, .16], [-7.4, .06], [-7, .03], [-5.92, .03]]],
+  hood: { end: -7.2, sweep: .2, crown: [[-9.8, 0], [-9.4, .06], [-8.6, .09], [-7.3, .08]], curl: 3 },
+  cab: {
+    ledge: .03, bow: .012,
+    base: { z0: -7.42, zA: -7.02, zB: -6.02, z1: -5.95, nF: 3, nR: 12 },
+    top: { z0: -6.92, zA: -6.6, zB: -6.02, z1: -5.95, nF: 3, nR: 12, half: [[-6.6, 1.05], [-5.95, 1.05]], y: [[-6.92, 2.78], [-6.4, 2.82], [-5.95, 2.82]] },
+    roof: { z0: -6.74, zA: -6.42, zB: -6.1, z1: -6.02, nF: 3, nR: 9, half: [[-6.6, .94], [-5.95, .94]], y: [[-6.74, 2.9], [-6.4, 2.97], [-6.02, 2.96]] },
+    crest: [[-6.74, 2.9], [-6.5, 2.99], [-6.2, 3.02], [-6.02, 2.96]],
+  },
+  glass: { screen: .84, back: 2.6, panes: [{ pane: 'front', door: 1, a: [-7.06, -6.68], b: [-6.18, -6.18] }] }, doors: [-7.1, -6.1],
+  front: { rows: [.62, .76, .9, .97, 1.2, 1.4], shade: { 0: BLACK, 3: BLACK }, to: .8 },
+  seats: { front: -6.45, rear: null, cushion: 1.75, floor: 1.4, half: .95 },
+  lines: { hood: .3, cuts: [[-7.2, -7.2, 1.0, 1.9]] },
+  bed: { build: semiRig, kingpin: -3.9, frameEnd: -2.55, trailer: { z0: -4.8, z1: 9.8, floor: 1.22, top: 4.1, half: 1.3 } },
+  face: {
+    head: [{ at: [[.7, 1.04], [-9.0, 1.16], [-8.86, 1.4], [.66, 1.26]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .98], [.56, .98], [.42, 1.5], [0, 1.52]], style: GRILLE.BARS }, { at: [[0, .64], [.5, .64], [.46, .8], [0, .8]], style: GRILLE.SLATS }],
+    licence: [.74, null], tail: [{ at: [[.96, 1.03], [1.24, 1.03], [1.24, 1.17], [.96, 1.17]], style: LAMP.BULB }], reverse: [[.8, 1.05], [.92, 1.05], [.92, 1.15], [.8, 1.15]],
+    mirror: { at: [1.12, 2.3, -6.98], size: [.16, .46, .16], shade: CHROME, arm: .1 }, handles: [[-6.24, 1.72]], handle: CHROME, wiper: .7, blade: .68,
+    extra: (B) => {
+      const p = B.cab.at(0, 1.4, [0, 0, 0]);
+      B.m.box(1.9, .05, .26, 0, p[1] + .02, p[2] - .16, BLACK);
+      if (B.near) for (let k = -2; k <= 2; k++) B.m.box(.08, .03, .05, k * .34, 3.02 - .004 * k * k, -6.5, AMBER);
+    },
+  },
+};
 
 /**
  * A day-cab tractor's chassis behind the cab (frame, fifth wheel, tanks, stacks and fairing) and a 48 ft dry-van
  * trailer hung on the kingpin. Trailer vertices carry the hitch tag so the paint shader can swing it.
  */
-function buildSemi(B, bed) {
-  const { m, S } = B;
-  const near = S.lod === 'near',
-    far = S.lod === 'far';
-  const body = S.body ?? PAINT;
-  const { kingpin, frameEnd } = bed;
-  const T = bed.trailer;
-  B.zTail = T.z1;
-  const cab = S.cabEnd;
-  // Tractor frame, fifth wheel and drive-axle fenders.
-  block(B, [-0.52, 0.52], [0.78, 1.02], [cab, frameEnd], UNDER, { probe: false, skip: far ? [3] : [] });
-  block(B, [-0.72, 0.72], [1.04, 1.16], [kingpin - 0.62, kingpin + 0.5], STEEL, { probe: false });
+function semiRig(B, bed) {
+  const { m, S, near, far, skin } = B, body = S.body ?? PAINT, { kingpin, frameEnd, trailer: T } = bed, cab = S.z1;
+  block(B, [-.52, .52], [.78, 1.02], [cab - .4, frameEnd], UNDER, [UNDER, UNDER, UNDER, far ? null : UNDER, UNDER, null]);
+  block(B, [-.72, .72], [1.04, 1.16], [kingpin - .62, kingpin + .5], STEEL);
   if (!far) {
-    for (const z of [S.axles[1], S.axles[2]]) for (const sd of [1, -1]) m.box(0.62, 0.04, 0.9, sd * 0.98, 1.12, z, BLACK);
-    // Fuel tanks and steps under the door, exhaust stacks behind the cab.
+    // Drive-axle fenders, tanks, steps, stacks and the catwalk.
+    for (const z of [S.axles[1], S.axles[2]]) for (const sd of [1, -1]) m.box(.62, .04, .9, sd * .98, 1.12, z, BLACK);
     for (const sd of [1, -1]) {
-      m.beam([sd * 1.0, 0.78, cab - 1.15], [sd * 1.0, 0.78, cab - 0.05], 0.28, 0.28, CHROME, near ? 12 : 6);
-      m.box(0.32, 0.04, 0.5, sd * 1.06, 0.5, cab - 1.45, BLACK);
-      m.beam([sd * 1.1, 1.25, cab + 0.12], [sd * 1.1, 3.95, cab + 0.12], 0.075, 0.075, CHROME, near ? 10 : 5);
+      m.beam([sd * .98, .72, cab - 1.12], [sd * .98, .72, cab + .05], .29, .29, CHROME, near ? 12 : 6);
+      m.box(.3, .04, .5, sd * 1.04, .5, cab - .8, BLACK);
+      m.beam([sd * 1.06, 1.25, cab + .14], [sd * 1.06, 3.95, cab + .14], .065, .065, SATIN, near ? 10 : 5);
     }
-    m.box(1.7, 0.03, 0.45, 0, 1.06, cab + 0.3, DIAMOND);
+    m.box(1.7, .03, .45, 0, 1.06, cab + .3, DIAMOND);
   }
   // Roof fairing up to the trailer's height.
-  const yr = curve(S.top)(cab - 0.1);
-  for (const sd of [1, -1]) {
-    const x = sd * 1.16;
-    m.tri([x, yr, cab - 0.55], [x, yr, cab], [x, T.top - 0.12, cab], body, [sd, 0, 0]);
+  const yr = 2.9, hi = T.top - .15, zf = cab - .72, ze = cab - .06, F = [], n = near ? 6 : far ? 1 : 3;
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, y = lerp(yr, hi, Math.sin(u * Math.PI / 2)), z = lerp(zf, ze, u), k = Math.atan2(hi - yr, ze - zf) * (1 - u) + .12;
+    const up = [0, Math.cos(k), -Math.sin(k)];
+    F.push([{ p: [.92, y - .05, z + .03], n: [.8, up[1] * .6, up[2] * .6], e: PLAIN }, { p: [.8, y, z], n: up, e: PLAIN }, { p: [0, y + .03, z - .02], n: up, e: PLAIN }]);
   }
-  m.quad([-1.12, yr, cab - 0.55], [1.12, yr, cab - 0.55], [1.16, T.top - 0.12, cab], [-1.16, T.top - 0.12, cab], body, [0, 0.8, -0.6]);
-  m.quad([1.16, yr, cab], [-1.16, yr, cab], [-1.16, T.top - 0.12, cab], [1.16, T.top - 0.12, cab], BLACK, [0, 0, 1]);
+  skin.grid(F, { shade: body, finish: paintOf(body) });
+  skin.grid(F.map(([a]) => [{ p: [a.p[0] + .02, yr - .05, a.p[2]], n: [1, 0, 0], e: PLAIN }, { p: a.p, n: [1, 0, 0], e: PLAIN }]), { shade: body, finish: paintOf(body) });
+  markBack(B, ze + .02, -.92, .92, yr - .05, hi - .02, BLACK);
 
   // The trailer.
-  B.baseTag = trailerTag(kingpin);
-  m.tag = B.baseTag;
-  const h = T.half;
-  block(B, [-h, h], [T.floor, T.top], [T.z0, T.z1], LIVERY_WHITE, { faces: [LIVERY_WHITE, LIVERY_WHITE, LIVERY_WHITE, UNDER, LIVERY_WHITE, LIVERY_WHITE] });
-  block(B, [-h + 0.02, h - 0.02], [0.98, T.floor], [T.z1 - 0.16, T.z1], STEEL);
-  block(B, [-h + 0.15, h - 0.15], [0.46, 0.58], [T.z1 - 0.2, T.z1 - 0.08], STEEL, { probe: false });
-  lamp(B, 'rear', rectShape(h - 0.34, h - 0.06, 1.03, 1.17), TAIL, { n: 2 });
-  decal(B, 'rear', rectShape(h - 0.5, h - 0.38, 1.05, 1.15), 1, 1, REVERSE, near ? 0.013 : 0.006, true);
+  const tag = [9, 0, kingpin, 0], h = T.half;
+  skin.tag = tag;
+  m.tag = tag;
+  const W = LIVERY_WHITE;
+  block(B, [-h, h], [T.floor, T.top], [T.z0, T.z1 - .012], W, [W, W, W, UNDER, W, W], { id: FINE.WHITE, shade: W });
+  block(B, [-h + .02, h - .02], [.98, T.floor], [T.z1 - .16, T.z1 - .012], STEEL);
+  block(B, [-h + .15, h - .15], [.46, .58], [T.z1 - .2, T.z1 - .08], STEEL);
+  boxLamps(B, T.z1 - .012);
   if (!far) {
-    // Bogie, landing gear, cross-member rail and conspicuity tape.
-    m.box(1.8, 0.26, 2.9, 0, T.floor - 0.2, (S.axles[3] + S.axles[4]) / 2, UNDER);
+    m.tag = tag;
+    m.box(1.8, .26, 2.9, 0, T.floor - .2, (S.axles[3] + S.axles[4]) / 2, UNDER);
     for (const sd of [1, -1]) {
-      m.box(0.1, T.floor - 0.22, 0.12, sd * 0.62, (T.floor + 0.22) / 2, T.z0 + 2.4, STEEL);
-      m.box(0.22, 0.04, 0.26, sd * 0.62, 0.2, T.z0 + 2.4, STEEL);
-      m.box(0.06, T.floor - 0.6, 0.06, sd * (h - 0.4), (T.floor + 0.58) / 2, T.z1 - 0.14, STEEL);
+      m.box(.1, T.floor - .22, .12, sd * .62, (T.floor + .22) / 2, T.z0 + 2.4, STEEL);
+      m.box(.22, .04, .26, sd * .62, .2, T.z0 + 2.4, STEEL);
+      m.box(.06, T.floor - .6, .06, sd * (h - .4), (T.floor + .58) / 2, T.z1 - .14, STEEL);
+      m.box(.03, .05, .08, sd * (h + .012), T.top - .1, T.z0 + .15, AMBER);
     }
-    decal(B, 'side', rectShape(T.z0, T.z1, T.floor, T.floor + 0.1), near ? 10 : 3, 1, STEEL, 0.006, true);
-    for (const z of [lerp(T.z0, T.z1, 0.5), T.z1 - 0.25]) decal(B, 'side', rectShape(z - 0.05, z + 0.05, T.floor + 0.14, T.floor + 0.2), 1, 1, z > T.z1 - 1 ? REFLECTOR : AMBER, 0.008, true);
+    const s = h + .004;
+    mark(B, s, T.z0, T.z1 - .012, T.floor, T.floor + .1, STEEL);
+    mark(B, s, T.z0, T.z1 - .012, T.top - .1, T.top, SATIN);
+    for (const [z, c] of [[lerp(T.z0, T.z1, .5), AMBER], [T.z1 - .25, REFLECTOR]]) mark(B, s + .004, z - .05, z + .05, T.floor + .14, T.floor + .2, c);
     if (near) {
-      for (let k = 0; k < 18; k++) {
-        const z = lerp(T.z0 + 0.4, T.z1 - 0.4, k / 17);
-        decal(B, 'side', rectShape(z - 0.15, z + 0.15, T.floor + 0.02, T.floor + 0.07), 1, 1, k % 2 ? REFLECTOR : DRL, 0.008, true);
-      }
-      // Swing doors: frame, centre seam, lock rods and hinges.
-      frame(B, 'rear', -h + 0.06, h - 0.06, T.floor + 0.02, T.top - 0.08, 0.04, STEEL, 0.006);
-      decal(B, 'rear', rectShape(-0.008, 0.008, T.floor + 0.05, T.top - 0.1), 1, 4, SEAM, 0.008);
-      for (const x of [-0.85, -0.3, 0.3, 0.85]) decal(B, 'rear', rectShape(x - 0.015, x + 0.015, T.floor + 0.1, T.top - 0.16), 1, 4, CHROME, 0.012);
-      for (const sd of [1, -1]) for (const zz of [S.axles[3], S.axles[4]]) {
-        const z = zz + S.tyres[3][0] + 0.12;
-        m.quad([sd * (h - 0.05), 0.22, z], [sd * (h - 0.6), 0.22, z], [sd * (h - 0.6), T.floor - 0.1, z], [sd * (h - 0.05), T.floor - 0.1, z], BLACK, [0, 0, 1]);
-      }
+      // Side sheet joints every 1.2 m, conspicuity tape, and swing doors with lock rods.
+      for (let k = 1; k < 12; k++) { const z = lerp(T.z0, T.z1, k / 12); panel(B, (u, v) => [h + .005, lerp(T.floor + .1, T.top - .1, u), z + (v - .5) * .028], [1, 0, 0], W, { finish: FINE.WHITE, both: true, detail: (u, v) => [2 * v - 1, 1, 1] }); }
+      for (let k = 0; k < 18; k++) { const z = lerp(T.z0 + .4, T.z1 - .4, k / 17); mark(B, s + .003, z - .15, z + .15, T.floor + .025, T.floor + .075, k % 2 ? REFLECTOR : [.62, .66, .7]); }
+      const e = T.z1 - .008;
+      for (const [x0, x1, y0, y1] of [[-h + .04, h - .04, T.top - .1, T.top - .06], [-h + .04, h - .04, T.floor, T.floor + .04], [-h + .04, -h + .08, T.floor, T.top - .06], [h - .08, h - .04, T.floor, T.top - .06]]) markBack(B, e, x0, x1, y0, y1, STEEL);
+      markBack(B, e, -.008, .008, T.floor + .04, T.top - .1, SEAM);
+      for (const x of [-.85, -.3, .3, .85]) markBack(B, e + .012, x - .015, x + .015, T.floor + .05, T.top - .12, CHROME);
+      for (const sd of [1, -1]) for (const z of [S.axles[3], S.axles[4]]) panel(B, (u, v) => [sd * (h - .05 - .55 * u), lerp(.22, T.floor - .1, v), z + S.tyres[3][0] + .12], [0, 0, 1], BLACK, {});
+      const v = (a, b) => ({ p: [.45 + a * .1525, 1.09 + b * .076, e + .008], n: [0, 0, 1], e: [a, b, 1] });
+      skin.quad(v(-1, -1), v(1, -1), v(1, 1), v(-1, 1), [.8, .82, .8], FINE.PLATE);
     }
-    for (const sd of [1, -1]) m.box(0.03, 0.05, 0.08, sd * (h + 0.012), T.top - 0.1, T.z0 + 0.15, AMBER);
   }
-  if (near) plateOn(B, 1, 1.32, 0.01);
+  skin.tag = null;
   m.tag = null;
-  B.baseTag = null;
-  B.zTail = T.z1;
 }
 
-/** Tractor front: a tall chrome grille between swept lamps, a chrome bumper, visor, mirrors and the trailer plate. */
-function dressSemi(B) {
-  const { S, m } = B;
-  const D = S.look,
-    near = S.lod === 'near',
-    far = S.lod === 'far';
-  lamp(B, 'front', quadShape(...D.head), HEAD, { n: 4, bezelShade: CHROME });
-  if (!far) {
-    for (const g of D.grilles) grille(B, quadShape(...g.shape), g);
-    decal(B, 'side', quadShape(...D.headWrap), near ? 3 : 1, 1, HEAD, 0.008, true);
-  }
-  if (near) {
-    plateOn(B, -1, D.plate[0]);
-    m.box(2.2, 0.06, 0.3, 0, curve(S.top)(S.roofFront) + 0.02, S.roofFront + 0.12, BLACK);
-    for (let k = -2; k <= 2; k++) {
-      const hh = B.probe.top(k * 0.3, S.roofFront + 0.2);
-      if (hh) m.box(0.08, 0.025, 0.04, k * 0.3, hh.p[1] + 0.01, S.roofFront + 0.2, AMBER);
-    }
-  }
-  sideParts(B, D.side);
-}
+// ---------- sports cars ----------
 
-const SEMI = {
-  ...VAN, name: 'semi', kind: 'truck', L: 19.6, W: 2.6, H: 4.1, shellW: 2.44,
-  axles: [-8.35, -4.35, -3.05, 6.55, 7.8], archCount: 1, hitch: -3.9,
-  tyre: { r: 0.51, w: 0.29 }, tyres: [[0.51, 0.29], [0.51, 0.56], [0.51, 0.56], [0.51, 0.56], [0.51, 0.56]],
-  tracks: [1.03, 0.96, 0.96, 1.02, 1.02], wheelStyle: 'steel',
-  arch: { r: 0.6, y: 0.52 },
-  under: [[-9.8, 0.55], [-9.3, 0.5], [-8.0, 0.6], [-5.9, 0.62]],
-  sill: [[-9.8, 0.8], [-8.9, 0.8], [-7.6, 0.92], [-7.35, 1.05], [-5.9, 1.05]],
-  top: [[-9.72, 1.58], [-9.5, 1.7], [-9.1, 1.83], [-8.5, 1.93], [-7.8, 1.99], [-7.38, 2.02], [-7.3, 2.05], [-6.95, 2.6],
-    [-6.68, 2.98], [-6.52, 3.05], [-6.1, 3.08], [-5.92, 3.07]],
-  belt: [[-7.3, 2.05], [-5.92, 2.08]],
-  crown: { hood: 0.06, screen: 0.07, roof: 0.05, back: 0.03 },
-  cowl: -7.32, cowlPanel: 0.06, roofFront: -6.55, roofRear: -5.92, deck: null, cabEnd: -5.92, rear: 'flat',
-  tumble: 0.08, taper: [0.42, 0], haunch: [0.02, 0], shoulder: 0.12, roofEdge: 0.1, side: PICKUP_SIDE, blind: undefined,
-  front: { r: 0.16, ry: 0.4, bow: 0.06, cy: 1.15, blend: 0.8, rows: [0.5, 0.52, 0.6, 0.98, 1.3, 1.52],
-    rake: [0.12, 0.1, 0.06, 0.02, 0.01, 0, 0, 0, 0.01, 0.04, 0.09, 0.11, 0.12, 0.12],
-    bands: [UNDER, UNDER, BLACK, BLACK, CHROME, CHROME, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT] },
-  windows: [[-6.9, -6.08, 'front']],
-  doors: [[-6.98, -5.99]], sliding: false,
-  flare: { out: 0.03, width: 0.09, shade: PAINT },
-  seats: { front: -6.4, rear: null, cushion: 1.75, floor: 1.4, half: 0.9 },
-  bed: { type: 'semi', kingpin: -3.9, frameEnd: -2.55, trailer: { z0: -4.8, z1: 9.8, floor: 1.22, top: 4.1, half: 1.3 } },
-  dress: dressSemi,
-  look: {
-    head: [[0.62, 0.98], [0.84, 0.98], [0.84, 1.18], [0.64, 1.2]],
-    headWrap: [[-9.66, 1.0], [-9.4, 1.0], [-9.38, 1.18], [-9.64, 1.2]],
-    grilles: [{ shape: [[-0.56, 0.99], [0.56, 0.99], [0.56, 1.5], [-0.56, 1.5]], bars: 5, bar: CHROME, barW: 0.35, surround: CHROME, n: 8 }],
-    plate: [0.75, 1.32],
-    side: { mirror: { at: [1.22, 2.3, -6.9], size: [0.1, 0.42, 0.12] }, handles: [[-6.2, 1.75]], wiper: [0.7, 0.7], marker: false, mirrorShade: CHROME },
+// Ferrari Roma (2025): a long low hood over a body-coloured nose, thin lamps split by one line of light, round
+// haunches, a small cabin set far back that runs down to a short tail with four slim lamps.
+const ROMA = {
+  name: 'roma', kind: 'coupe', L: 4.48, W: 1.88, H: 1.26,
+  axles: [-1.33, 1.33], arch: { r: .358, y: .337, out: .022, k: .1 }, tyre: { r: .335, w: .255 }, wheelStyle: 'sport',
+  plan: { zA: -1.05, zB: 1.0, nF: 2.15, nR: 2.3 }, half: .915,
+  low: [[-2.24, .175], [-1.8, .14], [-1, .125], [1, .13], [1.8, .165], [2.24, .25]],
+  edge: [[-2.24, .605], [-2.08, .662], [-1.75, .748], [-1.33, .795], [-.9, .784], [-.3, .775], [.4, .79], [.9, .838], [1.35, .874], [1.8, .862], [2.24, .8]],
+  side: [[0, .085], [.06, .045], [.16, .014], [.36, .034], [.58, .026], [.73, .002], [.82, 0], [1, .05]],
+  nose: [[.15, .1], [.2, .07], [.28, .05], [.38, .03], [.48, .008], [.54, 0], [.59, .03]],
+  tail: [[.22, .18], [.3, .09], [.42, .03], [.54, .008], [.66, 0], [.74, .006], [.8, .03]],
+  round: [[[-2.24, .08], [-1.7, .16], [-1.3, .17], [-.8, .09], [.5, .06], [1.0, .12], [1.4, .17], [2.24, .08]], [[-2.24, .035], [-1.7, .085], [-1.3, .1], [-.8, .055], [.5, .04], [1.0, .06], [1.4, .09], [2.24, .045]]],
+  hood: { end: -.66, sweep: .22, cut: .05, crown: [[-2.24, 0], [-2.08, .012], [-1.7, .008], [-1.33, .01], [-.7, .04]], dome: (x) => .022 * smooth(.42, .26, x) },
+  deck: { start: 1.36, centre: 1.62, crown: [[1.2, .02], [1.6, .012], [2.0, .012], [2.24, 0]] },
+  cab: {
+    ledge: .075,
+    base: { z0: -.88, zA: -.44, zB: .98, z1: 1.72, nF: 2.5, nR: 2.4 },
+    top: { z0: -.08, zA: .12, zB: .6, z1: 1.28, nF: 2.6, nR: 2.4, half: [[0, .575], [.6, .54]], y: [[-.08, 1.155], [.2, 1.192], [.6, 1.176], [1.28, 1.03]] },
+    roof: { z0: 0, zA: .2, zB: .54, z1: 1.12, nF: 2.6, nR: 2.4, half: [[0, .5], [.6, .47]], y: [[0, 1.188], [.22, 1.22], [.6, 1.205], [1.12, 1.092]] },
+    crest: [[0, 1.188], [.17, 1.243], [.33, 1.26], [.6, 1.245], [1.12, 1.092]],
+  },
+  glass: { screen: .82, back: 2.3, panes: [{ pane: 'front', door: 1, a: [-.44, .08], b: [.5, .47] }, { pane: 'quarter', a: [.57, .53], b: [1.04, .84] }] },
+  doors: [-.68, .56],
+  front: { rows: [.19, .25, .33, .41, .48, .54], shade: { 0: BLACK }, to: .9 }, rear: { rows: [.3, .38, .48, .58, .68, .75], shade: { 0: BLACK, 1: BLACK }, to: .92 },
+  rocker: BLACK, sunroof: null,
+  seats: { front: .12, rear: null, cushion: .37, floor: .19, half: .72, size: .84 },
+  lines: { hood: .62, back: [[0, .5, .52, .52]], fuel: [1.36, .72] },
+  face: {
+    head: [{ at: [[.55, .5], [-1.84, .575], [-1.72, .65], [.54, .562]], style: LAMP.GUIDE }],
+    grilles: [{ at: [[0, .225], [.7, .225], [.62, .425], [0, .44]], style: GRILLE.EGG }, { at: [[0, .165], [.66, .165], [.68, .2], [0, .2]], style: GRILLE.HOLE }],
+    licence: [.33, .5],
+    tail: [{ at: [[.4, .655], [.6, .652], [.6, .69], [.4, .694]], style: LAMP.GUIDE }, { at: [[.64, .651], [.83, .645], [.82, .682], [.64, .689]], style: LAMP.GUIDE }],
+    reverse: [[.44, .6], [.58, .6], [.58, .625], [.44, .625]],
+    stop: { t: .9 }, pipes: [-.62, -.5, .5, .62], pipeY: .29,
+    mirror: { at: [.79, .845, -.36], size: [.17, .1, .1] }, handles: [[.36, .72]], handle: BLACK, pull: .15, wiper: .5, blade: .54,
+    markers: [[-1.98, .47, AMBER, .09], [2.02, .56, REFLECTOR, .09]],
   },
 };
 
-// ---------- build ----------
+// Aston Martin DB12 (2025), the dealer's special order: the same long-nosed layout with a tall wide grille of bright
+// slats, round-cornered lamps, two-tone roof and a bracket of light round each end of the tail.
+const DB12 = derive(ROMA, {
+  name: 'db12', kind: 'vesper', wheelStyle: 'blade', roof: BLACK, pillar: BLACK,
+  edge: [[-2.24, .63], [-2.08, .69], [-1.75, .765], [-1.33, .8], [-.9, .79], [-.3, .782], [.4, .8], [.9, .845], [1.35, .88], [1.8, .866], [2.24, .82]],
+  nose: [[.15, .1], [.2, .05], [.28, .02], [.38, .004], [.48, 0], [.56, .006], [.62, .03]],
+  hood: { dome: (x) => .02 * smooth(.3, .2, x) + .012 * smooth(.08, .03, x) },
+  front: { rows: [.19, .26, .35, .44, .51, .57] },
+  face: {
+    head: [{ at: [[.6, .49], [-1.86, .53], [-1.76, .635], [.58, .59]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .23], [.5, .23], [.54, .34], [0, .34]], style: GRILLE.BARS }, { at: [[0, .33], [.54, .33], [.38, .55], [0, .565]], style: GRILLE.BARS },
+      { at: [[.66, .22], [.8, .25], [.79, .37], [.7, .35]], style: GRILLE.HOLE, both: true }],
+    licence: [.26, .5],
+    tail: [{ at: [[.5, .68], [1.98, .7], [1.96, .745], [.44, .735]], style: LAMP.GUIDE }, { at: [[.78, .6], [1.97, .6], [1.97, .635], [.78, .635]], style: LAMP.GUIDE }],
+    markers: [[-1.98, .45, AMBER, .09], [2.02, .5, REFLECTOR, .09]], stop: { t: .88 },
+  },
+});
 
-const VARIANTS = Object.fromEntries([COMPACT, MIDSIZE, HATCHBACK, EVSEDAN, SMALLCROSS, SEDAN2000, POLICE, MIDSUV, CROSSOVER, MINIVAN, OFFROAD, FULLSIZE, CREWCAB, LIFTED, EXTCAB, PICKUP_MID, SERVICE, FLATBED, VAN, BOX, SEMI].map((v) => [v.name, v]));
+// Mazda MX-5 Miata (2024), roof down: a wide smile low on a rounded nose, thin lamps, full haunches over all four wheels,
+// a tiny cabin between two hoops and round tail lamps.
+const MIATA = {
+  name: 'miata', kind: 'roadster', open: true, L: 4.02, W: 1.76, H: 1.3,
+  axles: [-1.2, 1.2], arch: { r: .335, y: .318, out: .022, k: .1 }, tyre: { r: .312, w: .21 }, wheelStyle: 'split',
+  plan: { zA: -.95, zB: .9, nF: 2.15, nR: 2.4 }, half: .856,
+  low: [[-2.01, .2], [-1.6, .165], [-.9, .15], [.9, .155], [1.6, .185], [2.01, .27]],
+  edge: [[-2.01, .57], [-1.86, .63], [-1.55, .712], [-1.2, .756], [-.8, .752], [0, .765], [.6, .8], [1.15, .852], [1.6, .836], [2.01, .77]],
+  side: [[0, .075], [.06, .04], [.16, .012], [.36, .03], [.58, .022], [.73, .002], [.82, 0], [1, .045]],
+  nose: [[.17, .1], [.22, .05], [.3, .015], [.38, 0], [.48, .012], [.56, .045]],
+  tail: [[.25, .14], [.33, .06], [.45, .015], [.56, 0], [.66, .008], [.77, .04]],
+  round: [[[-2.01, .07], [-1.55, .13], [-1.2, .15], [-.7, .08], [.4, .06], [1.15, .15], [2.01, .08]], [[-2.01, .045], [-1.55, .075], [-1.2, .09], [-.7, .05], [.4, .035], [1.15, .08], [2.01, .045]]],
+  hood: { end: -.62, sweep: .2, cut: .06, crown: [[-2.01, 0], [-1.86, .014], [-1.5, .014], [-1.2, .016], [-.65, .042]], dome: (x) => .018 * smooth(.4, .24, x) },
+  deck: { start: .58, centre: .66, crown: [[.5, .016], [1, .016], [1.6, .014], [2.01, 0]] },
+  cab: {
+    ledge: .07,
+    base: { z0: -.82, zA: -.44, zB: .4, z1: .62, nF: 2.5, nR: 4 },
+    top: { z0: -.2, zA: -.04, zB: .3, z1: .5, nF: 2.7, nR: 4, half: [[0, .6], [.5, .58]], y: [[-.2, 1.215], [.5, 1.2]] },
+    roof: { z0: -.18, zA: -.02, zB: .28, z1: .48, nF: 2.7, nR: 4, half: [[0, .58], [.5, .56]], y: [[-.18, 1.22], [.48, 1.2]] },
+    crest: [[-.18, 1.22], [.48, 1.2]],
+  },
+  glass: { screen: .86, panes: [] }, doors: [-.62, .42],
+  front: { rows: [.21, .27, .34, .42, .48, .53], shade: { 0: BLACK }, to: .9 }, rear: { rows: [.32, .4, .48, .57, .66, .73], shade: { 0: BLACK }, to: .92 },
+  rocker: BLACK, sunroof: null, seats: { front: .1, rear: null, cushion: .395, floor: .22, half: .66, size: .84 },
+  lines: { hood: .6, back: [[0, .52, .52, .52]], fuel: [1.24, .72] },
+  face: {
+    head: [{ at: [[.5, .49], [-1.66, .56], [-1.54, .635], [.52, .56]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .235], [.52, .245], [.4, .42], [0, .44]], style: GRILLE.MESH }, { at: [[.62, .26], [.74, .29], [.73, .38], [.64, .36]], style: GRILLE.HOLE, both: true }],
+    licence: [.33, .47],
+    tail: [{ at: [[.5, .575], [.74, .57], [.72, .69], [.49, .7]], style: LAMP.BULB }],
+    reverse: [[.33, .6], [.46, .6], [.46, .645], [.33, .645]],
+    stop: { y: .728, w: .13, h: .009 }, pipes: [.44, .56], pipeY: .27, outline: stripes,
+    mirror: { at: [.74, .85, -.42], size: [.16, .1, .1] }, handles: [[.27, .69]], wiper: .5, blade: .5,
+    markers: [[-1.76, .45, AMBER, .09], [1.82, .55, REFLECTOR, .09]],
+  },
+};
+
+// Subaru WRX STI hatchback (2014), cut to the sprint car's short wheelbase: a scoop on the hood, bracket lamps beside a
+// six-sided grille, box flares over all four wheels, four pipes and a blade over the hatch.
+const STI = derive(HATCHBACK, {
+  z: [[-2.185, -2.04], [-1.31, -1.235], [-.79, -.79], [.2, .16], [1.33, 1.235], [2.185, 2.04]], y: [[0, 0], [1.46, 1.49]],
+  name: 'sti', kind: 'rally', L: 4.08, W: 1.8, H: 1.49, wheelStyle: 'split', half: .872,
+  arch: { r: .365, y: .34, out: .03, k: .08 }, tyre: { r: .332, w: .24 }, plan: { nF: 2.9, nR: 3.1 },
+  nose: [[.18, .08], [.25, .02], [.4, 0], [.56, .006], [.66, .02], [.74, .045]],
+  hood: { crown: [[-2.04, 0], [-1.85, .026], [-1.5, .04], [-.9, .045]], dome: (x) => .012 * smooth(.6, .48, x) },
+  front: { rows: [.24, .34, .46, .56, .64, .7], shade: { 0: BLACK }, to: .95 },
+  face: {
+    head: [{ at: [[.5, .56], [-1.74, .625], [-1.66, .74], [.5, .69]], style: LAMP.STACK }],
+    grilles: [{ at: [[0, .56], [.42, .56], [.36, .7], [0, .71]], style: GRILLE.MESH }, { at: [[0, .25], [.56, .25], [.46, .47], [0, .48]], style: GRILLE.EGG },
+      { at: [[.66, .27], [.8, .3], [.8, .44], [.66, .44]], style: GRILLE.HOLE, both: true }],
+    licence: [.36, .8], tail: [{ at: [[.5, .84], [1.76, .85], [1.68, 1.0], [.46, .985]], style: LAMP.BULB }], reverse: [[.5, .79], [.64, .79], [.64, .825], [.5, .825]],
+    pipes: [-.6, -.5, .5, .6], stop: { t: 1.0 }, outline: sprintKit,
+  },
+});
+/** Hood scoop, hatch blade and wiper; the Type RA's stripes and tall blade show only on that trim (finish 9). */
+function sprintKit(B) {
+  const { m, S, near, far, shell } = B, end = B.roofLid.at(3, 1, [0, 0, 0]), [, y, z] = end;
+  // The blade over the back glass, carrying the roof line on.
+  const wing = (zz, yy, half, d, shade) => m.extrude([[zz, yy], [zz + d * .5, yy + .02], [zz + d, yy + .012], [zz + d * .96, yy - .012], [zz, yy - .012]], -half, half, shade);
+  wing(z - .05, y - .012, .53, .24, PAINT);
+  if (!far) {
+    const h = (x, zz) => { const p = B.hood.at(shell.qz(zz, shell.edge(zz)), 1 - x / shell.half(zz), [0, 0, 0]); return p[1]; };
+    // A scoop: painted lid and cheeks round a black mouth.
+    const a = -1.3, b = -.82, w = .24, up = .062, y0 = h(0, a), y1 = h(0, b);
+    m.quad([-w, y0 + up, a - .02], [w, y0 + up, a - .02], [w * 1.12, y1 + .012, b], [-w * 1.12, y1 + .012, b], PAINT, [0, 1, 0]);
+    for (const sd of [1, -1]) m.quad([sd * w, y0 + up, a - .02], [sd * w * 1.1, y0 - .012, a + .02], [sd * w * 1.2, y1 - .02, b], [sd * w * 1.12, y1 + .012, b], PAINT, [sd, .3, 0]);
+    m.quad([-w * 1.05, y0 - .012, a + .03], [w * 1.05, y0 - .012, a + .03], [w * .96, y0 + up - .008, a - .012], [-w * .96, y0 + up - .008, a - .012], BLACK, [0, 0, -1]);
+  }
+  // Type RA: a stripe down each flank and across the hatch, and a second blade on struts.
+  const n = near ? 6 : far ? 1 : 3, flank = (u, yy) => { const zz = lerp(-.62, .6, u), p = B.byY.at(shell.qz(zz + (yy - .6) * .9, yy), yy, [0, 0, 0]); return [p[0] + (far ? .03 : .006), yy, p[2]]; };
+  for (const sd of [1, -1]) {
+    for (let k = 0; k < n; k++) {
+      const at = [flank(k / n, .6), flank((k + 1) / n, .6), flank((k + 1) / n, .67), flank(k / n, .67)].map(([a, b, c]) => [sd * a, b, c]);
+      m.quad(...at, SPRINT_GRAPHIC, [sd, 0, 0]);
+    }
+    m.box(.03, .075, .14, sd * .4, y + .035, z + .06, SPRINT_AERO);
+  }
+  m.box(1.16, .02, .2, 0, y + .08 - .012, z + .1, SPRINT_AERO);
+  const back = shell.at(3, shell.v(3, .74), [0, 0, 0])[2] + .012;
+  m.quad([-.4, .725, back], [.4, .725, back], [.4, .75, back], [-.4, .75, back], SPRINT_GRAPHIC, [0, 0, 1]);
+}
+
+const FLEET = [COMPACT, MIDSIZE, HATCHBACK, EVSEDAN, SMALLCROSS, SEDAN2000, POLICE, MIDSUV, CROSSOVER, MINIVAN, OFFROAD, FULLSIZE,
+  CREWCAB, LIFTED, EXTCAB, PICKUP_MID, SERVICE, FLATBED, VAN, BOX, SEMI, ROMA, DB12, STI, MIATA];
+
+// ---------- the fleet ----------
+
+const MODELS = Object.fromEntries(FLEET.map((v) => [v.name, v]));
 
 /** Variants per kind with their share of parked and traffic cars; the first is the default (base) model. */
 // The road models and their shares come from the physics' table (vehicle-variants.js, with each model's real size),
@@ -2079,7 +1633,7 @@ export const CAR_VARIANTS = Object.freeze(Object.fromEntries(Object.entries(CAR_
  * vehicle-variants.js) and the box truck, drawn at the truck's own size. `CAR_EXTRAS` are drawn only when named:
  * a semi for a truck longer than 11 m (traffic.js) or one with `variant: 'semi'`, at its real 19.6 m.
  */
-export const BODY_VARIANTS = Object.freeze({ ...CAR_VARIANTS, truck: [['box', 1]] });
+export const BODY_VARIANTS = Object.freeze({ ...CAR_VARIANTS, truck: [['box', 1]], coupe: [['roma', 1]], vesper: [['db12', 1]], rally: [['sti', 1]], roadster: [['miata', 1]] });
 export const CAR_EXTRAS = Object.freeze({ truck: ['semi'] });
 const VARIANT_TOTALS = Object.fromEntries(Object.entries(BODY_VARIANTS).map(([k, list]) => [k, list.reduce((a, [, w]) => a + w, 0)]));
 
@@ -2107,59 +1661,4 @@ export function carVariant(kind, id, variant = null, trimmed = false) {
   let r = ((fnv(id) % 10007) / 10007) * VARIANT_TOTALS[kind];
   for (const [n, w] of list) if ((r -= w) < 0) return n;
   return list[0][0];
-}
-
-/**
- * Build a variant into a Mesher at a level of detail. Returns the model's layout at real size:
- * {L, W, H, wheels [[x, z, r, w, front]], seats, hood, headlamp, smoke, wheelStyle, cabin}.
- */
-export function buildCarBody(m, name, lod = 'near') {
-  const S = { ...prepare(VARIANTS[name]), lod };
-  const top = curve(S.top),
-    belt = curve(S.belt);
-  S._band = (z) => {
-    const region = regionOf(S, z);
-    const crown = region === 'screen' ? S.crown.screen : region === 'roof' ? S.crown.roof : region === 'back' ? S.crown.back : S.crown.hood;
-    const t = top(z);
-    const b0 = Math.min(belt(z), t - S.crown.hood);
-    return Math.max(b0, t - crown) - b0;
-  };
-  const probe = new Probe();
-  const B = { m, probe, S, zNose: S.z0, zTail: S.z1, yCowl: top(S.cowl) };
-  const shell = loft(m, probe, {
-    lod,
-    stations: carStations(S, lod),
-    rows: carRows(S),
-    front: S.front,
-    rear: S.rear,
-    capColour: () => S.body ?? PAINT,
-    creaseZ: [S.cowl, S.deck].filter((v) => v !== null),
-    colour: (a, b, zm, end, cl) => carColour(S, a, zm, end, cl),
-    tag: lod === 'far' ? null : (a, b, zm, end) => carTag(S, a, zm, end),
-  });
-  if (S.bed) {
-    buildBed(B, S.bed);
-    B.zTail = S.bed.z1;
-  }
-  for (const [za, R, ya] of S.arches) archParts(B, za, R, ya, S.flare ?? { out: 0.006, width: 0.028, shade: S.body ?? PAINT });
-  if (lod === 'near') {
-    doorInners(B, shell);
-    const I = S.seats;
-    const mid = (S.roofFront + S.roofRear) / 2, sec = carRows(S)(mid);
-    interior(B, { floor: I.floor, dash: S.cowl + 0.25, front: I.front, rear: I.rear, half: I.half,
-      roof: { y: sec.p[10][1] - 0.04, half: sec.p[10][0] - 0.06, z0: S.roofFront + 0.06, z1: S.roofRear - 0.06 } });
-  }
-  S.dress(B);
-  const tyre = (i) => S.tyres?.[i] ?? [S.tyre.r, S.tyre.w];
-  const track = (i) => S.tracks?.[i] ?? (S.shellW ?? S.W) / 2 - tyre(i)[1] / 2 - 0.035;
-  return {
-    L: S.L, W: S.W, H: S.H,
-    wheels: S.axles.flatMap((z, i) => [-1, 1].map((s) => [s * track(i), z, tyre(i)[0], tyre(i)[1], i === 0 ? 1 : 0])),
-    hitch: S.hitch ?? null,
-    wheelStyle: S.wheelStyle,
-    seats: [[-0.38, S.seats.cushion, S.seats.front], [0.38, S.seats.cushion, S.seats.front], ...(S.seats.rear ? [[-0.38, S.seats.cushion - 0.02, S.seats.rear], [0.38, S.seats.cushion - 0.02, S.seats.rear]] : [])],
-    hood: [-0.16, top(S.cowl - 0.35) + 0.02, S.cowl - 0.35],
-    smoke: [0, top(S.z0 + 0.5) - 0.05, S.z0 + 0.5],
-    glows: S.glows ?? [],
-  };
 }

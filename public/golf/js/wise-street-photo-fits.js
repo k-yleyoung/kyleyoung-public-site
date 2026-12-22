@@ -52,7 +52,9 @@ const faceWindow = (face, u, width = .87) => ({
 });
 
 function fitHouse(building) {
-  const poly = [[631.04, 2069.55], [631.27, 2083.92], [639.99, 2083.78], [639.77, 2069.42]];
+  // The mapped outline is the roof: the porch stands under its front slope, open between the posts (photo 0458).
+  const roofOutline = [[631.04, 2069.55], [631.27, 2083.92], [639.99, 2083.78], [639.77, 2069.42]];
+  const poly = [[631.05, 2071.75], [631.27, 2083.92], [639.99, 2083.78], [639.78, 2071.62]];
   return {
     ...building, poly, front: 6.279, door: [638.15, 2068.74, Math.PI],
     height: 3.45, ridge: 5.97, roof: 'hip', storeys: 1,
@@ -67,14 +69,14 @@ function fitHouse(building) {
     entryWalk: { material: 'concrete', path: [[637.98, 2066.1], [637.97, 2067.31], [638.16, 2067.69]], widths: [1.12, 1.12, 1.15] },
     fit: {
       ...building.fit, floor: 235.93, foundation: { colour: '#626b71', height: .92 },
-      outlineWalls: true, surveyedRoofOutline: true, blankFaces: ['front', 'right', 'left'],
+      outlineWalls: true, surveyedRoofOutline: true, roofOutline, blankFaces: ['front', 'right', 'left'],
       features: [
-        faceWindow('front', .37), faceWindow('front', .56), faceWindow('front', .86, .65),
+        faceWindow('front', .2), { ...faceWindow('front', .68, 1.7), panes: [2, 2], shutters: null },
         faceWindow('right', .28), faceWindow('right', .47), faceWindow('left', .27), faceWindow('left', .70),
-        { kind: 'door', face: 'front', u: .19, wallAt: [638.15, 2069.44], w: .90, h: 2.04, colour: '#5b624e',
+        { kind: 'door', face: 'front', u: .42, w: .90, h: 2.04, colour: '#5b4a42',
           glazedPanel: { tint: .38, stile: .11, sill: .78, frame: '#e5e5d9' }, coveredByPorch: true },
-        { kind: 'porch', wallSpan: [[631.20, 2069.55], [639.65, 2069.42]], depth: 1.92, roof: 'shed',
-          eave: 3.24, datum: 235, roofRise: .43, trim: white, colour: '#e8e7dc',
+        { kind: 'porch', u0: .01, u1: .99, depth: 2.1, roof: 'main', surveyedSupports: true,
+          trim: white, colour: '#e8e7dc',
           roofColour: '#afaeaa', concreteColour: '#777e84', columns: 4, postWidth: .105,
           railing: true, railPattern: 'cross', stepRails: true, stepRailColour: '#dfdfd5',
           treadWidth: 1.37, stepAt: .19 },

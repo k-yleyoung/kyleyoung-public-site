@@ -8,6 +8,7 @@ const VERT = /* glsl */ `
   uniform float uNight;
   varying vec2 vUv;
   varying vec3 vTint;
+  varying float vFar;
   #include <fog_pars_vertex>
   void main() {
     vUv = position.xy * 2.0;
@@ -29,7 +30,9 @@ const VERT = /* glsl */ `
     #endif
     vTint *= facing * mix(.16, 1.0, uNight);
     // Lift the sprite off the lens towards the eye and keep a few pixels of halo at range.
-    float grow = size * (1.0 + dist * .01);
+    // Close to, the lens itself is seen shining and the halo is only a haze round it.
+    vFar = smoothstep(2.0, 15.0, dist);
+    float grow = size * (mix(.6, 1.0, vFar) + dist * .01);
     vec4 mvPosition = viewMatrix * vec4(centre + toEye * min(.32, dist * .4), 1.0);
     mvPosition.xy += position.xy * grow;
     gl_Position = projectionMatrix * mvPosition;
@@ -39,12 +42,13 @@ const VERT = /* glsl */ `
 const FRAG = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vTint;
+  varying float vFar;
   #include <fog_pars_fragment>
   void main() {
     float r = length(vUv);
     if (r > 1.0) discard;
-    float glow = exp(-r * r * 16.0) * 1.15 + exp(-r * 3.8) * .3;
-    glow += exp(-abs(vUv.y) * 34.0) * exp(-abs(vUv.x) * 2.6) * .22;
+    float glow = exp(-r * r * 16.0) * mix(.12, 1.15, vFar) + exp(-r * 3.8) * mix(.2, .3, vFar);
+    glow += exp(-abs(vUv.y) * 34.0) * exp(-abs(vUv.x) * 2.6) * mix(.06, .22, vFar);
     glow *= 1.0 - smoothstep(.7, 1.0, r);
     vec3 colour = vTint * glow;
     #ifdef USE_FOG

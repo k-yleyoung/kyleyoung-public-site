@@ -8,7 +8,9 @@ function sidePanes(g) {
   const pos = g.getAttribute('position'), nor = g.getAttribute('normal'), fin = g.getAttribute('aFinish'), mark = g.getAttribute('aDoorGlass');
   const out = { left: [], right: [], other: [] };
   for (let i = 0; i < pos.count; i++) {
-    if (Math.round(fin.getX(i)) !== 2 || Math.abs(nor.getX(i)) < 0.55) continue;
+    // Side glass faces sideways at all three corners; a windscreen that wraps round only does so at its edge.
+    const t = i - i % 3;
+    if (Math.round(fin.getX(i)) !== 2 || [t, t + 1, t + 2].some((k) => Math.abs(nor.getX(k)) < 0.55)) continue;
     const m = mark.getX(i);
     (m < 0 ? out.left : m > 0 ? out.right : out.other).push([pos.getX(i), pos.getZ(i)]);
   }
@@ -40,7 +42,8 @@ test('markDoorGlass: no side glass, nothing marked (a golf cart)', () => {
 
 test('markDoorGlass: quick enough to run once per chassis batch', () => {
   const g = vehicleGeometry('truck', undefined, true);
-  const t0 = performance.now();
+  const t0 = process.cpuUsage(); // its own work, not the wait for a processor on a busy machine
   for (let i = 0; i < 5; i++) markDoorGlass(g);
-  assert.ok((performance.now() - t0) / 5 < 40);
+  const { user, system } = process.cpuUsage(t0);
+  assert.ok((user + system) / 1000 / 5 < 40);
 });

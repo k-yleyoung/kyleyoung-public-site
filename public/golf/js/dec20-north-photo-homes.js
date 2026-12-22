@@ -131,9 +131,9 @@ nSurvey('Harvest Drive', [878.16, -1691.55], [
   // door and a railed landing at the east end; circular concrete drive (3666, 3668, 3671).
   [729234625, [3666, 3668, 3671], {
     style: { ...nSiding('#cdb98f', '#6b7468'), porch: 'full', porchPosts: '#5a3a2c', columns: 8 },
-    fit: { ...nBase(.4, '#d8d6cf'), outlineWalls: false },
+    fit: { ...nBase(.4, '#d8d6cf'), outlineWalls: false, roofOutline: [[874.59, -1717.04], [893.96, -1717.35], [893.73, -1731.87], [874.37, -1731.57]] },
     add: [{ kind: 'porch', face: 'front', roof: 'main', depth: 2.4, u0: .05, u1: 1, columns: 8,
-        postWidth: .17, colour: '#5a3a2c', postColour: '#5a3a2c', deckColour: '#bdbab2', stepAt: .53 },
+        postWidth: .17, colour: '#5a3a2c', postColour: '#5a3a2c', deckColour: '#bdbab2', stepAt: .53, surveyedSupports: true },
       nSash(.157, .95, null, .55, 1.7), nSash(.351, .95, null, .55, 1.7),
       nDoor(.545, '#f2f2ee', .4), { ...nSash(.577, .32, null, .3, 1.75), panes: [1, 3] }, nLamp(.506), nLamp(.602),
       { ...nSash(.675, 1.8, null, .55, 1.7), panes: [2, 2] }, nSash(.848, .8, null, .55, 1.7),
@@ -141,6 +141,7 @@ nSurvey('Harvest Drive', [878.16, -1691.55], [
       nSash(.35, .9, null, .9, 1.3, 'right'), nSash(.7, .9, null, .9, 1.3, 'right'), nVent(.5, 4.9, 'right', .5, .6)],
     planting: [nBed(.2, 5.0, .9, 6, '#d65a7a', 1.0), nBed(.68, 5.5, .9, 6, '#e8c33a', 1.0)],
     driveway: nDrive([[868.0, -1696.0], [876.0, -1707.5], [884.2, -1709.3], [892.0, -1707.5], [900.0, -1696.0]], 3.4),
+    outline: [[874.59, -1717.04], [875.55, -1717.06], [875.52, -1719.46], [893.92, -1719.75], [893.73, -1731.87], [874.37, -1731.57]],
   }],
 ]);
 

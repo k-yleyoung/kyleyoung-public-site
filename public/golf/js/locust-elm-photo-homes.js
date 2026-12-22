@@ -25,6 +25,7 @@
 //     535909503 and the industrial 573014743.
 // A new house at about (614, 2648) on Henry (1936) has no outline in the atlas.
 import { frontage as leFrontage, applyStreetFit as leApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: leWhite, sash: leSash, door: leDoor, lamp: leLamp, drain: leDrain, porch: lePorch,
   picture: lePicture, cladding: leCladding, bush: leBush, row: leRow, bed: leBed } = leFrontage;
@@ -168,9 +169,11 @@ leSurvey('Asher Street', [381.45, 2733.74], [
   // south carries a door and a window (1969, 1973).
   [37407960, [1969, 1973, 1970], {
     style: leShop('#c1c4c6', '#9cabc0', '#2d4f8f'),
-    fit: { ...leBase(.08, '#a29f98'), blankFaces: ['right', 'back'] },
+    fit: { ...leBase(.08, '#a29f98'), blankFaces: ['right', 'back'], parts: sections(-0.0098, 230.21, [350.5, 2702.15, 13, 17.5, 5.1, 7.1, 'gable', 'd'], [347.19, 2711.43, 5.9, 9.5, 2.9, 5.1, 'shed', 'd', { eaves: [2.9, 5.1] }]) },
     add: [leMan(.35, 'front'), leOverhead(.51, 3.5, 3.6), leOverhead(.83, 3.5, 3.6),
-      { ...leLamp(.51), y: 3.85 }, leMan(.45, 'left'), leSash(.75, .8, null, 1, 1, 'left')],
+      { ...leLamp(.51), y: 3.85 },
+      leMan(.35, 'left')],
+    outline: [[341.92, 2708.54], [341.79, 2695.94], [358.99, 2695.77], [359.12, 2708.37], [351.92, 2708.44], [351.97, 2714.34], [342.47, 2714.43], [342.42, 2708.53]],
   }],
 ]);
 
