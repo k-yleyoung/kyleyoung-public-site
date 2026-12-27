@@ -259,67 +259,50 @@ export function paving(roads) {
   });
 }
 
-/** The ground map with the moved streets where they lie now. Returns `land` itself when nothing on it changes. */
-export function redrawStreets(course, grid, land) {
-  if (!grid || !land || !course.movedStreets?.length) return land;
-  const covered = paving(course.roads);
+/** Changes to a ground map along streets; it is copied at the first one. */
+function painter(grid, land) {
   let result = land;
   const along = (pts, half, change) => {
     for (let k = 1; k < pts.length; k++) {
       const [ax, az] = pts[k - 1], [bx, bz] = pts[k], dx = bx - ax, dz = bz - az, square = dx * dx + dz * dz || 1;
-      const from = (a, b, start, count) => [Math.max(0, Math.floor((Math.min(a, b) - half - start) / grid.cell)), Math.min(count - 1, Math.floor((Math.max(a, b) + half - start) / grid.cell))];
-      const [i0, i1] = from(ax, bx, grid.x0, grid.w), [j0, j1] = from(az, bz, grid.z0, grid.h);
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const x = grid.x0 + (i + .5) * grid.cell, z = grid.z0 + (j + .5) * grid.cell, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / square));
-        if (Math.hypot(x - ax - t * dx, z - az - t * dz) > half) continue;
-        const cell = j * grid.w + i, code = change(result[cell], x, z, ax + t * dx, az + t * dz);
-        if (code === result[cell]) continue;
-        if (result === land) result = groundCopy(land);
-        result[cell] = code;
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - half - grid.z0) / grid.cell)), j1 = Math.min(grid.h - 1, Math.floor((Math.max(az, bz) + half - grid.z0) / grid.cell));
+      const level = Math.abs(dz) < 1e-3, slope = level ? 0 : dx / dz, spread = level ? Infinity : half * Math.sqrt(square) / Math.abs(dz);
+      for (let j = j0; j <= j1; j++) {
+        // Only the cells of this row that the street crosses: a long slanting street has a very large box.
+        const z = grid.z0 + (j + .5) * grid.cell, middle = ax + (z - az) * slope;
+        const low = Math.max(Math.min(ax, bx) - half, middle - spread), high = Math.min(Math.max(ax, bx) + half, middle + spread);
+        const i0 = Math.max(0, Math.floor((low - grid.x0) / grid.cell)), i1 = Math.min(grid.w - 1, Math.floor((high - grid.x0) / grid.cell));
+        for (let i = i0; i <= i1; i++) {
+          const x = grid.x0 + (i + .5) * grid.cell, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / square));
+          if (Math.hypot(x - ax - t * dx, z - az - t * dz) > half) continue;
+          const cell = j * grid.w + i, code = change(result[cell], x, z, ax + t * dx, az + t * dz);
+          if (code === result[cell]) continue;
+          if (result === land) result = groundCopy(land);
+          result[cell] = code;
+        }
       }
     }
   };
   // What lies beside the old street goes on to the new one: a paved lot, or else the verge.
-  const beside = (x, z, px, pz, reach) => {
+  const beside = (x, z, px, pz, reach, covered) => {
     const d = Math.hypot(x - px, z - pz) || 1, u = px + (x - px) / d * reach, v = pz + (z - pz) / d * reach;
     const i = Math.floor((u - grid.x0) / grid.cell), j = Math.floor((v - grid.z0) / grid.cell), code = i >= 0 && j >= 0 && i < grid.w && j < grid.h ? land[j * grid.w + i] : SURFACE.ROUGH;
     return (code === SURFACE.ROAD || code === SURFACE.PATH) && !covered(u, v, .3) ? code : SURFACE.ROUGH;
   };
+  return { along, beside, result: () => result };
+}
+
+/** The ground map with the moved streets where they lie now. Returns `land` itself when nothing on it changes. */
+export function redrawStreets(course, grid, land) {
+  if (!grid || !land || !course.movedStreets?.length) return land;
+  const covered = paving(course.roads);
+  const { along, beside, result: drawn } = painter(grid, land);
   for (const { index, was, width } of course.movedStreets) {
-    along(was, width / 2 + 1, (code, x, z, px, pz) => (code === SURFACE.ROAD && !covered(x, z) ? beside(x, z, px, pz, width / 2 + 1.8) : code));
+    along(was, width / 2 + 1, (code, x, z, px, pz) => (code === SURFACE.ROAD && !covered(x, z) ? beside(x, z, px, pz, width / 2 + 1.8, covered) : code));
     // (no building stands in a roadway: where the map has one there, it lies beside its real place as well)
     along(course.roads[index].pts, course.roads[index].width / 2, (code) => (code === SURFACE.ROUGH || code === SURFACE.PATH || code === SURFACE.BUILDING ? SURFACE.ROAD : code));
   }
-  // The ground map had the paving of other streets up to 2 m beside their line. The aerial shows it under the line (West Old
-  // Highway 36, Webster Street, Ryan Lane), where it is drawn as well: tyres find it there now. Where a good part of a street
-  // was beside itself, the paving left over on the other side becomes verge.
-  course.roads.forEach((road) => {
-    if (NOT_STREETS.has(road.kind) || !(road.pts?.length > 1)) return;
-    const half = road.width / 2;
-    let missing = 0, length = 0;
-    for (let k = 1; k < road.pts.length; k++) {
-      const [ax, az] = road.pts[k - 1], [bx, bz] = road.pts[k], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), room = half + .25;
-      length += l;
-      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - room - grid.z0) / grid.cell)), j1 = Math.min(grid.h - 1, Math.floor((Math.max(az, bz) + room - grid.z0) / grid.cell));
-      for (let j = j0; j <= j1; j++) {
-        // Only the stretch of this row of cells that the street crosses: a long slanting street has a very large box.
-        const z = grid.z0 + (j + .5) * grid.cell, spread = Math.abs(dz) > 1e-3 ? Math.abs(room * l / dz) : Infinity, middle = Math.abs(dz) > 1e-3 ? ax + (z - az) * dx / dz : ax;
-        const low = Math.max(Math.min(ax, bx) - room, middle - spread), high = Math.min(Math.max(ax, bx) + room, middle + spread);
-        const i0 = Math.max(0, Math.floor((low - grid.x0) / grid.cell)), i1 = Math.min(grid.w - 1, Math.floor((high - grid.x0) / grid.cell));
-        for (let i = i0; i <= i1; i++) {
-          const cell = j * grid.w + i, code = result[cell];
-          if (code !== SURFACE.ROUGH && code !== SURFACE.PATH) continue;
-          const x = grid.x0 + (i + .5) * grid.cell, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (l * l || 1))), d = Math.hypot(x - ax - t * dx, z - az - t * dz);
-          if (d > room) continue;
-          if (result === land) result = groundCopy(land);
-          result[cell] = SURFACE.ROAD;
-          if (d < half - .3) missing++;
-        }
-      }
-    }
-    if (missing * grid.cell ** 2 < .05 * length * road.width) return;
-    along(road.pts, half + 2, (code, x, z, px, pz) => (code === SURFACE.ROAD && !covered(x, z, .25) ? beside(x, z, px, pz, half + 2.6) : code));
-  });
+  const result = drawn();
   // The grass drawn there stops where the lot goes on.
   const paved = ([[a, b], [c, d]]) => {
     const i = Math.floor(((a + c) / 2 - grid.x0) / grid.cell), j = Math.floor(((b + d) / 2 - grid.z0) / grid.cell);
@@ -332,6 +315,64 @@ export function redrawStreets(course, grid, land) {
     return runs.filter((run) => run.length > 1).map((sections) => ({ ...strip, sections }));
   });
   return result;
+}
+
+/**
+ * The ground map has the paving of many streets up to 2 m beside their line, or not at all. The aerial shows it under the line
+ * (West Old Highway 36, Webster Street, Ryan Lane), where it is drawn as well. Tyres, feet and lawns find it there: the
+ * stretches the map misses are added as outlines, exact to the edge. Where a good part of a street was beside itself, the map
+ * is put right too, and the paving left over on the other side becomes verge. Works on `world` before its street surfaces are built.
+ */
+export function pavingUnderLines(world) {
+  const { course } = world, shifted = [];
+  for (const road of course.roads ?? []) {
+    if (NOT_STREETS.has(road.kind) || !(road.pts?.length > 1)) continue;
+    const stations = [], half = road.width / 2;
+    road.pts.forEach(([x, z], k) => {
+      if (k) {
+        const [a, b] = road.pts[k - 1], l = Math.hypot(x - a, z - b), n = Math.floor(l / 4);
+        for (let i = 1; i < n; i++) stations.push([a + (x - a) * i / n, b + (z - b) * i / n, (b - z) / l, (x - a) / l]);
+      }
+      const [a, b] = road.pts[Math.max(0, k - 1)], [c, d] = road.pts[Math.min(road.pts.length - 1, k + 1)], l = Math.hypot(c - a, d - b) || 1;
+      stations.push([x, z, (b - d) / l, (c - a) / l]);
+    });
+    let beside = 0, run = [];
+    const bare = (x, z) => { const code = world.surfaceAt(x, z); return code === SURFACE.ROUGH || code === SURFACE.PATH; };
+    const missed = stations.map(([x, z, nx, nz]) => {
+      // Cells of a metre never meet the edge; most of a metre inside it, though, the paving was really beside the street.
+      const across = (off) => bare(x + nx * off, z + nz * off), deep = Math.max(.4, half - .9), off = bare(x, z) || across(deep) || across(-deep);
+      if (off) beside++;
+      return off || across(half - .2) || across(.2 - half);
+    });
+    if (!missed.includes(true)) continue;
+    if (beside > stations.length * .12) shifted.push(road);
+    const close = () => { if (run.length > 1) (course.surveyedRoadSurfaces ??= []).push(run); run = []; };
+    stations.forEach(([x, z, nx, nz], k) => {
+      if (missed[k] || missed[k - 1] || missed[k + 1]) run.push([[x + nx * half, z + nz * half], [x - nx * half, z - nz * half]]);
+      else close();
+    });
+    close();
+  }
+  if (shifted.length) {
+    const covered = paving(course.roads);
+    // Where the finer map of the town covers a street, nobody reads the other one.
+    const town = course.surfaceInner, inTown = ([x, z]) => x > town.x0 + 9 && z > town.z0 + 9 && x < town.x0 + town.w * town.cell - 9 && z < town.z0 + town.h * town.cell - 9;
+    world.surface = streetsOnMap(course.surface, world.surface, town ? shifted.filter(({ pts }) => !pts.every(inTown)) : shifted, covered);
+    world.surfaceInner = streetsOnMap(course.surfaceInner, world.surfaceInner, shifted, covered);
+  }
+}
+
+/** The ground map with whole cells of paving under these streets, and verge where theirs lay beside them. */
+function streetsOnMap(grid, land, roads, covered) {
+  if (!grid || !land || !roads.length) return land;
+  const paint = painter(grid, land);
+  for (const { pts, width } of roads) {
+    paint.along(pts, width / 2 + 2, (code, x, z, px, pz) => {
+      if (code === SURFACE.ROUGH || code === SURFACE.PATH) return Math.hypot(x - px, z - pz) < width / 2 - .7 ? SURFACE.ROAD : code;
+      return code === SURFACE.ROAD && Math.hypot(x - px, z - pz) > width / 2 + .5 && !covered(x, z, .5) ? paint.beside(x, z, px, pz, width / 2 + 2.6, covered) : code;
+    });
+  }
+  return paint.result();
 }
 
 /** Grass where a moved street lay, between its old edge and the new one: strips as in `course.frontageGrass`. */

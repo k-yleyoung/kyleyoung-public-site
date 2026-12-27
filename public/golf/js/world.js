@@ -95,7 +95,7 @@ import { withSpringhillLaundry, withSpringhillLaundryGround } from './springhill
 import { withBarnabasGround, withBarnabasWalnut } from './barnabas-walnut.js';
 import { withWashingtonGround, withWashingtonSites } from './washington-district.js';
 import { withRailCorridor } from './train-corridor.js';
-import { redrawStreets } from './street-lines.js';
+import { pavingUnderLines, redrawStreets } from './street-lines.js';
 import { drivesToStreets, treesOffStreets } from './roadside-posts.js';
 import { withRoadSurvey } from './road-survey.js';
 import { withKerbParking } from './kerb-parking.js';
@@ -297,6 +297,7 @@ export class World {
     withRoadSurvey(this.course); // road-survey.js (roads agent): photo-surveyed markings, paving and kerbs; gravel lots
     this.surface = redrawStreets(this.course, course.surface, this.surface); // street-lines.js (roads agent): the ground map under the streets that moved onto their real line
     this.surfaceInner = redrawStreets(this.course, course.surfaceInner, this.surfaceInner);
+    pavingUnderLines(this); // and under every other street where the map has its paving beside it
     withKerbParking(this.course); // kerb-parking.js: downtown parking lanes from the street photos, after every street survey
     yield;
     correctPhotoTrees(this.course); // dec21b-trees.js: scanned trees checked against the street photos; last, so other modules' trees keep their ids
