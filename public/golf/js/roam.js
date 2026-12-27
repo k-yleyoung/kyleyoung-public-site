@@ -246,18 +246,25 @@ function coastingVehicle(v) {
     Math.abs(v.speed) > .05 || Math.abs(v.lat) > .05 || Math.abs(v.crashYaw) > .005 || !!v.impactMotion);
 }
 
+const LATER = Symbol('set up in steps');
+
 export class Roam {
   /**
    * @param {object} deps world, scene, camera, renderer, view (createWorldView), input (Input), hud (RoamHud),
    *   touch (TouchControls|null), game (Game, embedded), quality, tier, name
    */
   constructor(deps) {
-    const steps = this.setUp(deps);
-    if (deps.inSteps) this.steps = steps; // city.js runs them, with pauses for the loading screen
-    else for (const _ of steps);
+    if (deps === LATER) return; // inSteps
+    for (const _ of this.setUp(deps));
   }
 
-  /** The set-up in steps of at most about a tenth of a second; nothing else may use the object before the last. */
+  /** The same, in steps city.js pauses between for the loading screen; returned after the last. */
+  static *inSteps(deps) {
+    const roam = new Roam(LATER);
+    yield* roam.setUp(deps);
+    return roam;
+  }
+
   *setUp({ world, scene, camera, renderer, view, input, hud, touch, game, quality, tier, name }) {
     Object.assign(this, { world, scene, camera, renderer, view, input, hud, touch, game, quality, tier });
     this.course = world.course;

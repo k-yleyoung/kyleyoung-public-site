@@ -896,8 +896,8 @@ export function groundSamplers(defines) {
 
 /**
  * Room for `count` entries of a shader's list, in few sizes. The size is part of the program, the count is a uniform: as
- * a size of its own every number of lawns on a tile made another program, 26 for the city's ground instead of 5, and a
- * first visit waits for each.
+ * a size of its own every number of lawns on a tile made another program, 26 for the city's ground, and a first visit
+ * waits for each.
  */
 const roomFor = (count, least) => { let n = least; while (n < count) n *= 2; return n; };
 const filled = (values, size, empty) => [...values, ...Array.from({ length: size - values.length }, empty)];
@@ -913,7 +913,8 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
   if (!outer && uniforms.uMowing?.value.length) defines.COURSE_CUTS = uniforms.uMowing.value.length;
   if (uniforms.tCover.value) defines.GROUND_COVER = 1;
   if (uniforms.tCover.value && uniforms.tLawn.value && uniforms.tFinish.value && uniforms.tGrain.value) defines.GROUND_MATERIALS = 1;
-  if (uniforms.tParkingEdges?.value && defines.GROUND_MATERIALS && parkingEdges.length) {
+  // Every tile has both lists, most of them empty: with and without would be programs of their own again.
+  if (uniforms.tParkingEdges?.value && defines.GROUND_MATERIALS) {
     const room = defines.PARKING_EDGES = roomFor(parkingEdges.length, 4);
     u.uParkingEdges = { value: parkingEdges.length };
     u.uParkingBounds = { value: filled(parkingEdges.map(r => new THREE.Vector4(...r.bounds)), room, noArea) };
@@ -924,7 +925,7 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
     defines.SCENIC_DEPTH = 1;
     u.uScenicDepth = { value: new THREE.Vector2(...scenicDepth) };
   }
-  if (mownLawns.length) {
+  {
     const room = defines.MOWN_LAWNS = roomFor(mownLawns.length, 32);
     u.uLawns = { value: mownLawns.length };
     u.uLawnBounds = { value: filled(mownLawns.map(lawn => new THREE.Vector4(...lawn.bounds)), room, noArea) };

@@ -318,7 +318,7 @@ test('behind the loading screen each frame draws a share of what is new, never w
     guard.endFrame();
     await null; await null;
     if (whole) break;
-    if (guard.progress < 1) assert.equal(guard.turn(), false, 'the driver is still at it');
+    if (guard.progress < 1 && sets.at(-1).length) assert.equal(guard.turn(), false, 'the driver is still at it');
     r.answer();
   }
   assert.ok(sets.length > 3, `${sets.length} frames`);
@@ -351,7 +351,7 @@ test('in play everything known is drawn in every frame, and what is new joins a 
   // another car like one that was drawn needs no pipeline, so it doesn't wait even while the driver is busy
   things(scene, 1, 'truck'); r.compile(scene); r.link();
   const twin = scene.children[3].clone(); twin.name = 'twin'; scene.add(twin);
-  guard.turn(); r.render(scene, camera); guard.endFrame(); // the truck: the driver is busy now
+  for (let i = 0; i < 2; i++) { guard.turn(); r.render(scene, camera); guard.endFrame(); } // its first use, then the truck: the driver is busy now
   const twin2 = scene.children[3].clone(); twin2.name = 'twin2'; scene.add(twin2);
   things(scene, 1, 'bus'); r.compile(scene); r.link();
   r.drawn.length = 0; guard.turn(); r.render(scene, camera);
@@ -365,7 +365,8 @@ test('a draw of nothing (stream-work.js) goes through and does not count as draw
   const guard = guardPrograms(r);
   guard.load(camera);
   scene.children[0].geometry.setDrawRange(0, 0);
-  guard.turn(); r.render(scene, camera); guard.endFrame();
+  for (let i = 0; i < 2; i++) { guard.turn(); r.render(scene, camera); assert.equal(guard.endFrame(), 0); }
+  assert.equal(r.drawn.length, 2);
   assert.equal(guard.made, 0);
   scene.children[0].geometry.setDrawRange(0, Infinity);
   guard.turn(); r.render(scene, camera); guard.endFrame();

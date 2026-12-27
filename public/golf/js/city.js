@@ -15,7 +15,7 @@ import { createWorldView } from './worldview.js';
 import { SKY } from './terrain.js';
 import { groundProgramBatch, prepareGroundPrograms } from './tiles.js';
 import { latePrograms } from './late-programs.js';
-import { breather } from './breathe.js';
+import { breather, inPauses } from './breathe.js';
 import { nearby, warmPrograms, warmRest, within } from './program-warmup.js';
 import { warmAudio } from './audio-warmup.js';
 import { guardPrograms } from './program-guard.js';
@@ -145,15 +145,13 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // built below. Light counts are part of every program key, so this pass has a dark pair of the firelights Roam
     // adds (fire-fx.js keeps them in the scene, dark, while nothing burns). Programs are made when warmFor is called.
     predicted = lightingSettled ? !!lightingSettled.value : gfxPath(tier, preferGPU(), location.search) !== null;
-    const firelights = makeFirelights();
-    scene.add(...firelights);
+    scene.userData.firelights = makeFirelights(); // fire-fx.js takes them over
+    scene.add(...scene.userData.firelights);
     programs = guardPrograms(renderer);
     warmFor(predicted, { x: sx, z: sz, radius: 400 });
     // Open the city once the starting blocks are built. More distant meshes stream during play.
     await view.ready(sx, sz, 250, { farLimit: 350, pictures: false });
     warmFor(predicted, { x: sx, z: sz, radius: 400 });
-    await new Promise(resolve => setTimeout(resolve, 0));
-    scene.remove(...firelights);
     performance.mark('cta:city-built');
     onProgress(.92);
   } catch (cause) {
@@ -193,10 +191,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       embedded: { onExit: (message) => roam?.endGolf(message) },
     });
     await pause();
-    const player = new Roam({ world, scene, camera, renderer, view, input, hud: roamHud, touch, game, quality, tier, name: 'Guest', inSteps: true });
-    for (const _ of player.steps) await pause();
-    player.steps = null;
-    roam = player;
+    roam = await inPauses(Roam.inSteps({ world, scene, camera, renderer, view, input, hud: roamHud, touch, game, quality, tier, name: 'Guest' }), pause);
     // Second pass, while the frame pipeline finishes starting: what Roam added (player, vehicles, people, effects).
     // The street's close-up people (hair cards, faces, outfits; people.js) are otherwise made in the first frame, whose
     // programs then link one by one there. Made now, they link in this pass with the rest.

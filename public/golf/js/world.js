@@ -102,7 +102,7 @@ import { likelyStyles } from './neighbour-style.js';
 import { readMapFiles, sampleGrid, WorldLoadError } from './map-files.js';
 import { SurfaceTiles } from './surface-tiles.js';
 export { WorldLoadError, loadScenicHeight } from './map-files.js';
-import { breather } from './breathe.js';
+import { inPauses } from './breathe.js';
 
 /** Load the entire shared city using the map release named by the game page. */
 export async function loadCityWorld(dataUrl, onProgress, fetchImpl) {
@@ -154,6 +154,8 @@ function treeGrid(trees) {
 // Scratch deck coordinates for the bridge queries below; each reads it before anything else can write it.
 const AT = { along: 0, across: 0 };
 
+const LATER = Symbol('set up in steps');
+
 export class World {
   /**
    * @param {object} course parsed course.json
@@ -163,6 +165,18 @@ export class World {
    * @param {Uint8Array|null} [surfaceInner] data v2: the course's finer surface grid (course.surfaceInner)
    */
   constructor(course, heights, surface, trees, surfaceInner = null) {
+    if (course === LATER) return; // inSteps
+    for (const _ of this.setUp(course, heights, surface, trees, surfaceInner));
+  }
+
+  /** The same world, made in steps the loading screen can pause between; returned after the last. */
+  static *inSteps(...args) {
+    const world = new World(LATER);
+    yield* world.setUp(...args);
+    return world;
+  }
+
+  *setUp(course, heights, surface, trees, surfaceInner = null) {
     course = withCalhounSite(applyResidentialStreetSurvey(course, surface));
     course = withResidentialPhotoFits(withEleventhGreen(course));
     course = withCherryFirstChristian(course);
@@ -175,6 +189,7 @@ export class World {
     course = withGrandDrivePhotoFits(course, surface);
     course = withSupercenterSite(course, surface);
     course = withLocustYard(withCherryExchange(course));
+    yield;
     this.course = withWashingtonSites(withLocalVenues(normalizeCivicPlaces(course), pointInPolygon));
     this.course = withSouthFronts(withCivicBlock(this.course));
     for (const building of this.course.buildings ?? []) {
@@ -194,9 +209,13 @@ export class World {
       const downtown = withWashingtonGround(grid, this.course, civicGround(grid, this.course, laundry, pointInPolygon));
       return withBarnabasGround(grid, this.course, downtown, pointInPolygon);
     };
+    yield;
     this.surface = surveyedGround(course.surface, surface);
+    yield;
     this.surfaceInner = surfaceInner && course.surfaceInner ? surveyedGround(course.surfaceInner, surfaceInner) : null;
+    yield;
     alignSurvey(this.course, this.surface, pointInPolygon, heights);
+    yield;
     const outlines = new Map(this.course.buildings?.map(b => [b.id, b.poly])); // as the ground map has them
     if (this.course.buildings) this.course.buildings = this.course.buildings.map(b => {
       if (b.id === 924 && b.kind === 'school' && !b.campusExterior &&
@@ -210,7 +229,9 @@ export class World {
     fitEastonBlocks(this.course);
     greenStreet(this.course, this.surface, pointInPolygon);
     fitSouthHomes(this.course);
+    yield;
     fitStreetViewBlocks(this.course);
+    yield;
     fitDaleNeighbors(this.course);
     fitThompsonHomes(this.course);
     fitDaleDrive(this.course);
@@ -228,6 +249,7 @@ export class World {
     fitFairwayFronts(this.course);
     fitLowerThompson(this.course);
     fitNorthHighwaySites(this.course);
+    yield;
     fitBlackhawkVerges(this.course);
     fitTomahawkYards(this.course);
     fitClubVerges(this.course);
@@ -255,18 +277,24 @@ export class World {
     fitShawneeGardens(this.course);
     fitBlackhawkGardens(this.course);
     fitArcadiaGardens(this.course);
+    yield;
     likelyStyles(this.course); // neighbour-style.js: finishes for the buildings no photo shows, after every survey and photo pass
     // Outlines the photo passes corrected or added: reconcileSurveyLots (survey-alignment.js) redraws the ground map there.
     const redrawn = this.course.buildings?.filter(b => b.poly && outlines.get(b.id) !== b.poly);
     if (redrawn?.length) this.course.redrawnLots = redrawn.map(b => ({ id: b.id, from: outlines.get(b.id) ?? null }));
+    yield;
     this.surface = reconcileSurveyLots(this.course, course.surface, this.surface, pointInPolygon, this.surface !== surface);
+    yield;
     this.surfaceInner = reconcileSurveyLots(this.course, course.surfaceInner, this.surfaceInner, pointInPolygon, this.surfaceInner !== surfaceInner);
+    yield;
     addCivicParking(this.course);
     withRailCorridor(this.course); // train-corridor.js (trains agent): the CPKC main and siding through town (OSM); trees off the track
     withRoadSurvey(this.course); // road-survey.js (roads agent): photo-surveyed markings, paving and kerbs; gravel lots
     withKerbParking(this.course); // kerb-parking.js: downtown parking lanes from the street photos, after every street survey
+    yield;
     correctPhotoTrees(this.course); // dec21b-trees.js: scanned trees checked against the street photos; last, so other modules' trees keep their ids
     const planted = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
+    yield;
     // dec21b-trees.js: the survey called too many broadleaf trees conifers, and marked some on driveways.
     // veg-crown-survey.js: it took poles and roof edges for trees and gave many crowns too small a radius
     const vegetation = trueCrowns(this.course, clearSurveyedDrives(this.course, settleUnseenConifers(this.course, planted)));
@@ -274,6 +302,7 @@ export class World {
     clearWetTrees(this.trees, this.course.surface, this.surface); // land-water.js
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
     this.treeSourceIds = vegetation.treeSourceIds;
+    yield;
     applyPavingSurvey(this); // paving-survey.js: traced lots, lanes, walks and drives, once the buildings and trees are settled
     // The traced drives are new: a return at the end of one was a parked car too, or a crown whose trunk stands beside it.
     const settled = clearSurveyedDrives(this.course, { trees: this.trees, treeSourceIds: this.treeSourceIds });
@@ -289,6 +318,7 @@ export class World {
         this._bridgesByRoad.set(road, decks);
       }
     }
+    yield;
     const { inner, outer } = course.height;
     this._inner = inner;
     this._outer = outer;
@@ -642,10 +672,7 @@ export function assembleWorld(files) {
   for (;;) { const { done, value } = steps.next(); if (done) return value; }
 }
 
-export async function assembleWithPauses(files, pause = breather()) {
-  const steps = assembleSteps(files);
-  for (;;) { const { done, value } = steps.next(); if (done) return value; await pause(); }
-}
+export const assembleWithPauses = (files) => inPauses(assembleSteps(files));
 
 function* assembleSteps({ data, inner, expansions, areas }) {
   const downloaded = data;
@@ -678,5 +705,5 @@ function* assembleSteps({ data, inner, expansions, areas }) {
   if (data.course.outerSouthAtlas) southWorkshops(data.course, data.surface, pointInPolygon);
   yield;
   if (data.surface !== downloaded.surface) ownGround(data.surface);
-  return new World(data.course, data.heights, data.surface, data.trees, inner);
+  return yield* World.inSteps(data.course, data.heights, data.surface, data.trees, inner);
 }

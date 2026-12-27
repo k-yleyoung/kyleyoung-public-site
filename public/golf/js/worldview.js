@@ -969,13 +969,15 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const left = lead.jumped && drawnBefore ? 1 : buildGeometry(lowEnd ? 4 : 6, spare);
     const quiet = trees.prepare?.(lead.x, lead.z, updatedAt + spare) !== false && !left;
     if (quiet && quietWork.length && quietWork[0](performance.now() + 1)) quietWork.shift();
-    feed.step(updatedAt - arrivedAt < 3000 ? 4 : 1);
+    feed.step(filling ? 16 : updatedAt - arrivedAt < 3000 ? 4 : 1);
+    filling &&= feed.waits(300);
     base.update(dt, probe, time);
     trees.update(camera ?? probe, time, 8);
     airport.update(dt, camera ?? probe, time);
     airfield.update(camera ?? probe, time);
   }
 
+  let filling = false; // the loading frames send the first pictures up: nobody sees them yet, so more at a time
   // `pictures` false: the frames that follow send the ground's pictures up (`uploading`), instead of all of them at once now.
   function ready(x, z, radius = 250, { farLimit = Infinity, pictures = true } = {}) {
     return new Promise((resolve) => {
@@ -999,7 +1001,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
         const now = performance.now(), drawing = now - updatedAt < 250;
         if (drawing && feed.waits(radius) && now - builtAt < 1500) { setTimeout(step, 4); return; }
         // Behind the loading screen nothing is drawn yet.
-        if (!drawing) { feed.flush(pictures); trees.refill(x, z); }
+        if (!drawing) { feed.flush(pictures); trees.refill(x, z); filling = !pictures; }
         terrain.update(x, z, 0, groundRadius);
         resolve();
       };

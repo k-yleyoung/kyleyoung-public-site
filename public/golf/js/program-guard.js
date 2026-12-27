@@ -29,7 +29,8 @@ export function programsSettled(renderer) {
 }
 
 const SHARE_MS = 100;    // about how long the driver may be busy with one frame's share
-const PAGE_MS = 45;      // the page's own time for a share behind the loading screen (buffers and pictures go up in it)
+const PAGE_MS = 50;      // the page's time for a share behind the loading screen (buffers and pictures go up in it), or as
+                         // long as the rest of the frame took: a slow phone needs fewer frames that way
 const MOST = 64;
 const EARLY = 29;       // the camera layer of the draws before the first frame
 
@@ -60,7 +61,8 @@ export function guardPrograms(renderer) {
   const push = programs.push;
   const waiting = [];
   const linking = new Set(); // found still linking in this frame
-  let drawing = false;
+  const wanted = new Set();  // left out of a frame before their first use
+  let drawing = false, rationed = false; // in a draw; in one that the ration is for
   const guard = { skipped: 0, progress: 0, early: 0, made: 0, frames: 0 };
 
   const watch = (program) => {
@@ -68,6 +70,8 @@ export function guardPrograms(renderer) {
     if (getUniforms.guarded) return;
     const guarded = function () {
       if (drawing) {
+        // With a ration even a linked program's first use is a question the driver may answer late: turn() asks it.
+        if (rationed) { wanted.add(this); throw LINKING; }
         if (!linking.has(this) && !this.isReady()) linking.add(this); // each asking is a trip to the driver: once a frame
         if (linking.has(this)) throw LINKING;
       }
@@ -86,7 +90,7 @@ export function guardPrograms(renderer) {
   // The ration. `seen`: what has been drawn once, per object (a material, or a Set of materials with their targets).
   const gl = renderer.getContext?.();
   const seen = new WeakMap(), pipelines = guard.pipelines = new Set(), layouts = new WeakMap(), formats = new WeakMap();
-  let mode = '', eye = null, share = 2, fresh = 0, drawnNow = 0, omitted = 0, fence = null, fenceAt = 0, askedAt = 0, weighed = false, frameAt = 0;
+  let mode = '', eye = null, share = 2, fresh = 0, drawnNow = 0, omitted = 0, fence = null, fenceAt = 0, askedAt = 0, weighed = false, frameAt = 0, frameMs = 0, drawMs = 0;
 
   const format = () => {
     const target = renderer.getRenderTarget();
@@ -108,7 +112,7 @@ export function guardPrograms(renderer) {
     set.add(group ? `${material.id} ${group.start}` : material.id);
     seen.set(object, set);
   };
-  const spent = () => fence !== null || fresh >= share || (mode === 'load' && performance.now() - frameAt > PAGE_MS);
+  const spent = () => fence !== null || fresh >= share || (mode === 'load' && drawMs > Math.max(PAGE_MS, frameMs));
   /** May this first draw go ahead? In play also when it needs no new pipeline. */
   const allowed = (geometry, material, object) => {
     if (!spent()) return true;
@@ -139,6 +143,8 @@ export function guardPrograms(renderer) {
       if (first && mode !== 'whole' && !allowed(geometry, material, object)) return void guard.skipped++;
     }
     drawing = true;
+    rationed = !!mode && camera === eye;
+    const from = first ? performance.now() : 0;
     try {
       draw.call(this, camera, scene, geometry, material, object, group);
       if (first) drawn(geometry, material, object, group);
@@ -146,7 +152,8 @@ export function guardPrograms(renderer) {
       if (error !== LINKING) throw error;
       if (geometry.drawRange?.count !== 0) guard.skipped++;
     } finally {
-      drawing = false;
+      drawing = rationed = false;
+      if (first) drawMs += performance.now() - from;
     }
   };
 
@@ -223,22 +230,27 @@ export function guardPrograms(renderer) {
     gl.flush();
   };
   /**
-   * Before each frame: may one be drawn? Behind the loading screen not while the driver is at the last share. It is idle
-   * otherwise, so the questions about programs that have linked (their first use) are asked now, for a few ms.
+   * Before each frame: may one be drawn? Behind the loading screen not while the driver is at the last share. When it is
+   * idle, the programs the last frame lacked take their first use now if they have linked, for a few ms.
    */
   guard.turn = () => {
     const free = reached();
-    if (mode === 'load') {
-      if (!free) return false;
-      const end = performance.now() + 12;
-      for (const program of programs) {
+    if (mode === 'load' && !free) return false;
+    if (free && mode) {
+      const end = performance.now() + (mode === 'load' ? 12 : 3);
+      const list = mode === 'load' ? new Set([...wanted, ...programs]) : wanted; // all that was handed over will be needed
+      for (const program of list) {
+        if (program.getUniforms.guarded) {
+          if (!program.isReady()) continue;
+          program.getUniforms();
+        }
+        wanted.delete(program);
         if (performance.now() > end) break;
-        if (program.getUniforms.guarded && program.isReady()) program.getUniforms();
       }
     }
     frameAt = performance.now();
     guard.frames++;
-    fresh = drawnNow = omitted = 0;
+    fresh = drawnNow = omitted = drawMs = 0;
     linking.clear();
     return true;
   };
@@ -250,6 +262,7 @@ export function guardPrograms(renderer) {
   guard.endFrame = (more = false) => {
     const skipped = guard.skipped;
     guard.skipped = 0;
+    frameMs = performance.now() - frameAt - drawMs;
     linking.clear();
     if (mode && (fresh || (mode === 'load' && drawnNow)) && !fence) mark();
     if (mode === 'load') {
@@ -295,6 +308,7 @@ export function guardPrograms(renderer) {
     clearTimeout(timer);
     early.length = 0;
     delete programs.push;
+    wanted.clear();
     guards.delete(renderer);
   };
   guards.set(renderer, guard);
