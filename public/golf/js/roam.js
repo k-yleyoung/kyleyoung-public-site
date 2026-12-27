@@ -34,6 +34,7 @@ import { HomeLife } from './home-life.js';
 import { DEMO_ID } from './town-progress.js';
 import { StreetJobs } from './street-jobs-view.js';
 import { RoadsideAssist } from './roadside-assist-view.js';
+import { StreetEvents } from './street-events-view.js';
 import { SURFACE, graphicsQuality, saveGraphicsQuality } from './config.js';
 import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR, struckByVehicle } from './avatar.js';
 import { readPad, PadEdges, firstPad } from './gamepad.js';
@@ -383,6 +384,7 @@ export class Roam {
     this.flight = new RiverAir(this);
     this.streetJobs = new StreetJobs(this);
     this.roadside = new RoadsideAssist(this);
+    this.streetEvents = new StreetEvents(this);
     try { this.destruct = new DestructionView(this); } catch (err) { console.error('Destruction is off:', err); } // destruct-view.js
     if (this.destruct) this.systems.traffic.setBreakables((v) => this.destruct.near(v)); // traffic and police cars too
     try { this.blaze = new FireSystem(this); } catch (err) { console.error('Fire is off:', err); } // fire-system.js
@@ -693,6 +695,7 @@ export class Roam {
     this.stepCircuit(dt);
     this.streetJobs?.step(dt);
     this.roadside?.step(dt);
+    this.streetEvents?.step(dt); // street-events-view.js: random moments on the street
     this.blaze?.step(dt);
     this.trains?.step(dt); // train-roam.js: scheduled trains, crossings, riders, train collisions
     this.sweepVehicles(dt);
@@ -926,7 +929,7 @@ export class Roam {
         // Thrown: up and along the car's path, the harder the hit the further.
         if (q) (this.flung ??= new Map()).set(q.id, { t: this.time, up: 2.5 + h.speed * .3,
           vx: (h.dir?.[0] ?? 0) * h.speed * .85, vz: (h.dir?.[1] ?? 0) * h.speed * .85, at: this.time });
-        this.reportHeat(h.speed >= 12 ? 'kill' : 'hitPed');
+        if (h.speed >= 12 || !this.streetEvents?.culprit(h.id)) this.reportHeat(h.speed >= 12 ? 'kill' : 'hitPed');
         // Contract fields (kind, damage, weapon, point, from) plus the collision details.
         this.emit('hit', { by: 'me', target: 'ped', id: h.id, speed: h.speed, vehicleId: v.id,
           kind: 'ped', damage: vehicleHitDamage(h.speed), weapon: 'vehicle', point, from, intense: h.speed >= 12 });
@@ -1445,7 +1448,7 @@ export class Roam {
       gunplay.recordHit(this.pedHits, h.id, h.part, from, h.point, this.time);
       kill = r.kill;
       if (kill) this.adrenalineHeal(12);
-      this.reportHeat(kill ? 'kill' : 'hitPed');
+      if (kill || !this.streetEvents?.culprit(h.id)) this.reportHeat(kill ? 'kill' : 'hitPed'); // stopping a thief is no crime
     } else if (!remote && h.kind === 'vehicle') {
       let v = this.vehicles.get(h.id) ?? this.systems.police.units.find((u) => u.id === h.id)?.vehicle ?? null;
       // A shot traffic car's driver reacts and only a car shot to a wreck is taken over (only the host owns traffic).
@@ -2174,6 +2177,7 @@ export class Roam {
     if (plane) out.push(plane);
     if (this.town?.parkPassport) out.push(...this.town.parkPassport.nearby(p));
     if (this.roadside) out.push(...this.roadside.candidates());
+    if (this.streetEvents) out.push(...this.streetEvents.candidates());
     if (this.trains) out.push(...this.trains.candidates()); // train-roam.js: climb on, climb down, take the controls
     if (this.homes) out.push(...this.homes.candidates()); // home-life.js
     const job = this.firstTeeCandidate();
@@ -2236,6 +2240,7 @@ export class Roam {
     else if (t.kind === 'plane') this.flight?.board();
     else if (t.kind === 'postcard') this.postcards.interact();
     else if (t.kind === 'roadside') this.roadside?.interact(t.id);
+    else if (t.kind === 'street-event') this.streetEvents.interact();
     else if (t.kind === 'train') this.trains?.interact(t.target); // train-roam.js
     else if (t.kind === 'register') this.startRegister();
     else if (t.kind === 'armory') this.openArmory();
@@ -2697,6 +2702,7 @@ export class Roam {
     if (authoritative) this.ems?.context(ctx); // ems-system.js: ambulances and the cab, sirens that clear the road
     if (authoritative) this.blaze?.context?.(ctx); // fire-system.js: fire engines, sirens that clear the road
     if (authoritative) this.together?.race.field.context(ctx); // race-field.js: rivals in a street race
+    if (authoritative) this.streetEvents?.context(ctx); // a car the police are after
     return ctx;
   }
 
@@ -3048,7 +3054,9 @@ export class Roam {
     const help = jobVisible && (!mainJob || mainJob.personalRoute) ? this.roadside?.objective() : null;
     const first = !mainJob && jobVisible ? this.firstTeeObjective() : null;
     const atBoard = first && !this.teeFavor.unlocked && first.distance < 10 && this.target?.kind !== 'roadside';
-    const job = help && ((!mainJob && !atBoard) || help.active || help.result) ? help : mainJob ?? first;
+    const event = jobVisible ? this.streetEvents?.objective() : null;
+    const job = event && (event.active || event.result || !mainJob) ? event
+      : help && ((!mainJob && !atBoard) || help.active || help.result) ? help : mainJob ?? first;
     this.updateHud(dt, job);
     const a = this.avatar;
     const look = this.cityLook;
@@ -3171,6 +3179,7 @@ export class Roam {
     }
     this.streetJobs?.render(people, fx, fz, jobVisible, v);
     this.roadside?.render(people, fx, fz, jobVisible);
+    this.streetEvents?.render(people, fx, fz, jobVisible);
     this.emit('draw-people', people); // other players (roam-net.js)
     people.end();
     // Vehicles.

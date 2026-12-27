@@ -1039,6 +1039,7 @@ export class CarTheft {
   decorate(s) {
     const id = s?.id;
     if (typeof id === 'number') {
+      this.roam.streetEvents?.decorate(s); // street-events-view.js: two people fighting
       if (!this.owners.length && !this.net.fists.size) return s;
       const r = this.roam;
       let since = null;

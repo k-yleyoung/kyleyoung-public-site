@@ -2,9 +2,10 @@
 // trains) on the real city in plain Node, without a browser. A busy downtown minute with a police chase, fixed random
 // seed and fixed clock, so two versions of the code can be compared step by step.
 //
-//   node tools/golf/sim-bench.mjs [root] [--scene walk|chase|players|race] [--seconds 60] [--trace file] [--times file] [--profile] [--shapes]
+//   node tools/golf/sim-bench.mjs [root] [--scene walk|chase|players|race|events] [--seconds 60] [--trace file] [--times file] [--profile] [--shapes]
 //
 // The race scene is the chase with seven rivals (race-field.js) racing round the same streets: compare it with chase.
+// The events scene is the walk with one street event after another (street-events-view.js), each for ten seconds.
 // root is a checkout or an unpacked `git archive` with public/golf/{js,vendor,data2} and tests/golf/three-*.mjs.
 // Prints CPU and elapsed milliseconds per step (average, median, slowest 1 %, slowest) as one JSON line. --trace writes
 // every car, person, police car and vehicle position each half second: equal files mean equal behaviour. --times writes
@@ -87,7 +88,8 @@ roam.avatar.y = world.heightAt(...LOOP[0]);
 roam.syncFromAvatar();
 roam.cam.yaw = Math.PI;
 
-if (scene !== 'walk') {
+const onFoot = scene === 'walk' || scene === 'events';
+if (!onFoot) {
   const car = roam.addVehicle(newVehicle('car', LOOP[0], Math.PI, { id: 'bench:car', colour: 0x225588 }));
   car.driver = 'me';
   core.transition(roam.player, 'vehicle');
@@ -150,6 +152,29 @@ if (scene === 'race') {
   });
 }
 
+// Street events back to back: how often each kind found a place, and what it had come to after ten seconds.
+const staged = {};
+if (scene === 'events') {
+  const { STREET_EVENTS } = await js('street-events.js'), kinds = Object.keys(STREET_EVENTS), events = roam.streetEvents;
+  let n = 0, asked = null, since = 0;
+  roam.on('tick', () => {
+    const { moment } = events;
+    if (moment) {
+      if (asked) { staged[asked].begun++; asked = null; }
+      staged[moment.spec.id].after = moment.phase;
+      if (moment.age > 10 && !moment.over) moment.lost('');
+      since = 0;
+      return;
+    }
+    if (++since % 6) return;
+    if (asked && staged[asked].tries++ >= 12) asked = null;
+    asked ??= kinds[n++ % kinds.length];
+    staged[asked] ??= { tries: 0, begun: 0, after: '' };
+    events.tries = [asked];
+    events.clock.wait = 0;
+  });
+}
+
 let goal = 1, still = 0, from = [0, 0];
 /** Boxed in by the police or against a wall for three seconds: carry on from the next corner, so the chase lasts. */
 function unstick() {
@@ -188,7 +213,7 @@ const state = () => {
 const steps = (n, times, trace, from = 0) => {
   for (let k = 0; k < n; k++) {
     clock += DT * 1000;
-    if (scene !== 'walk') {
+    if (!onFoot) {
       if ((k + from) % 600 === 0) roam.setHeat(3);
       roam.player.health = 100; // the chase goes on for the whole run
       const v = roam.myVehicle(); if (v) { v.health = 100; v.wrecked = false; }
@@ -221,7 +246,7 @@ const summary = (list) => {
 };
 console.log(JSON.stringify({ scene, steps: times.cpu.length, cars: systems.traffic.cars.length, peds: systems.peds.peds.length, police: systems.police.units.length, vehicles: roam.vehicles.size,
   mode: roam.player.mode, at: [Math.round(roam.player.x), Math.round(roam.player.z)], cpu: summary(times.cpu), wall: summary(times.wall),
-  ...(trace ? { trace: createHash('sha1').update(JSON.stringify(trace)).digest('hex').slice(0, 12) } : {}) }));
+  ...(scene === 'events' ? { staged } : {}), ...(trace ? { trace: createHash('sha1').update(JSON.stringify(trace)).digest('hex').slice(0, 12) } : {}) }));
 if (traceTo) await writeFile(traceTo, trace.map((rows, i) => rows.map((r) => i + ' ' + r).join('\n')).join('\n'));
 if (timesTo) await writeFile(timesTo, JSON.stringify(times));
 // Objects of one family with different property lists make the engine throw away and redo its optimised code.

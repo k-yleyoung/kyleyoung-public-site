@@ -108,6 +108,29 @@ function even(pts, step) {
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** Each point of the line towards the smoothest place between its neighbours, and back inside the road. */
+function bendPass(line, middle, lo, hi, smooth) {
+  const n = line.length;
+  for (let i = 2; i < n - 2; i++) {
+    if (!smooth[i]) continue;
+    const p = line[i], a = line[i - 1], b = line[i + 1], aa = line[i - 2], bb = line[i + 2];
+    for (const k of [0, 1]) p[k] += 0.7 * ((0.8 * (4 * (a[k] + b[k]) - aa[k] - bb[k])) / 6 + 0.1 * (a[k] + b[k]) - p[k]);
+    let best = Infinity, at = i, u = 0;
+    for (let j = Math.max(1, i - 3); j <= Math.min(n - 1, i + 4); j++) {
+      const [ax, az] = middle[j - 1], dx = middle[j][0] - ax, dz = middle[j][1] - az;
+      const t = clamp(((p[0] - ax) * dx + (p[1] - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      const d = (ax + dx * t - p[0]) ** 2 + (az + dz * t - p[1]) ** 2;
+      if (d < best) { best = d; at = j; u = t; }
+    }
+    const [ax, az] = middle[at - 1], dx = middle[at][0] - ax, dz = middle[at][1] - az, x = ax + dx * u, z = az + dz * u;
+    const side = Math.sign(dx * (p[1] - z) - dz * (p[0] - x)) * Math.sqrt(best), keep = clamp(side, lo[i], hi[i]);
+    if (Math.abs(side) > 1e-6 && keep !== side) {
+      if (Math.sign(keep) === Math.sign(side)) { p[0] = x + (p[0] - x) * (keep / side); p[1] = z + (p[1] - z) * (keep / side); }
+      else { const l = hypot(dx, dz) || 1; p[0] = x - dz / l * keep; p[1] = z + dx / l * keep; }
+    }
+  }
+}
+
 /**
  * The line good drivers take round a course: to the right on the straights, where traffic comes the other way, and
  * the whole width of the road through the corners. It starts BACK metres before the start line.
@@ -116,7 +139,13 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
  * @returns {{pts, cum, step, bends, hold, room, gates: number[], finish: number}} room: metres free on the right and
  *   on the left of the line at each point; gates: how far along the line each gate stands
  */
-export function raceLine(plan, holdAt = () => 1) {
+export function raceLine(plan, holdAt) {
+  const work = lineWork(plan, holdAt);
+  for (;;) { const { done, value } = work.next(); if (done) return value; }
+}
+
+/** The same, a little at a time: each next() is a fraction of a millisecond, for a line laid while the game goes on. */
+export function* lineWork(plan, holdAt = () => 1) {
   const first = plan.gates[0], street = plan.route ?? plan.gates.map((g) => g.pos);
   const back = [first.pos[0] - first.forward[0] * BACK, first.pos[1] - first.forward[1] * BACK];
   // Past the finish: the run-off, or round again from the first bend beyond it.
@@ -132,6 +161,7 @@ export function raceLine(plan, holdAt = () => 1) {
     roadAt(streets, middle[i][0], middle[i][1], road);
     hi[i] = Math.max(0.3, road.half - EDGE);
     lo[i] = road.oneway || hi[i] < 1.4 ? -hi[i] : Math.min(hi[i] - 0.4, 0.5);
+    if (i % 48 === 47) yield;
   }
   const span = Math.round(12 / LINE_STEP), reach = Math.round(CORNER / LINE_STEP), corner = new Uint8Array(n);
   for (let i = span; i < n - span; i++) {
@@ -145,31 +175,14 @@ export function raceLine(plan, holdAt = () => 1) {
     if (corner[i] || hi[i] !== hi[i - 1] || Math.abs(wrap(heading[i + 1] - heading[i - 1])) > 0.01) smooth.fill(1, Math.max(2, i - reach), Math.min(n - 2, i + reach));
   }
 
-  // Bend the line as little as the road allows: each point moves towards the smoothest place between its neighbours
-  // and is put back inside the road.
+  // Bend the line as little as the road allows.
   const line = middle.map(([x, z], i) => {
     const side = (lo[i] + hi[i]) / 2;
     return [x + Math.cos(heading[i]) * side, z + Math.sin(heading[i]) * side];
   });
-  for (let pass = 0; pass < PASSES; pass++) {
-    for (let i = 2; i < n - 2; i++) {
-      if (!smooth[i]) continue;
-      const p = line[i], a = line[i - 1], b = line[i + 1], aa = line[i - 2], bb = line[i + 2];
-      for (const k of [0, 1]) p[k] += 0.7 * ((0.8 * (4 * (a[k] + b[k]) - aa[k] - bb[k])) / 6 + 0.1 * (a[k] + b[k]) - p[k]);
-      let best = Infinity, at = i, u = 0;
-      for (let j = Math.max(1, i - 3); j <= Math.min(n - 1, i + 4); j++) {
-        const [ax, az] = middle[j - 1], dx = middle[j][0] - ax, dz = middle[j][1] - az;
-        const t = clamp(((p[0] - ax) * dx + (p[1] - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-        const d = (ax + dx * t - p[0]) ** 2 + (az + dz * t - p[1]) ** 2;
-        if (d < best) { best = d; at = j; u = t; }
-      }
-      const [ax, az] = middle[at - 1], dx = middle[at][0] - ax, dz = middle[at][1] - az, x = ax + dx * u, z = az + dz * u;
-      const side = Math.sign(dx * (p[1] - z) - dz * (p[0] - x)) * Math.sqrt(best), keep = clamp(side, lo[i], hi[i]);
-      if (Math.abs(side) > 1e-6 && keep !== side) {
-        if (Math.sign(keep) === Math.sign(side)) { p[0] = x + (p[0] - x) * (keep / side); p[1] = z + (p[1] - z) * (keep / side); }
-        else { const l = hypot(dx, dz) || 1; p[0] = x - dz / l * keep; p[1] = z + dx / l * keep; }
-      }
-    }
+  for (let pass = 1; pass <= PASSES; pass++) {
+    bendPass(line, middle, lo, hi, smooth);
+    if (pass % 4 === 0) yield;
   }
 
   const pts = even(line, LINE_STEP), m = pts.length, cum = new Array(m);
@@ -191,6 +204,7 @@ export function raceLine(plan, holdAt = () => 1) {
     const side = (pts[i][0] - middle[near][0]) * Math.cos(heading[near]) + (pts[i][1] - middle[near][1]) * Math.sin(heading[near]);
     room[0][i] = Math.max(0, hi[near] - side);
     room[1][i] = Math.max(0, hi[near] + side);
+    if (i % 64 === 63) yield;
   }
   const gates = [];
   let from = 0, reachTo = BACK + 40;

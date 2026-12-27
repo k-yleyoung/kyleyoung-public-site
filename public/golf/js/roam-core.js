@@ -29,7 +29,7 @@ export const REGEN_RATE = 12;
 
 /** How close (metres) the player must be to use each kind of target. Vehicles: from the body's outline. */
 export const REACH = Object.freeze({ vehicle: 1.8, door: 2.2, golf: 3, exit: 1.2 });
-const PRIORITY = { mission: -3, roadside: 0, shelter: 0, activity: 0, golf: 0, range: 0, putting: 0, exit: 0, register: 0, armory: 0, ride: 0, vehicle: 1, door: 2 };
+const PRIORITY = { mission: -3, 'street-event': -1, roadside: 0, shelter: 0, activity: 0, golf: 0, range: 0, putting: 0, exit: 0, register: 0, armory: 0, ride: 0, vehicle: 1, door: 2 };
 
 export const MOUSE_SENS = 0.0025; // rad per pixel
 export const TOUCH_SENS = 0.006; // rad per pixel
@@ -148,7 +148,7 @@ function promptFor(c) {
     case 'elevator':
     case 'activity':
     case 'shelter':
-    case 'roadside':
+    case 'roadside': case 'street-event':
     case 'moonlight':
     case 'boat':
     case 'plane':

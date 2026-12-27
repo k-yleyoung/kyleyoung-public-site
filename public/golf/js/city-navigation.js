@@ -1,5 +1,7 @@
 // Shortest paths follow the mapped road geometry, with one-way restrictions for driving.
 const metres = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+import { drivableStreets } from './drivable-streets.js';
+
 export const distanceText = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m');
 const REUSE_DISTANCE = 18;
 const STREET_CORRIDOR = 9;
@@ -144,6 +146,50 @@ export class CityNavigation {
     return best;
   }
 
+  /**
+   * The way ahead along the streets from the one nearest (x, z), for `metres`: straight on at most junctions, sometimes
+   * into a side street (`turn`: how readily, 0 to 1), never back. `against`: one-way streets do not matter.
+   * @returns {{pts: number[][], ways: Set<number>, length: number}} pts from the point on that street on
+   */
+  ahead(x, z, heading, metresLong, { turn = 0, rng = Math.random, against = false } = {}) {
+    const from = this.snap([x, z]);
+    if (!from) return null;
+    const { segment } = from, a = this.nodes[segment.a], b = this.nodes[segment.b], fx = Math.sin(heading), fz = -Math.cos(heading);
+    const along = (b[0] - a[0]) * fx + (b[1] - a[1]) * fz >= 0 || (segment.oneWay && !against);
+    let last = along ? segment.a : segment.b, at = along ? segment.b : segment.a;
+    const pts = [from.pos], ways = new Set([segment.way.id]);
+    let length = 0;
+    for (let n = 0; n < 400; n++) {
+      const p = this.nodes[at], q = pts.at(-1), leg = metres(p, q);
+      if (leg > 0.01) { pts.push(p); length += leg; }
+      if (length >= metresLong) break;
+      const o = this.nodes[last], len = metres(o, p) || 1, dx = (p[0] - o[0]) / len, dz = (p[1] - o[1]) / len;
+      let best = null, most = -Infinity;
+      for (const s of this.around(at)) {
+        const next = s.a === at ? s.b : s.a;
+        if (next === last || next === at || (s.oneWay && s.b === at && !against)) continue;
+        const e = this.nodes[next], cos = ((e[0] - p[0]) * dx + (e[1] - p[1]) * dz) / (s.len || 1);
+        if (cos < -0.35) continue;
+        const score = cos + turn * 3 * rng();
+        if (score > most) { most = score; best = [next, s]; }
+      }
+      if (!best) break;
+      last = at;
+      [at] = best;
+      ways.add(best[1].way.id);
+    }
+    return { pts, ways, length };
+  }
+
+  /** The street segments that meet at a node. */
+  around(id) {
+    if (!this.touching) {
+      this.touching = this.nodes.map(() => []);
+      for (const s of this.segments) { this.touching[s.a].push(s); this.touching[s.b].push(s); }
+    }
+    return this.touching[id];
+  }
+
   between(start, finish) {
     const from = this.snap(start),
       to = this.snap(finish);
@@ -218,4 +264,12 @@ export class CityNavigation {
     this.last = { x, z, end: destination.slice(0, 2), value };
     return value;
   }
+}
+
+const streets = new WeakMap();
+/** The city's drivable streets, worked out once for everything that finds a way along them. */
+export function cityStreets(world) {
+  let nav = streets.get(world);
+  if (!nav) streets.set(world, nav = new CityNavigation(drivableStreets(world.course.roads)));
+  return nav;
 }
