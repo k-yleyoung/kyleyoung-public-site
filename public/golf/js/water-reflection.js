@@ -39,7 +39,8 @@ vec3 waterBlock(vec3 start, vec3 ray, vec3 sky, float dist) {
     float cover = 1. - smoothstep(58., 74., t);
     vec3 thing;
     if (site.a > 128.) {
-      under = max(under, cover * step(h, 0.));
+      // Shade gathers over the metres of crown overhead: dark in a wood, faint and soft-edged below one tree.
+      under = min(1., under + cover * step(h, 0.) * (1.1 + .17 * n) / 16.);
       // Leaf clusters, thinner towards the rim, top and foot of the crown: ripples blur a silhouette.
       float spray = vnoise((p.xz + p.y * vec2(.74, -.31)) * 1.7), soft = .35 + .03 * t;
       cover *= smoothstep(-.1, soft, h) * (1. - smoothstep(top - soft, top + .15, h)) * smoothstep(.18, .5, spray + site.b / 420.);
