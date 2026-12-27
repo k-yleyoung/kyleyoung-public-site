@@ -11,6 +11,8 @@
 //   fence     1 or -1: wire fence on the parapet of that side, to the right or left from `a` to `b`
 //   piers     parts of the way across; none under the short ones
 //   before, beyond  what the street is on the side of `a` and past `b`, where that differs from the rest of the way
+import { fillRoadNotches } from './road-culverts.js';
+
 const DATUM = 189.97;
 const deck = (...rows) => rows.map(([t, y]) => [t, +(y + DATUM).toFixed(2)]);
 
@@ -86,6 +88,10 @@ export const STREET_BANKS = Object.freeze([
   { street: 'service', crown: 3.5, slope: .3, line: [[193, -1802.3, 56.1], [201, -1814.4, 56.2], [206, -1821.4, 56.4], [210.6, -1828, 56.6]] },
 ]);
 
+// Streets in town over a creek in a pipe: the scan of the bare ground runs down into the channel and up again, 1 to 1.7 m within
+// 25 m, where the street goes straight on (Woodcrest Drive, photo 5992). Filled like the county roads outside town.
+const CULVERTS = new Set([18569392, 18568502, 1331559238, 966422324]);
+
 /** Load hook, before anything stands on the ground: gives the height grid the banks. Changes `heights`. */
 export function bankStreets(course, heights, table = STREET_BANKS) {
   const { min, scale, inner, outer } = course.height ?? {};
@@ -106,4 +112,5 @@ export function bankStreets(course, heights, table = STREET_BANKS) {
       }
     }
   }
+  fillRoadNotches(heights, outer, min, scale, (course.roads ?? []).filter(({ id }) => CULVERTS.has(id)));
 }
