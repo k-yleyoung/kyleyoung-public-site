@@ -150,3 +150,33 @@ test('circuit medals pay only the newly reached milestones across tabs and reloa
   assert.equal((await finish(reopened, 57_000, 'polk-street-loop')).delta, 100);
   assert.equal(reopened.cash, 300);
 });
+
+test('a rider thrown off has half a minute to get back on; who gets off or takes another vehicle is out', () => {
+  const bike = (x, id = 'mine') => ({ ...carAt(x), id, kind: 'dirtbike' });
+  const thrown = () => {
+    const trial = new CircuitTrial(route(), () => null);
+    trial.start(bike(-1));
+    trial.step(0.2, bike(1));
+    assert.equal(trial.thrown('mine'), true);
+    assert.equal(trial.step(0.2, null), null);
+    return trial;
+  };
+  const back = thrown();
+  for (let t = 0; t < 10; t += 0.5) assert.equal(back.step(0.5, null), null);
+  assert.equal(back.step(0.2, bike(3.5)), null, 'the bike has slid on, and that is no gate and no cheating');
+  assert.equal(back.step(0.2, bike(5)), 'gate');
+  assert.equal(back.step(0.2, bike(9)), 'record');
+  assert.ok(back.lastMs > 10_000, 'the clock ran on: ' + back.lastMs);
+  assert.equal(back.replay, null, 'no ghost of a run with a fall');
+
+  const late = thrown();
+  let event = null;
+  for (let t = 0; t < 40 && !event; t += 0.5) event = late.step(0.5, null);
+  assert.equal(event, 'vehicle');
+  assert.equal(thrown().step(0.2, bike(2, 'another')), 'vehicle');
+  const left = new CircuitTrial(route(), () => null);
+  left.start(bike(-1));
+  left.step(0.2, bike(1));
+  assert.equal(left.step(0.2, null), 'vehicle', 'got off by themselves');
+  assert.equal(left.thrown('mine'), false);
+});

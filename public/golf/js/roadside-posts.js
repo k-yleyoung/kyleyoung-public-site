@@ -130,8 +130,42 @@ export function treesOffStreets(world) {
       break;
     }
   }
-  world.trees = trees;
+  world.trees = treesOffWires(world, trees, stepped, open);
   world.course.steppedTrees = stepped;
+}
+
+// Trees of the scan in a line that the planner strings between its own poles (utility-lines.js) later on: x, z and the way out.
+const IN_LINE = [[-442.7, 200.3, 0, 1.7], [-165.2, 1951.4, 1.7, 0], [283.2, -2683.6, 0, 1.7]];
+
+/** No pole line runs through a trunk: one the scan has in the wires stands beside them. Returns the trees, changed ones in a copy. */
+function treesOffWires(world, trees, stepped, open) {
+  const spans = [], add = ([ax, az], [bx, bz], arm, reach = 70) => {
+    const l = Math.hypot(bx - ax, bz - az);
+    if (l > 2 && l <= reach) spans.push({ ax, az, u: (bx - ax) / l, v: (bz - az) / l, l, arm });
+  };
+  for (const p of world.course.surveyedStreetProps ?? []) if (p?.type === 'pole' && p.prev) add([p.prev.x, p.prev.z], [p.x, p.z], p.profile !== 'pin' && p.profile !== 'low', p.maxSpan);
+  for (const { utilityPoles: row = [] } of world.course.roads) row.forEach((p, i) => i && add(row[i - 1], p, true, 80));
+  // How far the tree (trunk radius as in avatar.js) is from the middle of a span; the wires hang within .2 m of it and, with a crossarm, at 1.02 m.
+  const beside = ({ ax, az, u, v, l }, x, z) => { const t = (x - ax) * u + (z - az) * v; return t > -.2 && t < l + .2 ? (z - az) * u - (x - ax) * v : null; };
+  const hit = (span, x, z, r) => { const d = beside(span, x, z); return d !== null && (Math.abs(d) < .25 + r || (span.arm && Math.abs(Math.abs(d) - 1.02) < .05 + r)); };
+  let out = trees;
+  for (let i = 0; i < trees.length; i += 5) {
+    const x = trees[i], z = trees[i + 1], tall = trees[i + 2];
+    if (tall < 9) continue; // the wires pass over it
+    const r = .07 + .016 * tall, near = spans.filter(({ ax, az, l }) => Math.abs(x - ax) < l + 2 && Math.abs(z - az) < l + 2), on = near.find((span) => hit(span, x, z, r));
+    const way = !on && IN_LINE.find(([a, b]) => Math.hypot(a - x, b - z) < 1);
+    if (!on && !way) continue;
+    const from = on && beside(on, x, z);
+    const steps = on ? [.3, 1.1, 1.7, 2.3].flatMap((d) => [d + r - from, -d - r - from]).sort((a, b) => Math.abs(a) - Math.abs(b)).map((d) => [-on.v * d, on.u * d]) : [[way[2], way[3]], [-way[2], -way[3]]];
+    const at = steps.map(([a, b]) => [x + a, z + b]).find((q) => open(...q) && !near.some((span) => hit(span, ...q, r)));
+    if (!at) continue;
+    if (out === trees) out = trees.slice();
+    [out[i], out[i + 1]] = at;
+    const before = stepped.find((row) => row[2] === x && row[3] === z);
+    if (before) [before[2], before[3]] = [out[i], out[i + 1]];
+    else stepped.push([x, z, out[i], out[i + 1]]);
+  }
+  return out;
 }
 
 /**

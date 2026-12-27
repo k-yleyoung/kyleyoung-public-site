@@ -5,7 +5,6 @@
 // the same clock face the phone shows. A player's own sky choice (roam.js `sky`) never reaches it.
 
 import { gameClock } from './phone-core.js';
-import { hypot } from './object-shape.js';
 
 /** Sunday first. The town's clock starts at noon on a Friday, so a new game runs into the busiest evening. */
 export const WEEKDAYS = Object.freeze(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']);
@@ -35,9 +34,9 @@ const HIGHWAY = { z0: 3620, z1: 4060 };
 /** The part of town a spot belongs to: 'downtown', 'school', 'highway' or 'town'. */
 export function areaAt(x, z) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return 'town';
-  if (hypot(x - DOWNTOWN.x, z - DOWNTOWN.z) < DOWNTOWN.r) return 'downtown';
+  if ((x - DOWNTOWN.x) ** 2 + (z - DOWNTOWN.z) ** 2 < DOWNTOWN.r ** 2) return 'downtown';
   if (z > HIGHWAY.z0 && z < HIGHWAY.z1) return 'highway';
-  for (const [sx, sz] of SCHOOLS) if (hypot(x - sx, z - sz) < SCHOOL_REACH) return 'school';
+  for (let i = 0; i < SCHOOLS.length; i++) if ((x - SCHOOLS[i][0]) ** 2 + (z - SCHOOLS[i][1]) ** 2 < SCHOOL_REACH ** 2) return 'school';
   return 'town';
 }
 
@@ -105,8 +104,15 @@ export function trafficLevel(seconds, x, z) {
  * @param {number} seconds the shared clock (systems.traffic.time)
  */
 export function crowdLevel(seconds, x, z, shop = false) {
-  const { hours, weekday } = townTime(seconds, NOW);
   const area = shop ? 'downtown' : areaAt(x, z);
+  if (seconds !== CROWD.seconds) { CROWD.seconds = seconds; CROWD.downtown = CROWD.town = CROWD.highway = CROWD.school = -1; }
+  return CROWD[area] < 0 ? (CROWD[area] = crowdIn(area, seconds)) : CROWD[area];
+}
+
+/** The levels at one moment: the same for everybody in a part of town, so they are worked out once a step. */
+const CROWD = { seconds: NaN, downtown: -1, town: -1, highway: -1, school: -1 };
+function crowdIn(area, seconds) {
+  const { hours, weekday } = townTime(seconds, NOW);
   let level = curve(area === 'downtown' ? WALKERS.downtown : WALKERS.town, hours);
   if (area === 'downtown' && (weekday === 5 || weekday === 6)) {
     const out = during(WALKERS.nightOut, hours);

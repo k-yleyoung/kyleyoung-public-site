@@ -154,8 +154,8 @@ test('modules that never answer count as lost, but only while something is missi
   assert.ok(error instanceof ModulesLost);
   imported();
   again().then((yes) => { over = yes; });
-  await pass(21);
-  assert.equal(over, true);
+  await pass(2);
+  assert.equal(over, true, 'the silence is not waited for a second time');
   assert.deepEqual(asked, ['/never.js']);
 
   error = null;

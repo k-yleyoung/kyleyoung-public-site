@@ -129,6 +129,7 @@ export const fetchAhead = (addresses) => Promise.all(addresses.filter((a) => /^h
 export class ModuleWatch {
   open = new Map();
   waiting = [];
+  silent = false; // nothing came any more (silence)
   mute = false; // an older browser: it neither fetches ahead nor says what failed
 
   add(link) {
@@ -146,6 +147,7 @@ export class ModuleWatch {
 
   /** Resolves when none is on its way any more, or nothing has come for a while. */
   settled() {
+    if (this.silent) return Promise.resolve(); // that wait is over already
     return new Promise((resolve) => {
       const end = onSilence(resolve);
       this.waiting.push(() => { end(); resolve(); });
@@ -157,7 +159,7 @@ export class ModuleWatch {
   silence(done) {
     return new Promise((_, lost) => {
       let end;
-      const wait = () => { end = onSilence(() => { if (this.open.size || this.mute) lost(new ModulesLost(new Error('No answer'))); else wait(); }); };
+      const wait = () => { end = onSilence(() => { if (!this.open.size && !this.mute) return wait(); this.silent = true; lost(new ModulesLost(new Error('No answer'))); }); };
       wait();
       const stop = () => end();
       done.then(stop, stop);

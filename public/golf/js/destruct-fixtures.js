@@ -15,7 +15,7 @@ const SIGNS = /(^|-)(sign|stop|street-name|speed-limit|route-marker|crossbuck)(-
 /** The damage class of a street item, or null when it does not break. */
 export function fixtureType(it) {
   switch (it?.type) {
-    case 'pole': return 'pole';
+    case 'pole': case 'steel-pole': return it.type;
     case 'light': return it.form === 'lot' ? 'lot-light' : it.style === 'globe' ? 'globe-light' : 'light';
     case 'signal': return 'signal';
     case 'hydrant': return 'hydrant';

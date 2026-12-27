@@ -14,6 +14,7 @@ export const SPOTS = Object.freeze([
   { id: 'leeper', name: 'Leeper Street hill', at: [207, 2562], clue: 'South of downtown, a rise you only notice when you are late.' },
   { id: 'first-west', name: '1st Street rise', at: [141, 2338], clue: '1st Street looks flat all the way. It is not.' },
   { id: 'clay', name: 'Clay Street hill', at: [-1284, 1864], clue: 'The far west end of Clay Street climbs twenty feet and falls away again.' },
+  { id: 'brunswick', name: 'Brunswick Street hump', at: [809, 2372], clue: 'East side, halfway between 1st Street and Madison Street. It throws you from either end.' },
   { id: 'trenton', name: 'Trenton Road brow', at: [1716, 723], clue: 'The old road to Trenton goes over a brow just outside town.' },
   { id: 'expressway', name: 'Expressway crest', at: [2051, 3821], clue: 'Even the four-lane highway south-east of town has one, for the very fast.' },
 ]);

@@ -151,6 +151,12 @@ export function knownTrade(building) {
   return (Object.hasOwn(PLACE_KINDS, placeKind ?? '') ? placeKind : BY_ID.get(id) ?? BY_FRONT.get(id)) ?? (name && NAMED.find(([re]) => re.test(name))?.[1]) ?? null;
 }
 
+/** What a door and the notice behind it call a known business: its own name, or its kind; null for any other building. */
+export function tradeName(building) {
+  const key = knownTrade(building);
+  return key ? (building.venueName || building.name || '').split(' - ').pop() || PLACE_KINDS[key].label : null;
+}
+
 const DOWNTOWN = ['gifts', 'antiques', 'office', 'boutique', 'barber', 'books', 'insurance', 'cafe', 'quilts', 'law', 'music', 'salon'];
 const CORRIDOR = ['office', 'parts', 'clinic', 'insurance', 'garage', 'salon', 'hardware', 'phones', 'farm', 'gifts', 'cafe', 'depot'];
 const WORKS = ['warehouse', 'machine', 'depot', 'garage', 'storage', 'warehouse'];
@@ -253,13 +259,23 @@ export function placeBands(place, A, B, doorX = 0) {
   if ((SMALL.has(place.key) || stay) && A >= 16 && B >= 11.5 && A * B > (stay ? 180 : 300)) {
     // A practice in a big building: a waiting room of ordinary size, a room either side, a hallway and the rooms off it.
     // A motel is the same with a bigger lobby and a corridor of guest rooms.
-    const front = clamp(B * (stay ? 0.46 : 0.42), 5.6, stay ? 9 : 7.6), hall = 1.9, w = clamp(A * (stay ? 0.6 : 0.48), 9, stay ? 17 : 13), n = clamp(Math.floor(A / (stay ? 4.4 : 5)), 3, 6);
+    const front = clamp(B * (stay ? 0.46 : 0.42), 5.6, stay ? 9 : 7.6), hall = 1.9, w = clamp(A * (stay ? 0.6 : 0.48), 9, stay ? 17 : 13);
     let left = clamp(doorX - w / 2, -A / 2, A / 2 - w) + A / 2, right = A - w - left;
     if (left < 3.4) { right += left; left = 0; } if (right < 3.4) { left += left ? right : 0; right = 0; }
-    const side = (use, width) => (width > 0 ? [{ name: back, use, w: width }] : []);
+    // A wing is whole guest rooms, 4.2 to 5.2 m wide: in a narrower one nobody gets past the beds. The lobby has the rest.
+    if (stay) { const whole = (side) => Math.min(side, Math.max(1, Math.floor(side / 4.2)) * 5.2); left = whole(left); right = right ? whole(Math.max(4.2, right)) : 0; }
+    const side = (use, width) => { // the wide side of an inn is more guest rooms
+      const count = stay ? Math.max(1, Math.ceil(width / 5.2 - 1e-6)) : 1;
+      return width > 0 ? Array.from({ length: count }, (_, i) => ({ name: back, use: i ? kind.back : use, w: width / count })) : [];
+    };
+    const rest = B - front - hall, rows = (depth, widths, last) => ({ depth, spine: false, rooms: widths.map((w, i) => ({ name: back, use: w === hall ? 'hallway' : i === widths.length - 1 ? last : i % 3 === 2 && !stay ? 'office' : kind.back, w })) });
+    const even = (count, width) => Array.from({ length: count }, () => width / count), corridor = { depth: hall, spine: true, rooms: [{ name: back, use: 'hallway', w: A }] };
+    // A deep inn has a second corridor behind the first row of rooms, with a passage through to it.
+    const across = (width, depth) => Math.max(2, Math.round(width / 4.4), Math.ceil(width * depth / 46)); // guest rooms of 46 m² at most
+    const wing = stay && rest > 11.6 ? (rest - hall) / 2 : 0, n = stay ? Math.max(3, across(A, wing || rest)) : clamp(Math.floor(A / 5), 3, 6), inner = across(A - hall, wing), west = Math.ceil(inner / 2), each = (A - hall) / inner;
     return [{ depth: front, spine: false, rooms: [...side(kind.side ?? 'office', left), { name: main, use: kind.room, w: A - left - right }, ...side(kind.back, right)] },
-      { depth: hall, spine: true, rooms: [{ name: back, use: 'hallway', w: A }] },
-      { depth: B - front - hall, spine: false, rooms: Array.from({ length: n }, (_, i) => ({ name: back, use: i === n - 1 ? kind.last ?? 'supply room' : i % 3 === 2 && !stay ? 'office' : kind.back, w: A / n })) }];
+      corridor, ...(wing ? [rows(wing, [...even(west, west * each), hall, ...even(inner - west, (inner - west) * each)], kind.back), { ...corridor }] : []),
+      rows(wing || rest, even(n, A), kind.last ?? 'supply room')];
   }
   // A deep Main Street shop keeps most of its length for the public.
   const rear = clamp(B * (B > 18 ? 0.24 : 0.28), MIN, place.key === 'dealer' ? 8 : 6);
@@ -300,6 +316,12 @@ class Fit {
   }
   nearBack(kind, look, x, len, dep, h, more) {
     for (const dx of [0, 0.7, -0.7, 1.5, -1.5, 2.4, -2.4, 3.4, -3.4]) { const p = this.back(kind, look, x + dx, len, dep, h, more); if (p) return p; }
+    return null;
+  }
+  /** Where along the back wall `len` fits clear of its doors, as near the middle as it goes; null when nowhere. */
+  backSpot(len) {
+    const doors = this.keepOut.filter((k) => Math.abs(k.z - this.z1) < k.d / 2 + 0.5);
+    for (let dx = 0; dx < this.w / 2; dx += 0.3) for (const x of [this.cx + dx, this.cx - dx]) if (x - len / 2 >= this.x0 && x + len / 2 <= this.x1 && !doors.some((k) => Math.abs(k.x - x) < (k.w + len) / 2)) return x;
     return null;
   }
   back(kind, look, x, len, dep, h, more) { return this.at(kind, look, x, this.z1 - dep / 2, len, dep, h, 0, more); }
@@ -573,6 +595,7 @@ const ROOMS = {
   motel(f, p) {
     // The desk with its key rack stands one side of the lobby, breakfast the other, and armchairs by the door.
     const s = f.exitX > f.cx ? -1 : 1, [colour, front, top] = p.finish.desk, [seat, back, table] = p.finish.seats, x = f.cx + s * f.w * 0.26;
+    if (s > 0 && f.w > 10.8) p.sign = [p.sign[1], p.sign[0], ...p.sign.slice(2)]; // the wall's two signs are hung from the low side: FRONT DESK over the desk
     f.near('counter', 'motel-desk', x, f.z1 - 1.95, clamp(f.w * 0.3, 2.6, 4.2), 0.85, 1.42, 0, { colour, front, top }); f.nearBack('shelf', 'key-rack', x, 1.5, 0.22, 2.0);
     f.side(-s, 'kitchen-counter', 'breakfast-bar', f.z0 + f.d * 0.56, clamp(f.d * 0.55, 2.4, 4.6), 0.66, 1.5);
     f.grid('dining-set', 'two-top', 0.8, 1.9, 0.76, { x: s > 0 ? [0.12, 0.5] : [0.5, 0.88], z: [0.24, 0.98], gapX: 0.75, gapZ: 0.6, max: 6, more: { colour: table, seat, back } });
@@ -593,10 +616,10 @@ const ROOMS = {
   },
   steak(f) {
     // Red-capped booths under the brick wall, a brick half wall, and the bar at the back below the elk in coloured glass.
-    const L = Math.min(8, f.w - 3), n = Math.floor(L / 0.8);
-    f.near('bar', 'pub-bar', f.cx, f.z1 - 1.75, L, 0.75, 1.1, 0, { colour: 0x33231a }); f.nearBack('back-bar', 'elk-bar', f.cx, L, 0.45, 2.9);
-    for (let i = 0; i < n; i++) f.near('bar-stool', 'stool', f.cx + (i - (n - 1) / 2) * 0.8, f.z1 - 2.45, 0.42, 0.42, 0.78, 0, { colour: 0x8c2024 });
-    f.near('table', 'half-wall', f.cx, f.z1 - 3.7, Math.min(5, f.w * 0.42), 0.22, 1.1, 0, { brick: true });
+    const L = [8, 7, 6, 5, 4].find((len) => len < f.w - 3 && f.backSpot(len) !== null) ?? 4, x = f.backSpot(L) ?? f.cx, n = Math.floor(L / 0.8);
+    f.near('bar', 'pub-bar', x, f.z1 - 1.75, L, 0.75, 1.1, 0, { colour: 0x33231a }); f.nearBack('back-bar', 'elk-bar', x, L, 0.45, 2.9);
+    for (let i = 0; i < n; i++) f.near('bar-stool', 'stool', x + (i - (n - 1) / 2) * 0.8, f.z1 - 2.45, 0.42, 0.42, 0.78, 0, { colour: 0x8c2024 });
+    f.near('table', 'half-wall', f.exitX + (f.exitX > x ? -1 : 1) * f.w * 0.2, f.z1 - 3.7, Math.min(5, f.w * 0.3), 0.22, 1.1, 0, { brick: true }); // beside the way in, not across it
     for (const w of ['left', 'right']) f.run(w, 'booth', 'booth', 1.35, 1.85, 1.1, { to: 0.74, gap: 0.1, more: { colour: 0x1f1d1c, cap: 0x8c1f27, table: w === 'left' ? 0x7a4a26 : 0x2f6a58 } });
     f.grid('dining-set', 'four-top', 1.15, 1.95, 0.76, { x: [0.2, 0.8], z: [0.18, 0.62], gapX: 1.0, gapZ: 0.8, max: 8, more: { colour: 0xa2682f, table: 0x2f6a58 } });
     f.front('case', 'trophies', f.exitX > f.cx ? f.x0 + 1.2 : f.x1 - 1.2, 1.6, 0.4, 1.9);
@@ -619,7 +642,7 @@ const ROOMS = {
   },
   cleaners(f) {
     till(f, 'till', { colour: 0x2f7f93, len: 3 }); f.run('back', 'dress-rail', 'wall-rail', 1.8, 0.5, 2.1, { gap: 0.1, max: 7 });
-    f.grid('dress-rail', 'rail', 1.5, 0.6, 1.45, { x: [0.12, 0.88], z: [0.5, 0.86], gapX: 1.4, gapZ: 0.9, max: 4 }); f.run('left', 'washer', null, 2.4, 0.83, 1.12, { from: 0.4, max: 2, gap: 0.05 }); chairs(f, 'front', 0x2f7f93, { max: 3 });
+    f.grid('dress-rail', 'rail', 1.5, 0.6, 1.45, { x: [0.12, 0.88], z: [0.5, 0.86], gapX: 1.4, gapZ: 0.9, max: 4, more: { plain: true } }); f.run('left', 'washer', null, 2.4, 0.83, 1.12, { from: 0.4, max: 2, gap: 0.05 }); chairs(f, 'front', 0x2f7f93, { max: 3 });
   },
   cards(f) {
     till(f, 'till', { colour: 0x23272b }); for (const w of ['left', 'right']) f.run(w, 'shelf', 'slatwall', 1.8, 0.32, 2.1, { from: 0.12, gap: 0.1, more: { goods: w === 'left' ? 'candy' : 'books', bare: 0xe9e6de } });
@@ -695,9 +718,13 @@ const BACK = {
     for (const s of [-1, 1]) for (let i = 0; i < 2; i++) f.at('chair', 'oak-bench', f.cx + s * (3.2 + i * 4), f.z0 + 1.7, 3.4, 0.6, 0.98, 0); f.back('flag', 'flag', f.cx - 2.8, 0.4, 0.4, 2.3);
   },
   guest(f) {
-    // Two beds with a lamp between them, the television opposite and a desk under the window.
-    const z = f.cz + 0.55; for (const k of [-1, 1]) f.side(1, 'bed', 'bed', z + k * 1.3, 1.5, 2.05, 1.1); f.side(1, 'table', 'lamp-table', z, 0.5, 0.5, 1.3);
-    f.side(-1, 'shelf', 'tv-dresser', z, 1.6, 0.5, 1.45); f.nearBack('table', 'desk', f.x0 + 0.9, 1.3, 1.6, 0.76, { dark: true, plain: true }); f.nearBack('sofa', 'armchair', f.x1 - 0.7, 0.9, 0.85, 0.95, { colour: 0x7d6a58 });
+    // Two beds with a lamp between them, the television opposite, and a desk and an armchair at the end away from the door.
+    const door = f.keepOut.some((k) => Math.abs(k.x - f.cx) < f.w / 2 && Math.abs(k.z - f.z1) < 0.5), s = door ? -1 : 1, z = f.cz + s * 0.55;
+    const end = (kind, look, x, ...rest) => { for (const dx of [0, 0.7, -0.7, 1.5, -1.5, 2.4, -2.4]) { const p = door ? f.front(kind, look, x + dx, ...rest) : f.back(kind, look, x + dx, ...rest); if (p) return p; } return null; };
+    for (const k of [-1, 1]) f.side(1, 'bed', 'bed', z + k * 1.3, 1.5, 2.05, 1.1); f.side(1, 'table', 'lamp-table', z, 0.5, 0.5, 1.3);
+    // In a narrow, deep room the television stands before the beds, not across from them: there is the way through.
+    f.side(-1, 'shelf', 'tv-dresser', f.w < 3.9 ? z - s * 3 : z, 1.6, 0.5, 1.45);
+    end('table', 'desk', f.x0 + 0.9, 1.3, 1.6, 0.76, { dark: true, plain: true }); end('sofa', 'armchair', f.x1 - 0.7, 0.9, 0.85, 0.95, { colour: 0x7d6a58 });
   },
   vault(f) { f.nearBack('case', 'vault-door', f.cx, 2.1, 0.5, 2.15); f.run('left', 'locker', 'deposit-boxes', 1.6, 0.45, 2.0, { gap: 0.02, max: 4 }); f.run('right', 'locker', 'deposit-boxes', 1.6, 0.45, 2.0, { gap: 0.02, max: 4 }); f.at('table', 'side-table', f.cx, f.cz, 1.1, 0.7, 0.8); },
   studio(f) {
