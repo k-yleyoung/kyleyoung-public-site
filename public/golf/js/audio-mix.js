@@ -1,12 +1,14 @@
 // The mixing desk: every sound in the game ends here.
 //
 //   world  things outside (traffic, trains, birds, bells) ── wall ──┐
-//   own    what the player does (engine, steps, golf, doors) ───────┼─ bed (ducks) ─┐
-//   alert  phone, police radio, sirens, mission cues ───────────────────────────────┼─ master ─ limiter ─ out
+//   own    what the player does (engine, steps, golf, doors) ───────┼─ bed (ducks) ─ ear (flinches) ─┐
+//   alert  phone, police radio, sirens, mission cues ────────────────────────────────────────────────┼─ master ─ limiter ─ out
+//   shots and blasts (combat-audio.js, its own limiter) ─────────────────────────────────────────────┘
 //
 // A wall or a car body takes the top off the world and turns it down; an alert dips the bed for a moment so it
-// is heard at once; the limiter keeps the sum of everything under full scale. The rules are plain functions so
-// they can be tested without a browser.
+// is heard at once; a shot close by does the same for an instant, because a bang is over before a louder one could
+// be told from an engine; the limiter keeps the sum of everything under full scale. The rules are plain functions
+// so they can be tested without a browser.
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -16,6 +18,7 @@ export const MIX = Object.freeze({
   limit: { threshold: -9, knee: 0, ratio: 20, attack: 0.002, release: 0.16 },
   open: 20000, // Hz: no wall in the way
   duck: 0.5, // the bed under an alert
+  flinch: { depth: 0.28, attack: 0.004, hold: 0.09, release: 0.17 }, // the bed under a shot from my own gun, and how it comes back
   shots: 30, // one-shot voices at once from noise() and tone()
   quietShot: 0.12, // under this a one-shot is the first to be dropped when the pool is busy
 });
@@ -65,8 +68,8 @@ export function createDesk(ctx) {
     master.connect(limiter).connect(trim).connect(ctx.destination);
   } else master.connect(ctx.destination);
 
-  const bed = ctx.createGain();
-  bed.connect(master);
+  const bed = ctx.createGain(), ear = ctx.createGain();
+  bed.connect(ear).connect(master);
   const world = ctx.createGain(), wall = ctx.createBiquadFilter(), own = ctx.createGain(), alert = ctx.createGain();
   wall.type = 'lowpass';
   wall.frequency.value = MIX.open;
@@ -75,9 +78,9 @@ export function createDesk(ctx) {
   own.connect(bed);
   alert.connect(master);
 
-  let was = null;
+  let was = null, held = { until: -1, loud: 0 };
   return {
-    master, bed, world, wall, own, alert, limiter,
+    master, bed, ear, world, wall, own, alert, limiter,
     /** Put a wall (or nothing) between the listener and the world bus. */
     place(place) {
       const { gain, cutoff } = occlusion(place), key = Math.round(gain * 100) * 1e5 + Math.round(cutoff);
@@ -92,6 +95,15 @@ export function createDesk(ctx) {
       g.cancelScheduledValues?.(now);
       g.setTargetAtTime(depth, now, 0.03);
       g.setTargetAtTime(1, now + seconds, 0.3);
+    },
+    /** A bang: for a moment nothing else is heard. `loud` 0 to 1, `delay` until it arrives. A faint one never lifts a loud one's dip. */
+    flinch(loud, delay = 0) {
+      const { depth, attack, hold, release } = MIX.flinch, at = ctx.currentTime + delay, g = ear.gain;
+      if (!(loud > 0.08) || (at < held.until && loud < held.loud * 0.8)) return;
+      held = { until: at + hold + release, loud };
+      g.cancelScheduledValues?.(at);
+      g.setTargetAtTime(1 - (1 - depth) * Math.min(1, loud), at, attack);
+      g.setTargetAtTime(1, at + hold, release);
     },
   };
 }

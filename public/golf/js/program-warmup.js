@@ -1,109 +1,126 @@
-// Compile the city's shader programs while the loading screen is still up.
+// Hand the city's shader programs to the graphics driver while the loading screen is still up.
 //
 // Three.js compiles a program the first time a material is drawn and then waits for the driver to finish linking
 // it. The first city frame used to compile ~200 programs that way, one after another, freezing the game for seconds
-// right after the loading screen went away (2.5 s on an idle M3, 30 s on a busy one; much longer on phones).
-// compileAsync hands every program to the driver at once (KHR_parallel_shader_compile links them on worker threads)
-// and polls until they are ready, so the page stays responsive and the first frame only uploads buffers.
+// right after the loading screen went away. Handed over all at once, the driver links them on its own threads
+// (KHR_parallel_shader_compile), and nobody waits: program-guard.js draws with a program once it has linked.
+// Before the city shows only what stands near the starting point is handed over; the driver needs seconds for a
+// first visit's programs, and every one less brings the city sooner. The rest follows during play (warmRest).
 import * as THREE from 'three';
 
+/** What renderer.compile walks: just these objects, wherever they are in the scene. */
+class Selection extends THREE.Object3D {
+  constructor(objects) { super(); this.objects = objects; }
+  traverse(visit) { for (const object of this.objects) visit(object); }
+  traverseVisible(visit) { this.traverse(visit); }
+}
+
 /**
- * Compile the programs `scene` needs in the state the frame pipeline draws it with. The post pipelines
- * (city-lighting.js, gfx-webgl-post.js) draw the scene into a render target: linear output, no tone
+ * Hand over the programs `objects` (the whole scene without) need in the state the frame pipeline draws them with. The
+ * post pipelines (city-lighting.js, gfx-webgl-post.js) draw the scene into a render target: linear output, no tone
  * mapping. Those are part of the program key, so pass `offscreen` when such a pipeline is active.
- * `extra` objects are compiled with the scene's lights and fog. Resolves after every program has
- * linked, or after `timeoutMs`; either way the first frame then finds them in the program cache. Never rejects.
- *
- * Readiness is asked once per program, not once per material as compileAsync does: each ask is a round trip to the
- * GPU process, and compileAsync made about 9,000 of them while the city's 160 programs linked, 800 now. With
- * `useWhileWaiting`, programs that have linked while others still link are put to their first use (three.js reads
- * their uniforms and attributes then, work the first frame would do), only in time the page would spend waiting.
- * @returns {Promise<{ done: boolean, ms: number, programs: number, used: number }>}
+ * `extra` objects are compiled with the scene's lights and fog. Never throws, and waits for nothing.
+ * @returns {{ done: boolean, ms: number, programs: number }}
  */
-export async function warmPrograms(renderer, scene, camera, { offscreen = false, extra = [], timeoutMs = 20000, useWhileWaiting = false, sliceMs = 4 } = {}) {
+export function warmPrograms(renderer, scene, camera, { offscreen = false, objects = null, extra = [] } = {}) {
   const t0 = performance.now();
   const previous = renderer.getRenderTarget();
   const target = offscreen ? new THREE.WebGLRenderTarget(1, 1) : null;
-  const materials = new Set();
-  let error = null;
+  let done = true;
   try {
     renderer.setRenderTarget(target);
-    for (const material of renderer.compile(scene, camera)) materials.add(material);
-    for (const object of extra) if (object) for (const material of renderer.compile(object, camera, scene)) materials.add(material);
-  } catch (cause) {
-    error = cause; // a warm-up problem must never stop the game: the first frame compiles what is left
+    if (objects) renderer.compile(new Selection(objects), camera, scene);
+    else renderer.compile(scene, camera);
+    for (const object of extra) if (object) renderer.compile(object, camera, scene);
+  } catch (error) {
+    done = false; // a warm-up problem must never stop the game: the first frame compiles what is left
+    console.warn('Shader warm-up skipped.', error);
   } finally {
     renderer.setRenderTarget(previous);
     target?.dispose();
   }
-  if (error) console.warn('Shader warm-up skipped.', error);
-  const programs = new Set();
-  for (const material of materials) {
-    const program = renderer.properties.get(material).currentProgram;
-    if (program && !USED.has(program)) programs.add(program);
-  }
-  const result = error ? { done: false, used: 0 } : await settle(renderer, programs, timeoutMs, useWhileWaiting ? sliceMs : 0);
-  return { ...result, ms: performance.now() - t0, programs: renderer.info.programs?.length ?? 0 };
+  return { done, ms: performance.now() - t0, programs: renderer.info.programs?.length ?? 0 };
 }
 
-// Programs already put to first use here (a later pass skips them).
-const USED = new WeakSet();
+const centre = new THREE.Vector3();
+const AHEAD = Math.cos(1); // a wide screen shows about 50 degrees to each side
 
 /**
- * Wait for `programs` to link (the set is emptied as they do). With `sliceMs`, put linked ones to first use for up to
- * that long per poll while some still link; once all have linked the rest are left to the first frame.
- * Resolves with { done: every program linked within `timeoutMs`, used: how many were put to use }.
+ * What the first view from (x, z) may draw: what is visible, has something to draw and stands within `radius`, or with
+ * `yaw` (the way the view faces) also further off in that direction. Things without a known size count as near. In
+ * `soon` (groups) empty instances count too: the first frame fills them.
  */
-function settle(renderer, programs, timeoutMs, sliceMs) {
-  const gl = renderer.getContext();
-  const parallel = !!renderer.extensions.get('KHR_parallel_shader_compile');
-  const until = performance.now() + timeoutMs;
-  const linked = [];
-  let used = 0;
-  return new Promise(resolve => {
+export function nearby(scene, { x, z, radius, yaw = null }, soon = []) {
+  const near = [], filling = new Set();
+  for (const group of soon) group?.traverseVisible((object) => filling.add(object));
+  scene.traverseVisible((object) => {
+    const { geometry, material } = object;
+    if (!material || !geometry) return;
+    if (object.isInstancedMesh && object.count === 0 && !filling.has(object)) return;
+    const sphere = object.frustumCulled && (object.isInstancedMesh ? object.boundingSphere : geometry.boundingSphere);
+    if (sphere) {
+      centre.copy(sphere.center).applyMatrix4(object.matrixWorld);
+      const dx = centre.x - x, dz = centre.z - z, away = Math.hypot(dx, dz) - sphere.radius * object.matrixWorld.getMaxScaleOnAxis();
+      const ahead = yaw !== null && dx * Math.sin(yaw) - dz * Math.cos(yaw) > Math.hypot(dx, dz) * AHEAD;
+      if (away > radius && !ahead) return;
+    }
+    near.push(object);
+  });
+  return near;
+}
+
+const REST_MS = 60;       // between looks at the driver
+const REST_AT_ONCE = 2;   // programs the driver links at a time during play: its threads share the processor with the game
+
+/**
+ * During play: the programs of everything in `scene` and `extra` that has none yet, a few at a time and between
+ * frames, each put to its first use there as well. Resolves when all are done.
+ */
+export function warmRest(renderer, scene, camera, { offscreen = false, extra = [] } = {}) {
+  const todo = [], materials = new Set(), { programs } = renderer.info;
+  const collect = (object) => {
+    for (const material of [].concat(object.material ?? [])) {
+      if (materials.has(material) || renderer.properties.get(material).currentProgram) continue;
+      materials.add(material);
+      if (todo.at(-1) !== object) todo.push(object);
+    }
+  };
+  scene.traverse(collect);
+  for (const root of extra) root?.traverse(collect);
+  todo.reverse();
+  const linking = new Set();
+  return new Promise((resolve) => {
     const step = () => {
-      try {
-        for (const program of programs) {
-          if (USED.has(program)) { programs.delete(program); continue; } // put to use by another pass
-          // Without the parallel extension isReady waits for the link: ask one program per poll.
-          const ready = program.isReady();
-          if (ready) { programs.delete(program); linked.push(program); }
-          if (!parallel) break;
-        }
-        const end = performance.now() + sliceMs;
-        while (programs.size && linked.length && performance.now() < end) {
-          const program = linked.pop();
-          if (!USED.has(program)) { firstUse(renderer, gl, program); used++; }
-        }
-      } catch (cause) {
-        console.warn('Shader warm-up stopped.', cause);
-        return resolve({ done: false, used });
+      for (const program of linking) {
+        if (!program.isReady()) continue;
+        program.getUniforms();
+        linking.delete(program);
       }
-      if (!programs.size) return resolve({ done: true, used });
-      if (performance.now() > until) return resolve({ done: false, used });
-      setTimeout(step, 10);
+      if (todo.length && linking.size < REST_AT_ONCE) {
+        const before = programs.length;
+        warmPrograms(renderer, scene, camera, { offscreen, objects: [todo.pop()] });
+        for (let i = before; i < programs.length; i++) linking.add(programs[i]);
+      }
+      if (todo.length || linking.size) setTimeout(step, linking.size < REST_AT_ONCE ? 10 : REST_MS);
+      else resolve();
     };
     step();
   });
 }
 
 /**
- * Read a linked program's uniforms and attributes now, as three.js does on its first draw. That first use also
- * reads the program and shader logs (three's checkShaderErrors), three more round trips each; here the link status
- * alone is asked, and three's full report runs only for a program that failed.
+ * `use` a linked program for the first time. Three then also reads the program and shader logs (checkShaderErrors),
+ * three more round trips that waited up to 2.5 s for a busy driver; here the link status alone is asked, and three's
+ * full report runs only for a program that failed.
  */
-function firstUse(renderer, gl, program) {
-  USED.add(program);
-  const debug = renderer.debug;
-  const check = debug.checkShaderErrors;
-  if (check && gl.getProgramParameter(program.program, gl.LINK_STATUS) === false) {
-    program.getUniforms(); // three logs the error with its diagnostics, as it would on the first draw
-    return;
-  }
+export function withoutLogs(renderer, program, use) {
+  const { debug } = renderer, check = debug?.checkShaderErrors;
+  if (!check || !program.program) return use();
+  const gl = renderer.getContext();
+  if (gl.getProgramParameter(program.program, gl.LINK_STATUS) === false) return use(); // three logs its diagnostics
   debug.checkShaderErrors = false;
   try {
-    program.getUniforms();
-    program.getAttributes();
+    return use();
   } finally {
     debug.checkShaderErrors = check;
   }

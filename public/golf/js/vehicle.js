@@ -17,7 +17,7 @@ import { pointInPolygon, World } from './world.js';
 import { carModel, modelSize } from './vehicle-variants.js';
 import { realCarName } from './car-models.js';
 import { LOOSE, looseAt, looseGround } from './ground-grip.js';
-import { characterOf, playerHold } from './drive-character.js';
+import { characterOf, cornerHelp, playerHold } from './drive-character.js';
 import { rollGlass, wear, wheelsGone } from './crash-damage.js';
 import { hypot, settleShape } from './object-shape.js';
 import { BIKE_SEATS, BIKE_SPECS } from './bike-designs.js';
@@ -328,7 +328,8 @@ function vehicleRecord(id, kind, x, z, heading, health, colour, variant) {
     // Driving (vehicleStep).
     boosting: undefined, boost: undefined, wheelspin: undefined, axleLoad: undefined, shiftPulse: undefined, driveGear: undefined,
     engineRate: undefined, reverseHold: undefined, launchPull: undefined, launchCharge: undefined, pedal: undefined,
-    abs: undefined, absPhase: undefined, trackYaw: undefined, drift: undefined, meant: undefined, sway: undefined, thrown: undefined,
+    abs: undefined, absPhase: undefined, trackYaw: undefined, drift: undefined, meant: undefined, plough: undefined, sway: undefined,
+    thrown: undefined,
     // Knocks, flight and rolling over (vehicle-impact.js, vehicle-tumble.js).
     crashYaw: undefined, impactMotion: undefined, damageZone: undefined, lastHit: undefined, air: undefined, airPitch: undefined,
     airPitchRate: undefined, landed: undefined, cleanly: undefined, tip: undefined, tipRate: undefined, rolled: undefined,
@@ -1345,6 +1346,14 @@ function substep(v, s, input, world, h, ctx, hits) {
   if (feel && !loose && !v.wrecked) {
     DRIVER.steer = steerIn; DRIVER.throttle = num(input.throttle); DRIVER.braking = service;
     DRIVER.handbrake = !!input.handbrake; DRIVER.grip = traction.grip * gripRetention;
+    // Too quick for the corner with the wheel held hard over: the engine eases and the front tyres plough the speed off
+    // (the whole of its motion, not the heading's share, so the body's angle stays).
+    const help = cornerHelp(v, s, feel, DRIVER, h);
+    if (help) {
+      if (help.ease && v.speed > previousSpeed) v.speed -= (v.speed - previousSpeed) * help.ease;
+      if (help.scrub) { const left = Math.max(0, v.speed - help.scrub * h); v.lat *= left / v.speed; v.speed = left; }
+      if (DRIVER.throttle > 0) DRIVER.throttle *= 1 - help.ease; // an eased engine holds no slide
+    }
     slide = playerHold(v, feel, DRIVER, h);
   } else if (v.drift) v.drift = 0;
   const deepeningSlide = !s.cart && v.lat * v.steer < 0 ? Math.abs(v.lat) / Math.max(3, Math.abs(v.speed)) : 0;
