@@ -39,6 +39,29 @@ const drum = (g, [x, z], r0, r1, y0, y1, colour, mat = 'CONCRETE', n = 10) => {
   for (let i = 0; i < n; i++) g.face([p(i, r0, y0), p(i + 1, r0, y0), p(i + 1, r1, y1), p(i, r1, y1)], colour, mat, [Math.cos((i + .5) * 2 * Math.PI / n), 0, Math.sin((i + .5) * 2 * Math.PI / n)]);
   return g;
 };
+// The bow tie, gold in a pale rim, c = its centre on the wall.
+const bowTie = (g, f, u, y, w, d) => { const k = w / 2, h = w * .17, p = (a, b, e) => f.p(u + a * k, y + b * h, e);
+  for (const [m, e, colour] of [[1.12, d, '#dfe2e2'], [1, d + .02, '#c99a34']]) g.face([[-1, -.62], [-.42, -.62], [-.42, -1], [.3, -1], [.3, -.62], [.84, -.62], [1, .62], [.42, .62], [.42, 1], [-.3, 1], [-.3, .62], [-.84, .62]].map(([a, b]) => p(a * m, b * m, e)), colour, 'PLAIN', f.n); return g; };
+// Max Curnow's street front in the lot's own frame: showroom wing, entrance block, service bays and the two pole signs.
+const curnow = S => {
+  const blue = '#1f6fd0', grey = '#c4c8ca', frameGrey = '#3a3f43', band = f => g => g.quad(f, 0, 3, f.L, .26, .06, blue, 'METAL').quad(f, 0, 3.26, f.L, 1.12, .05, grey, 'METAL');
+  const pole = ([x, z], [dx, dz], w, fill) => [1, -1].map(s => line([x - s * dx * w / 2, z - s * dz * w / 2], [x + s * dx * w / 2, z + s * dz * w / 2], (g, f) => fill(g, f, s), { ...both, at: [x, z] }));
+  return [
+    line(S.world(-22.2, 27.43), S.world(2.7, 27.43), (g, f) => { band(f)(g); g.label(f, 1.2, 3.55, 3.6, .5, .08, 'MAX CURNOW', '#24446e').label(f, 21.4, 3.55, 2.5, .42, .08, 'BUICK GMC', '#a8443c'); }, both),
+    line(S.world(-22.23, 15.8), S.world(-22.23, 27.4), (g, f) => { band(f)(g); g.label(f, 1, 3.55, 3.6, .5, .08, 'MAX CURNOW', '#24446e'); }, both),
+    line(S.world(-22.2, 27.43), S.world(2.7, 27.43), (g, f) => { glazing(g, f, .15, 6.9, 0, 3, 5, frameGrey); glazing(g, f, 16.45, 8.3, 0, 3, 6, frameGrey); }),
+    line(S.world(-22.23, 15.8), S.world(-22.23, 27.4), (g, f) => { glazing(g, f, .15, 11.3, 0, 3, 8, frameGrey); g.quad(f, 3.05, .02, 1.05, 2.3, .09, '#e6e8e8').quad(f, 3.17, .12, .81, 2.08, .1, pane(.3), 'GLASS'); }),
+    // The entrance block stands a metre in front of the wing.
+    block(S, -15.1, -5.9, 24, 28.6, -.2, 6.65, blue, 'METAL', both),
+    line(S.world(-15.1, 28.62), S.world(-5.9, 28.62), (g, f) => { g.quad(f, 1.75, 0, 5.85, 4.3, .02, '#b9bec1', 'METAL'); bowTie(g, f, 1.95, 5.45, 1.75, .04).label(f, 3, 5.1, 5.3, .7, .05, 'CHEVROLET', '#f2f4f4'); }, both),
+    line(S.world(-15.1, 28.62), S.world(-5.9, 28.62), (g, f) => { glazing(g, f, 1.95, 5.45, 0, 3.05, 4, frameGrey, { d: .05 }); g.quad(f, 3.45, .02, 2.45, 2.45, .09, '#e9ebeb'); for (const u of [3.55, 4.72]) g.quad(f, u, .1, 1.08, 2.25, .1, pane(.32), 'GLASS'); }),
+    // Glazed link in the corner, then the service bays.
+    line(S.world(2.7, 17.73), S.world(5.3, 17.73), (g, f) => glazing(g, f, .05, 2.5, 0, 3, 2, frameGrey)),
+    line(S.world(5.4, 22.63), S.world(15.5, 22.63), (g, f) => { g.quad(f, 0, 0, f.L, 5.5, .01, '#e6e8e8', 'METAL').label(f, 1.9, 4.05, 6.1, .85, .04, 'Certified Service', '#3c4a5e'); for (const u of [1.35, 5.75]) g.quad(f, u, -.05, 3.75, 3.4, .03, '#24282b').quad(f, u, 3.35, 3.75, .1, .06, '#c7cbcc'); g.box(f, 5.12, -.05, .6, 3.3, .1, .1, '#e08a2c').box(f, 5.12, -.05, .6, 1.1, .12, .1, blue); for (const u of [3.2, 7.6]) g.quad(f, u, 3.52, .3, .32, .04, '#4c9a4a'); g.quad(f, .3, 0, .85, 2.15, .04, '#dadddd').quad(f, .45, .9, .55, 1, .06, pane(.3), 'GLASS'); }, both),
+    ...pole([296.1, 152.4], [1, 0], 2.6, (g, f, s) => { g.quad(f, 0, 5, f.L, 2.65, .05, '#23272a').quad(f, .12, 5.62, f.L - .24, 1.92, .07, '#2468c4').label(f, .3, 5.72, 2, .6, .09, 'TRUCKS', '#f2f4f4').label(f, .42, 5.14, 1.76, .32, .07, 'MAX CURNOW', '#e8eaea'); bowTie(g, f, 1.3, 6.95, 1.5, .08); if (s > 0) for (const u of [.65, 1.65]) g.box(f, u, -.4, .3, 5.45, .02, .3, '#8a8f92', 'METAL', { back: true }); }),
+    ...pole([296.05, 192.9], [.89, .46], 2.6, (g, f, s) => { g.quad(f, 0, 7, f.L, 3.65, .05, '#23272a').quad(f, .12, 7.75, f.L - .24, 2.78, .07, '#eceeee').label(f, .22, 9.72, 2.16, .5, .09, 'CHEVROLET', '#23272a').label(f, .4, 8.85, 1.8, .55, .09, 'BUICK', '#23272a').label(f, .6, 7.95, 1.4, .55, .09, 'GMC', '#23272a').label(f, .42, 7.2, 1.76, .34, .07, 'MAX CURNOW', '#e8eaea'); if (s > 0) for (const u of [.65, 1.65]) g.box(f, u, -.4, .3, 7.45, .02, .3, '#8a8f92', 'METAL', { back: true }); }),
+  ];
+};
 // One picture: full rows are [id, row], light rows [id, style, extra]. `views` adds other pictures of the same building.
 function picture(photo, street, camera, full = [], far = []) {
   for (const [id, row, ...views] of full) homes.push([id, { street, camera, views: [photo, ...views], ...row, style: { condition: 'good', garage: none, ...row.style } }]);
@@ -121,13 +144,15 @@ picture(5813, 'Park Lane', [369.06, 267.23], [
     add: [man(.945, 'front', '#cdb796', 1), boards('right', .055, .08, 0, 3.4, '#ecebe6', 'plain', { projection: .08 }), boards('right', .955, .985, 0, 3.4, '#ecebe6', 'plain', { projection: .08 }), boards('right', 0, 1, 3.4, 3.62, '#ecebe6', 'plain', { projection: .1 })],
   }],
 ], [
-  // Max Curnow: only the back of the lot shows. White painted block with three small windows and a roll door, and the newer white steel shop, missing from the map, on its east side.
-  [383, { wall: 'metal', wallColour: '#e9ebea', wall2: { colour: '#1f5fa8', material: 'metal', where: 'accent' }, trim: '#dfe2e2', roof: 'flat', roofColour: '#ecebe5', garage: { type: 'none', doors: 0 }, windows: 'picture' }, {
-    again: true, parts: [S(-19.7, 21.9, -18.5, 17.5, 5.5, 5.5, 'flat', 'u'), S(-22.2, 2.7, 17.4, 27.4, 4, 4, 'flat', 'u'), S(1.3, 24.4, -33.3, -18.45, 4.8, 5.7, 'shed', 'u', { eaves: [4.8, 5.7] }), S(-20.7, 1.35, -41.2, -18.45, 4.5, 5.7, 'shed', 'u', { eaves: [4.5, 5.7] })],
+  // Max Curnow. Toward Washington (6057, 5970): a low glazed showroom wing under a grey fascia over a blue band, the tall blue CHEVROLET entrance, and the white
+  // service bays with an orange pier between them; two pole signs by the road. Behind (5813): white painted block with three small windows and a roll door, and the
+  // newer white steel shop, missing from the map, on its east side.
+  [383, { wall: 'metal', wallColour: '#e9ebea', wall2: null, trim: '#dfe2e2', roof: 'flat', roofColour: '#ecebe5', garage: { type: 'none', doors: 0 }, windows: 'picture' }, {
+    again: true, parts: [S(-19.7, 21.9, -18.5, 17.5, 6, 6, 'flat', 'u'), S(-22.2, 2.7, 17.4, 27.4, 4.35, 4.35, 'flat', 'u'), S(5.4, 15.5, 17.4, 22.6, 5.5, 5.5, 'flat', 'u'), S(1.3, 24.4, -33.3, -18.45, 4.8, 5.7, 'shed', 'u', { eaves: [4.8, 5.7] }), S(-20.7, 1.35, -41.2, -18.45, 4.5, 5.7, 'shed', 'u', { eaves: [4.5, 5.7] })],
     outline: [[-22.2, 27.4], [2.7, 27.4], [2.7, 17.7], [5.3, 17.7], [5.4, 22.6], [15.5, 22.6], [15.6, 17.3], [21.9, 17.3], [21.9, -18.5], [24.4, -18.5], [24.4, -33.3], [1.3, -33.3], [1.3, -41.2], [-20.7, -41.2], [-20.7, -18.7], [-19.7, -18.7], [-19.7, 15.8], [-22.2, 15.8]].map(p => S.world(...p)),
-    extra: { storeys: 1, fit: { blankFaces: ['back', 'left', 'right'], streetDetails: [line(S.world(21.9, 17.3), S.world(21.9, -18.5), (g, f) => { g.quad(f, 0, -.2, f.L, 6, .02, '#eceeec', 'BLOCK').box(f, 21.6, 0, 3.7, 3.85, .04, .05, '#3a3b3d').quad(f, 21.75, 0, 3.4, 3.7, .06, '#2a2b2d'); for (const u of [28.2, 30, 31.8]) g.box(f, u, 2.3, .95, .7, .05, .05, '#f1f1ee').quad(f, u + .06, 2.36, .83, .58, .07, pane(.45), 'GLASS'); }),
+    extra: { storeys: 1, fit: { blankFaces: ['front', 'back', 'left', 'right'], noSign: true, roofOutline: [[-22.2, 27.4], [24.4, 27.4], [24.4, -41.2], [-22.2, -41.2]].map(p => S.world(...p)), streetDetails: [...curnow(S), line(S.world(21.9, 17.3), S.world(21.9, -18.5), (g, f) => { g.quad(f, 0, -.2, f.L, 6, .02, '#eceeec', 'BLOCK').box(f, 21.6, 0, 3.7, 3.85, .04, .05, '#3a3b3d').quad(f, 21.75, 0, 3.4, 3.7, .06, '#2a2b2d'); for (const u of [28.2, 30, 31.8]) g.box(f, u, 2.3, .95, .7, .05, .05, '#f1f1ee').quad(f, u + .06, 2.36, .83, .58, .07, pane(.45), 'GLASS'); }),
       line(S.world(24.4, -18.5), S.world(24.4, -33.3), (g, f) => g.quad(f, 9.6, 0, 4, 3.6, .04, '#dcdfde').quad(f, 9.75, 0, 3.7, 3.45, .05, '#2a2b2d'))] } },
-  }],
+  }, 6057, 5970],
 ]);
 
 // ================================================= Elm Street at First
@@ -491,4 +516,5 @@ picture(5890, 'Bryan Street', [-614.0, 1274.77], [
   }],
 ]);
 
+export { pane, line, block, canopy, glazing, drum };
 export const dec21cRoute15Pass = photoPass({ name: 'Route 15 landmarks (round five)', homes, light, gone });

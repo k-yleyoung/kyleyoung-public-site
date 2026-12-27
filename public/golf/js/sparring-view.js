@@ -57,6 +57,9 @@ export function openSparring(town) {
   town.game = new RingView(town);
 }
 
+const HOW = ' Tap Guard on green to parry, then jab or cross. Hold to block at an energy cost.';
+const howTo = () => (document.body.classList.contains('touch') ? 'Hold ← or → to move.' : 'Move with A / D.') + HOW;
+
 class RingView {
   constructor(town) {
     this.town = town;
@@ -149,7 +152,7 @@ class RingView {
     this.padActive = false;
     this.sound?.unlock();
     this.game.start();
-    this.info.textContent='Move with A / D. Tap Guard on green to parry, then jab or cross. Hold to block at an energy cost.';
+    this.info.textContent=howTo();
     this.update();
   }
   finish() {
@@ -178,7 +181,7 @@ class RingView {
     const g=this.game, live=g.phase==='live';
     if (live && this.padActive !== !!pad) {
       this.padActive = !!pad;
-      this.info.textContent = pad ? 'Move with the left stick. A jabs, X crosses, Y guards. Tap Y on green to parry.' : 'Move with A / D. Tap Guard on green to parry, then jab or cross. Hold to block at an energy cost.';
+      this.info.textContent = pad ? 'Move with the left stick. A jabs, X crosses, Y guards. Tap Y on green to parry.' : howTo();
     }
     const held = new Set(this.keys.values());
     for (const [action,b] of this.actions) b.dataset.held=held.has(action);

@@ -26,11 +26,14 @@ export const DAY_GRADE = Object.freeze({
   vignette: .07,
 });
 
-// Clear-day aerial extinction per metre (r, g, b) in the WebGPU pass. A strongly blue
-// extinction turned the far farmland into blue hills; the photos show grey-white haze. In them the
-// darkest leaves lift steadily from 60 m on (local/next/light/farstats.py: 473 photos), where the
-// materials' squared fog does nothing yet; past 350 m that fog is already the stronger of the two.
-export const AERIAL_EXTINCTION = Object.freeze([9e-5, 1e-4, 1.2e-4]);
+// What clear Missouri summer air takes from the light of far things, per metre (r, g, b), and gives
+// back in the colour of the sky at the horizon: every material's haze (terrain.js aerialHaze). Black
+// against the sky keeps a fiftieth of its contrast at 3.912 / extinction: 26 km in green. Blue goes
+// first, so distance turns gently blue; a stronger blue made blue hills of far farmland.
+export const AERIAL_EXTINCTION = Object.freeze([1.23e-4, 1.5e-4, 1.9e-4]);
+export const EXTINCTION_GLSL = `vec3(${AERIAL_EXTINCTION.map(v => v.toExponential(2)).join(', ')})`;
+/** The share of the haze (vec3) in materials that three.js fogs, with scene.fog as the ground fog. */
+export const FOG_FACTOR_GLSL = `1.0 - exp(-vFogDepth * (${EXTINCTION_GLSL} + fogDensity * fogDensity * vFogDepth))`;
 
 // Narkowicz's ACES fit: y = x(ax+b) / (x(cx+d)+e).
 export const ACES = Object.freeze({ a: 2.51, b: .03, c: 2.43, d: .59, e: .14 });
@@ -150,11 +153,6 @@ export function postParameters(weather = {}, settings = {}, speed = 0, sunLight 
     .55,
     1 + 1.1 * humid,
   ];
-  // Extinction per metre beyond the squared material fog: far buildings lose contrast and
-  // pick up the sky. Humid Missouri summer air is mostly grey-white haze with a little
-  // Rayleigh blue; mist and rain thicken it.
-  const thick = (1 + 2.2 * mist + 1.2 * rain) * (1 - .5 * dark);
-  const haze = [...AERIAL_EXTINCTION.map(v => v * thick), 0];
   const motion = settings.motionBlur ? .5 * smooth(12, 30, speed) : 0;
   const s = sunLight ?? { x: 1, y: 1, z: 1 };
   const m = Math.max(s.x, s.y, s.z, 1e-3);
@@ -167,8 +165,6 @@ export function postParameters(weather = {}, settings = {}, speed = 0, sunLight 
     exposureMax: mix(1.2, 1.38, dark) * bias,
     // The unmetered WebGL frame: a fixed, mild night lift stands in for adaptation.
     exposure: bias * (1 + .1 * night),
-    aerial: 1 - .85 * dark,
-    haze,
     grade: [saturation, contrast, vignette, DAY_GRADE.pivot],
     tone: [.03 * golden, .012 * golden, -.015 * golden + .006 * dark, 0],
     bloom,

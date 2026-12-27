@@ -5,7 +5,7 @@
 // Not fitted: 186054660 and 622702815 (hidden behind street trees in every
 // frame), 821104371 and 777885536 (not clearly separable from outbuildings).
 import { frontage as kfkFrontage, applyStreetFit as kfkApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, overhead, man } from './photo-kit.js';
 
 const { white: kfkWhite, coal: kfkCoal, sash: kfkSash, door: kfkDoor, lamp: kfkLamp,
   drain: kfkDrain, porch: kfkPorch, picture: kfkPicture, garage: kfkGarage, bed: kfkBed,
@@ -198,16 +198,11 @@ kfkSurvey('North Maple Street', [700.24, 1282.98], [
   // Small white cottage: black-shuttered sashes, gabled stoop with a door
   // on the right half, timber deck and rail to the north, brick chimney.
   [262093971, [2603, 2605, 2606], {
-    style: kfkSiding('#f2f2ee', '#696155'),
-    fit: kfkBase(.32, '#999690'),
-    add: [kfkSash(.18, .82, kfkCoal), { ...kfkSash(.42, 1.2, kfkCoal), panes: [2, 2] },
-      kfkPorch(.6, .9, 1.4, 'gable', 2, { roofRise: .7, postWidth: .13, colour: kfkWhite, postColour: kfkWhite,
-        railing: true, deckColour: '#7c6a55', gableMaterial: 'siding', gableColour: '#f2f2ee' }),
-      kfkDoor(.75, kfkWhite, .5), kfkLamp(.66), kfkStack([672.0, 1291.2], 239.9, 5.4),
-      kfkDrain(.01), kfkDrain(.99), ...kfkLights('left', [.5]), ...kfkLights('right', [.35, .7])],
-    planting: [kfkBush(.1, .9, .7, '#4c6a34', .7)],
-    entryWalk: kfkWalk([[679.2, 1291.5], [682.6, 1291.5], [686.0, 1291.5]]),
-  }],
+    style: kfkSiding('#e6eaeb', '#7f6f63'),
+    fit: { ...kfkBase(.12, '#999690'), blankFaces: ['front', 'right', 'back'] },
+    add: [overhead(.25, 2.4, 2.1, 'left', '#eceeec'), overhead(.71, 2.6, 2.1, 'left', '#eceeec'), man(.475, 'left', '#e6e8e6'), kfkDrain(.01), kfkDrain(.99)],
+    planting: [],
+    }],
 ]);
 
 export const kennedyPhotoIds = [...kfkHomes.keys()];

@@ -156,7 +156,7 @@ export async function jetpack(t, shield = false) {
       status,
       screen,
       h('p', {
-        text: 'Leave the fictional bank roof with a jetpack. Hold Space, A on a pad, or press and hold to climb; short taps keep your height. R starts again. Pass between the red bars and collect gold on your way to the beach. Every fourth gem adds a robot shield.',
+        text: 'Leave the fictional bank roof with a jetpack. ' + (document.body.classList.contains('touch') ? 'Press and hold to climb' : 'Hold Space, A on a pad, or press and hold to climb') + '; short taps keep your height. ' + (document.body.classList.contains('touch') ? '' : 'R starts again. ') + 'Pass between the red bars and collect gold on your way to the beach. Every fourth gem adds a robot shield.',
       }),
       h(
         'div',

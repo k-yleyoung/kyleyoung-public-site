@@ -20,7 +20,7 @@ const homes = [
   // Pale green lap-sided garage, brown gable to the street, one wide white door and a sash left of it.
   [410869824, { street: 'Cherry Street', camera: [46.04, 1319.55], views: [1097, 1096, 1100], from: 'house', kind: 'garage',
     parts: [part([17.5, 1318.2], [25.9, 1327.5], 239.397, 2.45, 4.35, 'gable', 'ew')],
-    style: siding('#bccab8', '#6f5443', '#f3f3ef'), fit: { ...base(.12), blankFaces: ['right', 'left', 'back'] },
+    style: siding('#bccab8', '#a48368', '#f3f3ef'), fit: { ...base(.12), blankFaces: ['right', 'left', 'back'] },
     add: [overhead(.605, 5.4, 2.3), sash(.11, .95, null, 1.15, 1.1), drain(.985)],
     driveway: { material: 'concrete', path: [[26.1, 1321.9], [33, 1322], [41.6, 1322.2]], widths: [5.8, 6.2, 7] } }],
   // Orange-tan house, gable to Walnut, a white awning over a wood deck across the front.
