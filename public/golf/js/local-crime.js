@@ -25,6 +25,14 @@ const polyDist = (x, z, poly) => {
   }
   return inside ? 0 : d;
 };
+const nearestTo = (x, z, buildings) => {
+  let best = null, least = Infinity;
+  for (const b of buildings) {
+    const d = b.poly ? polyDist(x, z, b.poly) : Infinity;
+    if (d < least) { least = d; best = b; }
+  }
+  return best;
+};
 const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .7, ...extra });
 const block = (parent, w, h, d, material, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material); m.position.set(x, y, z); parent.add(m); return m; };
 function sign(text, w, h, bg = '#14241d', fg = '#f4e7b0') {
@@ -310,11 +318,11 @@ export class Crime {
       if (b?.poly) list.push({ name, kind: 'bank', poly: b.poly, pos: middle(b.poly), noSign: b.fit?.noSign });
     }
     const [gx, gz] = GUNSHOP.at;
-    const home = all.filter(b => b.poly).sort((a, b) => polyDist(gx, gz, a.poly) - polyDist(gx, gz, b.poly))[0];
+    const home = nearestTo(gx, gz, all);
     const poly = home && polyDist(gx, gz, home.poly) < 60 ? home.poly : [[gx - 7, gz - 5], [gx + 7, gz - 5], [gx + 7, gz + 5], [gx - 7, gz + 5]];
     list.push({ name: GUNSHOP.name, kind: 'guns', poly, pos: middle(poly) });
     const [wx, wz] = WEED.at;
-    const near = all.filter(b => b.poly).sort((a, b) => polyDist(wx, wz, a.poly) - polyDist(wx, wz, b.poly))[0];
+    const near = nearestTo(wx, wz, all);
     const lot = near && polyDist(wx, wz, near.poly) < 40 ? near.poly : [[wx - 7, wz - 5], [wx + 7, wz - 5], [wx + 7, wz + 5], [wx - 7, wz + 5]];
     list.push({ name: WEED.name, kind: 'weed', poly: lot, pos: middle(lot) });
     // Where the game has its own interior for the building, its door wins over the place.

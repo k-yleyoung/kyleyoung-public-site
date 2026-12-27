@@ -865,10 +865,6 @@ picture(5187, 'Graves Street', [102.19, 3272.8], [
     add: [...['front', 'left', 'right', 'back'].map(f => boards(f, 0, 1, -.05, 1.05, '#4a4a53', 'metal', { projection: .03 })), overhead(.475, 3.9, 4.2, 'front', '#eeeeec', { panels: [1, 9] }), boards('front', .578, .598, .02, 4.2, '#3b3a3e', 'metal'), man(.79), drain(.03)],
   }],
 ]);
-picture(5188, 'Graves Street', [102.19, 3272.8], [], [
-  // Lee Machine Shop: tan ribbed steel shop, long low wing under a white roof, plain grey steel bay at the north end.
-  [615239977, { wall: 'metal', wallColour: '#d3ac6f', roofColour: '#e6e6e2', trim: '#8a6a45' }, { kind: 'industrial', from: 'house' }],
-]);
 P = lot(80.87, 3234.28, 1.569, 225.39, 225.03, 16.5);
 picture(5189, 'Graves Street', [102.19, 3272.8], [
   // White vinyl ranch on a block base, warm grey shingles, dark shutters, a white railed landing with side steps, cone
@@ -1325,7 +1321,9 @@ picture(5227, 'Jackson Street', [305.13, 1739.42], [
 
 picture(5247, 'Miller Street', [-548.82, 1090.65], [], [
   // Low cream-sided hall, brown hip roof, maroon shutters.
-  [895, { wall: 'siding', wallColour: '#ebe6d8', roofColour: '#a8937f', trim, shutters: '#7a3a3a' }, null, 5121],
 ]);
+
+// Mown grass where the map has a long hall (5121, 5247 and 5936, June 2026).
+empty(895, 5936, 'mown grass, June 2026', [-504.5, 1126.5]);
 
 export const dec21cRoute5Pass = photoPass({ name: 'Route 5 homes (round five)', homes, light, gone });

@@ -205,42 +205,30 @@ mtSurvey('Cherry Street', [48.04, 2066.03], [
   }],
 ]);
 
-// A painted mural block: stacked 0.3 m bands across a wall, one colour per band.
-const mtAMural = (face, u0, u1, y0, y1, colours) => {
-  const n = Math.max(1, Math.round((y1 - y0) / .3));
-  return Array.from({ length: n }, (_, i) => ({ kind: 'wall-trim', face, from: [u0, y0 + .15 + i * .3], to: [u1, y0 + .15 + i * .3],
-    w: .3, colour: Array.isArray(colours) ? colours[Math.min(i, colours.length - 1)] : colours }));
-};
-
 // The alley behind the Ann Street business block, from the 417 position (looking south).
 mtSurvey('Ann Street', [196.1, 2037.86], [
   // Long red brick business building with a white gutter along its alley
-  // wall. The north end of that wall is painted teal and carries framed murals:
-  // a woman in a rust robe, a white-framed harvest scene with a wagon, a grey
-  // panel with red crates, an ochre medallion and three small panels (417).
+  // wall. The north end of that wall is painted teal; its framed murals are drawn
+  // in shop-photo-details.js (417).
   [894444114, [417], {
     kind: 'industrial',
     style: mtBrick('#9a4c3c', '#6d6965', '#e9e9e4'),
     fit: { blankFaces: ['left', 'back', 'front'], parts: [{ ...mtGable([207.8, 2065.1], 45.4, 8.6, 3.136, 237.281, 4.85, 5.4), ridgeAt: [209.45, 2065.12] }] },
     add: [
-      { ...mtCladding(.003, .4, 'stucco', '#5ba58b', 5.2, -.6), face: 'right' }, mtDrain(.012, 'right'),
-      ...mtAMural('right', .016, .046, .4, 3.6, ['#8a4632', '#8a4632', '#94523a', '#94523a', '#8a4632', '#8a4632', '#a8744e', '#c9ad7c', '#c9ad7c', '#c9ad7c', '#e2d4b0']),
-      ...mtAMural('right', .046, .114, .1, 1.9, ['#ebe6d8', '#8aa05c', '#c98a3c', '#8aa05c', '#a7b56c', '#ebe6d8']),
-      ...mtAMural('right', .118, .162, 1.0, 3.9, ['#a9a49b', '#a53a2e', '#a53a2e', '#b9b4ab', '#d9c9a8', '#d9c9a8', '#b9b4ab', '#b9b4ab', '#a9a49b', '#a9a49b']),
-      ...mtAMural('right', .171, .2, 1.2, 3.8, ['#e8e0c8', '#cdb57c', '#cdb57c', '#9fb07a', '#cdb57c', '#cdb57c', '#cdb57c', '#cdb57c', '#e8e0c8']),
-      ...mtAMural('right', .24, .29, 1.4, 3.5, '#7d93a8'), ...mtAMural('right', .3, .34, 1.4, 3.5, '#b56a4a'),
-      ...mtAMural('right', .35, .39, 1.4, 3.5, '#8fa0b0')],
+      { ...mtCladding(.003, .423, 'stucco', '#5ba58b', 5.2, -.6), face: 'right' }, mtDrain(.012, 'right'),],
   }],
   // Long flat-roofed white painted block building on the south side of Ann
-  // Street: a wide dark double door under a small shingled gable hood near the
-  // east end, then two and five square dark windows (417).
+  // Street under a dark coping: a wide dark double door under a shingled hip
+  // hood on two dark posts near the east end, then two and five square dark
+  // windows (417). The hood at the far corner is in shop-photo-details.js.
   [812593149, [417], {
     kind: 'industrial',
     style: { wall: 'block', wallColour: '#f1f0ea', roofColour: '#8b8a86', trim: '#f1f0ea' },
     add: [
-      { kind: 'door', face: 'left', u: .126, w: 1.9, h: 2.15, colour: '#3b3b3b', plain: true, double: true },
-      mtPorch(.085, .197, 1.0, 'gable', 0, { face: 'left', roofRise: .55, colour: '#efefea', roofColour: '#8d8478' }),
-      ...[.278, .37, .549, .618, .689, .756, .825].map(u => ({ kind: 'window', face: 'left', u, w: 1.4, y: .7, h: 1.3,
+      { kind: 'door', face: 'left', u: .087, w: 1.8, h: 2.3, colour: '#3b3b3b', plain: true, double: true },
+      mtPorch(.043, .162, 1.3, 'hip', 2, { face: 'left', roofRise: .95, postWidth: .12, postColour: '#2f2f30', colour: '#3a3a3a', roofColour: '#9a8f80' }),
+      { kind: 'wall-trim', face: 'left', from: [.153, 4.08], to: [1, 4.08], w: .12, colour: '#3f4042' }, { kind: 'wall-trim', face: 'left', from: [0, 3.62], to: [.153, 3.62], w: .12, colour: '#3f4042' },
+      ...[.241, .331, .51, .582, .651, .723, .792].map(u => ({ kind: 'window', face: 'left', u, w: 1.5, y: .55, h: 1.3,
         style: 'picture-group', frame: '#2c2c2c' }))],
   }],
 ]);

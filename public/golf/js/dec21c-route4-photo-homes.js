@@ -63,7 +63,7 @@ picture(4999, 'South Washington Street', [205.36, 3273.58], [
     maxDistance: 75, parts: [P(-15.2, 15.3, -15.2, 14.3, 4.9, 4.9, 'flat'), P(-15.2, -9.9, 14.3, 15.3, 4.9, 4.9, 'flat'), P(-9.9, -4, 14.3, 15.3, 5.3, 5.3, 'flat'),
       P(-4, 4.3, 14.3, 15.3, 6.3, 6.3, 'flat'), P(4.3, 9.4, 14.3, 15.3, 5.3, 5.3, 'flat'), P(9.4, 15.3, 14.3, 15.3, 4.9, 4.9, 'flat')],
     style: { wall: 'stucco', wallColour: '#c9b8a5', roofColour: '#c6c2ba', trim: '#e4ddd2', roof: 'flat' },
-    fit: { ...inside(base(.12)), ...shop, noSign: true, signText: 'cricket', signAt: { face: 'front', u0: .5, u1: .72, y0: 3.95, y1: 5.75, ink: '#ffffff', out: .17 } },
+    fit: { ...inside(base(.12)), ...shop, noSign: true }, // both signs: shop-photo-details.js
     add: [boards('front', 0, .275, -.1, 1.15, '#8f6b54', 'stucco'), boards('front', .735, .78, -.1, 1.15, '#8f6b54', 'stucco'), boards('front', .172, .202, -.1, 3.9, '#e4ddd2', 'stucco', { projection: .1 }),
       glass('front', .318, 2.5, .2, 2.1, '#cbbfb0', [4, 1]), ...[.367, .487, .624].map(u => boards('front', u, u + .018, -.1, 6.9, '#e4ddd2', 'stucco', { projection: .12 })),
       boards('front', .388, .486, 3.3, 6.5, '#8a6048', 'stucco', { projection: .03 }), boards('front', .508, .626, 3.3, 4.1, '#8a6048', 'stucco', { projection: .03 }), boards('front', .508, .626, 5.6, 6.5, '#8a6048', 'stucco', { projection: .03 }),
@@ -88,7 +88,7 @@ picture(5001, 'South Washington Street', [205.36, 3273.58], [
   [954783660, {
     parts: [P(-5.6, 5.3, -13.7, 13.6, 3.7, 3.7, 'flat'), P(-2.6, 1.8, 11.6, 13.7, 5.4, 5.4, 'flat'), P(2.6, 5.5, -2.8, 2.2, 5.4, 5.4, 'flat')],
     style: { wall: 'stucco', wallColour: '#c2c1c5', roofColour: '#d6d6d5', trim: '#d2d2d4', roof: 'flat' },
-    fit: { ...inside(base(.12)), ...shop, noSign: true, signText: 'verizon', signAt: { face: 'right', u0: .478, u1: .584, y0: 3.2, y1: 4.6, board: '#57585f', ink: '#ffffff', out: .12 } },
+    fit: { ...inside(base(.12)), ...shop, noSign: true }, // its panel and pole sign: shop-photo-details.js
     add: [glass('front', .16, 1.1, .5, 1.45, '#d9d8d6'), { ...man(.38, 'front', '#4c4a48', 1.1), h: 2.2, glass: true }, glass('front', .78, 1.7, .5, 1.45, '#d9d8d6'), boards('front', .27, .5, 2.6, 4.5, '#57585f', 'stucco', { projection: .06 }),
       glass('right', .18, 1.75, .5, 1.45, '#d9d8d6'), glass('right', .34, 1.75, .5, 1.45, '#d9d8d6'), boards('right', .238, .262, 0, 2.6, '#b3b2b7', 'stucco', { projection: .16 }),
       boards('front', .27, .65, 5.55, 6, '#d6d6d8', 'stucco', { projection: .16 }), boards('right', .421, .601, 5.55, 6, '#d6d6d8', 'stucco', { projection: .16 }),

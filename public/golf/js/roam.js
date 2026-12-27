@@ -26,7 +26,7 @@ import { roadCamera } from './drive-motion.js';
 import { ChassisLean, DriftChain, surfaceGrip, gearLabel } from './drive-dynamics.js';
 import { DrivePlay } from './drive-play.js';
 import { hasCafe, WEBSTER_BAYS } from './webster-square.js';
-import { parkStreets } from './parked-streets.js';
+import { parkSteps } from './parked-streets.js';
 import { trafficLevel } from './town-clock.js';
 import { RiverAir } from './river-air.js';
 import { heliLean, heliLook } from './flight-camera.js';
@@ -54,6 +54,7 @@ import { buildLanes, Traffic } from './traffic.js';
 import { streetStopSigns } from './streetkit.js';
 import { buildWalkways, Peds, pedestrianAnimation, pedestrianLook, pedestrianMover, STAGGER_SECONDS } from './peds.js';
 import { layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess, roofOnly } from './interiors.js';
+import { tradeName } from './place-rooms.js';
 import { stairLanding } from './dale-interior.js';
 import { respawnPoint, MAX_HEALTH, WEAPONS, fire, vehicleHitDamage, canDamage, combatWorld, noCombatZoneAt, bodyPart } from './combat.js';
 import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, activePolice } from './wanted.js';
@@ -75,8 +76,8 @@ import { buildVehicleCockpit, vehicleCockpitMount } from './vehicle-cockpit.js';
 import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
 import { finish } from './stream-work.js';
-import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } from './street-weather.js';
-import { buildInterior, createFray, disposeInterior, interiorRemote, interiorSteps, loadRooms, roomsReady } from './rooms.js';
+import { automaticHeadlights, blendStreetWeather, streetWeatherAt, townWeatherAt, DAY_CYCLE } from './street-weather.js';
+import { createFray, disposeInterior, interiorRemote, interiorSteps, loadRooms, roomsReady } from './rooms.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
 import { Arrival } from './arrival.js';
@@ -179,7 +180,7 @@ export class Systems {
   arrived() { this.traffic.arrived(); this.peds.arrived(); }
 
   sampleWeather() {
-    return streetWeatherAt(this.traffic.time, this.weather);
+    return townWeatherAt(this.traffic.time, this.weather);
   }
 
   /** Host: the state another client needs to carry on. */
@@ -258,12 +259,28 @@ function coastingVehicle(v) {
     Math.abs(v.speed) > .05 || Math.abs(v.lat) > .05 || Math.abs(v.crashYaw) > .005 || !!v.impactMotion);
 }
 
+/** "Days Inn" or "motel", where the map alone would say "shop" or "house". */
+const placeName = (b) => (!storefrontFor(b) && !b.venueName && !b.venue && tradeName(b)) || core.buildingLabel(b);
+const LATER = Symbol('set up in steps');
+
 export class Roam {
   /**
    * @param {object} deps world, scene, camera, renderer, view (createWorldView), input (Input), hud (RoamHud),
    *   touch (TouchControls|null), game (Game, embedded), quality, tier, name
    */
-  constructor({ world, scene, camera, renderer, view, input, hud, touch, game, quality, tier, name }) {
+  constructor(deps) {
+    if (deps === LATER) return; // inSteps
+    for (const _ of this.setUp(deps));
+  }
+
+  /** The same, in steps city.js pauses between for the loading screen; returned after the last. */
+  static *inSteps(deps) {
+    const roam = new Roam(LATER);
+    yield* roam.setUp(deps);
+    return roam;
+  }
+
+  *setUp({ world, scene, camera, renderer, view, input, hud, touch, game, quality, tier, name }) {
     Object.assign(this, { world, scene, camera, renderer, view, input, hud, touch, game, quality, tier });
     this.course = world.course;
     this.rng = core.seededRng((Date.now() ^ 0x5bd1e995) >>> 0);
@@ -304,14 +321,17 @@ export class Roam {
     this.highBeams = false;
     this.nextHornAt = 0;
 
+    yield;
     this.systems = new Systems({ world, quality, tier, rng: this.rng });
+    yield;
     this.sky = 'auto';
     this.visibleWeather = streetWeatherAt(0);
     this.weatherFrame = { camera, cars: this.systems.traffic.cars, graphicsRung: 0 };
     this.weatherEffects = null;
     this.headlightTraffic = [];
     this.vehicles = new Map();
-    this.buildVehicles();
+    yield* this.vehicleSteps();
+    yield;
     this.doors = this.course.buildings.flatMap((b) => {
       if ((b.closed === true && !b.roomDoor) || roofOnly(b)) return [];
       const exit = exteriorAccess(b, this.env);
@@ -338,11 +358,13 @@ export class Roam {
     this.circuitResultUntil = 0;
 
     // Views.
+    yield;
     const shadows = view?.textures?.canopyShadows;
     const weather = view?.textures?.weatherUniforms;
     this.people = new People(Math.max(64, WORLD_PLAYER_LIMIT + this.systems.peds.max), shadows, weather);
     this.vviews = new VehicleViews(VEHICLES, { max: 128, shadows, weather });
     this.inView = new InView();
+    yield;
     this.circuitView = this.circuit ? new CircuitView(scene, world, this.vviews) : null;
     this.contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight, weather);
     this.people.contacts = this.vviews.contacts = this.contacts;
@@ -395,13 +417,16 @@ export class Roam {
     this.bindUi();
     this.initCombat();
     this.initEconomy();
+    yield;
     this.town = new TownLife(this);
     try { this.homes = new HomeLife(this); } catch (err) { console.error('Homes are off:', err); } // home-life.js
+    yield;
     this.postcards = new PostcardTrail(this, makeHudElement);
     this.boat = new LakeTrip(this);
     this.flight = new RiverAir(this);
     this.streetJobs = new StreetJobs(this);
     this.roadside = new RoadsideAssist(this);
+    yield;
     try { this.destruct = new DestructionView(this); } catch (err) { console.error('Destruction is off:', err); } // destruct-view.js
     if (this.destruct) this.systems.traffic.setBreakables((v) => this.destruct.near(v)); // traffic and police cars too
     try { this.blaze = new FireSystem(this); } catch (err) { console.error('Fire is off:', err); } // fire-system.js
@@ -410,6 +435,7 @@ export class Roam {
     this.foes = new StreetFoes(this); // people on the street who fight back (combat-foes.js)
     try { this.carTheft = new CarTheft(this); } catch (err) { console.error('Car theft is off:', err); } // car-theft-play.js
     try { this.phone = new PhoneSystem(this); } catch (err) { console.error('Phone is off:', err); } // phone-system.js
+    yield;
     try { this.trains = new TrainRoam(this); } catch (err) { console.error('Trains are off:', err); } // train-roam.js
     try { this.ambientLife = new AmbientLife(this); } catch (err) { console.error('Ambient life is off:', err); } // birds, fireflies, yards (ambient-life.js)
   }
@@ -431,7 +457,9 @@ export class Roam {
 
   // ---------- setup ----------
 
-  buildVehicles() {
+  buildVehicles() { for (const _ of Roam.prototype.vehicleSteps.call(this)); }
+
+  *vehicleSteps() {
     const w = this.world;
     (this.course.parked ?? []).forEach(([x, z, heading, k, colour], i) => {
       // Use existing bays for the performance cars and an undriven patrol cruiser.
@@ -460,7 +488,7 @@ export class Roam {
     ]) {
       this.addVehicle(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour, variant }));
     }
-    this.parkedFleet = parkStreets(this); // drive, lot and kerb cars, dormant until near (parked-streets.js)
+    this.parkedFleet = yield* parkSteps(this); // drive, lot and kerb cars, dormant until near (parked-streets.js)
     this.systems?.traffic.setKerbCars(this.parkedFleet?.inLane);
     // Local test cars in a row beside the spawn point.
     const sp = this.course.spawn ?? { pos: [160, 215], heading: 0 };
@@ -2152,7 +2180,7 @@ export class Roam {
     }
     for (const d of this.doorsClose.around(p.x, p.z)) {
       if (!near(d.x, d.z, 5)) continue;
-      out.push({ kind: 'door', id: d.b.id, x: d.x, z: d.z, label: core.buildingLabel(d.b), allowed: this.canEnter(d.b), building: d.b });
+      out.push({ kind: 'door', id: d.b.id, x: d.x, z: d.z, label: placeName(d.b), allowed: this.canEnter(d.b), building: d.b });
     }
     for (const t of this.tees) if (near(t[0], t[1], 6)) out.push({ kind: 'golf', id: 'tee', x: t[0], z: t[1] });
     for (const start of this.golfStarts ?? []) if (near(start.x, start.z, 6)) out.push(start);
@@ -2370,13 +2398,13 @@ export class Roam {
     const entryYaw = b.golfClub && counter ? Math.atan2(counter[0]-ex,ez-counter[1])
       : b.venue==='supercenter' && rows ? Math.atan2(rows.x-ex,ez-rows.z-2.58) : layout.look ?? eh;
     Object.assign(this.cam, { yaw: entryYaw, pitch: CAM.interior.pitch, fresh: true });
-    this.hud.showNotice(layout.kind === 'clubhouse' ? 'Clubhouse · the pro shop counter books a round' : `Inside · ${core.buildingLabel(b)}`);
+    this.hud.showNotice(layout.kind === 'clubhouse' ? 'Clubhouse · the pro shop counter books a round' : `Inside · ${placeName(b)}`);
     this.emit('enter', { building: b.id, kind: layout.kind });
     if (layout.nightclub) {
       this.hud.showNotice(b.venueName+' · Walk to the stage, dance floor, DJ or bar',6);
     } else if (eyeLevel) {
       const viewKey = this.input.touch ? 'Camera' : this.device === 'pad' ? 'Right stick' : 'V';
-      this.hud.showNotice((b.golfClub ? b.name : core.buildingLabel(b)) + ' · ' + viewKey + ' for overhead view');
+      this.hud.showNotice((b.golfClub ? b.name : placeName(b)) + ' · ' + viewKey + ' for overhead view');
     }
     return true;
   }
@@ -2415,10 +2443,27 @@ export class Roam {
     return exteriorAccess(b, this.env, (x, z) => this.vehicleAt(x, z, null)) ?? exit;
   }
 
-  changeInteriorFloor(floor, landing) {
+  /** One floor of the building the player is in, a step at a time. */
+  *floorSteps(b, floor) {
+    const layout = layoutFor(b, (b.id ?? 0) >>> 0, floor);
+    yield;
+    return { layout, group: yield* interiorSteps(layout) };
+  }
+
+  /** The library's lift: its next floor is built over a few indoor frames (interior-warmup.js) and `arrived` is told when it is there. */
+  rideLift(floor, landing, arrived) {
+    const { inside } = this, from = inside.layout, go = (room) => { this.changeInteriorFloor(floor, landing, room); arrived?.(); return true; };
+    if (!this.interiorWarmup) return go(null);
+    return this.interiorWarmup.open(inside.b, this.floorSteps(inside.b, floor), (room, dropped = room) => {
+      if (room && this.inside === inside && inside.layout === from && this.player.mode === 'interior') return go(room);
+      if (dropped) disposeInterior(dropped.group); // the player left, fell or took the stairs meanwhile
+      return false;
+    });
+  }
+
+  changeInteriorFloor(floor, landing, room = null) {
     const inside = this.inside;
-    const layout = layoutFor(inside.b, (inside.b.id ?? 0) >>> 0, floor);
-    const group = buildInterior(layout);
+    const { layout, group } = room ?? finish(this.floorSteps(inside.b, floor));
     this.interiorScene.remove(inside.group);
     disposeInterior(inside.group);
     this.interiorScene.add(group);
@@ -2941,7 +2986,9 @@ export class Roam {
     const { mode } = this.player;
     const sky = mode==='golf'?'auto':this.sky;
     const weather = blendStreetWeather(this.visibleWeather, localForecast(this.systems.sampleWeather(),sky), dt);
-    weather.manualSky = sky !== 'auto';
+    // The town has one sky, the forecast's or the chosen one (Kyle, 27 Dec 2026: "just make it really nice weather"). The
+    // cloud banks of the photographs (outdoor-weather.js) stay with the picture comparisons in dev-world.js.
+    weather.manualSky = true;
     weather.morning = sky === 'dawn' || (sky === 'auto' && weather.time % DAY_CYCLE > DAY_CYCLE / 2);
     weather.snow = mode === 'golf' ? 0 : (this.roadSnow ?? 0);
     this.particles?.update(dt,mode!=='interior' && mode!=='golf');
@@ -3052,6 +3099,7 @@ export class Roam {
       ip.end();
       gunplay.frameGunfire(this, inside);
       if (this.interiorWarmup?.show(inside.group) === false) return; // its programs are linking: the street stays on screen meanwhile
+      if (this.interiorWarmup?.door) this.interiorWarmup.opening(); // the lift's next floor
       this.lighting?.hide();
       if (portrait) printPortrait(this, this.camera);
       this.renderer.render(this.interiorScene, this.camera);

@@ -1,14 +1,13 @@
 // Add a western survey without rebuilding the base atlas or changing property IDs.
 import { joinAreaRoads } from './east-area.js';
+import { copyRaised, lowestSample } from './height-grid.js';
 
 export { WEST_CHILLICOTHE } from './map-files.js';
 
 const count = grid => grid.w * grid.h;
 
 function mergeElevation(heights, previous, source, samples, columns, datum, scale) {
-  let smallest = 65535;
-  for (let i = 0; i < samples.length; i++) smallest = Math.min(smallest, samples[i]);
-  const lowest = source.min + source.scale * smallest;
+  const lowest = source.min + source.scale * Math.min(65535, lowestSample(samples));
   const shift = Math.max(0, Math.ceil((datum - lowest) / scale));
   const min = datum - shift * scale;
   const grid = { ...previous, x0: source.x0, w: previous.w + columns };
@@ -17,12 +16,13 @@ function mergeElevation(heights, previous, source, samples, columns, datum, scal
     if (value < 0 || value > 65535) throw new Error('West elevation exceeds the atlas height range');
     result[i] = value;
   };
-  for (let i = 0; i < previous.offset; i++) write(i, heights[i] + shift);
+  const raised = (start, amount, at) => copyRaised(heights, start, amount, shift, result, at, 'West elevation exceeds the atlas height range');
+  raised(0, previous.offset, 0);
   for (let j = 0; j < grid.h; j++) {
     const original = previous.offset + j * previous.w;
     const west = j * source.w;
     const target = grid.offset + j * grid.w;
-    for (let i = 0; i < previous.w; i++) write(target + columns + i, heights[original + i] + shift);
+    raised(original, previous.w, target + columns);
     if (j >= source.h) {
       // The downtown map extends south of the west survey. Continue its edge as scenery.
       const end = grid.offset + (source.h - 1) * grid.w;

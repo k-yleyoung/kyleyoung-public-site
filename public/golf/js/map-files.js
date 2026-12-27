@@ -1,6 +1,7 @@
 // No renderer or world builders here. Start reading the admitted guest's
 // map while the much larger city module graph is still in flight.
-import { PHONE, phonePicture, unpackHeights, unpackHills, unpackTrees } from './phone-map.js';
+import { inflate, mapUnpacker } from './map-unpack.js';
+import { PHONE, phonePicture, unpackHills } from './phone-map.js';
 
 export const AIRPORT = 'airport/area.json';
 export const DOWNTOWN = 'downtown/area.json';
@@ -20,34 +21,6 @@ export class WorldLoadError extends Error {
   }
 }
 
-/**
- * Heights ship as the difference from a plane through each sample's left, upper and upper-left
- * neighbours (zigzag-coded), which compresses far better than raw values. Undo that in place.
- */
-function decodeHeights(course, data) {
-  if (course.height.encoding !== 'plane16') return data;
-  for (const grid of [course.height.inner, course.height.outer]) decodeHeightGrid(grid, data);
-  return data;
-}
-
-function phoneCourse({ height }, buffer) {
-  return unpackHeights(buffer, [height.inner, height.outer].map(grid => ({ ...grid, min: height.min, scale: height.scale })));
-}
-
-function decodeHeightGrid(g, data) {
-  for (let j = 0; j < g.h; j++) {
-    for (let i = 0; i < g.w; i++) {
-      const k = g.offset + j * g.w + i;
-      const z = data[k];
-      const residual = (z >>> 1) ^ -(z & 1);
-      const left = i > 0 ? data[k - 1] : 0;
-      const up = j > 0 ? data[k - g.w] : 0;
-      const upLeft = i > 0 && j > 0 ? data[k - g.w - 1] : 0;
-      data[k] = (residual + left + up - upLeft) & 0xffff;
-    }
-  }
-}
-
 async function fetchFile(baseUrl, file, fetchImpl) {
   let response;
   try {
@@ -61,18 +34,17 @@ async function fetchFile(baseUrl, file, fetchImpl) {
 
 async function gunzip(response, file) {
   try {
-    const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
-    return await new Response(stream).arrayBuffer();
+    return await inflate(await response.arrayBuffer());
   } catch (err) {
     throw new WorldLoadError(file, err);
   }
 }
 
 export function sampleGrid(heights, g, x, z) {
-  const u = Math.min(Math.max((x - g.x0) / g.cell, 0), g.w - 1.000001);
-  const v = Math.min(Math.max((z - g.z0) / g.cell, 0), g.h - 1.000001);
-  const i = Math.floor(u);
-  const j = Math.floor(v);
+  let u = (x - g.x0) / g.cell, v = (z - g.z0) / g.cell;
+  if (u < 0) u = 0; else if (u > g.w - 1.000001) u = g.w - 1.000001;
+  if (v < 0) v = 0; else if (v > g.h - 1.000001) v = g.h - 1.000001;
+  const i = u | 0, j = v | 0; // whole numbers: a frame asks for thousands of heights
   const fu = u - i;
   const fv = v - j;
   const k = g.offset + j * g.w + i;
@@ -104,11 +76,11 @@ const city = {
 };
 
 /** `phone` reads the heights and trees from the small copy (phone-map.js); the rest is the same file for every device. */
-export async function readMapFiles(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), regions = city, { phone = false } = {}) {
+export async function readMapFiles(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), regions = city, { phone = false, unpacker = mapUnpacker } = {}) {
   const { east, south, west, north, outerWest, outerSouth, outerEast, airport } = regions;
   // course.json says which version it is; v2 adds the course's fine surface grid as its own file.
   const files = ['course.json', 'height.bin.gz', 'surface.bin.gz', 'trees.bin.gz', 'surface_inner.bin.gz'];
-  const areaFiles = ['elevation', 'surface', 'trees'];
+  const areaFiles = 3; // heights, surface and trees
   // Order matters at the survey seams. A subset is used by previews and tests.
   const expansions = Object.entries({
     east, south, west, north: east && west && north,
@@ -117,13 +89,40 @@ export async function readMapFiles(baseUrl, onProgress, fetchImpl = globalThis.f
     airport: east && outerEast && airport,
   }).filter(([, manifest]) => manifest);
   let done = 0;
-  let total = files.length + expansions.length * (1 + areaFiles.length);
+  let total = files.length + expansions.length * (1 + areaFiles);
   const tick = (value) => {
     done += 1;
     onProgress?.(Math.min(1, done / total));
     return value;
   };
-  const binary = (file) => fetchFile(baseUrl, file, fetchImpl).then((r) => gunzip(r, file)).then(tick);
+  const { unpack, close } = unpacker();
+  const small = phone ? PHONE : '';
+  const bytesOf = (file) => fetchFile(baseUrl, file, fetchImpl).then((r) => r.arrayBuffer());
+  // An area's files lie beside its list under fixed names, so they are asked for with it and not a round trip later:
+  // downtown's list is the longest file of the map, and everything waited for what came after it.
+  const early = new Map();
+  for (const [, manifest] of expansions) {
+    const folder = manifest.match(/^(.*\/)area\.json$/)?.[1];
+    if (folder) for (const file of [small + folder + 'height.bin.gz', folder + 'surface.bin.gz', small + folder + 'trees.bin.gz']) {
+      const bytes = bytesOf(file);
+      bytes.catch(() => {}); // whoever needs it hears of it
+      early.set(file, bytes);
+    }
+  }
+  /** @param how what is in the file (map-unpack.js), or a promise of it: the page asks for the file before it knows. */
+  const binary = async (file, how = { as: 'bytes' }) => {
+    try {
+      const [bytes, what] = await Promise.all([early.get(file) ?? bytesOf(file), how]);
+      early.delete(file);
+      return tick(await unpack(bytes, what));
+    } catch (err) {
+      throw err instanceof WorldLoadError ? err : new WorldLoadError(file, err);
+    }
+  };
+  const treeTable = { as: 'trees', phone };
+  const courseHeights = ({ height: { inner, outer, min, scale, encoding } }) => ({
+    as: 'heights', phone, grids: [inner, outer].map(grid => phone ? { ...grid, min, scale } : grid), coded: encoding === 'plane16',
+  });
   const coursePromise = fetchFile(baseUrl, files[0], fetchImpl).then((r) => r.json()).catch((err) => {
     throw err instanceof WorldLoadError ? err : new WorldLoadError(files[0], err);
   });
@@ -136,34 +135,30 @@ export async function readMapFiles(baseUrl, onProgress, fetchImpl = globalThis.f
     try {
       const response = await fetchImpl(baseUrl + manifest);
       if (response.status === 404) {
-        total -= areaFiles.length;
+        total -= areaFiles;
         return tick(null);
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const area = tick(await response.json());
-      const [elevation, surface, trees] = await Promise.all(areaFiles.map(key => binary((phone && key !== 'surface' ? PHONE : '') + area[key].file)));
-      const grid = area.elevation;
-      const heights = phone ? unpackHeights(elevation, [grid]) : new Uint16Array(elevation);
-      if (!phone && grid.encoding === 'plane16' && Number.isInteger(grid.w) && Number.isInteger(grid.h) && grid.w * grid.h === heights.length) {
-        decodeHeightGrid({ ...grid, offset: 0 }, heights);
-      }
-      return [area, heights, new Uint8Array(surface), phone ? unpackTrees(trees) : new Float32Array(trees)];
+      const { elevation: grid } = area, heights = { as: 'heights', phone, grids: [phone ? grid : { ...grid, offset: 0 }], coded: grid.encoding === 'plane16' };
+      return [area, ...await Promise.all([
+        binary(small + grid.file, heights), binary(area.surface.file), binary(small + area.trees.file, treeTable),
+      ])];
     } catch (err) {
       throw err instanceof WorldLoadError ? err : new WorldLoadError(manifest, err);
     }
   };
   const [course, heights, surface, trees, inner, ...areas] = await Promise.all([
-    coursePromise.then(tick), binary((phone ? PHONE : '') + files[1]), binary(files[2]), binary((phone ? PHONE : '') + files[3]), innerPromise,
+    coursePromise.then(tick), binary(small + files[1], coursePromise.then(courseHeights)), binary(files[2]), binary(small + files[3], treeTable), innerPromise,
     // The airport tract is optional: a missing or half-uploaded airport never stops the city from loading.
     ...expansions.map(([key, manifest]) => key === 'airport'
       ? loadArea(manifest).catch((err) => { console.warn(err); return null; })
       : loadArea(manifest)),
-  ]);
+  ]).finally(close);
   if (done >= total) onProgress?.(1);
   if (phone) course.phone = true; // worldview.js then asks for the small pictures too
   return {
-    data: { course, heights: phone ? phoneCourse(course, heights) : decodeHeights(course, new Uint16Array(heights)), surface: new Uint8Array(surface), trees: phone ? unpackTrees(trees) : new Float32Array(trees) },
-    inner: inner ? new Uint8Array(inner) : null,
+    data: { course, heights, surface, trees }, inner,
     expansions, areas,
   };
 }

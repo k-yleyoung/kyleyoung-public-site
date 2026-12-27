@@ -55,6 +55,7 @@ export function towerBase(world) {
   // Nearly all of them are elsewhere in town and go straight through.
   const x0 = TOWER[0] - APRON, x1 = TOWER[0] + APRON, z0 = TOWER[1] - APRON, z1 = TOWER[1] + APRON;
   const elsewhere = (x, z) => x >= x1 || x <= x0 || z >= z1 || z <= z0; // as in local-wtc.js: no garbage
+  (world.reshaped ??= []).push([x0, z0, x1, z1]); // roam-map.js reads the raster itself everywhere else
   const flat = (before) => (x, z, e) => {
     if (elsewhere(x, z)) return before(x, z, e);
     const r = reach(x, z), y = before(x, z, e);

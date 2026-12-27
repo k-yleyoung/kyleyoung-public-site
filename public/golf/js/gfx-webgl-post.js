@@ -6,7 +6,7 @@
 // (no program of their own) and stop when the device cannot keep up (ease). Same look as the
 // WebGPU path without the shadow cascades, aerial perspective and temporal passes.
 import * as THREE from 'three';
-import { ACES_GLSL, GRADE_GLSL, postParameters } from './gfx-post.js';
+import { ACES_GLSL, GRADE_GLSL, lookCut, postParameters } from './gfx-post.js';
 import { FXAA_FUNCTION, compileFor } from './gfx-canvas-aa.js';
 import { SHADOW_STRENGTH, sunPower } from './sunlight.js';
 
@@ -210,7 +210,7 @@ void main() {
   }
 #endif
 #ifdef AO
-  scene *= pow(1. - occlusion(z) * vec3(1., .95, .87), vec3(2.2));
+  scene *= pow(1. - occlusion(z) * (1. - uShadowTint.w) * vec3(1., .95, .87), vec3(2.2));
 #endif
   if (uSun.w > 0.) scene += shafts(z);
   vec3 hdr = acesInverse(scene) * uExposure;
@@ -310,7 +310,7 @@ export function webglPost(renderer, settings) {
     if (!extras || !settings.shafts || !ao || !sky?.uGfxSun) return;
     sunDirection.copy(sky.uGfxSun.value).transformDirection(view.matrixWorldInverse);
     const slope = 1 / view.projectionMatrix.elements[5], aspect = view.projectionMatrix.elements[5] / view.projectionMatrix.elements[0];
-    sunValue.set(sunDirection.x, sunDirection.y, sunDirection.z, shaftStrength(sunDirection, slope, aspect, weather));
+    sunValue.set(sunDirection.x, sunDirection.y, sunDirection.z, shaftStrength(sunDirection, slope, aspect, weather) * (1 - lookCut(weather?.look, 'shafts')));
   }
   function pass(mat, target, clear = true) {
     quad.material = mat;
@@ -345,7 +345,9 @@ export function webglPost(renderer, settings) {
       // No metering in this path: the day exposure with a fixed, mild night lift (gfx-post.js).
       const exposure = look.exposure;
       down.uniforms.uBright.value.set(look.bloom[1], look.bloom[2], exposure);
-      for (const level of levels) {
+      // Bloom the look panel has switched off is not blurred: the final pass adds none of it.
+      const glow = look.bloom[0] > 0;
+      for (const level of glow ? levels : []) {
         down.uniforms.tSource.value = source;
         down.uniforms.uTexel.value.set(1 / width, 1 / height);
         pass(down, level);
@@ -353,7 +355,7 @@ export function webglPost(renderer, settings) {
         source = level.texture; width = level.width; height = level.height;
       }
       up.uniforms.uRadius.value = look.bloom[3];
-      for (let i = levels.length - 1; i > 0; i--) {
+      for (let i = glow ? levels.length - 1 : 0; i > 0; i--) {
         up.uniforms.tSource.value = levels[i].texture;
         up.uniforms.uTexel.value.set(1 / levels[i].width, 1 / levels[i].height);
         pass(up, levels[i - 1], false);
