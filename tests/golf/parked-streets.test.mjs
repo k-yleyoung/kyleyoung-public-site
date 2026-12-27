@@ -56,7 +56,7 @@ const settle = (f, x, z) => { do f.update(x, z); while (f.waiting); };
 const isHome = (v) => carHouse(course, idNumber(v)) !== null; // on a drive, an apron, under a carport or beside a house
 const isLot = (v) => idNumber(v) >= SALES_ID && idNumber(v) < HOME_ID || idNumber(v) >= EDGE_ID && idNumber(v) < 1000000;
 const isKerb = (v) => idNumber(v) >= KERB_ID && idNumber(v) < HOME_KERB_ID;
-const isHomeKerb = (v) => idNumber(v) >= HOME_KERB_ID && idNumber(v) < MARKED_ID;
+const isHomeKerb = (v) => idNumber(v) >= HOME_KERB_ID && idNumber(v) < SALES_ID;
 
 // Body outline, 0.1 m out: corners and mid-sides.
 function outline(v, out = 0.1) {
