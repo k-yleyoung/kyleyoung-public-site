@@ -313,6 +313,20 @@ test('a police car stops a car length short of someone standing on foot, on a we
   }
 });
 
+test('a car stops short only where it sees someone on foot: with a house between them it keeps coming', () => {
+  const house = [{ id: 1, height: 6, poly: rect(-100, -20, -80, -12) }];
+  for (const [world, off] of [[plainWorld, POLICE.footFrom], [makeWorld({ buildings: house }), POLICE.stopFrom]]) {
+    const police = newPolice(world, 7, { vehicleApi: stationaryVehicles }), s = suspect({ x: -90, z: -35 });
+    police.applySnapshot([['police-1', -90, -70, 0, 0, 0, 'p1', 100]]);
+    assert.deepEqual(police.step(0.1, { suspects: [s] }).seen, ['p1']); // first seen from the open side
+    police.applySnapshot([['police-1', -90, 0, 0, 0, 0, 'p1', 100]]);
+    police.units[0].replanIn = 0;
+    police.step(0.1, { suspects: [s] });
+    const [x, z] = police.units[0].path.at(-1);
+    assert.ok(Math.abs(Math.hypot(x + 90, z + 35) - off) < 0.6, `${off} m: ${Math.hypot(x + 90, z + 35).toFixed(1)}`);
+  }
+});
+
 test('no arrest of a suspect who keeps moving on foot or in a vehicle', () => {
   for (const variant of ['moving', 'vehicle']) {
     const police = newPolice();

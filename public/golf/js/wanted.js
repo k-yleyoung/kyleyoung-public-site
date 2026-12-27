@@ -1166,7 +1166,8 @@ export class Police {
         const [x, z] = goal ?? t.lastKnown;
         const d = hypot(x - v.x, z - v.z);
         if (seenNow) t.walker = !!suspect && !suspect.inVehicle && !suspect.call; // as last seen
-        const walker = !goal && !!t.walker;
+        const open = d < POLICE.offRoad && clearLine(this.world, v.x, v.z, x, z);
+        const walker = open && !goal && !!t.walker; // round a corner from them it drives on
         const k = Math.min(1, (goal ? 1 : walker ? POLICE.footFrom : POLICE.stopFrom) / Math.max(d, 1e-6));
         const stop = [x + (v.x - x) * k, z + (v.z - z) * k];
         searching = !seenNow && (t.observed || d < POLICE.offRoad);
@@ -1176,7 +1177,7 @@ export class Police {
         if (walker) cap = Math.min(cap, 1.5 + Math.sqrt(2 * POLICE.footDecel * Math.max(0, d - POLICE.footFrom)));
         if (searching && t.observed && (u.sweep || d <= POLICE.searchArrival)) {
           this._sweepRoads(u, t);
-        } else if (d < POLICE.offRoad && clearLine(this.world, v.x, v.z, x, z)) {
+        } else if (open) {
           this._setPath(u, [[v.x, v.z], stop]);
           u.offRoad = true;
         } else if (!u.path || u.offRoad || u.replanIn <= 0) {
