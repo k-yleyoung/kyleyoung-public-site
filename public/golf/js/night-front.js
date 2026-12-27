@@ -39,7 +39,8 @@ export function nightFront(buf,b,options) {
   const floor=ground(b.door[0],b.door[1])+.025, H=b.height, top=gilt?H:b.ridge;
   const co=Math.cos(b.door[2]), sn=Math.sin(b.door[2]);
   const p=(x,y,z)=>[a[0]+(x+w)*co-z*sn,floor+y,a[1]+(x+w)*sn+z*co];
-  const wall=gilt?GILT_BRICK:0x763f34, trim=gilt?0xcfa954:0xc99856, shade=gilt?0x0b1814:0x281925;
+  // The rail's shell is the real steel building on Waterworks Road: pale cream walls, white roof (5830).
+  const wall=gilt?GILT_BRICK:0xd3cfc0, trim=gilt?0xcfa954:0xc99856, shade=gilt?0x0b1814:0x281925;
   const light=gilt?0xffd27a:0xffc475, neon=gilt?0x3ddb8a:0xff254e;
   const face=(points,color,mat=M.PLAIN)=>buf.face(points.map(v=>p(...v)),new Color(color).toArray(),mat,
     points.map(([x,y,z])=>points.every(q=>q[1]===points[0][1])?[x,z]:points.every(q=>q[0]===points[0][0])?[z,y]:[x,y]));
@@ -59,7 +60,7 @@ export function nightFront(buf,b,options) {
     }
   }
   const base=Math.min(-.35,...b.poly.map(([x,z])=>ground(x,z)-floor-.18));
-  const stone=M.BRICK;
+  const stone=gilt?M.BRICK:M.METAL;
   panel(0,(base+H)/2,2*w,H-base,0,wall,stone);
   if(!gilt)face([[w,base,-d],[-w,base,-d],[-w,H,-d],[w,H,-d]],wall,stone);
   for(const side of gilt?[1]:[-1,1]){
@@ -68,7 +69,7 @@ export function nightFront(buf,b,options) {
     face(side>0?strip:strip.reverse(),wall,stone);
     if(gilt)continue;
     const slope=[[x,H,0],[x,H,-d],[0,top,-d],[0,top,0]];
-    face(side>0?slope:slope.reverse(),0x343136,M.METALROOF);
+    face(side>0?slope:slope.reverse(),0xe6e8e7,M.METALROOF);
   }
   if(gilt){
     face([[-w,H,0],[w,H,0],[w,H,-d],[-w,H,-d]],0x9ca5a7,M.MEMBRANE);

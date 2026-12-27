@@ -355,9 +355,13 @@ seen(5364, 'West Calhoun Street', [-454.15, 1552.69], [[88354601, walls('#e9e9e6
 const REAL_KIND = new Map([[317086958, 'commercial'], [125468624, 'commercial'], [803554956, 'commercial']]);
 const pass = photoPass({ name: 'Buildings a neighbour\'s photo shows (round five)', homes, light, gone });
 
+// The YMCA, seen over the yards from North Washington Street (5718, October 2025; too far off for a photo row): dark brown brick above a taupe block base.
+const YMCA = { id: 522, style: { wall: 'brick', wallColour: '#5e4037', wall2: { where: 'lower', material: 'block', colour: '#8d8376' }, source: 'seen' } };
+
 export const dec21dHiddenPass = {
   ...pass,
   fit(b) {
+    if (b?.id === YMCA.id && b.style?.source !== 'seen') return { ...b, style: { ...b.style, ...YMCA.style } };
     const kind = REAL_KIND.get(b?.id);
     if (!kind || b.kind === kind) return pass.fit(b);
     const real = { ...b, kind }, fitted = pass.fit(real);

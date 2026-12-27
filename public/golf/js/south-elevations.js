@@ -367,7 +367,7 @@ function storage(ctx, f, s, edge) {
     M = ctx.mat;
   const far = key === 'back',
     end = key === 'end' || far,
-    wall = 0xe9e5d5,
+    wall = 0xeee3c4,
     navy = 0x26477f,
     foot = far ? -2.4 : -0.93;
   f.box(0, foot, w, h + 0.02 - foot, 0, d, wall, M.METAL, true);

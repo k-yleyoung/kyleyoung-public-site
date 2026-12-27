@@ -1063,7 +1063,7 @@ picture(5091, 'Olive Street', [91.3, 3060.24], [
   // End of the shopping centre: a blank dark-red brick wall with a stepped-up corner,
   // tan store fronts and a flat white canopy on posts along the south side.
   [32466272, {
-    parts: [P(.6, 10.4, 2, 28.7, 3.2, 3.2, 'flat'), P(-11.5, 11.4, -28.4, 2.2, 4.5, 4.5, 'flat'), P(10.2, 11.4, 2, 28.7, 3.9, 3.9, 'flat')], extra: P.outline([.6, 28.7], [11.4, 28.7], [11.4, -28.4], [-11.5, -28.4], [-11.5, 2.2], [.6, 2.2]), style: brick('#80594e', '#cfcdc8', '#e0dfda', { garage: none }), fit: inside({ ...shop, ...P.raise(.12), noSign: true }),
+    parts: [P(.6, 10.4, 2, 28.7, 3.2, 3.2, 'flat'), P(-11.5, 11.4, -28.4, 2.2, 4.5, 4.5, 'flat'), P(10.2, 11.4, 2, 28.7, 3.9, 3.9, 'flat')], extra: P.outline([.6, 28.7], [11.4, 28.7], [11.4, -28.4], [-11.5, -28.4], [-11.5, 2.2], [.6, 2.2]), style: brick('#6d4339', '#cfcdc8', '#e0dfda', { garage: none }), fit: inside({ ...shop, ...P.raise(.12), noSign: true }),
     add: [boards('right', 0, .463, 2.7, 4.3, '#cdc1a9', 'stucco', { projection: .1 }), boards('right', .469, 1, 2.7, 4.9, '#cdc1a9', 'stucco', { projection: .1 }), ...[.035, .155, .235, .355, .435, .555, .635, .755, .835, .955].map(u => glass('right', u, 3.6, .4, 2.1, '#8d8a84', [3, 1])), ...[.095, .295, .495, .695, .895].map(u => ({ ...man(u, 'right', '#6d6a66', 1.8), h: 2.4, double: true, glass: true })),
       ...[[.004, .46, 7], [.474, .996, 8]].map(([a, b, n]) => porch(a, b, 3, 'flat', n, { face: 'right', colour: '#e4e3de', postWidth: .14, treadWidth: .2, floorOffset: -.05, concreteColour: '#b9b2a6' })), man(.3, 'back', '#8d8a84'), man(.5, 'back', '#8d8a84')],
   }],
