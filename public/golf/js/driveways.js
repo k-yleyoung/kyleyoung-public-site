@@ -117,6 +117,7 @@ function mailboxBesideApron(item, entrances, world, posts) {
 }
 
 const BANK_GRADE = 0.14; // rise over run
+const RAMPS = new Set([656, 789695589, 300504838]); // smooth all the way up in photos 1010, 4562 and 3106
 const STEP_RISE = 0.17;
 
 // How far past the kerb line to look for paving that a car can roll onto, in metres.
@@ -279,8 +280,8 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
             entrances.push({ x: b.x, z: b.z, radius: b.width / 2 + 0.10, dx: -b.nz, dz: b.nx });
           }
         }
-        // A traced walk that climbs the bank behind the sidewalk does it in steps (photos 4693, 4701).
-        const steps = type === 'entry-walk' && spec.source === 'paving-survey'
+        // A walk that climbs the bank behind the sidewalk does it in steps (photos 4692, 4693, 4701, and most of the 64 others looked at).
+        const steps = type === 'entry-walk' && spec.material === 'concrete' && !RAMPS.has(building.id)
           && Math.abs(world.heightAt(b.x, b.z) - world.heightAt(a.x, a.z)) > BANK_GRADE * (b.along - a.along);
         if (steps) (strip.steps ??= new Set()).add(i - 1);
         else if (strip.plain) strip.keys[i - 1] = key;

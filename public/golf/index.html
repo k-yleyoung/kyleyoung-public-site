@@ -64,8 +64,9 @@
         retry.hidden = false;
         retry.onclick = () => { try { sessionStorage.removeItem('golf.startover'); } catch {} location.reload(); };
       };
+      let quiet = 0;
       const lost = async () => {
-        clearTimeout(late);
+        clearInterval(late);
         try {
           const times = Number(sessionStorage.getItem('golf.startover')) || 0;
           if (times >= 2) return failed();
@@ -77,8 +78,10 @@
           location.reload();
         } catch { failed(); }
       };
-      const late = setTimeout(lost, 40000);
-      boot.addEventListener('load', () => clearTimeout(late));
+      // On a slow line these files take long. Only 40 s in which none arrives mean that one is lost.
+      const late = setInterval(() => { if (++quiet >= 40) lost(); }, 1000);
+      try { new PerformanceObserver(() => { quiet = 0; }).observe({ type: 'resource' }); } catch { /* then 40 s in all */ }
+      boot.addEventListener('load', () => clearInterval(late));
       boot.addEventListener('error', lost);
     })();
   </script>

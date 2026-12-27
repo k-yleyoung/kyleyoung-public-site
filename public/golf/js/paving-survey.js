@@ -4,6 +4,10 @@
 import { PAVING_ROWS, PAVING_TREES } from './paving-survey-data.js';
 import { clearPaving, roadAhead, stripPolygon } from './paving-clear.js';
 import { inside } from './kerb-parking.js';
+import { surveyedSidewalk } from './sidewalk-survey.js';
+import { SURFACE } from './config.js';
+import { onTracedLine, ownPieces, reversed, withPiece } from './paving-own.js';
+import { washingtonCrosswalks } from './washington-crossings.js';
 
 export { stripPolygon };
 
@@ -60,12 +64,12 @@ const LIFT = { gravel: 0.042, asphalt: 0.047, concrete: 0.056 };
 const finish = (letter, shade) => ({ material: FINISH[letter].material, colour: FINISH[letter].colours[shade] });
 
 
-const SIDEWALK_WIDTH = 1.35;
+const SIDEWALK_WIDTH = 1.35; // where the aerial is too dark to measure one
 
 /**
  * One data row. The first letter is the kind, then the finish letter and shade digit, then fields split by spaces:
  * `l` lot (outer ring, then any holes), `k` parking lane (road-side line, kerb-side line, road side ±), `s` sidewalk
- * (centre line), `d` drive and `w` front walk (centre line from the street, widths, building id if it has one owner).
+ * (centre line, width), `d` drive and `w` front walk (centre line from the street, widths, building id if it has one owner).
  * `D` and `W` are likely ones for houses that no picture shows.
  */
 export function decodePaving(row) {
@@ -76,7 +80,7 @@ export function decodePaving(row) {
     const inner = decodeLine(fields[0]), outer = decodeLine(fields[1]);
     return { ...base, inner, outer, side: fields[2] === '-' ? -1 : 1, poly: [...inner, ...outer.slice().reverse()] };
   }
-  if (kind === 's') { const path = decodeLine(fields[0]); return { ...base, path, poly: stripPolygon(path, path.map(() => SIDEWALK_WIDTH)) }; }
+  if (kind === 's') { const path = decodeLine(fields[0]), width = fields[1] ? decodeInts(fields[1])[0] / 10 : SIDEWALK_WIDTH; return { ...base, path, poly: stripPolygon(path, path.map(() => width)) }; }
   const path = decodeLine(fields[0]), widths = decodeInts(fields[1]).map(w => w / 10);
   return { ...base, path, widths, id: fields[2] ? decodeInts(fields[2])[0] : null, likely: kind === 'D' || kind === 'W' };
 }
@@ -95,6 +99,7 @@ export function applyPavingSurvey(world, rows = pavingSurvey()) {
   if (!course.outerEastAtlas) return; // the full town only
   clearRoofEdges(world);
   course.buildings = course.buildings.map(b => carryDrives(b, world));
+  clearKerbsideWalks(world);
   const pavement = [], owned = new Map(), strips = [];
   for (const row of rows) {
     const { kind, material, colour } = row;
@@ -118,14 +123,26 @@ export function applyPavingSurvey(world, rows = pavingSurvey()) {
       if (spec && !(use === 'drive' ? hasDrive(b) : hasWalk(b)) && (!spec.likely || plain)) strips.push({ use, spec, house: b.id, poly: stripPolygon(spec.path, spec.widths) });
     }
   }
+  // A house's own drive or walk beside a traced one is the same: one piece on the traced line, to the house's own door.
+  const joins = [];
+  for (const { i, index, spec: old, rest } of ownPieces(course.buildings, strips)) {
+    const strip = strips[i], { spec, turned } = onTracedLine(strip.use, strip.spec, old) ?? {};
+    if (!spec || spec.path.slice(1, -1).some(([x, z]) => world.buildingAt(x, z))) continue;
+    joins.push({ strip, index, old, rest, turned, house: course.buildings[index] });
+    Object.assign(strip, { spec, poly: stripPolygon(spec.path, spec.widths), joined: true });
+  }
+  const swap = (b, { strip, old, rest }, spec) => rest.reduce((house, piece) => withPiece(house, strip.use, piece, null), withPiece(b, strip.use, old, spec));
+  for (const join of joins) course.buildings[join.index] = swap(course.buildings[join.index], join, null); // out of the way while the ground is cleared
   const cleared = clearPaving(world, pavement, strips, SOURCE), laid = new Map();
-  strips.forEach(({ use, row, house }, i) => {
+  strips.forEach(({ use, row, house, joined }, i) => {
     const spec = cleared.specs[i];
-    if (!spec) return;
+    if (!spec || joined) return;
     if (house !== undefined) laid.set(house, { ...laid.get(house), [use === 'drive' ? 'driveway' : 'entryWalk']: spec });
     else cleared.rows.push({ poly: stripPolygon(spec.path, spec.widths), path: spec.path, widths: spec.widths, material: row.material, colour: row.colour, source: SOURCE, broad: true,
       ...(use === 'drive' ? { lift: 0.052, driveable: true } : { lift: 0.05, traction: 'path' }) });
   });
+  for (const { index, house } of joins) course.buildings[index] = house;
+  for (const join of joins) { const spec = cleared.specs[strips.indexOf(join.strip)]; if (spec) course.buildings[join.index] = swap(course.buildings[join.index], join, join.turned ? reversed(spec) : spec); }
   course.buildings = course.buildings.map(b => (laid.has(b.id) && b.kind === 'house' ? { ...b, ...laid.get(b.id) } : b));
   // Older rows that draw paving without saying so: feet, tyres and lawns read them as paving too. The edging of a
   // planted bed (chips laid over it) stays a bed.
@@ -133,6 +150,44 @@ export function applyPavingSurvey(world, rows = pavingSurvey()) {
   const bed = ({ poly }) => beds.some(b => inside(poly.reduce((sum, p) => sum + p[0], 0) / poly.length, poly.reduce((sum, p) => sum + p[1], 0) / poly.length, b.poly));
   const drawn = older.map(row => row.driveable || row.traction || !['asphalt', 'concrete', 'gravel'].includes(row.material) || bed(row) ? row : { ...row, traction: 'path' });
   course.features = { ...course.features, surveyedPavement: [...drawn, ...cleared.rows] };
+}
+
+/**
+ * The road map only says that a street has a sidewalk, not where: the street kit laid one 1.05 m off the kerb, 10 km in
+ * all. The aerial shows grass there. The real walks, 2 to 7 m out, are `s` rows, or a photo survey's, which stay. The
+ * tag stays too, for the people who walk that side; `bareSides` tells the street kit to lay nothing.
+ */
+function clearKerbsideWalks(world) {
+  const { course } = world, bare = [], kept = (course.features?.footpath ?? []).concat(course.features?.path ?? []).map(line => [line, 1.6]);
+  for (const { path } of washingtonCrosswalks(course)) kept.push([path, 1.7]);
+  course.roads = course.roads.map(road => {
+    for (const { path, width } of road.sidewalkPaths ?? []) kept.push([path, width / 2 + 0.7]);
+    const sides = ['left', 'right'], mapped = sides.filter(side => surveyedSidewalk(road, side));
+    for (const side of mapped) { const { pts, width } = surveyedSidewalk(road, side); kept.push([pts, width / 2 + 0.7]); }
+    const bareSides = road.sidewalkPaths ? [] : sides.filter(side => (road.sidewalk === side || road.sidewalk === 'both') && !mapped.includes(side));
+    for (const side of bareSides) bare.push([road.pts, road.width / 2, side === 'left' ? -1 : 1]);
+    return bareSides.length ? { ...road, bareSides } : road;
+  });
+  // The ground map was painted from the same tag, up to three metres past the kerb.
+  for (const [grid, cells] of [[course.surface, world.surface], [course.surfaceInner, world.surfaceInner]]) {
+    if (!grid || !cells) continue;
+    const strip = new Set();
+    const each = (line, from, to, use) => {
+      const step = grid.cell / 2;
+      for (let i = 1; i < line.length; i++) {
+        const [ax, az] = line[i - 1], [bx, bz] = line[i], length = Math.hypot(bx - ax, bz - az);
+        if (!length) continue;
+        const tx = (bx - ax) / length, tz = (bz - az) / length;
+        for (let along = 0; along <= length; along += step) for (let off = from; off <= to; off += step) {
+          const c = Math.floor((ax + tx * along - tz * off - grid.x0) / grid.cell), r = Math.floor((az + tz * along + tx * off - grid.z0) / grid.cell);
+          if (c >= 0 && r >= 0 && c < grid.w && r < grid.h) use(r * grid.w + c);
+        }
+      }
+    };
+    for (const [line, half, side] of bare) each(line, side < 0 ? -half - 3.2 : half, side < 0 ? -half : half + 3.2, k => { if (cells[k] === SURFACE.PATH) strip.add(k); });
+    for (const [line, half] of kept) each(line, -half, half, k => strip.delete(k));
+    for (const k of strip) cells[k] = SURFACE.ROUGH;
+  }
 }
 
 const WIDE_VERGE = 8.5; // the widest verge between a photographed drive's mouth and the road the game draws
@@ -158,11 +213,18 @@ function carryDrives(b, world) {
 
 /** Scanned "trees" that are the edges of commercial roofs over paved ground: photos 4554 to 4559 show bare walls there. */
 function clearRoofEdges(world) {
-  const false_ = new Set(decodeLine(PAVING_TREES).map(([x, z]) => `${Math.round(x * 10)},${Math.round(z * 10)}`));
-  const { trees, treeSourceIds } = world;
+  const { trees, treeSourceIds } = world, key = (x, z) => `${Math.round(x * 10)},${Math.round(z * 10)}`;
+  const false_ = new Set(decodeLine(PAVING_TREES).map(([x, z]) => key(x, z))), missing = new Set(false_);
+  for (let i = 0; i < trees.length; i += 5) missing.delete(key(trees[i], trees[i + 1]));
+  // The list is read off the finished town, where a crown over a drive has been set back to its trunk (clearSurveyedDrives).
+  for (const [x, z] of [...missing].map(k => k.split(',').map(v => v / 10))) {
+    let near = 1.5, found = null;
+    for (let i = 0; i < trees.length; i += 5) { const d = Math.hypot(trees[i] - x, trees[i + 1] - z); if (d < near) { near = d; found = key(trees[i], trees[i + 1]); } }
+    if (found) false_.add(found);
+  }
   let to = 0;
   for (let i = 0; i < trees.length; i += 5) {
-    if (false_.has(`${Math.round(trees[i] * 10)},${Math.round(trees[i + 1] * 10)}`)) continue;
+    if (false_.has(key(trees[i], trees[i + 1]))) continue;
     if (to !== i) { trees.copyWithin(to, i, i + 5); if (treeSourceIds) treeSourceIds[to / 5] = treeSourceIds[i / 5]; }
     to += 5;
   }

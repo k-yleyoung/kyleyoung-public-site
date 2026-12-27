@@ -8,7 +8,7 @@ import './three-register.mjs';
 import { dataFiles } from './helpers.mjs';
 import { readMapFiles } from '../../public/golf/js/map-files.js';
 import { CITY_MODULES, ROOM_MODULES, WORLD_MODULES } from '../../public/golf/js/module-graph.js';
-import { ModulesLost, ModuleWatch, fetchAhead, heard, notDelivered, startOver, startedWell, steadyFetch, steadyPicture } from '../../public/golf/js/steady-load.js';
+import { ModulesLost, ModuleWatch, fetchAhead, heard, heardOf, notDelivered, onSilence, startOver, startedWell, steadyFetch, steadyPicture } from '../../public/golf/js/steady-load.js';
 
 /** Time by hand. The helper's own clock stops a second after its last watch, so it is let run out before and after. */
 async function byHand(t, work) {
@@ -41,7 +41,11 @@ test('every file of a start arrives whole from a server that drops every fiftiet
   const js = new URL('../../public/golf/js/', import.meta.url);
   const names = [...WORLD_MODULES, ...CITY_MODULES, ...ROOM_MODULES].filter((name) => name.startsWith('./')).map((name) => name.slice(2));
   const { base, count } = await serve(t, (url) => readFile(new URL('.' + url, js)), (n) => n % 50 === 0);
-  const bytes = await Promise.all(names.map(async (name) => Buffer.from(await (await steadyFetch(base + name)).arrayBuffer())));
+  // Six at a time, as a browser asks: the system itself refuses most of nine hundred connections made at once.
+  const bytes = [], next = names.entries();
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (const [i, name] of next) bytes[i] = Buffer.from(await (await steadyFetch(base + name)).arrayBuffer());
+  }));
   for (const [i, name] of names.entries()) assert.ok(bytes[i].equals(await readFile(new URL(name, js))), name);
   assert.ok(names.length > 800 && count().dropped >= 16, JSON.stringify(count()));
 });
@@ -181,3 +185,17 @@ test('modules that load during play are fetched first, again if lost; files on d
   await fetchAhead([`http://127.0.0.1:${server.address().port}/late.js`, 'file:///nowhere.js']);
   assert.equal(asked, 2);
 });
+
+test('on a slow line silence may last longer, because many files arrive side by side there', (t) => byHand(t, async (pass) => {
+  let lost = 0;
+  heardOf([{ encodedBodySize: 1e6, responseEnd: 20000 }]); // 50 kB a second: four megabytes take 80 s
+  onSilence(() => { lost++; });
+  await pass(75);
+  assert.equal(lost, 0);
+  await pass(10);
+  assert.equal(lost, 1);
+  heardOf([{ encodedBodySize: 60e6, responseEnd: 30000 }]); // two megabytes a second
+  onSilence(() => { lost++; });
+  await pass(21);
+  assert.equal(lost, 2);
+}));

@@ -6,6 +6,7 @@
 const PAUSES = [500, 2000, 5000, 10000]; // ms before each further try
 const PATIENCE = 45000; // ms after the first loss with no new try
 const SILENCE = 20; // s in which nothing at all arrived: what is still open then has been lost
+const ABREAST = 4e6, LONGEST = 90; // bytes that may come side by side, so that none is done before all are; s
 const TIMES = 'golf.startover', MOST = 2;
 
 // ---------- requests that never answer ----------
@@ -16,6 +17,15 @@ let clock = null, listening = false;
 /** Something has arrived: the connection is slow, not dead. */
 export function heard() { for (const watch of watches) watch.quiet = 0; }
 
+let bytes = 0, until = 0; // finished so far, and when the last of it was (ms)
+/** Finished requests (PerformanceResourceTiming): how much came in what time tells how long silence may last here. */
+export function heardOf(entries) {
+  for (const { encodedBodySize = 0, responseEnd = 0 } of entries) { bytes += encodedBodySize; until = Math.max(until, responseEnd); }
+  heard();
+}
+/** Seconds of silence that mean loss: `least`, or on a slow line the time that ABREAST takes there. */
+const patience = (least) => (bytes ? Math.max(least, Math.min(LONGEST, ABREAST * until / bytes / 1000)) : least);
+
 /**
  * Tells once nothing has arrived for `seconds`; returns how to end the watch. A request may wait its turn behind the
  * others for minutes on a slow connection, so only silence counts. It is counted in ticks: a page that was busy itself for
@@ -24,13 +34,13 @@ export function heard() { for (const watch of watches) watch.quiet = 0; }
 export function onSilence(tell, seconds = SILENCE) {
   if (!listening && typeof document !== 'undefined') {
     listening = true;
-    try { new PerformanceObserver(heard).observe({ type: 'resource' }); } catch { /* then only what is read here counts */ }
+    try { new PerformanceObserver((list) => heardOf(list.getEntries())).observe({ type: 'resource', buffered: true }); } catch { /* then only what is read here counts */ }
   }
   const watch = { quiet: 0, seconds, tell };
   watches.add(watch);
   if (clock === null) {
     clock = setInterval(() => {
-      for (const w of [...watches]) if (++w.quiet >= w.seconds) { watches.delete(w); w.tell(); }
+      for (const w of [...watches]) if (++w.quiet >= patience(w.seconds)) { watches.delete(w); w.tell(); }
       if (!watches.size) { clearInterval(clock); clock = null; }
     }, 1000);
     clock.unref?.(); // Node
