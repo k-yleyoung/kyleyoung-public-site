@@ -52,6 +52,8 @@ import { bikeHint, bikeWeight, drawRiders, onBike, rideCamera, throwRider, traff
 import { getIn, getOut, boardingPose, boardingDoor, stillOutside, lowSeat } from './vehicle-boarding.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { streetStopSigns } from './streetkit.js';
+import { physique } from './npc-wardrobe.js';
+import { streetSeed } from './street-gestures.js';
 import { buildWalkways, Peds, pedestrianAnimation, pedestrianLook, pedestrianMover, STAGGER_SECONDS } from './peds.js';
 import { layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess, roofOnly } from './interiors.js';
 import { tradeName } from './place-rooms.js';
@@ -262,6 +264,9 @@ function coastingVehicle(v) {
 /** "Days Inn" or "motel", where the map alone would say "shop" or "house". */
 const placeName = (b) => (!storefrontFor(b) && !b.venueName && !b.venue && tradeName(b)) || core.buildingLabel(b);
 const LATER = Symbol('set up in steps');
+
+/** Whether a townsperson's body (npc-wardrobe.js) is a woman's: their voice follows (street-voices.js). */
+const isWoman = (id) => physique(streetSeed(id)).female;
 
 export class Roam {
   /**
@@ -2959,7 +2964,7 @@ export class Roam {
     const vz = vehicle?.vz ?? (vehicle ? -Math.cos(heading) * forward + Math.sin(heading) * side : this.avatar.vz);
     const ear = this.cam.cockpitActive ? this.camera.position : null;
     const listener = {
-      ...(this.systems.peds ? { walkers: this.systems.peds.peds } : {}),
+      ...(this.systems.peds ? { walkers: this.systems.peds.peds, isWoman } : {}),
       x: ear?.x ?? p.x, y: ear?.y ?? p.y + (driving ? 0.7 : 1.55), z: ear?.z ?? p.z, yaw: this.cam.yaw, vx, vz,
       groundY: this.world.heightAt(p.x, p.z), cabin: driving && !VEHICLES[vehicle.kind]?.openCabin,
       weather: this.visibleWeather, world: this.world, // the town's birds, insects and bells (ambient-audio.js)

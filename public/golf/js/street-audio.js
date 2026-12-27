@@ -1,6 +1,7 @@
 // Small, reusable Web Audio voices for the outdoor world: passing cars, walkers and horns.
 import { isPedalled } from './bike-designs.js';
 import { VOICES, engineRpm, engineWaves, firingRate, whiteNoise } from './engine-voice.js';
+import { StreetVoices } from './street-voices.js';
 
 const MOTOR_RANGE = 95;
 const HORN_RANGE = 160;
@@ -155,6 +156,7 @@ export class StreetAudio {
     nearby.sort((a, b) => a.at.distance - b.at.distance);
     const budget = Number.isFinite(maxVoices) ? clamp(Math.floor(maxVoices), 0, 4) : 3;
     this.mixWalkers(listener, budget, now);
+    if (budget && ctx.state === 'running') (this.voices ??= new StreetVoices(ctx, bus, streetPosition)).update(listener, now);
     nearby.length = Math.min(nearby.length, budget);
     if (nearby.length && !this.noise) {
       this.noise = ctx.createBufferSource();
