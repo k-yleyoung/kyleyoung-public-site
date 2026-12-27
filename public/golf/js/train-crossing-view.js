@@ -1,14 +1,18 @@
 // Grade crossing devices: crossbucks, flashing-light masts with their bells, gate mechanisms and striped arms, and
-// the stop sign at Cowgill St. One merged mesh per crossing; gate arms turn; the lamps glow through TrainView.
+// the stop sign at Cowgill St. One mesh for all masts and one for all arms; gate arms turn; the lamps glow through TrainView.
 // Device frame: x toward the road (right of the way the device faces), y up, a toward the oncoming driver.
 import * as THREE from 'three';
 import { Geo } from './train-geometry.js';
 import { place } from './train-view.js';
+import { addBatch, batchCityMesh } from './city-batches.js';
+import { mergeGeometries } from './scenery.js';
 
 const paint = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b, 0]; };
 const GALV = paint(0xb9b8b1), WHITE = paint(0xf1f0ea), INK = paint(0x1d1e1f), BLACK = paint(0x161617);
 const RED = paint(0xb3201a), LENS = paint(0x5a1210), CONCRETE = paint(0x9c9a92), CABINET = paint(0x8e918c);
 const YELLOW = paint(0xd8b21e), POST = paint(0xd9d7cf);
+/** How far away a mast still covers a tenth of a pixel or two (m). */
+const REACH = 2500;
 
 // 5 x 7 letters for the crossbuck legend and the stop sign.
 const LETTERS = {
@@ -177,6 +181,53 @@ export class CrossingView {
     });
     this.B = new Float64Array(9);
     this.p = [0, 0, 0];
+    this.arms = null;
+  }
+
+  /**
+   * Once every surveyed mast is adopted: one mesh for the masts and one for the arms, with a piece for each
+   * (city-batches.js). An arm that moves writes its corners anew.
+   */
+  join() {
+    const devices = this.sites.flatMap((s) => s.devices), masts = devices.filter((d) => !d.adopted), arms = devices.filter((d) => d.arm);
+    const one = (meshes) => {
+      const pieces = [], mesh = new THREE.Mesh(mergeGeometries(meshes.map((m) => m.geometry.clone().applyMatrix4(m.matrix)), ['position', 'normal', 'color']), meshes[0].material);
+      for (const m of meshes) addBatch(pieces, (pieces.at(-1)?.end ?? 0) + m.geometry.attributes.position.count, 0, 0, REACH);
+      batchCityMesh(mesh, pieces);
+      mesh.matrixAutoUpdate = false;
+      this.group.add(mesh);
+      return { mesh, pieces };
+    };
+    if (masts.length) one(masts.map((d) => d.mesh));
+    for (const d of devices) d.mesh.removeFromParent();
+    if (!arms.length) return;
+    const { mesh, pieces } = one(arms.map((d) => d.arm)), { boundingBox, boundingSphere } = mesh.geometry;
+    arms.forEach((d, i) => {
+      d.arm.removeFromParent();
+      d.at = pieces[i].start;
+      const [x, y, z] = this.pivotOf(d), reach = d.spot.arm + 1.1; // wherever it turns
+      pieces[i].box.set(new THREE.Vector3(x - reach, y - reach, z - reach), new THREE.Vector3(x + reach, y + reach, z + reach));
+      boundingBox.union(pieces[i].box);
+    });
+    boundingBox.getBoundingSphere(boundingSphere);
+    for (const name of ['position', 'normal']) mesh.geometry.attributes[name].setUsage(THREE.DynamicDrawUsage);
+    this.arms = mesh.geometry.attributes;
+  }
+
+  /** Put the arm's corners in the joined mesh where its matrix has them. */
+  place(d) {
+    const { position, normal } = d.arm.geometry.attributes, m = d.arm.matrix.elements;
+    for (const [from, to, w] of [[position.array, this.arms.position, 1], [normal.array, this.arms.normal, 0]]) {
+      const out = to.array;
+      for (let i = 0, o = d.at * 3; i < from.length; i += 3, o += 3) {
+        const x = from[i], y = from[i + 1], z = from[i + 2];
+        out[o] = m[0] * x + m[4] * y + m[8] * z + m[12] * w;
+        out[o + 1] = m[1] * x + m[5] * y + m[9] * z + m[13] * w;
+        out[o + 2] = m[2] * x + m[6] * y + m[10] * z + m[14] * w;
+      }
+      to.addUpdateRange(d.at * 3, from.length);
+      to.needsUpdate = true;
+    }
   }
 
   /** World pivot of a device's gate arm. */
@@ -226,6 +277,7 @@ export class CrossingView {
     m[8] = -sh; m[9] = 0; m[10] = ch; m[11] = 0;
     m[12] = px; m[13] = py; m[14] = pz; m[15] = 1;
     d.arm.matrixWorldNeedsUpdate = true;
+    if (this.arms) this.place(d);
   }
 
   /**
