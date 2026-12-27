@@ -75,7 +75,10 @@ test('the street-view hook applies every Dec 20 west fit in the loaded city', ()
     assert.ok(b, `${id} is in the loaded city`);
     assert.equal(b.style.source, 'seen', String(id));
     assert.deepEqual(b.fit.streetReference, fit(id).fit.streetReference, String(id));
-    assert.equal(b.fit.features.length, fit(id).fit.features.length, String(id));
+    // A railing or bench from a street photo (street-photo-rows.js) may stand there as well; nothing fitted may be missing.
+    const of = (list, kind) => list.filter(f => f.kind === kind).length;
+    for (const { kind } of fit(id).fit.features) assert.ok(of(b.fit.features, kind) >= of(fit(id).fit.features, kind), `${id} ${kind}`);
+    assert.ok(b.fit.features.length - fit(id).fit.features.length <= 2, `${id} has ${b.fit.features.length} parts`);
   }
 });
 

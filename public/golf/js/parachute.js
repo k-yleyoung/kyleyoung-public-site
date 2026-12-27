@@ -146,32 +146,39 @@ export class Parachute {
     r.setRoamFov?.(72);
     return true;
   }
-  /** A simple jumper in a gold jumpsuit under a red and white canopy (Brett's model). */
+  /** The jumper, made once and kept (river-air.js asks for it while the engine starts, so a bail-out waits for nothing). */
   person() {
     if (this.diver) return this.diver;
-    const g = (this.diver = new THREE.Group()),
-      canopy = (g.userData.canopy = new THREE.Group());
-    g.name = 'Parachutist';
-    const part = (to, geo, colour, x, y, z) => {
-      const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: colour, side: THREE.DoubleSide }));
-      m.position.set(x, y, z);
-      to.add(m);
-      return m;
-    };
-    part(g, new THREE.BoxGeometry(0.5, 0.7, 0.3), 0xc89a2a, 0, 1.15, 0);
-    part(g, new THREE.SphereGeometry(0.17, 16, 12), 0xc99a77, 0, 1.68, 0);
-    for (const s of [-1, 1]) {
-      part(g, new THREE.BoxGeometry(0.18, 0.8, 0.2), 0x22262d, s * 0.14, 0.4, 0);
-      part(g, new THREE.BoxGeometry(0.14, 0.65, 0.14), 0xc89a2a, s * 0.36, 1.3, 0).rotation.z = s * 0.7;
-    }
-    for (let i = 0; i < 7; i++)
-      part(canopy, new THREE.SphereGeometry(3.4, 6, 8, (i * Math.PI) / 3.5, Math.PI / 3.6, 0, Math.PI / 3), i % 2 ? 0xffffff : 0xe8361f, 0, 3.2, 0)
-        .scale.set(1.35, 0.75, 0.8);
-    for (const x of [-3.6, -1.2, 1.2, 3.6])
-      canopy.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 1.5, 0), new THREE.Vector3(x, 4.6, 0)]),
-        new THREE.LineBasicMaterial({ color: 0x222222 })));
-    g.add(canopy);
-    this.r.scene?.add(g);
-    return g;
+    this.diver = jumperModel();
+    this.diver.visible = false;
+    this.r.scene?.add(this.diver);
+    return this.diver;
   }
+}
+
+/** A simple jumper in a gold jumpsuit under a red and white canopy (Brett's model). */
+export function jumperModel() {
+  const g = new THREE.Group(),
+    canopy = (g.userData.canopy = new THREE.Group());
+  g.name = 'Parachutist';
+  const part = (to, geo, colour, x, y, z) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: colour, side: THREE.DoubleSide }));
+    m.position.set(x, y, z);
+    to.add(m);
+    return m;
+  };
+  part(g, new THREE.BoxGeometry(0.5, 0.7, 0.3), 0xc89a2a, 0, 1.15, 0);
+  part(g, new THREE.SphereGeometry(0.17, 16, 12), 0xc99a77, 0, 1.68, 0);
+  for (const s of [-1, 1]) {
+    part(g, new THREE.BoxGeometry(0.18, 0.8, 0.2), 0x22262d, s * 0.14, 0.4, 0);
+    part(g, new THREE.BoxGeometry(0.14, 0.65, 0.14), 0xc89a2a, s * 0.36, 1.3, 0).rotation.z = s * 0.7;
+  }
+  for (let i = 0; i < 7; i++)
+    part(canopy, new THREE.SphereGeometry(3.4, 6, 8, (i * Math.PI) / 3.5, Math.PI / 3.6, 0, Math.PI / 3), i % 2 ? 0xffffff : 0xe8361f, 0, 3.2, 0)
+      .scale.set(1.35, 0.75, 0.8);
+  for (const x of [-3.6, -1.2, 1.2, 3.6])
+    canopy.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 1.5, 0), new THREE.Vector3(x, 4.6, 0)]),
+      new THREE.LineBasicMaterial({ color: 0x222222 })));
+  g.add(canopy);
+  return g;
 }

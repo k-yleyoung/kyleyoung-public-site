@@ -149,7 +149,7 @@ const SURVEYS = new Map([
       shrub(.69, .63, .47, '#566746'), shrub(.943, .62, .39, '#647c4a')],
   }],
   [496, { ...fairchild, views: [79, 80],
-    style: { wallColour: '#e4d6b9', roofColour: '#9f7060', roofMaterial: 'metal' },
+    style: { wallColour: '#e4d6b9', roofColour: '#be9184', roofMaterial: 'metal' },
     amend: f => f.kind === 'garage-door' ? { panel: 'flush', colour: '#694739' }
       : f.kind === 'door' ? { glazedPanel: { sill: .43 } } : {},
     add: [spout(.984), lantern(.034), windowAt(.437, .86, 1.03, 1.08, '#4c4135', 1, 'left'),

@@ -122,6 +122,7 @@ const BY_ID = new Map([
   [778750936, 'office'], [625987948, 'phones'], [695738044, 'office'], [597931264, 'gifts'], [180556277, 'boutique'],
   [396332311, 'bank'], [994151741, 'antiques'], [357559889, 'bank'], [352523547, 'bank'], [991000055, 'bank'],
   [1011393046, 'hotel'], [564517815, 'hall'], [209164303, 'office'], [6309284, 'steak'], [831041775, 'motel'],
+  [-23022415, 'office'], // the sales office on the lot east of North Washington Street, photo 6232
 ]);
 
 /** The same for shops opened from street photos and the rest of the painted signs, but the finish varies along the row. */

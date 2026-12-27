@@ -540,7 +540,7 @@ export const FALSE_TREES = [
   ["Strand garage", [4608], [[161.5,1897.5,6.6,1.5]]],
   ["Jackson St porch", [4562], [[-331.5,1760.5,15.31,5,1]]],
   ["Dickinson St drive", [4601], [[-426.5,1913.5,4.66,4.1]]],
-  ["Asher St front yards", [2000], [[361.5,2528.5,4.16,1.5], [365.5,2511.5,4.78,2]]],
+  ["Asher St front yards", [2000], [[361.5,2528.5,4.16,1.5]]],
   ['Rosewood Lane', [4650], [[-815.5,2072.5,25.01,7],[-809.5,2070.5,24.53,5],[-809.5,2080.5,22.54,6,1],[-805.5,2079.5,20.28,4]]], // an open lawn now
   ['Peacher Street', [4661], [[-1163.5,1970.5,14.55,2]]],
   ['Webster Street', [4671], [[-557.5,1658.5,17.07,5],[-557.5,1666.5,20.8,6]]],
@@ -905,6 +905,11 @@ export const REFITTED_TREES = [
   [4949, [-1198.5,1666.5,21.32,2], [-1197,1668.6,21.3,9], 'bur-oak'], // the great tree by the drive: PHOTO_CROWNS
   [4744, [-1506.5,1640.5,11.48,2], [-1505,1636.5,15,7], 'sugar-maple'],
   [5116, [859.5,426.5,9.48,5], [857.4,423.9,9.5,5], 'green-ash'], [5116, [853.5,435.5,10.62,5], [854.6,436.3,10.6,4.7], 'green-ash'], // both fork at a man's height
+  [3261, [-228.5,-314.5,9.41,4], [-228.2,-313,10,5.7], 'sugar-maple'], // a purple maple before the fence: PHOTO_CROWNS
+  [5587, [-639.5,755.5,16.67,5], [-636.9,756.5,16.7,4.2,1], 'pine'], // the pines on the corner; the survey marked their crowns once
+  [5587, [-623.5,755.5,11.9,5], [-623.5,755.5,13.3,5.8], 'sugar-maple'], // the copper maple behind them: PHOTO_CROWNS
+  [5634, [-117.5,-892.5,10.11,5], [-117.5,-892.5,10.1,5,1], 'pine'], // reddish bark, dark ragged crown
+  [5086, [-1138.5,2172.5,13.41,2], [-1138.5,2172.5,16,4.9,1], 'spruce'], // the big white pine on the lawn, a cone branched almost to the ground
 ];
 
 /** Real trees the survey has no return for: [photos, row, species]. */
@@ -931,6 +936,25 @@ export const MISSED_TREES = [
   [[4998], [1673.7, 1718, 13.4, 5.7, 0], 'sugar-maple'],
   [[4998], [1671.4, 1703.8, 18, 6, 0], 'pin-oak'],
   [[4998], [1675.8, 1701.8, 18, 5, 0], 'pin-oak'],
+  [[4569], [-26.9, 1623, 10, 4.5, 0], 'sugar-maple'], // before the white house on Walnut Street
+  [[4604], [-1074.8, 1741.1, 7.3, 2.1, 1], 'spruce'], // a blue spruce
+  [[4658], [-1499.4, 1447, 5.5, 2.4, 0], 'crabapple'], // a purple plum and a young maple before the ranch house: PHOTO_CROWNS
+  [[4658], [-1508.6, 1449.2, 5.7, 1.8, 0], 'sugar-maple'],
+  [[4670], [-549.4, 1655.1, 3.6, 1.8, 0], 'redbud'],
+  [[4684], [-620.8, 1195.1, 5.8, 1.5, 0], 'sugar-maple'],
+  [[4701], [-254.5, 1878.2, 5, 1.8, 0], 'redbud'],
+  [[4702], [-258.6, 1834.4, 3.3, 1.7, 0], 'redbud'],
+  [[4766], [-1112.6, 1129.4, 4.4, 2.3, 0], 'crabapple'], // purple: PHOTO_CROWNS
+  [[4787], [753.3, 689.1, 5.7, 2, 0], 'sugar-maple'],
+  [[4814], [136.8, 1793.8, 5.4, 1.2, 0], 'callery-pear'],
+  [[4818], [-1207.4, 2260.1, 4.1, 1.7, 0], 'crabapple'], // purple: PHOTO_CROWNS
+  [[5222], [-206.4, 1470.5, 5.4, 3, 0], 'crabapple'], // a red Japanese maple: PHOTO_CROWNS
+  [[5578], [851.1, 322.3, 5.6, 2, 0], 'sugar-maple'],
+  [[5578], [863, 330.2, 4.4, 2.7, 0], 'honey-locust'], // a young weeping willow: light and airy
+  [[5587], [-641.7, 753.8, 16, 4.2, 1], 'pine'],
+  [[5643], [996.5, 1347.8, 2.1, .8, 0], 'crabapple'], // a young fruit tree by the garden patch
+  [[3638, 3639, 3641], [585.3, -1624.2, 15.5, 4.7, 0], 'pin-oak'], // the oak before the brick ranch house
+  [[539, 540], [-1294.5, 1973.8, 4.6, 3.7, 0], 'crabapple'], // a red Japanese maple: PHOTO_CROWNS
 ];
 
 /** Crowns whose base or leaf colour a photo shows: a treeCrownProfiles row [x, z, height, radius, major, minor, angle, base, colour] for a tree above. */
@@ -942,6 +966,9 @@ export const PHOTO_CROWNS = [
   [-1505, 1636.5, 15, 7, 7.4, 6.6, 20, 5.2, 0x3f5c2a], [857.4, 423.9, 9.5, 5, 5.2, 4.8, 40, 2.4, 0x55752f], [854.6, 436.3, 10.6, 4.7, 5, 4.4, 100, 2.6, 0x4a692d],
   [-1197, 1668.6, 21.3, 9, 9.4, 8.6, 30, 5, 0x45622f],
   [1165.4, 957.5, 11, 7.2, 7.4, 7, 60, 1.8, 0x32241f], [-955.6, 2166.2, 6, 5, 5.2, 4.7, 10, 1.1, 0x54713a],
+  [-228.2, -313, 10, 5.7, 5.9, 5.4, 30, 2.2, 0x32241f], [-1499.4, 1447, 5.5, 2.4, 2.5, 2.3, 15, 1.2, 0x32241f], [-1112.6, 1129.4, 4.4, 2.3, 2.4, 2.2, 50, .9, 0x32241f],
+  [-1207.4, 2260.1, 4.1, 1.7, 1.8, 1.6, 80, .9, 0x32241f], [-206.4, 1470.5, 5.4, 3, 3.2, 2.8, 25, .6, 0x3d2220], [-623.5, 755.5, 13.3, 5.8, 6.0, 5.6, 60, 2, 0x3c2a22],
+  [-1294.5, 1973.8, 4.6, 3.7, 3.9, 3.5, 20, .9, 0x3d2220],
 ];
 
 /**

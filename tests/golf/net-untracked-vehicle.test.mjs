@@ -85,3 +85,15 @@ test('another player driving an exotic moves this copy\'s car of the same name',
   assert.equal(car.driver, 'p2');
   assert.equal(r.vehicleId, car.id);
 });
+
+test('a challenge that puts my helicopter elsewhere sends a seated walker there first, then the helicopter, so the relay keeps my seat', async () => {
+  const { net } = await netFor(WTC_HELI), sent = [];
+  net.session = { me: 'p1', connected: true, sendPosNow: (p) => sent.push(p) };
+  Object.defineProperty(net, 'online', { value: true });
+  net.vehicleMoved();
+  assert.deepEqual(sent.map((p) => [p.length, p[4], p[6]]), [[10, 0, null], [11, 1, WTC_HELI.id]]);
+  assert.deepEqual(sent[0].slice(0, 3), sent[1].slice(0, 3), 'the walker is where the helicopter is, within the relay\'s nine metres');
+  net.roam.player.mode = 'foot';
+  net.vehicleMoved();
+  assert.equal(sent.length, 2, 'on foot there is nothing to move');
+});

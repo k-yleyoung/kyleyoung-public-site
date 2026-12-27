@@ -65,10 +65,13 @@ import { dec21cRoute10Pass } from './dec21c-route10-photo-homes.js';
 import { dec21cRoute11Pass } from './dec21c-route11-photo-homes.js';
 import { dec21cRoute12Pass } from './dec21c-route12-photo-homes.js';
 import { dec21cRoute13Pass } from './dec21c-route13-photo-homes.js';
+import { dec21cRoute14Pass } from './dec21c-route14-photo-homes.js';
 import { dec21cRoute15Pass } from './dec21c-route15-photo-homes.js';
 import { dec21cRoute16Pass } from './dec21c-route16-photo-homes.js';
+import { dec21cRoute17Pass } from './dec21c-route17-photo-homes.js';
+import { dec21cRoute18Pass } from './dec21c-route18-photo-homes.js';
 import { dec21dHiddenPass } from './dec21d-hidden-photo-homes.js';
-import { dec21dElevatorPass } from './dec21d-grain-elevator.js';
+import { elevatorPass } from './industrial-road-elevator.js';
 import { dec21dAirPass } from './dec21d-from-the-air.js';
 
 // Map corrections come first: their finish step removes demolished buildings and
@@ -82,8 +85,8 @@ export const STREET_VIEW_PASSES = [mapCorrectionsPass, atlasHomeFixesPass, stora
   dec21SouthPass, dec21NorthPass,
   dec21bNorthwestPass, dec21bNortheastPass, dec21bMidnorthPass, dec21bWestPass, dec21bMidwestPass, dec21bMideastPass, dec21bCenterPass, dec21bEastPass, dec21bSouthPass, dec21bSitesPass,
   dec21cRoute1Pass, dec21cRoute2Pass, dec21cRoute3Pass, dec21cRoute4Pass, dec21cRoute5Pass, dec21cRoute6Pass, dec21cRoute7Pass, dec21cRoute8Pass, dec21cRoute9Pass, dec21cRoute10Pass,
-  dec21cRoute11Pass, dec21cRoute12Pass, dec21cRoute13Pass, dec21cRoute15Pass, dec21cRoute16Pass,
-  dec21dHiddenPass, dec21dElevatorPass,
+  dec21cRoute11Pass, dec21cRoute12Pass, dec21cRoute13Pass, dec21cRoute14Pass, dec21cRoute15Pass, dec21cRoute16Pass, dec21cRoute17Pass, dec21cRoute18Pass,
+  dec21dHiddenPass, elevatorPass,
   dec21dAirPass, // after every photo pass: a street photo always wins over the view from the air
   streetscapeFixturesPass];
 

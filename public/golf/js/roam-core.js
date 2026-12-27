@@ -135,7 +135,7 @@ function promptFor(c) {
   switch (c.kind) {
     case 'vehicle': {
       const name = vehicleTrim(c.vehicleKind, c.trimId ?? c.id)?.name ?? VEHICLES[c.vehicleKind]?.name;
-      return name ? `Drive ${name}` : c.vehicleKind === 'heli' ? 'Fly' : 'Get in';
+      return name ? `${VEHICLES[c.vehicleKind].bike ? 'Ride' : 'Drive'} ${name}` : c.vehicleKind === 'heli' ? 'Fly' : 'Get in';
     }
     case 'door': return c.allowed === false ? `${cap(c.label ?? 'building')} is closed` : `Enter ${c.label ?? 'building'}`;
     case 'golf': return c.label ?? 'Play golf';
@@ -165,10 +165,11 @@ function promptFor(c) {
  * @param {Array<{kind: 'vehicle'|'door'|'golf'|'range'|'putting'|'exit'|'register'|'armory'|'mission'|'elevator'|'roadside'|'moonlight'|'boat', id: *, x: number, z: number, reach?: number,
  *   heading?: number, length?: number, width?: number, vehicleKind?: string, label?: string, allowed?: boolean}>} candidates
  * @param {number} [viewYaw] horizontal camera angle in radians
+ * @param {string} [leave] what leaving the vehicle is called: 'Get off' on a bike
  * @returns {{kind, id, prompt, allowed, target}|null}
  */
-export function pickInteraction(p, candidates, viewYaw) {
-  if (p.mode === 'vehicle') return { kind: 'exit-vehicle', id: p.vehicleId, prompt: 'Get out', allowed: true, target: null };
+export function pickInteraction(p, candidates, viewYaw, leave = 'Get out') {
+  if (p.mode === 'vehicle') return { kind: 'exit-vehicle', id: p.vehicleId, prompt: leave, allowed: true, target: null };
   if (p.mode !== 'foot' && p.mode !== 'interior') return null;
   const px = p.mode === 'interior' && p.local ? p.local[0] : p.x;
   const pz = p.mode === 'interior' && p.local ? p.local[1] : p.z;
@@ -210,7 +211,7 @@ export function promptLine(target, device) {
 
 export function neutralIntent() {
   return {
-    forward: 0, strafe: 0, dpadSteer: 0, run: false, walk: false, jump: false, jumpHeld: false, handbrake: false, horn: false, greet: false, camera: false, beams: false, interact: false, pause: false,
+    forward: 0, strafe: 0, dpadSteer: 0, run: false, walk: false, jump: false, jumpHeld: false, crouch: false, handbrake: false, horn: false, greet: false, camera: false, beams: false, interact: false, pause: false,
     lookX: 0, lookY: 0, zoom: 0, throttle: 0, brake: 0, roll: 0, device: null,
     aim: false, fire: false, firePressed: false, reload: false, weaponNext: 0, weaponSlot: 0,
     driveAim: false, driveFire: false, driveFirePressed: false, // shooting from a vehicle seat
@@ -226,7 +227,7 @@ const EMPTY = new Set();
  *   touch?: {stick: {x, y}, look: {dx, dy}, held: Set<string>, pressed: Set<string>}|null}} src
  *   keys/pressed are KeyboardEvent codes held / newly pressed; look is mouse movement in pixels;
  *   wheel is wheel pixels (+ away from the scene); pad is a readPad() state, padPressed its new presses;
- *   touch held/pressed use 'run', 'jump', 'gas', 'brake', 'handbrake', 'horn', 'camera', 'beams', 'interact', 'pause', 'fire', 'aim', 'reload', 'weapon';
+ *   touch held/pressed use 'run', 'jump', 'crouch', 'gas', 'brake', 'handbrake', 'horn', 'camera', 'beams', 'interact', 'pause', 'fire', 'aim', 'reload', 'weapon';
  *   weaponWheel is mouse-wheel notches meant for weapon switching (the caller decides when the wheel switches).
  * @param {number} dt seconds this intent covers (for stick look rates)
  */
@@ -247,6 +248,7 @@ export function intentFrom(src = {}, dt = 0) {
   i.walk = has('AltLeft', 'AltRight');
   i.jumpHeld = has('Space');
   i.jump = hit('Space');
+  i.crouch = hit('KeyC'); // on foot; in a car C is the right-turn signal (roam.js)
   i.horn = hit('KeyB');
   i.greet = hit('KeyH');
   i.camera = hit('KeyV');
@@ -283,7 +285,8 @@ export function intentFrom(src = {}, dt = 0) {
     i.jumpHeld ||= !!pad.a;
     i.jump ||= pp.has('a');
     i.horn ||= pp.has('l3');
-    i.greet ||= pp.has('l3');
+    i.crouch ||= pp.has('l3');
+    i.greet ||= pp.has('left');
     i.camera ||= pp.has('r3');
     i.beams ||= pp.has('back');
     i.interact ||= pp.has('y');
@@ -319,6 +322,7 @@ export function intentFrom(src = {}, dt = 0) {
     i.run ||= held.has('run');
     i.jumpHeld ||= held.has('jump');
     i.jump ||= tp.has('jump');
+    i.crouch ||= tp.has('crouch');
     i.handbrake = held.has('handbrake');
     i.horn ||= tp.has('horn');
     i.camera ||= tp.has('camera');
@@ -372,6 +376,7 @@ export function heliControl(i) {
     pitch: clamp(i.forward, -1, 1),
     roll: clamp(i.roll, -1, 1),
     yaw: clamp(i.strafe, -1, 1),
+    assist: true, // vehicle.js ASSIST: it hovers when let go and sets down softly
   };
 }
 

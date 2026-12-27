@@ -1,7 +1,7 @@
 // The photos locate the continuous walks and the side carrying the lines.
 // Use the same centre paths for the concrete, pedestrian graph and map.
-// Points run in the road's direction. Widths are estimates. The poles of Calhoun and of Broadway south of
-// Bridge Street stand where their shadows on the aerial and the lines of sight of two photos put them.
+// Points run in the road's direction. Widths are estimates. The poles of Woodward, of Calhoun and of Broadway south
+// of Bridge Street stand where their shadows on the aerial and the lines of sight of two photos put them.
 function block(road, from, to, left, right, options = {}) {
   const { width = 1.18, finish, ...rest } = options;
   const sidewalkSurvey = {}, walks = [];
@@ -24,8 +24,8 @@ export const WOODWARD_STREETS = [
     [[852.9,1539.4],[854.1,1538.4],[853.75,1534.7],[853.68,1518.4],[854.75,1512.9],[854.9,1482],[854.5,1456.9],
       [854.3,1423.5],[854.4,1391],[851.68,1387.65],[851.68,1378.2],[854.1,1373.8],[854,1361.6],[853.9,1348.4],[852.2,1346.2]],
     { width:1.16, finish:edge,
-      poles:[[842.1,1507.8],[841.8,1477.4],[841.6,1447.2,'service loops'],[841.5,1419.5]],
-      props:[{type:'light', x:852.84, z:1490.5, heading:-Math.PI/2}] }),
+      poles:[[842,1521.6],[841.8,1473.3],[841.6,1443.3,'service loops']],
+      props:[{type:'light', x:841.6, z:1443.3, heading:Math.PI/2, mount:'pole'}] }), // 2516, 2517
   // 2476–2501. Continue the partial north Polk walk from Jefferson.
   block(550186375, [770.4,1340.9], [846.7,1339.5],
     [[785,1332.7],[801.6,1332.3],[824.1,1331.9],[838.5,1331.4],[847,1331.3]],
@@ -34,7 +34,8 @@ export const WOODWARD_STREETS = [
   block(550186375, [846.7,1339.5], [923.4,1337.5],
     [[847,1331.3],[865,1330.9],[891,1330.2],[908.7,1329.9],[915.8,1329.7],[918,1331.2]],
     [[852.2,1346.2],[870,1345.9],[891.6,1345.5],[915.8,1345.1],[918.5,1343.5]],
-    {poles:[[852.6,1344.7],[852.5,1371.7],[852.4,1396.6,'service loops'],[852.8,1428.7],[853.1,1459.8]],
+    {poles:[[852.6,1344.7],[852.5,1371.7],[852.4,1396.6,'service loops'],[852.9,1440.6],[853.2,1471.3],
+      [853.2,1499.5],[852.3,1533.4]],
       finish:edge}),
   // 2529–2543. Look east to Broadway along Calhoun. The crossarms are
   // on the south side and the footways turn the corners at Woodward.
@@ -62,11 +63,11 @@ export const WOODWARD_STREETS = [
   block(550186376, [923.4,1337.5], [917.8,1282.3],
     [[918,1331.2],[915.8,1329.7],[915,1312.1],[912.6,1295],[910.9,1282.4]],
     [[933,1331.9],[931.4,1329.1],[930.1,1310.7],[927.2,1295],[925.8,1282.3]],
-    {finish:concrete, props:[{type:'light',x:929.1,z:1328.7,heading:-Math.PI/2}]}),
+    {finish:concrete}), // its lamps: PHOTO_LAMPS of street-photo-rows.js (2563, 2573)
   block(550186376, [917.8,1282.3], [917.4,1240],
     [[910.9,1282.4],[910,1260.1],[910,1237.2]],
     [[925.8,1282.3],[925.3,1255.1],[925,1239.5],[922.7,1237.2]],
-    {finish:concrete, props:[{type:'light',x:923.1,z:1268.3,heading:-Math.PI/2}]}),
+    {finish:concrete}),
   // 2577–2600. The south-side walk continues west of the existing 853.2 m endpoint.
   block(18569453, [917.3,1227.3], [811.1,1228.9],
     [[910,1237.2],[893.4,1237.2],[871.1,1237.2],[853.2,1237.3],[838.6,1237.5],[811.2,1237.8]], null,

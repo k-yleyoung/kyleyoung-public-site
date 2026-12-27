@@ -9,6 +9,7 @@ import {worldEnv} from '../../public/golf/js/avatar.js';
 import {exteriorAccess} from '../../public/golf/js/interiors.js';
 import {SURFACE} from '../../public/golf/js/config.js';
 import {planStreets,buildStreetItems} from '../../public/golf/js/streetkit.js';
+import { assertSameDrive } from './carried-drive.mjs';
 
 const data=new URL('../../public/golf/data2/',import.meta.url);
 const world=await loadCityWorld(data.href,null,async url=>new Response(await readFile(new URL(url))));
@@ -27,7 +28,8 @@ test('the three western roofs keep their footprints and accessible doors across 
       assert.equal(world.streetSurfaceAt(...f.c),SURFACE.ROUGH);
       assert.equal(world.treesNear(...f.c,.74).length,0);
     }
-    for(const k of ['poly','door','front','kind','driveway'])assert.deepEqual(b[k],src[k]);
+    for(const k of ['poly','door','front','kind'])assert.deepEqual(b[k],src[k]);
+    if(src.driveway)assertSameDrive(b.driveway,src.driveway,id); else assert.equal(b.driveway,src.driveway);
     assert.equal(copy.buildings.find(v=>v.id===id),b);
     const [x,z]=exteriorAccess(b,env);
     assert.equal(env.blocked(x,z,.29),false);

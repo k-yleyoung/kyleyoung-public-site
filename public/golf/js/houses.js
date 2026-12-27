@@ -2031,8 +2031,9 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   const gref = clamp(Math.max(gdoor, gmed - 0.4), gmin, gmax);
   const floorOffset = (['commercial', 'school', 'hospital', 'civic', 'industrial'].includes(treat) ? 0.1 : 0.22) + raised;
   const surveyedFoundation = fit?.foundation?.height;
+  // `parkingBelow`: the photo shows a whole low storey under the house, with cars under its deck.
   const maximumFloor = gmax + (Number.isFinite(surveyedFoundation)
-    ? Math.max(floorOffset, clamp(surveyedFoundation, 0, 1.2)) : floorOffset);
+    ? Math.max(floorOffset, clamp(surveyedFoundation, 0, fit.foundation.parkingBelow ? 2.4 : 1.2)) : floorOffset);
   const floor = Number.isFinite(fit?.floor) ? clamp(fit.floor, gmin, maximumFloor) : gref + floorOffset;
   const base = gmin - 0.6;
 
@@ -2193,6 +2194,8 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       }
       // `minEave` (metres over the floor, 0.8 to 2.0; normally 2.0) lets a lean-to or a porch shed
       // sit lower. A measured shed (`eaves`) that sets it keeps its low eave, and its walls stop there.
+      // `gableColour`, `gableMaterial`: this part's gable ends where they differ from the walls.
+      const partGables = isHex(p.gableColour) ? { gableCol: lin(p.gableColour), gableMat: WALL_MAT[p.gableMaterial] ?? null } : null;
       const minEave = Number.isFinite(p.minEave) ? clamp(p.minEave, 0.8, 2.0) : null;
       const eaveFloor = (localFloor ?? floor) + (minEave ?? 2.0);
       const shedEaves = p.type === 'shed' && Number.isFinite(p.datum) && Array.isArray(p.eaves)
@@ -2229,7 +2232,8 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
           rect: { u0: -p.w / 2, u1: p.w / 2, v0: -p.d / 2, v1: p.d / 2, measuredEaves: tType === 'shed' ? eaves : null },
           eY: tType === 'shed' ? Math.min(...eaves) : peY,
           pitch: tType === 'flat' || tType === 'shed' ? 0 : clamp((tRidge - peY) / Math.max(0.5, tHalf), 0.08, 1.6),
-          roofCol: isHex(p.roofColour) ? lin(p.roofColour) : null, fasciaColour: isHex(p.fasciaColour) ? lin(p.fasciaColour) : null });
+          roofCol: isHex(p.roofColour) ? lin(p.roofColour) : null, fasciaColour: isHex(p.fasciaColour) ? lin(p.fasciaColour) : null,
+          ...partGables });
         continue;
       }
       const half = (axis === 'u' ? r.v1 - r.v0 : r.u1 - r.u0) / 2;
@@ -2337,8 +2341,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
           pitch: partPitch, roofCol: partColour, fasciaColour, measuredRidge, measuredHip, measuredEaves: isMeasuredShed || validRidge ? measuredEaves : null,
           measuredGambrel, surveyedPeak, localFloor, gableTimber, wallBase, openEnds, fascia: p.fascia,
           eaveOpening: detail && type === 'gable' ? fitEaveOpening(p.eaveOpening, fr, r, axis) : null,
-          // `gableColour`, `gableMaterial`: this part's gable ends where they differ from the walls.
-          ...(isHex(p.gableColour) ? { gableCol: lin(p.gableColour), gableMat: WALL_MAT[p.gableMaterial] ?? null } : {}),
+          ...partGables,
           // `stepWalls: true`: a part that rises above its neighbours inside the outline (a set-back
           // upper room) gets walls from the roof below it up to its own eave.
           ...(p.stepWalls === true ? { stepWalls: true } : {}) });
@@ -2346,7 +2349,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       }
       for (const cut of cuts) {
         const h2 = span(axis, cut) / 2;
-        parts.push({ ...cut, eY: peY, axis, type: isMeasuredShed ? roofType : type, roofCol: partColour, fasciaColour, localFloor, gableTimber,
+        parts.push({ ...cut, eY: peY, axis, type: isMeasuredShed ? roofType : type, roofCol: partColour, fasciaColour, localFloor, gableTimber, ...partGables,
           pitch: type === 'flat' ? 0 : clamp(Math.min(ppitch, (ridgeAbs - peY) / Math.max(0.5, h2)), 0.08, 1.6),
           ...(p.stepWalls === true ? { stepWalls: true } : {}) });
       }
@@ -2947,7 +2950,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     // Turned parts come after the others, so `roofs` still lines up with `parts`.
     for (const t of turnedParts) {
       roofs.push(turnedRoof(t, { o: t.type === 'flat' ? 0 : o, col: t.roofCol ?? roofCol, mat: roofMat, wallCol, wallMat,
-        gableCol, gableMat, trim: t.fasciaColour ?? trim, detail: true, fascia: t.fascia !== false,
+        gableCol: t.gableCol ?? gableCol, gableMat: t.gableMat ?? gableMat, trim: t.fasciaColour ?? trim, detail: true, fascia: t.fascia !== false,
         closeHipSoffits: fit?.closeHipSoffits === true }));
       if (t.type === 'flat') roofs[roofs.length - 1].parapet = treat === 'residential' ? 0.25 : 0.7;
     }
@@ -4994,7 +4997,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   let patioReach = 0;
   features.forEach((f, i) => {
     if (f.kind === 'awning' || f.kind === 'clerestory' || f.kind === 'site-wall' || f.kind === 'board-fence' || f.kind === 'yard-playset'
-      || f.kind === 'boat-trailer' || f.kind === 'travel-trailer' || f.kind === 'motorhome' || f.kind === 'yard-carport' || f.kind === 'yard-bin' || f.kind === 'yard-grate' || f.kind === 'yard-floodlight' || f.kind === 'yard-ac' || f.kind === 'yard-cross'
+      || f.kind === 'boat-trailer' || f.kind === 'travel-trailer' || f.kind === 'motorhome' || f.kind === 'yard-carport' || f.kind === 'yard-bin' || f.kind === 'street-yard' || f.kind === 'yard-grate' || f.kind === 'yard-floodlight' || f.kind === 'yard-ac' || f.kind === 'yard-cross'
       || f.kind === 'topiary-planter' || f.kind === 'yard-shrub' || f.kind === 'deck-chair' || f.kind === 'patio-table'
         || (f.kind === 'cladding' && f.fullHeight === true && f.face === 'front')) return;
     const face = fitFace(f);
@@ -5974,6 +5977,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       void main() {
         int m = int(vMat + 0.5);
         vec3 base = pavedBase(vCol, m);
+        if (m == 8) base = mfShingleBase(base);
         vec2 uv = vUv;
         float dist = distance(cameraPosition, vWorld);
         vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);

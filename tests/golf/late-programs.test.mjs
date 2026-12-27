@@ -13,6 +13,7 @@ const { latePrograms } = await import('../../public/golf/js/late-programs.js');
 const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const { Tower } = await import('../../public/golf/js/local-tower.js');
 const { WorldTradeCenter } = await import('../../public/golf/js/local-wtc.js');
+const { FlightFx } = await import('../../public/golf/js/airport-ground-flightfx.js');
 const { StreetWeatherEffects } = await import('../../public/golf/js/street-weather-effects.js');
 const { buildSigns } = await import('../../public/golf/js/houses.js');
 
@@ -34,7 +35,9 @@ test('each stand-in is of the kind it stands in for', async () => {
   new StreetWeatherEffects({ add: (...list) => rain.push(...list) }, 'low', world, lighting);
   const source = root => { const list = []; root.traverse(o => { if (o.material?.isShaderMaterial) list.push([o.name, o.material.defines, o.material.vertexShader, o.material.fragmentShader]); }); return list; };
   assert.equal(rain.flatMap(source).length, 3);
-  assert.deepEqual(source(late), rain.flatMap(source));
+  const flying = new THREE.Group();
+  new FlightFx(flying); // the dust and smoke around a flown aircraft, as river-air.js makes them
+  assert.deepEqual(source(late), [...rain, flying].flatMap(source));
   assert.ok(kinds(late.getObjectByName('police-chase')).size > 5);
   const only = name => { const [kind, ...more] = kinds(late, name); assert.ok(kind && !more.length, name); return kind; };
   for (const [name, Real, pick] of [['lift shaft', Tower, kind => kind.includes('MeshLambertMaterial')], ['tower columns', WorldTradeCenter, kind => kind.includes('MeshPhongMaterial')]]) {

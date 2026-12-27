@@ -9,6 +9,10 @@ export const ROAD_ENGINES = Object.freeze({
   coupe: { idle: 34, range: 125, gearing: 1.18, brightness: 220, body: 0.29 },
   roadster: { idle: 31, range: 115, gearing: 1.12, brightness: 145, body: 0.27 },
   rally: { idle: 33, range: 111, gearing: 1.04, brightness: 128, body: 0.38 },
+  cruiser: { idle: 22, range: 70, gearing: 0.92, brightness: -70, body: 0.6 },
+  dirtbike: { idle: 36, range: 118, gearing: 0.76, brightness: 180, body: 0.3 },
+  sportbike: { idle: 38, range: 140, gearing: 1.3, brightness: 260, body: 0.22 },
+  standard: { idle: 30, range: 104, gearing: 0.86, brightness: 60, body: 0.4 },
 });
 const GEAR_LIMITS = [6.5, 13.5, 23, 34, 52];
 

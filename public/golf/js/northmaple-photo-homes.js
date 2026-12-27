@@ -49,7 +49,7 @@ nmSurvey('11th Street', [812.31, 1006.69], [
 // front gable, then the main block. Stone pilaster at the garage jamb.
 nmSurvey('Maple Street', [698.93, 1035.13], [
   [56405436, [2389, 2387, 2393], {
-    style: nmSiding('#d5c8b1', '#9b9b95'),
+    style: nmSiding('#d5c8b1', '#6e6f6c'),
     fit: { foundation: { height: .34, material: 'concrete', colour: '#a8a294' }, parts: sections(-0.0108, 244.67, [673.78, 1029.12, 9.9, 14.1, 2.35, 5.7, 'gable', 'd', { continuous: true }], [672.66, 1031.78, 5.4, 8.6, 4.3, 5.6, 'shed', 'd', { eaves: [4.3, 5.65], stepWalls: true }], [679.8, 1030.76, 3.9, 6.1, 2.3, 4.3, 'gable', 'd'], [677.41, 1036.33, 7.6, 11, 2.75, 2.95, 'flat']), wallEaves: 'split' },
     add: [{ ...nmGarage(.265, 5.2, '#bcae98'), h: 2.15 }, nmLamp(.075), nmLamp(.44),
       { ...nmCladding(.45, .475, 'brick', '#8c6f58', 2.1), face: 'front' },
@@ -83,7 +83,7 @@ nmSurvey('11th Street', [642.68, 1006.14], [
   // South side. Grey duplex with the vertical-siding centre gable, black
   // shutters, two wood ramps, and the east unit's recessed carport bay.
   [585479337, [2395, 2401, 2403], {
-    style: nmSiding('#d4d7d5', '#7f7b71'),
+    style: nmSiding('#919fac', '#7f7b71'),
     fit: { partsFromRoof: false, foundation: { height: .3, material: 'concrete', colour: '#a19f97' }, parts: [
       part([645.9, 1030.6], 23.4, 11.2, 1.59, 244.439, 2.8, 5.4, 1.59),
       part([647.3, 1030.4], 10.4, 11.2, 1.59, 244.439, 2.8, 5.45, .019)] },
@@ -142,12 +142,12 @@ nmSurvey('Easton Street', [593.19, 1026.58], [
   // Low mid-century gable to Easton with the clerestory band under the rake
   // and the open carport along the south wall.
   [845271306, [2403, 2401, 2395], {
-    style: nmSiding('#e5e4d9', '#3e4548'),
+    style: nmSiding('#e5e4d9', '#949696'),
     fit: { foundation: { height: .28, material: 'concrete', colour: '#a3a198' } },
     add: [...[.29, .43, .57, .71].map(u => gableLight(u, 1.15, 2.33, .36)),
       nmSash(.62, .95, null, 1.3, .68), nmSash(.79, .95, null, 1.3, .68),
       nmPorch(.02, .55, 3.2, 'shed', 4, { face: 'right', postWidth: .12, roofRise: .15, colour: '#e4e3d8',
-        roofColour: '#3e4548', soffit: true }),
+        roofColour: '#949696', soffit: true }),
       nmDoor(.3, nmWhite, .3, 'right'), nmLamp(.34, 'right'), nmDrain(.01), nmDrain(.99),
       ...lights('left', [.3, .65], 1.1, 1.3, .7)],
     planting: [nmBush(.2, 1.7, 1.15, '#4b6838', 1.0), nmBush(.42, 1.9, 1.2, '#46612f', 1.05),

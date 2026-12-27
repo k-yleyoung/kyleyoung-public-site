@@ -1,5 +1,5 @@
 // parked-streets.js: drive and lot cars at the 2026 captures' densities, clear of everything that must stay
-// open, the same for every player, and dormant (no per-frame work, drawn in four batches) until the player
+// open, the same for every player, and dormant (no per-frame work, drawn in a few batches) until the player
 // comes near, when they become ordinary stealable, destructible vehicles.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,11 +16,15 @@ const LANE_W = 3.5; // traffic.js
 import { streetJobPlans } from '../../public/golf/js/street-job-plans.js';
 import { EMS, cumulative, drive, kerbOffset, offsetPath, pointAt, project, skirtKerb } from '../../public/golf/js/ems-core.js';
 import { CAB } from '../../public/golf/js/phone-taxi.js';
-import { VEHICLES, newVehicle, vehicleStep } from '../../public/golf/js/vehicle.js';
+import { CRAWLER_DEMO_ID, VEHICLES, newVehicle, vehicleStep } from '../../public/golf/js/vehicle.js';
+import { DEMO_ID } from '../../public/golf/js/town-progress.js';
+import { DEALER_PLACE, bikeId, modelOf, ownedBike, parkedBikes, wireKind } from '../../public/golf/js/bike-places.js';
 import { parkedLock } from '../../public/golf/js/car-theft-rules.js';
 import { Roam } from '../../public/golf/js/roam.js';
+import { HomeLife } from '../../public/golf/js/home-life.js';
+import { HOME_ID, buckets, carHouse } from '../../public/golf/js/driveway-parking.js';
 import {
-  ParkedFleet, sidewalkStrip, PLAIN, WAKE, WAKE_NOW, WAKE_BATCH, SLEEP, DRAW, LOT_ID, MARKED_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
+  ParkedFleet, sidewalkStrip, PLAIN, WAKE, WAKE_NOW, WAKE_BATCH, SLEEP, DRAW, LOT_ID, MARKED_ID, EDGE_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
   bodyDistance, bodiesOverlap, lotParking, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
 } from '../../public/golf/js/parked-streets.js';
 
@@ -48,7 +52,8 @@ const fixed = [...host.vehicles.values()].filter((v) => !v.id.startsWith('exotic
 const idNumber = (v) => Number(v.id.slice(5));
 /** As many frames at one place as the fleet needs to wake everything near. */
 const settle = (f, x, z) => { do f.update(x, z); while (f.waiting); };
-const isLot = (v) => idNumber(v) >= MARKED_ID && idNumber(v) < 1000000;
+const isHome = (v) => carHouse(course, idNumber(v)) !== null; // on a drive, an apron, under a carport or beside a house
+const isLot = (v) => idNumber(v) >= MARKED_ID && idNumber(v) < HOME_ID || idNumber(v) >= EDGE_ID && idNumber(v) < 1000000;
 const isKerb = (v) => idNumber(v) >= KERB_ID && idNumber(v) < HOME_KERB_ID;
 const isHomeKerb = (v) => idNumber(v) >= HOME_KERB_ID && idNumber(v) < MARKED_ID;
 
@@ -67,13 +72,15 @@ const segDistance = ([x, z], [ax, az], [bx, bz]) => {
 };
 
 test('drive and lot cars come at the captures\' densities, with stable unique ids, for every player alike', async () => {
-  const lots = cars.filter(isLot), drives = cars.filter((v) => idNumber(v) >= 1000000);
+  const lots = cars.filter(isLot), drives = cars.filter(isHome);
   const kerbs = cars.filter(isKerb), homes = cars.filter(isHomeKerb);
   assert.equal(lots.length + drives.length + kerbs.length + homes.length, cars.length);
   assert.ok(kerbs.length >= 140 && kerbs.length <= 200, `${kerbs.length} downtown kerb cars`);
-  assert.ok(homes.length >= 50 && homes.length <= 120, `${homes.length} cars at residential kerbs`);
-  assert.ok(drives.length >= 300, `${drives.length} drive cars`);
-  assert.ok(lots.length >= 400, `${lots.length} lot cars`);
+  // As many as 271 photos of 2025 and 2026 show from the same places (R/local/next/cars/park): 32 at the kerb and 91 on
+  // drives in 110 views of houses, 156 in lots in 46 views of shops, 83 in 31 views of plants, 26 in 14 views of flats.
+  assert.ok(homes.length >= 500 && homes.length <= 800, `${homes.length} cars at residential kerbs`);
+  assert.ok(drives.length >= 1700 && drives.length <= 2300, `${drives.length} cars at houses`);
+  assert.ok(lots.length >= 3200 && lots.length <= 4600, `${lots.length} lot cars`);
   assert.ok(lots.some((v) => idNumber(v) < LOT_ID), 'cars in the surveyed marked lots');
   assert.ok(markedStalls(course).length >= 300);
   assert.equal(new Set([...cars, ...fixed].map((v) => v.id)).size, cars.length + fixed.length);
@@ -86,27 +93,45 @@ test('drive and lot cars come at the captures\' densities, with stable unique id
   for (const v of cars) assert.ok(VEHICLES[v.kind] && !['heli', 'cart', 'police', 'ambulance', 'firetruck'].includes(v.kind), v.id);
 });
 
+test('no two parked vehicles in town share a number, whoever parks them', () => {
+  // A second vehicle with a number simply replaces the first, so watch every one being entered.
+  const set = Map.prototype.set, twice = [];
+  Map.prototype.set = function (key, v) {
+    if (typeof key === 'string' && v?.kind && v.id === key && this.has(key) && this.get(key) !== v) twice.push(`${key}: ${this.get(key)?.kind}, then ${v.kind}`);
+    return set.call(this, key, v);
+  };
+  let town;
+  try { town = spawn(); } finally { Map.prototype.set = set; }
+  assert.deepEqual(twice, []);
+  // Standing from the start, asleep until the player comes near, and put on the dealer's lot later (town-life.js).
+  const ids = [...town.vehicles.keys(), ...town.parkedFleet.all().map((v) => v.id), DEMO_ID, CRAWLER_DEMO_ID, ...['cruiser', 'standard', 'sportbike'].map((kind) => bikeId(DEALER_PLACE, kind)), 'park:7996', 'park:7997', 'park:7998'];
+  const seen = new Set(), again = ids.filter((id) => seen.has(id) || !seen.add(id));
+  assert.deepEqual(again, []);
+  assert.ok(ids.length > 1000, `${ids.length} vehicles`);
+  for (const [id, x, z, , kind] of parkedBikes()) {
+    const v = town.vehicles.get(id);
+    assert.ok(v && v.kind === kind && v.x === x && v.z === z, `${id} is the ${kind}`);
+    assert.equal(modelOf(id, wireKind(kind)), kind);
+  }
+  // Nor may a bike somebody brings along meet a parked car, or a house's drive that is empty today.
+  for (const id of ids) assert.ok(!ownedBike(Number(id.split(':')[1])), id);
+  for (const b of course.buildings) assert.ok(!ownedBike(1000000 + b.id), `the driveway of building ${b.id}`);
+});
+
 test('no parked car stands in a traffic lane, on a road or sidewalk, or on another car', () => {
   const lanes = buildLanes(course.roads, course.junctions);
-  const grid = new Map(), key = (x, z) => `${Math.floor(x / 50)},${Math.floor(z / 50)}`;
+  // Every square a lane's half width reaches holds its pieces, so a point asks only its own square.
+  const grid = buckets(10), half = LANE_W / 2;
   for (const l of lanes) for (let i = 0; i + 1 < l.pts.length; i++) {
     const [a, b] = [l.pts[i], l.pts[i + 1]];
-    for (const p of [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]) {
-      const k = key(...p);
-      if (!grid.has(k)) grid.set(k, new Set());
-      grid.get(k).add([a, b]);
-    }
+    grid.add(Math.min(a[0], b[0]) - half, Math.min(a[1], b[1]) - half, Math.max(a[0], b[0]) + half, Math.max(a[1], b[1]) + half, [a, b]);
   }
   const room = streetClearance(course.roads.filter((r) => !['footway', 'path', 'steps', 'cycleway'].includes(r.kind)));
   for (const v of cars) {
     for (const p of outline(v)) {
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-        for (const [a, b] of grid.get(`${Math.floor(p[0] / 50) + i},${Math.floor(p[1] / 50) + j}`) ?? []) {
-          // Residential streets have no parking lane: a car at the kerb stands in the edge of the traffic lane, as in
-          // the photos, and drivers ease round it (its own test below).
-          if (!isHomeKerb(v)) assert.ok(segDistance(p, a, b) >= LANE_W / 2, `${v.id} in a lane`);
-        }
-      }
+      // Residential streets have no parking lane: a car at the kerb stands in the edge of the traffic lane, as in
+      // the photos, and drivers ease round it (its own test below).
+      if (!isHomeKerb(v)) for (const [a, b] of grid.at(...p)) assert.ok(segDistance(p, a, b) >= half, `${v.id} in a lane`);
       assert.notEqual(world.streetSurfaceAt(...p), SURFACE.BUILDING, v.id);
       // Lot cars keep off every carriageway and its kerb and sidewalk; drive cars stand on their drives.
       if (isLot(v)) assert.ok(room(...p) >= 0, `${v.id} on a street or sidewalk`);
@@ -145,13 +170,13 @@ test('a car at a residential kerb leaves the way past open: one side only, clear
 // The ambulance drives as a pickup (ems-system.js) with a wider body.
 test('the ambulance and the cab drive past every car at a residential kerb without touching it or stopping', () => {
   let passed = 0;
+  const streets = course.roads.filter((r) => r.kind === 'residential').map((r) => [r.pts, cumulative(r.pts)]);
   for (const c of fleet.inLane) {
     // The street it stands on, in its own direction of travel.
     let best = null;
-    for (const r of course.roads) {
-      if (r.kind !== 'residential') continue;
-      const at = project(r.pts, cumulative(r.pts), c.x, c.z);
-      if (at && (!best || at.d < best.d)) best = { d: at.d, s: at.s, pts: r.pts };
+    for (const [pts, along] of streets) {
+      const at = project(pts, along, c.x, c.z);
+      if (at && (!best || at.d < best.d)) best = { d: at.d, s: at.s, pts };
     }
     let raw = best.pts, s = best.s;
     const cum = cumulative(raw), a = pointAt(raw, cum, s - 1, [0, 0]), b = pointAt(raw, cum, s + 1, [0, 0]);
@@ -201,14 +226,49 @@ test('parked cars keep clear of hydrants, junctions, doors, the EMS bay, station
   const doors = course.buildings.filter((b) => Array.isArray(b.door)).map((b) => b.door);
   const stations = course.buildings.filter((b) => [104748739, 87529062].includes(b.id));
   assert.equal(stations.length, 2);
-  for (const v of cars) {
-    for (const h of hydrants) assert.ok(bodyDistance(v, h.x, h.z) >= FIXTURE_CLEAR.hydrant, `${v.id} at a hydrant`);
-    for (const it of items) if (FIXTURE_CLEAR[it.type] && Math.abs(it.x - v.x) < 8 && Math.abs(it.z - v.z) < 8) assert.ok(bodyDistance(v, it.x, it.z) >= FIXTURE_CLEAR[it.type], `${v.id} on a ${it.type}`);
-    for (const j of course.junctions) assert.ok(bodyDistance(v, j[0], j[1]) >= JUNCTION_CLEAR, `${v.id} in a junction`);
-    for (const p of [EMS.bay, [350.69, -885.47], course.spawn.pos, ...stops, ...stations.flatMap((b) => b.door ? [b.door] : b.poly)]) {
-      assert.ok(bodyDistance(v, p[0], p[1]) >= KEEP_CLEAR - 3, `${v.id} near ${p}`);
-    }
-    if (isLot(v)) for (const d of doors) if (Math.abs(d[0] - v.x) < 9 && Math.abs(d[1] - v.z) < 9) assert.ok(bodyDistance(v, d[0], d[1]) >= DOOR_CLEAR - 0.5, `${v.id} at a door`);
+  // Each thing with the room it needs, by place: every car asks for all that its body could come too close to.
+  const spots = buckets(16), body = Math.max(...cars.map((v) => Math.hypot(VEHICLES[v.kind].length, VEHICLES[v.kind].width) / 2));
+  const keep = (x, z, room, what, lot = false) => spots.add(x - room - body, z - room - body, x + room + body, z + room + body, { x, z, room, what, lot });
+  for (const it of items) if (FIXTURE_CLEAR[it.type]) keep(it.x, it.z, FIXTURE_CLEAR[it.type], it.type);
+  for (const j of course.junctions) keep(j[0], j[1], JUNCTION_CLEAR, 'junction');
+  for (const p of [EMS.bay, [350.69, -885.47], course.spawn.pos, ...stops, ...stations.flatMap((b) => b.door ? [b.door] : b.poly)]) keep(p[0], p[1], KEEP_CLEAR - 3, 'key place');
+  for (const d of doors) keep(d[0], d[1], DOOR_CLEAR - 0.5, 'door', true);
+  let asked = 0;
+  for (const v of cars) for (const s of spots.at(v.x, v.z)) {
+    if (s.lot && !isLot(v)) continue;
+    asked++;
+    assert.ok(bodyDistance(v, s.x, s.z) >= s.room, `${v.id} at ${s.what} ${s.x},${s.z}`);
+  }
+  assert.ok(asked > cars.length / 4, `${asked} near`);
+});
+
+test('no post, trunk or wall reaches into a parked car: it stays where it stands when somebody gets in', () => {
+  for (const v of structuredClone(cars)) {
+    const [x, z] = [v.x, v.z], { hits } = vehicleStep(v, {}, world, 1 / 60);
+    assert.equal(hits.length, 0, `${v.id} touches something`);
+    assert.ok(Math.hypot(v.x - x, v.z - z) < .001, `${v.id} is pushed ${Math.hypot(v.x - x, v.z - z).toFixed(2)} m`);
+  }
+});
+
+test('the mix is the town\'s: nearly half cars, then SUVs and pickups, work trucks where the work is', () => {
+  const share = (list, test) => list.filter(test).length / list.length, kind = (k) => (v) => v.kind === k;
+  for (const [name, list, car, suv, pickup] of [['homes', cars.filter(isHome), .47, .25, .2], ['kerbs', cars.filter(isHomeKerb), .46, .31, .18], ['lots', cars.filter(isLot), .46, .2, .22]]) {
+    for (const [k, want] of [['car', car], ['suv', suv], ['pickup', pickup]]) assert.ok(Math.abs(share(list, kind(k)) - want) < .1, `${name}: ${(share(list, kind(k)) * 100).toFixed(0)} % ${k}`);
+    assert.ok(share(list, (v) => ['coupe', 'roadster', 'rally'].includes(v.kind)) < .1, `${name}: sports cars`);
+  }
+  const trucks = cars.filter(kind('truck')), near = (v) => course.buildings.some((b) => ['industrial', 'commercial', 'civic', 'hospital', 'apartments', 'school', 'church', 'pavilion'].includes(b.kind)
+    && Math.hypot(...[0, 1].map((k) => { const p = b.poly.map((q) => q[k]), at = k ? v.z : v.x; return Math.max(Math.min(...p) - at, 0, at - Math.max(...p)); })) < 45);
+  assert.ok(trucks.length >= 40 && trucks.length <= 260, `${trucks.length} box trucks`);
+  for (const v of trucks) assert.ok(isLot(v) && near(v), v.id);
+});
+
+test('nobody parks across the painted lines of a lot', () => {
+  const stalls = markedStalls(course);
+  assert.ok(stalls.length >= 450, `${stalls.length} marked and painted stalls`);
+  // Cars in the marked stalls stand where the lines are; every other one keeps out of them.
+  for (const v of cars) if (isLot(v) && idNumber(v) >= LOT_ID) for (const s of stalls) {
+    if (Math.abs(s.x - v.x) > 8 || Math.abs(s.z - v.z) > 8) continue;
+    assert.ok(!bodiesOverlap({ x: s.x, z: s.z, heading: s.heading, kind: 'car' }, v, -.35), `${v.id} across a stall`);
   }
 });
 
@@ -252,7 +312,7 @@ test('cars sleep out of roam.vehicles until the player comes near, then are ordi
   f.update(v.x + 3000, v.z);
   assert.equal(h.vehicles.get(v.id), v);
   assert.equal(f.cars.has(v.id), false);
-  const u = f.all().find((c) => idNumber(c) >= 1000000);
+  const u = f.all().find(isHome);
   h.vehicles.get(u.id);
   h.stolen.add(u.id);
   vehicleStep(u, { throttle: 1 }, world, 0.1);
@@ -266,21 +326,29 @@ test('cars sleep out of roam.vehicles until the player comes near, then are ordi
   assert.equal(h.vehicles.has(w.id), false);
 });
 
-test('the occupants\' cars on the player\'s own home stay away, as home-life.js clearDriveway wants', () => {
-  const h = spawn();
-  const f = h.parkedFleet;
-  const v = f.all().find((c) => idNumber(c) >= 1000000);
-  h.homes = { homes: [{ buildingId: idNumber(v) - 1000000 }] };
-  f.update(v.x, v.z);
-  assert.equal(h.vehicles.has(v.id), false);
-  assert.equal(f.cars.has(v.id), false);
+test('the occupants\' cars on the player\'s own home stay away, every one of them and no other, as home-life.js clearDriveway wants', () => {
+  const h = spawn(), f = h.parkedFleet, house = (v) => carHouse(course, idNumber(v));
+  const second = f.all().find((v) => isHome(v) && idNumber(v) < 1000000 && f.all().some((u) => u !== v && house(u) === house(v)));
+  const home = { buildingId: house(second) }, own = f.all().filter((v) => house(v) === home.buildingId), others = f.all().filter((v) => !own.includes(v) && Math.hypot(v.x - second.x, v.z - second.z) < WAKE_NOW - 1);
+  assert.ok(own.length >= 2);
+  h.homes = { homes: [home] };
+  f.update(second.x, second.z);
+  for (const v of own) assert.ok(!h.vehicles.has(v.id) && !f.cars.has(v.id), v.id);
+  for (const v of others) assert.ok(h.vehicles.has(v.id), v.id);
+  // Bought while they stand there: awake cars go the same way, and a car in a lot stays.
+  const lot = cars.find(isLot), list = [...own, lot].map((v) => ({ ...v, driver: null }));
+  const vehicles = new Map(list.map((v) => [v.id, v]));
+  HomeLife.prototype.clearDriveway.call({ r: { vehicles, world } }, home);
+  assert.deepEqual([...vehicles.keys()], [lot.id]);
 });
 
 test('a full lot wakes a few cars per frame, the nearest at once', () => {
   const h = spawn();
   const f = h.parkedFleet;
-  const count = (v, r) => f.all().filter((c) => Math.hypot(c.x - v.x, c.z - v.z) < r).length;
-  const v = f.all().filter(isLot).sort((a, b) => count(b, WAKE) - count(a, WAKE))[0];
+  const places = buckets(WAKE);
+  for (const c of f.all()) places.add(c.x, c.z, c.x, c.z, c);
+  const count = (v, r) => places.around(v.x, v.z, r).filter((c) => Math.hypot(c.x - v.x, c.z - v.z) < r).length;
+  const v = f.all().filter(isLot).map((c) => [count(c, WAKE), c]).sort((a, b) => b[0] - a[0])[0][1];
   f.update(v.x, v.z);
   const first = f.awake.size, near = count(v, WAKE_NOW), all = count(v, WAKE);
   assert.ok(all > near + 2 * WAKE_BATCH, `${near} near, ${all} in all`);
@@ -291,13 +359,14 @@ test('a full lot wakes a few cars per frame, the nearest at once', () => {
   assert.equal(f.awake.size, all);
 });
 
-test('dormant cars draw in four instanced batches, a plain one far off, out to DRAW, rebuilt only after a move', () => {
+test('dormant cars draw in four instanced batches, one more where trucks stand, plain ones far off, out to DRAW, rebuilt only after a move', () => {
   const h = spawn();
   const f = h.parkedFleet;
   const v = f.all()[0];
   settle(f, v.x, v.z);
+  f.show(); // as roam does each frame: the cars woken last leave the batches
   const batches = h.scene.children.filter((m) => m.isInstancedMesh && m.name.startsWith('parked-'));
-  assert.equal(batches.length, 4);
+  assert.deepEqual(batches.map((m) => m.name).sort(), ['parked-car', 'parked-pickup', 'parked-plain', 'parked-suv', 'parked-truck']);
   // A car woken after the batches were filled keeps its place there, shrunk to nothing.
   const matrix = new THREE.Matrix4(), p = new THREE.Vector3();
   const shown = (m, i) => { m.getMatrixAt(i, matrix); return matrix.elements[15] === 1 && matrix.elements[0] ** 2 + matrix.elements[2] ** 2 > 0; };
@@ -323,7 +392,8 @@ test('dormant cars draw in four instanced batches, a plain one far off, out to D
   const version = batches[0].instanceMatrix.version;
   f.update(v.x + 3, v.z + 3);
   assert.equal(batches[0].instanceMatrix.version, version);
-  assert.ok(f.drawCalls <= 4);
+  const truck = f.dormant().some((c) => c.kind === 'truck' && Math.hypot(c.x - v.x, c.z - v.z) <= PLAIN);
+  assert.ok(f.drawCalls <= (truck ? 5 : 4), `${f.drawCalls} draws`);
 });
 
 test('a fleet of hand-made cars wakes only its own ids', () => {

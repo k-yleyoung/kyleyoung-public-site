@@ -118,7 +118,7 @@ csSurvey('Clay Street', [705.8, 1840.0], [
   // a brown door, white balusters on the west half and steps with stone
   // planters east of centre; a gable dormer on the east slope (3187, 3184, 3190).
   [438705526, [3187, 3184, 3190], {
-    style: { ...csSiding('#aab3b6', '#55585b'), wall2: { where: 'gables', material: 'siding', colour: '#ecebe6' } },
+    style: { ...csSiding('#9a9385', '#55585b'), wall2: { where: 'gables', material: 'siding', colour: '#ecebe6' } },
     fit: { ...csBase(.7, '#9c9285', 'stone'), outlineWalls: false,
       parts: [csBox([687.07, 1811.87], [695.55, 1825.8], 233.57, 3.39, 6.5, 'gable')] },
     add: [csPorch(0, 1, 2.4, 'gable', 4, { postWidth: .2, roofRise: 1.3, gableSiding: true, colour: csWhite, railing: [0, .55],
@@ -169,7 +169,7 @@ csSurvey('Clay Street', [736.3, 1839.3], [
   // brown posts with a brown rail, centre steps, a sash either side of the
   // wreathed storm door (3179, 3176).
   [106251454, [3179, 3176, 3180], {
-    style: csSiding('#eeeeea', '#3c3f42'),
+    style: csSiding('#eeeeea', '#4f5153'),
     fit: { ...csBase(.55, '#a19e96'), parts: [csBox([729.54, 1809.06], [739.18, 1824.39], 233.068, 3.75, 6.3, 'hip')] },
     add: [csPorch(.12, .88, 2.2, 'shed', 4, { postWidth: .13, roofRise: .7, eaveDrop: .75, colour: '#6b5646', railing: true, deckColour: '#6b5646',
         balusterColour: '#6b5646', stepAt: .5, stepRailColour: '#6b5646' }),
@@ -419,7 +419,7 @@ csSurvey('Jackson Street', [718.3, 1738.8], [
   // dormer on the east slope and a chimney behind it; a dark shed-roofed
   // porch on brown posts over a brick base, steps at the west end (4231, 4233, 4222).
   [982705588, [4231, 4233, 4222], {
-    style: { ...csSiding('#5f4537', '#424446', '#e9e5da'), wall: 'wood' },
+    style: { ...csSiding('#545050', '#424446', '#e9e5da'), wall: 'wood' },
     fit: { ...csBase(.7, '#6d3f33', 'brick'), parts: [csGambrel(699.65, 1758.45, 708.71, 1771.01, 235.06, 3.8, 8.9)] },
     add: [csPorch(0, 1, 2.3, 'shed', 4, { postWidth: .22, roofRise: .4, colour: '#4a392f', railing: [0, .8], deckColour: '#5a4a3e',
         roofColour: '#424446', skirtColour: '#6d3f33', stepAt: .9, stepRailColour: '#2f2a27' }),

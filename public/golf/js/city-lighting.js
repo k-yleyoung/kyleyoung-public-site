@@ -513,7 +513,8 @@ struct Frame { reproject: mat4x4f, lens: vec4f, info: vec4f };
 @group(0) @binding(4) var<uniform> frame: Frame;
 @group(0) @binding(5) var<uniform> look: Look;
 ${FULLSCREEN}
-fn blur(z: f32) -> f32 { return clamp(look.lens.x * abs(1. - look.lens.z / max(z, .01)), 0., 1.) * 14. * frame.lens.w; }
+// A negative focus distance blurs only what is nearer than the focus (an aim, camera-feel.js).
+fn blur(z: f32) -> f32 { let d = 1. - abs(look.lens.z) / max(z, .01); return clamp(look.lens.x * select(abs(d), max(-d, 0.), look.lens.z < 0.), 0., 1.) * 14. * frame.lens.w; }
 @fragment fn present(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let p = vec2i(pos.xy);
   let limit = vec2i(textureDimensions(resolved)) - 1;
@@ -569,9 +570,13 @@ fn blur(z: f32) -> f32 { return clamp(look.lens.x * abs(1. - look.lens.z / max(z
   var hdr = acesInverse(c) * exposure[0];
   hdr += textureSampleLevel(glow, linear, pos.xy / size, 0.).rgb * look.bloom.x;
   let out = grade(aces(hdr), pos.xy / size);
+  // Film grain last of all (gfx-post.js: this frame's seed in look.tint.w, the strength in look.tone.w), less in the highlights.
+  var film = fract((pos.xyx + look.tint.w * vec3f(571.3, 829.7, 571.3)) * .1031);
+  film += dot(film, film.yzx + 33.33);
+  let grain = (fract((film.x + film.y) * film.z) - .5) * look.tone.w * (2. - 1.4 * dot(out, vec3f(.2126, .7152, .0722)));
   // Dither hides 8-bit banding in the sky and fog.
   let dither = fract(52.982 * fract(dot(pos.xy, vec2f(.06711, .00584)))) - .5;
-  return vec4f(out + dither / 255., 1.);
+  return vec4f(out + grain + dither / 255., 1.);
 }`;
 
 function transferPass(samples) {
@@ -918,9 +923,10 @@ async function startLighting(renderer, settings) {
     return {
       render, hide, dispose, canvas: output, settings, device, readExposure,
       /** Depth of field for cutscenes and the phone camera: focus distance in metres, strength 0 (off) to 1. */
-      setFocus(distance = 0, strength = 1) {
+      setFocus(distance = 0, strength = 1, near = false) {
         focus.distance = Number.isFinite(distance) && distance > 0 ? distance : 0;
         focus.strength = focus.distance ? Math.max(0, Math.min(1, strength ?? 0)) : 0;
+        focus.near = !!near; // only what is nearer than the focus (an aim)
       },
       stats: () => ({ ...sunlight.stats(), frames, drawn: { ...drawn } }),
       /** Share of the picture's width and height the scene is drawn at. Changing it makes no shader program. */

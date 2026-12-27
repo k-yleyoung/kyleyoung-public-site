@@ -24,10 +24,12 @@ import { h as makeHudElement } from './hud-roam.js';
 import * as THREE from 'three';
 import { roadCamera } from './drive-motion.js';
 import { ChassisLean, DriftChain, surfaceGrip, gearLabel } from './drive-dynamics.js';
+import { DrivePlay } from './drive-play.js';
 import { hasCafe, WEBSTER_BAYS } from './webster-square.js';
 import { parkStreets } from './parked-streets.js';
 import { trafficLevel } from './town-clock.js';
 import { RiverAir } from './river-air.js';
+import { heliLean, heliLook } from './flight-camera.js';
 import { LakeTrip } from './lake-trip.js';
 import { TownLife } from './town-life.js';
 import { HomeLife } from './home-life.js';
@@ -35,12 +37,18 @@ import { DEMO_ID } from './town-progress.js';
 import { StreetJobs } from './street-jobs-view.js';
 import { RoadsideAssist } from './roadside-assist-view.js';
 import { SURFACE, graphicsQuality, saveGraphicsQuality } from './config.js';
-import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR, struckByVehicle } from './avatar.js';
+import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR, bodyHeight, struckByVehicle } from './avatar.js';
+import { footCamera, footInput, moveLabels } from './foot-moves.js';
+import { stamina } from './stamina.js';
+import { aimHelp } from './aim-help.js';
+import { footEnv } from './foot-solids.js';
 import { readPad, PadEdges, firstPad } from './gamepad.js';
 import { padMenuButtons } from './input.js';
 import { LocalMenu } from './local-menu.js';
 import { TOWER, placeInTower } from './local-tower.js';
-import { VEHICLES, CRAWLER_DEMO_ID, PARKED_TRIMS, parkedVehicleKind, newVehicle, newHeli, vehicleStep, heliStep, seatPosition, isDeepVehicleWater } from './vehicle.js';
+import { VEHICLES, CRAWLER_DEMO_ID, PARKED_TRIMS, parkedVehicleKind, newVehicle, newHeli, vehicleFeel, vehicleStep, heliStep, seatPosition, isDeepVehicleWater } from './vehicle.js';
+import { parkedBikes } from './bike-places.js';
+import { bikeHint, bikeWeight, drawRiders, onBike, rideCamera, throwRider, trafficRide } from './bike-ride.js';
 import { getIn, getOut, boardingPose, boardingDoor, stillOutside, lowSeat } from './vehicle-boarding.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { streetStopSigns } from './streetkit.js';
@@ -51,6 +59,8 @@ import { stairLanding } from './dale-interior.js';
 import { respawnPoint, MAX_HEALTH, WEAPONS, fire, vehicleHitDamage, canDamage, combatWorld, noCombatZoneAt, bodyPart } from './combat.js';
 import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, activePolice } from './wanted.js';
 import { PoliceCrews } from './npc-officers.js';
+import { StreetFoes } from './combat-foes.js';
+import { Duel, placeFor } from './combat-duel.js';
 import { PoliceChase } from './police-chase.js';
 import * as cmb from './roam-combat.js';
 import { savedStyle, saveStyle, cleanStyle, savedLook, saveLook, starterLook, validLook, VOLUNTEER_LOOK } from './appearance.js';
@@ -78,6 +88,7 @@ import * as driveby from './combat-driveby.js';
 import { LocalSession, WORLD_PLAYER_LIMIT } from './net.js';
 import * as core from './roam-core.js';
 import { nearTrunks, trunkHit, settleArm } from './camera-occluders.js';
+import { CameraFeel } from './camera-feel.js';
 import { ArmoryGear, ECONOMY, LocalWallet, SHOP_ITEMS, WALLET_KEY, storeCheckout } from './roam-economy.js';
 import { storefrontFor } from './storefronts.js';
 import { buildCheckoutView } from './economy-view.js';
@@ -92,7 +103,7 @@ import { cityCircuitPlans } from './circuit-route.js';
 import { drivingInstruction } from './city-navigation.js';
 import { CircuitTrial, circuitGap, circuitGoalText, circuitVehicle, formatCircuitTime, gateOffset } from './circuit.js';
 import { CircuitView } from './circuit-view.js';
-import { canRobPedestrian, PED_REACH, PUNCH_SECONDS } from './street-encounters.js';
+import { canRobPedestrian, PED_REACH } from './street-encounters.js';
 import { roundLength } from './rules.js';
 import { DestructionView } from './destruct-view.js';
 import { FireSystem } from './fire-system.js';
@@ -102,6 +113,7 @@ import { TrainRoam } from './train-roam.js';
 import { AmbientLife } from './ambient-life.js';
 import { inSight, nearestPlayer, SIGHT } from './despawn-sight.js';
 import { drawFrame, drawOwn } from './linear-frame.js';
+import { easeWater } from './water-reflection.js';
 
 const PEDS_FOR = { low: 12, medium: 20, high: 30 };
 
@@ -142,7 +154,7 @@ export class Systems {
     // Signalised junctions, with the downtown Washington St timing group (streetscape-photo-fixtures.js).
     const signals = trafficSignalList(c);
     this.world = world;
-    this.traffic = new Traffic(buildLanes(c.roads, c.junctions, c.bounds), { rng, maxCars: quality.cars, signals, stopSigns: streetStopSigns(c), performanceCars: true, streetLife: true,
+    this.traffic = new Traffic(buildLanes(c.roads, c.junctions, c.bounds), { rng, maxCars: quality.cars, signals, stopSigns: streetStopSigns(c), performanceCars: true, bikes: true, streetLife: true,
       demand: trafficLevel, // by the hour and the part of town (town-clock.js)
       roadHeight: (x, z, road) => world.roadHeightAt?.(x, z, road) ?? world.heightAt(x, z), drivers: true,
       physics: { world, newVehicle, vehicleStep } }); // hard-hit cars slide off their lane (traffic.js)
@@ -239,7 +251,7 @@ export class Systems {
 }
 
 function coastingVehicle(v) {
-  return !v.driver && (v.kind === 'heli' ? !v.landed || v.rotor > 0 :
+  return !v.driver && (!!v.unsettled || v.kind === 'heli' ? !v.landed || v.rotor > 0 :
     Math.abs(v.speed) > .05 || Math.abs(v.lat) > .05 || Math.abs(v.crashYaw) > .005 || !!v.impactMotion);
 }
 
@@ -266,6 +278,7 @@ export class Roam {
     this.driveLean = { pitch: 0, roll: 0 };
     this.chassis = new ChassisLean();
     this.driftChain = new DriftChain();
+    this.drivePlay = new DrivePlay(this); // the feel of speed (drive-play.js)
     this.driveHandbrake = false;
     this.seatMotion = null;
     this.impactAt = -1;
@@ -276,6 +289,7 @@ export class Roam {
     const media = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     const settings = this.comfort;
     this.reducedMotion = { get matches() { return settings.motion === 'reduce' || !!media?.matches; } };
+    this.feel = new CameraFeel(this); // camera-feel.js: train and aircraft rumble on foot, focus blur, film grain
     this.inside = null;
     this.golfSpot = null;
     this.mapClock = 0;
@@ -391,6 +405,8 @@ export class Roam {
     if (this.destruct) this.systems.traffic.setBreakables((v) => this.destruct.near(v)); // traffic and police cars too
     try { this.blaze = new FireSystem(this); } catch (err) { console.error('Fire is off:', err); } // fire-system.js
     try { this.arms = new CombatArms(this); } catch (err) { console.error('Weapon wheel is off:', err); } // combat-arms.js
+    this.duel = new Duel(this); // fights between players (combat-duel.js)
+    this.foes = new StreetFoes(this); // people on the street who fight back (combat-foes.js)
     try { this.carTheft = new CarTheft(this); } catch (err) { console.error('Car theft is off:', err); } // car-theft-play.js
     try { this.phone = new PhoneSystem(this); } catch (err) { console.error('Phone is off:', err); } // phone-system.js
     try { this.trains = new TrainRoam(this); } catch (err) { console.error('Trains are off:', err); } // train-roam.js
@@ -436,6 +452,7 @@ export class Roam {
     // Cars at the airport terminal (airport-ground-layout.js TERMINAL_CARS), with their own ids
     (this.course.airportParked ?? []).forEach(([x, z, heading, kind, colour], i) =>
       this.addVehicle(newVehicle(parkedVehicleKind(kind) ?? 'car', [x, z], heading, { id: 'park:' + (92000 + i), colour })));
+    for (const [id, x, z, heading, kind, colour] of parkedBikes()) this.addVehicle(newVehicle(kind, [x, z], heading, { id, colour }));
     // Surveyed bays keep their own save IDs even if a lot is replaced.
     for (const [id, x, z, heading, kind, colour, variant] of [
       ...(this.course.thirdStreetParking ?? []), ...(this.course.residentialParking ?? []), ...(this.course.siteParking ?? []),
@@ -604,10 +621,11 @@ export class Roam {
       if (this.player.mode==='foot') intent.anotherTip = pressed.has('KeyJ') || padPressed.has('right');
       if (this.player.mode==='vehicle') {
         const bumper = padPressed.has('lb') || padPressed.has('rb');
-        intent.signal = signal || (pressed.has('KeyX') || (bumper && pad?.lb && pad?.rb) ? 2
+        intent.signal = signal || ((pressed.has('KeyX') && !VEHICLES[this.myVehicle()?.kind]?.bike) || (bumper && pad?.lb && pad?.rb) ? 2
           : pressed.has('KeyZ') || padPressed.has('lb') ? -1 : pressed.has('KeyC') || padPressed.has('rb') ? 1 : 0);
       }
     }
+    intent.weight = bikeWeight({ keys: input.keys, pad, touch });
     this.input.golfPad = golf && this.device === 'pad' ? pad : null;
     if (!golf) this.together?.view?.take(intent, pressed, touch); // together-view.js: the row of emotes
     const phoned = this.phone?.intent(intent, { pad, padPressed, dt }); // phone-system.js: out in hand, or held D-pad up
@@ -662,6 +680,7 @@ export class Roam {
     intent = this.carTheft?.step(dt, intent) ?? intent; // car-theft-play.js: walk to the door, break in, hotwire, carjack
     intent = this.trains?.intercept(dt, intent) ?? intent; // train-roam.js: the locomotive's controls while in the cab
     this.roadSnow = snowCover(this.roadSnow, this.sky === 'snow' && this.player.mode !== 'golf', dt);
+    intent = this.flight?.runs?.step(dt, intent) ?? intent; // flight-runs-view.js: things to do in an aircraft, the helicopter or under a parachute
     if (this.flight?.active) return this.flight.step(dt, intent);
     if (this.flight?.chute?.active) return this.flight.chute.step(dt, intent);
     if (this.boat?.active) return this.boat.step(dt, intent);
@@ -671,13 +690,14 @@ export class Roam {
       this.syncGolfPosition();
     } else {
       const i = this.hud.overlayOpen ? { ...core.neutralIntent(), pause: intent.pause } : intent;
+      aimHelp(this, i, dt); // aim-help.js: a controller's or a thumb's aim, never the mouse's
       this.look(i, dt);
       if (p.mode === 'foot' || p.mode === 'swim') this.stepFoot(i, dt, this.env);
       else if (p.mode === 'interior') this.stepFoot(i, dt, this.inside.env);
       else if (p.mode === 'vehicle') this.stepVehicle(i, dt);
       else if (p.mode === 'down' && core.stepDown(p, dt)) this.respawnAt(this.chase?.respawnPoint(this.busted) ?? respawnPoint(this.course, this.rng), this.busted ? 'busted' : 'down');
       if (p.mode === 'down' && this.avatar.knocked && !(this.avatar.restT > 0)) avatarStep(this.avatar, {}, this.env, dt); // a thrown body lands and slides
-      this.target = this.postcards?.target() ?? core.pickInteraction(p, this.candidates(), this.cam.yaw);
+      this.target = this.postcards?.target() ?? core.pickInteraction(p, this.candidates(), this.cam.yaw, VEHICLES[this.vehicles.get(p.vehicleId)?.kind]?.bike ? 'Get off' : undefined);
       this.town?.tick();
       this.stepRegister(dt, i.pause || this.hud.overlayOpen);
       this.neighbor.update(this, i);
@@ -780,34 +800,11 @@ export class Roam {
     const wasZ = a.z;
     const move = moveFromInput({ forward: i.forward, strafe: i.strafe }, this.cam.yaw);
     // Third-person follow: while moving forward, swing the camera in behind the runner.
-    if (i.forward > 0 && !this.aiming && this.cam.idle > 0.3) this.cam.yaw = wrap(this.cam.yaw + wrap(a.heading - this.cam.yaw) * (1 - Math.exp(-6 * dt)));
-    if (env === this.env && !a.swimming) {
-      // Moving cars already have their own contact rules. Parked vehicles are solid on foot.
-      const parked = [];
-      for (const v of this.vehicles.values()) {
-        if (Math.abs(v.x - a.x) > 8 || Math.abs(v.z - a.z) > 8 || Math.abs(v.speed) > 0.6 || (v.kind === 'heli' && !v.landed)) continue;
-        const s = VEHICLES[v.kind];
-        if (v.y - this.avatar.y > 2) continue;
-        parked.push({ x: v.x, z: v.z, heading: v.heading, length: s.length, width: s.width, top: v.y + s.height });
-      }
-      const bike = this.roadside?.footObstacle(a);
-      if (bike) parked.push(bike);
-      this.flight?.footObstacles?.(a, parked); // river-air.js: aircraft on the ground are solid on foot
-      if (this.teePlan) {
-        const [x, z] = this.teePlan.board;
-        if (Math.abs(a.x - x) < 4 && Math.abs(a.z - z) < 4) {
-          const top = this.world.heightAt(x, z) + 1.75;
-          parked.push({ x, z, heading: 0, length: .76, width: .76, top },
-            { x: x + .8, z, heading: -this.teeView.signAngle, length: .08, width: 1.43, top: top - .25 });
-        }
-      }
-      if (parked.length) env = { ...env, blocked: (x, z, r, y) => this.env.blocked(x, z, r, y)
-        || parked.some((v) => a.y < v.top - 0.15 && core.distToBox(v, x, z) < r) };
-    }
-    const walk = !!i.walk || !!this.aiming;
-    const input = { move, run: !walk, sprint: !!i.run && !walk, jump: i.jump, assist: true }; // run by default, Shift sprints, Alt walks
+    if (i.forward > 0 && !this.aiming && !(this.hipAim > 0) && this.cam.idle > 0.3) this.cam.yaw = wrap(this.cam.yaw + wrap(a.heading - this.cam.yaw) * (1 - Math.exp(-6 * dt)));
+    if (env === this.env) env = this.footEnv = a.swimming ? env : footEnv(this, a); // foot-solids.js: parked cars and the like
+    const input = footInput(this, i, move); // foot-moves.js
     const glide = this.inside?.rink?.step(a, input, dt);
-    if (!glide) avatarStep(a, input, env, dt);
+    if (!glide) { avatarStep(a, input, env, dt); stamina(this, input, dt); }
     else if (typeof glide === 'string') this.hud.showNotice(glide, 2);
     if (this.inside?.layout.stair) {
       const floor = stairLanding(this.inside.layout, wasZ, a.x, a.z);
@@ -853,7 +850,7 @@ export class Roam {
 
   supportsDriveView(view, kind) {
     if (view.hood) return !!this.hoodMounts[kind];
-    if (view.cockpit) return !!this.cockpitMounts[kind];
+    if (view.cockpit) return !!this.cockpitMounts[kind] || !!VEHICLES[kind]?.bike;
     return true;
   }
 
@@ -887,34 +884,18 @@ export class Roam {
       this.driveBraking = control.brake || control.handbrake || v.speed * control.throttle < -0.05;
       // Test cars: Space is a real brake, Shift is the handbrake; all other cars use Shift for arcade turbo boost.
       if (v.id?.startsWith('exotic:')) control = { ...control, brake: control.brake || !!i.jumpHeld || !!i.handbrake, handbrake: !!i.run };
-      else control = { ...control, boost: !!i.run };
+      else control = { ...control, boost: !!i.run, lean: i.weight };
       const flown = this.local?.extras.roadster.step(v, control, dt);
-      const wasAir = v.air || 0;
       hits = flown ? [] : vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
         snow: this.roadSnow, wetness: this.systems.weather.wetness, assist: true, ...this.destruct?.near(v) }).hits;
       if (this.together?.struck) hits.push(...this.together.takeStruck(v)); // another player's car ran into this one
-      if (v.air > 0) this.airPeak = Math.max(this.airPeak || 0, v.air);
-      else if (this.airPeak) {
-        const peak = wasAir > 0 ? this.airPeak : 0;
-        this.airPeak = 0;
-        if (peak >= 0.65 && !v.wrecked && Math.abs(v.tip || 0) < 0.7) {
-          if (v.boost !== undefined) v.boost = Math.min(1, v.boost + 0.45);
-          const bonus = Math.min(500, Math.max(50, Math.round(peak * 4) * 25));
-          this.wallet?.awardCash?.(bonus)?.then?.(earned => {
-            if (earned > 0) {
-              this.hud.setCash(this.wallet.cash);
-              this.hud.showNotice(`Stunt jump +$${earned}`, 2.1);
-            }
-          });
-          this.sfx?.('pickup', 0.45);
-        }
-      }
       this.tireTrails.observe(v, this.time, this.roadSnow, this.systems.weather.wetness);
       this.driveHandbrake = !!control.handbrake;
       // Grip-aware sprung weight transfer from the simulated motion.
-      this.chassis.step(v, dt, { grip: surfaceGrip(this.systems.weather.wetness, this.roadSnow) });
+      this.chassis.step(v, dt, { grip: surfaceGrip(this.systems.weather.wetness, this.roadSnow), feel: vehicleFeel(v) });
       this.driveLean.pitch = this.chassis.pitch;
       this.driveLean.roll = this.chassis.roll;
+      this.drivePlay.step(v, dt, this._othersNear, hits);
     }
     v.moved = true;
     let impact = 0, strongest = null;
@@ -949,7 +930,7 @@ export class Roam {
       if (strength > .35 && this.systems.authority === 'host') this.systems.peds.witnessCrash(v.x, v.z); // onlookers (peds.js)
       this.crashKick = { strength, side: (strongest.nx ?? 0) * Math.cos(this.cam.yaw) + (strongest.nz ?? 0) * Math.sin(this.cam.yaw) };
     }
-    if (v.kind !== 'heli' && v.kind !== 'cart') {
+    if (v.kind !== 'heli' && v.kind !== 'cart' && this.comfort.bonus !== 'off') {
       const drift = this.driftChain.step(v, dt, { impact: hits.some(h => h.kind === 'body') ? Infinity : impact });
       if (drift?.type === 'bank' && drift.points >= 25) {
         if (v.boost !== undefined) v.boost = Math.min(1, v.boost + 0.35);
@@ -963,6 +944,7 @@ export class Roam {
         if (drift.record) this.sfx?.('pickup', 0.4);
       }
     }
+    if (v.spill) { throwRider(this, v); return; } // bike-ride.js
     const seat = seatPosition(v, 0);
     p.x = v.x;
     p.y = seat[1];
@@ -1011,7 +993,8 @@ export class Roam {
   damage(amount, cause, from, hit = null) {
     const p = this.player;
     if (this.inside && this.interiorWarmup?.holding) return { health: p.health, down: false }; // they can't see the room yet (interior-warmup.js)
-    if (this.arms && (cause === 'shot' || hit)) amount = this.arms.absorb(amount, hit?.part, hit?.weapon); // body armour
+    if (this.arms) amount = this.arms.take(amount, cause, from, hit); // a block or a roll, then body armour (combat-arms.js)
+    if (amount === 0) return { health: p.health, down: false };
     const before = p.health;
     const r = core.hurt(p, amount);
     if (r.health < before) {
@@ -1046,7 +1029,7 @@ export class Roam {
     this.pickups = new cmb.Pickups(cmb.pickupSpots(this.course, this.world));
     this.pedHealth = new Map();
     this.pedHits = new Map(); // where bullets struck people, for their flinch (combat-play.js)
-    this.punchAt = this.punchQueuedUntil = -Infinity;
+    this.punchAt = -Infinity;
     this.carHeatAt = new Map();
     this.touchingMe = new Set();
     this.threats = [];
@@ -1126,6 +1109,7 @@ export class Roam {
     }, { host: this });
     this.systems.peds.hurtOf = (q) => this.hitEffects.hurtOf(q); // wounded pedestrians limp (peds.js)
     this.crashEffects = new CrashEffects(g, surfaceHeight);
+    Object.assign(this.vviews, { groundAt: surfaceHeight, wallAt: (x, z) => !!this.world.buildingAt(x, z) }); // wheels that come off
     // Muzzle flash, smoke, tracers, casings, bullet impacts, recoil and gun sounds (combat-fx.js).
     this.combatFx = new CombatFx(g, { world: this.world, floorAt: surfaceHeight, sound: () => this.game?.sound });
     this.scene.add(g);
@@ -1169,15 +1153,15 @@ export class Roam {
     const seatReady = !ride || seatWeapon === l.weapon;
     const tried = i.firePressed || (i.aim && l.weapon !== 'fist');
     if (block?.text && tried && !this.blockShown && p.mode !== 'golf') { this.hud.showNotice(block.text); this.blockShown = true; }
-    this.aiming = !block && seatReady && !!(i.aim || this.holdAim) && (p.mode === 'foot' || p.mode === 'interior' || !!ride) && l.weapon !== 'fist';
+    this.aiming = !block && seatReady && !!(i.aim || this.holdAim) && (p.mode === 'foot' || p.mode === 'interior' || !!ride) && !WEAPONS[l.weapon]?.melee; // with fists or a melee weapon, aim is the block
     if (this.aiming && ride) this.cam.idle = 0; // the chase camera holds still while aiming from a seat
-    // Keep one late tap through the last 110ms of a hand animation.
-    if (block || l.weapon !== 'fist') this.punchQueuedUntil = -Infinity;
-    else if (i.firePressed && l.cooldown > 0 && l.cooldown <= .11) this.punchQueuedUntil = this.time + .13;
-    const tap = i.firePressed || this.punchQueuedUntil >= this.time;
-    if (!block && seatReady && (tap || i.fire)) {
-      const r = cmb.pullTrigger(l, { pressed: tap, held: i.fire });
-      if (r.fired) { this.punchQueuedUntil = -Infinity; this.shoot(); }
+    gunplay.stepAim(this, i, dt); // the aim coming up, the camera for hip fire, no sprint while fighting (combat-play.js)
+    this.duel?.step(bodyHeight(this.avatar));
+    this.foes?.step(dt); // passers-by and owners who fight back (combat-foes.js)
+    const hands = this.arms?.brawl.step(i, dt, !!block); // blows, the block and takedowns (combat-brawl.js)
+    if (!block && seatReady && !hands && !(p.mode === 'foot' && this.avatar.climb)) { // both hands are on the wall while climbing
+      const r = cmb.pullTrigger(l, { pressed: i.firePressed, held: i.fire });
+      if (r.fired) this.shoot();
       else if (r.empty) this.combatFx.dry();
     }
     p.armed = cmb.isArmed(l);
@@ -1193,6 +1177,7 @@ export class Roam {
         this.sfx('pickup');
       }
     }
+    gunplay.stepDrops(this, dt); // weapons knocked out of hands (combat-play.js)
 
     this.chase?.step(dt); // crimes reported, stars, search area, response (police-chase.js)
     // Heat: decays out of sight; police see, chase and arrest.
@@ -1205,7 +1190,7 @@ export class Roam {
     const atIncident = this.heatIncidentInterior !== null && this.inside?.b.id === this.heatIncidentInterior;
     const dispatching = !this.hadPoliceContact && mine.some(u => u.state === 'chase' && activePolice(u));
     if (!atIncident) heatStep(this.heatState, dt, { seen: this.seenByPolice, dispatching });
-    if (this.heatState.level > 0 && cmb.arrestStep(this.arrest, { units: mine, me, world, dt })) this.bust();
+    if (this.heatState.level > 0 && cmb.arrestStep(this.arrest, { units: mine, me, world, dt, ...this.chase?.arrestTerms() })) this.bust();
     if (this.heatState.level === 0) {
       cmb.clearArrest(this.arrest);
       this.heatIncidentInterior = null;
@@ -1293,6 +1278,7 @@ export class Roam {
       : p.mode === 'foot' && this.avatar.onGround;
     return { id: this.playerId, x: p.x, z: p.z, level: this.heatState.level, heading: v?.heading ?? p.heading,
       protected: p.protected || p.mode === 'golf' || p.mode === 'down', indoors: p.mode === 'interior', grounded,
+      calm: this.chase?.stars === 1 && !this.chase.weaponsFree && !cmb.isArmed(this.loadout), // one star, nothing in hand: officers keep theirs holstered
       inVehicle: !!v, speed: v ? Math.hypot(v.speed, v.lat ?? 0) : Math.hypot(this.avatar.vx, this.avatar.vz) };
   }
 
@@ -1336,23 +1322,6 @@ export class Roam {
     }
   }
 
-  /** Snap a melee swing toward the closest standing target within ~60° ahead. */
-  meleeHeading(yaw, reach = 2.6) {
-    const a = this.avatar;
-    const fx = Math.sin(yaw), fz = -Math.cos(yaw);
-    let best = yaw, bestDist = reach;
-    for (const q of this.systems?.peds?.peds ?? []) {
-      if (q.state === 'gone' || q.state === 'down') continue;
-      const dx = q.x - a.x, dz = q.z - a.z;
-      const d = Math.hypot(dx, dz);
-      if (d < 0.2 || d > bestDist) continue;
-      if ((dx * fx + dz * fz) / d < 0.5) continue;
-      bestDist = d;
-      best = Math.atan2(dx, -dz);
-    }
-    return best;
-  }
-
   /** How far along a ray before ground or a building, or Infinity within `max`. */
   solidAlong(ro, rd, max) {
     for (let t = 0.5; t <= max; t += 0.5) {
@@ -1374,77 +1343,48 @@ export class Roam {
     const l = this.loadout;
     const w = WEAPONS[l.weapon];
     const c = this.cam;
-    const swung = this.arms?.attack(opts); // a bat, knife or bar swing, or a grenade throw (combat-arms.js)
+    const swung = this.arms?.attack(opts); // a blow, or a grenade throw (combat-arms.js)
     if (swung) return swung;
     if (p.mode === 'interior') return gunplay.shootIndoors(this, opts);
     if (p.mode === 'vehicle') return gunplay.shootFromSeat(this, this.myVehicle(), opts);
-    const heading = opts.dir ? Math.atan2(opts.dir[0], -opts.dir[2]) : (w.melee ? this.meleeHeading(c.yaw, w.range + 1.0) : c.yaw);
+    const heading = opts.dir ? Math.atan2(opts.dir[0], -opts.dir[2]) : c.yaw;
     a.heading = heading;
     p.heading = heading;
-    let origin;
-    let dir;
-    if (w.melee) {
-      origin = [a.x, a.y + 1.2, a.z];
-      dir = [Math.sin(heading), 0, -Math.cos(heading)];
-    } else {
-      origin = cmb.muzzleFrom(a, heading);
-      if (opts.dir) dir = opts.dir;
-      else if (this.aiming) {
-        // Through the crosshair: from the camera along its view to the first thing it meets.
-        const cp = this.camera.position;
-        const ro = [cp.x, cp.y, cp.z];
-        const f = cmb.aimDir(c.yaw, c.pitch);
-        const max = w.range + 10;
-        const t = Math.min(this.solidAlong(ro, f, max), cmb.nearestTargetT(ro, f, this.shotTargetsFor(ro, max), max));
-        const T = Number.isFinite(t) ? t : w.range;
-        dir = [ro[0] + f[0] * T - origin[0], ro[1] + f[1] * T - origin[1], ro[2] + f[2] * T - origin[2]];
-      } else dir = cmb.aimDir(c.yaw, c.pitch - CAM.foot.pitch);
-    }
+    const origin = gunplay.muzzleAt(a, heading);
+    let dir = opts.dir ?? gunplay.shotLine(this, origin, w.range, CAM.foot.pitch); // through the crosshair
     const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
     dir = dir.map((d) => d / len);
     const shooter = { x: p.x, z: p.z, protected: p.protected || p.mode === 'golf', interior: this.inside?.layout ?? null };
     const targets = this.shotTargetsFor(origin, w.range);
-    let raw = fire(l.weapon, origin, dir, this.world, targets, this.rng, { shooter, sway: this.combatFx.spread(), power: this.arms?.blow(l.weapon) ?? 1 });
-    if (!w.melee && this.arms) raw = this.arms.penetrate(l.weapon, origin, raw, targets, shooter); // fixtures, thin walls, trains (combat-penetration.js)
+    const cone = gunplay.coneNow(this);
+    let raw = fire(gunplay.steadied(w, cone), origin, dir, this.world, targets, this.rng, { shooter, sway: cone.sway });
+    if (this.arms) raw = this.arms.penetrate(l.weapon, origin, raw, targets, shooter); // fixtures, thin walls, trains (combat-penetration.js)
     const hits = cmb.groupHits(raw);
     this.emit('fire', { weapon: l.weapon, origin, dir, hits, t: this.time });
-    if (w.melee) {
-      if (this.time - this.punchAt > 1.25) this.guardAt = this.time;
-      this.leftHand = this.arms?.lastBlow ? this.arms.lastBlow.left : this.time - this.punchAt < .88 && !this.leftHand; // jab, cross, hook (combat-melee.js)
-      this.punchAt = this.time;
-      if (p.mode === 'foot' && a.onGround) {
-        const lunge = (this.arms?.lastBlow?.power ?? 1) > 1.1 ? 2.6 : 1.7;
-        a.vx += Math.sin(heading) * lunge;
-        a.vz -= Math.cos(heading) * lunge;
-      }
-      this.combatFx.blow('fist', hits[0]?.point ?? origin, hits.length > 0, this.time);
-      this.sfx(hits.length ? 'punch' : 'swing');
-    } else {
-      const reach = Math.min(w.range, 120);
-      const first = raw.reduce((m, h) => (!m || h.distance < m.distance ? h : m), null);
-      const stop = first?.distance ?? Math.min(reach, this.solidAlong(origin, dir, reach));
-      const end = first?.point ?? origin.map((o, k) => o + dir[k] * stop);
-      this.combatFx.shot({ weapon: l.weapon, origin, dir, end, hits: raw, time: this.time, local: true, aiming: this.aiming });
-      this.arms?.bullet(l.weapon, origin, dir, raw); // walls and street furniture take the round (destruct-state.js)
-      this.addThreat(p.x, p.z, 35, 5);
-      if (cmb.witnessed(this.systems.peds.peds, this.systems.police.units, p.x, p.z, 60)) this.reportHeat('shot');
-    }
+    const reach = Math.min(w.range, 120);
+    const first = raw.reduce((m, h) => (!m || h.distance < m.distance ? h : m), null);
+    const stop = first?.distance ?? Math.min(reach, this.solidAlong(origin, dir, reach));
+    const end = first?.point ?? origin.map((o, k) => o + dir[k] * stop);
+    this.combatFx.shot({ weapon: l.weapon, origin, dir, end, hits: raw, time: this.time, local: true, aiming: this.aiming, aim: this.aimK, crouch: a.crouch, device: this.device });
+    this.arms?.bullet(l.weapon, origin, dir, raw); // walls and street furniture take the round (destruct-state.js)
+    this.addThreat(p.x, p.z, 35, 5);
+    if (cmb.witnessed(this.systems.peds.peds, this.systems.police.units, p.x, p.z, 60)) this.reportHeat('shot');
     for (const h of hits) this.applyMyHit(h, origin, l.weapon);
     return { hits, origin, dir };
   }
 
   /** A hit my shot landed: damage what this client owns, mark it, raise heat, tell the network. */
-  applyMyHit(h, from, weapon) {
+  applyMyHit(h, from, weapon, { heavy = false } = {}) {
     const remote = this.remoteTargets.some((t) => t.id === h.id);
     const host = this.systems.authority === 'host';
     let kill = false;
     if (!remote && h.kind === 'ped') {
-      const r = cmb.pedDamage(this.pedHealth.get(h.id) ?? cmb.PED_HEALTH, h.damage);
+      const share = host ? this.foes?.guards(h.id, { weapon, heavy, from }) ?? 1 : 1; // someone in a fight may block it
+      const r = cmb.pedDamage(this.pedHealth.get(h.id) ?? cmb.PED_HEALTH, h.damage * share, { part: h.part, weapon, heavy, speed: this.systems.peds.peds.find((q) => q.id === h.id)?.speed });
       if (host) {
         this.pedHealth.set(h.id, r.health);
-        // A limb hit that does not kill staggers instead of dropping them.
-        this.systems.peds.hit(h.id, { from: [from[0], from[2]], force: r.force,
-          stagger: (weapon === 'fist' && r.health > cmb.PED_HEALTH * .5) || (!r.kill && (h.part === 'arm' || h.part === 'legs')) });
+        if (share === 1) this.systems.peds.hit(h.id, { from: [from[0], from[2]], force: r.force, stagger: r.stagger });
+        this.foes?.struck(h.id, this.playerId, { weapon, part: h.part, kill: r.kill });
       }
       gunplay.recordHit(this.pedHits, h.id, h.part, from, h.point, this.time);
       kill = r.kill;
@@ -1474,8 +1414,9 @@ export class Roam {
       if (!(this.carHeatAt.get(h.id) > this.time - 3)) { this.carHeatAt.set(h.id, this.time); this.reportHeat('hitCar'); }
       if (this.carHeatAt.size > 64) this.carHeatAt.clear();
     }
+    if (remote && h.kind === 'player') this.duel?.struck(h.id);
     this.hud.hitMarker(kill, h.part);
-    this.emit('hit', { kind: h.kind, id: h.id, damage: h.damage, weapon, point: h.point, from, intense: kill, part: h.part });
+    this.emit('hit', { kind: h.kind, id: h.id, damage: h.damage, weapon, point: h.point, from, intense: kill, part: h.part, heavy });
   }
 
   reportHeat(event, at = [this.player.x, this.player.z]) {
@@ -1597,8 +1538,10 @@ export class Roam {
     const inside = this.inside, drawn = l.weapon !== 'fist' && !l.holstered;
     const cross = !canFire || this.paused || this.arms?.scope.on ? 'off'
       : p.mode === 'interior' ? (drawn && inside?.fray?.aimCam ? 'aim' : drawn && inside?.eyeLevel && !inside.night?.page ? 'dot' : 'off')
-        : this.aiming ? 'aim' : !w.melee && p.mode === 'foot' ? 'dot' : 'off';
-    this.hud.setCrosshair(cross, (w.spread ?? 0) + (this.combatFx?.spread() ?? 0));
+        : this.aiming || this.hipAim > 0 ? 'aim' : !w.melee && p.mode === 'foot' ? 'dot' : 'off';
+    gunplay.turnWarning(this);
+    const mark = cross === 'aim' ? gunplay.crosshairNow(this) : null;
+    this.hud.setCrosshair(cross, mark?.gap, mark?.blocked);
     const search = this.hadPoliceContact || this.systems.police.units.some((u) =>
       u.suspectId === this.playerId && u.state === 'hold' && activePolice(u));
     const phase = this.arrest.progress > 0 ? 'arrest' : this.seenByPolice ? 'pursuit' : search ? 'search' : 'dispatch';
@@ -1608,10 +1551,11 @@ export class Roam {
     this.hud.setFadeText(this.busted ? 'Busted' : 'Knocked out');
     // Keep conversation taps separate from touch actions, including during the greeting wave.
     const talking = this.neighbor?.tip != null || this.neighbor?.pending != null;
+    this.touch?.setMoves(moveLabels(this)); // foot-moves.js
     this.touch?.setCombat({ show: canFire && p.mode !== 'vehicle' && !talking, guns: guns && (p.mode === 'foot' || p.mode === 'interior') && !talking,
       drawn, canReload: w.clip > 0 && l.clip[l.weapon] < w.clip && cmb.reserveOf(l, l.weapon) > 0,
       seatGun: canFire && p.mode === 'vehicle' && !!driveby.drivebyWeapon(l, this.myVehicle()?.kind, p.seat ?? 0),
-      label: l.weapon === 'fist' ? 'Punch' : w.melee ? 'Swing' : w.thrown ? 'Throw' : 'Fire' });
+      block: canFire && w.melee && (drawn || !!this.arms?.brawl.fighting()), label: canFire && w.melee && this.arms?.brawl.canTakeDown() ? 'Take down' : l.weapon === 'fist' ? 'Punch' : w.melee ? 'Swing' : w.thrown ? 'Throw' : 'Fire' });
   }
 
   openEquipment() {
@@ -1712,12 +1656,16 @@ export class Roam {
   receiveHit(claim) {
     const p = this.player;
     if (p.mode !== 'foot' && p.mode !== 'swim') return false;
-    const amount = cmb.acceptRemoteHit(claim, { x: p.x, y: p.y, z: p.z, protected: p.protected || p.mode === 'golf' }, this.world);
+    const thrown = !!WEAPONS[claim.weapon]?.thrown, me = { x: p.x, y: p.y, z: p.z, protected: p.protected || p.mode === 'golf' };
+    const at = this.duel ? placeFor(claim, this.duel.track, me, thrown) : me; // where I was when it struck me on their screen
+    const amount = at ? cmb.acceptRemoteHit(claim, at, this.world) : 0;
     if (!(amount > 0)) return false;
-    const part = claim.weapon === 'fist' || WEAPONS[claim.weapon]?.thrown ? 'torso' : bodyPart({ y: p.y, h: 1.8 }, claim.point[1]);
-    this.hitEffects.burst([p.x, p.y + 1.05, p.z], claim.from, this.time, { intense: amount >= p.health, light: claim.weapon === 'fist', weapon: claim.weapon, part });
+    const part = claim.weapon === 'fist' || thrown ? 'torso' : bodyPart({ y: at.y, h: at.h ?? 1.8 }, claim.point[1]);
+    const health = p.health;
+    this.damage(amount, 'shot', claim.from, { part, weapon: claim.weapon, heavy: !!claim.heavy });
+    if (WEAPONS[claim.weapon]?.melee && this.arms?.brawl.warded()) return true;
+    this.hitEffects.burst([p.x, p.y + 1.05, p.z], claim.from, this.time, { intense: amount >= health, light: claim.weapon === 'fist', weapon: claim.weapon, part });
     gunplay.recordHit(this.pedHits, 'local-avatar', part, claim.from, claim.point, this.time);
-    this.damage(amount, 'shot', claim.from, { part, weapon: claim.weapon });
     return true;
   }
 
@@ -1751,7 +1699,7 @@ export class Roam {
    * Host: apply a hit another player's shot landed on a pedestrian, a traffic car or an
    * unattended vehicle (their 'hit' event). Players never go through here. Returns true when applied.
    */
-  applyHit(hit) {
+  applyHit(hit, by = null) {
     if (!hit || this.systems.authority !== 'host') return false;
     if (hit.kind === 'ped') {
       const q = this.systems.peds.peds.find((o) => o.id === hit.id);
@@ -1759,13 +1707,15 @@ export class Roam {
       const target = { x: q.x, y: this.world.heightAt(q.x, q.z), z: q.z };
       const amount = cmb.acceptRemoteHit(hit, target, this.world);
       if (!(amount > 0)) return false;
-      const r = cmb.pedDamage(this.pedHealth.get(q.id) ?? cmb.PED_HEALTH, amount);
-      this.pedHealth.set(q.id, r.health);
       const part = hit.weapon === 'fist' ? 'torso' : bodyPart({ ...target, h: 1.8 }, hit.point[1]);
+      const share = this.foes?.guards(q.id, { weapon: hit.weapon, heavy: !!hit.heavy, from: hit.from }) ?? 1;
+      const r = cmb.pedDamage(this.pedHealth.get(q.id) ?? cmb.PED_HEALTH, amount * share, { part, weapon: hit.weapon, heavy: !!hit.heavy, speed: q.speed });
+      this.pedHealth.set(q.id, r.health);
       this.hitEffects?.burst([q.x, target.y + 1.12, q.z], hit.from, this.time, { intense: r.kill, body: q, light: hit.weapon === 'fist', weapon: hit.weapon, part });
       gunplay.recordHit(this.pedHits, q.id, part, hit.from, hit.point, this.time);
-      return this.systems.peds.hit(q.id, { from: [hit.from[0], hit.from[2]], force: r.force,
-        stagger: (hit.weapon === 'fist' && r.health > cmb.PED_HEALTH * .5) || (!r.kill && part === 'legs') });
+      const moved = share < 1 || this.systems.peds.hit(q.id, { from: [hit.from[0], hit.from[2]], force: r.force, stagger: r.stagger });
+      if (by) this.foes?.struck(q.id, by, { weapon: hit.weapon, part, kill: r.kill });
+      return moved;
     }
     if (hit.kind === 'vehicle') {
       let v = this.vehicles.get(hit.id) ?? this.systems.police.units.find((u) => u.id === hit.id)?.vehicle ?? null;
@@ -2274,9 +2224,12 @@ export class Roam {
     this.driveHandbrake = false;
     this.chassis.reset();
     this.driftChain.cancel();
+    this.drivePlay.reset();
     this.sinkTimer = 0;
     this.game.sound?.board?.(v, c.traffic != null); // door and starter (audio.js)
     if (v.kind === 'heli') this.hud.showNotice(this.device === 'pad' ? 'Hold RT to spin up and lift off' : this.device === 'touch' ? 'Hold Up to spin up and lift off' : 'Hold Space to spin up and lift off');
+    const hint = VEHICLES[v.kind].bike && bikeHint(VEHICLES[v.kind], this.device);
+    if (hint) this.hud.showNotice(hint, 3);
     this.emit('enter', { vehicleId: v.id, kind: v.kind, seat: 0 });
     return true;
   }
@@ -2702,7 +2655,7 @@ export class Roam {
         obstacles.push(mover);
         movers.push(mover);
       }
-      if (authoritative && coastingVehicle(u)) idle.push(u);
+      if ((authoritative || u.unsettled) && coastingVehicle(u)) idle.push(u); // everyone sees a riderless bike fall
     }
     this.systems.peds.appendCrossingObstacles(obstacles);
     this.trains?.appendContext(obstacles, movers); // train-roam.js: traffic waits at crossings in use
@@ -2737,7 +2690,7 @@ export class Roam {
 
   /** Add visual weight transfer to the rigid stance used by both cabin and exterior. */
   vehicleViewLean(vehicle) {
-    return vehicle.kind !== 'heli' && vehicle.kind !== 'cart' && !this.reducedMotion?.matches;
+    return vehicle.kind !== 'heli' && vehicle.kind !== 'cart' && !VEHICLES[vehicle.kind].bike && !this.reducedMotion?.matches;
   }
 
   updateCockpitCamera(vehicle, mount, dt, reducedMotion) {
@@ -2786,8 +2739,8 @@ export class Roam {
   }
 
   guardWeight() {
-    const age = this.time - this.punchAt;
-    return clamp((this.time - (this.guardAt ?? this.time)) / .12, 0, 1) * clamp((1.35 - age) / .45, 0, 1);
+    const age = this.time - this.punchAt, block = this.loadout.weapon === 'fist' ? this.arms?.brawl.guardK ?? 0 : 0;
+    return Math.max(block, clamp((this.time - (this.guardAt ?? this.time)) / .12, 0, 1) * clamp((1.35 - age) / .45, 0, 1));
   }
 
   updateCamera(dt) {
@@ -2802,6 +2755,8 @@ export class Roam {
     const reduced = this.reducedMotion?.matches;
     const mine = this.seatedIn();
     const preset = DRIVE_VIEWS[this.driveView];
+    const bike = kind === 'vehicle' && !!VEHICLES[mine?.kind]?.bike;
+    if (bike && preset.cockpit && rideCamera(this, mine, dt, reduced)) return; // bike-ride.js
     const eye = mine && kind === 'vehicle' && preset.cockpit && this.cockpitMounts[mine.kind];
     if (eye && this.updateCockpitCamera(mine, eye, dt, reduced)) return;
     if (c.cockpitActive) {
@@ -2832,7 +2787,7 @@ export class Roam {
     if (kind === 'foot' && this.arms?.scopeCamera()) return; // through a riflescope (combat-arms.js)
     const aligning = this.time < (c.alignUntil ?? 0) && c.idle > 0.35;
     if (aligning) c.pitch = lerp(c.pitch, spec.pitch, 1 - Math.exp(-9 * dt));
-    let focus, road;
+    let focus, road, onFoot;
     // Ground, buildings and any vehicle near the player except the one being driven.
     const boxes = [];
     for (const u of this.vehicles.values()) {
@@ -2851,7 +2806,7 @@ export class Roam {
       : this.solidAt;
     if (kind === 'vehicle' || kind === 'heli') {
       const v = mine;
-      focus = [v.x, v.y + spec.height, v.z];
+      focus = [v.x, v.y + (bike ? 1.35 : spec.height), v.z];
       if (kind === 'vehicle') road = roadCamera(c, v, dt, reduced, aligning);
       else c.yaw = aligning ? wrap(c.yaw + wrap(v.heading - c.yaw) * (1 - Math.exp(-9 * dt)))
         : core.chaseYaw(c.yaw, v.heading, c.idle, dt, v.speed);
@@ -2863,13 +2818,13 @@ export class Roam {
       solid = (x, y, z) => y < this.inside.env.floorAt(x, z) + 0.25;
     } else {
       const a = this.avatar;
-      focus = [a.x, a.y + (p.mode === 'down' ? 0.4 : spec.height), a.z];
+      onFoot = footCamera(c, a, { height: p.mode === 'down' ? 0.4 : spec.height, want: this.zoom[kind], aiming: this.aiming, hip: this.hipAim > 0 && p.mode === 'foot', solid, dt }); // foot-moves.js
+      focus = onFoot.focus;
       if (p.mode === 'down' && !this.chase?.frameDown?.(c, focus, dt)) c.pitch += (0.9 - c.pitch) * (1 - Math.exp(-1.5 * dt));
     }
     if (!road) c.roadId = null;
     // Aiming: an over-the-shoulder camera, close behind the right shoulder; the crosshair is its centre.
     const aim = this.aiming && kind === 'foot';
-    if (aim) focus = core.shoulderPoint([focus[0], this.avatar.y + 1.62, focus[2]], c.yaw, 0.55);
     const seatAim = this.aiming && kind === 'vehicle'; // drive-by: close, over the shooter's seat
     if (seatAim) {
       const seat = gunplay.seatPoint(this, this.myVehicle());
@@ -2877,18 +2832,19 @@ export class Roam {
     }
     const w = this.loadout?.weapon;
     const aimZoom = aim && w ? (w === 'sniper' || w === 'hunting' ? -14 : w === 'rifle' || w === 'compact' || w === 'rimfire' || w === 'smg' ? -10 : -7) : seatAim ? -5 : 0;
-    const wide = (road?.wide ?? 0) + (kind === 'vehicle' && mine?.boosting ? 4 : 0);
+    const wide = (road?.wide ?? 0) + (kind === 'vehicle' && mine?.boosting ? 4 : 0) + (reduced ? 0 : kind === 'heli' ? Math.min(11, Math.abs(mine.speed) * 0.17) : onFoot?.wide ?? 0);
     this.setRoamFov(lerp(this.camera.fov, this.baseFov + wide + aimZoom, 1 - Math.exp(-(aim || seatAim ? 9 : 5) * dt)));
-    let want = aim ? 2.2 : seatAim ? Math.min(this.zoom[kind], 3.0) : this.zoom[kind];
+    let want = onFoot ? onFoot.want : seatAim ? Math.min(this.zoom[kind], 3.0) : this.zoom[kind];
     let orbitPitch = c.pitch;
     if (kind === 'vehicle') {
       const { tilt } = DRIVE_VIEWS[this.driveView];
       const blend = c.fresh || reduced ? 1 : 1 - Math.exp(-8 * dt);
       c.chaseDistance = lerp(c.chaseDistance ?? want, want, blend);
       c.chaseTilt = lerp(c.chaseTilt ?? tilt, tilt, blend);
-      want = c.chaseDistance + road.extension;
+      want = c.chaseDistance * (bike ? 0.6 : 1) + road.extension;
       orbitPitch = core.clampPitch(c.pitch + c.chaseTilt + road.tilt, -0.4, 1.35);
-    } else if (kind === 'interior') {
+    } else if (kind === 'heli') orbitPitch = core.clampPitch(c.pitch + heliLook(mine, c, dt), -0.4, 1.35); // flight-camera.js: down at the landing spot
+    else if (kind === 'interior') {
       const clear = interiorSightPitch(this.inside.layout, focus, c.yaw, c.pitch, want);
       // Clear the view immediately, then ease back to the player's selected angle.
       c.indoorPitch = c.fresh ? clear : Math.max(clear, (c.indoorPitch ?? clear) - 1.4*dt);
@@ -2931,6 +2887,7 @@ export class Roam {
       z += dz * clear / Math.abs(lead);
     }
     this.camera.lookAt(x, y, z);
+    if (kind === 'heli') heliLean(this.camera, mine, c, dt, reduced);
   }
 
   setRoamFov(fov) {
@@ -3030,6 +2987,7 @@ export class Roam {
   }
 
   render(dt) {
+    this.feel.frame(dt); // camera-feel.js: this frame's focus and film grain, in every view
     if (this.flight?.active) return this.flight.render(dt);
     if (this.boat?.active) return this.boat.render(dt);
     if (this.town?.atlas?.active) {
@@ -3045,12 +3003,14 @@ export class Roam {
     if (this.local?.crime.render(dt)) return;
     this.trains?.camera(dt); // train-roam.js: cab camera, then trains, crossing lights and train sounds
     this.phone?.frame(dt); // phone-system.js: status, timers, camera-app viewpoint
+    this.feel.turn(); // camera-feel.js: the ground shaking under a passing train or a low aircraft
     const age = this.time - this.impactAt;
     if (this.crashKick && p.mode === 'vehicle' && age < .55 && !this.reducedMotion?.matches) {
       const scale = this.crashKick.strength * Math.exp(-8.5 * age);
       this.camera.rotateX(.056 * scale * Math.sin(32 * age));
       this.camera.rotateZ(.065 * scale * this.crashKick.side * Math.sin(26 * age));
     }
+    this.drivePlay.frame(dt);
     const v = this.seatedIn();
     this.updateWeatherView(dt, v);
     if (this.houseFire && !this.houseFire.update()) this.houseFire = null;
@@ -3081,11 +3041,11 @@ export class Roam {
       const portrait = inside.portrait && inside.layout.seasons;
       const held = !this.loadout.holstered && this.loadout.weapon !== 'fist' && !a.swimming && !portrait && !inside.night?.dancing ? this.loadout.weapon : null;
       const stride = ip.add({ ...this.wardrobe, id: 'local-avatar', ringPose: this.arms ? this.arms.ringPose(this.phone?.ringPose) : this.phone?.ringPose, hidden: this.cam.hideAvatar, x: a.x, y: a.swimming ? a.waterLevel ?? a.y : a.y,
-        z: a.z, heading: a.heading, anim: a.anim, t: this.time, look, floorAt: inside.env.floorAt, skate: inside.rink?.playerPose(), body: a, hurt: this.hitEffects?.hurtOf(this.player),
+        z: a.z, heading: a.heading, anim: a.anim, t: this.time, look, floorAt: inside.env.floorAt, blocked: inside.env.blocked, skate: inside.rink?.playerPose(), body: a, hurt: this.hitEffects?.hurtOf(this.player),
         weapon: held, finish: held ? edition(this.collection.selected[held])[2] : null, pitch: this.combatFx?.gunKick ?? 0,
         reloadProgress: held ? cmb.reloadProgress(this.loadout) : 0, gun: held ? this.arms?.gunState() : null,
-        guard: !held && this.loadout.weapon === 'fist' ? this.guardWeight() : 0, leftHand: this.leftHand, aiming: this.aiming,
-        punch: !held ? (this.time - this.punchAt) / PUNCH_SECONDS : 1, blow: this.arms?.lastBlow?.name,
+        guard: !held && this.loadout.weapon === 'fist' ? this.guardWeight() : 0, leftHand: this.leftHand, aiming: this.aiming || this.hipAim > 0,
+        punch: !held ? this.arms?.brawl.punch() ?? 1 : 1, blow: this.arms?.brawl.blow,
         ...(inside.night?.dancing ? { hidden:false, x:0, z:3.65, heading:Math.PI, anim:'dance',
           danceBeat:this.reducedMotion?.matches ? 0 : inside.night.beat } : {}),
         ...(portrait ? { x:portrait.nook[0]-1.38, z:portrait.nook[1], y:0, anim:'idle', heading:-Math.PI/2, hidden:false } : {}) });
@@ -3130,21 +3090,23 @@ export class Roam {
       const reloadProgress = drawn ? cmb.reloadProgress(this.loadout) : 0;
       const steppingOut = p.mode === 'foot' && !!boarding;
       const stride = people.add({ ...this.wardrobe, id: 'local-avatar', ringPose: this.arms ? this.arms.ringPose(this.phone?.ringPose) : this.phone?.ringPose, hidden: this.cam.hideAvatar, greeting: this.neighbor.weight(), x: a.x,
-        guard: p.mode === 'foot' && !drawn ? this.guardWeight() : 0, leftHand: this.leftHand, aiming: this.aiming,
-        punch: p.mode === 'foot' && !drawn ? (this.time - this.punchAt) / PUNCH_SECONDS : 1, blow: this.arms?.lastBlow?.name,
+        guard: p.mode === 'foot' && !drawn ? this.guardWeight() : 0, leftHand: this.leftHand, aiming: this.aiming || this.hipAim > 0,
+        punch: p.mode === 'foot' && !drawn ? this.arms?.brawl.punch() ?? 1 : 1, blow: this.arms?.brawl.blow,
         y: p.mode === 'swim' ? a.waterLevel ?? a.y : a.y, z: a.z, heading: a.heading,
         anim: p.mode === 'down' ? (this.busted ? this.chase?.arrestAnim() ?? 'idle' : 'down') : a.anim,
-        floorAt: p.mode === 'foot' || p.mode === 'down' ? this.env.floorAt : null,
+        floorAt: p.mode === 'foot' || p.mode === 'down' ? (this.footEnv ?? this.env).floorAt : null, blocked: (this.footEnv ?? this.env).blocked,
         vx: this.hurtMotion?.vx, vz: this.hurtMotion?.vz, staticPose: this.reducedMotion?.matches, body: a,
         hit: gunplay.hitFor(this.pedHits, 'local-avatar', this.time), hurt: this.hitEffects?.hurtOf(this.player),
         t: this.time, look, weapon: drawn, finish: drawn ? edition(this.collection.selected[drawn])[2] : null, reloadProgress, gun: drawn ? this.arms?.gunState() : null,
-        pitch: (this.aiming ? -this.cam.pitch : 0) + (this.combatFx?.gunKick ?? 0), ...(steppingOut ? boarding : this.together?.mine()), ...this.carTheft?.avatarPose() });
+        pitch: -this.cam.pitch * (this.gunUp ?? 0) + (this.combatFx?.gunKick ?? 0), ...(steppingOut ? boarding : this.together?.mine()), ...this.carTheft?.avatarPose() });
       this.phone?.placeHand(people, this.scene); // phone-system.js: handset in the avatar's hand
-      if (!steppingOut && p.mode === 'foot') this.playFootfall(stride, live);
+      if (!steppingOut && p.mode === 'foot' && !a.slide && !a.dodge) this.playFootfall(stride, live);
     } else if (v && !this.cam.cockpitActive && boarding) {
       people.add({ ...this.wardrobe, id: 'local-avatar', t: this.time, look, ...boarding });
     } else if (v && p.seat > 0) {
       this.together.ride.drawMe(people, v, look, this.wardrobe);
+    } else if (v && !this.cam.cockpitActive && VEHICLES[v.kind]?.bike) {
+      people.add({ ...this.wardrobe, id: 'local-avatar', t: this.time, look, noHead: this.cam.hoodActive, ...onBike(v, 0, this.time) });
     } else if (v && !this.cam.cockpitActive && VEHICLES[v.kind]?.openCabin) {
       const [sx, sy, sz] = this.seatOffsets[v.kind][0];
       const cs = Math.cos(v.heading);
@@ -3174,7 +3136,7 @@ export class Roam {
         const d2 = (q.x - fx) * (q.x - fx) + (q.z - fz) * (q.z - fz);
         const thanks = !air && !people.still && d2 < 36*36 && courtesy.sample(q, this.systems.peds._ww);
         people.add({ id: q.id, civilian: true, thanks, glance: thanks?.glance ?? q.glance, greeting: Math.max(q.greeting || 0, this.neighbor.weight(q)), x: q.x, y: (Number.isFinite(q.y) ? q.y : this.world.heightAt(q.x, q.z)) + lift, z: q.z, heading: q.heading,
-          vx: q._vx, vz: q._vz, rise: !q._hard && q.state === 'down' ? 1 - q.downFor / .94 : 0, body: q._body, // body: thrown (human-body.js)
+          vx: q._vx, vz: q._vz, rise: !q._hard && q.state === 'down' ? 1 - q.downFor / .94 : 0, body: q._body, blocked: this.env.blocked, // body: thrown (human-body.js)
           stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: !air && (q.state === 'down' || (q.state === 'walk' && d2 < 100)) ? this.env.floorAt : null,
           staticPose: d2 > 2025, chatRemaining: q._timer,
           anim: pedestrianAnimation(q), t: this.time + q.id * 0.37, look: pedestrianLook(q), hit: gunplay.hitFor(this.pedHits, q.id, this.time), hurt: this.hitEffects?.hurtOf(q) });
@@ -3183,7 +3145,7 @@ export class Roam {
       const units = this.systems.police.units;
       const crews = this.policeCrews ??= new PoliceCrews(this.world, VEHICLES.police);
       crews.seen ??= (x, z) => inSight([{ x: this.camera.position.x, z: this.camera.position.z, view: this.cam.yaw }], x, z); // officers left behind get back in out of view
-      for (const o of crews.update(this.time, units, units.length ? [this.policeSuspect(), ...this.remoteSuspects] : [])) people.add(o);
+      for (const o of crews.update(this.time, units, units.length ? [this.policeSuspect(), ...this.remoteSuspects] : [])) { o.hit = gunplay.hitFor(this.pedHits, o.id, this.time); people.add(o); }
       // Traffic drivers out of their cars after a crash or a carjacking (traffic-drivers.js).
       for (const d of this.systems.traffic.walkers) {
         if (Math.abs(d.x - fx) > 160 || Math.abs(d.z - fz) > 160) continue;
@@ -3192,7 +3154,9 @@ export class Roam {
     }
     this.streetJobs?.render(people, fx, fz, jobVisible, v);
     this.roadside?.render(people, fx, fz, jobVisible);
+    drawRiders(this, people, fx, fz);
     this.emit('draw-people', people); // other players (roam-net.js)
+    gunplay.drawDrops(this, people);
     people.end();
     // Vehicles.
     const vv = this.vviews;
@@ -3212,7 +3176,7 @@ export class Roam {
           driveLoad: u === own ? this.driveLoad : undefined,
           pitch: u.pitch + (lean ? this.driveLean.pitch : 0), roll: u.roll + (lean ? this.driveLean.roll : 0), steer: u.steer, speed: u.speed,
           wheelPitch: u.pitch - (u.impactMotion?.pitch ?? 0), wheelRoll: u.roll - (u.impactMotion?.roll ?? 0),
-          colour: u.colour, trimId: u.trimId, variant: u.variant, deflation: u.deflation, rimScrape: u.rimScrape, rideDrop: u.rideDrop, damageZone: u.damageZone, lastHit: u.lastHit, glassBroken: u.glassBroken, health: u.health, maxHealth: VEHICLES[u.kind].health, wrecked: u.wrecked, burning: u.burning, burnt: u.burnt, rotor: u.rotor,
+          colour: u.colour, trimId: u.trimId, variant: u.variant, deflation: u.deflation, rimScrape: u.rimScrape, rideDrop: u.rideDrop, rig: u, damageZone: u.damageZone, lastHit: u.lastHit, glassBroken: u.glassBroken, health: u.health, maxHealth: VEHICLES[u.kind].health, wrecked: u.wrecked, burning: u.burning, burnt: u.burnt, rotor: u.rotor,
           braking: u === own ? this.driveBraking : undefined, cockpit: u === own && this.cam.cockpitActive,
           handbrake: u === own && this.driveHandbrake, boosting: u === own && !!u.boosting,
           lights: u.kind !== 'heli' && ((!!u.driver && lampStrength > 0) || (u === own && this.highBeams)), id: u.id });
@@ -3223,7 +3187,7 @@ export class Roam {
           occupied: !c.driver && !c.abandoned,
           signal: c.indicator ?? trafficSignalSide(c,this.systems.traffic),
           braking: c.braking, lights: lampStrength > 0 || c.flashing, colour: c.color, id: `traffic:${c.id}`, length: c.length,
-          damageZone: c.damageZone, lastHit: c.lastHit, health: c.health, maxHealth: c.maxHealth, wrecked: c.wrecked });
+          damageZone: c.damageZone, lastHit: c.lastHit, glassBroken: c.glassBroken, deflation: c.deflation, health: c.health, maxHealth: c.maxHealth, wrecked: c.wrecked, ...trafficRide(this, c) });
       }
       for (const u of this.systems.police.units) {
         const pv = u.vehicle;
@@ -3270,6 +3234,7 @@ export class Roam {
 
   setPixelScale() {
     this.lighting?.ease?.(this.weatherFrame.graphicsRung); // city.js calls this when the rung changes
+    easeWater(this.weatherFrame.graphicsRung);
     const h = this.drawnHeight;
     this.vviews.setPixelScale(h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)));
   }
@@ -3295,13 +3260,14 @@ export class Roam {
     const condition = v ? Math.round(v.health / VEHICLES[v.kind].health * 100) : 100;
     const altitude = v?.kind === 'heli' ? ` · ${Math.round((v.y - this.world.heightAt(v.x, v.z)) * 3.281)} ft` : '';
     const wet = v && v.kind !== 'heli' && this.roadSnow > .15 ? ' · Snow' : v && v.kind !== 'heli' && this.systems.weather.wetness > 0.22 ? ' · Wet' : '';
-    const gear = v && v.kind !== 'heli' && v.kind !== 'cart' ? gearLabel(v.driveGear) : '';
-    const turbo = v && (v.boosting || (v.boost != null && v.boost < 0.99)) ? ` · ${v.boosting ? 'TURBO ' : 'Boost '}${Math.round((v.boost ?? 1) * 100)}%` : '';
+    const pedals = !!v && !!VEHICLES[v.kind].pedals; // no gears shown, no lamps to switch, and the turbo is a sprint
+    const gear = v && v.kind !== 'heli' && v.kind !== 'cart' && !pedals ? gearLabel(v.driveGear) : '';
+    const turbo = v && (v.boosting || (v.boost != null && v.boost < 0.99)) ? ` · ${v.boosting ? (pedals ? 'Sprint ' : 'TURBO ') : pedals ? 'Legs ' : 'Boost '}${Math.round((v.boost ?? 1) * 100)}%` : '';
     hud.setSpeed(v ? (v.wrecked ? 'Wrecked' : `${core.speedText(v.speed)}${gear ? ` · ${gear}` : ''}${turbo}${altitude}${wet}${condition < 100 ? ` · ${condition}%` : ''}`) : '');
     const driving = v && v.kind !== 'heli' && v.kind !== 'cart';
-    hud.showInstruments?.(driving && !(p.seat > 0) ? v : null, condition, wet.slice(3), v?.wrecked ? 2 : this.indicators.side);
-    hud.setDrift?.(v && !(p.seat > 0) && v.kind !== 'heli' && v.kind !== 'cart' && !v.wrecked ? this.driftChain.view() : null);
-    const highBeams = v && !(p.seat > 0) && v.kind !== 'heli' && !v.wrecked ? this.highBeams : null;
+    hud.showInstruments?.(driving && !(p.seat > 0) ? v : null, condition, wet.slice(3), v?.wrecked ? 2 : this.indicators.side, v ? null : this.stamina);
+    hud.setDrift?.(v && !(p.seat > 0) && v.kind !== 'heli' && v.kind !== 'cart' && !v.wrecked ? this.drivePlay.view() : null);
+    const highBeams = v && !(p.seat > 0) && v.kind !== 'heli' && !pedals && !v.wrecked ? this.highBeams : null;
     hud.setHighBeams(highBeams);
     hud.setFade(p.mode === 'down' ? p.fade * 0.85 : 0);
     // Under a parachute parachute.js sets the buttons; a helicopter in the air has no way out to offer.
@@ -3483,7 +3449,9 @@ export class Roam {
     const seatWeapon = ride ? driveby.drivebyWeapon(this.loadout, ride.kind, p.seat ?? 0) : null;
     if (seatWeapon) cmb.selectWeapon(this.loadout, seatWeapon);
     this.loadout.cooldown = Math.min(this.loadout.cooldown, 0);
-    this.aiming = aim && this.loadout.weapon !== 'fist' && (p.mode === 'foot' || p.mode === 'interior' || !!ride);
+    this.aiming = aim && !WEAPONS[this.loadout.weapon]?.melee && (p.mode === 'foot' || p.mode === 'interior' || !!ride);
+    this.aimWith = this.loadout.weapon;
+    this.aimK = this.aiming ? 1 : 0;
     this.updateCamera(0);
     const r = cmb.pullTrigger(this.loadout, { pressed: true, held: true });
     let out = { fired: false, hits: [], block: null, empty: r.empty };
