@@ -301,38 +301,46 @@ function freightDepot({W,P,M,detail,cx,cz,base,grade,fill,wall,beam,paint,rust,i
 
 // International Rd 1813–14. Glass shopfront, dark service bays and
 // freestanding display stands under the painted band.
-function dieselShop({M,detail,cx,cz,base,grade,fill,wall,beam,paint,zinc,white,steel,black,yellow}) {
-  const x=cx+11.43,y=grade(x,cz)+.156, width=19.86;
-  const grey=paint('#aaa99f'),dark=paint('#363738');
-  fill(x-width/2,cz,base,width,38.51,y+4.62-base,grey,M.METAL);
-  fill(x-width-1.52,cz+2.082,base,3.05,8.71,y+3.77-base,grey,M.METAL);
-  fill(x-width/2,cz,y+4.61,width+.31,38.91,.152,dark,M.METALROOF);
+// Chillicothe Diesel (1813 square on, 5946 from the south-east, both 2026): a grey ribbed hall whose gable faces the yard with its
+// ridge near the north end, so the roof runs down in one long slope to under 3 m at the south corner. u runs from the middle of the front.
+function dieselShop({W,M,detail,cx,cz,base,grade,fill,wall,beam,paint,zinc,white,steel,black,yellow}) {
+  const x=cx+11.43,y=grade(x,cz)+.156, width=19.86, low=base-y;
+  const grey=paint('#b9bab4'),dark=paint('#363738'),roof=paint('#b7a79c');
   const f=wall(x,cz,1,0,y);
-  for(const u of [-17.83,-7.16,7.2,18.66]) {
-    f.box(u,4.72,.16,.69,steel,.16,-2.8);
-    f.box(u,5.39,.34,.091,zinc,.36,-2.9);
+  const line=[[-19.25,4.55],[-10.75,5.35],[-1.25,4.68],[19.25,2.9]];
+  const top=u=>{ const i=u<line[1][0]?0:u<line[2][0]?1:2,[a,h]=line[i],[b,k]=line[i+1]; return h+(k-h)*(u-a)/(b-a); };
+  for(const r of [0,-width]) for(let i=1;i<line.length;i++) {
+    const [a,h]=line[i-1],[b,k]=line[i];
+    W.face([f.point(a,low,r),f.point(b,low,r),f.point(b,k,r),f.point(a,h,r)],grey,M.METAL,[[a,low],[b,low],[b,k],[a,h]]);
+  }
+  for(const [u,h] of [line[0],line[3]]) W.face([f.point(u,low,0),f.point(u,low,-width),f.point(u,h,-width),f.point(u,h,0)],grey,M.METAL,[[0,low],[width,low],[width,h],[0,h]]);
+  for(let i=1;i<line.length;i++) {
+    const [a,h]=line[i-1],[b,k]=line[i],A=i===1?a-.2:a,B=i===3?b+.2:b;
+    W.face([f.point(A,h+.04,.2),f.point(B,k+.04,.2),f.point(B,k+.04,-width-.2),f.point(A,h+.04,-width-.2)],roof,M.METALROOF,[[0,A],[0,B],[width,B],[width,A]]);
+    if(detail)W.face([f.point(A,h-.16,.21),f.point(B,k-.16,.21),f.point(B,k+.05,.21),f.point(A,h+.05,.21)],dark,M.PLAIN);
+  }
+  fill(x-width-1.52,cz+2.082,base,3.05,8.71,y+3.2-base,grey,M.METAL);
+  for(const [u,r] of [[-3.2,-3],[.7,-5],[2.6,-5],[11.6,-4]]) {
+    f.box(u,top(u),.18,.75,steel,.18,r);
+    f.box(u,top(u)+.75,.36,.1,zinc,.36,r-.09);
   }
   if(!detail)return .51;
-  for(const u of [-13.04,15.54]){
-    f.box(u,-.23,4.51,4.58,steel,.063);
-    f.box(u,-.22,4.28,4.44,black,.015,.075);
-    f.box(u,3.91,4.26,.32,dark,.032,.091,M.ROLL_UP);
-    for(const d of [-1,1])f.box(u+d*2.38,-.22,.151,1.59,yellow,.15,.46);
-    f.lamp(u+2.5,4.15);
-  }
-  f.label(-6.42,2.967,5.79,1.29,['CHILLICOTHE','DIESEL INC'],'#ffffff','#232c39');
-  for(const u of [-8.36,-6.43,-4.5])f.window(u,1.4,1.91,1.47,zinc);
-  f.window(-1.76,1.44,1.91,1.36,dark);
-  f.window(1.97,1.48,1.05,1.34,dark);
-  f.box(.28,-.12,1.31,2.64,dark);
-  f.pane(.28,1.15,.96,1.24,[0,0,.11]);
-  f.box(.28,.08,1,.982,grey,.08,.07);
-  f.box(-.14,.97,.19,.062,zinc,.06,.14);
-  for(const u of [-10.31,-3.22,4.56,10.26,19.08]) f.box(u,-.3,.097,4.93,steel,.13);
-  f.box(9.42,.13,1.92,1.21,steel,1.18,.031,M.LOUVER);
-  for(const u of [8.14,10.84]) f.box(u,-.19,.131,1.36,yellow,.13,1.31);
+  // The open bay under the ridge; at the far end one closed dark door.
+  f.box(-10.55,-.23,4.2,4.75,steel,.063); f.box(-10.55,-.22,3.95,4.6,black,.015,.075); f.box(-10.55,4.02,3.95,.36,dark,.032,.091,M.ROLL_UP);
+  f.box(16.75,-.2,2.1,2.4,dark,.07); f.box(16.75,-.16,1.94,2.28,paint('#4b4d4c'),.02,.08,M.ROLL_UP); f.lamp(18.3,2.2);
+  f.lamp(-11,4.85); f.lamp(11.6,2.95); f.lamp(-1.4,4.2);
+  f.label(-4.6,2.95,5.1,1.25,['CHILLICOTHE','DIESEL INC'],'#ffffff','#232c39');
+  for(const [u,w] of [[-6.3,1.75],[-4.4,1.9],[-2.65,1.3]])f.window(u,1.65,w,1.25,zinc);
+  f.window(1.65,1.65,1.8,1.25,dark);
+  f.window(5.2,1.7,.95,1.2,dark);
+  f.box(3.95,-.12,1.05,2.4,dark);
+  f.pane(3.95,.95,.72,1.2,[0,0,.11]);
+  f.box(3.6,.97,.05,.19,zinc,.06,.14);
+  for(const u of [-8.2,-.9,7.3,13.2]) f.box(u,-.3,.097,top(u)+.2,steel,.13);
+  f.box(11.6,.13,1.2,.95,steel,1.18,.031,M.LOUVER);
+  for(const u of [10.8,12.5]) f.box(u,-.19,.131,1.36,yellow,.13,1.31);
   // Stands with mixed castings, pallet skids and a wheeled parts cart.
-  for(const [i,u] of [-8.71,-6.16,-3.47,4.24].entries()){
+  for(const [i,u] of [-4.6,-2.4,.9,7.2].entries()){
     const metal=[zinc,paint('#887551'),dark,paint('#88734c')][i];
     for(const side of [-1,1]){
       f.box(u+side*.54,.061,.092,.671,dark,.96,.91);

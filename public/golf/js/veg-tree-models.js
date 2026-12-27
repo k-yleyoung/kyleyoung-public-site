@@ -86,8 +86,8 @@ export function envelopeRadius(envelope, y) {
   switch (envelope) {
     // Silver maples and elms branch like a vase, but their leaves close into a broad,
     // rounded crown that hangs low at the sides: not a wine glass or a flat umbrella.
-    case 'vase': return round * (.64 + .36 * smooth(y, -1, .3));
-    case 'umbrella': return Math.sqrt(Math.max(0, 1 - Math.max(0, y - .1) ** 2 / .81)) * (.5 + .5 * smooth(y, -1, .2));
+    case 'vase': return round * (.84 + .16 * smooth(y, -1, .3));
+    case 'umbrella': return Math.sqrt(Math.max(0, 1 - Math.max(0, y - .1) ** 2 / .81)) * (.66 + .34 * smooth(y, -1, .1));
     case 'spreading': return Math.sqrt(Math.max(0, 1 - ((y + .2) / (y > -.2 ? 1.2 : .8)) ** 2));
     case 'pyramid': return Math.min(1, (1.05 - y) * .62) * Math.sqrt(Math.max(0, 1 - ((y + .15) / 1.15) ** 2)) + .04;
     // Sugar maple: a full egg, broadest just below the middle.

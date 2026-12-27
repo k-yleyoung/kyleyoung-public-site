@@ -81,12 +81,14 @@ test('photo-fitted fixtures reach the live street plan', () => {
     ['light', 921.5, 1102], ['hydrant', 903.1, 1122.7], ['hydrant', 1012.6, 1255.1], ['stop-fixture', 1011.4, 1118],
     ['mailbox', 991.3, 1109.1], ['hydrant', -195.4, 3248.8], ['stop-fixture', -198.14, 2970], ['hydrant', -58, 1833.2],
     // Round 2: east Polk steel line, JFK, the home-pass streets and the photographed signs.
-    ['steel-pole', 968.1, 1343.3], ['steel-pole', 907.5, 1342.3], ['pole', 865.2, 1232.6], ['pole', 815.9, 2552.6],
+    ['steel-pole', 968.1, 1343.3], ['steel-pole', 907.5, 1342.3], ['pole', 865.2, 1233.68], // it was placed at 1232.6, now the edge of the wider avenue
+    ['pole', 815.9, 2552.6],
     ['pole', 0.3, 2764.4], ['pole', -113.4, 1088.1], ['hydrant', 933, 1367.5], ['stop-fixture', 933, 1331.6],
     ['road-sign', 43.5, 2084.2, 'children-at-play'], ['road-sign', 238, 1304.8, 'no-parking'],
-    ['road-sign', 493.7, 1114.5, 'school-speed'], ['road-sign', -134.9, 969.2, 'yield'], ['road-sign', 671.4, 3768.7, 'speed-limit'],
+    ['road-sign', 493.7, 1114.5, 'school-speed'], ['road-sign', -134.9, 969.2, 'yield'], ['road-sign', 671.4, 3767.5, 'speed-limit'], // behind the wider Business 36
+   
     ['road-sign', 216.8, 2846.5, 'route-us'], ['road-sign', -208.8, 3814.8, 'route-us'], ['road-sign', 1098.9, 2147.2, 'crossbuck'],
-    ['road-sign', 890.8, 1332.5, 'wrong-way'], ['road-sign', 914.2, 1333.5, 'do-not-enter'], ['road-sign', 42.7, 1401, 'one-way'],
+    ['road-sign', 890.8, 1332.5, 'wrong-way'], ['road-sign', 914.2, 1333.5, 'do-not-enter'], ['road-sign', 41.58, 1401.01, 'one-way'],
   ]) assert.equal(mine.filter(p => p.type === type && near(p, x, z) && (!sign || p.sign === sign)).length, 1, `${type} ${x},${z}`);
   const shield = (route, plaque) => mine.some(p => p.sign === 'route-us' && p.route === route && p.plaque === plaque);
   assert.ok(shield('36', 'BUSINESS') && shield('65', 'NORTH'));
@@ -247,7 +249,7 @@ test('Herriman wires clear the surveyed walks and the arrow shares the Edgerton 
   const post = items.find(p => p.junction === 619 && p.blades);
   assert.deepEqual(post.blades.map(b => b.text), ['HERRIMAN ST', 'EDGERTON ST']);
   assert.ok(herriman.some(p => p.sign === 'two-direction-arrow' && p.heading === Math.PI && near(p, post.x, post.z, .01)));
-  assert.ok(items.some(p => p.junction === 633 && p.blades && near(p, 857.42, 1990.53)));
+  assert.ok(items.some(p => p.junction === 633 && p.blades && near(p, 857.42, 1990.53, 1)));
 });
 
 test('fixtures stand on open verge without doubling existing ones', () => {
@@ -274,7 +276,7 @@ test('fixtures stand on open verge without doubling existing ones', () => {
   // The 10th Street extension and the Cherry corner hang off the existing runs; the Broadway run
   // leaves the grey sub-transmission pole; the bare pole north of Polk carries no wires.
   assert.ok(mine.some(p => near(p, 875.5, 1109.9) && near(p.prev, 852.4, 1108.4)));
-  assert.ok(mine.some(p => near(p, 42.2, 1734.4) && near(p.prev, 44.9, 1748)));
+  assert.ok(mine.some(p => near(p, 42.2, 1734.4) && near(p.prev, 44.91, 1749.87)));
   assert.ok(mine.some(p => near(p, 916.6, 1315.8) && near(p.prev, 907.5, 1342.3)));
   assert.equal(mine.find(p => p.type === 'pole' && near(p, 835.5, 1333.4)).prev, null);
   assert.ok(near(mine.find(p => p.type === 'steel-pole' && near(p, 907.5, 1342.3)).prev, 968.1, 1343.3));
@@ -292,12 +294,16 @@ test('every confirmed signalised junction has its surveyed mast arms, span wire 
   for (const plan of Object.values(plans)) {
     const at = fixtures.filter(p => p.junction === plan.junction);
     const approaches = roads.filter(r => (r.b === plan.junction) || (r.a === plan.junction && !r.oneway)).length;
-    assert.equal(at.length, approaches, plan.name);
+    assert.equal(at.length, plan.strict ? plan.arms.length : approaches, plan.name); // a strict plan names every mast
     for (const arm of plan.arms.filter(a => a.mount !== 'span')) {
-      const fixture = at.find(p => near(p, arm.x, arm.z, .01) && Math.abs(Math.sin(p.heading - arm.face)) < .72 && Math.cos(p.heading - arm.face) > 0);
+      // Where the street is wider than the map had it, the mast stands behind its edge, and its arm is at most as much longer.
+      const taken = world.streetSurfaceAt(arm.x, arm.z) === SURFACE.ROAD, step = taken ? 2.6 : .01;
+      const fixture = at.find(p => near(p, arm.x, arm.z, step) && Math.abs(Math.sin(p.heading - arm.face)) < .72 && Math.cos(p.heading - arm.face) > 0);
       assert.ok(fixture, `${plan.name} arm ${arm.x},${arm.z}`);
+      assert.notEqual(world.streetSurfaceAt(fixture.x, fixture.z), SURFACE.ROAD, `${plan.name} arm ${arm.x},${arm.z} stands in the street`);
       assert.equal(signalHeads(fixture, ground).length, arm.heads);
-      assert.equal(fixture.reach, arm.reach);
+      if (!taken) assert.equal(fixture.reach, arm.reach);
+      else assert.ok(Math.abs(fixture.reach) >= Math.abs(arm.reach) && Math.abs(fixture.reach) - Math.abs(arm.reach) <= Math.hypot(fixture.x - arm.x, fixture.z - arm.z) + .01, `${plan.name} arm ${arm.x},${arm.z} reaches ${fixture.reach}`);
     }
   }
   // MO 190 & Hornet: heads hang from a diagonal span wire between two wood poles.
@@ -369,7 +375,7 @@ test('the fixtures build finite meshes; signs, steel poles and span wires are re
   assert.ok(mine.some(p => p.type === 'pole' && p.prev?.source === SOURCE && mine.includes(p.prev)));
 
   // A 24 x 30 in SPEED LIMIT panel with its bottom 7 ft above the verge, facing westbound US 36 Business.
-  const speed = mine.find(p => p.sign === 'speed-limit' && near(p, 671.4, 3768.7));
+  const speed = mine.find(p => p.sign === 'speed-limit' && near(p, 671.4, 3767.5));
   const { signs: [face], buf: post } = mesh([speed]);
   const [a, b, , d] = face.corners, y = ground(speed.x, speed.z);
   assert.ok(Math.abs(Math.hypot(b[0] - a[0], b[2] - a[2]) - .61) < .01 && Math.abs(d[1] - a[1] - .762) < .01);

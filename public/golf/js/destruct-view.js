@@ -16,6 +16,7 @@ import { FixtureView } from './destruct-fixtures.js';
 import { inSight } from './despawn-sight.js';
 import { hypot, hypot3 } from './object-shape.js';
 
+const BRICK_WALLS = new Set([MAT.BRICK, MAT.VARIEGATED_BRICK, MAT.BLENDED_BRICK]);
 const DUST_MAX = 120;
 const RUBBLE_PER_BUILDING = 520;
 const PILE_CELL = 0.5;
@@ -363,7 +364,7 @@ export class DestructionView {
       for (let k = 0; k < 4; k++) kinds.push(['wood', [0.8 + rnd() * 1.2, 0.045, 0.022], C.stud, MAT.WOOD]);
       for (let k = 0; k < 2; k++) kinds.push(['interior', [0.35 + rnd() * 0.3, 0.3 + rnd() * 0.3, 0.3 + rnd() * 0.3], C.furniture[(rnd() * 4) | 0], MAT.PLAIN]);
     } else if (e.material === 'masonry' || e.material === 'concrete' || e.material === 'veneer') {
-      const brick = e.material === 'concrete' ? C.concrete : wallMat === MAT.BRICK || wallMat === MAT.VARIEGATED_BRICK ? wall : C.brick;
+      const brick = e.material === 'concrete' ? C.concrete : BRICK_WALLS.has(wallMat) ? wall : C.brick;
       const pieces = Math.round(clamp(len * 5, 8, 16));
       for (let k = 0; k < pieces; k++) {
         const big = rnd() < 0.35;
@@ -469,7 +470,7 @@ export class DestructionView {
         for (let k = 0; k < 6; k++) {
           const t = rnd() - 0.5;
           this.spawn({ x: cx + ux * t * len, y: e.y0 + rnd() * h, z: cz + uz * t * len, hx: 0.15 + rnd() * 0.15, hy: 0.06 + rnd() * 0.05, hz: 0.08,
-            kind: 'brick', color: this.tint(pal.wallMat === MAT.BRICK ? pal.wall : C.brick, rnd, char), mat: MAT.BRICK, source: e.id,
+            kind: 'brick', color: this.tint(BRICK_WALLS.has(pal.wallMat) ? pal.wall : C.brick, rnd, char), mat: MAT.BRICK, source: e.id,
             vx: lean[0] * 2 + (rnd() - 0.5) * 2, vy: rnd() * 2, vz: lean[1] * 2 + (rnd() - 0.5) * 2 });
         }
       }
@@ -928,7 +929,7 @@ export class DestructionView {
       return;
     }
     if (masonry) {
-      const brick = e.material === 'concrete' ? C.concrete : pal.wallMat === MAT.BRICK || pal.wallMat === MAT.VARIEGATED_BRICK ? pal.wall : C.brick;
+      const brick = e.material === 'concrete' ? C.concrete : BRICK_WALLS.has(pal.wallMat) ? pal.wall : C.brick;
       fx.burst(mx, ym, mz, { n: Math.round(clamp(hypot(bx - ax, bz - az) * 12, 18, 42)), kind: 'grit', colors: [brick, brick, C.mortar], dir: into, speed: speed * 0.6, up: 2.5, spread: 0.5, box });
       fx.burst(mx, ym, mz, { n: 16, kind: 'chip', colors: [C.mortar, brick], dir: n, speed: 2.5, up: 2, spread: 0.7, box });
       this.dust(mx - into[0] * 0.3, ym, mz - into[1] * 0.3, 1.3, 1.1, e.material === 'concrete' ? DUST.wall : DUST.brick);
@@ -977,7 +978,7 @@ export class DestructionView {
     const box = [Math.abs(size[0] * (e.axis?.[0] ?? 1)) + 0.3, size[1] * 0.8, Math.abs(size[0] * (e.axis?.[1] ?? 0)) + 0.3];
     const out = e.inward ? [-e.inward[0], -e.inward[1]] : null;
     if (masonry) {
-      fx.burst(cx, cy, cz, { n: 30, kind: 'grit', colors: [pal.wallMat === MAT.BRICK ? pal.wall : C.brick, C.mortar], dir: out, speed: 2.5, up: 1.5, spread: 0.7, box });
+      fx.burst(cx, cy, cz, { n: 30, kind: 'grit', colors: [BRICK_WALLS.has(pal.wallMat) ? pal.wall : C.brick, C.mortar], dir: out, speed: 2.5, up: 1.5, spread: 0.7, box });
       this.dust(cx, cy - 0.5, cz, 1.6, 1.2, DUST.brick);
     } else {
       fx.burst(cx, cy, cz, { n: 16, kind: 'splinter', colors: [C.stud, pal.wall], dir: out, speed: 2.5, up: 1.5, spread: 0.7, box });

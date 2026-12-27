@@ -7,9 +7,12 @@ const PHASE_INDEX = new Map([['red', 0], ['amber', 1], ['green', 2]]);
 const LENS_RADIUS = 0.11;
 const FACE_OFFSET = 0.17;
 
+/** How far a mast arm reaches to the driver's left; a mast on a median reaches to the right, below zero. */
+export const armReach = ({ reach }) => (reach < 0 ? Math.min(-4, reach) : Math.max(4, reach));
+
 export function signalHeads(item, ground) {
   const base = ground(item.x, item.z);
-  const reach = Math.max(4, item.reach);
+  const reach = armReach(item);
   const rx = Math.cos(item.heading), rz = Math.sin(item.heading);
   // Span-wire heads hang at surveyed points (`hang`); mast arms carry two heads by default, or a
   // photo-surveyed `headCount` (1-4) spread along the arm.
