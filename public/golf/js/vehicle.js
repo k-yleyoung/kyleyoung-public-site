@@ -917,6 +917,11 @@ function tireSurface(world, x, z, tuned, trail) {
   return tuned && surface === PAVEMENT ? TUNED_PAVEMENT : surface;
 }
 
+/** Share of the pavement's sideways grip the ground at (x, z) gives road tyres: 1 on pavement, less on gravel and grass. */
+export function groundHold(world, x, z) {
+  return Math.min(1, tireSurface(world, x, z, false, false).grip / PAVEMENT.grip);
+}
+
 // Front and rear axle grip relative to the four-wheel blend, written by tireTraction.
 const AXLE_GRIP = [1, 1];
 // How far the tyres on each side plough in when sliding sideways (0 on pavement), written by tireTraction.
