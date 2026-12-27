@@ -293,9 +293,10 @@ function dress(S) {
   sign.box(0.34, 0.17, 0.05, exit.x, signY, exit.z + 0.12, 0xf4f4ee); sign.face(exit.x, signY, exit.z + 0.147, 0.32, 0.15, print.sign('EXIT', { bg: '#f4f4ee', fg: '#c0271f', aspect: 2.1 }), 'b');
   // A menu behind the food counters, hung from the ceiling.
   const menu = MENUS[place.key] ?? (place.key === 'typed' ? MENUS[S.layout.venue] : null), desk = props.find((p) => /counter|bar/.test(p.kind) && Math.abs(p.x - rooms[main].x) < rooms[main].w / 2);
-  if (menu && desk) m.within(desk.x, desk.z, desk.rot, () => {
+  const lift = desk?.look === 'diner-counter' && H > 3.1 ? 0.62 : 0, hung = lift ? over : m; // clear of a diner's pass
+  if (menu && desk) hung.within(desk.x, desk.z, desk.rot, () => {
     const L = Math.abs(Math.sin(desk.rot)) > 0.5 ? desk.d : desk.w, Dp = Math.abs(Math.sin(desk.rot)) > 0.5 ? desk.w : desk.d, wide = Math.min(1.5, Math.max(1.0, L * 0.42)), z = Dp / 2 + 0.82;
-    for (const s of L > 2.6 ? [-1, 1] : [0]) { m.box(wide + 0.06, wide * 0.6 + 0.06, 0.04, s * (wide / 2 + 0.06), 2.12, z, 0x17181a); m.face(s * (wide / 2 + 0.06), 2.12, z - 0.022, wide, wide * 0.6, print.menu(menu.title, s ? s > 0 ? menu.rows.slice(0, 4) : menu.rows.slice(4) : menu.rows, menu)); }
+    for (const s of L > 2.6 ? [-1, 1] : [0]) { hung.box(wide + 0.06, wide * 0.6 + 0.06, 0.04, s * (wide / 2 + 0.06), 2.12 + lift, z, 0x17181a); hung.face(s * (wide / 2 + 0.06), 2.12 + lift, z - 0.022, wide, wide * 0.6, print.menu(menu.title, s ? s > 0 ? menu.rows.slice(0, 4) : menu.rows.slice(4) : menu.rows, menu)); }
   });
   // Aisle signs over the shelving of the bigger stores.
   if (H > 3 && place.goods) for (const p of props) if (p.look === 'gondola' && Math.max(p.w, p.d) > 2.4 && Math.min(p.w, p.d) > 0.7) over.within(p.x, p.z, p.rot + Math.PI / 2, () => {

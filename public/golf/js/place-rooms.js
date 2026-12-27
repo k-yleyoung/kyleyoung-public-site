@@ -53,7 +53,7 @@ export const PLACE_KINDS = {
   mexican: { room: 'dining room', back: 'kitchen', label: 'Mexican restaurant', finishes: [fin('shop', { wall: 0x7fa03c, upper: { y: 2.35, colour: 0xe9e6dc }, wains: { h: 1.0, colour: 0x9a6b4a, pattern: 'tiles', alt: 0x7d5a45, cap: 0x5b3324 }, accent: 0xe0b63c, floor: [0x5f4535, 'plank', 0x73553f], sponge: true, rear: false, tall: 3.4 })], sign: ['BIENVENIDOS', 'FAJITAS', 'CERVEZAS'] },
   buffet: { room: 'buffet floor', back: 'kitchen', label: 'buffet', finishes: [fin('shop', { wall: 0xe6d6b8, floor: [0x7c7f80, 'slate'], ceiling: 'tray', cove: [0xc8323a, 0x2f8f5e], trim: 0x5a2a22, tall: 3.1 })], sign: ['BUFFET', 'PLEASE TAKE A CLEAN PLATE', 'HIBACHI'] },
   grill: { room: 'dining room', back: 'kitchen', label: 'bar and grill', finishes: [fin('main', { wall: 0xd8c8a4, wains: { h: 1.1, colour: 0x23272b, pattern: 'bead', cap: 0x23272b }, ceiling: 'black', floor: [0x4b4540, 'slab'], tall: 3.4 }), fin('shop', { wall: 0xc9b48c, wains: { h: 1.05, colour: 0x5a3322, pattern: 'bead', cap: 0x3c2217 }, floor: [0x6a4a33, 'board'], tall: 3 })], sign: ['TONIGHT’S SPECIAL', 'WINGS', 'ON TAP'] },
-  cafe: { room: 'cafe floor', back: 'kitchen', label: 'café', finishes: [fin('main', { accent: 0x55706b }), fin('mainPlaster', { wall: 0xe9dcc6, floor: [0xd9d3c7, 'tile', 0x4a4d50], accent: 0xa3352e })], sign: ['TODAY’S SOUP', 'PIE', 'BREAKFAST ALL DAY'] },
+  cafe: { room: 'cafe floor', back: 'kitchen', label: 'café', finishes: [fin('main', { accent: 0x55706b }), fin('mainPlaster', { wall: 0xe9dcc6, floor: [0xd9d3c7, 'tile', 0x4a4d50], accent: 0xa3352e }), fin('mainPlaster', { wall: 0xe3e8df, floor: [0xe6e2d6, 'tile', 0x3f7f7c], accent: 0x2f7f7a })], sign: ['TODAY’S SOUP', 'PIE', 'BREAKFAST ALL DAY'] },
   donuts: { room: 'donut counter', back: 'bakery', label: 'donut shop', finishes: [fin('shop', { wall: 0xa9adae, floor: [0xc8c4ba, 'tile', 0xb9b5ab], accent: 0x8f9496, tall: 2.8 })], sign: ['DONUTS', 'KOLACHES', 'COFFEE'] },
   fuel: { room: 'shop floor', back: 'back room', label: 'fuel stop', finishes: [fin('vinyl', { accent: 0x1f7a4d }), fin('vinyl', { accent: 0xb23a2e })], goods: ['snacks', 'candy', 'auto', 'pantry'], sign: ['PAY HERE', 'HOT COFFEE', 'ATM INSIDE'] },
   grocery: { label: 'grocery', finishes: [fin('big', { wall: 0xf0efeb, floor: [0x9d9a95, 'plank', 0x8a8783], accent: 0xc02a2a, tall: 4.2 })], goods: ['pantry', 'pantry', 'snacks', 'household', 'care', 'candy'], sign: ['DAIRY', 'PRODUCE', 'MEAT'] },
@@ -386,6 +386,33 @@ function till(f, look, { len = 2.4, dep = 0.7, h = 0.98, colour, deep = 0.3, cle
 
 const desks = (f, o = {}) => f.grid('table', 'desk', 1.6, 1.75, 0.76, { gapX: 1.3, gapZ: 1.1, max: 6, ...o });
 
+/**
+ * A café with the room of a small-town diner: a long counter with stools before the pass to the kitchen, booths back to
+ * back along the side walls and under the front windows, tables between, and the till by the way out.
+ */
+function diner(f, colour) {
+  const s = f.exitX > f.cx ? -1 : 1, deep = f.d > 7, vinyl = { colour, table: 0xd8d0be }, L = clamp(f.w * 0.36, 4.2, 9), mid = f.backSpot(L) ?? f.cx;
+  // The counter: 1.1 m for whoever is behind it, and an open end toward the till.
+  const bar = f.near('bar', 'diner-counter', mid, f.z1 - 1.98, L, 0.7, 1.0, 0, { colour });
+  if (bar) {
+    f.back('back-bar', 'pass-window', bar.x, 3.2, 0.34, 2.2, { colour });
+    f.nearBack('back-bar', 'coffee-bar', bar.x - 2.8, 2.2, 0.5, 2.1); f.nearBack('fridge', 'pie-case', bar.x + 2.1, 0.8, 0.66, 1.85);
+    const n = Math.floor((L - 0.3) / 0.72);
+    for (let i = 0; i < n; i++) f.at('bar-stool', 'diner-stool', bar.x + (i - (n - 1) / 2) * 0.72, bar.z - 0.72, 0.4, 0.4, 0.74, 0, { colour });
+  }
+  // The till stands on the freer side of the way out, or at the counter's end where the room is shallow.
+  const till = (...at) => f.at('counter', 'cafe-counter', at[0], at[1], 2.4, 0.76, 1.08, at[2], { colour });
+  if (!(deep && till(f.exitX + s * 3.1, f.z0 + 3.1, s * -Math.PI / 2))) for (const k of [-s, s]) if (till((bar?.x ?? f.cx) + k * (L / 2 + 2.3), f.z1 - 1.98, 0)) break;
+  f.front('shelf', 'jukebox', f.exitX + s * 1.95, 0.86, 0.58, 1.55); f.front('table', 'gumballs', f.exitX - s * 1.65, 0.56, 0.36, 1.2);
+  // Booths: the benches stand back to back, open to the aisle.
+  const booths = (n, put) => { for (let i = 0; i < n; i++) put(0.95 + i * 1.86); };
+  for (const x of [f.x0 + 0.7, f.x1 - 0.7]) booths(Math.floor((f.d - 1.6) / 1.86), (z) => f.at('booth', 'booth', x, f.z0 + 1.5 + z, 1.36, 1.84, 1.1, 0, vinyl));
+  booths(Math.floor((f.w - 3.1) / 1.86), (x) => f.at('booth', 'booth', f.x0 + 1.5 + x, f.z0 + 0.7, 1.36, 1.84, 1.1, Math.PI / 2, vinyl));
+  // Tables fill what is left between them, with room to pull a chair back.
+  const x = [2.4 / f.w, 1 - 2.4 / f.w], z0 = 2.5, z1 = f.d - 3.6;
+  if (z1 - z0 > 1.9) f.grid('dining-set', 'four-top', 1.15, 1.95, 0.76, { x, z: [z0 / f.d, z1 / f.d], gapX: 1.25, gapZ: 0.95, max: 14, more: { colour: 0x7a5636, table: 0xd8d0be } });
+}
+
 const ROOMS = {
   gifts(f, p) {
     till(f, 'till', { colour: 0x7f9a8c });
@@ -532,10 +559,12 @@ const ROOMS = {
     for (const s of ['left', 'right']) f.run(s, 'booth', 'booth', 1.35, 1.85, 1.1, { to: 0.72, gap: 0.1, more: { colour: 0x2b2f33 } });
     f.grid('dining-set', 'four-top', 1.15, 1.95, 0.76, { x: [0.16, 0.84], z: [0.16, 0.66], gapX: 1.0, gapZ: 0.8, max: 12, more: { colour: 0x1f2326 } });
   },
-  cafe(f) {
+  cafe(f, p) {
+    if (f.w > 13 && f.d > 5.4) return diner(f, p.finish.accent);
     till(f, 'cafe-counter', { colour: 0x55706b, len: 3.2, dep: 0.8, h: 1.1 }); f.run('back', 'back-bar', 'coffee-bar', 2.2, 0.5, 2.1, { gap: 0.1, max: 2 });
-    f.run(f.exitX > f.cx ? 'right' : 'left', 'booth', 'booth', 1.35, 1.85, 1.1, { from: 0.12, to: 0.8, gap: 0.12, max: 5, more: { colour: 0x7c2f2a } });
-    f.grid('dining-set', 'two-top', 0.75, 1.75, 0.76, { x: [0.2, 0.85], z: [0.2, 0.75], gapX: 1.0, gapZ: 0.8, max: 9, more: { colour: 0x7a5636 } }); corners(f);
+    const right = f.exitX > f.cx, aisle = 2.85 / f.w; // the booths' depth and a way along them
+    f.run(right ? 'right' : 'left', 'booth', 'booth', 1.35, 1.85, 1.1, { from: 0.12, to: 0.8, gap: 0.12, max: 5, more: { colour: 0x7c2f2a } });
+    f.grid('dining-set', 'two-top', 0.75, 1.75, 0.76, { x: right ? [0.12, 1 - aisle] : [aisle, 0.88], z: [0.2, 0.75], gapX: 1.0, gapZ: 0.8, max: 9, more: { colour: 0x7a5636 } }); corners(f);
   },
   donuts(f) {
     f.near('service counter', 'donut-case', f.cx, f.z0 + Math.min(4.9, f.d * 0.42), Math.min(5.2, f.w - 2.2), 0.86, 1.32, 0);
