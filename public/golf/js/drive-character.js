@@ -79,7 +79,7 @@ export const SLIDE = Object.freeze({
   stop: .05,    // and at which it is over
   speed: 4.2,   // m/s
   throttle: .12,
-  wash: 3,      // how firmly a held slide finds its pace
+  wash: 16,      // how firmly a held slide finds its pace
   loose: .35,   // loose ground: this much more angle at the least grip
   sway: .4,     // s the weight takes to follow the wheel across
   throw: .55,   // s a full throw of it keeps the rear light
@@ -136,4 +136,61 @@ export function playerHold(v, feel, d, h) {
   // Quicker than its pace the slide costs more speed; slower, the engine pulls the car through it.
   HOLD.scrub = 1 + drift * clamp(SLIDE.wash * (Math.abs(speed) / feel.pace - 1), -2.4, 2);
   return HOLD;
+}
+
+/**
+ * Corner help. On keys the wheel is either straight or hard over and the throttle open or shut, and a car that is too
+ * quick for a corner only runs wide: the speed-limited steering (vehicle.js steerLimit) asks for no more than the tyres
+ * hold, and the engine goes on pulling all the way round. So with the foot down and the wheel held hard over through
+ * more of a turn than a lane change makes, on grip and with no slide meant, the front tyres plough: the speed washes
+ * off towards the speed this car takes a street corner at, and the engine eases until it is there. A driver who lifts,
+ * feeds the throttle in, brakes, pulls the handbrake or steers with half a stick is driving the corner himself, and
+ * nothing changes; nor does it below that speed.
+ */
+export const CORNER = Object.freeze({
+  radius: 11,   // m: the turn a street corner has room for
+  use: .8,      // share of the tyres' grip a held corner works at
+  from: .7,     // share of the lock the wheel is held at: none of it below this...
+  to: .92,      // ...all of it from here
+  foot: .65,    // and of the throttle: none of it up to here, all of it from .9
+  lane: .1,     // rad the car has turned with the wheel held over before any of it: a tap, a lane change...
+  turn: .26,    // ...and from where it is a corner
+  off: .2,      // s to let go of it
+  wash: 16,     // m/s² lost per corner speed the car is too quick by...
+  most: 10,     // ...and the most, m/s²
+  ease: .1,     // the engine eases from this share below the corner speed to this share above it
+  slide: .3,    // ...and this much later in a car whose throttle is meant to break the rear away (`loose` 2.4)
+});
+
+/** The speed (m/s) at which this car's tyres take a street corner, on ground with `grip` of a dry road's. */
+export function cornerSpeed(s, feel, grip = 1) {
+  return Math.sqrt(CORNER.use * s.grip * feel.grip * clamp(grip, .2, 1) * CORNER.radius);
+}
+
+/** What `cornerHelp` hands to vehicle.js, reused every step. */
+export const HELP = { ease: 0, scrub: 0 };
+
+/**
+ * One physics step of the corner help. Mutates `v.plough` (the turn, rad and signed like the wheel, made with the foot
+ * down and the wheel held hard over) and fills HELP: `ease`, the share of the engine's pull taken away, and `scrub`, the
+ * speed (m/s²) the front tyres plough off. Returns null when there is none of either.
+ * @param {object} s the vehicle's handling spec @param {object} feel characterOf()
+ * @param {{steer:number, throttle:number, braking:boolean, handbrake:boolean, grip:number}} d as for playerHold
+ */
+export function cornerHelp(v, s, feel, d, h) {
+  const was = v.plough || 0, side = Math.sign(d.steer);
+  const asked = d.handbrake || d.braking || v.drift || v.meant || !(v.speed > 0) ? 0
+    : ramp(CORNER.from, CORNER.to, Math.abs(d.steer)) * ramp(CORNER.foot, .9, d.throttle);
+  // Held the same way it counts the turn made; let go, lifted or thrown the other way, it is given back.
+  let now = asked > 0 && was * side >= 0
+    ? side * Math.min(CORNER.turn, Math.abs(was) + asked * Math.abs(v.yawRate || 0) * h)
+    : Math.sign(was) * Math.max(0, Math.abs(was) - CORNER.turn * h / CORNER.off);
+  if (Math.abs(now) < 1e-5) now = 0;
+  if (now !== was) v.plough = now;
+  const share = asked * ramp(CORNER.lane, CORNER.turn, Math.abs(now));
+  if (!share) return null;
+  const over = v.speed / cornerSpeed(s, feel, d.grip) - 1, free = CORNER.slide * clamp((feel.loose - 1) / 1.4, 0, 1);
+  HELP.ease = share * ramp(free - CORNER.ease, free + CORNER.ease, over);
+  HELP.scrub = over > 0 ? share * Math.min(CORNER.most, CORNER.wash * over) : 0;
+  return HELP.ease || HELP.scrub ? HELP : null;
 }
