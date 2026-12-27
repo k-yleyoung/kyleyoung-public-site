@@ -119,11 +119,10 @@ test('the blur fades out when the aim comes down and is fully off soon after', (
 
 test('going from an aim to a selfie never shows one kind of blur at the other distance', () => {
   const focus = settle(new PlayFocus(), { aiming: true, arm: 1.8 });
-  let near = focus.near;
   for (let i = 0; i < 90; i++) {
+    const near = focus.near, strength = focus.strength;
     focus.step(1 / 60, { selfie: true });
-    if (focus.near !== near) assert.equal(focus.strength, 0, 'the kind changes only while it is off');
-    near = focus.near;
+    if (focus.near !== near) assert.equal(strength, 0, 'the kind changes only while it is off');
   }
   assert.equal(focus.near, false);
   assert.ok(focus.strength > .1);
@@ -176,6 +175,10 @@ test('in the game a low jet shakes the camera and a parked one does not', () => 
   const parked = game({ flight: { life: { traffic: { planes: [{ ...plane, y: 2, power: 0, onGround: true }] } } } });
   frames(parked.feel);
   assert.equal(moved(parked.turned), false);
+  // The airport's own traffic is small: a business jet 20 m overhead on approach, engines at a third.
+  const small = game({ flight: { life: { traffic: { planes: [{ x: 0, y: 21.6, z: 0, power: .35, span: 16, onGround: false }] } } } });
+  frames(small.feel, 90);
+  assert.ok(small.feel.shake.level > .15 && small.feel.shake.level < .35, 'felt, lightly: ' + small.feel.shake.level);
   const none = game({ flight: { life: false } });
   frames(none.feel);
   assert.equal(moved(none.turned), false, 'no airport on the map yet');
@@ -208,6 +211,19 @@ test('in the game an aim sets a near-only focus and a lowered gun clears it', ()
   r.aiming = false;
   frames(feel, 60);
   assert.equal(focused.at(-1)[1], 0);
+});
+
+test('in the game the aim focus is measured from the lens to the player, whatever the camera says', () => {
+  // A wall has pushed the camera in to 2.4 m while the arm it asked for is still 6 m.
+  const { feel, focused } = game({ aiming: true, cam: { dist: 6 }, avatar: { x: 0, y: 0, z: 2.4 } });
+  frames(feel, 60);
+  const lens = Math.hypot(0, 1.6 - 1.4, 2.4);
+  assert.ok(Math.abs(focused.at(-1)[0] - (lens + FOCUS.margin)) < .02, 'focus at ' + focused.at(-1)[0]);
+});
+
+test('an aim that starts is blurred from its first frame', () => {
+  const focus = new PlayFocus().step(1 / 60, { aiming: true, arm: 1.8 });
+  assert.ok(focus.near && focus.strength > 0 && focus.strength < .1);
 });
 
 test('in the game a selfie gets its background blur and a photo stays sharp', () => {

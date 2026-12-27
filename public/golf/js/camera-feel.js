@@ -1,10 +1,11 @@
 // Camera feel that nothing else gives: the ground shaking under a passing train or a low aircraft, the
-// pipelines' depth of field while aiming and in a selfie, and the switch for film grain. roam.js calls frame() first in every draw and turn() once the street camera is placed.
+// pipelines' depth of field while aiming and in a selfie, and the switch for film grain. roam.js calls
+// frame() first in every draw and turn() once the street camera is placed.
 //
 // Separate and unchanged: the crash kick (roam.js), the car's own pitch and roll (drive-play.js), recoil and
-// blasts (combat-gun-motion.js, combat-fx.js) and aircraft (flight-camera.js). Everything new is one capped sum for someone on foot,
-// is off with reduced motion and never moves the camera while a gun is up, so the aim point stays where it is.
-// Everything above CameraFeel is pure: no DOM, no three.js, no clock.
+// blasts (combat-gun-motion.js, combat-fx.js) and aircraft (flight-camera.js). The shake here is one capped
+// sum for someone on foot, is off with reduced motion and never moves the camera while a gun is up, so the
+// aim point stays where it is. Everything above CameraFeel is pure: no DOM, no three.js, no clock.
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const ramp = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -66,7 +67,7 @@ export const FOCUS = Object.freeze({
   aim: .3,                           // strength while aiming, on the near foreground only
   margin: .5,                        // m beyond the player that is certain to stay sharp
   nearest: .6,                       // m: the closest a focus is ever set
-  reach: 3,                          // m: the longest camera arm an aim is trusted with
+  reach: 3,                          // m: the farthest the lens is taken to be from the player
   selfie: .22, selfieDistance: 1,    // a light portrait blur focused on the head (phone-system.js holds the phone .95 m away)
   rise: 7, fall: 9,                  // per second
 });
@@ -93,7 +94,7 @@ export class PlayFocus {
   /**
    * @param {number} dt seconds
    * @param {{aiming?: boolean, arm?: number, selfie?: boolean, scoped?: boolean, option?: string, pipeline?: boolean}} [state]
-   *   arm: metres from the aim camera to the player; scoped: looking through a riflescope; option: 'off' turns
+   *   arm: metres from the lens to the player; scoped: looking through a riflescope; option: 'off' turns
    *   it off; pipeline: false on the low setting, which has no final pass
    */
   step(dt, { aiming = false, arm = 1.8, selfie = false, scoped = false, option = 'on', pipeline = true } = {}) {
@@ -108,10 +109,8 @@ export class PlayFocus {
       }
     }
     if (want > 0 && this.strength === 0) {
-      const changed = near !== this.near;
-      this.near = near;
+      this.near = near; // the kind changes only while the blur is off
       this.distance = distance;
-      if (changed) return this; // one frame with none, so neither kind is seen at the other's distance
     } else if (want > 0 && near !== this.near) {
       want = 0; // the other kind waits until this one has faded out
     } else if (want > 0) {
@@ -137,7 +136,7 @@ export class CameraFeel {
     this.r = r;
     this.shake = new CameraShake();
     this.focus = new PlayFocus();
-    this.search = r.search ?? globalThis.location?.search ?? '';
+    this.pageGrain = grainOption(r.search ?? globalThis.location?.search ?? '');
     this.frames = 0;
     this.near = 0;
     this.offset = null; // this frame's turn, or null where the camera is left alone
@@ -164,7 +163,9 @@ export class CameraFeel {
 
     const f = this.focusing;
     f.aiming = aiming;
-    f.arm = r.cam?.dist;
+    // From where the lens really is (a wall may have pushed it in) to the player's chest.
+    const a = r.avatar, lens = r.camera?.position;
+    f.arm = a && lens ? Math.hypot(lens.x - a.x, lens.y - ((a.y ?? 0) + 1.4), lens.z - a.z) : r.cam?.dist;
     f.selfie = phone === 'selfie';
     f.scoped = !!r.arms?.scoped?.();
     f.option = r.comfort?.blur;
@@ -176,7 +177,7 @@ export class CameraFeel {
     const weather = r.visibleWeather;
     this.frames++;
     if (weather) {
-      weather.grain = grainOption(this.search, r.comfort);
+      weather.grain = this.pageGrain && r.comfort?.grain !== 'off' ? 1 : 0;
       weather.grainSeed = this.frames;
     }
   }
@@ -208,7 +209,8 @@ export class CameraFeel {
       for (const p of planes) {
         if (p.onGround && !(p.speed > 20)) continue; // parked or taxiing; a take-off run counts
         const d = Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z);
-        if (d < SHAKE.aircraftReach) sum += aircraftRumble(d, (p.power ?? 0) * clamp((p.span ?? 12) / 35, .35, 1));
+        // Airframe and engines: an approach at a third of the power is still heard and felt; a small aircraft less.
+        if (d < SHAKE.aircraftReach) sum += aircraftRumble(d, (.4 + .6 * clamp(p.power ?? 0, 0, 1)) * clamp((p.span ?? 12) / 35, .35, 1));
       }
     }
     return sum;
