@@ -127,3 +127,33 @@ test('graphics presets: low compiles the materials pass out, medium drops the fi
     assert.ok(body.slice(0, body.indexOf('}')).includes('#ifdef MAT_OFF') || body.slice(0, 600).includes('#ifdef MAT_OFF'), fn);
   }
 });
+
+// The two functions as the graphics card runs them, on one pixel with a grey colour.
+function wetGround({ hard, bare, pool, rough }) {
+  const body = (glsl, name) => {
+    const from = glsl.indexOf('{', glsl.indexOf(` ${name}(`));
+    let depth = 0, to = from;
+    do { depth += glsl[to] === '{' ? 1 : glsl[to] === '}' ? -1 : 0; to++; } while (depth);
+    return glsl.slice(from + 1, to - 1).replace(/#ifdef MAT_OFF[^#]*#endif/g, '').replace(/\/\/.*$/gm, '').replace(/\bfloat /g, 'let ');
+  };
+  const wetness = body(MAT_WET_GLSL, 'matWetness').replace(/return ([^;]+);/g, 'return [$1, rough];');
+  const ground = body(MAT_GROUND_GLSL, 'matGroundWet').replace(/mtPuddle = matWetness\(/, '[mtPuddle, mtRough] = matWetness(').replace(/return;/g, '{}');
+  return new Function('hard', 'mtBare', 'mtPool', 'mtRough', `
+    const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t, max = Math.max, min = Math.min;
+    const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const uWetness = 1, uRain = 1, dist = 12, mtF0 = 0.02, matGroundTurf = () => {};
+    const matWetness = (albedo, rough, f0, porosity, pool, dist) => { ${wetness} };
+    let col = 0.2, mtPuddle = 0;
+    ${ground}
+    return { puddle: mtPuddle, mirror: (1 - mtRough) ** 3 };`)(hard, bare, pool, rough);
+}
+
+test('in the rain paving shines and floods, and a lawn stays grass', () => {
+  assert.ok(wetGround({ hard: 1, bare: 0, pool: 0.3, rough: 0.86 }).mirror > 0.25, 'a wet lot shines');
+  assert.ok(wetGround({ hard: 1, bare: 0, pool: 0.9, rough: 0.86 }).puddle > 0.9, 'and holds puddles');
+  assert.ok(wetGround({ hard: 0, bare: 1, pool: 0.9, rough: 0.97 }).puddle > 0.9, 'so does bare soil');
+  for (const pool of [0, 0.12, 0.24, 0.5]) {
+    const lawn = wetGround({ hard: 0, bare: 0, pool, rough: 0.92 });
+    assert.ok(lawn.puddle === 0 && lawn.mirror < 0.06, `grass mirrors ${lawn.mirror.toFixed(3)} at pool ${pool}`);
+  }
+});
