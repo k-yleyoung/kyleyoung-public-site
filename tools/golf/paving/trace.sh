@@ -2,7 +2,7 @@
 # Traces the town's paving from the aerial tiles into public/golf/js/paving-survey-data.js. Needs node, numpy and Pillow.
 #   PAVING_DIR=<work folder, about 1 GB> tools/golf/paving/trace.sh [classify]
 # 1. export.mjs, yards.mjs   the town without the survey: surfaces at 3 px/m, buildings, roads, trees, free front yards
-# 2. classify*.py, lum.py    paved or not for every aerial pixel near a building (only with "classify": an hour)
+# 2. classify*.py, lum.py    paved or not for every aerial pixel near a building (only with "classify": some ten minutes)
 # 3. strips.mjs, lots.mjs    parking lanes, walks and drives along the streets; lots and yards everywhere else
 # 4. pick.mjs, pack.mjs      drops what the aerial does not bear out, adds the hand rows (hand.mjs), trims every piece clear
 #                            of roads, walls and trees, and gives the houses no photo shows a likely drive (likely.mjs)
@@ -25,7 +25,7 @@ rm -rf "$PAVING_DIR/town/public/golf/js"; cp -R public/golf/js "$PAVING_DIR/town
 printf "export const PAVING_TREES = '';\nexport const PAVING_ROWS = '';\n" > "$PAVING_DIR/town/public/golf/js/paving-survey-data.js"
 rm -f "$PAVING_DIR"/before/s*.bin "$PAVING_DIR"/after/s*.bin
 for step in export yards; do TOWN="$PAVING_DIR/town" world $step.mjs "$PAVING_DIR/before"; done
-if [ "$1" = classify ]; then (cd "$HERE" && python3 classify.py && python3 classify2.py && python3 apply2.py 0 1 && python3 lum.py); fi
+if [ "$1" = classify ]; then (cd "$HERE" && python3 classify.py && python3 classify2.py && python3 apply2.py && python3 lum.py); fi
 node "$HERE/strips.mjs"; node "$HERE/lots.mjs"; node "$HERE/pick.mjs"
 cp "$PAVING_DIR/before/keep.json" "$PAVING_DIR/before/tidy.json"; node "$HERE/pack.mjs"
 (cd "$HERE" && for step in sidewalk lanewalk kerbside refine join tidy; do python3 $step.py; done); node "$HERE/pack.mjs"; (cd "$HERE" && python3 shade.py && python3 photocheck.py)
