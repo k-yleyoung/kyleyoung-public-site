@@ -35,6 +35,7 @@ import { venueCeilingRoom, venueFinish, venueProp, venueWallDetails } from './ve
 import { serviceVenue } from './service-venues.js';
 import { serviceInteriorDetails, serviceMenuBoard, serviceProp } from './service-venue-view.js';
 import { placeSteps } from './place-view.js';
+import { isHome } from './dwelling-view.js';
 import { bakeServiceLight, serviceCeiling, serviceInteriorMaterial, serviceLights } from './service-venue-lighting.js';
 
 const WALL_H = INTERIOR.wallHeight;
@@ -1225,7 +1226,7 @@ function* roomSteps(layout, around) {
   if (layout.profile === 'roller') return buildRoller(layout);
   if (layout.profile === 'seasons') return buildSeasons(layout);
   if (layout.blackwater) return buildBlackwater(layout);
-  if (layout.place) return yield* placeSteps(layout, around, PROPS);
+  if (layout.place || isHome(layout)) return yield* placeSteps(layout, around, PROPS);
   const [W, D] = layout.size ?? [8, 8];
   const m = new Mesher();
   const glow = new Mesher();

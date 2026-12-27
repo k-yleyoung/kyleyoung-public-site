@@ -20,6 +20,7 @@ import { BOJI_ID } from './boji-interior.js';
 import { CULTURAL_CORNER_ID } from './cultural-corner-interior.js';
 import { HitEffects } from './hit-effects.js';
 import { InteriorFx } from './interior-fx.js';
+import { CombatParticles } from './combat-fx.js';
 import { LAMPS } from './interior-lights.js';
 import { roomMaterials } from './interior-view.js';
 import { KINGDOM_ID } from './kingdom-interior.js';
@@ -32,7 +33,7 @@ import { StreamJob } from './stream-work.js';
 const NEAR = 75; // m from a door at which its room's set is begun: two seconds in a fast car
 const SLICE_MS = 1.5; // a street frame's share of that work (one program at least)
 const TASK_MS = 6; // the same between frames, for the common set
-const PARTS = 4; // of RoomPrograms.shared
+const PARTS = 5; // of RoomPrograms.shared
 const AT_ONCE_MS = 14; // a room built within this is entered in the frame its door is opened
 const WORK_MS = 8; // a street frame's share of building a bigger one
 const LINK_MS = 1000; // the longest such a door waits for the driver; show() below holds the picture for the rest
@@ -50,7 +51,8 @@ const bulb = () => new THREE.PointLight(0xffffff, 0, 1, 2), spot = () => new THR
 const kitRows = () => [[lambert({})], [lambert({ ...clear })], [lambert({ ...clear }), 'full', true]];
 /** The photographed cafes, the rink, the library and the restaurants. */
 const lampRows = (map) => [[basic({ map })], [basic({ map, ...clear })], [basic({ ...clear })], [basic({ vertexColors, ...clear })], [basic({ vertexColors })], [basic({ vertexColors, side: DoubleSide })],
-  [lambert({ vertexColors })], [phong({ vertexColors })], [phong({ vertexColors, side: DoubleSide, ...clear })]];
+  [lambert({ vertexColors })], [phong({ vertexColors })], [phong({ vertexColors, side: DoubleSide, ...clear })],
+  [basic({ ...clear }), 'full', true], [basic({ vertexColors, ...clear }), 'fade', true], [lambert({ vertexColors }), 'full', true]]; // the shade under people, their badges
 
 /**
  * Each set: the lamps its rooms add to the ones the room scene always has, its own materials, and whether
@@ -74,7 +76,8 @@ const SETS = {
 };
 const SET_OF = new Map([[KINGDOM_ID, 'few'], [BOJI_ID, 'few'], [ROLLER_ID, 'few'], [MAIN_LIBRARY_ID, 'many'], [BLACKWATER_ID, 'many'], [MURRAYS_ID, 'many'], [CULTURAL_CORNER_ID, 'many']]);
 /** Which set a building's room is drawn with. */
-export const roomSet = (building) => building?.nightclub ? 'club' : building?.venue === 'supercenter' ? 'market' : SET_OF.get(building?.id) ?? 'common';
+/** A home the player owns has its lamps (home-decor.js); home-life.js says which those are. */
+export const roomSet = (building) => building?.lamplit ? 'few' : building?.nightclub ? 'club' : building?.venue === 'supercenter' ? 'market' : SET_OF.get(building?.id) ?? 'common';
 
 function geometry(normals, colours) {
   const g = new THREE.BufferGeometry();
@@ -119,6 +122,7 @@ export class RoomPrograms {
     return this.parts[part] ??= [
       () => { this.people?.enableDetail?.(); return []; }, // otherwise made as the first room is drawn: a long frame
       () => { const g = new THREE.Group(); new InteriorFx(g, {}); this.group.add(g); return drawn(g); },
+      () => { const { mesh } = new CombatParticles(1); this.group.add(mesh); return [mesh]; },
       () => { const g = new THREE.Group(); new HitEffects(g, () => 0, { people: this.people }); this.group.add(g); return drawn(g); },
       () => [...drawn(this.people?.group), ...this.meshes(kitRows())],
     ][part]();
@@ -286,7 +290,8 @@ export class RoomPrograms {
     if (this.look++ % 15) return;
     if (!this.made('common')) return; // nearly every door needs that one
     this.special ??= doors.map((d) => ({ x: d.x, z: d.z, set: roomSet(d.b) })).filter((d) => d.set !== 'common');
-    this.making = this.special.find((d) => !this.sets[d.set] && Math.hypot(d.x - x, d.z - z) < NEAR)?.set ?? null;
+    const wants = (d) => !this.sets[d.set] && Math.hypot(d.x - x, d.z - z) < NEAR;
+    this.making = (this.special.find(wants) ?? this.homes?.find(wants))?.set ?? null; // `homes`: the player's own, from home-life.js
   }
 
   /**

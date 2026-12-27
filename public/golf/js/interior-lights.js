@@ -29,9 +29,11 @@ export const FITTINGS = {
   bowl: { w: 0.5, d: 0.5, spacing: [3.6, 3.6], colour: 0xfff0d2, gain: 1.1, drop: 0.75 },
   highbay: { w: 0.5, d: 0.5, spacing: [4.4, 4.4], colour: 0xfbf6ea, gain: 1.35, drop: 0.35 },
   spot: { w: 0.16, d: 0.16, spacing: [2.0, 2.0], colour: 0xffd9a0, gain: 0.62, drop: 0.12 },
+  flush: { w: 0.34, d: 0.34, spacing: [4.2, 4.2], colour: 0xfff0d0, gain: 1.1 }, // at home: a glass bowl against the ceiling, or a fan with one below it
+  fan: { w: 0.3, d: 0.3, spacing: [5.4, 5.4], colour: 0xfff0d0, gain: 1.15, drop: 0.36 },
 };
 export const MAX_FITTINGS = 40;
-const BY_CEILING = { grid: 'troffer', tray: 'troffer', tin: 'globe', plaster: 'bowl', open: 'highbay', deck: 'strip', black: 'spot' };
+const BY_CEILING = { grid: 'troffer', tray: 'troffer', tin: 'globe', plaster: 'bowl', open: 'highbay', deck: 'strip', black: 'spot', home: 'flush', fan: 'fan' };
 
 /** Where the fittings go: an even grid over each room, thinned to MAX_FITTINGS. `ceilings` is one type per room. */
 export function lightPlan(rooms, ceilings) {
@@ -129,6 +131,10 @@ export function drawFittings(m, glow, plan, height) {
       m.box(f.w + 0.05, 0.02, f.d + 0.05, x, y - 0.01, z, 0xd9d8d2);
       const long = f.d > f.w;
       for (const s of [-1, 1]) glow.quad(...plate(x + (long ? s * f.w * 0.24 : 0), y - 0.026, z + (long ? 0 : s * f.d * 0.24), long ? f.w * 0.44 : f.w - 0.06, long ? f.d - 0.06 : f.d * 0.44), F.colour, [0, -1, 0]);
+    } else if (f.style === 'flush') { m.beam([x, height, z], [x, height - 0.03, z], 0.18, 0.18, 0xb9a077, 12); glow.beam([x, height - 0.03, z], [x, height - 0.1, z], 0.16, 0.09, F.colour, 12, true);
+    } else if (f.style === 'fan') {
+      m.beam([x, y + 0.16, z], [x, y + 0.03, z], 0.1, 0.12, 0xb08d57, 10); glow.beam([x, y + 0.03, z], [x, y - 0.06, z], 0.12, 0.06, F.colour, 10, true);
+      for (let k = 0; k < 5; k++) { const a = k * Math.PI * 0.4 + x; m.box(0.5, 0.012, 0.13, x + Math.cos(a) * 0.38, y + 0.1, z - Math.sin(a) * 0.38, 0x7a4f30, 0, a); }
     } else if (f.style === 'strip') { m.box(f.w, 0.07, f.d, x, y + 0.03, z, 0xdedfdd); glow.box(f.w * 0.7, 0.035, f.d - 0.1, x, y - 0.02, z, F.colour); } else if (f.style === 'globe') { m.beam([x, y + 0.2, z], [x, y + 0.12, z], 0.06, 0.09, 0x8a6a3a, 8); glow.ball(x, y, z, 0.18, 0.15, 0.18, F.colour, 9, 5); } else if (f.style === 'bowl') { glow.ball(x, y, z, 0.25, 0.13, 0.25, F.colour, 10, 5); m.beam([x, y + 0.03, z], [x, y + 0.07, z], 0.265, 0.265, 0x4a3a22, 12); } else if (f.style === 'dome' || f.style === 'highbay') {
       m.beam([x, y - 0.12, z], [x, y + 0.1, z], f.w / 2, 0.07, f.style === 'dome' ? 0x1d1f21 : 0x9da2a5, 10); glow.quad(...plate(x, y - 0.115, z, f.w * 0.62, f.w * 0.62), F.colour, [0, -1, 0]);
     } else { m.beam([x, height, z], [x, y - 0.06, z], 0.05, 0.075, 0x191b1d, 7); glow.quad(...plate(x, y - 0.066, z, 0.1, 0.1), F.colour, [0, -1, 0]); }

@@ -23,6 +23,7 @@ import { SERVICE_VENUES, serviceVenue } from './service-venues.js';
 import { serviceFurniture } from './service-venue-layout.js';
 import { storefrontFor } from './storefronts.js';
 import { arcadeTenant, retailFurniture } from './retail.js';
+import { facingPair, homeExtras } from './dwelling-plan.js';
 import { knownTrade, placeBands, placeFor, placeFurniture, typedFinish, typedFurniture } from './place-rooms.js';
 
 /** Interior tuning (metres). */
@@ -580,7 +581,10 @@ function canonical(kind, A, B, doorX, rng, planned = null) {
   const corridorFits = kind === 'apartments' && A >= 2 * INTERIOR.minRoom + 1.6 + 1.6;
   if (corridorFits) {
     const cx = clamp(doorX, -A / 2 + INTERIOR.minRoom + 0.8, A / 2 - INTERIOR.minRoom - 0.8);
-    bands = [{ depth: B, spine: false, rooms: [{ name: 'flat', w: cx - 0.8 + A / 2 }, { name: 'corridor', w: 1.6 }, { name: 'flat', w: A / 2 - cx - 0.8 }] }];
+    const left = cx - 0.8 + A / 2, right = A / 2 - cx - 0.8, row = (w) => { const n = Math.max(1, Math.round(w / 7.4)); return Array.from({ length: n }, () => ({ name: 'flat', w: w / n })); };
+    // A big block has flats of an ordinary size on both sides of a passage; a small one, a flat on each side of the way in.
+    bands = B >= 14 && A >= 17 ? [{ depth: (B - 1.6) / 2, spine: false, rooms: [...row(left), { name: 'corridor', w: 1.6 }, ...row(right)] }, { depth: 1.6, spine: true, rooms: [{ name: 'corridor', w: A }] }, { depth: (B - 1.6) / 2, spine: false, rooms: row(A) }]
+      : [{ depth: B, spine: false, rooms: [{ name: 'flat', w: left }, { name: 'corridor', w: 1.6 }, { name: 'flat', w: right }] }];
     exitX = cx;
   } else {
     bands = planned ?? plan(kind, A, B, rng);
@@ -875,7 +879,9 @@ function furnish(rooms, doors, parking, rng, program, profile) {
       }
     }
     const display = program === GRAND_RIVER_GALLERIES && room.name === 'Main Street exhibit';
-    const fixtures = display ? [P.fashion, P.soda, P.shelf, P.bench] : FURNITURE[room.name] ?? [];
+    const pair = room.name === 'living room' ? facingPair(room, free, P.sofa, P.tv) : null; // the sofa faces the television
+    if (pair) props.push(...pair);
+    const fixtures = display ? [P.fashion, P.soda, P.shelf, P.bench] : pair ? [P.chair] : FURNITURE[room.name] ?? [];
     for (const [kind, len, depth, h] of fixtures) {
       const x0 = room.x - room.w / 2;
       const x1 = room.x + room.w / 2;
@@ -1125,6 +1131,7 @@ export function layoutFor(building, seed, floor = 0) {
     : plain ? placeFurniture(plain, c.rooms, c.doors)
     : furnish(c.rooms, c.doors, parking, rng, program, profile);
   if (typed) typedFurniture(venue, typed, c.rooms[0], c.doors, props);
+  if (RESIDENTIAL_KINDS.has(kind) && !profile && !venue && !service && !place) homeExtras(c.rooms, c.doors, props, rngFor(seed ^ 0x40e, building.id));
   // Keep cross aisles clear between the checkout bank and the stock gondolas.
   if (venue === 'supercenter' && A >= 30 && B >= 20) {
     const front = c.rooms[0];
