@@ -617,22 +617,10 @@ export const PASSES = Object.freeze({ lighting, resolve, meter, bloom, finish })
 const BLOOM_LEVELS = 5;
 const RING = 6;
 
-const canvasSize = new THREE.Vector2();
-/**
- * The picture's depth and colour stand side by side on the canvas, so one copy hands both to WebGPU. Only the width
- * grows: effects size themselves by the canvas's height. Direct frames need it at its own size again (hide).
- */
-export function widenCanvas(renderer, wide) {
-  const width = renderer.getDrawingBufferSize(canvasSize).x * (wide ? 2 : 1);
-  if (renderer.domElement.width !== width) renderer.domElement.width = width;
-}
-
 async function startLighting(renderer, settings) {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter || adapter.info?.isFallbackAdapter) return null;
-  // The canvas is copied at twice its width (widenCanvas); 8192, the default, is too narrow for a 5K screen.
-  const maxTextureDimension2D = Math.min(16384, adapter.limits.maxTextureDimension2D);
-  const device = await adapter.requestDevice({ requiredLimits: { maxTextureDimension2D } });
+  const device = await adapter.requestDevice();
   const source = renderer.domElement;
   const output = document.createElement('canvas');
   output.setAttribute('aria-hidden', 'true');
@@ -645,7 +633,6 @@ async function startLighting(renderer, settings) {
     if (!active) return;
     active = false;
     output.remove();
-    widenCanvas(renderer, false);
     source.dataset.renderer = 'webgl';
     pass?.target.dispose();
     pass?.quad.geometry.dispose();
@@ -694,7 +681,7 @@ async function startLighting(renderer, settings) {
     const params = new Float32Array(4), airData = new Float32Array(60), frameData = new Float32Array(24);
     const meterData = new Float32Array(4), bloomData = new Float32Array(4), lookData = new Float32Array(24);
     const reset = new Float32Array([1]);
-    let both, colour, depth, ao, lit, history = [], glow = [], groups = null, current = 0, fresh = true;
+    let colour, depth, ao, lit, history = [], glow = [], groups = null, current = 0, fresh = true;
     // `drawn`: the scene and the passes that light it. The history, bloom and the canvas have the picture's full size.
     let scale = settings.taa ? settings.scale ?? 1 : 1;
     const drawn = { width: 0, height: 0 }, corner = new THREE.Vector4(), kept = new THREE.Vector4();
@@ -706,16 +693,12 @@ async function startLighting(renderer, settings) {
       pass.target.setSize(drawn.width, drawn.height);
       output.width = width;
       output.height = height;
-      for (const t of [both, colour, depth, ao, lit, ...history, ...glow]) t?.destroy();
+      for (const t of [colour, depth, ao, lit, ...history, ...glow]) t?.destroy();
       ao = device.createTexture({
         size: [Math.ceil(drawn.width / 2), Math.ceil(drawn.height / 2)], format: 'rgba16float',
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
       });
-      both = device.createTexture({
-        size: [width + drawn.width, drawn.height], format: 'rgba8unorm',
-        usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT,
-      });
-      const copied = GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING;
+      const copied = GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT;
       colour = device.createTexture({ size: drawn, format: 'rgba8unorm', usage: copied });
       depth = device.createTexture({ size: drawn, format: 'rgba8unorm', usage: copied });
       const painted = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
@@ -764,7 +747,6 @@ async function startLighting(renderer, settings) {
       fresh = true;
     }
     function hide() {
-      widenCanvas(renderer, false);
       output.hidden = true;
       source.dataset.renderer = 'webgl';
       fresh = true;
@@ -802,8 +784,8 @@ async function startLighting(renderer, settings) {
       }
     }
     function render(scene, camera, weather) {
-      const { width, height } = renderer.getDrawingBufferSize(canvasSize);
-      if (!active || !width || !height || Math.max(2 * width, height) > device.limits.maxTextureDimension2D) {
+      const { width, height } = source;
+      if (!active || !width || !height || Math.max(width, height) > device.limits.maxTextureDimension2D) {
         hide();
         return renderer.render(scene, camera);
       }
@@ -842,20 +824,17 @@ async function startLighting(renderer, settings) {
         }
         renderer.info.autoReset = false;
         renderer.setRenderTarget(null);
-        // Depth in the top left corner of the canvas, colour beside it (the hundredth: three.js rounds down).
-        widenCanvas(renderer, true);
+        // The top left corner of the canvas, where a copy starts.
         const ratio = renderer.getPixelRatio();
         renderer.getViewport(kept);
-        const { autoClear } = renderer;
+        renderer.setViewport(corner.set(0, (height - drawn.height) / ratio, drawn.width / ratio, drawn.height / ratio));
         try {
-          for (const left of [0, width]) {
-            renderer.setViewport(corner.set(left && (left + .01) / ratio, (height - drawn.height) / ratio, drawn.width / ratio, drawn.height / ratio));
-            pass.material.uniforms.pack.value = !left;
+          for (const texture of [depth, colour]) {
+            pass.material.uniforms.pack.value = texture === depth;
             renderer.render(pass.quad, pass.camera);
-            renderer.autoClear = false;
+            device.queue.copyExternalImageToTexture({ source }, { texture }, drawn);
           }
-        } finally { renderer.setViewport(kept); renderer.autoClear = autoClear; }
-        device.queue.copyExternalImageToTexture({ source }, { texture: both }, [width + drawn.width, drawn.height]);
+        } finally { renderer.setViewport(kept); }
         renderer.setRenderTarget(target);
         params[0] = camera.near;
         params[1] = camera.far;
@@ -903,8 +882,6 @@ async function startLighting(renderer, settings) {
         device.queue.writeBuffer(bloomInfo[1], 0, bloomData);
 
         const encoder = device.createCommandEncoder();
-        encoder.copyTextureToTexture({ texture: both }, { texture: depth }, drawn);
-        encoder.copyTextureToTexture({ texture: both, origin: [width, 0] }, { texture: colour }, drawn);
         sunlight.render(encoder, scene, camera, weather, look.sunTint);
         if (airData[56] < 1) {
           const compute = encoder.beginComputePass();
