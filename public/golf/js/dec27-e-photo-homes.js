@@ -49,7 +49,7 @@ picture(5957, 'John F Kennedy Avenue', [862.29, 1227.12], [
 ]);
 // Open timber shelter with a railed deck on the lawn, dark brown steel roof (2489, the aerial picture and the 2020 scan).
 P = lot(839, 1316.4, Math.PI, 244.43, 244.43, 40);
-missing.push([841527944, { id: -2127001, kind: 'shed', name: '', height: 2.3, ridge: 3.2, roof: 'gable', storeys: 1, front: 3.1416, ...P.outline([-2.2, -2.6], [2.2, -2.6], [2.2, 2.6], [-2.2, 2.6]) }, []]);
+missing.push([841527944, { id: -2127501, kind: 'shed', name: '', height: 2.3, ridge: 3.2, roof: 'gable', storeys: 1, front: 3.1416, ...P.outline([-2.2, -2.6], [2.2, -2.6], [2.2, 2.6], [-2.2, 2.6]) }, []]);
 const WOOD = '#6d4130', rail = (g, f) => {
   for (const y of [.35, 1]) g.box(f, 0, y, f.L, .08, .04, .06, WOOD, 'WOOD', { back: true });
   for (let u = .15; u < f.L; u += .3) g.quad(f, u, .4, .09, .62, .01, WOOD, 'WOOD').face([f.p(u + .09, .4, 0), f.p(u, .4, 0), f.p(u, 1.02, 0), f.p(u + .09, 1.02, 0)], WOOD, 'WOOD', f.n.map(c => -c));
@@ -62,7 +62,7 @@ const posts = (g, f) => {
   }
 };
 picture(2489, 'Polk Street', [816.97, 1340.22], [], [
-  [-2127001, steel('#7a4a38', '#4a3f43', WOOD), { parts: [P(-2.2, 2.2, -2.6, 2.6, 2.3, 3.2, 'gable', 'v', open(WOOD, 1, .15))], extra: { fit: { ...inside(base(.04)), ...shop, streetDetails: [
+  [-2127501, steel('#7a4a38', '#4a3f43', WOOD), { parts: [P(-2.2, 2.2, -2.6, 2.6, 2.3, 3.2, 'gable', 'v', open(WOOD, 1, .15))], extra: { fit: { ...inside(base(.04)), ...shop, streetDetails: [
     front(P, -2.1, 2.1, 2.45, rail), ...[-2.1, 2.1].map(u => side(P, 'right', u, -2.45, 2.45, posts)), side(P, 'left', -2.1, -2.45, 2.45, rail), side(P, 'right', 2.1, -2.45, 2.45, rail),
     front(P, -2.1, 2.1, 2.5, (g, f) => g.box(f, 0, 0, f.L, .16, 0, 5, '#7b5440', 'WOOD', { back: true }).face([f.p(0, 2.32, .04), f.p(f.L, 2.32, .04), f.p(f.L / 2, 3.14, .04)], '#7a4a38', 'WOOD', f.n)),
   ] } } }],
@@ -72,9 +72,9 @@ picture(2489, 'Polk Street', [816.97, 1340.22], [], [
 
 // White lap-sided shed with a brown shingle roof behind the vanished garage (5939, the aerial picture and the 2020 scan).
 P = lot(469.25, 2085.5, 0, 239.75, 239.75, 40);
-missing.push([693825219, { id: -2127002, kind: 'shed', name: '', height: 2.05, ridge: 2.7, roof: 'gable', storeys: 1, front: 0, ...P.outline([-1.85, -4.3], [1.85, -4.3], [1.85, 1.5], [-1.85, 1.5]) }, []]);
+missing.push([693825219, { id: -2127502, kind: 'shed', name: '', height: 2.05, ridge: 2.7, roof: 'gable', storeys: 1, front: 0, ...P.outline([-1.85, -4.3], [1.85, -4.3], [1.85, 1.5], [-1.85, 1.5]) }, []]);
 picture(5939, 'Wise Street', [473.41, 2063.89], [], [
-  [-2127002, siding('#dfe2de', '#65514a', trim), { parts: [P(-1.85, 1.85, -1.5, 1.5, 2.05, 2.7, 'gable', 'u'), P(-1.85, 1.85, -4.3, -1.5, 1.75, 2.1, 'shed', 'u', { eaves: [1.75, 2.1] })], extra: { fit: { ...inside(base(.08)), ...shop } } }],
+  [-2127502, siding('#dfe2de', '#65514a', trim), { parts: [P(-1.85, 1.85, -1.5, 1.5, 2.05, 2.7, 'gable', 'u'), P(-1.85, 1.85, -4.3, -1.5, 1.75, 2.1, 'shed', 'u', { eaves: [1.75, 2.1] })], extra: { fit: { ...inside(base(.08)), ...shop } } }],
 ]);
 
 // ================================================= Springhill Road, West Calhoun, Green, Webster
@@ -103,9 +103,9 @@ picture(1497, 'Green Street', [-455.32, 3401.66], [], [
 ]);
 // White steel garage with a white roof beside it, its open bay at the east end (1495, the aerial picture and the 2020 scan).
 P = lot(-453.5, 3420.9, 0, 214.25, 214.25, 20);
-missing.push([163182940, { id: -2127003, kind: 'garage', name: '', height: 2.45, ridge: 3.15, roof: 'gable', storeys: 1, front: 0, ...P.outline([-4.2, -2.2], [4.2, -2.2], [4.2, 2.2], [-4.2, 2.2]) }, []]);
+missing.push([163182940, { id: -2127503, kind: 'garage', name: '', height: 2.45, ridge: 3.15, roof: 'gable', storeys: 1, front: 0, ...P.outline([-4.2, -2.2], [4.2, -2.2], [4.2, 2.2], [-4.2, 2.2]) }, []]);
 picture(1495, 'Green Street', [-424.92, 3401.68], [], [
-  [-2127003, steel('#e3e6e4', '#dfe4e6', '#4b4f52'), { parts: [P(-4.2, 4.2, -2.2, 2.2, 2.45, 3.15, 'gable', 'u')], extra: { fit: { ...inside(base(.05)), ...shop, streetDetails: [
+  [-2127503, steel('#e3e6e4', '#dfe4e6', '#4b4f52'), { parts: [P(-4.2, 4.2, -2.2, 2.2, 2.45, 3.15, 'gable', 'u')], extra: { fit: { ...inside(base(.05)), ...shop, streetDetails: [
     front(P, -4.2, 4.2, 2.2, (g, f) => g.box(f, 4.1, 1.15, 1.25, .75, .04, .04, trim).quad(f, 4.18, 1.22, .52, .6, .05, '#46525a', 'GLASS').quad(f, 4.75, 1.22, .52, .6, .05, '#46525a', 'GLASS')),
     side(P, 'left', -4.2, -2.2, 2.2, (g, f) => g.quad(f, .75, .05, 2.7, 1.85, .03, '#2b2624').box(f, .7, 1.9, 2.8, .35, .06, .06, '#a08468', 'METAL')),
   ] } } }],
