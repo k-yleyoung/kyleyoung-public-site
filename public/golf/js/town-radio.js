@@ -57,7 +57,7 @@ export class LiveRadio {
     const now = ctx.currentTime, wall = Date.now() / 1000;
     // A sleeping tab or a phone call stops the context but not the station.
     if (this.station !== station || Math.abs(wall - now - this.shift) > 0.4) this.#tune(station, now, wall);
-    if (this.asked || this.end - (now + this.shift) > AHEAD) return;
+    if (this.failed || this.asked || this.end - (now + this.shift) > AHEAD) return;
     // Fallen behind (a tab that got no time): go on with what is on the air now.
     if (this.end < now + this.shift - 0.1) this.#tune(station, now, wall);
     const count = Math.round((this.opening ? FIRST : PIECE) * this.rate);

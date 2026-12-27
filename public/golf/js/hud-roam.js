@@ -60,6 +60,9 @@ const CITY_CONTROLS = [
   ['Roll aside', 'Space while aiming and moving', 'A while aiming and moving', 'Jump while aiming and moving'],
   ['Use / enter / exit', 'E', 'Y', 'Use the action button'],
   ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire. Slide your thumb on either to look around.'],
+  ['Punch or swing: light / heavy', 'Tap / hold left mouse', 'Tap / hold RT', 'Tap / hold Punch or Swing'],
+  ['Block, or turn a blow aside just before it lands', 'Hold right mouse', 'Hold LT', 'Hold Block'],
+  ['Take someone down from behind', 'Left mouse, close behind them', 'RT, close behind them', 'Take down'],
   ['Weapon wheel (opens unarmed too)', 'Hold Q, point with the mouse, then release', 'Hold LB, point with the right stick, then release', 'Tap Gear, then a weapon'],
   ['Last weapon / next weapon / reload', 'Tap Q / mouse wheel or 1–8 / R', 'LB or RB / X', 'Gear / Reload'],
   // Brett's street guns, smoke and fire (local-crime.js KEYS) answer the keyboard only.
@@ -309,7 +312,7 @@ export class RoamHud {
       this.driftSub = h('span', { style: 'opacity:.78;margin-left:.5em;font-size:.86em' });
       this.driftBar = h('i', { style: 'position:absolute;left:0;bottom:0;height:2px;width:100%;transform-origin:left;background:currentColor;opacity:.7' });
       this.drift = h('div', { class: 'rh-drift',
-        style: 'position:relative;display:inline-block;margin-top:4px;padding:2px 8px 4px;border-radius:6px;background:rgba(10,14,20,.55);'
+        style: 'position:relative;display:inline-block;width:max-content;min-width:100%;box-sizing:border-box;margin-top:4px;padding:2px 8px 4px;border-radius:6px;background:rgba(10,14,20,.55);'
           + 'font:600 13px/1.3 system-ui,sans-serif;pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums' },
         this.driftText, this.driftSub, this.driftBar);
       this.speed.after(this.drift);
@@ -434,14 +437,16 @@ export class RoamHud {
     this.weapon.classList.toggle('reloading', !!w.reloading);
   }
 
-  /** Crosshair: 'off', 'dot' (a gun drawn) or 'aim' (aiming), opened up by `spread` (radians). */
-  setCrosshair(mode, spread = 0) {
-    if (this.crossMode === mode && this.crossSpread === spread) return;
+  /** Crosshair: 'off', 'dot' (a gun drawn) or 'aim' (aiming), open by `gap` px; `blocked`: a corner beside the player stops the round first. */
+  setCrosshair(mode, gap = 4, blocked = false) {
+    if (this.crossMode === mode && this.crossGap === gap && this.crossBlocked === blocked) return;
     this.crossMode = mode;
-    this.crossSpread = spread;
+    this.crossGap = gap;
+    this.crossBlocked = blocked;
     this.cross.hidden = mode === 'off';
     this.cross.classList.toggle('aim', mode === 'aim');
-    this.cross.style.setProperty('--gap', `${Math.round(4 + spread * 260)}px`);
+    this.cross.classList.toggle('blocked', !!blocked);
+    this.cross.style.setProperty('--gap', `${gap}px`);
   }
 
   /** Soft edge tint, weighted toward the side of the incoming impact. */
@@ -977,6 +982,7 @@ body.touch .rh-wslots { display: none; }
 .rh-cross i:nth-child(1) { bottom: var(--gap); } .rh-cross i:nth-child(2) { top: var(--gap); }
 .rh-cross i:nth-child(3) { right: var(--gap); } .rh-cross i:nth-child(4) { left: var(--gap); }
 .rh-cross:not(.aim) i { opacity: .55; }
+.rh-cross.blocked i { background: #ff5a6a; opacity: .7; }
 .rh-hurt { position: absolute; inset: 0; opacity: 0; pointer-events: none;
   background: radial-gradient(ellipse 76% 76% at var(--x,50%) var(--y,50%), transparent 51%, #9f1a1830 76%, #b0211bc9 105%, #58100e 124%); }
 .rh-hitmark { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; opacity: 0; }

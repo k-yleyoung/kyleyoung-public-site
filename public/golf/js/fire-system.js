@@ -526,7 +526,7 @@ export class FireSystem {
   }
 
   setPersonAlight(q, owner = null) {
-    if (q.state === 'gone') return;
+    if (q.child || q.state === 'gone') return;
     const f = this.people.get(q.id);
     if (f) { f.until = Math.max(f.until, this.time + SPREAD.personAlight); return; }
     this.people.set(q.id, { t: this.time, until: this.time + SPREAD.personAlight, owner });
@@ -1374,7 +1374,7 @@ export class FireSystem {
     }
     const host = this.roam.systems?.authority === 'host';
     for (const q of this.roam.systems?.peds?.peds ?? []) {
-      if (q.state === 'gone') continue;
+      if (q.child || q.state === 'gone') continue;
       const d = Math.hypot(q.x - x, q.z - z);
       if (d > radius || !canDamage(world, { x: q.x, z: q.z })) continue;
       if (d < radius * 0.5) this.setPersonAlight(q, owner);

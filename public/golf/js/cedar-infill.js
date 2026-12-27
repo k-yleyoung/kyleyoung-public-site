@@ -149,9 +149,10 @@ function outer(id,at,roofColour,add,wallColour='#c2c4bc'){
     wall2:null,garage:{type:'none',doors:0},porch:'none',shutters:null,shrubs:'none',bay:'none',details:[]},
     fit:{blankFaces:['front','left','right','back']},add});
 }
-outer(43,[-431,-1021.4],'#d8d9d6',[
-  door(.5,white,1.52),lamp(.538),...facing('back',garage(.194,4.58,white),garage(.395,4.58,white),
-    garage(.612,4.58,white),door(.765,cream,1.51),sash(.884,1.27,null,1.18,.68),drain(.012),drain(.988))]);
+// Route 14 measured this long stable's outline, walls and colours from photo 5714. Only what that photo cannot show comes
+// from here: the far side, and the gravel yard and drive seen from the air.
+items.set(43,{at:[-403.81,-1022.03],aerial:true,views:[],add:[...facing('back',garage(.194,4.58,white),garage(.395,4.58,white),
+    garage(.612,4.58,white),door(.765,cream,1.51),sash(.884,1.27,null,1.18,.68),drain(.012),drain(.988))]});
 outer(53,[-498.2,-1009.3],'#536465',[
   ...facing('right',door(.485,cream),lamp(.54),garage(.232,4.18,offWhite),sash(.711,1.4),drain(.94)),
   ...[.132,.275,.524,.796].map(u=>sash(u,1.21,null,.92,1.1))]);
