@@ -44,10 +44,15 @@ export function streetWeatherAt(seconds, out = {}) {
 /**
  * The town's forecast (Kyle, 27 Dec 2026: "just make it really nice weather"). Most days are fine: an open sky that a few
  * light clouds cross, dry streets, a light breeze. The shower above still passes, whole and unchanged, in the last of
- * every SHOWER_EVERY weather cycles, so a session begins with four fine ones. Day and night keep their clock.
+ * every SHOWER_EVERY weather cycles, so a session begins with four fine ones.
+ *
+ * The night is short (Kyle the same day: "Shorter nights"): the sun sets from half past nine to eleven and rises from
+ * one to half past two on the town's clock (noon is t = 0, an hour 40 s), so it is dark for about two minutes of the
+ * sixteen. Only the light changes: the clock, the bells, the trains and how busy the streets are keep their hours.
  */
 export const SHOWER_EVERY = 5;
 export const FAIR_CLOUD = 0.1; // the share of the shower's cloud that crosses a fine day
+export const SHORT_NIGHT = Object.freeze({ dusk: Object.freeze([380, 440]), dawn: Object.freeze([520, 580]) });
 
 /** True while the forecast's own sky stands: no shower is building, falling or drying. */
 export function fineWeatherAt(seconds) {
@@ -57,6 +62,9 @@ export function fineWeatherAt(seconds) {
 
 export function townWeatherAt(seconds, out = {}) {
   streetWeatherAt(seconds, out);
+  const sunClock = out.time % DAY_CYCLE;
+  out.night = smooth(sunClock, ...SHORT_NIGHT.dusk) * (1 - smooth(sunClock, ...SHORT_NIGHT.dawn));
+  out.twilight = 4 * out.night * (1 - out.night);
   if (!fineWeatherAt(out.time)) return out;
   out.cloud *= FAIR_CLOUD;
   out.rain = 0;

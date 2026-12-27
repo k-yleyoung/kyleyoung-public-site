@@ -176,6 +176,7 @@ export const UTILITY_SURVEY = [
   [6389, 858.47, -2192.28, 213, '0'], [6391, 891.99, -2243.91, 213, '0'], [6393, 959.81, -2346.38, 214, '0'], [6394, 993.04, -2396.39, 34, '0'],
   [6397, 1071.6, -2514.5, 213, '0'], [6511, 1051.38, -2484.04, 295, '0'], [6402, 1299.79, -2067.92, 359, '0'], [6407, 1297.26, -2186.45, 179, '0'],
   [6398, 1303.1, -1947.5, 0, '0'],
+  [5684, 853.4, 3768.2, 218, '0'],
 ];
 
 // Areas with no street poles at all, whatever the streets around them show: [minX, minZ, maxX, maxZ].
@@ -183,7 +184,7 @@ export const UTILITY_SURVEY = [
 // (photos 418, 1337, 2156, 2174, 2178, 2183). On Calhoun the line comes in from the east as far as Elm (4769).
 export const NO_LINE_AREAS = [
   [135, 1530, 345, 1556], [135, 1556, 360, 2045],
-  [-670, -1108, -340, -1086], // Highway 190 beside Mohawk Road: the line stands between the two, along Mohawk (6014 to 6021)
+  [-840, -1108, -340, -1079], // Highway 190 beside Mohawk Road: the line stands between the two, along Mohawk (6014 to 6021), and further west there is none (5985, 6123, 6125)
 ];
 
 // Photos with no pole within 25 m of the camera, where the plan would stand one: [photo, x, z, view bearing].
@@ -195,6 +196,7 @@ export const CLEAR_VIEWS = [
   [1771, 208.15, 3483.65, 70], [2677, 921.39, 1119.18, 41], [2698, 1003.36, 1228.56, 229],
   [2778, 992.86, 1741.02, 143], [3046, 694.23, 2237.62, 114], [3648, 680.4, -1618.49, 219],
   [5058, -137.12, 1800.53, 218], [5067, 1095.03, 1087.56, 67], [5359, 352.48, 2418.56, 313],
+  [1508, -471.6, 3488.4, 17], [1805, 848.4, 3737.4, 288], [5360, -269.1, 1994.2, 42],
   [5470, -1178.66, -245.07, 356], [5482, -557.31, 196.9, 122], [5579, 567.54, 180.56, 48],
 ];
 

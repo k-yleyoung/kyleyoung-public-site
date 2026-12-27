@@ -4,7 +4,7 @@
 //   node --import ./tests/golf/three-register.mjs tools/golf/service-spots.mjs [--write]
 import { readFile, writeFile } from 'node:fs/promises';
 import { GeoBuffer, MAT, buildBuilding } from '../../public/golf/js/houses.js';
-import { SERVICE_TRIANGLES, SPOT, serviceEntry } from '../../public/golf/js/service-drops.js';
+import { SPOT, drawServiceEntry, serviceEntry } from '../../public/golf/js/service-drops.js';
 import { planStreets } from '../../public/golf/js/streetkit.js';
 import { poleAttachments } from '../../public/golf/js/utility-lines.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
@@ -67,7 +67,7 @@ for (let round = 0; round <= LAST; round++) {
     if (!e) continue;
     served++;
     const buf = mesh(b);
-    const end = buf.idx.length - 3 * (e.meter ? SERVICE_TRIANGLES : 18), foot = ground(e.x, e.z);
+    const end = buf.idx.length - 3 * drawServiceEntry(new GeoBuffer(), e, ground, MAT), foot = ground(e.x, e.z);
     if ([1.15, 1.6, 2.05].some(h => { const at = behind(buf, end, e, foot + h); return openings.has(at.mat) || at.off > 0.16; })) { bad.push(b.id); continue; }
     // The wire as drawn, up to half a metre before its mast.
     const pole = from.get(`${e.x},${e.z}`);

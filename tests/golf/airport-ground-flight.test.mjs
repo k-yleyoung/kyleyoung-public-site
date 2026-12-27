@@ -10,6 +10,7 @@ import { byId, rowBays, toWorld } from '../../public/golf/js/airport-buildings-d
 import { runwayFrame } from '../../public/golf/js/airport-ground-layout.js';
 import { crashLoads, crashProbe, fuelBlast, planeMass, roofAt, thrownClear } from '../../public/golf/js/airport-ground-crash.js';
 import { FlightFx } from '../../public/golf/js/airport-ground-flightfx.js';
+import { EffectParticles } from '../../public/golf/js/effect-particles.js';
 import { bindDestruction, onDestruct } from '../../public/golf/js/destruct-state.js';
 import { paintedWorld, building, rect } from './vehicle-helpers.mjs';
 import { seeded } from './drive-helpers.mjs';
@@ -161,29 +162,32 @@ test('a crash breaks the wall it hits and sets off the fuel through the shared d
 
 test('ground effects: the engine catch coughs exhaust, the prop wash blows dust, touchdown smokes both tyres', () => {
   const scene = new Scene();
-  const fx = new FlightFx(scene, null);
-  assert.ok(scene.getObjectByName('flight ground effects'));
+  const town = () => { const P = new EffectParticles('high'); return { time: 0, combatFx: { outdoors: P }, live() { return P.alive(this.time); }, dispose: () => P.dispose() }; };
+  const here = town(), fx = new FlightFx(scene, null, here);
+  assert.equal(scene.children.length, 0, 'nothing of its own to draw');
   const env = { groundAt: () => 236, paved: () => false, night: 0, viewport: 800 };
   const f = hangarFlight();
-  for (let t = 0; t < ENGINE_START.catch - 0.1; t += 1 / 60) { fly(f, 1 / 60, {}); fx.update(1 / 60, f, sky, env); }
-  assert.equal(fx.stats().live, 0, 'nothing before the engine catches');
-  for (let t = 0; t < 0.3; t += 1 / 60) { fly(f, 1 / 60, {}); fx.update(1 / 60, f, sky, env); }
-  const puff = fx.stats().live;
+  const run = (seconds, state, step = () => {}) => { for (let t = 0; t < seconds; t += 1 / 60) { here.time += 1 / 60; step(); fx.update(1 / 60, state, sky, env); } };
+  run(ENGINE_START.catch - 0.1, f, () => fly(f, 1 / 60, {}));
+  assert.equal(here.live(), 0, 'nothing before the engine catches');
+  run(0.3, f, () => fly(f, 1 / 60, {}));
+  const puff = here.live();
   assert.ok(puff >= 14, String(puff));
   // takeoff roll at full power on grass-side dust
   const roll = { ...takeoff(sky), engine: 1 };
-  for (let t = 0; t < 1; t += 1 / 60) { fly(roll, 1 / 60, {}); fx.update(1 / 60, roll, sky, env); }
-  assert.ok(fx.stats().live > puff, 'prop wash');
+  run(1, roll, () => fly(roll, 1 / 60, {}));
+  assert.ok(here.live() > puff, 'prop wash');
   // touchdown from final
-  const fresh = new FlightFx(new Scene(), null);
+  const there = town(), fresh = new FlightFx(new Scene(), null, there);
   const landing = { ...takeoff(sky), phase: 'final', speed: 40, altitude: 0.5 };
   fresh.update(1 / 60, landing, sky, env);
   landing.phase = 'brake';
   fresh.update(1 / 60, landing, sky, env);
-  assert.ok(fresh.stats().live >= 18, String(fresh.stats().live));
-  for (let t = 0; t < 4; t += 1 / 30) fresh.update(1 / 30, { ...landing, phase: 'parked', power: 0, engine: 0 }, sky, env);
-  assert.equal(fresh.stats().live, 0, 'the smoke clears');
+  assert.ok(there.live() >= 18, String(there.live()));
+  for (let t = 0; t < 4; t += 1 / 30) { there.time += 1 / 30; fresh.update(1 / 30, { ...landing, phase: 'parked', power: 0, engine: 0 }, sky, env); }
+  assert.equal(there.live(), 0, 'the smoke clears');
   fx.dispose();
   fresh.dispose();
-  assert.equal(scene.getObjectByName('flight ground effects'), undefined);
+  here.dispose(); there.dispose();
+  new FlightFx(scene).tyreSmoke(landing, sky, 0, 1, 1, 1, 4, 1); // without a town: nothing, and no error
 });

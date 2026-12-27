@@ -87,7 +87,7 @@ export class InteriorFray {
     this.called = false;
     this.firstAlarm = -1;
     this.music = 1;
-    this.fx = new InteriorFx(group, { floorAt: env.floorAt, height: layout.height ?? 3 });
+    this.fx = new InteriorFx(group, { floorAt: env.floorAt, height: layout.height ?? 3, particles: () => this.r.combatFx?.indoors ?? null });
     this.gore = typeof gore.HitEffects === 'function'
       ? new gore.HitEffects(group, (x, z) => env.floorAt(x, z), { people: this.r.interiorPeople, cast: (ro, rd, max) => castInterior(layout, ro, rd, max),
         walkers: () => this.crowd?.people, player: () => this.r.avatar }) : null; // blood on walls, counters and glass; wounds; prints (hit-effects.js)

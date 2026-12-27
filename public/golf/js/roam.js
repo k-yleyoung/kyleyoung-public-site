@@ -36,6 +36,7 @@ import { HomeLife } from './home-life.js';
 import { DEMO_ID } from './town-progress.js';
 import { StreetJobs } from './street-jobs-view.js';
 import { RoadsideAssist } from './roadside-assist-view.js';
+import { StreetEvents } from './street-events-view.js';
 import { SURFACE, graphicsQuality, saveGraphicsQuality } from './config.js';
 import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR, bodyHeight, struckByVehicle } from './avatar.js';
 import { footCamera, footInput, moveLabels } from './foot-moves.js';
@@ -79,6 +80,8 @@ import { finish } from './stream-work.js';
 import { automaticHeadlights, blendStreetWeather, streetWeatherAt, townWeatherAt, DAY_CYCLE } from './street-weather.js';
 import { createFray, disposeInterior, interiorRemote, interiorSteps, loadRooms, roomsReady } from './rooms.js';
 import { CrashEffects } from './crash-effects.js';
+import { WheelDust } from './wheel-dust.js';
+import { WaterFx } from './water-fx.js';
 import { HitEffects } from './hit-effects.js';
 import { Arrival } from './arrival.js';
 import { CombatFx } from './combat-fx.js';
@@ -426,6 +429,7 @@ export class Roam {
     this.flight = new RiverAir(this);
     this.streetJobs = new StreetJobs(this);
     this.roadside = new RoadsideAssist(this);
+    this.streetEvents = new StreetEvents(this);
     yield;
     try { this.destruct = new DestructionView(this); } catch (err) { console.error('Destruction is off:', err); } // destruct-view.js
     if (this.destruct) this.systems.traffic.setBreakables((v) => this.destruct.near(v)); // traffic and police cars too
@@ -656,7 +660,7 @@ export class Roam {
     }
     intent.weight = bikeWeight({ keys: input.keys, pad, touch });
     this.input.golfPad = golf && this.device === 'pad' ? pad : null;
-    if (!golf) this.together?.view?.take(intent, pressed, touch); // together-view.js: the row of emotes
+    if (!golf) this.together?.view?.take(intent, pressed, touch, padPressed); // together-view.js: the row of emotes
     const phoned = this.phone?.intent(intent, { pad, padPressed, dt }); // phone-system.js: out in hand, or held D-pad up
     if (phoned) return phoned;
     if (this.boat?.active || this.flight?.active) return intent;
@@ -748,6 +752,7 @@ export class Roam {
     this.stepCircuit(dt);
     this.streetJobs?.step(dt);
     this.roadside?.step(dt);
+    this.streetEvents?.step(dt); // street-events-view.js: random moments on the street
     this.blaze?.step(dt);
     this.trains?.step(dt); // train-roam.js: scheduled trains, crossings, riders, train collisions
     this.sweepVehicles(dt);
@@ -942,7 +947,7 @@ export class Roam {
         // Thrown: up and along the car's path, the harder the hit the further.
         if (q) (this.flung ??= new Map()).set(q.id, { t: this.time, up: 2.5 + h.speed * .3,
           vx: (h.dir?.[0] ?? 0) * h.speed * .85, vz: (h.dir?.[1] ?? 0) * h.speed * .85, at: this.time });
-        this.reportHeat(h.speed >= 12 ? 'kill' : 'hitPed');
+        if (h.speed >= 12 || !this.streetEvents?.culprit(h.id)) this.reportHeat(h.speed >= 12 ? 'kill' : 'hitPed');
         // Contract fields (kind, damage, weapon, point, from) plus the collision details.
         this.emit('hit', { by: 'me', target: 'ped', id: h.id, speed: h.speed, vehicleId: v.id,
           kind: 'ped', damage: vehicleHitDamage(h.speed), weapon: 'vehicle', point, from, intense: h.speed >= 12 });
@@ -1139,10 +1144,13 @@ export class Roam {
       return water && water.level > height ? null : height;
     }, { host: this });
     this.systems.peds.hurtOf = (q) => this.hitEffects.hurtOf(q); // wounded pedestrians limp (peds.js)
-    this.crashEffects = new CrashEffects(g, surfaceHeight);
+    this.crashEffects = new CrashEffects(() => this.combatFx.outdoors, surfaceHeight);
     Object.assign(this.vviews, { groundAt: surfaceHeight, wallAt: (x, z) => !!this.world.buildingAt(x, z) }); // wheels that come off
     // Muzzle flash, smoke, tracers, casings, bullet impacts, recoil and gun sounds (combat-fx.js).
-    this.combatFx = new CombatFx(g, { world: this.world, floorAt: surfaceHeight, sound: () => this.game?.sound });
+    this.combatFx = new CombatFx(g, { world: this.world, floorAt: surfaceHeight, sound: () => this.game?.sound, tier: this.tier, lamps: this.view?.textures?.weatherUniforms });
+    this.vviews.effects = () => this.combatFx.outdoors; // what cars smoke and strike goes into the same particles
+    this.vviews.dust = this.tireTrails.dust = new WheelDust(this.world, this.vviews.effects);
+    this.waterFx = new WaterFx(this);
     this.scene.add(g);
     this.combatGroup = g;
   }
@@ -1420,7 +1428,7 @@ export class Roam {
       gunplay.recordHit(this.pedHits, h.id, h.part, from, h.point, this.time);
       kill = r.kill;
       if (kill) this.adrenalineHeal(12);
-      this.reportHeat(kill ? 'kill' : 'hitPed');
+      if (kill || !this.streetEvents?.culprit(h.id)) this.reportHeat(kill ? 'kill' : 'hitPed'); // stopping a thief is no crime
     } else if (!remote && h.kind === 'vehicle') {
       let v = this.vehicles.get(h.id) ?? this.systems.police.units.find((u) => u.id === h.id)?.vehicle ?? null;
       // A shot traffic car's driver reacts and only a car shot to a wreck is taken over (only the host owns traffic).
@@ -1532,11 +1540,26 @@ export class Roam {
     }
   }
 
+  /** Sky light, wind and fog on smoke and dust (effect-particles.js surroundings). */
+  effectLight() {
+    const w = this.visibleWeather, around = this.effectAround ??= {};
+    around.night = w?.night ?? 0; around.windX = w?.windX ?? 0; around.windZ = w?.windZ ?? 0; around.cloud = w?.cloud ?? 0;
+    around.sky = this.view?.textures?.weatherUniforms; around.fog = this.scene?.fog; around.camera = this.camera; around.height = this.drawnHeight;
+    return around;
+  }
+
+  /** The shared particles in a frame that is not the town's own: out on the water or in the air. */
+  awayEffects(scene) {
+    const P = this.combatFx.outdoors;
+    if (P.mesh.parent !== scene) scene.add(P.mesh);
+    P.surroundings(this.effectLight());
+    P.update(this.time, this.camera);
+  }
+
   /** Crates, tracers and muzzle flashes. */
   renderCombat() {
     this.arms?.frame(); // grenades, gas, the armour bar, the scope
     this.hitEffects.draw(this.time);
-    this.crashEffects.draw(this.time);
     const inside = this.player.mode === 'interior';
     this.combatGroup.visible = !inside;
     if (inside) return;
@@ -1549,6 +1572,8 @@ export class Roam {
       m.userData.crate.position.y = 0.75 + Math.sin(this.time * 2 + k) * 0.1;
       m.userData.crate.rotation.y = this.time * 1.1 + k;
     });
+    this.waterFx.update();
+    if (this.combatFx.outdoors.mesh.parent !== this.combatGroup) this.combatGroup.add(this.combatFx.outdoors.mesh); // back from awayEffects
     gunplay.frameGunfire(this);
     this.chase?.render();
   }
@@ -2020,7 +2045,7 @@ export class Roam {
     else navigation = this.town?.atlas.routeFor(this.player, guideTo);
     const [dx, dz] = gate.forward;
     const direction = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'east' : 'west') : (dz > 0 ? 'south' : 'north');
-    const text = staged
+    const text = run.off ? 'Get back on the motorcycle · ' + Math.ceil(run.off.left) + ' s' : staged
       ? (car ? 'Cross START heading ' + direction + '.' : 'Get behind the wheel of a road vehicle.')
       : missed ? 'Return to the approach side of the gate.'
       : run.next === run.plan.gates.length - 1 ? 'Cross FINISH heading ' + direction + '.'
@@ -2159,6 +2184,7 @@ export class Roam {
     if (plane) out.push(plane);
     if (this.town?.parkPassport) out.push(...this.town.parkPassport.nearby(p));
     if (this.roadside) out.push(...this.roadside.candidates());
+    if (this.streetEvents) out.push(...this.streetEvents.candidates());
     if (this.trains) out.push(...this.trains.candidates()); // train-roam.js: climb on, climb down, take the controls
     if (this.homes) out.push(...this.homes.candidates()); // home-life.js
     const job = this.firstTeeCandidate();
@@ -2221,6 +2247,7 @@ export class Roam {
     else if (t.kind === 'plane') this.flight?.board();
     else if (t.kind === 'postcard') this.postcards.interact();
     else if (t.kind === 'roadside') this.roadside?.interact(t.id);
+    else if (t.kind === 'street-event') this.streetEvents.interact();
     else if (t.kind === 'train') this.trains?.interact(t.target); // train-roam.js
     else if (t.kind === 'register') this.startRegister();
     else if (t.kind === 'armory') this.openArmory();
@@ -2636,7 +2663,7 @@ export class Roam {
       this.touch?.release();
       this.neighbor.cancel();
       this.hud.showPause({ comfort:this.comfort, favorites:this.neighbor.favorites(this), sky:this.sky, quality: graphicsQuality(this.tier), sound: this.game.settings?.sound !== false, jobActive: this.teeFavor?.active,
-        radio: this.town?.radioCar(), streetJobs: this.streetJobs?.available, circuit: this.circuit, device: this.device, position: this.focusXZ(),
+        radio: this.town?.radioCar(), streetJobs: this.streetJobs?.available, circuit: this.circuit, racing: this.together?.race.racing, device: this.device, position: this.focusXZ(),
         heading: this.myVehicle()?.heading ?? this.player.heading,
         job: this.streetJobs?.objective() ?? this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective(),
         name: this.player.name, online: this.net?.online ? this.net.remotes().length + 1 : 0 });
@@ -2702,6 +2729,8 @@ export class Roam {
     this.net?.context(ctx); // other players (roam-net.js)
     if (authoritative) this.ems?.context(ctx); // ems-system.js: ambulances and the cab, sirens that clear the road
     if (authoritative) this.blaze?.context?.(ctx); // fire-system.js: fire engines, sirens that clear the road
+    if (authoritative) this.together?.race.context(ctx); // street-race.js: rivals, and horns that clear the road
+    if (authoritative) this.streetEvents?.context(ctx); // a car the police are after
     return ctx;
   }
 
@@ -2995,7 +3024,7 @@ export class Roam {
     this.view.setWeather?.(weather, mode === 'golf', this.camera.position);
     this.cockpit.setCloud(weather.cloud, weather.night);
     if (!this.weatherEffects && (weather.rain > 0.02 || weather.wetness > 0.1)) {
-      this.weatherEffects = new StreetWeatherEffects(this.scene, this.tier, this.world, this.view.textures?.weatherUniforms);
+      this.weatherEffects = new StreetWeatherEffects(this.scene, this.tier, this.world, this.view.textures?.weatherUniforms, this.vviews.effects);
     }
     if (!this.weatherEffects) return;
     Object.assign(this.weatherFrame, weather);
@@ -3063,7 +3092,9 @@ export class Roam {
     const help = jobVisible && (!mainJob || mainJob.personalRoute) ? this.roadside?.objective() : null;
     const first = !mainJob && jobVisible ? this.firstTeeObjective() : null;
     const atBoard = first && !this.teeFavor.unlocked && first.distance < 10 && this.target?.kind !== 'roadside';
-    const job = help && ((!mainJob && !atBoard) || help.active || help.result) ? help : mainJob ?? first;
+    const event = jobVisible ? this.streetEvents?.objective() : null;
+    const job = event && (event.active || event.result || !mainJob) ? event
+      : help && ((!mainJob && !atBoard) || help.active || help.result) ? help : mainJob ?? first;
     this.updateHud(dt, job);
     const a = this.avatar;
     const look = this.cityLook;
@@ -3097,6 +3128,7 @@ export class Roam {
       inside.visitors?.draw(ip, a, contact, live ? dt : 0, this.reducedMotion?.matches);
       (inside.fray ??= createFray(this, inside)).frame(dt, live); // indoor gunfights and reactions (interior-fray.js)
       ip.end();
+      this.waterFx.update();
       gunplay.frameGunfire(this, inside);
       if (this.interiorWarmup?.show(inside.group) === false) return; // its programs are linking: the street stays on screen meanwhile
       if (this.interiorWarmup?.door) this.interiorWarmup.opening(); // the lift's next floor
@@ -3189,6 +3221,7 @@ export class Roam {
     }
     this.streetJobs?.render(people, fx, fz, jobVisible, v);
     this.roadside?.render(people, fx, fz, jobVisible);
+    this.streetEvents?.render(people, fx, fz, jobVisible);
     drawRiders(this, people, fx, fz);
     this.emit('draw-people', people); // other players (roam-net.js)
     gunplay.drawDrops(this, people);
@@ -3196,6 +3229,7 @@ export class Roam {
     // Vehicles.
     const vv = this.vviews;
     const tower = this.local?.extras?.tower;
+    vv.dust?.weather(this.time, this.systems.weather.wetness, this.roadSnow);
     vv.begin(this.camera.position, this.camera.quaternion, tower?.open ? tower.previewId : v?.id, inView);
     this.parkedFleet?.update(fx, fz);
     this.parkedFleet?.show(inView);

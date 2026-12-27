@@ -194,3 +194,17 @@ test('windshield rain and wipers use one overlay only during a shower', () => {
   assert.equal(window.mesh.visible, false);
   window.dispose();
 });
+
+test('drops run down a slow windshield and up a fast one, and never twice down the same path between two wipes', () => {
+  const window = buildRainWindshield([-1, 0.82, -0.42, 1.4, 0.80, 0.65]), u = window.mesh.material.uniforms, dusk = new THREE.Color(0.3, 0.2, 0.1);
+  let t = 5;
+  const drive = (speed, seconds) => { const from = u.uRun.value; for (const end = t + seconds; t < end; t += 1 / 60) window.update({ time: t, rain: 0.8, horizon: dusk }, speed); return u.uRun.value - from; };
+  assert.ok(drive(0, 2) > 0.1 && u.uTail.value === 1);
+  assert.ok(drive(30, 2) < -0.3 && u.uTail.value === -1);
+  assert.ok(u.uPass.value >= 2, 'every pass of the blades leaves other beads');
+  assert.ok(u.uHorizon.value.equals(dusk));
+  const still = u.uRun.value;
+  window.update({ time: t + 0.05, rain: 0.8, reducedMotion: true }, 30);
+  assert.equal(u.uRun.value, still);
+  window.dispose();
+});

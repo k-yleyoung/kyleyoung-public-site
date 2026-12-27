@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { TireHaze } from './tire-haze.js';
 import { SURFACE } from './config.js';
 
 export const TIRE_TRAIL_SECONDS = 32;
@@ -16,6 +15,9 @@ function skidStrength(v) {
   return Math.max(launch, clamp01(Math.max((Math.abs(v.slip ?? 0) - 0.07) * 3.3, ((v.rearLock ?? 0) - 0.28) * 0.73)) *
     clamp01((speed - 4.8) / 4));
 }
+
+/** Where both rear tyres touched: left and right edge of each, and whether it was on pavement. */
+const sample = () => ({ id: null, x: 0, z: 0, time: 0, strength: 0, along: 0, points: new Float32Array(12), paved: [false, false] });
 
 /** Fading rubber and snow impressions follow both rear wheels in one bounded batch. */
 export class TireTrails {
@@ -85,8 +87,10 @@ export class TireTrails {
     this.mesh.name = 'Tire trails';
     this.mesh.visible = false;
     this.mesh.frustumCulled = false;
-    this.haze = new TireHaze(material.uniforms.uTime,capacity < 100 ? 32 : 64);
-    this.mesh.add(this.haze.mesh);
+    /** What sliding tyres raise (wheel-dust.js). */
+    this.dust = null;
+    this.prior = null;
+    this.samples = [sample(), sample()]; // the last one and the next, taking turns
   }
 
   observe(v, time, snow = 0, wetness = 0) {
@@ -94,7 +98,9 @@ export class TireTrails {
     const packed = snow > .035 && Math.hypot(v.speed, v.lat ?? 0) > .25;
     // Negative strength tags compacted snow without a second set of meshes.
     const strength = packed ? -(.73 + .27 * skidStrength(v)) : skidStrength(v);
-    if (wheels?.length !== 2 || Math.abs(strength) < 0.06) {
+    const slides = wheels?.length > 0 && Math.abs(strength) >= 0.06;
+    if (slides && !packed) this.dust?.skid(v, wheels, time, strength, wetness, snow);
+    if (!slides || wheels.length !== 2) { // a motorcycle smokes, but draws no pair of lines
       this.prior = null;
       return;
     }
@@ -106,39 +112,38 @@ export class TireTrails {
 
     const c = Math.cos(v.heading);
     const s = Math.sin(v.heading);
-    const points = wheels.map((wheel) => {
+    const next = this.samples[prior === this.samples[0] ? 1 : 0];
+    for (let i = 0; i < 2; i++) {
+      const wheel = wheels[i];
       const x = v.x + wheel.x * c - wheel.z * s;
       const z = v.z + wheel.x * s + wheel.z * c;
       const surface = this.world.streetSurfaceAt?.(x, z) ?? this.world.surfaceAt(x, z);
-      if (surface !== SURFACE.ROAD && surface !== SURFACE.PATH) return null;
+      next.paved[i] = surface === SURFACE.ROAD || surface === SURFACE.PATH;
+      if (!next.paved[i]) continue;
       const width = packed ? Math.min(.177, wheel.w * .68) : Math.min(0.115, wheel.w * 0.41);
-      return [-1, 1].map(side => {
-        const px = x + side * c * width;
-        const pz = z + side * s * width;
-        return [px, this.world.heightAt(px, pz, v.y) + 0.082, pz];
-      });
-    });
-    const along = continuous && packed ? prior.along + distance : 0;
-    if (continuous && points.some((point, i) => point && prior.points[i])) {
-      this.write(prior, points, time, strength, along);
-      if (!packed) this.haze.emit(points,v,time,strength,wetness);
+      for (let side = 0; side < 2; side++) {
+        const o = i * 6 + side * 3, out = side ? width : -width;
+        const px = x + out * c, pz = z + out * s;
+        next.points[o] = px; next.points[o + 1] = this.world.heightAt(px, pz, v.y) + 0.082; next.points[o + 2] = pz;
+      }
     }
-    this.prior = { id: v.id, x: v.x, z: v.z, time, strength, points, along };
+    next.along = continuous && packed ? prior.along + distance : 0;
+    next.id = v.id; next.x = v.x; next.z = v.z; next.time = time; next.strength = strength;
+    if (continuous && ((next.paved[0] && prior.paved[0]) || (next.paved[1] && prior.paved[1]))) this.write(prior, next, time);
+    this.prior = next;
   }
 
-  write(prior, points, time, strength, along) {
-    const offset = this.next * VERTICES_PER_SLOT;
+  write(prior, next, time) {
+    const offset = this.next * VERTICES_PER_SLOT, { strength } = next;
     for (let wheel = 0; wheel < 2; wheel++) {
-      const previous = prior.points[wheel];
-      const point = points[wheel];
-      const positions = previous && point ? [...previous, ...point] : null;
+      const paved = prior.paved[wheel] && next.paved[wheel];
       for (let i = 0; i < 6; i++) {
         const index = offset + wheel * 6 + i;
-        const corner = TRIANGLE_CORNERS[i];
-        if (positions) {
-          this.positions.setXYZ(index, ...positions[corner]);
-          this.marks.setXYZ(index, time, corner % 2 ? 1 : -1, corner < 2 ? prior.strength : strength);
-          if (strength < 0) this.tread.setX(index, corner < 2 ? prior.along : along);
+        const corner = TRIANGLE_CORNERS[i], from = corner < 2 ? prior : next, o = wheel * 6 + (corner % 2) * 3;
+        if (paved) {
+          this.positions.setXYZ(index, from.points[o], from.points[o + 1], from.points[o + 2]);
+          this.marks.setXYZ(index, time, corner % 2 ? 1 : -1, from.strength);
+          if (strength < 0) this.tread.setX(index, from.along);
         } else {
           this.positions.setXYZ(index, 0, 0, 0);
           this.marks.setXYZ(index, time, 0, 0);
@@ -160,7 +165,6 @@ export class TireTrails {
   }
 
   update(time, snow = 0) {
-    this.haze.update(time);
     this.mesh.visible = time - this.lastMark < TIRE_TRAIL_SECONDS;
     const { uTime, uSnow, uThaw } = this.mesh.material.uniforms;
     uTime.value = time;

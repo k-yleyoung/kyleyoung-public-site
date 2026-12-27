@@ -1,15 +1,17 @@
 // Breakage and gunfire effects inside an interior scene: glass shards and floor crumbs, bursting
-// bottles with liquid splashes and stains, stock knocked off shelves, sparks from screens and
-// light fixtures, plaster and wood debris, bullet holes and glass cracks, the muzzle-flash light
+// bottles with their stains, stock knocked off shelves, plaster and wood debris, bullet holes and
+// glass cracks, the muzzle-flash light (sparks, dust and splashes go to the room's particles, effect-particles.js)
 // and, when the gunfire effects (combat-fx.js) are not drawing indoors, a flash and tracer of our
 // own. Everything is pooled in fixed instanced batches owned by the interior's group, so it is
 // freed with the room; a frame only rewrites live instances.
 import * as THREE from 'three';
+import { FX } from './effect-particles.js';
+import { knockedDust, strikeSparks } from './effect-recipes.js';
 
-const SHARDS = 240, ITEMS = 72, SPARKS = 96, PUFFS = 48, HOLES = 128, CRACKS = 24, STAINS = 24, TRACERS = 10;
+const SHARDS = 240, ITEMS = 72, HOLES = 128, CRACKS = 24, STAINS = 24, TRACERS = 10;
 const GRAVITY = 9.81;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
-const _n = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _up = new THREE.Vector3(0, 1, 0), _c = new THREE.Color();
+const _n = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _c = new THREE.Color();
 const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 function canvasTexture(size, paint) {
@@ -116,47 +118,46 @@ function batch(geometry, material, count, name) {
   return mesh;
 }
 
-/** A pool of simple rigid bits (shards, items, sparks, puffs) with ballistic motion and a floor. */
+/** A pool of simple rigid bits (shards, items, chips) with ballistic motion and a floor. */
 class Bits {
   constructor(mesh, capacity) {
     this.mesh = mesh;
     this.cap = capacity;
     this.f = new Float32Array(capacity * 16); // x y z vx vy vz rx ry rz wx wy wz sx sy sz born
-    this.g = new Float32Array(capacity * 6); // life drag bounce rest(0/1) floor kind
+    this.g = new Float32Array(capacity * 5); // life drag bounce rest(0/1) floor
     this.n = 0;
     this.next = 0;
   }
 
-  spawn(x, y, z, vx, vy, vz, sx, sy, sz, born, life, color, { spin = 8, drag = 0.4, bounce = 0.3, floor = 0, kind = 0 } = {}) {
+  spawn(x, y, z, vx, vy, vz, sx, sy, sz, born, life, color, { spin = 8, drag = 0.4, bounce = 0.3, floor = 0 } = {}) {
     const i = this.n < this.cap ? this.n++ : (this.next = (this.next + 1) % this.cap);
-    const f = this.f, o = i * 16, g = this.g, q = i * 6;
+    const f = this.f, o = i * 16, g = this.g, q = i * 5;
     f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = vx; f[o + 4] = vy; f[o + 5] = vz;
     f[o + 6] = Math.random() * 6; f[o + 7] = Math.random() * 6; f[o + 8] = Math.random() * 6;
     f[o + 9] = (Math.random() - 0.5) * spin; f[o + 10] = (Math.random() - 0.5) * spin; f[o + 11] = (Math.random() - 0.5) * spin;
     f[o + 12] = sx; f[o + 13] = sy; f[o + 14] = sz; f[o + 15] = born;
-    g[q] = life; g[q + 1] = drag; g[q + 2] = bounce; g[q + 3] = 0; g[q + 4] = floor; g[q + 5] = kind;
+    g[q] = life; g[q + 1] = drag; g[q + 2] = bounce; g[q + 3] = 0; g[q + 4] = floor;
     this.mesh.setColorAt(i, color);
     this.mesh.instanceColor.needsUpdate = true;
     return i;
   }
 
-  step(dt, time, floorAt, { shrink = 0, face = null, stretch = false } = {}) {
+  step(dt, time, floorAt, shrink = 0) {
     const { f, g, mesh } = this;
     let any = false;
     for (let i = 0; i < this.n; i++) {
-      const o = i * 16, q = i * 6;
+      const o = i * 16, q = i * 5;
       const age = time - f[o + 15], life = g[q];
       if (age > life || age < 0) { mesh.setMatrixAt(i, HIDE); continue; }
       any = true;
       if (!g[q + 3] && dt > 0) {
         const drag = Math.exp(-g[q + 1] * dt);
         f[o + 3] *= drag; f[o + 5] *= drag;
-        // Puffs drift up and slow down; everything else falls.
-        f[o + 4] = g[q + 5] === 2 ? f[o + 4] * drag + 0.25 * dt : f[o + 4] * drag - GRAVITY * dt;
+        f[o + 4] = f[o + 4] * drag - GRAVITY * dt;
         f[o] += f[o + 3] * dt; f[o + 1] += f[o + 4] * dt; f[o + 2] += f[o + 5] * dt;
         f[o + 6] += f[o + 9] * dt; f[o + 7] += f[o + 10] * dt; f[o + 8] += f[o + 11] * dt;
         const floor = g[q + 4] + (floorAt ? floorAt(f[o], f[o + 2]) : 0) + f[o + 13] * 0.5;
-        if (f[o + 1] < floor && g[q + 5] !== 2) {
+        if (f[o + 1] < floor) {
           f[o + 1] = floor;
           if (f[o + 4] < -0.9 && g[q + 2] > 0) {
             f[o + 4] *= -g[q + 2]; f[o + 3] *= 0.55; f[o + 5] *= 0.55;
@@ -170,17 +171,8 @@ class Bits {
         }
       }
       const fade = shrink > 0 ? Math.max(0, Math.min(1, (life - age) / shrink)) : 1;
-      let sx = f[o + 12] * fade, sy = f[o + 13] * fade, sz = f[o + 14] * fade;
-      if (face) {
-        _q.copy(face);
-        if (g[q + 5] === 2) { const grow = 1 + age * 2.2; sx *= grow; sy *= grow; }
-      } else if (stretch) {
-        _v.set(f[o + 3], f[o + 4], f[o + 5]);
-        const speed = _v.length();
-        if (speed > 1e-3) _q.setFromUnitVectors(_up, _v.multiplyScalar(1 / speed)); else _q.identity();
-        sy *= 1 + Math.min(6, speed * 0.6);
-      } else _q.setFromEuler(_e.set(f[o + 6], f[o + 7], f[o + 8]));
-      _m.compose(_v.set(f[o], f[o + 1], f[o + 2]), _q, _s.set(sx, sy, sz));
+      _q.setFromEuler(_e.set(f[o + 6], f[o + 7], f[o + 8]));
+      _m.compose(_v.set(f[o], f[o + 1], f[o + 2]), _q, _s.set(f[o + 12] * fade, f[o + 13] * fade, f[o + 14] * fade));
       mesh.setMatrixAt(i, _m);
     }
     mesh.count = this.n;
@@ -213,15 +205,18 @@ class Marks {
 
 const GLASS = [0.82, 0.92, 0.95], BOTTLE_GREEN = [0.2, 0.42, 0.22], BOTTLE_BROWN = [0.42, 0.24, 0.1], SCREEN = [0.12, 0.14, 0.17];
 const ITEM_COLOURS = [0xd9483b, 0xf0c24a, 0x3f74c8, 0x4c9a55, 0xeeeae0, 0xe5862f, 0x7b4fa3, 0x2f2f33, 0xc9d2d8, 0xb5473a];
+// Dust in the air, linear.
+const LINT = [0.6, 0.57, 0.5], SAWDUST = [0.34, 0.22, 0.12], PLASTER = [0.6, 0.57, 0.52];
 const LIQUIDS = [[0.62, 0.36, 0.08], [0.55, 0.1, 0.12], [0.85, 0.72, 0.3], [0.25, 0.7, 0.82]];
 
 export class InteriorFx {
   /**
    * @param {THREE.Group} group the interior's group (freed with it)
-   * @param {{floorAt: (x: number, z: number) => number, height: number}} opts
+   * @param {{floorAt: (x: number, z: number) => number, height: number, particles: () => object|null}} opts
    */
-  constructor(group, { floorAt = () => 0, height = 3 } = {}) {
+  constructor(group, { floorAt = () => 0, height = 3, particles = () => null } = {}) {
     this.group = group;
+    this.particles = particles;
     this.floorAt = floorAt;
     this.height = height;
     this.root = new THREE.Group();
@@ -235,11 +230,7 @@ export class InteriorFx {
     this.shards = new Bits(batch(tri, glass, SHARDS, 'Glass shards'), SHARDS);
     this.items = new Bits(batch(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), ITEMS, 'Fallen stock'), ITEMS);
     this.debris = new Bits(batch(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), SHARDS / 2, 'Debris chips'), SHARDS / 2);
-    const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.sparks = new Bits(batch(new THREE.BoxGeometry(0.012, 1, 0.012), sparkMat, SPARKS, 'Sparks'), SPARKS);
     const soft = softTexture();
-    const puffMat = new THREE.MeshBasicMaterial({ map: soft, transparent: true, depthWrite: false, opacity: 0.55 });
-    this.puffs = new Bits(batch(new THREE.PlaneGeometry(1, 1), puffMat, PUFFS, 'Dust and splash'), PUFFS);
     this.holes = new Marks(batch(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: holeTexture(), transparent: true,
       depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), HOLES, 'Bullet holes'), HOLES);
     this.cracks = new Marks(batch(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: crackTexture(), transparent: true,
@@ -247,7 +238,7 @@ export class InteriorFx {
     this.stains = new Marks(batch(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: stainTexture(), transparent: true,
       depthWrite: false, roughness: 0.12, metalness: 0.1, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), STAINS, 'Spills'), STAINS);
     this.textures = [soft, this.holes.mesh.material.map, this.cracks.mesh.material.map, this.stains.mesh.material.map];
-    for (const b of [this.shards, this.items, this.debris, this.sparks, this.puffs]) this.root.add(b.mesh);
+    for (const b of [this.shards, this.items, this.debris]) this.root.add(b.mesh);
     for (const b of [this.holes, this.cracks, this.stains]) this.root.add(b.mesh);
     // Tracers.
     const tracerGeo = new THREE.BufferGeometry();
@@ -314,28 +305,28 @@ export class InteriorFx {
       this.debris.spawn(point[0], point[1], point[2], vx, vy, vz, s, s * (wood ? 3 : 1), s, time, 6 + r() * 6,
         _c.setRGB(...chipColour), { spin: 30, drag: 0.6, bounce: 0.25 });
     }
-    const puffs = material === 'fabric' ? 2 : plaster || material === 'floor' ? 2 : 1;
-    const puffColour = material === 'fabric' ? [0.92, 0.9, 0.86] : wood ? [0.62, 0.5, 0.38] : [0.82, 0.8, 0.76];
-    for (let i = 0; i < puffs; i++) {
-      const [vx, vy, vz] = out(0.4 + r() * 0.5);
-      const s = 0.12 + r() * 0.1;
-      this.puffs.spawn(point[0] + nx * 0.05, point[1] + ny * 0.05, point[2] + nz * 0.05, vx, vy, vz, s, s, s, time, 0.7 + r() * 0.5,
-        _c.setRGB(...puffColour), { drag: 3, bounce: 0, kind: 2 });
-    }
+    const P = this.particles(), color = material === 'fabric' ? LINT : wood ? SAWDUST : PLASTER;
+    if (P) knockedDust(P, r, point[0] + nx * 0.06, point[1] + ny * 0.06, point[2] + nz * 0.06, this.floorAt(point[0], point[2]), time, 0.22 + 0.08 * r(), plaster ? 1.4 : 0.8, color, 0.6);
     if (metal) this.burstSparks(point, normal, time, material === 'electronics' ? 14 : 7);
     this.active = Math.max(this.active, time + 8);
   }
 
   burstSparks(point, normal, time, count = 10, { rain = false } = {}) {
-    const r = Math.random;
-    for (let i = 0; i < count; i++) {
-      const s = rain ? 0.6 + r() * 2 : 2 + r() * 5;
-      const vx = (normal[0] + (r() - 0.5) * 1.6) * s, vy = (normal[1] + (rain ? -0.3 : 0.4) + (r() - 0.5) * 1.4) * s;
-      const vz = (normal[2] + (r() - 0.5) * 1.6) * s;
-      this.sparks.spawn(point[0], point[1], point[2], vx, vy, vz, 1, 0.035 + r() * 0.04, 1, time, 0.25 + r() * (rain ? 0.9 : 0.35),
-        _c.setRGB(1, 0.62 + r() * 0.3, 0.25 + r() * 0.2), { drag: 1.2, bounce: 0.35, kind: 3 });
-    }
+    const P = this.particles(), push = rain ? 1.1 : 3.4;
+    if (P) strikeSparks(P, Math.random, point[0], point[1], point[2], normal[0] * push, normal[1] * push + (rain ? 0 : 1.2), normal[2] * push, rain ? 2.6 : 4.5, count, time, this.floorAt(point[0], point[2]));
     this.active = Math.max(this.active, time + 1.4);
+  }
+
+  /** The finest of the glass: grains that catch the light on their way down. */
+  powder(point, dir, time, count) {
+    const P = this.particles(), r = Math.random;
+    if (!P) return;
+    const floorY = this.floorAt(point[0], point[2]) + 0.004;
+    for (let i = 0; i < count; i++) {
+      const s = 0.6 + r() * 3;
+      P.emit(FX.GLINT, point[0] + (r() - 0.5) * 0.3, point[1] + (r() - 0.5) * 0.3, point[2] + (r() - 0.5) * 0.3, (dir[0] * 0.8 + (r() - 0.5)) * s, 0.3 + r() * 1.6, (dir[2] * 0.8 + (r() - 0.5)) * s,
+        time, 2.5 + r() * 4, 0.003 + r() * 0.005, 0.003, GRAVITY, 0.4, 0.78, 0.9, 0.93, 0.9, r(), floorY);
+    }
   }
 
   /** Glass breaking: a display case, cooler door, window or screen. */
@@ -353,11 +344,7 @@ export class InteriorFx {
       this.shards.spawn(point[0] + ox, point[1] + oy, point[2] + oz, vx, vy, vz, sz, sz, sz, time, 40 + r() * 20,
         _c.setRGB(...colour), { spin: 24, drag: 0.3, bounce: 0.22 });
     }
-    // Glints of powdered glass.
-    for (let i = 0; i < 3; i++) {
-      const s = 0.1 + r() * 0.12;
-      this.puffs.spawn(point[0], point[1], point[2], dir[0] * 0.6, 0.2, dir[2] * 0.6, s, s, s, time, 0.35, _c.setRGB(0.9, 0.95, 1), { drag: 3, kind: 2 });
-    }
+    this.powder(point, dir, time, Math.round(22 * size));
     this.cracks.add(point, normal, kind === 'screen' ? 0.35 : 0.55 + r() * 0.25, [1, 1, 1]);
     if (kind === 'screen') {
       this.burstSparks(point, normal, time, 18);
@@ -379,10 +366,12 @@ export class InteriorFx {
         this.shards.spawn(p[0], p[1], p[2], (dir[0] * 0.6 + (r() - 0.5)) * s, (0.4 + r() * 0.8) * s * 0.5, (dir[2] * 0.6 + (r() - 0.5)) * s,
           sz, sz, sz, time, 40, _c.setRGB(...c), { spin: 20, drag: 0.3, bounce: 0.2 });
       }
-      for (let i = 0; i < 4; i++) {
-        const s = 0.07 + r() * 0.08;
-        this.puffs.spawn(p[0], p[1], p[2], (dir[0] * 0.8 + (r() - 0.5)) * 1.3, 0.5 + r() * 0.9, (dir[2] * 0.8 + (r() - 0.5)) * 1.3,
-          s, s, s, time, 0.55, _c.setRGB(...liquid), { drag: 1.5, kind: 2 });
+      // What was in it: thrown on with the glass, and run off the shelf.
+      const P = this.particles(), floorY = this.floorAt(p[0], p[2]) + 0.01, [lr, lg, lb] = liquid;
+      if (P) for (let i = 0; i < 16; i++) {
+        const s = 0.6 + r() * 2.4;
+        P.emit(FX.DROP, p[0], p[1], p[2], (dir[0] * 0.7 + (r() - 0.5)) * s, 0.2 + r() * 1.8, (dir[2] * 0.7 + (r() - 0.5)) * s, time, 1.6, 0.005 + r() * 0.012, 0.005, GRAVITY, 0.4,
+          lr, lg, lb, 0.85, r(), floorY, 0.03);
       }
       const fx = p[0] + dir[0] * 0.3, fz = p[2] + dir[2] * 0.3;
       this.stains.add([fx, this.floorAt(fx, fz), fz], [0, 1, 0], 0.35 + r() * 0.35, liquid.map((v) => v * 0.8), r() * 6, 0.006);
@@ -439,9 +428,7 @@ export class InteriorFx {
     const floorAt = this.floorAt;
     this.shards.step(dt, time, floorAt);
     this.items.step(dt, time, floorAt);
-    this.debris.step(dt, time, floorAt, { shrink: 2 });
-    this.sparks.step(dt, time, floorAt, { stretch: true });
-    this.puffs.step(dt, time, floorAt, { face: camera?.quaternion ?? null, shrink: 0.5 });
+    this.debris.step(dt, time, floorAt, 2);
     // Tracers.
     let live = 0;
     for (const t of this.tracers) if (t.until > time) this.tracers[live++] = t;

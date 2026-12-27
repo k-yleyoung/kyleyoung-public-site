@@ -106,7 +106,8 @@ function compareShares(homes, photographed) {
   compare('brick', matched, s => s.wall === 'brick', b => /brick/.test(b.style.wall), .05);
   compare('pale walls', matched, s => pale(s.wallColour), b => pale(b.style.wallColour), .08);
   compare('white siding', surveyed, s => sided(s.wall) ? pale(s.wallColour) : null, b => sided(b.style.wall) ? pale(b.style.wallColour) : null, .05);
-  compare('metal roofs', matched, s => s.roofMaterial === 'metal', b => b.style.roofMaterial === 'metal', .05);
+  // Wider than walls: the few hundred homes left take their roof from their own colour in the aerial, not only from the street.
+  compare('metal roofs', matched, s => s.roofMaterial === 'metal', b => b.style.roofMaterial === 'metal', .07);
   compare('chimneys', surveyed, s => s.chimney !== 'none', b => shows(b, f => f.kind === 'chimney'), .06);
   compare('shutters', surveyed, s => Boolean(s.shutters), b => shows(b, f => f.kind === 'window' && front(f) && f.shutters), .06);
   compare('attached garages', surveyed, s => s.garage.type === 'attached', b => shows(b, f => f.kind === 'garage-door'), .08);

@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { Builder } from './fire-ruins.js';
 import { inSight } from './despawn-sight.js';
+import { hoseWater } from './water-fx.js';
 
 export const BRIGADE = Object.freeze({
   callAfter: 14,     // s of a building burning before an engine is sent
@@ -547,26 +548,13 @@ export class FireBrigade {
     const T = Math.max(0.35, dist / 21);
     const g = -9.8;
     const vx = tx / T, vz = tz / T, vy = (ty - 0.5 * g * T * T) / T;
-    const r = Math.random;
     // A little nozzle sway keeps the stream alive.
     const sway = Math.sin(time * 1.7 + ff.phase * 3) * 0.6, swayY = Math.sin(time * 2.3 + ff.phase) * 0.35;
     const svx = vx - hz * sway, svz = vz + hx * sway, svy = vy + swayY;
     fx.streams.add(ox, oy, oz, svx, svy, svz, T, this.roam.camera.position, ff.phase % 1);
-    for (let i = 0; i < 4; i++) {
-      const u = 0.4 + r() * 0.6, t = u * T;
-      fx.water.spawn(ox + svx * t, oy + svy * t + 0.5 * g * t * t, oz + svz * t, time - r() * 0.016,
-        svx * 0.9 + (r() - 0.5) * 2.2, svy + g * t + (r() - 0.5) * 2.2, svz * 0.9 + (r() - 0.5) * 2.2,
-        Math.max(0.2, (1 - u) * T + 0.3), 0.07, 0.42, r(), 0);
-    }
-    // Spray off the wall and a mist cloud round the target.
-    for (let i = 0; i < 2; i++) {
-      fx.water.spawn(ff.aim[0] + (r() - .5) * 1.6, ff.aim[1] + (r() - .5) * 1.2, ff.aim[2] + (r() - .5) * 1.6, time,
-        (r() - .5) * 4, 1 + r() * 2.5, (r() - .5) * 4, 0.6 + r() * 0.4, 0.12, 0.5, r(), 0);
-    }
-    if (r() < 0.7) {
-      fx.water.spawn(ff.aim[0] + (r() - .5) * 2, ff.aim[1], ff.aim[2] + (r() - .5) * 2, time,
-        (r() - .5) * 1.5, 0.8 + r(), (r() - .5) * 1.5, 1.4, 0.7, 2.6, r(), 0);
-    }
+    const P = this.sys.burn.particles(), dt = Math.min(0.1, time - (ff.sprayed ?? time));
+    ff.sprayed = time;
+    if (P && dt > 0) hoseWater(P, Math.random, ox, oy, oz, svx, svy, svz, T, this.roam.world.heightAt(ff.aim[0], ff.aim[2]), time, dt);
   }
 
   /** Firefighters in tan turnout gear holding the hose (roam 'draw-people'). */

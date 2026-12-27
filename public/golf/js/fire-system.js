@@ -13,6 +13,7 @@ import {
   newPoint, stepPoint, waterPoint, pointPower, fluxAt, windFactor, storeyHeight, levelBase, roofRise, nearestCell, exposure,
 } from './fire-grid.js';
 import { FireFx } from './fire-fx.js';
+import { Burning, fuelBlast } from './effect-recipes.js';
 import { FireAudio } from './fire-audio.js';
 import { FireRuins } from './fire-ruins.js';
 import { StructureLink } from './fire-structure.js';
@@ -109,6 +110,8 @@ function faceNormal(s, bit, out) {
   return out;
 }
 
+const PAVEMENT_DUST = [0.30, 0.28, 0.25]; // linear: what a blast lifts off a road
+
 export class FireSystem {
   constructor(roam) {
     this.roam = roam;
@@ -116,6 +119,9 @@ export class FireSystem {
     this.view = roam.view;
     this.time = 0;
     this.fx = new FireFx(roam.scene, roam.tier ?? 'medium');
+    // Flames, smoke and embers are the town's particles (effect-particles.js); `fx` keeps the glows, soot, burning
+    // rooms, hoses and firelights, and the pools the September 11 event draws with (local-911.js).
+    this.burn = new Burning(() => roam.combatFx?.outdoors ?? null);
     this.audio = new FireAudio(roam.game?.sound);
     this.ruins = new FireRuins(roam.scene);
     this.link = new StructureLink(roam.view);
@@ -478,10 +484,10 @@ export class FireSystem {
     }
     const t = this.roam.time;
     for (let k = 0; k < 26; k++) {
-      this.fx.spawnFlame(x + (Math.random() - .5) * 2.4, ground + 0.2 + Math.random() * 0.6, z + (Math.random() - .5) * 2.4, 0.5, 0.9, t, 0.7,
+      this.burn.spawnFlame(x + (Math.random() - .5) * 2.4, ground + 0.2 + Math.random() * 0.6, z + (Math.random() - .5) * 2.4, 0.5, 0.9, t, 0.7,
         (Math.random() - .5) * 3, 2.5, (Math.random() - .5) * 3);
     }
-    for (let k = 0; k < 10; k++) this.fx.spawnEmber(x, ground + 0.4, z, t, 3, 5, 2);
+    for (let k = 0; k < 10; k++) this.burn.spawnEmber(x, ground + 0.4, z, t, 3, 5, 2);
     this.flashes.push({ x, y: ground + 1, z, t, life: 0.5, size: 7 });
     if (hit?.kind === 'building' && hit.entry) {
       const rec = this.igniteBuilding(hit.entry, at, 1.6, owner);
@@ -705,7 +711,7 @@ export class FireSystem {
         this.decalsDirty = true;
         // A burst of glass glitter and flame out of the opening.
         const c = this.windowPoint(rec, ev.idx, ev.face, this._c);
-        if (c) for (let k = 0; k < 6; k++) this.fx.spawnEmber(c[0], c[1], c[2], this.roam.time, 2, 4, 1.5);
+        if (c) for (let k = 0; k < 6; k++) this.burn.spawnEmber(c[0], c[1], c[2], this.roam.time, 2, 4, 1.5);
       } else if (ev.type === 'flashover') {
         this.audio.play('whoosh', d, 1.2);
       } else if (ev.type === 'roof') {
@@ -722,7 +728,7 @@ export class FireSystem {
         this.decalsDirty = true;
         const t = this.roam.time;
         for (let k = 0; k < 14; k++) {
-          this.fx.spawnSmoke(rec.cx + (Math.random() - .5) * 8, s.floor + 2, rec.cz + (Math.random() - .5) * 8, 4, 14, t, 12, 0, 3, 0, 0.5);
+          this.burn.spawnSmoke(rec.cx + (Math.random() - .5) * 8, s.floor + 2, rec.cz + (Math.random() - .5) * 8, 4, 14, t, 12, 0, 3, 0, 0.5);
         }
       } else if (ev.type === 'out') {
         rec.outAt = this.time;
@@ -750,7 +756,7 @@ export class FireSystem {
   emberBurst(rec, n) {
     const t = this.roam.time;
     for (let k = 0; k < n; k++) {
-      this.fx.spawnEmber(rec.cx + (Math.random() - .5) * 6, rec.s.eave, rec.cz + (Math.random() - .5) * 6, t, 9, 6, 5);
+      this.burn.spawnEmber(rec.cx + (Math.random() - .5) * 6, rec.s.eave, rec.cz + (Math.random() - .5) * 6, t, 9, 6, 5);
     }
   }
 
@@ -1278,7 +1284,7 @@ export class FireSystem {
     if (removed > 0.0015) {
       const t = this.roam.time;
       for (let k = this.count(Math.min(0.5, removed * 12 + amount * 8)); k > 0; k--) {
-        this.fx.spawnSmoke(x + (Math.random() - .5) * 2.4, y + Math.random() * 0.8, z + (Math.random() - .5) * 2.4, 1.1, 6.5, t, 7, 0, 2.6, 0, -1);
+        this.burn.spawnSmoke(x + (Math.random() - .5) * 2.4, y + Math.random() * 0.8, z + (Math.random() - .5) * 2.4, 1.1, 6.5, t, 7, 0, 2.6, 0, -1);
       }
     }
     // The run-off pools at the foot of the wall on the hose side, or where the stream lands.
@@ -1358,13 +1364,8 @@ export class FireSystem {
     const [x, y, z] = point;
     const t = this.roam.time;
     this.audio.play('explosion', this.listenerDistance(x, z), 1.4);
-    for (let k = 0; k < 70; k++) {
-      const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, sp = 4 + Math.random() * 7;
-      const c = Math.sqrt(1 - u * u);
-      this.fx.spawnFlame(x, y + 0.6, z, 1.1, 2.0, t, 0.9, Math.cos(a) * c * sp, Math.abs(u) * sp + 2, Math.sin(a) * c * sp, -0.6);
-    }
-    for (let k = 0; k < 12; k++) this.fx.spawnSmoke(x + (Math.random() - .5) * 4, y + 2, z + (Math.random() - .5) * 4, 3, 12, t, 14, 0, 4, 0, 3); // oily black
-    for (let k = 0; k < 90; k++) this.fx.spawnEmber(x, y + 1, z, t, 12, 14, 3);
+    const P = this.burn.particles();
+    if (P) fuelBlast(P, Math.random, x, y, z, this.world.heightAt(x, z), t, { dust: PAVEMENT_DUST });
     this.flashes.push({ x, y: y + 2, z, t, life: 0.9, size: 22 });
     const world = combatWorld(this.world);
     // People.
@@ -1476,9 +1477,9 @@ export class FireSystem {
       const gas = c.gas > 0.02;
       c.y ??= this.world.heightAt(c.x, c.z);
       const rate = (gas ? 9 : 3.5) * c.flame * scale;
-      for (let _k = this.count(rate * dt); _k > 0; _k--) fx.spawnFlame(c.x + (Math.random() - .5) * 1.4, c.y + 0.05, c.z + (Math.random() - .5) * 1.4,
+      for (let _k = this.count(rate * dt); _k > 0; _k--) this.burn.spawnFlame(c.x + (Math.random() - .5) * 1.4, c.y + 0.05, c.z + (Math.random() - .5) * 1.4,
         gas ? 0.4 : 0.22, gas ? 0.75 : 0.42, t, gas ? 0.75 : 0.6, wind[0] * 0.1, gas ? 1.8 : 1.1, wind[1] * 0.1, gas ? -0.5 : 1);
-      for (let _k = this.count((gas ? 0.5 : 0.12) * c.flame * dt * scale); _k > 0; _k--) fx.spawnSmoke(c.x, c.y + 1, c.z, gas ? 0.8 : 0.6, gas ? 5 : 3.5, t, gas ? 9 : 7, 0, 1.6, 0, gas ? 2.95 : 0.15); // petrol smokes black, a lawn fire thinly
+      for (let _k = this.count((gas ? 0.5 : 0.12) * c.flame * dt * scale); _k > 0; _k--) this.burn.spawnSmoke(c.x, c.y + 1, c.z, gas ? 0.8 : 0.6, gas ? 5 : 3.5, t, gas ? 9 : 7, 0, 1.6, 0, gas ? 2.95 : 0.15); // petrol smokes black, a lawn fire thinly
       if (night > 0.2 && Math.random() < 0.08) fx.glows.add(c.x, c.y + 0.12, c.z, 2.6, 1, 0.42, 0.1, 0.25 * c.flame * night, 1, 0, 0, c.i);
       loud += 0.05 * c.flame / (1 + (d / 20) ** 2);
     }
@@ -1496,13 +1497,13 @@ export class FireSystem {
       const q = r.systems?.peds?.peds?.find(o => o.id === id);
       const y = this.world.heightAt(f.x, f.z);
       const down = q?.state === 'down';
-      for (let _k = this.count(26 * dt); _k > 0; _k--) fx.spawnFlame(f.x + (Math.random() - .5) * (down ? 1.2 : 0.4), y + (down ? 0.15 : 0.4 + Math.random() * 1.2),
+      for (let _k = this.count(26 * dt); _k > 0; _k--) this.burn.spawnFlame(f.x + (Math.random() - .5) * (down ? 1.2 : 0.4), y + (down ? 0.15 : 0.4 + Math.random() * 1.2),
         f.z + (Math.random() - .5) * (down ? 1.2 : 0.4), 0.3, 0.5, t, 0.55);
-      for (let _k = this.count(1.2 * dt); _k > 0; _k--) fx.spawnSmoke(f.x, y + 1.8, f.z, 0.5, 3, t, 6, 0, 1.5, 0, 0.8);
+      for (let _k = this.count(1.2 * dt); _k > 0; _k--) this.burn.spawnSmoke(f.x, y + 1.8, f.z, 0.5, 3, t, 6, 0, 1.5, 0, 0.8);
     }
     if (this.playerFire > 0 && r.avatar) {
       const a = r.avatar;
-      for (let _k = this.count(30 * dt); _k > 0; _k--) fx.spawnFlame(a.x + (Math.random() - .5) * 0.4, (a.y ?? 0) + 0.4 + Math.random() * 1.2, a.z + (Math.random() - .5) * 0.4, 0.3, 0.5, t, 0.5);
+      for (let _k = this.count(30 * dt); _k > 0; _k--) this.burn.spawnFlame(a.x + (Math.random() - .5) * 0.4, (a.y ?? 0) + 0.4 + Math.random() * 1.2, a.z + (Math.random() - .5) * 0.4, 0.3, 0.5, t, 0.5);
     }
     // Flashes from blasts and bottles.
     for (let i = this.flashes.length - 1; i >= 0; i--) {
@@ -1512,7 +1513,7 @@ export class FireSystem {
       fx.glows.add(f.x, f.y, f.z, f.size * (1.2 - k * 0.4), 1, 0.7, 0.35, k * 1.2, 0, 0, 0, i);
       fires.push(this.fireSlot(fires.length, f.x, f.y, f.z, 40 * k, 0, 1.5));
     }
-    this.kit.render(fx, t);
+    this.kit.render(fx, t, this.burn);
     this.brigade.render(fx, t);
     fx.glows.end();
     fx.shimmer.end();
@@ -1524,6 +1525,9 @@ export class FireSystem {
     fx.setFires(fires, t);
     fx.flush(t);
     fx.balance(dt);
+    this.burn.balance(dt);
+    const P = this.burn.particles();
+    if (P) for (let i = 0; i < 4; i++) { const f = fires[i]; if (f) P.fire(i, f.x, f.y, f.z, f.power); else P.fire(i, 0, 0, 0, 0); }
     const siren = this.brigade.siren(cam.x, cam.z);
     this.audio.update(this.time, { loud, hose: this.brigade.hoseLevel(cam.x, cam.z), siren, reduced: this.reduced });
   }
@@ -1562,26 +1566,26 @@ export class FireSystem {
         if (s.collapsed) {
           if (L > 0) continue;
           cellCentre(s, idx, c);
-          for (let _k = this.count(f * 7 * dt * flameFar); _k > 0; _k--) fx.spawnFlame(c[0] + (Math.random() - .5) * s.du, s.floor + 0.1 + Math.random() * 0.6,
+          for (let _k = this.count(f * 7 * dt * flameFar); _k > 0; _k--) this.burn.spawnFlame(c[0] + (Math.random() - .5) * s.du, s.floor + 0.1 + Math.random() * 0.6,
             c[2] + (Math.random() - .5) * s.dv, 0.45 + f * 0.5, 0.8 + f * 0.9, t, 0.9, wind[0] * 0.15, 2.2, wind[1] * 0.15, 1);
           continue;
         }
         if (L === s.storeys) {
           // Roof: burning through, flames standing up out of it.
           if (s.burnt[idx] < 0.3 && f < 0.35) {
-            for (let _k = this.count(f * 0.8 * dt); _k > 0; _k--) { cellCentre(s, idx, c); fx.spawnSmoke(c[0], s.eave + roofRise(s, k), c[2], 0.8, 4, t, 8, 0, 1.2, 0, 0.35); }
+            for (let _k = this.count(f * 0.8 * dt); _k > 0; _k--) { cellCentre(s, idx, c); this.burn.spawnSmoke(c[0], s.eave + roofRise(s, k), c[2], 0.8, 4, t, 8, 0, 1.2, 0, 0.35); }
             continue;
           }
           cellCentre(s, idx, c);
           const top = s.eave + roofRise(s, k) * 0.85;
-          for (let _k = this.count(f * 16 * dt * flameFar); _k > 0; _k--) fx.spawnFlame(c[0] + (Math.random() - .5) * s.du, top + Math.random() * 0.4,
+          for (let _k = this.count(f * 16 * dt * flameFar); _k > 0; _k--) this.burn.spawnFlame(c[0] + (Math.random() - .5) * s.du, top + Math.random() * 0.4,
             c[2] + (Math.random() - .5) * s.dv, 0.7 + f * 0.6, 1.2 + f * 1.2, t, 0.95, wind[0] * 0.25, 2.6, wind[1] * 0.25, 1);
           continue;
         }
         // Inside: through the open roof above the top storey.
         if (s.roofCollapsed && L === s.storeys - 1) {
           cellCentre(s, idx, c);
-          for (let _k = this.count(f * 16 * dt * flameFar); _k > 0; _k--) fx.spawnFlame(c[0] + (Math.random() - .5) * s.du, s.eave - 0.4 + Math.random() * 0.5,
+          for (let _k = this.count(f * 16 * dt * flameFar); _k > 0; _k--) this.burn.spawnFlame(c[0] + (Math.random() - .5) * s.du, s.eave - 0.4 + Math.random() * 0.5,
             c[2] + (Math.random() - .5) * s.dv, 0.8 + f * 0.7, 1.4 + f * 1.3, t, 1.0, wind[0] * 0.25, 2.8, wind[1] * 0.25, 1);
         }
         if (!face) continue;
@@ -1603,10 +1607,10 @@ export class FireSystem {
             continue;
           }
           if (lod > 0) fx.glows.add(wx, wy, wz, 1.1, 1, 0.55, 0.16, f * (0.5 + night), 0, 0, 0, idx + bit, 0.9, 0.3);
-          for (let _k = this.count(f * 6 * dt * flameFar); _k > 0; _k--) fx.spawnFlame(wx + (Math.random() - .5) * 0.9, wy - 0.2 + Math.random() * 0.4,
+          for (let _k = this.count(f * 6 * dt * flameFar); _k > 0; _k--) this.burn.spawnFlame(wx + (Math.random() - .5) * 0.9, wy - 0.2 + Math.random() * 0.4,
             wz + (Math.random() - .5) * 0.9, 0.5 + f * 0.45, 0.9 + f * 0.8, t, 0.85, n[0] * 1.4 + wind[0] * 0.2, 2.2, n[1] * 1.4 + wind[1] * 0.2, 1);
           // Black smoke curling from the top of the opening.
-          for (let _k = this.count(f * 0.7 * dt); _k > 0; _k--) fx.spawnSmoke(wx + n[0] * 0.4, wy + sh * 0.4, wz + n[1] * 0.4, 0.7, 4.5, t, 10, n[0] * 0.6, 2.2, n[1] * 0.6, 0.95);
+          for (let _k = this.count(f * 0.7 * dt); _k > 0; _k--) this.burn.spawnSmoke(wx + n[0] * 0.4, wy + sh * 0.4, wz + n[1] * 0.4, 0.7, 4.5, t, 10, n[0] * 0.6, 2.2, n[1] * 0.6, 0.95);
           break; // one face per cell
         }
       }
@@ -1614,19 +1618,19 @@ export class FireSystem {
     // Porch.
     for (const p of s.porch) {
       if (p.flame < 0.05) continue;
-      for (let _k = this.count(p.flame * 7 * dt * flameFar); _k > 0; _k--) fx.spawnFlame(p.x + (Math.random() - .5) * 1.4, s.floor + 0.2 + Math.random() * 0.8,
+      for (let _k = this.count(p.flame * 7 * dt * flameFar); _k > 0; _k--) this.burn.spawnFlame(p.x + (Math.random() - .5) * 1.4, s.floor + 0.2 + Math.random() * 0.8,
         p.z + (Math.random() - .5) * 1.4, 0.55, 1.1, t, 0.8, wind[0] * 0.2, 2.2, wind[1] * 0.2, 1);
-      for (let _k = this.count(p.flame * 0.5 * dt); _k > 0; _k--) fx.spawnSmoke(p.x, s.floor + 2.5, p.z, 0.8, 5, t, 9, 0, 1.6, 0, 0.7);
+      for (let _k = this.count(p.flame * 0.5 * dt); _k > 0; _k--) this.burn.spawnSmoke(p.x, s.floor + 2.5, p.z, 0.8, 5, t, 9, 0, 1.6, 0, 0.7);
     }
     // The column: thick and black while it is fully involved, rising high enough to see across town.
     const top = s.collapsed ? s.floor + 1.5 : Math.max(s.eave, s.ridge - 0.5);
     const rate = Math.min(5, 0.6 + P * 0.2) * (s.collapsed ? 0.6 + 0.4 * Math.exp(-(s.t - s.collapseAt) / 60) : 1);
     const soot = clamp(0.35 + P / 25, 0, 1) * (s.collapsed ? 0.6 : 1);
     const width = Math.max(s.du * s.nu, s.dv * s.nv) * 0.35;
-    for (let _k = this.count(rate * dt); _k > 0; _k--) fx.spawnSmoke(rec.cx + (Math.random() - .5) * width, top + 0.5, rec.cz + (Math.random() - .5) * width,
+    for (let _k = this.count(rate * dt); _k > 0; _k--) this.burn.spawnSmoke(rec.cx + (Math.random() - .5) * width, top + 0.5, rec.cz + (Math.random() - .5) * width,
       1.8 + Math.sqrt(P) * 0.8, 10 + Math.sqrt(P) * 5, t, 36 + Math.min(24, P), wind[0] * 0.2, 3 + Math.sqrt(P) * 0.9, wind[1] * 0.2, soot, true);
     // Embers out of the column and heat haze over the roof.
-    if (lod > 0) for (let _k = this.count(P * 1.2 * dt); _k > 0; _k--) fx.spawnEmber(rec.cx + (Math.random() - .5) * width * 2, top, rec.cz + (Math.random() - .5) * width * 2, t, 5 + Math.sqrt(P), 3, 5);
+    if (lod > 0) for (let _k = this.count(P * 1.2 * dt); _k > 0; _k--) this.burn.spawnEmber(rec.cx + (Math.random() - .5) * width * 2, top, rec.cz + (Math.random() - .5) * width * 2, t, 5 + Math.sqrt(P), 3, 5);
     if (lod > 1 && P > 4) fx.shimmer.add(rec.cx, top + 3 + P * 0.1, rec.cz, Math.min(9, 3 + width), 1, 1, 1, Math.min(1, P / 20), 0, 0, 0, rec.cx, 1.4, -1);
     // Firelight pooled on the ground and a glow round the flames.
     if (P > 0.5) {
@@ -1649,16 +1653,16 @@ export class FireSystem {
       const k = Math.exp(-since / 200);
       for (let _k = this.count((0.5 + 2.6 * k) * area * dt); _k > 0; _k--) {
         const x = b[0] + Math.random() * w, z = b[1] + Math.random() * dz;
-        fx.spawnSmoke(x, s.floor + 0.3 + Math.random() * 1.2, z, 0.35 + 0.3 * k, 2.5 + 3 * k, t, 12 + 6 * k,
+        this.burn.spawnSmoke(x, s.floor + 0.3 + Math.random() * 1.2, z, 0.35 + 0.3 * k, 2.5 + 3 * k, t, 12 + 6 * k,
           wind[0] * 0.05, 0.7 + 0.8 * k, wind[1] * 0.05, since < 120 ? 0.3 : -0.2);
       }
       if (since < 150) {
         const c = Math.exp(-since / 45);
-        for (let _k = this.count(1.4 * c * area * dt); _k > 0; _k--) fx.spawnSmoke(rec.cx + (Math.random() - .5) * w * 0.5, s.floor + 2,
+        for (let _k = this.count(1.4 * c * area * dt); _k > 0; _k--) this.burn.spawnSmoke(rec.cx + (Math.random() - .5) * w * 0.5, s.floor + 2,
           rec.cz + (Math.random() - .5) * dz * 0.5, 2, 9 + 4 * c, t, 30, wind[0] * 0.2, 2 + 1.5 * c, wind[1] * 0.2, 0.25, true);
       }
       if (d < 300) {
-        for (let _k = this.count(0.8 * k * area * dt); _k > 0; _k--) fx.spawnEmber(b[0] + Math.random() * w, s.floor + 0.3, b[1] + Math.random() * dz, t, 1.2, 0.8, 2.5);
+        for (let _k = this.count(0.8 * k * area * dt); _k > 0; _k--) this.burn.spawnEmber(b[0] + Math.random() * w, s.floor + 0.3, b[1] + Math.random() * dz, t, 1.2, 0.8, 2.5);
         if (night > 0.15) {
           // Hot spots in the ash: a few fixed places per ruin, breathing.
           for (let i = 0; i < 6; i++) {
@@ -1674,9 +1678,9 @@ export class FireSystem {
     // Doused but standing: grey smoke and steam out of the roof and the broken windows.
     const k = Math.exp(-since / 45);
     const top = Math.max(s.eave, s.ridge - 0.5);
-    for (let _k = this.count(2.4 * k * area * dt); _k > 0; _k--) fx.spawnSmoke(b[0] + Math.random() * w, top, b[1] + Math.random() * dz,
+    for (let _k = this.count(2.4 * k * area * dt); _k > 0; _k--) this.burn.spawnSmoke(b[0] + Math.random() * w, top, b[1] + Math.random() * dz,
       0.8, 5 + 3 * k, t, 16, wind[0] * 0.1, 1.4 + k, wind[1] * 0.1, Math.random() < 0.4 ? -1 : -0.25);
-    if (since < 100) for (let _k = this.count(1.2 * k * area * dt); _k > 0; _k--) fx.spawnSmoke(rec.cx, top + 1, rec.cz,
+    if (since < 100) for (let _k = this.count(1.2 * k * area * dt); _k > 0; _k--) this.burn.spawnSmoke(rec.cx, top + 1, rec.cz,
       1.6, 9 + 5 * k, t, 30, wind[0] * 0.2, 2.2 + k, wind[1] * 0.2, -0.2, true);
     if (rec.byCell && d < 400) {
       const cells = rec.cellList ??= [...rec.byCell];
@@ -1684,7 +1688,7 @@ export class FireSystem {
         const idx = cells[c][0], wins = cells[c][1];
         if (!s.broken[idx]) continue;
         for (const win of wins) {
-          for (let _k = this.count(0.25 * k * dt); _k > 0; _k--) fx.spawnSmoke(win.x + win.nx * 0.4, win.y + win.h * 0.4, win.z + win.nz * 0.4,
+          for (let _k = this.count(0.25 * k * dt); _k > 0; _k--) this.burn.spawnSmoke(win.x + win.nx * 0.4, win.y + win.h * 0.4, win.z + win.nz * 0.4,
             0.4, 2.6, t, 9, win.nx * 0.4, 1.3, win.nz * 0.4, -0.3);
         }
       }
@@ -1727,10 +1731,10 @@ export class FireSystem {
     for (let _k = this.count(f * (2.5 + w.w * 3.5) * dt * flameFar); _k > 0; _k--) {
       const j = (Math.random() - 0.5) * w.w * 0.8;
       const out = 0.6 + f * 1.4;
-      fx.spawnFlame(ox + tx * j, w.y - w.h * 0.1 + Math.random() * w.h * 0.55, oz + tz * j,
+      this.burn.spawnFlame(ox + tx * j, w.y - w.h * 0.1 + Math.random() * w.h * 0.55, oz + tz * j,
         0.22 + 0.28 * f * Math.min(1.2, w.w), 0.5 + 0.55 * f, t, 0.75, w.nx * out + wind[0] * 0.15, 2.4, w.nz * out + wind[1] * 0.15, 1);
     }
-    for (let _k = this.count(f * (0.5 + w.w * 0.4) * dt); _k > 0; _k--) fx.spawnSmoke(ox + w.nx * 0.5 + tx * (Math.random() - 0.5) * w.w, top + 0.3, oz + w.nz * 0.5 + tz * (Math.random() - 0.5) * w.w,
+    for (let _k = this.count(f * (0.5 + w.w * 0.4) * dt); _k > 0; _k--) this.burn.spawnSmoke(ox + w.nx * 0.5 + tx * (Math.random() - 0.5) * w.w, top + 0.3, oz + w.nz * 0.5 + tz * (Math.random() - 0.5) * w.w,
       0.5, 4, t, 10, w.nx * 0.8, 2.4, w.nz * 0.8, 0.95);
   }
 
@@ -1744,12 +1748,12 @@ export class FireSystem {
       const len = c?.length ?? 4.5;
       for (let _k = this.count(f * 18 * dt); _k > 0; _k--) {
         const a = (Math.random() - 0.5 + fwd) * len * 0.8, b = (Math.random() - .5) * 1.4;
-        fx.spawnFlame(p.x + Math.sin(hd) * a + Math.cos(hd) * b, (v?.y ?? p.y - 0.9) + 0.5 + Math.random() * 0.8, p.z - Math.cos(hd) * a + Math.sin(hd) * b,
+        this.burn.spawnFlame(p.x + Math.sin(hd) * a + Math.cos(hd) * b, (v?.y ?? p.y - 0.9) + 0.5 + Math.random() * 0.8, p.z - Math.cos(hd) * a + Math.sin(hd) * b,
           0.55 + f * 0.45, 1.0 + f * 0.9, t, 0.8, wind[0] * 0.2, 2.4, wind[1] * 0.2, -0.95);
       }
       // Oily black smoke from the fuel, plastics and, once the fire is big, the tyres: its own tall column.
       const tyres = f > 0.5 ? 1 + (f - 0.5) * 2 : 1;
-      for (let _k = this.count((0.5 + f * 2.2) * tyres * dt); _k > 0; _k--) fx.spawnSmoke(p.x + (Math.random() - .5) * len * 0.5, (v?.y ?? 0) + 2, p.z + (Math.random() - .5) * len * 0.5,
+      for (let _k = this.count((0.5 + f * 2.2) * tyres * dt); _k > 0; _k--) this.burn.spawnSmoke(p.x + (Math.random() - .5) * len * 0.5, (v?.y ?? 0) + 2, p.z + (Math.random() - .5) * len * 0.5,
         1 + f * 0.4, 8 + f * 5, t, 22 + f * 10, wind[0] * 0.2, 3.4 + f * 1.6, wind[1] * 0.2, 3, f > 0.4);
       if (night > 0.2) fx.glows.add(p.x, (v?.y ?? 0) + 0.12, p.z, 7, 1, 0.42, 0.12, f * 0.8 * night, 1, 0, 0, 0.2);
       return;
@@ -1757,17 +1761,17 @@ export class FireSystem {
     if (p.kind === 'tree') {
       for (let _k = this.count(f * 12 * dt); _k > 0; _k--) {
         const a = Math.random() * Math.PI * 2, rr = Math.random() * p.r * 0.9;
-        fx.spawnFlame(p.x + Math.cos(a) * rr, (p.base ?? p.y - 3) + (p.height ?? 6) * (0.35 + Math.random() * 0.55), p.z + Math.sin(a) * rr,
+        this.burn.spawnFlame(p.x + Math.cos(a) * rr, (p.base ?? p.y - 3) + (p.height ?? 6) * (0.35 + Math.random() * 0.55), p.z + Math.sin(a) * rr,
           0.6 + f * 0.6, 1.1 + f * 1.1, t, 0.85, wind[0] * 0.25, 2.4, wind[1] * 0.25, 1);
       }
-      for (let _k = this.count((0.4 + f * 1.6) * dt); _k > 0; _k--) fx.spawnSmoke(p.x, (p.base ?? 0) + (p.height ?? 6), p.z, 1, 7, t, 16, 0, 2.8, 0, 0.55);
-      if (d < 300) for (let _k = this.count(f * 8 * dt); _k > 0; _k--) fx.spawnEmber(p.x, (p.base ?? 0) + (p.height ?? 6) * 0.8, p.z, t, 4, 3, 4);
+      for (let _k = this.count((0.4 + f * 1.6) * dt); _k > 0; _k--) this.burn.spawnSmoke(p.x, (p.base ?? 0) + (p.height ?? 6), p.z, 1, 7, t, 16, 0, 2.8, 0, 0.55);
+      if (d < 300) for (let _k = this.count(f * 8 * dt); _k > 0; _k--) this.burn.spawnEmber(p.x, (p.base ?? 0) + (p.height ?? 6) * 0.8, p.z, t, 4, 3, 4);
       return;
     }
     // Fence boards.
-    for (let _k = this.count(f * 7 * dt); _k > 0; _k--) fx.spawnFlame(p.x + (Math.random() - .5) * 2, p.y - 0.8 + Math.random() * 0.9, p.z + (Math.random() - .5) * 2,
+    for (let _k = this.count(f * 7 * dt); _k > 0; _k--) this.burn.spawnFlame(p.x + (Math.random() - .5) * 2, p.y - 0.8 + Math.random() * 0.9, p.z + (Math.random() - .5) * 2,
       0.35 + f * 0.3, 0.7 + f * 0.5, t, 0.7, wind[0] * 0.2, 2, wind[1] * 0.2, 1);
-    for (let _k = this.count((0.3 + f) * dt); _k > 0; _k--) fx.spawnSmoke(p.x, p.y + 1, p.z, 0.6, 4, t, 10, 0, 1.8, 0, 0.6);
+    for (let _k = this.count((0.3 + f) * dt); _k > 0; _k--) this.burn.spawnSmoke(p.x, p.y + 1, p.z, 0.6, 4, t, 10, 0, 1.8, 0, 0.6);
   }
 
   /** Scorch, petrol, soot and ash (rewritten when something changes). */
@@ -1920,8 +1924,8 @@ export class FireSystem {
       ground: cells, points: [...this.points].filter(p => p.flame > 0).length, cars: [...this.cars.values()].filter(c => c.p.flame > 0).length,
       engines: this.brigade.engines.map(e => ({ state: e.state, x: +e.x.toFixed(1), z: +e.z.toFixed(1), crew: e.crew.map(f => f.state) })),
       people: this.people.size, shared: this.link.shared,
-      particles: { flames: this.fx.flames.used, smoke: this.fx.smoke.used, plume: this.fx.plume.used, embers: this.fx.embers.used, water: this.fx.water.used,
-        keep: Object.fromEntries(Object.entries(this.fx.keep).map(([k, v]) => [k, +v.toFixed(2)])) },
+      particles: { live: this.burn.particles()?.live ?? 0,
+        keep: Object.fromEntries(Object.entries(this.burn.keep).map(([k, v]) => [k, +v.toFixed(2)])) },
     };
   }
 

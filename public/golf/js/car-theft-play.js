@@ -108,7 +108,6 @@ export class CarTheft {
     this.#owners(dt);
     this.hot.prune(r.time);
     this.#doors(dt);
-    this.view.step(dt);
     this.net.step(dt);
     if (r.player.mode === 'vehicle') return this.garage.step(dt, intent);
     this.garage.idle();
@@ -940,7 +939,10 @@ export class CarTheft {
   /** People.add wrapper: people in a fight (combat-foes.js), a remote thief's pose at the door. */
   decorate(s) {
     const id = s?.id;
-    if (typeof id === 'number') return this.roam.foes?.decorate(s) ?? s;
+    if (typeof id === 'number') {
+      this.roam.streetEvents?.decorate(s); // street-events-view.js: two people fighting
+      return this.roam.foes?.decorate(s) ?? s;
+    }
     if (typeof id === 'string' && id.startsWith('remote:') && this.net.jobs.size) {
       const pose = this.remotePose(id.slice(7), s);
       if (pose) Object.assign(s, pose);

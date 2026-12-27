@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { FLEET } from '../../public/golf/js/airshow-fleet.js';
 import { FlightEye } from '../../public/golf/js/flight-camera.js';
 import { FlightFx } from '../../public/golf/js/airport-ground-flightfx.js';
+import { EffectParticles } from '../../public/golf/js/effect-particles.js';
 import { airStep, flightStick } from '../../public/golf/js/flight-model.js';
 import { APPROACHES, fly, onApproach } from '../../public/golf/js/airshow-pilot.js';
 
@@ -79,12 +80,12 @@ test('coming in to land the touchdown point is above the aircraft in the picture
 
 test('low over water it throws spray, over a field dust, high up nothing; a hard pull leaves vapour, and the pool stays small', () => {
   const scene = new THREE.Scene(), count = (extra, wet) => {
-    const fx = new FlightFx(scene), f = start(byId('falcon'), { altitude: 4, load: 1, ...extra });
+    const P = new EffectParticles('high'), town = { time: 0, combatFx: { outdoors: P } }, fx = new FlightFx(scene, null, town), f = start(byId('falcon'), { altitude: 4, load: 1, ...extra });
     airStep(f, DT, flightStick({}), { groundAt });
     Object.assign(f, { altitude: extra.altitude ?? 4, load: extra.load ?? 1 });
     let most = 0;
-    for (let i = 0; i < 120; i++) { fx.update(DT, f, f.spec, { groundAt, water: () => wet, paved: () => false }); most = Math.max(most, fx.stats().live); }
-    fx.dispose();
+    for (let i = 0; i < 120; i++) { town.time += DT; fx.update(DT, f, f.spec, { groundAt, water: () => wet, paved: () => false }); most = Math.max(most, P.alive(town.time)); }
+    fx.dispose(); P.dispose();
     return most;
   };
   const water = count({}, true), field = count({}, false);

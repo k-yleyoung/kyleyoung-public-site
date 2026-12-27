@@ -383,7 +383,7 @@ export function frameGunfire(roam, inside = null) {
   }
   fx.driveby(pose);
   fx.frame(roam.time, roam.camera, { cam: roam.cam, held, loadout: l, night: roam.visibleWeather?.night ?? 0,
-    reducedMotion: !!roam.reducedMotion?.matches });
+    reducedMotion: !!roam.reducedMotion?.matches, around: inside ? null : roam.effectLight() });
 }
 
 // ---------- where people were hit (flinches: impact-motion.js hitFlinch) ----------

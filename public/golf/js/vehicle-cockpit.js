@@ -368,7 +368,7 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
   let lastPaint = -1, disposed = false, lastTime = NaN;
   function update(v, telemetry = {}) {
     if (disposed) return;
-    windshield.update(telemetry);
+    windshield.update(telemetry, v?.speed);
     const darkness = THREE.MathUtils.smoothstep(safe(telemetry.night), .07, .91);
     backlight.value = Math.max(darkness, telemetry.headlights ? .22 : 0);
     needles.mesh.material.color.copy(daylightNeedle).lerp(litNeedle, backlight.value);
