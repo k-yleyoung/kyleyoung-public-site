@@ -281,7 +281,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       if (link.status !== 'online' || graphicsLost) return;
       if (!programs.turn()) return; // still loading, and the driver is busy with the last share
       const seconds = loading ? 0 : timer.getDelta(); // the game's time starts when the city shows
-      if (loading || document.hidden || roam.paused || roamHud.overlayOpen || roam.homeAccountOpen) display.suspend();
+      if (loading || document.hidden || roam.paused || roam.arrival.dark || roamHud.overlayOpen || roam.homeAccountOpen) display.suspend();
       else {
         const previousRung = display.rung;
         const ratio = display.sample(seconds);

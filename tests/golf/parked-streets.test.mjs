@@ -25,8 +25,9 @@ import { HomeLife } from '../../public/golf/js/home-life.js';
 import { HOME_ID, buckets, carHouse } from '../../public/golf/js/driveway-parking.js';
 import {
   ParkedFleet, sidewalkStrip, PLAIN, WAKE, WAKE_NOW, WAKE_BATCH, SLEEP, DRAW, LOT_ID, MARKED_ID, EDGE_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
-  bodyDistance, bodiesOverlap, lotParking, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
+  bodyDistance, bodiesOverlap, lotParking, SALES_ID, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
 } from '../../public/golf/js/parked-streets.js';
+import { DEALER_ROWS } from '../../public/golf/js/dealer-rows.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const load = () => loadCityWorld(root.href, null, async (url) => new Response(readFileSync(new URL(url))));
@@ -53,9 +54,9 @@ const idNumber = (v) => Number(v.id.slice(5));
 /** As many frames at one place as the fleet needs to wake everything near. */
 const settle = (f, x, z) => { do f.update(x, z); while (f.waiting); };
 const isHome = (v) => carHouse(course, idNumber(v)) !== null; // on a drive, an apron, under a carport or beside a house
-const isLot = (v) => idNumber(v) >= MARKED_ID && idNumber(v) < HOME_ID || idNumber(v) >= EDGE_ID && idNumber(v) < 1000000;
+const isLot = (v) => idNumber(v) >= SALES_ID && idNumber(v) < HOME_ID || idNumber(v) >= EDGE_ID && idNumber(v) < 1000000;
 const isKerb = (v) => idNumber(v) >= KERB_ID && idNumber(v) < HOME_KERB_ID;
-const isHomeKerb = (v) => idNumber(v) >= HOME_KERB_ID && idNumber(v) < MARKED_ID;
+const isHomeKerb = (v) => idNumber(v) >= HOME_KERB_ID && idNumber(v) < SALES_ID;
 
 // Body outline, 0.1 m out: corners and mid-sides.
 function outline(v, out = 0.1) {
@@ -124,14 +125,14 @@ test('no parked car stands in a traffic lane, on a road or sidewalk, or on anoth
   const grid = buckets(10), half = LANE_W / 2;
   for (const l of lanes) for (let i = 0; i + 1 < l.pts.length; i++) {
     const [a, b] = [l.pts[i], l.pts[i + 1]];
-    grid.add(Math.min(a[0], b[0]) - half, Math.min(a[1], b[1]) - half, Math.max(a[0], b[0]) + half, Math.max(a[1], b[1]) + half, [a, b]);
+    grid.add(Math.min(a[0], b[0]) - half, Math.min(a[1], b[1]) - half, Math.max(a[0], b[0]) + half, Math.max(a[1], b[1]) + half, [a, b, Math.min(LANE_W, course.roads[l.segment].laneWidth ?? LANE_W) / 2]); // some downtown lanes are narrower
   }
   const room = streetClearance(course.roads.filter((r) => !['footway', 'path', 'steps', 'cycleway'].includes(r.kind)));
   for (const v of cars) {
     for (const p of outline(v)) {
       // Residential streets have no parking lane: a car at the kerb stands in the edge of the traffic lane, as in
       // the photos, and drivers ease round it (its own test below).
-      if (!isHomeKerb(v)) for (const [a, b] of grid.at(...p)) assert.ok(segDistance(p, a, b) >= half, `${v.id} in a lane`);
+      if (!isHomeKerb(v)) for (const [a, b, own] of grid.at(...p)) assert.ok(segDistance(p, a, b) >= own, `${v.id} in a lane`);
       assert.notEqual(world.streetSurfaceAt(...p), SURFACE.BUILDING, v.id);
       // Lot cars keep off every carriageway and its kerb and sidewalk; drive cars stand on their drives.
       if (isLot(v)) assert.ok(room(...p) >= 0, `${v.id} on a street or sidewalk`);
@@ -270,6 +271,22 @@ test('nobody parks across the painted lines of a lot', () => {
     if (Math.abs(s.x - v.x) > 8 || Math.abs(s.z - v.z) > 8) continue;
     assert.ok(!bodiesOverlap({ x: s.x, z: s.z, heading: s.heading, kind: 'car' }, v, -.35), `${v.id} across a stall`);
   }
+});
+
+test('the dealers\' cars stand in the rows of the aerial, and nowhere else on their lots', () => {
+  assert.equal(new Set(cars.map((v) => v.id)).size, cars.length, 'every parked car has a number of its own');
+  assert.ok(cars.filter((v) => idNumber(v) >= SALES_ID && idNumber(v) < MARKED_ID).every((v) => idNumber(v) < SALES_ID + DEALER_ROWS.length * 200), 'only dealers use their numbers');
+  DEALER_ROWS.forEach(([building, rows], k) => {
+    assert.ok(course.buildings.some((b) => b.id === building), String(building));
+    const wanted = rows.reduce((n, r) => n + r[4], 0), first = SALES_ID + k * 200;
+    assert.ok(wanted < 200, `${building}: ids for ${wanted}`);
+    const own = cars.filter((v) => idNumber(v) >= first && idNumber(v) < first + 200);
+    // Rows on ground the game has not paved yet stay empty; every place on paving is taken.
+    const paved = rows.flatMap(([x0, z0, x1, z1, count]) => Array.from({ length: count }, (_, i) => [x0 + (x1 - x0) * i / Math.max(1, count - 1), z0 + (z1 - z0) * i / Math.max(1, count - 1)]))
+      .filter(([x, z]) => [SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(x, z)));
+    assert.ok(own.length >= paved.length * .7 && own.length >= 12, `${building}: ${own.length} of ${paved.length} paved places, ${wanted} in the aerial`);
+    for (const v of own) assert.ok(rows.some(([x0, z0, x1, z1]) => v.x > Math.min(x0, x1) - .1 && v.x < Math.max(x0, x1) + .1 && v.z > Math.min(z0, z1) - .1 && v.z < Math.max(z0, z1) + .1), v.id);
+  });
 });
 
 test('no lot car stands on the sidewalk between the downtown shops and their street', () => {

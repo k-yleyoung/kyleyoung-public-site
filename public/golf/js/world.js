@@ -95,9 +95,12 @@ import { withSpringhillLaundry, withSpringhillLaundryGround } from './springhill
 import { withBarnabasGround, withBarnabasWalnut } from './barnabas-walnut.js';
 import { withWashingtonGround, withWashingtonSites } from './washington-district.js';
 import { withRailCorridor } from './train-corridor.js';
+import { redrawStreets } from './street-lines.js';
+import { drivesToStreets, treesOffStreets } from './roadside-posts.js';
 import { withRoadSurvey } from './road-survey.js';
 import { withKerbParking } from './kerb-parking.js';
 import { likelyStyles } from './neighbour-style.js';
+import { openDriveCanopies } from './drive-canopies.js';
 
 import { readMapFiles, sampleGrid, WorldLoadError } from './map-files.js';
 import { SurfaceTiles } from './surface-tiles.js';
@@ -280,6 +283,7 @@ export class World {
     fitArcadiaGardens(this.course);
     yield;
     likelyStyles(this.course); // neighbour-style.js: finishes for the buildings no photo shows, after every survey and photo pass
+    openDriveCanopies(this.course); // drive-canopies.js (roads agent): canopies over a drive stand on posts; two outlines out of the road
     // Outlines the photo passes corrected or added: reconcileSurveyLots (survey-alignment.js) redraws the ground map there.
     const redrawn = this.course.buildings?.filter(b => b.poly && outlines.get(b.id) !== b.poly);
     if (redrawn?.length) this.course.redrawnLots = redrawn.map(b => ({ id: b.id, from: outlines.get(b.id) ?? null }));
@@ -291,6 +295,8 @@ export class World {
     addCivicParking(this.course);
     withRailCorridor(this.course); // train-corridor.js (trains agent): the CPKC main and siding through town (OSM); trees off the track
     withRoadSurvey(this.course); // road-survey.js (roads agent): photo-surveyed markings, paving and kerbs; gravel lots
+    this.surface = redrawStreets(this.course, course.surface, this.surface); // street-lines.js (roads agent): the ground map under the streets that moved onto their real line
+    this.surfaceInner = redrawStreets(this.course, course.surfaceInner, this.surfaceInner);
     withKerbParking(this.course); // kerb-parking.js: downtown parking lanes from the street photos, after every street survey
     yield;
     correctPhotoTrees(this.course); // dec21b-trees.js: scanned trees checked against the street photos; last, so other modules' trees keep their ids
@@ -303,6 +309,7 @@ export class World {
     clearWetTrees(this.trees, this.course.surface, this.surface); // land-water.js
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
     this.treeSourceIds = vegetation.treeSourceIds;
+    drivesToStreets(this.course); // roadside-posts.js (roads agent): drives reach the edge of a street that is narrower or lies elsewhere now
     yield;
     applyPavingSurvey(this); // paving-survey.js: traced lots, lanes, walks and drives, once the buildings and trees are settled
     // The traced drives are new: a return at the end of one was a parked car too, or a crown whose trunk stands beside it.
@@ -310,7 +317,7 @@ export class World {
     this.trees = settled.trees;
     this.treeSourceIds = settled.treeSourceIds;
     this.bounds = course.bounds;
-    this._bridges = (course.drivableBridges ?? []).map(bridgeFrame);
+    this._bridges = (this.course.drivableBridges ?? []).map(bridgeFrame); // with street-bridges.js's
     this._bridgesByRoad = new Map();
     for (const bridge of this._bridges) {
       for (const road of [bridge.road, ...(bridge.approaches ?? [])]) {
@@ -340,6 +347,7 @@ export class World {
       })),
       ...(this.course.frontageGrass ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.ROUGH })),
     ]);
+    treesOffStreets(this); // roadside-posts.js: trunks a street now runs over step back on to its verge
   }
 
   bridgeAt(x, z) {

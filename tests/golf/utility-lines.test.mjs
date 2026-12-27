@@ -99,7 +99,8 @@ test('each surveyed street has its line on the photographed side, and none where
 test('poles stand in the open verge, clear of carriageways, buildings and trunks', () => {
   for (const p of poles) {
     const msg = `${p.street} ${p.x.toFixed(1)},${p.z.toFixed(1)}`;
-    assert.equal(world.streetSurfaceAt(p.x, p.z), SURFACE.ROUGH, msg);
+    // The one of photo 6222 stands on the walk, at the mouth of an alley between two walks.
+    assert.equal(world.streetSurfaceAt(p.x, p.z), p.id === 'sp:pole:290.30,1561.32' ? SURFACE.PATH : SURFACE.ROUGH, msg);
     assert.ok(!world.buildingAt(p.x, p.z), msg);
     assert.equal(world.treesNear(p.x, p.z, 0.9).length, 0, msg);
     const hit = nearest(p.x, p.z, 30);
@@ -162,10 +163,10 @@ test('corner cobra heads hang from the line poles and davit lights mark the unde
   const davits = lights.filter(l => l.mount !== 'pole');
   assert.ok(davits.length > 10, `${davits.length} davit lights`);
   for (const l of davits) {
-    // A parking-lot lamp stands on its lot or in a bed there, a downtown one on the walk at the kerb, every other one on grass.
+    // A parking-lot lamp stands on its lot or in a bed there, a downtown one on the walk at the kerb (2174: behind the painted stalls), every other one on grass.
     const ground = world.streetSurfaceAt(l.x, l.z);
     const kerb = Array.from({ length: 16 }, (_, k) => k * Math.PI / 8).some(a => world.streetSurfaceAt(l.x + 2 * Math.cos(a), l.z + 2 * Math.sin(a)) === SURFACE.ROAD);
-    assert.ok(ground === SURFACE.ROUGH || ground === SURFACE.PATH && (l.form === 'lot' || kerb), `${l.x},${l.z}`);
+    assert.ok(ground === SURFACE.ROUGH || ground === SURFACE.PATH && (l.form === 'lot' || kerb || l.photo === 2174), `${l.x},${l.z}`);
     assert.ok(!world.buildingAt(l.x, l.z));
   }
   // No two lights crowd a corner.

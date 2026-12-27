@@ -64,6 +64,7 @@ test('traced paving never lies on a building, a road or a surveyed tree', async 
   const w = await world(), rows = rowsOf(w);
   assert.ok(rows.length > 2500, `${rows.length} rows`);
   let points = 0;
+  const edge = streetEdge(w.course.roads); // the ground map has cells of a metre: a piece laid along a road's edge touches some of the road's
   const wall = [], road = [], tree = [];
   // Every piece as the town has it (paving-clear.js cuts the table back from what was built since the tracing), the
   // drives of houses included. A drive's mouth meets the road's edge, often at an angle: its corners may tuck under the
@@ -76,7 +77,7 @@ test('traced paving never lies on a building, a road or a surveyed tree', async 
     for (const [x, z] of within(strip, 1.5, .45)) {
       points++;
       if (w.buildingAt(x, z)) wall.push([x, z]);
-      if (w.surfaceAt(x, z) === SURFACE.ROAD && Math.hypot(x - mouth[0], z - mouth[1]) > mouth[2]) road.push([x, z]);
+      if (w.surfaceAt(x, z) === SURFACE.ROAD && edge([x, z]) < -.15 && Math.hypot(x - mouth[0], z - mouth[1]) > mouth[2]) road.push([x, z]);
     }
   }
   const boxes = rows.map(row => [Math.min(...row.poly.map(p => p[0])), Math.min(...row.poly.map(p => p[1])), Math.max(...row.poly.map(p => p[0])), Math.max(...row.poly.map(p => p[1]))]);
@@ -94,7 +95,8 @@ test('feet, tyres and lawns read every traced piece as paving', async () => {
   for (const row of rowsOf(w)) for (const [x, z] of within(row, 3, .3)) {
     if (w.surfaceAt(x, z) !== SURFACE.ROUGH) continue;
     checked++;
-    assert.equal(w.streetSurfaceAt(x, z), SURFACE.PATH, `${x},${z}`);
+    // (a street that widens at its signal lies over the pad beside it: side-paving.js)
+    assert.ok([SURFACE.PATH, SURFACE.ROAD].includes(w.streetSurfaceAt(x, z)), `${x},${z}`);
   }
   assert.ok(checked > 50000, `${checked} points`);
 });

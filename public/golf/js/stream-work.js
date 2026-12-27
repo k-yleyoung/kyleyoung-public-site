@@ -120,6 +120,7 @@ export class UploadFeed {
     this.primed = [];   // meshes whose empty draw is due in this frame
     this.waiting = 0;   // attributes the carrier is taking up in this frame
     this.up = new WeakSet(); // attributes that are there: the wires of a street share those of its mesh
+    this.pictures = new Map(); // textures painted here (addPicture)
     this.stalled = 0;   // frames in a row without a draw
     // No material: nothing is drawn, and no shader program is made for it.
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), []);
@@ -180,25 +181,45 @@ export class UploadFeed {
 
   /** A canvas of signs bigger than a frame's share, in rows. */
   sheet(texture) {
-    const { width, height } = texture.image, rows = Math.max(1, Math.floor(this.bytes / (4 * width))), portions = [];
-    let band = null;
+    const { width, height } = texture.image, rows = Math.max(1, Math.floor(this.bytes / (4 * width))), pieces = [];
     for (let y = 0; y < height; y += rows) {
-      const count = Math.min(rows, height - y), last = y + count === height;
-      portions.push({ bytes: width * count * 4, send: () => {
-        if (!band) { // room for the whole sheet first, without its picture
-          texture.source.dataReady = false;
-          this.renderer.initTexture(texture);
-          texture.source.dataReady = true;
-          band = new THREE.CanvasTexture(document.createElement('canvas'));
-        }
-        // By way of a small canvas: some browsers copy the whole source, however little of it is asked for.
-        Object.assign(band.image, { width, height: count }); // clears it, too
-        band.image.getContext('2d').drawImage(texture.image, 0, y, width, count, 0, 0, width, count);
-        this.copy(band, texture, 0, y, last);
-        if (last) band.image.width = band.image.height = 0;
-      } });
+      const count = Math.min(rows, height - y);
+      pieces.push({ x: 0, y, width, height: count, paint: ctx => ctx.drawImage(texture.image, 0, y, width, count, 0, 0, width, count) });
     }
-    return portions;
+    return this.painted(texture, pieces);
+  }
+
+  /** The portions of a picture made of pieces: [{ x, y, width, height, paint(ctx) }], each painted from 0, 0. */
+  painted(texture, pieces) {
+    let band = null;
+    return pieces.map(({ x, y, width, height, paint }, i) => ({ bytes: width * height * 4, send: () => {
+      if (!band) { // room for the whole picture first, without what is on it
+        const { source } = texture, ready = source.dataReady;
+        source.dataReady = false;
+        this.renderer.initTexture(texture);
+        source.dataReady = ready;
+        band = new THREE.CanvasTexture(document.createElement('canvas'));
+      }
+      // By way of a small canvas: some browsers copy the whole source, however little of it is asked for.
+      Object.assign(band.image, { width, height }); // clears it, too
+      paint(band.image.getContext('2d'));
+      const last = i === pieces.length - 1;
+      this.copy(band, texture, x, y, last);
+      if (last) band.image.width = band.image.height = 0;
+    } }));
+  }
+
+  /**
+   * A picture nobody holds: its pieces (see painted) are painted as they go up, a frame's share at a time, and again
+   * after lost graphics. The texture's image is its size alone, { width, height }, with source.dataReady false.
+   */
+  addPicture(texture, pieces, priority) {
+    if (!this.renderer) return;
+    if (!this.pictures.has(texture)) texture.addEventListener('dispose', () => this.pictures.delete(texture));
+    this.pictures.set(texture, { pieces, priority });
+    // Painting takes about as long as sending: half as much per frame.
+    const portions = this.painted(texture, pieces).map(({ bytes, send }) => ({ bytes: bytes * 2, send }));
+    this.push({ mesh: null, group: { left: 1, done() {} }, priority, attributes: [], sent: [], texture: null, rest: 0, portions, picture: true });
   }
 
   push(entry) {
@@ -328,6 +349,8 @@ export class UploadFeed {
     this.up = new WeakSet();
     this.waiting = this.stalled = 0;
     this.mesh.geometry.attributes = {};
+    this.queue = this.queue.filter(entry => !entry.picture);
+    for (const [texture, { pieces, priority }] of this.pictures) this.addPicture(texture, pieces, priority);
     for (const entry of this.queue) {
       if (entry.mesh) entry.attributes = Object.values(entry.mesh.geometry.attributes);
       if (entry.mesh) entry.portions = null; // a half-sent sheet starts again

@@ -84,6 +84,31 @@ export function paintGrassVerges(ctx, world, { width, height } = ctx.canvas) {
   ctx.restore();
 }
 
+// Lanes behind shops and through lots have no mesh of their own. The atlas holds 2 m a pixel, so
+// it lost their edges: lawn showed between a lane and the lot beside it. Paint them at their mapped width.
+export function paintServiceLanes(ctx, world, { width: across, height: down } = ctx.canvas) {
+  const lanes = world.course.roads?.filter(({ kind, pts }) => kind === 'service' && pts?.length > 1) ?? [];
+  if (!lanes.length) return;
+  const { minX, minZ, maxX, maxZ } = world.bounds;
+  ctx.save();
+  ctx.scale(across / (maxX - minX), down / (maxZ - minZ));
+  ctx.translate(-minX, -minZ);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  // tFinish: hard surface, then no turf. The atlas's own tone of the paving stays.
+  for (const [operation, colour] of [['lighten', '#ff0000'], ['darken', '#ffff80']]) {
+    ctx.globalCompositeOperation = operation;
+    ctx.strokeStyle = colour;
+    for (const { pts, width } of lanes) {
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(...pts[0]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(...pts[i]);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 /** A picture to paint with, decoded off the main thread where the browser can (see tiles.js requestPhoto). */
 async function loadStrip(url, file) {
   if (typeof createImageBitmap !== 'function' || typeof fetch !== 'function') return loadTexture(url, file);
@@ -200,14 +225,14 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
     // of previously drawn verges.
     else stream.add(region, region.files[file], (image, feed) => stripPortions(core, { x, y: first, width: w, height: last - first }, (part) => {
       draw(image, part);
-      if (file === world.course.groundFinish) { paintFields(part, world, null, true, canvas); paintGrassVerges(part, world, canvas); }
+      if (file === world.course.groundFinish) { paintFields(part, world, null, true, canvas); paintServiceLanes(part, world, canvas); paintGrassVerges(part, world, canvas); }
       if (file === world.course.groundCover) paintFields(part, world, null, false, canvas);
     }, feed), core);
   }
   band(outerWestAtlas, outerWest, 0, outerWidth);
   band(outerEastAtlas, outerEast, priorWidth, outerEastWidth);
   band(airportAtlas, airport, priorWidth + outerEastWidth, airportWidth);
-  if (file === world.course.groundFinish) { paintFields(ctx, world, null, true); paintGrassVerges(ctx, world); }
+  if (file === world.course.groundFinish) { paintFields(ctx, world, null, true); paintServiceLanes(ctx, world); paintGrassVerges(ctx, world); }
   if (file === world.course.groundCover) paintFields(ctx, world);
   core.image = canvas;
   core.needsUpdate = true;
@@ -382,7 +407,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const normals = makeNormals(world);
   await pause();
   const anisotropy = renderer?.capabilities?.getMaxAnisotropy?.() ?? 1;
-  const paving = pavingTexture((q.terrainDetail ?? 1) < 0.8 ? 256 : 512, anisotropy);
+  const plain = (q.terrainDetail ?? 1) < 0.8;
+  const paving = pavingTexture(plain ? 256 : 512, plain ? Math.min(4, anisotropy) : anisotropy);
   const loaded = await loading;
   const textures = loaded.slice(0, files.length);
   textures[1] = redTexture(textures[1]); // shade.jpg
@@ -858,6 +884,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const farRange = lowEnd ? 950 : td > 1.2 ? 1550 : 1250;
   const kitRange = lowEnd ? 280 : 380;
   const kitRelease = kitRange + 200;
+  const FAR_BEHIND = 300; // a tile's simple buildings come after the detailed ones this much further on
   const jobs = [];
   let nextJob = 0;
   let groundPending = 0;
@@ -888,7 +915,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       if (bt.ids.length) {
         const range = Math.min(farRange, farLimit);
         bt.inFar = d < farRange;
-        if (soon < range && (!bt.farBuilt || bt.farDirty) && !bt.farNext) plan(bt.farJob, d + 300, d < range);
+        if (soon < range && (!bt.farBuilt || bt.farDirty) && !bt.farNext) plan(bt.farJob, d + FAR_BEHIND, d < range);
         if (soon >= farRange && (bt.farNext || bt.farJob.begun)) dropFar(bt);
         if (bt.far) bt.far.visible = bt.inFar;
         if (soon > farRange + 400 && bt.farBuilt) { bt.far = release(group, bt.far); bt.farBuilt = false; }
@@ -911,6 +938,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     // What is in range now comes before what soon will be.
     jobs.sort((a, b) => b.needed - a.needed || a.priority - b.priority);
   }
+
+  const nearestStructure = () => (jobs[nextJob]?.needed ? jobs[nextJob].priority : Infinity);
 
   function buildStructures(deadline, spare) {
     for (; nextJob < jobs.length; nextJob++) {
@@ -1027,8 +1056,13 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
 
   let filling = false; // the loading frames send the first pictures up: nobody sees them yet, so more at a time
+  /** A big picture for something outside the city's own blocks (train-livery.js), painted as it goes up. */
+  const addPicture = (texture, pieces, priority) => feed.addPicture(texture, pieces, priority);
+
+  // `cover` (arrival.js): the screen may go dark for this, and all of the computer's time go into building.
   // `pictures` false: the frames that follow send the ground's pictures up (`uploading`), instead of all of them at once now.
-  function ready(x, z, radius = 250, { farLimit = Infinity, pictures = true } = {}) {
+  function ready(x, z, radius = 250, { farLimit = Infinity, cover = null, pictures = true } = {}) {
+    const hop = updatedAt > -Infinity ? Math.hypot(probe.position.x - x, probe.position.z - z) : 0;
     return new Promise((resolve) => {
       surfaces.update(x, z);
       const groundRadius = Math.min(radius, 300);
@@ -1037,18 +1071,28 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       last = null;
       arrivedAt = performance.now();
       let builtAt = 0;
+      const later = () => { cover?.begin(hop); setTimeout(step, 0); };
       const step = () => {
         if (!builtAt) {
-          if (trees.prepare?.(x, z, performance.now() + 12, 0) === false) { setTimeout(step, 0); return; }
+          const slice = cover?.building ? 40 : 12;
+          if (trees.prepare?.(x, z, performance.now() + slice, 0) === false) { later(); return; }
           terrain.update(x, z, 0, groundRadius);
           roads.update?.(x, z, terrain.ranges?.farRange);
           planStructures(x, z, farLimit);
-          if (buildGeometry(12) > 0) { setTimeout(step, 0); return; }
+          if (buildGeometry(slice) > 0 && !cover?.enough(terrain.nearest() > radius && nearestStructure() > radius + FAR_BEHIND)) { later(); return; }
           builtAt = performance.now();
+          if (cover?.dark) {
+            grass?.arrive(x, z, 2);
+            trees.refill(x, z);
+            arrivedAt = builtAt;
+            cover.built();
+          }
         }
-        // While frames are drawn the graphics chip takes the blocks around the point up, and the trees fill in.
-        const now = performance.now(), drawing = now - updatedAt < 250;
-        if (drawing && feed.waits(radius) && now - builtAt < 1500) { setTimeout(step, 4); return; }
+        // While frames are drawn the graphics chip takes the blocks around the point up, and the trees fill in. In the
+        // dark some are drawn in any case: they also put cars and people on the streets.
+        const now = performance.now(), dark = !!cover?.dark, drawing = dark || now - updatedAt < 250;
+        // (The dark is for all buildings within `radius`, the simple ones as well.)
+        if (drawing && (feed.waits(dark ? radius + FAR_BEHIND : radius) || (dark && now - builtAt < 200)) && now - builtAt < 1500) { setTimeout(step, 4); return; }
         // Behind the loading screen nothing is drawn yet.
         if (!drawing) { feed.flush(pictures); trees.refill(x, z); filling = !pictures; }
         terrain.update(x, z, 0, groundRadius);
@@ -1156,7 +1200,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
 
   await trees.painted;
   return {
-    terrain, roads, scenery, streetLights, trafficSignals, headlights, textures: tex, update, setWeather, ready, stats, dispose,
+    terrain, roads, scenery, streetLights, trafficSignals, headlights, textures: tex, update, setWeather, ready, addPicture, stats, dispose,
     // Extras for tools and the dev page.
     /** Is anything within `radius` still on its way to the graphics chip? */
     uploading: (radius) => feed.waits(radius),

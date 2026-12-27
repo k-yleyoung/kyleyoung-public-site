@@ -9,6 +9,7 @@ import { buildWalkways } from '../../public/golf/js/peds.js';
 import { planStreets } from '../../public/golf/js/streetkit.js';
 import { WOODWARD_STREETS } from '../../public/golf/js/woodward-streets.js';
 import { CORE_CROWN_FITS } from '../../public/golf/js/core-crown-survey.js';
+import { treeHome } from '../../public/golf/js/tree-steps.js';
 import { residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
 import { withCalhounSite } from '../../public/golf/js/calhoun-site.js';
 import { buildWaterTowers } from '../../public/golf/js/water-towers.js';
@@ -51,11 +52,14 @@ test('sidewalks follow the pedestrian graph, clear porches and cross only the Br
   const astray = [];
   let span = 0, posts = 0;
   for (const r of WOODWARD_STREETS) {
-    const road = course.roads.find(p=>p.id===r.road && Math.hypot(p.pts[0][0]-r.from[0],p.pts[0][1]-r.from[1])<.1);
+    // `from` is the road map's own point; some of these streets have since moved onto their real line (street-lines.js).
+    const mapped = i => course.movedStreets.find(m=>m.index===i)?.was ?? course.roads[i].pts;
+    const road = course.roads.find((p,i)=>p.id===r.road && Math.hypot(mapped(i)[0][0]-r.from[0],mapped(i)[0][1]-r.from[1])<.1);
     assert.ok(road?.sidewalkSurvey);
     for (const [x,z] of [...r.poles??[], ...(r.props??[]).map(p=>[p.x,p.z])]) {
       posts++;
-      if (!items.some(p=>p.x===x && p.z===z)) astray.push(`${x},${z} is not there`);
+      // (a pole steps back where the street's real width reaches it: roadside-posts.js)
+      if (!items.some(p=>Math.hypot(p.x-x,p.z-z)<1.2)) astray.push(`${x},${z} is not there`);
       if (world.streetSurfaceAt(x,z)!==SURFACE.ROUGH) astray.push(`${x},${z} stands on ${world.streetSurfaceAt(x,z)}`);
     }
     for (const [,pts] of r.walks) {
@@ -184,7 +188,9 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   // The photo modules list every other return that the street photos rule out. The fits without their tree must be
   // exactly the listed ones, so neither a wrong exclusion nor a tree lost some other way can hide here.
   const standing = new Map();
-  for (let i=0;i<world.trees.length;i+=5) standing.set(world.trees[i]+','+world.trees[i+1],world.trees.subarray(i,i+5));
+  // A trunk that a street's real line runs over steps back on to the verge (roadside-posts.js); it counts where the survey has it.
+  const home = treeHome(course), at = (i) => home(world.trees[i],world.trees[i+1]).map(Math.fround).join();
+  for (let i=0;i<world.trees.length;i+=5) standing.set(at(i),world.trees.subarray(i,i+5));
   const fits = ([,,h,r],t) => Boolean(t) && !(t[4]>.5) && Math.abs(t[2]-h)<.05 && Math.abs(t[3]-r)<.05;
   const lists = new Map(course.photoTreeExclusions.map(r=>[Math.fround(r[0])+','+Math.fround(r[1]),r]));
   const listed = [...rows].filter(([k,row])=>fits(row,lists.get(k))).map(([k])=>k);
@@ -216,7 +222,8 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
       [[crown.major,major],[crown.minor,minor],[crown.angle,angle*Math.PI/180],[crown.base,base]].forEach(([a,b])=>assert.ok(Math.abs(a-b)<1e-6,k));
       shifted++;
     } else {
-      assert.ok(h<DRIVE_RETURNS.low && world.streetSurfaceAt(x,z)===SURFACE.PATH,`${k}: a tree of ${h} m is gone`);
+      // (beside the strip where the drive has been carried on to the street's real edge)
+      assert.ok(h<DRIVE_RETURNS.low && [[0,0],[.4,0],[-.4,0],[0,.4],[0,-.4]].some(([a,b])=>world.streetSurfaceAt(x+a,z+b)===SURFACE.PATH),`${k}: a tree of ${h} m is gone`);
       low++;
     }
     rows.delete(k);
@@ -229,7 +236,7 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   for (const k of listed) rows.delete(k);
   for (let i=0;i<world.trees.length;i+=5) {
     const t = world.trees.subarray(i,i+5);
-    if (!rows.delete(t[0]+','+t[1])) continue;
+    if (!rows.delete(at(i))) continue;
     const crown = lookup(...t);
     assert.ok(crown && crown.major>=crown.minor && crown.minor>0 && crown.base<t[2]);
     assert.equal(lookup(t[0],t[1],t[2]+1,t[3],t[4]),null);

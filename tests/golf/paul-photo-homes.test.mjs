@@ -97,7 +97,8 @@ test('new trees keep their measured neighbours and every driveway clears the tru
     assert.equal(world.streetSurfaceAt(x, z), SURFACE.ROUGH);
     assert.ok(!world.buildingAt(x, z));
     const n = hits[0] * 5;
-    assert.ok(lookup(...world.trees.subarray(n, n + 5)));
+    // An evergreen of the winter survey (veg-survey-check.js) grows in its species' shape instead.
+    assert.ok(world.trees[n + 4] > .5 || lookup(...world.trees.subarray(n, n + 5)));
   }
   for (const id of ids) {
     const b = building(id);
