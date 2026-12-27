@@ -253,10 +253,13 @@ function paintSpray(paint, type, random, map, px, clip, grow = 1) {
 
 let atlasCache = null;
 /** Deterministic leaf atlas (Uint8Array RGBA, ATLAS_SIZE square). Painted once per page. */
-export function leafAtlasData() { return atlasCache ?? paintLeaves(blankLeafAtlas()); }
+export function leafAtlasData() { return atlasCache?.length ? atlasCache : paintLeaves(blankLeafAtlas()); }
 
 /** The atlas before it is painted: everyone who asks from now on holds this array, and a worker's picture is copied into it. */
-export function blankLeafAtlas() { return atlasCache ??= new Uint8Array(ATLAS_SIZE * ATLAS_SIZE * 4); }
+export function blankLeafAtlas() {
+  if (!atlasCache?.length) atlasCache = new Uint8Array(ATLAS_SIZE * ATLAS_SIZE * 4); // the first, or the last was let go (config.js discard)
+  return atlasCache;
+}
 
 export function paintLeaves(data) {
   const paint = painter(data);

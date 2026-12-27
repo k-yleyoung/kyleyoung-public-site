@@ -27,7 +27,11 @@ function atlasTexture(data, name) {
 /** The atlas the tree shader reads (ids, shading and twigs). */
 let detailTexture = null;
 export function makeLeafDetailTexture() {
-  detailTexture ??= atlasTexture(leafAtlasData(), 'tree leaf atlas');
+  if (!detailTexture) {
+    const texture = detailTexture = atlasTexture(leafAtlasData(), 'tree leaf atlas');
+    // Without its pixels (veg-trees.js releasePixels) it cannot be uploaded a second time.
+    texture.addEventListener('dispose', () => { if (!texture.image.data) detailTexture = null; });
+  }
   return detailTexture;
 }
 
