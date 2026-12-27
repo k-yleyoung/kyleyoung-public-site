@@ -21,6 +21,7 @@ const world = await loadCityWorld('/d/', null, async path => new Response(await 
 const items = planStreets(world, () => 'city').get('city');
 const poles = items.filter(i => i.type === 'pole' && i.survey === PHOTO_SOURCE);
 const small = items.filter(i => i.source === PHOTO_SOURCE);
+const ALLEY_POLES = new Set(['sp:pole:290.30,1561.32']); // at the mouth of an alley between two walks, on the walk
 const nearest = roadIndex(drawnRoads(world.course));
 const ground = (x, z) => world.heightAt(x, z);
 const where = i => `${i.type} ${i.photo} ${i.x},${i.z}`;
@@ -48,7 +49,7 @@ test('poles, signs, hydrants and boxes stand on open verge, clear of road, walk,
     if (i.type === 'light' && i.form !== 'lot' && surface === SURFACE.PATH) {
       assert.ok(ring(2).some(p => world.streetSurfaceAt(...p) === SURFACE.ROAD), `${where(i)}: away from the kerb`);
       assert.ok(ring(.35).every(p => world.streetSurfaceAt(...p) !== SURFACE.ROAD) && ring(1.1).every(p => !world.buildingAt(...p)), where(i));
-    } else if (['stop-fixture', 'hydrant'].includes(i.type) && i.x > 140 && i.x < 350 && i.z > 1620 && i.z < 1770) {
+    } else if (['stop-fixture', 'hydrant'].includes(i.type) && i.x > 140 && i.x < 350 && i.z > 1620 && i.z < 1770 || ALLEY_POLES.has(i.id)) {
       assert.ok([SURFACE.ROUGH, SURFACE.PATH].includes(surface), where(i)); // there the walk runs from the kerb to the walls
     } else assert.equal(surface, i.form === 'lot' && surface === SURFACE.PATH ? SURFACE.PATH : SURFACE.ROUGH, where(i));
     assert.ok(!world.buildingAt(i.x, i.z), where(i));

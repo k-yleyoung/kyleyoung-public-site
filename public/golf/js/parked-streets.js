@@ -582,7 +582,8 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
       if (!at) continue;
       const { g } = at, { r } = g, s = spot ? at.s : hit.s + step;
       if (r.kind !== 'residential' || r.oneway || r.lanes > 2 || r.width < 6.4 || r.width > 9 || r.surfaceChanges) continue;
-      if (s < 2 || s > g.len - 2) continue;
+      const bend = r.width < 7 ? 9 : 2; // on a narrow street an ambulance needs the straight to ease round the car
+      if (s < bend || s > g.len - bend) continue;
       const sign = (hx - g.ax) * -g.dz + (hz - g.az) * g.dx > 0 ? 1 : -1;
       const nx = -g.dz * sign, nz = g.dx * sign;
       // Against the kerb, or two wheels on the grass where the street has none.

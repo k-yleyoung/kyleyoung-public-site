@@ -99,7 +99,8 @@ test('each surveyed street has its line on the photographed side, and none where
 test('poles stand in the open verge, clear of carriageways, buildings and trunks', () => {
   for (const p of poles) {
     const msg = `${p.street} ${p.x.toFixed(1)},${p.z.toFixed(1)}`;
-    assert.equal(world.streetSurfaceAt(p.x, p.z), SURFACE.ROUGH, msg);
+    // The one of photo 6222 stands on the walk, at the mouth of an alley between two walks.
+    assert.equal(world.streetSurfaceAt(p.x, p.z), p.id === 'sp:pole:290.30,1561.32' ? SURFACE.PATH : SURFACE.ROUGH, msg);
     assert.ok(!world.buildingAt(p.x, p.z), msg);
     assert.equal(world.treesNear(p.x, p.z, 0.9).length, 0, msg);
     const hit = nearest(p.x, p.z, 30);
