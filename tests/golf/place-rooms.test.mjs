@@ -233,6 +233,17 @@ test('programs for the rooms are made between frames once the city shows, and ag
   assert.deepEqual(r.lights.at(-1), [1 + LAMPS[0], 0, 1]);
 }));
 
+test('what a gunfight draws comes along from the street, and its programs are made with the rooms\' own', () => withPen(async () => {
+  const r = standIn(), street = new THREE.Group(), effects = new THREE.Group(), blast = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial()), made = [], compile = r.compile;
+  blast.visible = false; effects.add(blast); street.add(effects);
+  r.compile = function (object, ...rest) { made.push(object); return compile.call(this, object, ...rest); };
+  const rooms = new RoomPrograms(r, roomScene(), new THREE.PerspectiveCamera(), null, effects);
+  while (!rooms.make('common', 50));
+  assert.ok(made.includes(blast), 'also what is out of sight until something goes off');
+  assert.equal(blast.parent.parent, street, 'it stays where it is');
+  assert.match(await readFile(new URL('../../public/golf/js/city.js', import.meta.url), 'utf8'), /warmInteriors\([^\n]*roam\.combatFx\?\.root\)/);
+}));
+
 test('a room is drawn once its programs have linked; until then nothing waits and nothing hurts, for a second and a half at most', () => withPen(async () => {
   const r = standIn(), scene = roomScene(), rooms = new RoomPrograms(r, scene, new THREE.PerspectiveCamera());
   const room = new THREE.Group(); room.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())); scene.add(room);
