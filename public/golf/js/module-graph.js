@@ -776,6 +776,7 @@ export const CITY_MODULES = [
   './town-hoops.js',
   './town-platform.js',
   './town-billiards.js',
+  './radio-dial.js',
   './course-practice-view.js',
   './course-shadows.js',
   './tee-boards.js',

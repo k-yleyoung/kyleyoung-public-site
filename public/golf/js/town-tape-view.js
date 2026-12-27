@@ -550,28 +550,50 @@ export class TapeView {
       audio.load();
     };
   }
+  /** Tune the car radio and say what is on. */
+  async tune(id) {
+    const t = this.town;
+    t.r.game.sound?.unlock?.();
+    const result = await t.update({ type: 'radio', id }, () => !!t.radioCar());
+    if (result.status !== 'tuned') return false;
+    t.radio.retry();
+    if (id !== 'off') t.radio.live.hiss();
+    if (t.panel) t.close();
+    t.radio.sync(id, true);
+    t.hud.showNotice(id === 'off' ? 'Car radio off' : t.radio.announce() ?? `${PROGRAMS[id].name} · “${PROGRAMS[id].title}”`, 3);
+    return true;
+  }
+  /** One station up or down the dial without taking the eyes off the road; 'off' is one of the stops. */
+  async tuneStep(d) {
+    if (this.tuning) return;
+    const { tape, radio } = this.state, dial = ['off', ...Object.keys(PROGRAMS).filter((id) => canTuneRadio(id, tape))];
+    this.tuning = true;
+    try { await this.tune(dial[(dial.indexOf(radio) + d + dial.length) % dial.length]); } finally { this.tuning = false; }
+  }
+  /** A new song: its name for a moment, when nothing more important is being said. */
+  nowPlaying() {
+    const { hud, radio, r } = this.town;
+    if (!hud.notice.hidden) return;
+    const line = radio.announce();
+    if (!line) return;
+    const how = this.toldHow || r.device === 'touch' ? '' : r.device === 'pad' ? ' · D-pad left and right change station' : ' · [ and ] change station';
+    this.toldHow = true;
+    hud.showNotice(line + how, how ? 6 : 4);
+  }
   radioMenu() {
     const t = this.town;
     if (!t.radioCar()) return;
     t.radio.pause();
     const state = this.state;
-    const choose = async (id) => {
-      t.r.game.sound?.unlock?.();
-      const result = await t.update({ type: 'radio', id }, () => !!t.radioCar());
-      if (result.status !== 'tuned') return;
-      t.radio.retry();
-      t.close();
-      t.radio.sync(id, true);
-      t.hud.showNotice(id === 'off' ? 'Car radio off' : PROGRAMS[id].title, 2.5);
-    };
+    const choose = (id) => this.tune(id);
     // Station badges sit around a dark ring, the focused station owns the
     // cyan-ringed centre badge, and the tuned station is marked in the ring.
     const stations = [
       { id: 'off', name: 'Radio Off', title: 'Radio Off', detail: 'Silence the car radio.', badge: 'OFF', mark: 'SILENT' },
       ...Object.entries(PROGRAMS).map(([id, s]) => ({
         id, name: s.name, title: s.title, detail: s.detail,
-        badge: id === 'county' ? 'CL' : id === 'supper' ? 'TT·A' : 'TT·B',
-        mark: id === 'county' ? '96.5' : id === 'supper' ? 'SIDE A' : 'SIDE B',
+        badge: s.badge ?? (id === 'county' ? 'CL' : id === 'supper' ? 'TT·A' : 'TT·B'),
+        mark: s.dial ?? (id === 'county' ? '96.5' : id === 'supper' ? 'SIDE A' : 'SIDE B'),
       })),
     ].map((s) => ({ ...s, allowed: canTuneRadio(s.id, state.tape) }));
     let preview = stations.find((s) => s.id === state.radio) ?? stations[0];
