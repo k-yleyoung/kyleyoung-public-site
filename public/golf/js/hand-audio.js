@@ -46,7 +46,7 @@ const TURN = 0.133; // s from one compression to the next
 
 /** The starter: its pinion goes in with a clunk, then it labours over every compression. */
 function crank(rate) {
-  const out = room(2.6, rate), rnd = dice(311);
+  const out = room(1.12, rate), rnd = dice(311);
   strike(out, rate, 0, 0.8, [[240, 0.02, 0.6], [905, 0.01, 0.5], [2100, 0.006, 0.3]], [0.002, 0.5], rnd);
   let phase = 0, turn = 0, rough = 0, low = 0;
   for (let i = Math.round(0.02 * rate); i < out.length; i++) {
@@ -207,16 +207,16 @@ function chip(rate) {
   return out;
 }
 
-/** Every sound: how it is made and how hard it is pressed. A list is variations of one, never the same twice running. */
+/** Every sound: how it is made, how hard it is pressed, and 2 where half the sample rate will do. A list is variations of one, never the same twice running. */
 export const HANDLED = Object.freeze({
-  'door-open': [doorOpen, 1.2], 'door-shut': [doorShut, 1.7], crank: [crank, 1.5], swing: [swing, 1],
+  'door-open': [doorOpen, 1.2], 'door-shut': [doorShut, 1.7], crank: [crank, 1.5, 2], swing: [swing, 1],
   punch: [(r) => punch(r, 313), 1.7], 'punch-2': [(r) => punch(r, 317), 1.7], 'punch-3': [(r) => punch(r, 319), 1.7],
   vault: [(r) => over(r, 0), 1.4], climb: [(r) => over(r, 1), 1.4], landing: [landing, 1.6],
   drive: [(r) => club(r, [[3150, 0.032, 0.6], [4720, 0.02, 0.4], [1930, 0.012, 0.5], [6900, 0.01, 0.2]], 0.35, 353), 1.4],
   iron: [(r) => club(r, [[2250, 0.007, 0.6], [3900, 0.005, 0.4]], 0.9, 357), 1.4],
   putt: [(r) => club(r, [[1720, 0.009, 0.7], [2980, 0.005, 0.35]], 0, 359), 1.1],
   bounce: [bounce, 1.3], cup: [cup, 1.1], tree: [leaves, 1.2], wall: [knock, 1.2], splash: [plop, 1.2],
-  arc: [arc, 1.4], transformer: [transformer, 2], split: [split, 1.4], chip: [chip, 1.3],
+  arc: [arc, 1.4], transformer: [transformer, 2, 2], split: [split, 1.4], chip: [chip, 1.3],
   ...CHIMES,
 });
 const VARIED = { punch: ['punch', 'punch-2', 'punch-3'] };
@@ -241,8 +241,8 @@ export class HandAudio {
   #buffer(name) {
     let buffer = this.buffers.get(name);
     if (!buffer) {
-      const samples = handledSamples(name, this.ctx.sampleRate);
-      buffer = this.ctx.createBuffer(1, samples.length, this.ctx.sampleRate);
+      const rate = this.ctx.sampleRate / (HANDLED[name][2] ?? 1), samples = handledSamples(name, rate);
+      buffer = this.ctx.createBuffer(1, samples.length, rate);
       buffer.getChannelData(0).set(samples);
       this.buffers.set(name, buffer);
     }

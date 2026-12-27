@@ -16,7 +16,7 @@ function context() {
   return { played, currentTime: 1, sampleRate: RATE, state: 'running', destination: node(), createGain: node, createBiquadFilter: node, createStereoPanner: node, createOscillator: node, createBufferSource: node, createPeriodicWave: () => 0,
     createBuffer: (_c, length, rate) => { const data = new Float32Array(length); return { length, duration: length / rate, getChannelData: () => data }; } };
 }
-const length = (name) => handledSamples(name, RATE).length;
+const length = (name) => handledSamples(name, RATE / (HANDLED[name][2] ?? 1)).length;
 function ready() { const ctx = context(), sound = new Sound(); sound.adopt(ctx); return { ctx, sound }; }
 
 test('every sound is whole: it starts at once, does not clip and ends without a click', () => {
@@ -41,6 +41,7 @@ test('getting in: the door opens, then shuts, then the starter turns as long as 
   const open = by('door-open'), shut = by('door-shut'), crank = by('crank');
   assert.ok(open && shut && crank && open.at < shut.at && shut.at < crank.at, 'in that order');
   assert.ok(crank.node.ends - crank.at > 0.4 && crank.node.ends - crank.at < 0.7);
+  assert.ok(crank.length / (RATE / 2) > 0.8 + 0.12, 'long enough for a truck');
 });
 
 test('a window broken to get in is heard once, not again at the first crash', () => {

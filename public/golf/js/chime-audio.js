@@ -82,11 +82,11 @@ function parry(rate) {
   return out;
 }
 
-/** Each with how hard it is pressed, as in HANDLED (hand-audio.js). Played at their true pitch, always the same. */
+/** Each with how it is made and pressed, as in HANDLED (hand-audio.js). Played at their true pitch, always the same. */
 export const CHIMES = Object.freeze({
   pickup: [bars(0.6, 401, [[0, 659.3, 0.8, 0.09], [0.07, 880, 1, 0.15]]), 0.7],
   complete: [bars(1.3, 403, [[0, 440, 0.8, 0.14], [0.09, 587.3, 0.85, 0.16], [0.18, 784, 1, 0.3], [0.18, 392, 0.5, 0.26]]), 0.7],
   cheer: [bars(1.4, 405, [[0, 523.3, 0.8, 0.14], [0.09, 659.3, 0.8, 0.14], [0.18, 784, 0.85, 0.16], [0.27, 1046.5, 1, 0.32], [0.27, 523.3, 0.5, 0.3]]), 0.7],
   bad: [bars(0.8, 407, [[0, 233.1, 1, 0.12], [0.13, 174.6, 1, 0.18]]), 1],
-  busted: [busted, 1.1], bell: [bell, 0.8], rim: [rim, 1], net: [net, 0.9], dribble: [dribble, 1.3], block: [block, 1.3], parry: [parry, 0.9],
+  busted: [busted, 1.1, 2], bell: [bell, 0.8], rim: [rim, 1], net: [net, 0.9], dribble: [dribble, 1.3], block: [block, 1.3], parry: [parry, 0.9],
 });

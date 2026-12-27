@@ -19,16 +19,18 @@ export function strike(out, rate, at, level, tones, tick, rnd) {
     for (let i = 0; i < n; i++) { out[from + i] += y1; const y = k * y1 - r * r * y2; y2 = y1; y1 = y; }
   }
   const [tau, share] = tick, n = Math.min(out.length - from, Math.round(tau * rate * 6));
-  for (let i = 0; i < n; i++) out[from + i] += level * share * (rnd() * 2 - 1) * Math.exp(-i / (tau * rate));
+  const step = Math.exp(-1 / (tau * rate));
+  for (let i = 0, loud = level * share; i < n; i++, loud *= step) out[from + i] += loud * (rnd() * 2 - 1);
 }
 
 /** Adds the weight behind a blow: a falling low note under a dull burst. */
 export function weight(out, rate, level, [from, to], tau, cut, rnd) {
   const n = Math.min(out.length, Math.round(tau * rate * 6)), pole = 1 - Math.exp(-TAU * cut / rate);
+  const step = Math.exp(-1 / (tau * rate)), slide = Math.exp(-1 / (tau * 0.6 * rate));
   let phase = 0, low = 0;
-  for (let i = 0; i < n; i++) {
-    const t = i / rate, fall = Math.exp(-t / tau);
-    phase += TAU * (to + (from - to) * Math.exp(-t / (tau * 0.6))) / rate;
+  for (let i = 0, fall = 1, above = from - to; i < n; i++, fall *= step, above *= slide) {
+    const t = i / rate;
+    phase += TAU * (to + above) / rate;
     low += (rnd() * 2 - 1 - low) * pole;
     out[i] += level * Math.min(1, t * 900) * fall * (Math.sin(phase) + 2.2 * low);
   }
