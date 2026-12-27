@@ -45,7 +45,7 @@ test('the survey covers at least 40 streets, each with photo evidence and known 
     if (record.width) assert.ok(record.width >= 3 && record.width < 16, record.street);
     else assert.ok(record.photos.length && record.photos.every(n => Number.isInteger(n) && n >= 0 && n < 10000), record.street);
     assert.ok(record.markings || record.surface || record.kerb || record.width, record.street);
-    if (record.markings) assert.ok(['none', 'centre', 'rural', 'passing', 'turn'].includes(record.markings), record.street);
+    if (record.markings) assert.ok(['none', 'centre', 'rural', 'passing', 'dashed', 'turn'].includes(record.markings), record.street);
     if (record.surface) assert.ok(['asphalt', 'concrete', 'chipseal', 'gravel', 'brick'].includes(record.surface), record.street);
     if (record.kerb) assert.ok(['none', 'square', 'roll', 'low'].includes(record.kerb), record.street);
     // Every surveyed way is in the city.

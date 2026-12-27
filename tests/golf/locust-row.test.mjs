@@ -65,8 +65,10 @@ test('Webster and Locust corner, framed by its bank pediment, has its cast lette
 test('Locust frontage lamps and trees stay off the carriageway and clear of buildings', () => {
   const props = LOCUST_SURVEY.flatMap((s) => s.props);
   assert.equal(props.filter((p) => p.type === 'light').length, 12);
-  for (const p of props) {
-    assert.ok(world.course.surveyedStreetProps.includes(p));
+  for (const row of props) {
+    // A street that lies or ends elsewhere than on the road map takes its lamps along (roadside-posts.js).
+    const p = world.course.surveyedStreetProps.find((q) => q.type === row.type && Math.hypot(q.x - row.x, q.z - row.z) < 1.6);
+    assert.ok(p, `${row.x},${row.z}`);
     assert.equal(world.streetSurfaceAt(p.x, p.z), SURFACE.PATH);
     assert.equal(world.buildingAt(p.x, p.z), null);
   }

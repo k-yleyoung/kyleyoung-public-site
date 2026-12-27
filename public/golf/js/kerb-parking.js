@@ -80,8 +80,8 @@ export const KERBS = Object.freeze([
   { id: 26, street: 'Clay', road: 199051756, from: [149, 1839.4], to: [248, 1839.2], side: 'n', style: 'lane', share: .3, walk: 2 },
   { id: 27, street: 'Clay', road: 199051756, from: [248, 1839.2], to: [340, 1839.1], side: 'n', style: 'lane', share: .3, walk: 2 },
   // Vine by the apartments: parallel on both sides (0211, 0213, 4187).
-  { id: 28, street: 'Vine', road: 18570350, from: [434, 1741.4], to: [434.4, 1838.9], side: 'e', style: 'parallel', share: .4, walk: 1.5, lamps: true },
-  { id: 29, street: 'Vine', road: 18570350, from: [434, 1741.4], to: [434.4, 1838.9], side: 'w', style: 'parallel', share: .3, walk: 1.5, lamps: true },
+  { id: 28, street: 'Vine', road: 18570350, from: [432.6, 1741.4], to: [433, 1838.9], side: 'e', style: 'parallel', share: .4, walk: 1.5, lamps: true },
+  { id: 29, street: 'Vine', road: 18570350, from: [432.6, 1741.4], to: [433, 1838.9], side: 'w', style: 'parallel', share: .3, walk: 1.5, lamps: true },
   // Jackson either side of Washington: nose in on both sides, and a second lane towards the signal on the north side east of
   // Washington (the orthophoto; 2172, 2173).
   { id: 30, street: 'Jackson', road: 845498159, from: [148.6, 1741.4], to: [246.6, 1741.4], side: 'n', style: 'angle', share: .5, walk: 1.8, lane: 3.7, lamps: true, open: true },
@@ -102,7 +102,7 @@ export const PAINTED_STALLS = Object.freeze([
   { id: 42, street: 'Webster', x: 202.99, z: 1639.1, dx: 3.127, dz: 0, count: 5, heading: 0, share: .7, walk: 11.9, open: [200.9, 217.8], paint: [1636.54, 1641.52] },
 ]);
 
-const near = (a, b, d = 0.3) => Math.hypot(a[0] - b[0], a[1] - b[1]) < d;
+const near = (a, b, d = 2.5) => Math.hypot(a[0] - b[0], a[1] - b[1]) < d;
 const SMALL = new Set(['service', 'track', 'footway', 'path', 'steps', 'cycleway']);
 
 /** A mapped road as a line with stations: `at(s, l)` is s metres along and l metres right of travel. */
@@ -398,7 +398,7 @@ export function withKerbParking(course) {
           lampsAt.add(index);
           for (let s = s0 + 4; s < s1; s += 35) {
             const [x, z] = line.at(s, sign * (outer + .7));
-            props.push({ type: 'light', x, z, heading: line.heading(s) + Math.PI / 2, style: road.lightStyle });
+            if (!course.noLamps?.(x, z)) props.push({ type: 'light', x, z, heading: line.heading(s) + Math.PI / 2, style: road.lightStyle });
           }
         }
         walks.push({ index, sign, line, outer, off: outer + Math.min(1.3, kerb.walk / 2 + .3) });

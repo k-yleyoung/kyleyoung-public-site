@@ -126,7 +126,7 @@ test('surface, tone and stone survive packing into the vertex data', () => {
 
 test('the street that runs on paves a junction, not the side street that ends there', () => {
   const { group, dispose } = buildRoads(city, {}), corners = [
-    [-227.6, 1083, 0, 'McNally Street past Normal Street'], [431, 1233, 0, 'John F Kennedy Avenue past Vine Street'], [703, 728, 0, 'Maple Street past 15th Street'],
+    [-227.6, 1083, 0, 'McNally Street past Normal Street'], [431, 1233, 0, 'John F Kennedy Avenue past Vine Street'], [703, 726.4, 0, 'Maple Street past 15th Street'],
     [-258, 977, 1, 'Irving Avenue past Forest Drive'], [1022, 727, 1, 'Trenton Road past McVey Street'], [299, 2760, 0, 'Curtis Street past Church Street'],
   ];
   for (const [x, z, surface, name] of corners) { // all seen on the aerial photos

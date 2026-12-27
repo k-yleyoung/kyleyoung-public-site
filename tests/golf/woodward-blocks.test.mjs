@@ -56,7 +56,8 @@ test('sidewalks follow the pedestrian graph, clear porches and cross only the Br
     assert.ok(road?.sidewalkSurvey);
     for (const [x,z] of [...r.poles??[], ...(r.props??[]).map(p=>[p.x,p.z])]) {
       posts++;
-      if (!items.some(p=>p.x===x && p.z===z)) astray.push(`${x},${z} is not there`);
+      // (a pole steps back where the street's real width reaches it: roadside-posts.js)
+      if (!items.some(p=>Math.hypot(p.x-x,p.z-z)<1.2)) astray.push(`${x},${z} is not there`);
       if (world.streetSurfaceAt(x,z)!==SURFACE.ROUGH) astray.push(`${x},${z} stands on ${world.streetSurfaceAt(x,z)}`);
     }
     for (const [,pts] of r.walks) {

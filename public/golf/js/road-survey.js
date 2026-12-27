@@ -287,8 +287,8 @@ function narrowStreets(course, before) {
     const mapped = before[index].width, row = moved.get(index);
     if (row) row.width = mapped; // as wide as the ground map has it
     if (!(road.width < mapped - .3)) return road;
-    if (!row) moved.set(index, { index, was: road.pts, width: mapped });
-    return road.width < 5.5 && road.lanes === 2 && !road.oneway && !road.laneCentres ? { ...road, laneWidth: Math.max(2.1, road.width / 2) } : road;
+    if (!row) moved.set(index, { index, was: before[index].pts, width: mapped });
+    return road.width < 5.5 && road.lanes === 2 && !road.oneway && !road.laneCentres ? { ...road, laneWidth: Math.max(2.1, road.width / 2 - .2) } : road;
   });
   if (moved.size) course.movedStreets = [...moved.values()];
 }

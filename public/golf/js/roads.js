@@ -301,10 +301,10 @@ export function buildRoads(world, tex) {
     if (!junctionRoads.has(j)) junctionRoads.set(j, []);
     junctionRoads.get(j).push(road);
   }
-  // The widest road paves the junction; of equally wide ones the street that runs on, not the one that ends there.
+  // The widest road paves the junction; of about equally wide ones the street that runs on, not the one that ends there.
   for (const [j, arms] of junctionRoads) {
     const runs = (road) => arms.filter((arm) => arm.id === road.id || (arm.name && arm.name === road.name)).length;
-    junctionWidth.set(j, arms.reduce((best, road) => (road.width > best.width || (road.width === best.width && runs(road) > runs(best)) ? road : best)));
+    junctionWidth.set(j, arms.reduce((best, road) => (Math.abs(road.width - best.width) > .5 ? road.width > best.width : runs(road) > runs(best) || (runs(road) === runs(best) && road.width > best.width)) ? road : best));
   }
   const signals = new Set(world.course.signals ?? []);
   const deckJoins = bridgeJoins(world.course, junctionRoads, signals);

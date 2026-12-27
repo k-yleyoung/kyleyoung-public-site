@@ -71,8 +71,8 @@ test('courthouse sidewalk trees stay on the west walk, clear of lamps and buildi
   for (const [x, z] of [
     [136.84, 1660.1],
     // Photo 4541 puts these two at the seams between the shopfronts, 3 and 9 m north of where they first stood.
-    [137, 1682.3],
-    [137, 1695.3],
+    [136.3, 1682.3],
+    [136.3, 1695.3],
   ]) {
     assert.equal(w.treesNear(x, z, 0.2).length, 1);
     assert.equal(w.streetSurfaceAt(x, z), SURFACE.PATH);

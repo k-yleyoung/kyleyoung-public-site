@@ -130,7 +130,10 @@ test('unseen conifers fall to the share the photos show, the same way every time
 });
 
 test('collision loses the false trees and gains the corrected ones, clear of walls and roads', () => {
-  for (const { from, to } of due) {
+  // A trunk that a street's real line runs over has stepped back on to the verge (roadside-posts.js).
+  const stepped = new Map((after.course.steppedTrees ?? []).map(([x, z, ...at]) => [spot(x, z), at])), standing = (at) => (at && stepped.has(spot(...at)) ? [...stepped.get(spot(...at)), ...at.slice(2)] : at);
+  for (const row of due) {
+    const from = standing(row.from), to = standing(row.to);
     const hits = after.treesNear(from[0], from[1], .05).length;
     assert.equal(hits, to && spot(...to) === spot(...from) ? 1 : 0, String(from));
     if (!to) continue;

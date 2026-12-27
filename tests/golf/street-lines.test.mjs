@@ -33,7 +33,8 @@ test('every surveyed stretch lies as far beside the road map as it was measured'
   const before = world.course.movedStreets.map(({ index, was }) => ({ id: world.course.roads[index].id, pts: was }));
   for (const row of [...LINE_SURVEY, ...ALLEY_SURVEY]) {
     assert.ok(row.shift.every(([t, d], i, all) => Math.abs(d) <= 4 && (!i || t > all[i - 1][0])), `${row.street}: places in order, no move past 4 m`);
-    assert.equal(row.shift[0][1], 0); assert.equal(row.shift.at(-1)[1], 0);
+    // The move runs out along the street, or goes on to where the street ends.
+    for (const [[t, d], on] of [[row.shift[0], -1], [row.shift.at(-1), 1]]) assert.ok(!d || crossing(before, row, t + on) == null, `${row.street} jumps back at ${t}`);
     for (const [t, d] of row.shift.slice(1, -1)) {
       const was = crossing(before, row, t), is = crossing(world.course.roads, row, t);
       if (was == null || is == null) continue;
@@ -147,7 +148,7 @@ test('a drive under a canopy is open, with its posts beside the lane', () => {
   for (const { of, id, posts } of DRIVE_CANOPIES) {
     const cover = world.course.buildings.find((b) => b.id === id);
     assert.equal(cover?.kind, 'carport', `${of}`);
-    assert.equal(world.buildingAt(...cover.poly[0].map((v, k) => (v + cover.poly[2][k]) / 2), true)?.id, id);
+    assert.equal(world.buildingAt(...[0, 1].map((k) => cover.poly.reduce((sum, p) => sum + p[k], 0) / cover.poly.length), true)?.id, id);
     for (const [x, z] of posts) assert.ok(world.course.roads.every((road) => ['footway', 'path', 'steps', 'cycleway'].includes(road.kind) || distance(road.pts, x, z) > road.width / 2 + .2), `${of}: ${x}, ${z}`);
   }
   const other = { buildings: [{ id: 92, poly: [[0, 0], [9, 0], [9, 9]] }] }, { buildings } = other;

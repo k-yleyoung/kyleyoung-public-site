@@ -160,7 +160,7 @@ test('corner cobra heads hang from the line poles and davit lights mark the unde
   const davits = lights.filter(l => l.mount !== 'pole');
   assert.ok(davits.length > 10, `${davits.length} davit lights`);
   for (const l of davits) {
-    assert.equal(world.streetSurfaceAt(l.x, l.z), SURFACE.ROUGH);
+    assert.ok([SURFACE.ROUGH, SURFACE.PATH].includes(world.streetSurfaceAt(l.x, l.z)), `${l.x},${l.z}`); // the verge, or the walk behind a parking bay
     assert.ok(!world.buildingAt(l.x, l.z));
   }
   // No two lights crowd a corner.

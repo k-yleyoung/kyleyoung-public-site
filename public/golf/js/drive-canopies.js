@@ -43,7 +43,7 @@ export function openDriveCanopies(course) {
       const first = poly.findIndex((p, i) => drop.some((q) => same(p, q)) && !drop.some((q) => same(poly.at(i - 1), q)));
       return poly.flatMap((p, i) => [...(i === first ? add : []), ...(drop.some((q) => same(p, q)) ? [] : [p])]);
     });
-    if (opened) list.push({ kind: 'carport', name: '', front: 0, roof: 'flat', height, ridge: height, door: null, closed: true, coverPosts: posts, coverPostWidth: .4, coverThickness: .7, fit: { continuousCover: true }, ...row });
+    if (opened) list.splice(list.findIndex((b) => b.id === of) + 1, 0, { kind: 'carport', name: '', front: 0, roof: 'flat', height, ridge: height, door: null, closed: true, coverPosts: posts, coverPostWidth: .4, coverThickness: .7, fit: { continuousCover: true }, ...row });
   }
   for (const { id, move: [from, to], drop = [] } of OUTLINE_FIXES) {
     change(id, [from, ...drop], (poly) => poly.filter((p) => !drop.some((q) => same(p, q))).map((p) => (same(p, from) ? to : p)));

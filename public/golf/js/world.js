@@ -95,6 +95,7 @@ import { withBarnabasGround, withBarnabasWalnut } from './barnabas-walnut.js';
 import { withWashingtonGround, withWashingtonSites } from './washington-district.js';
 import { withRailCorridor } from './train-corridor.js';
 import { redrawStreets } from './street-lines.js';
+import { drivesToStreets, treesOffStreets } from './roadside-posts.js';
 import { withRoadSurvey } from './road-survey.js';
 import { withKerbParking } from './kerb-parking.js';
 import { likelyStyles } from './neighbour-style.js';
@@ -276,6 +277,7 @@ export class World {
     clearWetTrees(this.trees, this.course.surface, this.surface); // land-water.js
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
     this.treeSourceIds = vegetation.treeSourceIds;
+    drivesToStreets(this.course); // roadside-posts.js (roads agent): drives reach the edge of a street that is narrower or lies elsewhere now
     applyPavingSurvey(this); // paving-survey.js: traced lots, lanes, walks and drives, once the buildings and trees are settled
     // The traced drives are new: a return at the end of one was a parked car too, or a crown whose trunk stands beside it.
     const settled = clearSurveyedDrives(this.course, { trees: this.trees, treeSourceIds: this.treeSourceIds });
@@ -311,6 +313,7 @@ export class World {
       })),
       ...(this.course.frontageGrass ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.ROUGH })),
     ];
+    treesOffStreets(this); // roadside-posts.js: trunks a street now runs over step back on to its verge
   }
 
   bridgeAt(x, z) {

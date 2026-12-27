@@ -362,7 +362,7 @@ const SIGNS = [
   { type: 'road-sign', sign: 'yield', x: 581.88, z: 2055.67, heading: 0,
     post: 'u-channel', base: 1.54, views: [3067, 3068] },
   { type: 'road-sign', sign: 'plaque', text: ['CROSS TRAFFIC', '←   →'],
-    x: 581.65, z: 1983.83, heading: Math.PI, post: 'pole', base: 1.51, offset: .04, views: [3076, 3079] },
+    x: 581.65, z: 1986.65, heading: Math.PI, post: 'pole', base: 1.51, offset: .04, views: [3076, 3079] },
   // Eastbound Third. Both panels read 25 mph, including the one beyond
   // the red pickup's driveway, opposite the westbound pole-mounted sign.
   { type: 'road-sign', sign: 'speed-limit', mph: 25, x: 956.9, z: 2150.65, heading: -Math.PI / 2,

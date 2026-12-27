@@ -17,7 +17,7 @@ export const LINE_SURVEY = Object.freeze([
   { street: 'the northbound half', ids: [550181766], across: 'x', shift: [[0, 0], [48, -2.6], [112, -2.2], [124, -1.2], [140, -0.3], [162, 0], [187, -1.0], [211, -2.0], [262, -2.8], [283, -2.6], [324, -1.6], [361, -0.4], [385, 0]] },
   { street: 'Litton Road', ids: [18569863, 845498163], across: 'x', near: 1306, shift: [[-2764, 0], [-2704, -3.5], [-2459, -3.2], [-2052, -4.0], [-1971, -2.8], [-1808, -2.7], [-1727, -3.5], [-1564, -3.5], [-1482, -2.9], [-1319, -3.9], [-1238, -2.8], [-994, -2.5], [-912, -3.8], [-831, -2.5], [-668, -3.2], [-587, -2.2], [-527, 0]] },
   { street: 'Grandview Avenue', ids: [550186385], across: 'x', near: -1291, shift: [[1336, 0], [1396, -2.4], [1480, -2.6], [1563, -2.2], [1623, 0]] },
-  { street: '3rd Street', ids: [845498153], across: 'z', near: 2174, shift: [[-811, 0], [-751, -1.1], [-666, -2.3], [-580, -2.6], [-408, -1.4], [-348, 0]] },
+  { street: '3rd Street', ids: [845498153], across: 'z', near: 2174, shift: [[-811, 0], [-751, -1.1], [-666, -2.3], [-580, -2.6], [-408, -1.2], [-380, -1.0]] },
   { street: 'unnamed', ids: [18568224], across: 'x', near: -1318, shift: [[-952, 0], [-892, -1.8], [-731, -1.8], [-490, -2.2], [-409, -1.9], [-349, 0]] },
   { street: 'unnamed', ids: [18568224], across: 'x', near: -1106, shift: [[-181, 0], [-121, -1.6], [14, -2.0], [72, -1.8], [97, 0]] },
   { street: 'South Mitchell Avenue', ids: [550185228], across: 'x', near: 1337, shift: [[2498, 0], [2558, -1.1], [2717, -1.2], [2777, 0]] },
@@ -29,28 +29,27 @@ export const LINE_SURVEY = Object.freeze([
   { street: 'Industrial Road', ids: [18570535], across: 'x', near: 1014, shift: [[3463, 0], [3523, -1.6], [3603, -1.8], [3663, 0]] },
   { street: 'Liv 238', ids: [18569142], across: 'z', near: 2960, shift: [[1291, 0], [1351, -3.0], [1416, -2.8], [1476, 0]] },
   { street: 'MO 190', ids: [18570528], across: 'z', near: -1106, shift: [[-927, 0], [-867, 1.8], [-699, 0.8], [-615, 1.8], [-202, 1.8], [-172, 0]] },
-  { street: '3rd Street', ids: [18570664, 845498153], across: 'z', near: 2182, shift: [[-1380, 0], [-1320, 1.7], [-1247, 2.4], [-1100, 1.4], [-1027, 1.3], [-967, 0]] },
+  { street: '3rd Street', ids: [18570664, 845498153], across: 'z', near: 2182, shift: [[-1380, 0], [-1320, 2.4], [-1250, 3.4], [-1200, 2.9], [-1125, 1.8], [-1060, 0.9], [-1010, 0.8], [-967, 0]] },
   { street: 'Ryan Lane', ids: [18569284], across: 'z', near: 2972, shift: [[294, 0], [354, -1.7], [534, -1.7], [559, 0]] },
   { street: 'Clay Street', ids: [199051756], across: 'z', near: 1861, shift: [[-1298, 0], [-1273, 1.8], [-1151, 1.4], [-1091, 0]] },
-  { street: 'Clay Street', ids: [199051756], across: 'z', near: 1844, shift: [[-677, 0], [-617, 1.5], [-557, 1.5], [-497, 0]] },
-  { street: 'Clay Street', ids: [199051756], across: 'z', near: 1839, shift: [[439, 0], [474, 1.7], [547, 1.5], [693, 0.5], [810, 0.7], [870, 0]] },
+  { street: 'Clay Street', ids: [199051756], across: 'z', near: 1844, shift: [[-885, 0], [-825, 1.0], [-765, 1.4], [-557, 1.5], [-497, 0]] },
+  { street: 'Clay Street', ids: [199051756], across: 'z', near: 1839, shift: [[439, 0], [474, 1.2], [550, 1.2], [620, 0.5], [700, 0], [780, 0.9], [850, 1.4], [974, 1.4], [1020, 0]] },
   { street: 'Liv 228', ids: [18570227], across: 'z', near: -2681, shift: [[-662, 0], [-602, 0.7], [-477, 1.5], [-397, 1.5], [-317, 2.0], [-237, 1.3], [-77, 1.1], [83, 1.8], [143, 0]] },
   { street: 'Liv 228', ids: [18570227], across: 'z', near: -2700, shift: [[616, 0], [676, 1.0], [972, 1.2], [1046, 0.5], [1106, 0]] },
   { street: 'Fairchild Street', ids: [18569484], across: 'x', near: -497, shift: [[301, 0], [361, -1.4], [426, -1.5], [491, -2.2], [551, 0]] },
-  { street: 'Boyd Street', ids: [18569263], across: 'x', near: -585, shift: [[181, 0], [241, -1.8], [396, -1.8], [456, 0]] },
+  { street: 'Boyd Street', ids: [18569263], across: 'x', near: -585, shift: [[181, 0], [241, -0.8], [420, -1.0], [500, -0.6], [530, 0]] },
   { street: 'East Jackson Street', ids: [18570390], across: 'z', near: 1738, shift: [[1223, 0], [1283, 1.3], [1377, 1.3], [1470, 1.8], [1530, 0]] },
-  { street: 'West Polk Street', ids: [550186375], across: 'z', near: 1344, shift: [[156, 0], [216, -1.2], [667, -1.2], [727, 0]] },
+  { street: 'West Polk Street', ids: [550186375], across: 'z', near: 1342, shift: [[400, 0], [480, -1.1], [600, -1.4], [700, -1.7], [825, -1.3], [860, -0.8], [905, 0]] },
   { street: 'Hickory Street', ids: [18570025], across: 'x', near: -130, shift: [[2125, 0], [2185, -0.4], [2351, -1.6], [2517, -2.0], [2600, -1.2], [2660, 0]] },
   { street: 'McNally Street', ids: [18570113], across: 'x', near: -229, shift: [[943, 0], [1003, 1.2], [1107, 1.5], [1132, 0]] },
   { street: 'Jameson Street', ids: [18569348], across: 'z', near: 2859, shift: [[-361, 0], [-301, 1.7], [-232, 1.7], [-164, 1.2], [-104, 0]] },
   { street: 'Jameson Street', ids: [18569348], across: 'z', near: 2856, shift: [[-88, 0], [-28, 1.3], [87, 1.3], [147, 0]] },
-  { street: 'Locust Street', ids: [18568646], across: 'x', near: 244, shift: [[958, 0], [1018, -1.0], [1385, -1.2], [1458, -1.8], [1518, 0]] },
+  { street: 'Locust Street', ids: [18568646], across: 'x', near: 244, shift: [[536, 0], [596, -1.5], [801, -1.1], [935, -0.6], [985, -1.2], [1300, -1.2], [1345, -0.3], [1400, 0]] },
   { street: 'Burnam Road', ids: [18569503], across: 'x', near: 541, shift: [[403, 0], [443, -1.2], [740, -1.2], [891, -1.7], [947, -1.2], [1007, 0]] },
-  { street: 'Miller Street', ids: [18570006], across: 'x', near: -546, shift: [[970, 0], [1030, -2.7], [1162, -1.3], [1222, 0]] },
+  { street: 'Miller Street', ids: [18570006], across: 'x', near: -546, shift: [[975, 0], [1030, -1.1], [1155, -1.1], [1222, 0]] },
   { street: 'Broadway Street', ids: [550186376, 550186579], across: 'x', near: 924, shift: [[1297, 0], [1337, 1.5], [1384, 2.1], [1506, 0.8], [1566, 0]] },
   { street: 'Linn Street', ids: [18570197], across: 'x', near: 1377, shift: [[1684, 0], [1744, -1.5], [1861, -1.2], [1921, 0]] },
   { street: 'West Blackfoot Drive', ids: [18568282], across: 'z', near: -2446, shift: [[1077, 0], [1137, 0.7], [1213, 1.3], [1289, 1.3], [1349, 0]] },
-  { street: 'Country Club Drive', ids: [199179427], across: 'x', near: -236, shift: [[-265, 0], [-205, 1.1], [-75, 1.3], [-15, 0]] },
   { street: 'Harvest Drive', ids: [1252109992], across: 'x', near: 772, shift: [[-1719, 0], [-1659, -2.4], [-1577, -2.7], [-1517, 0]] },
   { street: 'Polk Street', ids: [550186383], across: 'z', near: 1422, shift: [[-2656, 0], [-2596, 1.8], [-2520, 1.0], [-2444, 1.0], [-2388, 1.7], [-2328, 0]] },
   { street: 'Polk Street', ids: [550186383], across: 'z', near: 1381, shift: [[-1542, 0], [-1482, 0.7], [-1410, 1.2], [-1353, 1.2], [-1293, 0]] },
@@ -59,7 +58,6 @@ export const LINE_SURVEY = Object.freeze([
   { street: 'Liv 2512', ids: [388950801], across: 'z', near: 1697, shift: [[3877, 0], [3937, -1.1], [4181, -1.8], [4263, -1.2], [4323, 0]] },
   { street: 'Liv 230', ids: [18568967], across: 'z', near: -1085, shift: [[926, 0], [986, 1.3], [1164, 1.3], [1253, 1.7], [1313, 0]] },
   { street: 'Violet Street', ids: [18569807], across: 'z', near: 2683, shift: [[524, 0], [584, 1.0], [731, 1.7], [804, 1.3], [864, 0]] },
-  { street: 'Fairway Street', ids: [18570550], across: 'z', near: -267, shift: [[-77, 0], [-17, 1.3], [73, 1.3], [133, 0]] },
   { street: 'Herriman Street', ids: [18569417, 18569418], across: 'z', near: 1985, shift: [[400, 0], [430, 1.0], [460, 1.4], [484, 1.5], [500, 1.0], [517, 1.8], [601, 1.7], [690, 1.5], [758, 1.0], [829, 1.5], [963, 1.5], [1023, 0]] },
   { street: 'Waples Street', ids: [18570380], across: 'z', near: 2657, shift: [[300, 0], [360, 1.7], [444, 0.8], [504, 0]] },
   { street: 'Jackson Street', ids: [199073874], across: 'z', near: 1741, shift: [[-439, 0], [-379, 1.8], [-274, 1.6], [-214, 0]] },
@@ -88,6 +86,71 @@ export const LINE_SURVEY = Object.freeze([
   { street: '1st Street', ids: [18569735], across: 'z', near: 2337, shift: [[-40, 0], [10, 1.7], [90, 1.5], [150, 0]] },
   { street: 'Forest Drive', ids: [18570069], across: 'x', near: -246, shift: [[765, 0], [781, -1.4], [850, -1.3], [915, -1.0], [950, 0]] },
   { street: 'unnamed', ids: [18568228], across: 'x', near: 5664, shift: [[3510, 0], [3530, 1.3], [3552, 1.3], [3575, 0]] },
+  // Found with a reading of every street in the scan, on 27 December, and looked at one by one on the aerial.
+  { street: 'Hillcrest Street', ids: [18568160], across: 'x', near: -1078, shift: [[2060, -1.5], [2084, -1.5], [2168, -1.7], [2228, 0]] },
+  { street: '10th Street', ids: [18568184], across: 'z', near: 1117, shift: [[549, 0], [609, 1.5], [849, 1.5], [902, 1.2], [962, 0]] },
+  { street: '11th Street', ids: [18569025], across: 'z', near: 1010, shift: [[334, -1.7], [349, -1.7], [403, -1.1], [463, 0]] },
+  { street: 'Liv 233', ids: [18569039], across: 'x', near: -2647, shift: [[1306, 0], [1366, -1.6], [1414, -2.1], [1474, 0]] },
+  { street: 'Dowell Drive', ids: [18569088, 18569529], across: 'z', near: 817, shift: [[237, -1.2], [269, -1.2], [323, -1.2], [398, 0]] },
+  { street: 'Wise Street', ids: [18569173], across: 'z', near: 2062, shift: [[633, 0], [693, -1.1], [753, -1.0], [813, 0]] },
+  { street: 'Westview Avenue', ids: [18569174], across: 'x', near: -948, shift: [[1559, -1.1], [1579, -1.1], [1621, -1.1], [1681, 0]] },
+  { street: 'Church Street', ids: [18569246], across: 'x', near: 298, shift: [[2512, 0], [2572, -1.2], [2620, -1.1], [2680, 0]] },
+  { street: 'Ryan Lane', ids: [18569284], across: 'z', near: 2967, shift: [[827, 0], [887, -1.2], [995, -1.1], [1055, 0]] },
+  { street: 'South Woodrow Street', ids: [18569305], across: 'x', near: -701, shift: [[2311, 0], [2371, -1.1], [2515, -1.1], [2535, -1.1]] },
+  { street: 'Trenton Road', ids: [18569317, 845498162], across: 'z', near: 726, shift: [[1160, 0], [1220, -1.0], [1292, -1.2], [1352, 0]] },
+  { street: 'Lakeview Drive', ids: [18569321], across: 'x', near: 948, shift: [[84, 0], [144, -1.6], [208, -1.2], [268, 0]] },
+  { street: 'Commercial Street', ids: [18569382], across: 'x', near: 1210, shift: [[1437, -1.4], [1457, -1.4], [1529, -1.2], [1589, 0]] },
+  { street: 'Cherry Street', ids: [18569507], across: 'x', near: 48, shift: [[1300, 0], [1360, -1.1], [1534, -1.2], [1594, 0]] },
+  { street: 'Cherry Street', ids: [18569507], across: 'x', near: 50, shift: [[1693, 0], [1753, -1.3], [1825, -1.1], [1885, 0]] },
+  { street: '15th Street', ids: [18569529], across: 'z', near: 729, shift: [[583, 0], [643, -1.5], [691, -1.6], [708, -1.6]] },
+  { street: 'Graves Street', ids: [18569543], across: 'x', near: 95, shift: [[2565, -1.8], [2581, -1.8], [2629, -1.7], [2689, 0]] },
+  { street: 'Oak Street', ids: [18569621], across: 'x', near: 808, shift: [[1016, 0], [1076, -1.2], [1160, -1.7], [1220, 0]] },
+  { street: 'Old Highway 190', ids: [18569633], across: 'z', near: 461, shift: [[-932, 0], [-872, 1.1], [-840, 1.1], [-780, 0]] },
+  { street: 'Elm Street', ids: [18569727], across: 'x', near: 354, shift: [[668, 1.6], [686, 1.6], [728, 1.2], [748, 1.2]] },
+  { street: 'Elm Street', ids: [18569729], across: 'x', near: 339, shift: [[912, -1.1], [961, -1.1], [1021, -1.5], [1087, -1.3], [1147, 0]] },
+  { street: 'Northwood Terrace', ids: [18569736], across: 'x', near: -1187, shift: [[1254, 0], [1314, -1.2], [1362, -1.6], [1382, -1.6]] },
+  { street: 'Alexander Street', ids: [18569776], across: 'x', near: 1106, shift: [[970, 0], [1030, 1.1], [1071, 1.3], [1090, 1.3]] },
+  { street: 'Milwaukee Avenue', ids: [18569789], across: 'x', near: 1630, shift: [[1430, 2.1], [1491, 2.1], [1569, 1.6], [1588, 1.6]] },
+  { street: 'Monroe Street', ids: [18570000], across: 'x', near: -139, shift: [[1129, 0], [1189, -1.1], [1332, -1.4], [1358, -1.4]] },
+  { street: 'Henry Street', ids: [18570024], across: 'x', near: 626, shift: [[2448, 0], [2508, -1.7], [2583, -1.1], [2643, 0]] },
+  { street: 'Henry Street', ids: [18570024], across: 'x', near: 627, shift: [[2644, 0], [2699, 1.2], [2862, 1.1], [2922, 0]] },
+  { street: 'Cowgill Street', ids: [18570054], across: 'x', near: -100, shift: [[3137, 0], [3197, -1.1], [3245, -1.2], [3305, 0]] },
+  { street: 'Central Street', ids: [18570056], across: 'z', near: 846, shift: [[700, -1.0], [749, -1.0], [786, -1.2], [846, 0]] },
+  { street: 'Park Avenue', ids: [18570076], across: 'z', near: 582, shift: [[320, 0], [380, -1.4], [428, -1.1], [446, -1.1]] },
+  { street: 'McNally Street', ids: [18570113], across: 'x', near: -227, shift: [[1219, 0], [1279, -1.2], [1327, -1.9], [1359, -1.9]] },
+  { street: 'Saint Louis Avenue', ids: [18570115], across: 'x', near: 1532, shift: [[1689, 0], [1749, 1.1], [1809, 1.1], [1869, 0]] },
+  { street: 'Edgewood Drive', ids: [18570127], across: 'x', near: -713, shift: [[1097, 0], [1157, -1.1], [1225, -1.2], [1285, 0]] },
+  { street: 'Chicago Avenue', ids: [18570137], across: 'x', near: 1426, shift: [[1433, -1.2], [1489, -1.2], [1573, -1.6], [1633, 0]] },
+  { street: 'Atkins Drive', ids: [18570155], across: 'z', near: 829, shift: [[-440, 0], [-380, -1.0], [-332, -1.1], [-312, -1.1]] },
+  { street: 'Wilson Street', ids: [18570191], across: 'x', near: -264, shift: [[2203, 0], [2263, -1.1], [2329, -1.4], [2389, 0]] },
+  { street: 'Asher Street', ids: [18570261], across: 'x', near: 381, shift: [[2454, 2.5], [2469, 2.5], [2553, 1.6], [2613, 0]] },
+  { street: 'Harvester Road', ids: [18570263], across: 'x', near: 932, shift: [[3611, 0], [3671, -1.9], [3713, -1.7], [3773, -1.7]] },
+  { street: 'Vine Street', ids: [18570350], across: 'x', near: 435, shift: [[1600, 0], [1660, -0.7], [1700, -1.0], [1741.4, -1.4], [1755, -3.6], [1825, -3.6], [1838.9, -1.4], [1909, -1.1], [2020, -1.3], [2080, 0]] },
+  { street: 'Vine Street', ids: [18570352], across: 'x', near: 448, shift: [[671, 1.3], [691, 1.3], [727, 1.2], [787, 0]] },
+  { street: 'Montgomery Street', ids: [18570353], across: 'z', near: 1586, shift: [[1271, 0], [1331, 1.4], [1391, 1.0], [1571, 1.8], [1724, 1.4], [1739, 1.4]] },
+  { street: 'Waples Street', ids: [18570381, 18570603], across: 'z', near: 2659, shift: [[-250, 0], [-155, -1.8], [-123, -1.7], [-101, -1.7]] },
+  { street: 'Morningside Drive', ids: [18570415], across: 'x', near: 845, shift: [[178, -1.7], [192, -1.7], [228, -1.5], [288, 0]] },
+  { street: 'Southwest Drive', ids: [18570417], across: 'x', near: -881, shift: [[2411, 0], [2471, 1.6], [2525, 1.2], [2551, 1.2]] },
+  { street: 'Shagbark Drive', ids: [18570502], across: 'z', near: 3461, shift: [[2816, 0], [2846, -1.2], [2868, -1.2], [2944, 1.1], [2997, 1.1]] },
+  { street: 'Mechanic Street', ids: [18570518], across: 'z', near: 1458, shift: [[551, 0], [611, 1.3], [679, 1.2], [698, 1.2]] },
+  { street: 'Jennings Place', ids: [18570590, 18570589], across: 'z', near: 1954, shift: [[-1059, 0], [-999, 1.2], [-930, 1.2], [-880, 0]] },
+  { street: '2nd Street', ids: [18570686], across: 'z', near: 2247, shift: [[-270, 1.9], [-250, 1.9], [-130, 1.0], [-70, 1.4], [-10, 1.0], [50, 2.2], [85, 2.0], [125, 1.3], [190, 1.3], [265, 2.0], [330, 1.4], [410, 1.5], [436, 1.5], [500, 0]] },
+  { street: 'US 36 Business', ids: [142747266], across: 'z', near: 3773, shift: [[332, 0], [392, 1.8], [632, 2.4], [835, 1.0], [880, 1.3], [1050, 1.2], [1100, 0]] },
+  { street: 'Samuel Street', ids: [199023550], across: 'x', near: -199, shift: [[3226, 0], [3286, -1.0], [3406, -1.7], [3465, -1.2], [3525, 0]] },
+  { street: 'Walnut Street', ids: [199051757, 1367412634], across: 'x', near: -25, shift: [[449, 0], [507, 1.2], [538, 1.2], [598, 0]] },
+  { street: 'Walnut Street', ids: [199051757], across: 'x', near: -47, shift: [[1031, 0], [1091, -1.4], [1157, -1.4], [1217, 0]] },
+  { street: 'West 3rd Street', ids: [550185230], across: 'z', near: 2163, shift: [[-406, -1.1], [-350, -1.1], [-290, -1.5], [-250, -1.1], [-190, 0]] },
+  { street: 'West 3rd Street', ids: [550185230], across: 'z', near: 2157, shift: [[5, 0], [65, -1.1], [112, -1.0], [172, 0]] },
+  { street: 'Dickinson Street', ids: [550186373], across: 'x', near: -405, shift: [[1415, 0], [1475, -1.2], [1535, -1.2], [1595, 0]] },
+  { street: 'West Calhoun Street', ids: [550186379], across: 'z', near: 1548, shift: [[292, 0], [352, 1.2], [399, 1.0], [459, 0]] },
+  { street: 'West Calhoun Street', ids: [550186380], across: 'z', near: 1561, shift: [[-917, 0], [-857, 1.0], [-815, 1.2], [-755, 0]] },
+  { street: 'West Calhoun Street', ids: [550186380], across: 'z', near: 1550, shift: [[-327, 0], [-267, 0.9], [-60, 1.0], [0, 0]] },
+  { street: 'East Bridge Street', ids: [550186577], across: 'z', near: 1437, shift: [[1395, 0], [1455, 1.3], [1515, 1.3], [1575, 0]] },
+  { street: 'Baptist Home Lane', ids: [740632832], across: 'z', near: -1379, shift: [[374, 1.2], [399, 1.2], [440, 1.0], [500, 0]] },
+  { street: 'Samuel Street', ids: [845498155, 199023550], across: 'x', near: -203, shift: [[2749, 0], [2809, -1.1], [2869, -1.6], [2944, -1.2], [3004, 0]] },
+  { street: 'Fair Street', ids: [845498168, 18569895], across: 'x', near: -318, shift: [[1129, 0], [1189, -1.2], [1225, -1.4], [1313, 0]] },
+  { street: 'Walnut Street', ids: [1191834289, 199051757, 1191834288], across: 'x', near: -46, shift: [[1218, 0], [1290, -1.1], [1338, -1.0], [1396, 0]] },
+  { street: 'Coach K Street', ids: [1177950230], across: 'x', near: 335, shift: [[-1985, 0], [-1945, -1.5], [-1925, -1.8], [-1884, -2.2], [-1815, -2.1], [-1790, 0]] },
 ]);
 
 const elsewhere = ({ near, within = 45 }, c) => near !== undefined && Math.abs(c - near) > within; // another street, or part of it, with the same number
@@ -207,17 +270,35 @@ export function redrawStreets(course, grid, land) {
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const x = grid.x0 + (i + .5) * grid.cell, z = grid.z0 + (j + .5) * grid.cell, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / square));
         if (Math.hypot(x - ax - t * dx, z - az - t * dz) > half) continue;
-        const cell = j * grid.w + i, code = change(result[cell], x, z);
+        const cell = j * grid.w + i, code = change(result[cell], x, z, ax + t * dx, az + t * dz);
         if (code === result[cell]) continue;
         if (result === land) result = groundCopy(land);
         result[cell] = code;
       }
     }
   };
+  // What lies beside the old street goes on to the new one: a paved lot, or else the verge.
+  const beside = (x, z, px, pz, reach) => {
+    const d = Math.hypot(x - px, z - pz) || 1, u = px + (x - px) / d * reach, v = pz + (z - pz) / d * reach;
+    const i = Math.floor((u - grid.x0) / grid.cell), j = Math.floor((v - grid.z0) / grid.cell), code = i >= 0 && j >= 0 && i < grid.w && j < grid.h ? land[j * grid.w + i] : SURFACE.ROUGH;
+    return (code === SURFACE.ROAD || code === SURFACE.PATH) && !covered(u, v, .3) ? code : SURFACE.ROUGH;
+  };
   for (const { index, was, width } of course.movedStreets) {
-    along(was, width / 2 + 1, (code, x, z) => (code === SURFACE.ROAD && !covered(x, z) ? SURFACE.ROUGH : code));
-    along(course.roads[index].pts, course.roads[index].width / 2, (code) => (code === SURFACE.ROUGH || code === SURFACE.PATH ? SURFACE.ROAD : code));
+    along(was, width / 2 + 1, (code, x, z, px, pz) => (code === SURFACE.ROAD && !covered(x, z) ? beside(x, z, px, pz, width / 2 + 1.8) : code));
+    // (no building stands in a roadway: where the map has one there, it lies beside its real place as well)
+    along(course.roads[index].pts, course.roads[index].width / 2, (code) => (code === SURFACE.ROUGH || code === SURFACE.PATH || code === SURFACE.BUILDING ? SURFACE.ROAD : code));
   }
+  // The grass drawn there stops where the lot goes on.
+  const paved = ([[a, b], [c, d]]) => {
+    const i = Math.floor(((a + c) / 2 - grid.x0) / grid.cell), j = Math.floor(((b + d) / 2 - grid.z0) / grid.cell);
+    return i >= 0 && j >= 0 && i < grid.w && j < grid.h && [SURFACE.ROAD, SURFACE.PATH].includes(result[j * grid.w + i]);
+  };
+  course.frontageGrass = course.frontageGrass?.flatMap((strip) => {
+    if (!strip.vacated || !strip.sections.some(paved)) return [strip];
+    const runs = [[]];
+    for (const ends of strip.sections) if (paved(ends)) runs.push([]); else runs.at(-1).push(ends);
+    return runs.filter((run) => run.length > 1).map((sections) => ({ ...strip, sections }));
+  });
   return result;
 }
 
@@ -228,7 +309,7 @@ export function vacatedStrips(course) {
     const road = course.roads[index];
     for (const side of [-1, 1]) {
       let run = [];
-      const close = () => { if (run.length > 1) strips.push({ sections: run }); run = []; };
+      const close = () => { if (run.length > 1) strips.push({ vacated: true, sections: run }); run = []; };
       for (let k = 1; k < was.length; k++) {
         const [ax, az] = was[k - 1], [bx, bz] = was[k], length = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / (length || 1) * side, nz = (bx - ax) / (length || 1) * side;
         const count = Math.max(1, Math.round(length / 2));

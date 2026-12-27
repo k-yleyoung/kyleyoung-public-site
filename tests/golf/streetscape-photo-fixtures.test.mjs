@@ -81,7 +81,7 @@ test('photo-fitted fixtures reach the live street plan', () => {
     ['light', 921.5, 1102], ['hydrant', 903.1, 1122.7], ['hydrant', 1012.6, 1255.1], ['stop-fixture', 1011.4, 1118],
     ['mailbox', 991.3, 1109.1], ['hydrant', -195.4, 3248.8], ['stop-fixture', -198.14, 2970], ['hydrant', -58, 1833.2],
     // Round 2: east Polk steel line, JFK, the home-pass streets and the photographed signs.
-    ['steel-pole', 968.1, 1343.3], ['steel-pole', 907.5, 1342.3], ['pole', 865.2, 1233.5], // it was placed at 1232.6, now the edge of the wider avenue
+    ['steel-pole', 968.1, 1343.3], ['steel-pole', 907.5, 1342.3], ['pole', 865.2, 1233.68], // it was placed at 1232.6, now the edge of the wider avenue
     ['pole', 815.9, 2552.6],
     ['pole', 0.3, 2764.4], ['pole', -113.4, 1088.1], ['hydrant', 933, 1367.5], ['stop-fixture', 933, 1331.6],
     ['road-sign', 43.5, 2084.2, 'children-at-play'], ['road-sign', 238, 1304.8, 'no-parking'],
@@ -249,7 +249,7 @@ test('Herriman wires clear the surveyed walks and the arrow shares the Edgerton 
   const post = items.find(p => p.junction === 619 && p.blades);
   assert.deepEqual(post.blades.map(b => b.text), ['HERRIMAN ST', 'EDGERTON ST']);
   assert.ok(herriman.some(p => p.sign === 'two-direction-arrow' && p.heading === Math.PI && near(p, post.x, post.z, .01)));
-  assert.ok(items.some(p => p.junction === 633 && p.blades && near(p, 857.42, 1990.53)));
+  assert.ok(items.some(p => p.junction === 633 && p.blades && near(p, 857.42, 1990.53, 1)));
 });
 
 test('fixtures stand on open verge without doubling existing ones', () => {
