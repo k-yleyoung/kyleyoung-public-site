@@ -336,26 +336,32 @@ export function pavingUnderLines(world) {
       const [a, b] = road.pts[Math.max(0, k - 1)], [c, d] = road.pts[Math.min(road.pts.length - 1, k + 1)], l = Math.hypot(c - a, d - b) || 1;
       stations.push([x, z, (b - d) / l, (c - a) / l]);
     });
-    let beside = 0, run = [], walled = false; // the map has a building in the roadway that lies beside its place there, too
+    let walled = false; // the map has a building in the roadway that lies beside its place there, too
     const bare = (x, z) => {
       const code = world.surfaceAt(x, z);
       if (code === SURFACE.BUILDING && !world.buildingAt(x, z)) walled = true;
       return code === SURFACE.ROUGH || code === SURFACE.PATH;
     };
-    const missed = stations.map(([x, z, nx, nz]) => {
-      // Cells of a metre never meet the edge; most of a metre inside it, though, the paving was really beside the street.
-      const across = (off) => bare(x + nx * off, z + nz * off), deep = Math.max(.4, half - .9), off = bare(x, z) || across(deep) || across(-deep);
-      if (off) beside++;
-      return off || across(half - .2) || across(.2 - half);
+    // Cells of a metre never meet the edge; most of a metre inside it, though, the paving was really beside the street.
+    const deep = Math.max(.4, half - .9), off = [], missed = stations.map(([x, z, nx, nz], k) => {
+      const across = (d) => bare(x + nx * d, z + nz * d);
+      walled = false;
+      const inside = bare(x, z) || across(deep) || across(-deep), edge = across(half - .2) || across(.2 - half);
+      off[k] = inside || walled;
+      return inside || edge;
     });
-    if (walled || beside > stations.length * .12) shifted.push(road);
-    if (!missed.includes(true)) continue;
-    const close = () => { if (run.length > 1) (course.surveyedRoadSurfaces ??= []).push(run); run = []; };
-    stations.forEach(([x, z, nx, nz], k) => {
-      if (missed[k] || missed[k - 1] || missed[k + 1]) run.push([[x + nx * half, z + nz * half], [x - nx * half, z - nz * half]]);
-      else close();
-    });
-    close();
+    // The stretches of the street, a station longer at either end, where `at` holds.
+    const runs = (at, least, use) => {
+      for (let k = 0; k < at.length; k++) {
+        if (!at[k]) continue;
+        let end = k;
+        while (at[end + 1] || at[end + 2]) end++;
+        if (end - k + 1 >= least) use(stations.slice(Math.max(0, k - 1), end + 2));
+        k = end;
+      }
+    };
+    runs(missed, 1, (run) => { if (run.length > 1) (course.surveyedRoadSurfaces ??= []).push(run.map(([x, z, nx, nz]) => [[x + nx * half, z + nz * half], [x - nx * half, z - nz * half]])); });
+    runs(off, 2, (run) => shifted.push({ pts: run, width: road.width }));
   }
   if (shifted.length) {
     const covered = paving(course.roads);
