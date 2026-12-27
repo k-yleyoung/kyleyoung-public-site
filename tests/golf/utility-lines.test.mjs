@@ -45,10 +45,10 @@ test('the lines reach the residential streets across town', () => {
   assert.ok(kinds.has('residential') && kinds.has('tertiary'));
   // The plan keeps off the highways; a pole measured in a photo stands where the photo has it (5515, 5671, 5730).
   for (const p of poles) if (p.survey !== 'street-photos') assert.ok(LINE_ROADS.has(roads.find(r => r.id === p.road)?.kind));
-  // Spacing along a run stays within the photographed 30-62 m.
+  // Spacing along a run stays within the photographed 30-62 m; a photographed country line says how far its poles reach.
   for (const p of linked) {
     const span = Math.hypot(p.x - p.prev.x, p.z - p.prev.z);
-    assert.ok(span >= 6 && span <= 62, `${span} m span at ${p.x},${p.z}`);
+    assert.ok(span >= 6 && span <= (p.maxSpan ?? 62), `${span} m span at ${p.x},${p.z}`);
   }
   // A transformer on about one pole in five, guys at line ends and corners, service drops to houses.
   const share = f => poles.filter(f).length / poles.length;
@@ -116,6 +116,27 @@ test('no wire anywhere in town hangs within reach of the street', () => {
     if (y - ground(x, z) <= 4.8) low.push(`${span.key} ${(y - ground(x, z)).toFixed(2)} m at ${x.toFixed(1)},${z.toFixed(1)}`);
   }
   assert.deepEqual(low, []);
+});
+
+test('no line and no house wire runs through a roof or a trunk, or lower than 5 m over a roadway', () => {
+  const wrong = [], trees = world.trees;
+  const look = (name, a, b, sag, own = null) => {
+    const span = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.max(4, Math.ceil(span / .5));
+    for (let i = 1; i < n; i++) {
+      const t = i / n, x = a[0] + (b[0] - a[0]) * t, z = a[2] + (b[2] - a[2]) * t, y = a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t), over = world.buildingAt(x, z);
+      const top = over && over !== own ? Math.min(...over.poly.map(p => ground(...p))) + (over.height ?? 3) : -Infinity;
+      const trunk = [...world.treesNear(x, z, .8)].some(k => Math.hypot(trees[k * 5] - x, trees[k * 5 + 1] - z) < .08 + .016 * trees[k * 5 + 2] && y - ground(x, z) < .55 * trees[k * 5 + 2]);
+      if (y < top + .2 || trunk || (y - ground(x, z) < 5 && world.streetSurfaceAt(x, z) === SURFACE.ROAD)) { wrong.push(`${name} at ${x.toFixed(1)},${z.toFixed(1)}`); return; }
+    }
+  };
+  for (const p of items.filter(i => i.type === 'pole')) {
+    for (const s of poleSpans(p, ground)) look(`${s.key} of ${p.x},${p.z}`, s.a, s.b, s.sag);
+    for (const [x, y, z, nx, nz] of p.drops ?? []) {
+      const a = poleAttachments(p, ground).s, b = [x + nx * .17, y, z + nz * .17];
+      look(`house wire of ${p.x},${p.z}`, a, b, Math.max(.12, Math.hypot(b[0] - a[0], b[2] - a[2]) * .016), world.buildingAt(x - nx * .4, z - nz * .4));
+    }
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test('a pole stays within 80 triangles and its wires hang well above the street', () => {

@@ -276,9 +276,21 @@ function metalShop(ctx, key, e, side) {
   const isGreen = key === 'workshop';
   const tint = isGreen ? green : 0xb2a487;
   const y = ctx.top;
-  box(-0.14, y - 0.18, L + 0.28, 0.23, 0.31, 0.45, tint);
+  box(-0.14, (isGreen ? 5.3 : y) - 0.18, L + 0.28, 0.23, 0.31, 0.45, tint);
   if (isGreen) {
-    gable(ctx, side, 0, side.L, 4.4, 1.8, 0.05, L + 0.07, pale, green, true);
+    // The scan has this hall 0.9 m higher than the one behind it: eaves at 5.3, ridge at 7.7.
+    const W = side.L;
+    gable(ctx, side, 0, W, 5.3, 2.4, 0.05, L + 0.07, pale, green, true);
+    panel(0, 4.36, L, 0.96, 0.03, pale, M.METAL);
+    for (const [u, v, d, k] of [[L, 0, -W, -W], [0, 0, -W, 0]])
+      e.face([e.p(u, 4.36, d), e.p(v, 4.36, k), e.p(v, 5.32, k), e.p(u, 5.32, d)], pale, M.METAL, u || W, 0.96);
+    // South end (5003, May 2026): white ribs over a green foot, green corners, a dark open doorway left of the middle under a white header.
+    side.panel(0, 1.04, W, 4.28, 0.04, pale, M.METAL);
+    side.panel(0, -0.9, W, 1.96, 0.05, green, M.METAL);
+    for (const u of [0, W - 0.2]) side.box(u, -0.9, 0.2, 6.2, 0.09, 0.09, green);
+    side.box(5.6, 2.45, 2.85, 0.42, 0.12, 0.1, pale);
+    side.panel(5.7, -0.9, 2.65, 3.35, 0.07, 0x1d1b1a);
+    side.box(10.1, 4.2, 0.45, 0.4, 0.12, 0.1, 0x77736a, M.LOUVER);
     panel(0, -1, L, 2.08, 0.036, green, M.METAL);
     box(0, 0.99, L, 0.098, 0.09, 0.11, green);
     for (const u of [2.17, 22.84]) {

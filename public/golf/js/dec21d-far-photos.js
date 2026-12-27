@@ -7,6 +7,9 @@
 // viewer's left on each wall): they are then the only ones drawn.
 import { siding, brick, overhead, man, sash, door, vent, glass, wainscot, boards, stack } from './photo-kit.js';
 import { lot, front, side, inside, shop } from './dec21c-route6-photo-homes.js';
+import { porch, base, grid } from './photo-kit.js';
+import { open, pair, peak } from './dec21c-route6-photo-homes.js';
+import { group, frame as plane } from './north-washington-fronts.js';
 
 // Short forms for the rows below.
 const white = '#eeeeea';
@@ -14,6 +17,14 @@ const metal = (wallColour, roofColour, trim = white, extra) => ({ wall: 'metal',
 const wood = (wallColour, roofColour, trim = white, extra) => ({ ...siding(wallColour, roofColour, trim, extra), wall: 'wood' });
 const low = (colour, material = 'metal') => ({ wall2: { where: 'lower', material, colour } });
 const gables = (material, colour) => ({ wall2: { where: 'gables', material, colour } });
+// The colonial's frame off Windle Drive: u runs south along its west front, v out from it.
+const COLONIAL = lot(-157, 720.1, 4.2674, 228.22, 228.22, 60);
+// A raised deck's lattice skirt and rail, drawn over its low box: all four sides, 1.3 m to the boards and .95 m of rail.
+const DECK = (() => {
+  const ring = [[-178.3, 3321.7], [-178.3, 3325.6], [-175.2, 3325.6], [-175.2, 3321.7]], g = group({ near: true, at: [-176.75, 3323.65] });
+  ring.forEach((a, i) => { const f = plane(a, ring[(i + 1) % 4]); g.quad(f, 0, .05, f.L, 1.2, .03, '#5b4a40', 'LATTICE').quad(f, 0, 1.42, f.L, .8, .03, '#5b4a40', 'LATTICE').box(f, 0, 2.2, f.L, .06, .06, .1, '#6a574b', 'WOOD').box(f, 0, 0, .1, 2.2, .05, .1, '#6a574b', 'WOOD'); });
+  return g.data();
+})();
 // An open bay or a garage door standing open.
 const gap = (u, w, h, face = 'front') => overhead(u, w, h, face, '#2a2826', { panels: [1, 1] });
 // The post office's own frame: u runs south along its west front, v out towards Washington Street.
@@ -26,19 +37,23 @@ const RANGE = { ...inside({}), streetDetails: [front(lot(543.45, 2394.58, 0, 233
 export const farPhotos = new Map([
   // The post office. The two lines on its wall are blurred in the pictures (2064, 2066): their word lengths and the blue boxes by the
   // door say what they read. The north side is from 6239: plain brick, a square bay, two doors.
-  [926423663, { view: 2064, street: 'Liv 238', camera: [143.9, 2975.0], distance: 119, seen: 'long orange-red brick front, stone bands, a flat white canopy over the windows and the glazed entrance, two lines of white letters', kind: 'civic',
+  [926423663, { view: 2064, street: 'Liv 238', camera: [143.9, 2975.0], distance: 119, seen: 'long orange-red brick front, stone bands, a flat white canopy on blue posts between two brick piers (6294), two lines of white letters', kind: 'civic',
     style: brick('#a85c47', '#dfddd7', STONE, { roofMaterial: 'membrane' }),
     fit: { ...inside({}), ...shop, noSign: true, streetDetails: [
       front(post, -24.78, 24.78, .02, (g, f) => {
         g.box(f, 0, 5.9, f.L, .22, 0, .3, PIER, 'BRICK', { back: true }).box(f, 0, 6.12, f.L, .33, .05, .4, STONE, 'CONCRETE', { back: true }).quad(f, 3.3, 4.42, f.L - 7.5, .26, .03, STONE, 'CONCRETE')
-          .box(f, 5.3, 3.5, 37.1, .62, 2.4, 2.4, '#e2ded2', 'PLAIN', { bottom: true });
-        for (const [u, w] of [[5.6, 7.5], [14, 8.3]]) g.quad(f, u, 4.12, w, .28, .035, '#3c4040');
-        for (const u of [6.9, 8.8, 10.75]) g.quad(f, u - .06, 1.14, .97, 1.92, .03, FRAME).quad(f, u, 1.2, .85, 1.8, .05, '#4a5559', 'GLASS');
-        for (const [u, w] of [[14.6, 9], [36.4, 5.1]]) {
-          g.quad(f, u, .1, w, 3.1, .04, '#4a5559', 'GLASS').quad(f, u, 2.2, w, .08, .06, FRAME).quad(f, u, .1, w, .1, .06, FRAME);
-          for (let k = 0, n = Math.round(w / 1.5); k <= n; k++) g.quad(f, u + (w - .08) * k / n, .1, .08, 3.1, .065, FRAME);
+          .box(f, .1, 3.2, 47, .6, 2.4, 2.4, '#d8d4c9', 'PLAIN', { bottom: true });
+        // 6294 (Jun 2026), from across the street: the canopy runs nearly the whole front on blue steel posts and a brick pier at its south end.
+        for (const [u, w] of [[8, 8.5], [18, 11], [33, 9]]) g.quad(f, u, 4, w, .36, .035, '#3c4040');
+        for (const [u, w, y] of [[5.2, 3.2, .8], [10.6, 6.6, .8], [19, 5.2, .1], [25.2, 8, 1]]) {
+          g.quad(f, u, y, w, 3.1 - y, .04, '#4a5559', 'GLASS').quad(f, u, 2.3, w, .07, .06, FRAME).quad(f, u, y, w, .1, .06, FRAME);
+          for (let k = 0, n = Math.round(w / 1.6); k <= n; k++) g.quad(f, u + (w - .08) * k / n, y, .08, 3.1 - y, .065, FRAME);
         }
-        for (const u of [13.1, 13.85]) g.box(f, u, .12, .58, 1.2, 1.3, .55, '#2c4c8c', 'PLAIN', { back: true });
+        g.quad(f, 25.2, .1, 8, .9, .05, '#8f9aa6').quad(f, 38.6, 1.3, .9, 1.2, .05, '#dfe2e0');
+        for (const u of [12.6, 22, 28.2, 36.6]) g.box(f, u, -.2, .4, 3.4, 2.2, .4, '#2c4c9c', 'METAL', { back: true });
+        for (const u of [2.7, 44.3]) g.box(f, u, -.4, 2, 3.6, 2.35, 2.3, PIER, 'BRICK');
+        g.box(f, 38, -.2, 6, 1.7, 2.1, .9, '#4d6238', 'LEAF', { back: true });
+        for (const u of [31.2, 34]) { for (const y of [.55, .95]) g.box(f, u, y, 2.4, .08, 2.9, .06, '#cfa86a'); for (const k of [0, 1.15, 2.3]) g.box(f, u + k, -.2, .09, 1.2, 2.9, .08, '#cfa86a'); }
         g.label(f, 15.6, 5.58, 5.3, .26, .05, 'UNITED STATES POST OFFICE', '#efece2').label(f, 15.5, 5.24, 5.5, .26, .05, 'CHILLICOTHE, MISSOURI 64601', '#efece2');
       }),
       side(post, 'left', -24.8, -48.4, 0, (g, f) => {
@@ -366,4 +381,46 @@ export const farPhotos = new Map([
   [451152013, { view: 5886, street: 'Locust Street', camera: [247.8, 2297.2], distance: 20, seen: 'tan ribbed metal hall, dark green eaves, a tall white overhead door, a glazed white door and a window on the west gable',
     style: metal('#bfab8c', '#e1e4e2', '#2f5a41'),
     add: [glass('front', .143, 2, 1.25, 1.1, '#3b3a37', [2, 1]), door(.326, '#e8e6df'), overhead(.583, 3.8, 3.9, 'front', '#eeeeea')] }],
+  // A white two-storey colonial: a full-height gallery of square columns along the west side, a lower wing at the north end.
+  [660, { view: 975, street: 'Windle Dr', camera: [-243.3, 761.7], distance: 87, seen: 'white, two storeys, square white columns the whole height of the west side, dark shutters, brown roof (2008)', storeys: 2,
+    style: siding('#eff0ec', '#6f655c'),
+    fit: { ...shop, parts: [COLONIAL(-8.3, 11, -4.8, 5, 6.7, 9.3, 'gable', 'u'), COLONIAL(-13.3, -8.3, -4.3, 4.3, 3.2, 5.9, 'gable', 'u'),
+      COLONIAL(-8, 10.7, 5, 7.2, 6.55, 6.55, 'flat', 'u', { ...open(white, 4, .34), roofColour: '#f0efea' }), COLONIAL(-8, 10.7, -7.8, -4.8, 6.55, 6.55, 'flat', 'u', { ...open(white, 4, .34), roofColour: '#f0efea' })] },
+    add: [-5.7, -2.1, 5.1, 8.7].map(u => ({ ...sash((u + 13.3) / 24.3, 1, '#33353a', .7, 1.7), wallAt: COLONIAL.world(u, 5) })).concat({ ...door((1.5 + 13.3) / 24.3, white), wallAt: COLONIAL.world(1.5, 5) }) }],
+  [673, { view: 1009, street: 'Snow St', camera: [191.0, 743.4], distance: 104, seen: 'long low shed, whitewashed metal with rust, a row of dark open bays along the east side', kind: 'industrial', fit: { blankFaces: ['front'] },
+    style: metal('#d8d3c9', '#cfc8bd'),
+    add: [1.9, 5, 8.6, 12.4].map(s => ({ ...gap(s / 24.8, 2.6, 2.4), wallAt: [54.9, +(778.1 - s).toFixed(2)] })) }],
+  [694, { view: 6085, street: 'N Washington St', camera: [139.7, 701.2], distance: 102, seen: 'white metal, long white low gable behind the car lot', kind: 'industrial',
+    style: metal('#e4e6e4', '#e3e5e3') }],
+  [823002618, { view: 337, street: 'US 36 Business', camera: [678.1, 3772.3], distance: 157, seen: 'plain white east gable, dark blue metal roof', kind: 'industrial', fit: { blankFaces: ['left'] },
+    style: metal('#e9eae7', '#3f4a63'),
+    add: [] }],
+  [1465172217, { view: 162, street: 'US 36', camera: [1373.9, 3959.1], distance: 122, seen: 'red-brown brick, brown-grey shingles, a dark glazed double door and two tall narrow windows on the west side, plain south gable', kind: 'commercial', fit: { ...shop, noSign: true },
+    style: brick('#a5674c', '#7b736c'),
+    add: [glass('back', .592, 1.8, .05, 2.2, '#3a3a3a', [2, 1]), glass('back', .709, .8, .5, 1.7, '#3a3a3a'), glass('back', .834, .8, .5, 1.7, '#3a3a3a')] }],
+  [76166523, { view: 4922, street: 'Northwood Terrace', camera: [-1191.3, 1322.3], distance: 99, seen: 'beige walls, a wide beige overhead door at the east end of the north side, a porch on white posts beyond it, grey shingles',
+    style: siding('#cfc5b2', '#8a8785'),
+    add: [overhead(.13, 4.8, 2.1, 'front', '#d6cdbd'), porch(.5, .98, 2.6, 'flat', 3, { face: 'left' })] }],
+  [780, { view: 2242, street: 'N Washington St', camera: [135.9, 955.1], distance: 60, seen: 'pale blue-grey walls on a grey block base, low dark hipped roof, behind a board fence',
+    style: siding('#b9c4cd', '#55565a', white, low('#9b9b98', 'block')) }],
+  [2567418676, { view: 5514, street: 'State Route V', camera: [4802.9, 1268.2], distance: 63, seen: 'long and low, pale beige, pinkish-grey roof, a row of four small lights on the north side',
+    style: siding('#cfc6ba', '#b9aeb0', white, { details: ['garage-windows'] }),
+    add: [overhead(.22, 2.7, 2.1, 'front', '#cbc3b8')] }],
+  // Its long porch faces west over the drive: white rails on a brown deck, a small gable over the entrance.
+  [72208018, { view: 6009, street: 'Old Highway 190', camera: [-896.5, 424.0], distance: 76, seen: 'low house in pinkish tan siding, brown roof, a gabled wing with one small white window, a deck with white rails along the front', kind: 'house',
+    style: siding('#c59f8a', '#7c675c'), fit: base(.6, '#8f8577'),
+    add: [grid(sash(.185, .9, null, 1.1, .9, 'left'), [2, 1]), { ...sash(.142, .8), wallAt: [-816.5, 441] }, { ...sash(.35, .8), wallAt: [-813.5, 442.9] }, pair(.55, 1.3, .9, 1.3, 'left'), { ...door(.7, white), face: 'left' }, pair(.83, 1.4, .9, 1.3, 'left'),
+      peak(.45, .72, .6, .35, { face: 'left' }), porch(.4, .985, 3.6, 'none', 0, { face: 'left', railing: true, stepAt: .16, colour: white, deckColour: '#7a5546' })] }],
+  [190337369, { view: 4692, street: 'Jackson Street', camera: [-255.9, 1742.4], distance: 39, seen: 'grey vertical metal, plain north gable, rust along the roof edge, a dark doorway on the west side', kind: 'shed', fit: { blankFaces: ['front'] },
+    style: metal('#8b8682', '#a0846a', '#857b70'),
+    add: [gap(.2, 1.5, 2, 'right')] }],
+  [86179750, { view: 3680, street: 'N Washington St', camera: [651.3, -1906.1], distance: 93, seen: 'white, two storeys, two dark overhead doors with a small dark-shuttered window above each', kind: 'garage', storeys: 2,
+    style: siding('#eeefec', '#3b3b41'),
+    add: [overhead(.72, 2.7, 2.1, 'front', '#34323c'), overhead(.29, 2.65, 2.1, 'front', '#34323c'), sash(.7, .75, '#2f2f38', 3.45, 1.1), sash(.29, .75, '#2f2f38', 3.45, 1.1)] }],
+  [2224464312, { view: 6444, street: 'National Street', camera: [1863.8, 3021.8], distance: 139, seen: 'white low shed (2013)', kind: 'shed',
+    style: siding('#e8e8e4', '#8d8f94') }],
+  // The raised deck at the west end of the neighbouring mobile home: lattice down to the grass and lattice rails.
+  [304285826, { view: 1556, street: 'Samuel Street', camera: [-202.2, 3308.4], distance: 28, seen: 'raised wooden deck, brown lattice from the grass to the top of its rail',
+    style: wood('#5b4a40', '#8a7a68', '#5b4a40'), fit: { blankFaces: ['front', 'back', 'left', 'right'], streetDetails: [DECK] },
+    add: [] }],
 ]);

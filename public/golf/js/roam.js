@@ -54,6 +54,7 @@ import { buildLanes, Traffic } from './traffic.js';
 import { streetStopSigns } from './streetkit.js';
 import { buildWalkways, Peds, pedestrianAnimation, pedestrianLook, pedestrianMover, STAGGER_SECONDS } from './peds.js';
 import { layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess, roofOnly } from './interiors.js';
+import { tradeName } from './place-rooms.js';
 import { stairLanding } from './dale-interior.js';
 import { respawnPoint, MAX_HEALTH, WEAPONS, fire, vehicleHitDamage, canDamage, combatWorld, noCombatZoneAt, bodyPart } from './combat.js';
 import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, activePolice } from './wanted.js';
@@ -76,7 +77,7 @@ import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
 import { finish } from './stream-work.js';
 import { automaticHeadlights, blendStreetWeather, streetWeatherAt, townWeatherAt, DAY_CYCLE } from './street-weather.js';
-import { buildInterior, createFray, disposeInterior, interiorRemote, interiorSteps, loadRooms, roomsReady } from './rooms.js';
+import { createFray, disposeInterior, interiorRemote, interiorSteps, loadRooms, roomsReady } from './rooms.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
 import { Arrival } from './arrival.js';
@@ -258,6 +259,8 @@ function coastingVehicle(v) {
     Math.abs(v.speed) > .05 || Math.abs(v.lat) > .05 || Math.abs(v.crashYaw) > .005 || !!v.impactMotion);
 }
 
+/** "Days Inn" or "motel", where the map alone would say "shop" or "house". */
+const placeName = (b) => (!storefrontFor(b) && !b.venueName && !b.venue && tradeName(b)) || core.buildingLabel(b);
 const LATER = Symbol('set up in steps');
 
 export class Roam {
@@ -2177,7 +2180,7 @@ export class Roam {
     }
     for (const d of this.doorsClose.around(p.x, p.z)) {
       if (!near(d.x, d.z, 5)) continue;
-      out.push({ kind: 'door', id: d.b.id, x: d.x, z: d.z, label: core.buildingLabel(d.b), allowed: this.canEnter(d.b), building: d.b });
+      out.push({ kind: 'door', id: d.b.id, x: d.x, z: d.z, label: placeName(d.b), allowed: this.canEnter(d.b), building: d.b });
     }
     for (const t of this.tees) if (near(t[0], t[1], 6)) out.push({ kind: 'golf', id: 'tee', x: t[0], z: t[1] });
     for (const start of this.golfStarts ?? []) if (near(start.x, start.z, 6)) out.push(start);
@@ -2395,13 +2398,13 @@ export class Roam {
     const entryYaw = b.golfClub && counter ? Math.atan2(counter[0]-ex,ez-counter[1])
       : b.venue==='supercenter' && rows ? Math.atan2(rows.x-ex,ez-rows.z-2.58) : layout.look ?? eh;
     Object.assign(this.cam, { yaw: entryYaw, pitch: CAM.interior.pitch, fresh: true });
-    this.hud.showNotice(layout.kind === 'clubhouse' ? 'Clubhouse · the pro shop counter books a round' : `Inside · ${core.buildingLabel(b)}`);
+    this.hud.showNotice(layout.kind === 'clubhouse' ? 'Clubhouse · the pro shop counter books a round' : `Inside · ${placeName(b)}`);
     this.emit('enter', { building: b.id, kind: layout.kind });
     if (layout.nightclub) {
       this.hud.showNotice(b.venueName+' · Walk to the stage, dance floor, DJ or bar',6);
     } else if (eyeLevel) {
       const viewKey = this.input.touch ? 'Camera' : this.device === 'pad' ? 'Right stick' : 'V';
-      this.hud.showNotice((b.golfClub ? b.name : core.buildingLabel(b)) + ' · ' + viewKey + ' for overhead view');
+      this.hud.showNotice((b.golfClub ? b.name : placeName(b)) + ' · ' + viewKey + ' for overhead view');
     }
     return true;
   }
@@ -2440,10 +2443,27 @@ export class Roam {
     return exteriorAccess(b, this.env, (x, z) => this.vehicleAt(x, z, null)) ?? exit;
   }
 
-  changeInteriorFloor(floor, landing) {
+  /** One floor of the building the player is in, a step at a time. */
+  *floorSteps(b, floor) {
+    const layout = layoutFor(b, (b.id ?? 0) >>> 0, floor);
+    yield;
+    return { layout, group: yield* interiorSteps(layout) };
+  }
+
+  /** The library's lift: its next floor is built over a few indoor frames (interior-warmup.js) and `arrived` is told when it is there. */
+  rideLift(floor, landing, arrived) {
+    const { inside } = this, from = inside.layout, go = (room) => { this.changeInteriorFloor(floor, landing, room); arrived?.(); return true; };
+    if (!this.interiorWarmup) return go(null);
+    return this.interiorWarmup.open(inside.b, this.floorSteps(inside.b, floor), (room, dropped = room) => {
+      if (room && this.inside === inside && inside.layout === from && this.player.mode === 'interior') return go(room);
+      if (dropped) disposeInterior(dropped.group); // the player left, fell or took the stairs meanwhile
+      return false;
+    });
+  }
+
+  changeInteriorFloor(floor, landing, room = null) {
     const inside = this.inside;
-    const layout = layoutFor(inside.b, (inside.b.id ?? 0) >>> 0, floor);
-    const group = buildInterior(layout);
+    const { layout, group } = room ?? finish(this.floorSteps(inside.b, floor));
     this.interiorScene.remove(inside.group);
     disposeInterior(inside.group);
     this.interiorScene.add(group);
@@ -3079,6 +3099,7 @@ export class Roam {
       ip.end();
       gunplay.frameGunfire(this, inside);
       if (this.interiorWarmup?.show(inside.group) === false) return; // its programs are linking: the street stays on screen meanwhile
+      if (this.interiorWarmup?.door) this.interiorWarmup.opening(); // the lift's next floor
       this.lighting?.hide();
       if (portrait) printPortrait(this, this.camera);
       this.renderer.render(this.interiorScene, this.camera);

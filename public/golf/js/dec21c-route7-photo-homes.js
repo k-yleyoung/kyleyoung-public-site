@@ -528,8 +528,8 @@ Q = lot(1369.80, 2392.65, 4.699, 229.306, 229.31, 34);
 S = lot(1303.76, 2413.11, 1.5576, 229.07, 229.07, 24.75);
 // Two rows of storage units: twelve white roll-up doors in a dark green front, olive ribbed end walls, white steel roof.
 const units = L => ({
-  from: 'house', kind: 'industrial', maxDistance: 60, parts: [L(-18.4, 18.4, -4.8, 4.8, 3.05, 5, 'gable', 'u')], style: steel('#bbb9a1', '#eceded', '#dfe2e0'), fit: { ...base(.1), ...shop, noSign: true },
-  add: [...['front', 'back'].map(f => boards(f, 0, 1, -.05, 3.05, '#465e55', 'metal')), ...['front', 'back'].flatMap(f => Array.from({ length: 12 }, (_, i) => ({ ...overhead((i + .5) / 12, 2.35, 2.35, f, '#e6e9ea'), panels: [1, 5] })))],
+  from: 'house', kind: 'industrial', maxDistance: 60, parts: [L(-18.4, 18.4, -4.8, 4.8, 3.05, 5, 'gable', 'u')], style: steel('#bbb9a1', '#eceded', '#dfe2e0'), fit: { ...base(.1), ...shop, noSign: true, eaveOverhang: .12 },
+  add: [...['front', 'back'].flatMap(f => [boards(f, 0, 1, 2.35, 3.05, '#465e55', 'metal'), ...Array.from({ length: 13 }, (_, i) => boards(f, i ? (i - .5) / 12 + .0319 : 0, i < 12 ? (i + .5) / 12 - .0319 : 1, -.05, 2.35, '#465e55', 'metal'))]), ...['front', 'back'].flatMap(f => Array.from({ length: 12 }, (_, i) => ({ ...overhead((i + .5) / 12, 2.35, 2.35, f, '#e6e9ea'), panels: [1, 5] })))],
 });
 picture(5362, 'South Mitchell Avenue', [1333.14, 2421.79], [[356286462, units(P)], [638982432, units(Q)]]);
 picture(5363, 'South Mitchell Avenue', [1333.14, 2421.79], [
