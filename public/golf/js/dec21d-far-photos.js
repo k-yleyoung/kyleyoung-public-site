@@ -151,8 +151,6 @@ export const farPhotos = new Map([
     style: metal('#dfe2e5', '#c3cacb', '#cfd3d6') }],
   [417732122, { view: 1756, street: 'Green St', camera: [61.4, 3391.7], distance: 7, seen: 'cream-white metal, white roof edge and downpipes',
     style: metal('#e2e1d9', '#d9dcd8', '#e6e6e0') }],
-  [810000032, { view: 1815, street: 'McCormick St', camera: [852.1, 3455.6], distance: 24, seen: 'white metal storage rows, green roof, trim and wainscot',
-    style: metal('#e8e9e6', '#3f8a6e', '#2f7d62', low('#2f7d62')) }],
   [422035745, { view: 822, street: 'International Rd', camera: [837.7, 3609.2], distance: 14, seen: 'tan metal, dark green trim and wainscot, three tan overhead doors along the east side', fit: { blankFaces: ['front'] },
     style: metal('#c3b7a2', '#3f6158', '#2f5044'),
     add: [...['front', 'right', 'left', 'back'].map(face => wainscot(face, 0, 1, .75, '#2f5044', 'metal')), ...[.19, .5, .81].map(u => overhead(u, 4.6, 4.2, 'right', '#c9bfab'))] }],
