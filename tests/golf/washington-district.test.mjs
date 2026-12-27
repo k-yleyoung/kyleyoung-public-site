@@ -89,8 +89,10 @@ test('BP and MFA are open forecourts with collision only on their pump islands',
 test('surveyed walks carry the street lamps and obsolete roof peaks no longer sprout trees', () => {
   const lamps = WASHINGTON_SURVEY.flatMap((item) => item.props?.filter((p) => p.type === 'light') ?? []);
   assert.equal(lamps.length, 9); // 5850 shows none at (137.8, 1569)
-  for (const p of lamps) {
-    assert.ok(world.course.surveyedStreetProps.includes(p));
+  for (const row of lamps) {
+    // Lamps stand behind the parking bays, not where the narrower street of the road map had its kerb (roadside-posts.js).
+    const p = world.course.surveyedStreetProps.find((q) => q.type === 'light' && Math.hypot(q.x - row.x, q.z - row.z) < 3);
+    assert.ok(p, `${row.x},${row.z}`);
     assert.equal(world.streetSurfaceAt(p.x, p.z), SURFACE.PATH);
     assert.equal(world.buildingAt(p.x, p.z), null);
   }

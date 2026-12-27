@@ -533,7 +533,7 @@ void mfWalk(inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist) {
   mfHeight += tilt - 0.004 * joint - 0.003 * crack;
   mfCavity = 0.6 * gap;
   mfRough = mix(0.84, 0.72, margin);
-  mfPool = 0.24 + 0.7 * matP4.g + 0.8 * matP3.g + 0.6 * heave * (1.0 - f) * (1.0 - f) + 0.25 * joint;
+  mfPool = 0.15 + 0.7 * matP4.g + 0.8 * matP3.g + 0.6 * heave * (1.0 - f) * (1.0 - f) + 0.25 * joint;
   mfPorosity = 0.36;
   // The lawn creeps over both sides of the walk.
   if (!lot && verge > 0.0) mfOvergrow(col, (abs(uv.x) - 1.0) * 0.66 - 0.005 - 0.25 * (1.0 - verge), 0.05);
@@ -572,7 +572,7 @@ void mfDriveway(inout vec3 col, vec3 base, vec2 uv, vec3 N, int m) {
     mfHeight += (rnd - 0.5) * 0.006 - 0.004 * joint - 0.003 * open;
     mfCavity = 0.5 * max(joint, open);
     mfRough = 0.84 - 0.25 * oil;
-    mfPool = 0.24 + 0.8 * matP4.g + 0.8 * matP3.g + 0.14 * track + 0.25 * joint;
+    mfPool = 0.17 + 0.8 * matP4.g + 0.8 * matP3.g + 0.14 * track + 0.25 * joint;
     mfPorosity = 0.36;
   } else if (m == 22) {
     float age = clamp(0.55 + 1.5 * matP4.g, 0.0, 1.0);
@@ -648,7 +648,7 @@ void mfConcrete(inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist) {
     // Flat work: gutter pans and pads collect silt, grit and leaf stains.
     float silt = clamp(0.42 + 1.6 * matP3.g + 0.5 * matP2.g, 0.0, 1.0);
     col = mix(col, col * vec3(0.72, 0.67, 0.58), silt * 0.55);
-    mfPool = 0.34 + 0.8 * matP3.g + 0.7 * matP4.g;
+    mfPool = 0.26 + 0.8 * matP3.g + 0.7 * matP4.g;
   }
   #else
   if (abs(N.y) <= 0.6) {

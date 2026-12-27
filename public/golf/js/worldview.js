@@ -83,6 +83,31 @@ export function paintGrassVerges(ctx, world, { width, height } = ctx.canvas) {
   ctx.restore();
 }
 
+// Lanes behind shops and through lots have no mesh of their own. The atlas holds 2 m a pixel, so
+// it lost their edges: lawn showed between a lane and the lot beside it. Paint them at their mapped width.
+export function paintServiceLanes(ctx, world, { width: across, height: down } = ctx.canvas) {
+  const lanes = world.course.roads?.filter(({ kind, pts }) => kind === 'service' && pts?.length > 1) ?? [];
+  if (!lanes.length) return;
+  const { minX, minZ, maxX, maxZ } = world.bounds;
+  ctx.save();
+  ctx.scale(across / (maxX - minX), down / (maxZ - minZ));
+  ctx.translate(-minX, -minZ);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  // tFinish: hard surface, then no turf. The atlas's own tone of the paving stays.
+  for (const [operation, colour] of [['lighten', '#ff0000'], ['darken', '#ffff80']]) {
+    ctx.globalCompositeOperation = operation;
+    ctx.strokeStyle = colour;
+    for (const { pts, width } of lanes) {
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(...pts[0]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(...pts[i]);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 /** A picture to paint with, decoded off the main thread where the browser can (see tiles.js requestPhoto). */
 async function loadStrip(url, file) {
   if (typeof createImageBitmap !== 'function' || typeof fetch !== 'function') return loadTexture(url, file);
@@ -199,14 +224,14 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
     // of previously drawn verges.
     else stream.add(region, region.files[file], (image, feed) => stripPortions(core, { x, y: first, width: w, height: last - first }, (part) => {
       draw(image, part);
-      if (file === world.course.groundFinish) { paintFields(part, world, null, true, canvas); paintGrassVerges(part, world, canvas); }
+      if (file === world.course.groundFinish) { paintFields(part, world, null, true, canvas); paintServiceLanes(part, world, canvas); paintGrassVerges(part, world, canvas); }
       if (file === world.course.groundCover) paintFields(part, world, null, false, canvas);
     }, feed), core);
   }
   band(outerWestAtlas, outerWest, 0, outerWidth);
   band(outerEastAtlas, outerEast, priorWidth, outerEastWidth);
   band(airportAtlas, airport, priorWidth + outerEastWidth, airportWidth);
-  if (file === world.course.groundFinish) { paintFields(ctx, world, null, true); paintGrassVerges(ctx, world); }
+  if (file === world.course.groundFinish) { paintFields(ctx, world, null, true); paintServiceLanes(ctx, world); paintGrassVerges(ctx, world); }
   if (file === world.course.groundCover) paintFields(ctx, world);
   core.image = canvas;
   core.needsUpdate = true;
@@ -373,7 +398,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const makeNormals = (world) => groundNormals(world, !!phone); // again after a lost graphics context, with the same arguments
   const normals = makeNormals(world);
   const anisotropy = renderer?.capabilities?.getMaxAnisotropy?.() ?? 1;
-  const paving = pavingTexture((q.terrainDetail ?? 1) < 0.8 ? 256 : 512, anisotropy);
+  const plain = (q.terrainDetail ?? 1) < 0.8;
+  const paving = pavingTexture(plain ? 256 : 512, plain ? Math.min(4, anisotropy) : anisotropy);
   const loaded = await loading;
   const textures = loaded.slice(0, files.length);
   textures[1] = redTexture(textures[1]); // shade.jpg

@@ -472,8 +472,9 @@ export function kerbParking(world, env, taken = []) {
       const along = jitter * (stall.style === 'angle' ? .2 : Math.max(0, stall.length - VEHICLES[kind].length - .5) * .8);
       return { x: stall.x + stall.nx * across + stall.nz * along, z: stall.z + stall.nz * across - stall.nx * along, heading, kind, variant };
     };
-    // Where a long one would hang over the walk, a shorter one parks, or nobody.
-    const car = [pick(KERB_KINDS, seed), { kind: 'car', variant: null }, { kind: 'coupe', variant: null }].map(stand).find(walkable);
+    // Where a long one would hang over the walk or a wide one over the line of the parking lane, a smaller one parks, or nobody.
+    const inLane = ({ kind }) => stall.style !== 'parallel' || stall.depth - KERB_GAP - 2 * halfAcross(kind, lean * .03) >= .12;
+    const car = [pick(KERB_KINDS, seed), { kind: 'car', variant: null }, { kind: 'coupe', variant: null }].map(stand).find((spot) => inLane(spot) && walkable(spot));
     if (!car) continue;
     const { x, z, kind } = car;
     if (env.blocked(x, z, VEHICLES[kind].width / 2 - .1)) continue;
@@ -602,7 +603,8 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
       if (!at) continue;
       const { g } = at, { r } = g, s = spot ? at.s : hit.s + step;
       if (r.kind !== 'residential' || r.oneway || r.lanes > 2 || r.width < 6.4 || r.width > 9 || r.surfaceChanges) continue;
-      if (s < 2 || s > g.len - 2) continue;
+      const bend = r.width < 7 ? 9 : 2; // on a narrow street an ambulance needs the straight to ease round the car
+      if (s < bend || s > g.len - bend) continue;
       const sign = (hx - g.ax) * -g.dz + (hz - g.az) * g.dx > 0 ? 1 : -1;
       const nx = -g.dz * sign, nz = g.dx * sign;
       // Against the kerb, or two wheels on the grass where the street has none.
