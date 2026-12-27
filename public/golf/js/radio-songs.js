@@ -314,7 +314,7 @@ const steps = (key) => Array.from({ length: 60 }, (_, i) => 48 + i).filter((m) =
 const DESK = {
   bluestem: {
     write: country, room: { seconds: 1.1, damp: 0.4, level: 0.16 }, level: 0.88, sign: [67, 71, 74, 79], bell: 'acoustic',
-    mix: { upright: 0.75, kick: 0.75, snare: 1.5, banjo: 1.9, acoustic: 1.1 },
+    mix: { upright: 0.75, kick: 0.75, snare: 1.5, banjo: 2.2, acoustic: 1.5 },
   },
   lowbeam: {
     write: lowbeam, room: { seconds: 2.1, damp: 0.3, level: 0.14 }, level: 0.6, sign: [69, 76, 74, 81], bell: 'vibes',

@@ -589,9 +589,10 @@ export class TapeView {
     // Station badges sit around a dark ring, the focused station owns the
     // cyan-ringed centre badge, and the tuned station is marked in the ring.
     const stations = [
-      { id: 'off', name: 'Radio Off', title: 'Radio Off', detail: 'Silence the car radio.', badge: 'OFF', mark: 'SILENT' },
+      { id: 'off', name: 'Radio Off', title: 'Radio Off', detail: 'Radio Off · Silence the car radio.', badge: 'OFF', mark: 'SILENT' },
       ...Object.entries(PROGRAMS).map(([id, s]) => ({
-        id, name: s.name, title: s.title, detail: s.detail,
+        id, name: s.name, title: s.band ? s.name : s.title, // a live station's song changes, its name does not
+        detail: s.band ? `“${s.title}” by ${s.band}` : `${s.name} · ${s.detail}`,
         badge: s.badge ?? (id === 'county' ? 'CL' : id === 'supper' ? 'TT·A' : 'TT·B'),
         mark: s.dial ?? (id === 'county' ? '96.5' : id === 'supper' ? 'SIDE A' : 'SIDE B'),
       })),
@@ -604,22 +605,23 @@ export class TapeView {
       centre.replaceChildren(
         h('div', { class: 'gta-radio-bigbadge', 'aria-hidden': 'true' }, h('b', { text: preview.badge }), h('small', { text: preview.mark })),
         h('strong', { text: preview.title }),
-        h('span', { text: `${preview.name} · ${preview.allowed ? preview.detail : 'Locked — record The Washington Street Tape to unlock.'}` }),
+        h('span', { text: preview.allowed ? preview.detail : `${preview.name} · Locked — record The Washington Street Tape to unlock.` }),
         h('em', { text: state.radio === preview.id ? 'Tuned' : !preview.allowed ? 'Locked' : touch ? 'Tap to tune in' : pad ? 'Press A to tune in' : 'Click or press Enter to tune in' }));
       for (const [id, b] of badges) {
         b.classList.toggle('preview', id === preview.id);
         b.classList.toggle('tuned', id === state.radio);
       }
     };
-    const stage = h('div', { class: 'gta-radio-stage' });
+    const many = stations.length > 6, reach = many ? 40 : 33; // more stations: smaller badges on a wider ring
+    const stage = h('div', { class: `gta-radio-stage${many ? ' many' : ''}` });
     stations.forEach((s, i) => {
       const a = ((i / stations.length) * 360 * Math.PI) / 180;
       const b = h('button', {
         type: 'button',
         class: `gta-station${s.allowed ? '' : ' locked'}${s.id === state.radio ? ' tuned' : ''}`,
-        style: `--x:${(50 + Math.sin(a) * 33).toFixed(2)}%;--y:${(50 - Math.cos(a) * 33).toFixed(2)}%`,
+        style: `--x:${(50 + Math.sin(a) * reach).toFixed(2)}%;--y:${(50 - Math.cos(a) * reach).toFixed(2)}%`,
         'data-station': s.id,
-        'aria-label': `${s.allowed ? '' : 'Locked: '}${s.name} — ${s.title}`,
+        'aria-label': `${s.allowed ? '' : 'Locked: '}${s.name}${s.title === s.name ? '' : ' — ' + s.title}`,
         'aria-disabled': String(!s.allowed), 'aria-pressed': String(s.id === state.radio),
         onclick: () => { if (s.allowed) choose(s.id); },
         onpointerenter: () => { preview = s; paintCentre(); },

@@ -121,9 +121,10 @@ export class Synth {
     const loop = new Float32Array(whole), keep = 10 ** (-3 / (decay * hz(midi)));
     let last = 0, mean = 0;
     for (let i = 0; i < whole; i++) { last += (2 * r() - 1 - last) * bright; loop[i] = last; mean += last / whole; }
-    let power = 0;
-    for (let i = 0; i < whole; i++) { loop[i] -= mean; power += loop[i] ** 2; }
-    const level = (0.5 * gain) / Math.sqrt(power / whole + 1e-9);
+    let power = 0, top = 1e-6;
+    for (let i = 0; i < whole; i++) { loop[i] -= mean; power += loop[i] ** 2; top = Math.max(top, Math.abs(loop[i])); }
+    // As loud as each other, but no pluck may stand out as a spike: a short loop (a high note) holds few samples of noise.
+    const level = gain * Math.min(0.5 / Math.sqrt(power / whole + 1e-9), 0.8 / top);
     let at = 0, before = 0, xa = 0, ya = 0;
     for (let i = 0; i < out.length; i++) {
       const v = loop[at], low = 0.5 * (v + before) * keep, y = c * low + xa - c * ya;
@@ -184,8 +185,8 @@ const INSTRUMENTS = {
     return shape(highpass(x, s.rate, 90), s.rate, 0.001, sec, 0.35);
   },
   banjo(s, m, sec, blank) {
-    const x = s.string(blank(Math.min(0.7, sec + 0.4)), m, { decay: 0.7, bright: 0.7, seed: 5, gain: 1.6 });
-    return shape(highpass(x, s.rate, 260), s.rate, 0.0006, sec, 0.3);
+    const x = s.string(blank(Math.min(0.7, sec + 0.4)), m, { decay: 0.7, bright: 0.42, seed: 5, gain: 1.35 });
+    return shape(lowpass(highpass(x, s.rate, 260), s.rate, () => 4800), s.rate, 0.0015, sec, 0.3);
   },
   upright(s, m, sec, blank) {
     const x = s.string(blank(sec + 0.12), m, { decay: 1.1, bright: 0.18, seed: 7, gain: 0.8 });
