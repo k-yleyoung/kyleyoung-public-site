@@ -1084,7 +1084,7 @@ export class Traffic {
   /**
    * Emergency vehicles with sirens on. Cars ahead of one, or coming towards it, pull over to the kerb and stop until
    * it has passed; cars about to cross its path wait short of the junction.
-   * @param {Array<{x:number, z:number, heading:number, speed?:number}>} list
+   * @param {Array<{x:number, z:number, heading:number, speed?:number, reach?:number}>} list `reach`: heard no further off (m)
    */
   setSirens(list) {
     const out = this._sirens;
@@ -1092,7 +1092,7 @@ export class Traffic {
     for (const s of Array.isArray(list) ? list : []) {
       if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z) || !Number.isFinite(s.heading)) continue;
       out.push({ x: s.x, z: s.z, fx: Math.sin(s.heading), fz: -Math.cos(s.heading),
-        speed: Number.isFinite(s.speed) ? Math.abs(s.speed) : 0 });
+        speed: Number.isFinite(s.speed) ? Math.abs(s.speed) : 0, reach: s.reach ?? SIREN_RANGE });
     }
   }
 
@@ -2576,7 +2576,7 @@ export class Traffic {
     let crossing = false;
     for (const s of this._sirens) {
       const rx = car.x - s.x, rz = car.z - s.z;
-      if (Math.abs(rx) > SIREN_RANGE || Math.abs(rz) > SIREN_RANGE) continue;
+      if (Math.abs(rx) > s.reach || Math.abs(rz) > s.reach) continue;
       const ahead = rx * s.fx + rz * s.fz; // car in front of the siren along its travel
       const lat = -rx * s.fz + rz * s.fx;
       const same = fx * s.fx + fz * s.fz;

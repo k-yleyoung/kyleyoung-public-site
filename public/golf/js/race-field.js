@@ -7,6 +7,7 @@ import { inSight, nearestPlayer } from './despawn-sight.js';
 import { hypot } from './object-shape.js';
 import { pedestrianMover } from './peds.js';
 import { lineAt, linePose, Rival, RIVAL_KINDS, dice } from './race-rivals.js';
+import { lookOf } from './traffic-drivers.js';
 import { groundHold, newVehicle, vehicleSpec, vehicleStep, VEHICLES } from './vehicle.js';
 
 const FAR = 240; // m from every player: only follow the line
@@ -19,10 +20,19 @@ const LEAVE_BY = 150; // s
 const TELL_EVERY = 0.25; // s
 const LOST = 4; // s without word of somebody else's rivals
 const DRIVER = 'rival';
+const UP = 1.1; // s a rider who came off lies there once they have stopped sliding
+const BACK_ON = 3.2; // s until they ride on in a city whose crowd another player's game runs: nobody sees them walk
+const GIVE_UP = 18; // s off the bike, and the race is over for them
+const HORNS = 55; // m within which drivers pull over for somebody racing
+const FALLEN = 100; // added to a row's kind: the bike lies on its side
 const TAU = 2 * Math.PI;
 
 const idOf = (raceId, slot) => 'race:' + raceId + ':' + slot;
 const wrap = (a) => a - TAU * Math.round(a / TAU);
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+/** The same face under the helmet in every player's game. */
+const riderLook = (raceId, slot) => lookOf(Math.floor(dice(raceId + ' rider ' + slot)() * 1e9));
 
 /** On three wheels nobody finishes: they stop where they are (vehicle.js deflation: 1 is flat, more is gone). */
 const lostWheel = ({ deflation: d }) => !!d && (d[0] > 1 || d[1] > 1 || d[2] > 1 || d[3] > 1);
@@ -44,6 +54,12 @@ export class RaceField {
   * cars() {
     for (const d of this.own?.drivers ?? []) yield d.v;
     for (const race of this.shown.values()) for (const c of race.cars.values()) yield c.v;
+  }
+
+  /** Everybody racing on a motorcycle and still on it: [vehicle, look]. */
+  * riders() {
+    for (const d of this.own?.drivers ?? []) if (!d.fall && VEHICLES[d.v.kind].bike) yield [d.v, d.look ??= riderLook(this.own.id, d.rival.slot)];
+    for (const [id, race] of this.shown) for (const [slot, c] of race.cars) if (!c.fallen && VEHICLES[c.v.kind].bike) yield [c.v, c.look ??= riderLook(id, slot)];
   }
 
   #car(raceId, slot, kind, colour, x, z, heading) {
@@ -69,7 +85,7 @@ export class RaceField {
     this.own = { id: raceId, line, over: null, drivers: cast.slice(0, places.length).map((who, n) => {
       const [x, z, slot] = places[n], rival = new Rival(who, slot, roll);
       rival.s = lineAt(line, x, z, line.gates[0] - 20, 90, 30);
-      return { rival, v: who.car ?? this.#car(raceId, slot, who.kind, who.colour, x, z, heading), far: false, parked: [], parkedIn: 0 };
+      return { rival, v: who.car ?? this.#car(raceId, slot, who.kind, who.colour, x, z, heading), far: false, parked: [], parkedIn: 0, fall: null };
     }) };
     return this.own.drivers.map((d) => d.rival);
   }
@@ -163,10 +179,12 @@ export class RaceField {
       const d = own.drivers[n], { rival, v } = d;
       const away = nearestPlayer(players, v.x, v.z);
       if (own.over > LEAVE_AFTER && ((away > 90 && !inSight(players, v.x, v.z)) || own.over > LEAVE_BY && away > 60)) {
+        if (d.fall?.ped) r.systems.peds?.letGo(d.fall.ped);
         this.#drop(v);
         own.drivers.splice(n, 1);
         continue;
       }
+      if (d.fall) { this.#fallen(d, dt); continue; }
       if (go && !rival.gaveUp && (v.wrecked || lostWheel(v))) { rival.gaveUp = true; rival.out = rival.time === null; }
       if (!go || rival.gaveUp) {
         if (away < FAR) this.#roll(d, dt, HELD);
@@ -189,8 +207,9 @@ export class RaceField {
       if (d.far) this.#glide(d, control, dt);
       else {
         this.#roll(d, dt, control);
+        if (v.spill) this.#thrown(d);
         // Stuck for good: put back on the road where nobody sees it, else out of the race.
-        if (rival.tries >= 3 && !inSight(players, v.x, v.z)) { this.#set(d, 0); rival.tries = 0; }
+        if (rival.tries >= 3 && !inSight(players, v.x, v.z)) { rival.s += 9; this.#set(d, 0); rival.tries = 0; } // past what held them
         else if (rival.tries >= 6) { rival.gaveUp = true; rival.out = rival.time === null; }
       }
     }
@@ -200,9 +219,51 @@ export class RaceField {
   /** At the end of the run-off of a course that does not go round. */
   #stopped(own, rival) { return rival.s > own.line.length - 12 - 9 * rival.slot; }
 
+  /** A car on the tyres and with the driving help every player has, except where its driver overdoes it (race-rivals.js spin). */
   #roll(d, dt, control) {
     const { r } = this;
-    vehicleStep(d.v, control, r.world, dt, { others: this.#others(d, dt), snow: r.roadSnow ?? 0, wetness: r.systems.weather?.wetness ?? 0, assist: true });
+    vehicleStep(d.v, control, r.world, dt, { others: this.#others(d, dt), snow: r.roadSnow ?? 0, wetness: r.systems.weather?.wetness ?? 0, assist: !(d.rival.yank > 0) });
+  }
+
+  /** Off the motorcycle: it slides on alone, and its rider tumbles down the road as an ordinary person of the town. */
+  #thrown(d) {
+    const { r } = this, { v, rival } = d, { peds, authority } = r.systems;
+    d.look ??= riderLook(this.own.id, rival.slot);
+    const ped = authority === 'host' ? peds?.place(v.x, v.z, { look: d.look, heading: v.heading }) ?? null : null;
+    if (ped) peds.toss(ped, v.flung ?? [0, 1, 0], UP);
+    d.fall = { t: 0, ped };
+    rival.slip = null;
+    rival.news = 'fell';
+    rival.turned = true;
+  }
+
+  /** Up again, back to the bike and on; somebody badly hurt, or too long at it, is out. */
+  #fallen(d, dt) {
+    const { r } = this, { v, rival, fall } = d, { ped } = fall, { peds } = r.systems;
+    v.driver = null; // nobody's hands on it for this step
+    vehicleStep(v, NO_HANDS, r.world, dt, { others: this.#others(d, dt), snow: r.roadSnow ?? 0, wetness: r.systems.weather?.wetness ?? 0 });
+    v.driver = DRIVER; // still theirs: nobody else gets on
+    if (fall.over) return;
+    fall.t += dt;
+    const there = Math.abs(v.speed) < 0.8;
+    if (v.wrecked || ped && (ped.state === 'gone' || ped._hard) || fall.t > GIVE_UP) {
+      fall.over = rival.gaveUp = true;
+      rival.out = rival.time === null;
+      if (ped) { peds.letGo(ped); fall.ped = null; }
+      return;
+    }
+    if (ped) {
+      if (ped.state === 'down') return;
+      if (!there || hypot(v.x - ped.x, v.z - ped.z) > 1.35) {
+        const cue = ped._cue;
+        if (cue) { cue.do = 'go'; cue.x = v.x; cue.z = v.z; cue.pace = 3.6; }
+        return;
+      }
+      peds.mount(ped);
+    } else if (!there || fall.t < BACK_ON) return;
+    d.fall = null;
+    rival.still = rival.reversing = 0;
+    rival.s = lineAt(this.own.line, v.x, v.z, rival.s, 40, 60);
   }
 
   /** Far from everyone: along the line, gaining and losing speed as the car would. */
@@ -230,7 +291,7 @@ export class RaceField {
     this.tellIn -= dt;
     if (!this.own || this.tellIn > 0) return null;
     this.tellIn = TELL_EVERY;
-    return this.own.drivers.map(({ rival, v }) => [rival.slot * 1000 + RIVAL_KINDS.indexOf(v.kind), v.colour, Math.round(v.x * 10), Math.round(v.z * 10),
+    return this.own.drivers.map(({ rival, v }) => [rival.slot * 1000 + RIVAL_KINDS.indexOf(v.kind) + (v.fallen ? FALLEN : 0), v.colour, Math.round(v.x * 10), Math.round(v.z * 10),
       Math.round(wrap(v.heading) * 100), Math.round(v.speed * 10), rival.gate(this.own.line), rival.out ? -1 : rival.time ?? 0]);
   }
 
@@ -245,12 +306,12 @@ export class RaceField {
     race.at = now;
     const kept = new Set();
     for (const [car, colour, x, z, heading, speed, gate, time] of rows) {
-      const slot = Math.floor(car / 1000), kind = RIVAL_KINDS[car % 1000];
+      const slot = Math.floor(car / 1000), kind = RIVAL_KINDS[car % FALLEN];
       if (!kind || !r.world.inBounds(x / 10, z / 10)) continue;
       kept.add(slot);
       let c = race.cars.get(slot);
       if (!c) race.cars.set(slot, c = { v: this.#car(raceId, slot, kind, colour, x / 10, z / 10, heading / 100) });
-      Object.assign(c, { x: x / 10, z: z / 10, heading: heading / 100, speed: speed / 10, age: 0, gate, time });
+      Object.assign(c, { x: x / 10, z: z / 10, heading: heading / 100, speed: speed / 10, age: 0, gate, time, fallen: car % 1000 >= FALLEN });
     }
     for (const [slot, c] of race.cars) if (!kept.has(slot)) { this.#drop(c.v); race.cars.delete(slot); }
     return race;
@@ -277,8 +338,10 @@ export class RaceField {
         v.z -= Math.cos(c.heading) * c.speed * dt * (jump ? 0 : 1);
         v.x += (x - v.x) * step;
         v.z += (z - v.z) * step;
-        v.heading = wrap(v.heading + wrap(c.heading - v.heading) * step);
+        const turn = wrap(c.heading - v.heading) * step;
+        v.heading = wrap(v.heading + turn);
         v.speed = c.speed;
+        if (VEHICLES[v.kind].bike) lean(v, c.fallen, jump || !(dt > 0) ? 0 : turn / dt, dt);
         v.y = this.r.world.heightAt(v.x, v.z, v.y || undefined);
       }
     }
@@ -287,17 +350,34 @@ export class RaceField {
   // ---------- the rest of the town ----------
 
   /** Traffic gives way to them, people get out of their way and turn their heads (roam.js systemsContext). */
-  context(ctx) {
+  context(ctx, mine = null) {
     for (const v of this.cars()) {
       const m = pedestrianMover(v, VEHICLES[v.kind]);
       if (Math.abs(v.speed) < 0.5) m.empty = true; // standing: drivers go round it
       ctx.obstacles.push(m);
       ctx.movers.push(m);
+      if (this.own?.over === null || this.shown.size) hurry(ctx, v);
     }
+    if (mine) hurry(ctx, mine);
   }
 }
 
+/** Horns behind them: drivers near somebody racing pull over as they do for a siren. One who stands holds nobody up. */
+function hurry(ctx, v) {
+  if (v.speed > 5) (ctx.sirens ??= []).push({ x: v.x, z: v.z, heading: v.heading, speed: v.speed, reach: HORNS });
+}
+
+/** How another game's bike leans, worked out from its way: rows carry the heading only. */
+function lean(v, fallen, yaw, dt) {
+  const s = VEHICLES[v.kind], to = fallen ? s.restLean * (Math.sign(v.lean) || 1) : clamp(Math.atan(yaw * v.speed / 9.81), -s.leanMax, s.leanMax);
+  v.lean = (v.lean ?? 0) + (to - (v.lean ?? 0)) * (1 - Math.exp(-dt * 6));
+  v.roll = v.lean;
+  v.stand = 0;
+  v.foot = !fallen && v.speed < 0.8 ? -1 : 0;
+}
+
 const HELD = Object.freeze({ throttle: 0, brake: 1, steer: 0, handbrake: false });
+const NO_HANDS = Object.freeze({});
 const NOBODY = Object.freeze([]);
 const POSE = { x: 0, z: 0, heading: 0 };
 

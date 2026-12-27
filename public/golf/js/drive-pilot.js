@@ -11,6 +11,12 @@ import { chassisOf, TYRE_MU } from './drive-tyres.js';
  */
 export const PILOT = Object.freeze({ margin: 0.8, brakeUse: 0.8, wet: 0.27, lookMin: 5, lookTime: 0.55, lookMax: 22 });
 
+/**
+ * On two wheels. look: the same, not capped; upright: lean (rad) at which the brake is nearly let go; fast: m/s above which a
+ * bend is taken with only `dare` of the speed the tyres would still allow.
+ */
+const RIDER = Object.freeze({ lookMin: 4, lookTime: 0.55, upright: 1.2, fast: 24, dare: 0.25 });
+
 const specOf = (kind) => VEHICLES[kind] ?? VEHICLES.car;
 
 /** Sideways grip (m/s²) a vehicle class has on pavement, less on a wet road. */
@@ -105,14 +111,15 @@ export function pilot(v, path, { s = 0, speed = Infinity, wetness = 0, margin = 
   const progress = Math.max(here, Math.min(s, here + 2));
 
   // Steering: pure pursuit to a point ahead, with the wheel angle the tyres need at this speed (understeer).
-  const ld = Math.min(PILOT.lookMax, PILOT.lookMin + PILOT.lookTime * vel);
+  // A motorcycle has to lean before it turns: its rider looks further ahead, and asks for the turn itself.
+  const bike = !!spec.bike, ld = bike ? RIDER.lookMin + RIDER.lookTime * vel : Math.min(PILOT.lookMax, PILOT.lookMin + PILOT.lookTime * vel);
   along(pts, cum, progress + ld, P);
   if (side) { P[0] += Math.cos(P[2]) * side; P[1] += Math.sin(P[2]) * side; }
   const dx = P[0] - v.x, dz = P[1] - v.z;
   const dist = Math.max(1, Math.hypot(dx, dz));
   const alpha = wrap(Math.atan2(dx, -dz) - v.heading);
   const kappa = (2 * Math.sin(alpha)) / dist;
-  const wheel = Math.atan(kappa * (ch.L + (ch.understeer / (spec.grip * TYRE_MU)) * vel * vel));
+  const wheel = Math.atan(kappa * (bike ? ch.L : ch.L + (ch.understeer / (spec.grip * TYRE_MU)) * vel * vel));
   const steer = Math.max(-1, Math.min(1, wheel / steerLimit(spec, vel, 1, ch)));
 
   // Speed: what the bends ahead allow, braked for in good time, and a stop at the end.
@@ -124,7 +131,10 @@ export function pilot(v, path, { s = 0, speed = Infinity, wetness = 0, margin = 
   if (bends) {
     let most = target * target;
     for (let i = Math.ceil(progress / step), d = i * step - progress; d <= horizon && i < bends.length; i++, d += step) {
-      if (bends[i] >= 1e-3) most = Math.min(most, grip * (hold ? hold[i] : 1) / bends[i] + 2 * brake * d);
+      if (bends[i] < (bike ? 2e-4 : 1e-3)) continue;
+      let v2 = grip * (hold ? hold[i] : 1) / bends[i];
+      if (bike && v2 > RIDER.fast ** 2) v2 = (RIDER.fast + (Math.sqrt(v2) - RIDER.fast) * RIDER.dare) ** 2; // it answers too slowly there for the last of its grip
+      most = Math.min(most, v2 + 2 * brake * d);
     }
     target = Math.sqrt(most);
   } else for (let d = 0; d <= horizon && progress + d < total; d += 4) {
@@ -140,6 +150,8 @@ export function pilot(v, path, { s = 0, speed = Infinity, wetness = 0, margin = 
   const err = target - vel;
   out.throttle = err > 0.2 ? Math.min(1, err / 3 + 0.15) : 0;
   out.brake = err < -0.4 ? Math.min(1, -err / 4) : target < 0.3 && vel < 1 ? 1 : 0;
+  // `brake` is a switch (vehicle.js), the pedal pushed the other way is not: a rider squeezes, and less while leant over.
+  if (bike && out.brake > 0 && vel > 1) { out.throttle = -out.brake * clamp01(1.4 - Math.abs(v.lean || 0) / RIDER.upright); out.brake = 0; }
   out.steer = steer;
   out.handbrake = false;
   out.s = progress;

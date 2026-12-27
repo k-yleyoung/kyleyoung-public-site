@@ -88,6 +88,9 @@ export function drawRiders(roam, people, x, z) {
     if (!isBike(c.kind) || c.driver || c.abandoned || c.wrecked || Math.hypot(c.x - x, c.z - z) > FAR_RIDER) continue;
     people.add({ id: `rider:traffic:${c.id}`, t: roam.time, look: (c._look ??= lookOf(c.id)), ...onBike(trafficRide(roam, c), 0, roam.time) });
   }
+  for (const [v, look] of roam.together?.race.field.riders() ?? NONE) { // in a street race
+    if (Math.hypot(v.x - x, v.z - z) < FAR_RIDER) people.add({ id: `rider:${v.id}`, t: roam.time, look, ...onBike(v, 0, roam.time) });
+  }
   roam.carTheft?.drawRider(people);
 }
 

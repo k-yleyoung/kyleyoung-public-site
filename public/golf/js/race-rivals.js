@@ -19,8 +19,15 @@ const ON = 450; // m of line past the finish of a course that goes round
 /** Nicknames only: nobody from the town, and nobody real. */
 const NAMES = ['Ratchet', 'Clover', 'Biscuit', 'Tumbleweed', 'Moth', 'Deuce', 'Pepper', 'Gravy', 'Boots', 'Cricket', 'Sledge', 'Comet', 'Marbles', 'Juniper'];
 const PAINT = [0xb3322c, 0x1f4f8f, 0xe0a526, 0x2f7a4a, 0x2a2c31, 0xd9dcdf, 0xc65a1e, 0x5b3a86];
-/** What a rival may drive: road cars anybody can find in town. */
-export const RIVAL_KINDS = ['car', 'suv', 'pickup', 'rally', 'roadster', 'coupe'];
+/** What a rival may drive: cars and motorcycles anybody can find in town. Rows on the network count in this order. */
+export const RIVAL_KINDS = ['car', 'suv', 'pickup', 'rally', 'roadster', 'coupe', 'cruiser', 'standard', 'dirtbike', 'sportbike'];
+/** The two classes a race is run in; nobody races a bicycle for money. */
+export const CLASSES = Object.freeze({ cars: 'drivers', bikes: 'riders' });
+/** The class a vehicle races in, or null. */
+export function raceClass(kind) {
+  const s = VEHICLES[kind];
+  return !s || s.pedals || s.rotorRadius || s.cart ? null : s.bike ? 'bikes' : 'cars';
+}
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -38,10 +45,11 @@ export function dice(text) {
 
 const pace = (spec) => spec.topSpeed / 10 + spec.accel; // one number to compare cars by
 
-/** Kinds that make a fair race against a car: the three nearest to it. */
+/** Kinds that make a fair race against a car, the three nearest to it, or against a motorcycle: its own and any close to it. */
 export function fairKinds(spec) {
-  const mine = pace(spec);
-  return [...RIVAL_KINDS].sort((a, b) => Math.abs(pace(VEHICLES[a]) - mine) - Math.abs(pace(VEHICLES[b]) - mine)).slice(0, 3);
+  const mine = pace(spec), off = (kind) => Math.abs(pace(VEHICLES[kind]) - mine);
+  const near = RIVAL_KINDS.filter((kind) => !VEHICLES[kind].bike === !spec.bike).sort((a, b) => off(a) - off(b));
+  return spec.bike ? near.filter((kind, n) => n < 1 || n < 2 && off(kind) < 0.2 * mine) : near.slice(0, 3);
 }
 
 /**
@@ -248,7 +256,19 @@ export function linePose(line, s, side = 0, out = {}) {
 
 const LOOK_EVERY = 0.12; // s between two looks at the cars around
 const TRIED = [0, -1.7, 1.7, -3.2, 3.2, -4.8, 4.8]; // m beside the line
-const MISTAKES = ['late', 'lift', 'wide'];
+const BEND = 1 / 45; // 1/m: a corner somebody can get wrong
+const TAIL = 24; // m: a player this close behind makes a driver nervous
+const PATIENCE = 0.4; // of the time held up by others counts as being stuck
+const YANK = 1; // s of handbrake in a spin of their own making
+
+/** The sharpest the line turns between `s` and `reach` metres on, 1/m. */
+function bendWithin({ bends, step }, s, reach) {
+  let most = 0;
+  for (let i = Math.max(0, Math.floor(s / step)), to = Math.min(bends.length - 1, Math.ceil((s + reach) / step)); i <= to; i++) if (bends[i] > most) most = bends[i];
+  return most;
+}
+
+const FACE = { x: 0, z: 0, heading: 0 };
 
 /** How hard to try when the nearest player is `lead` metres ahead (+) or behind (-): 1 everything, -1 at ease. */
 export function effort(lead) {
@@ -265,8 +285,10 @@ export class Rival {
     this.slowTo = Infinity; // for something in the way
     this.lookIn = roll() * LOOK_EVERY;
     this.slip = null; // the mistake being made
-    this.slipLeft = 0;
+    this.slipLeft = this.yank = 0;
     this.slipIn = 6 + roll() * 12;
+    this.turned = false; // facing the wrong way
+    this.news = null; // what just happened to them, for the race to tell: 'spun', 'fell'
     this.still = this.reversing = 0;
     this.tries = 0;
     this.time = null; // ms, once finished
@@ -274,18 +296,48 @@ export class Rival {
     this.control = { throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false, s: 0, target: 0, left: 0 };
   }
 
-  /** A mistake now and then, more often with less skill. */
-  #slips(dt) {
-    if (this.slipLeft > 0) {
+  /**
+   * A mistake now and then, more often with less skill or a player on their tail. It waits for the next corner, where it
+   * costs something and can be seen: braking too late, too much gas and the tail comes round, running wide. With no
+   * corner in sight, a missed gear.
+   */
+  #slips(dt, v, line, lead) {
+    if (this.slip) {
       this.slipLeft -= dt;
-      if (this.slipLeft <= 0) this.slip = null;
+      if (this.slipLeft <= 0) { this.slip = null; this.yank = 0; }
       return;
     }
-    this.slipIn -= dt;
+    this.slipIn -= lead < 0 && lead > -TAIL ? 2.2 * dt : dt;
     if (this.slipIn > 0) return;
-    this.slip = MISTAKES[Math.floor(this.roll() * MISTAKES.length)];
-    this.slipLeft = this.slip === 'late' ? 3.5 : this.slip === 'lift' ? 0.7 : 1.6;
+    const corner = bendWithin(line, this.s, 12 + v.speed * 2.2) > BEND;
+    if (!corner && this.slipIn > -7) return;
+    const n = this.roll();
+    this.slip = !corner ? 'lift' : n < 0.42 ? 'late' : n < 0.8 - 0.25 * this.skill ? 'spin' : 'wide';
+    this.slipLeft = this.slip === 'late' ? 3.5 : this.slip === 'spin' ? 5 : this.slip === 'lift' ? 0.7 : 1.6;
     this.slipIn = (9 + 16 * this.roll()) * (0.6 + this.skill);
+  }
+
+  /** The handbrake and all the gas in the middle of a bend. */
+  #spins(dt, v, line, c) {
+    if (!this.yank) {
+      if (v.speed < 5.5 || bendWithin(line, this.s, 3) < BEND || Math.abs(c.steer) < 0.2) return;
+      this.yank = YANK;
+      this.yankSteer = Math.sign(c.steer);
+    }
+    this.yank -= dt;
+    if (this.yank <= 0) { this.slip = null; this.yank = 0; return; }
+    c.steer = this.yankSteer;
+    c.throttle = 1;
+    c.brake = 0;
+    c.handbrake = true;
+  }
+
+  /** Spun round, or knocked round: the news of it, and the way back when standing with the nose to the field behind. */
+  #facing(v, line) {
+    const off = Math.abs(wrap(linePose(line, this.s + 5, 0, FACE).heading - v.heading));
+    if (off < 0.6) this.turned = false;
+    else if (off > 1.5 && !this.turned) { this.turned = true; if (this.time === null) this.news = 'spun'; }
+    return off;
   }
 
   /**
@@ -294,8 +346,9 @@ export class Rival {
    */
   look(v, line, near) {
     const fx = Math.sin(v.heading), fz = -Math.cos(v.heading), i = clamp(Math.round(this.s / line.step), 0, line.pts.length - 1);
-    const verge = this.tries ? 2.5 : 0; // held up: over the edge of the road if need be
+    const verge = this.tries ? Math.min(5, 1.5 + this.tries) : 0; // held up: over the edge of the road if need be
     const right = line.room[0][i] + verge, left = line.room[1][i] + verge, reach = v.speed * 2.6 + 14, brake = PILOT.brakeUse * VEHICLES[v.kind].brake * line.hold[i];
+    const berth = VEHICLES[v.kind].bike ? 0.75 : 0.35; // handlebars catch
     let best = Infinity, want = 0, slow = Infinity;
     for (const c of TRIED) {
       if (c > right + 0.2 || -c > left + 0.2) continue;
@@ -303,7 +356,7 @@ export class Rival {
       for (const o of near) {
         const dx = o.x - v.x, dz = o.z - v.z, ahead = dx * fx + dz * fz;
         if (ahead < 0.5 || ahead > reach) continue;
-        const across = dx * -fz + dz * fx - (c - this.side), wide = ((o.width ?? 0.9) + VEHICLES[v.kind].width) / 2 + (o.person ? 0.9 : 0.35);
+        const across = dx * -fz + dz * fx - (c - this.side), wide = ((o.width ?? 0.9) + VEHICLES[v.kind].width) / 2 + (o.person ? 0.9 : berth);
         if (Math.abs(across) >= wide) continue;
         const along = o.person ? 0 : (o.speed ?? 0) * (Math.sin(o.heading ?? 0) * fx - Math.cos(o.heading ?? 0) * fz), closing = v.speed - along;
         const gap = Math.max(0.1, ahead - ((o.length ?? 0.8) + VEHICLES[v.kind].length) / 2);
@@ -330,31 +383,34 @@ export class Rival {
       c.throttle = -1; c.brake = 0; c.steer = -Math.sign(this.stuckSteer || 1); c.handbrake = c.boost = false;
       return c;
     }
-    this.#slips(dt);
+    this.#slips(dt, v, line, lead);
     this.lookIn -= dt;
     if (this.lookIn <= 0) {
       this.lookIn += LOOK_EVERY;
       this.look(v, line, near);
     }
-    const rate = (1.2 + Math.min(4, v.speed * 0.16)) * dt, wide = this.slip === 'wide' ? 1.5 : 0;
+    const rate = (1.2 + Math.min(VEHICLES[v.kind].bike ? 1.4 : 4, v.speed * 0.16)) * dt, wide = this.slip === 'wide' ? 1.5 : 0;
     this.side += clamp(this.want + wide - this.side, -rate, rate);
     const push = effort(lead), spec = VEHICLES[v.kind];
     // Level with a player the best of them drives about as fast as a gold medal asks (circuit-awards.js), the last a fifth
     // slower. Behind, they use more of the same car, never more than it has.
-    const margin = clamp(0.21 + 0.16 * this.skill + (push < 0 ? 0.1 : 0.34) * push + (this.slip === 'late' ? 0.3 : 0), 0.18, 1.1);
-    const cap = this.cruise ?? spec.topSpeed * (0.47 + 0.18 * this.skill + (push < 0 ? 0.13 : 0.36) * push);
+    const margin = clamp(0.21 + 0.16 * this.skill + (push < 0 ? 0.1 : 0.34) * push + (this.slip === 'late' ? spec.bike ? 0.25 : 0.75 : this.slip === 'spin' && !spec.bike ? 0.3 : 0), 0.18, this.slip === 'late' && !spec.bike ? 1.7 : spec.bike ? 0.85 : 1.1);
+    let cap = this.cruise ?? spec.topSpeed * (0.47 + 0.18 * this.skill + (push < 0 ? 0.13 : 0.36) * push);
+    if (spec.bike) cap = Math.min(cap, 30 + 4 * this.skill + (push < 0 ? 4 : 7) * push); // between houses nobody sane rides faster
     pilot(v, line, { s: this.s, speed: Math.min(cap, this.slowTo), wetness, margin, brakeUse: 0.62 + 0.2 * this.nerve, side: this.side, stop: false, out: c });
     this.s = c.s;
     if (stopping) { c.throttle = Math.min(c.throttle, 0.35); if (v.speed > 14) { c.throttle = 0; c.brake = v.speed > 20 ? 1 : 0; } }
     if (this.slip === 'lift') c.throttle = Math.min(c.throttle, 0.25);
+    if (this.slip === 'spin') this.#spins(dt, v, line, c);
     // The same turbo the player has: down a straight with nothing in the way, readily when behind and hardly when ahead.
     const clear = !stopping && c.throttle > 0.95 && Math.abs(c.steer) < 0.3 && c.target > v.speed + 3 && this.slowTo > c.target;
     c.boost = clear && ((v.boost ?? 1) > (c.boost ? 0.04 : 0.95 - 0.5 * Math.max(0, push) - 0.25 * this.nerve)) && push > -0.35;
-    if (Math.abs(v.speed) < 0.8 && !(this.slowTo < 1.5)) this.still += dt;
+    if (Math.abs(v.speed) < 0.8) this.still += this.slowTo < 1.5 ? PATIENCE * dt : dt; // stuck, or behind somebody who will not move
     else { this.still = 0; if (v.speed > 8) this.tries = 0; }
-    if (this.still > 1.3) {
+    const round = this.#facing(v, line) > 2 && Math.abs(v.speed) < 3 && !(this.yank > 0);
+    if (this.still > 1.3 || round) {
       this.still = 0;
-      this.tries++;
+      this.tries += round ? 0.5 : 1;
       this.stuckSteer = c.steer;
       this.reversing = 1.1 + 0.4 * Math.min(3, this.tries);
     }

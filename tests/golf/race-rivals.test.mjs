@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cleanTogether } from '../../public/golf/js/together-wire.js';
 import { SURFACE } from '../../public/golf/js/config.js';
-import { effort, fairKinds, linePose, raceLine, racePrize, rivalCast, RIVALS } from '../../public/golf/js/race-rivals.js';
+import { effort, fairKinds, linePose, raceClass, raceLine, racePrize, rivalCast, RIVALS } from '../../public/golf/js/race-rivals.js';
 import { RaceField } from '../../public/golf/js/race-field.js';
 import { gridSlots, raceOpen } from '../../public/golf/js/street-race.js';
 import { VEHICLES, newVehicle, vehicleStep } from '../../public/golf/js/vehicle.js';
@@ -82,6 +82,66 @@ test('the cast is the same in every game, fair to the player’s car, and nobody
   assert.ok(a[0].skill > a[6].skill + 0.4);
   assert.ok(fairKinds(VEHICLES.coupe).includes('coupe') && !fairKinds(VEHICLES.coupe).includes('pickup'));
   assert.ok(fairKinds(VEHICLES.pickup).includes('pickup') && !fairKinds(VEHICLES.pickup).includes('coupe'));
+});
+
+test('motorcycles race motorcycles, cars race cars, and what is pedalled or flown races nobody', () => {
+  assert.deepEqual(['car', 'pickup', 'sportbike', 'dirtbike', 'bicycle', 'heli', 'cart'].map(raceClass), ['cars', 'cars', 'bikes', 'bikes', null, null, null]);
+  for (const kind of ['car', 'pickup', 'sportbike', 'cruiser']) {
+    const kinds = fairKinds(VEHICLES[kind]);
+    assert.ok(kinds.includes(kind), kind + ': ' + kinds);
+    assert.ok(kinds.every((k) => raceClass(k) === raceClass(kind)), kind + ' meets only its own class: ' + kinds);
+  }
+});
+
+test('a rider who comes off gets up, walks back to the bike and rides on; the others hear of it', () => {
+  const roam = town(), field = new RaceField(roam), line = raceLine(PLAN), cast = rivalCast('p1-off', 1, VEHICLES.dirtbike);
+  const people = [];
+  roam.systems = { authority: 'host', peds: { peds: people, place: (x, z) => { const p = { id: 9, x, z, state: 'down', _cue: { do: 'wait' } }; people.push(p); return p; },
+    toss: (p) => { p.x += 5; p.up = 1.5; }, mount: (p) => { people.splice(people.indexOf(p), 1); }, letGo: (p) => { people.splice(people.indexOf(p), 1); } } };
+  field.open('p1-off', line, cast, [[8, 1.5, 0]], Math.PI / 2);
+  const [d] = field.own.drivers, { rival, v } = d;
+  assert.equal(raceClass(v.kind), 'bikes');
+  rival.slipIn = Infinity;
+  roam.player.z = 40;
+  for (let t = 0; t < 5; t += dt) field.step(dt, { go: true });
+  assert.ok(v.speed > 6 && [...field.riders()].length === 1);
+  let fell = false, back = 0;
+  for (let t = 0; t < 25 && !back; t += dt) {
+    if (t === 0) { v.speed = 6; v.lat = 9; } // the rear is away: nobody holds that
+    field.step(dt, { go: true });
+    if (v.fallen && !fell) {
+      fell = true;
+      assert.equal(rival.news, 'fell');
+      assert.equal([...field.riders()].length, 0, 'nobody is drawn on it');
+      assert.ok(field.rows(1)[0][0] % 1000 >= 100, 'and other games see it lying there');
+    }
+    for (const p of people) {
+      if ((p.up -= dt) < 0) p.state = 'cue';
+      if (p.state === 'cue' && p._cue.do === 'go') { const far = Math.hypot(p._cue.x - p.x, p._cue.z - p.z); if (far > 0.1) { p.x += (p._cue.x - p.x) / far * 3.6 * dt; p.z += (p._cue.z - p.z) / far * 3.6 * dt; } }
+    }
+    if (fell && !d.fall) back = t;
+  }
+  assert.ok(fell, 'a bike on its side has lost its rider');
+  assert.ok(back > 1, 'back on after ' + back);
+  assert.equal(people.length, 0, 'the walker is the rider again');
+  const from = rival.s;
+  for (let t = 0; t < 8; t += dt) field.step(dt, { go: true });
+  assert.ok(!rival.out && rival.s > from + 15, 'and rides on: ' + (rival.s - from));
+});
+
+test('a driver who overdoes a corner slides wide of it and still finishes', () => {
+  const roam = town(), field = new RaceField(roam), line = raceLine(PLAN), cast = rivalCast('p1-spin', 1);
+  Object.assign(cast[0], { skill: 0.6, kind: 'car' });
+  field.open('p1-spin', line, cast, [[8, 1.5, 0]], Math.PI / 2);
+  roam.player.z = 40;
+  const [{ rival, v }] = field.own.drivers;
+  let slide = 0;
+  rival.slip = 'spin';
+  rival.slipLeft = 60;
+  rival.slipIn = Infinity;
+  run(roam, field, line, { each: () => { Object.assign(roam.player, { x: v.x, z: v.z + 40 }); slide = Math.max(slide, Math.abs(Math.atan2(v.lat, Math.max(v.speed, 3)))); } });
+  assert.ok(slide > 0.2, 'the tail comes round: ' + slide);
+  assert.ok(rival.time !== null || field.own === null || !rival.out, 'and it is not the end of the race');
 });
 
 test('five rivals on the grid all get round, on the tyres every player has', () => {

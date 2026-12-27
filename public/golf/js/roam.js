@@ -625,7 +625,7 @@ export class Roam {
     }
     intent.weight = bikeWeight({ keys: input.keys, pad, touch });
     this.input.golfPad = golf && this.device === 'pad' ? pad : null;
-    if (!golf) this.together?.view?.take(intent, pressed, touch); // together-view.js: the row of emotes
+    if (!golf) this.together?.view?.take(intent, pressed, touch, padPressed); // together-view.js: the row of emotes
     const phoned = this.phone?.intent(intent, { pad, padPressed, dt }); // phone-system.js: out in hand, or held D-pad up
     if (phoned) return phoned;
     if (this.boat?.active || this.flight?.active) return intent;
@@ -2654,7 +2654,7 @@ export class Roam {
     this.net?.context(ctx); // other players (roam-net.js)
     if (authoritative) this.ems?.context(ctx); // ems-system.js: ambulances and the cab, sirens that clear the road
     if (authoritative) this.blaze?.context?.(ctx); // fire-system.js: fire engines, sirens that clear the road
-    if (authoritative) this.together?.race.field.context(ctx); // race-field.js: rivals in a street race
+    if (authoritative) this.together?.race.context(ctx); // street-race.js: rivals, and horns that clear the road
     if (authoritative) this.streetEvents?.context(ctx); // a car the police are after
     return ctx;
   }

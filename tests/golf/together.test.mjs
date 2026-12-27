@@ -357,6 +357,19 @@ test('a race runs from the invitation to places and a rematch', async () => {
   assert.equal(b.t.race.propose(PLAN.id, true), '');
   assert.equal(a.t.race.phase, 'offered');
   assert.equal(a.t.race.state.again, true);
+  assert.equal(a.t.race.join(), '');
+  assert.equal(b.t.race.phase, 'count', 'both have said yes: it starts by itself');
+});
+
+test('a race on motorcycles is offered as one, and a bicycle is no way to enter', () => {
+  const { a, b } = pair();
+  car('park:1', a.me, a);
+  a.roam.myVehicle().kind = 'sportbike';
+  assert.equal(a.t.race.propose(PLAN.id), '');
+  assert.deepEqual([a.t.race.state.ride, b.t.race.state.ride], ['bikes', 'bikes']);
+  a.t.race.leave();
+  a.roam.myVehicle().kind = 'bicycle';
+  assert.equal(a.t.race.ride, 'cars', 'a car is lent instead');
 });
 
 /** A course with an entry, so rivals come: 700 m of straight road with a gate in the middle. */

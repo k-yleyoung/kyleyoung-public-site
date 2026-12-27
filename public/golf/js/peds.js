@@ -1468,6 +1468,22 @@ export class Peds {
     if (from) this._startFlee(p, from.x, from.z);
   }
 
+  /** Somebody on cue comes off a motorcycle at (vx, vy, vz) m/s: they tumble along and are up `seconds` after they lie still. */
+  toss(p, [vx, vy, vz], seconds) {
+    this.hit(p.id, { force: 0.4 });
+    if (p.state !== DOWN) return;
+    this._launch(p, vx, vy, vz);
+    p.downFor = seconds;
+  }
+
+  /** ...and gets on again: nobody on the street any more. */
+  mount(p) {
+    this.leads.delete(p.id);
+    p._cue = null;
+    p.speed = 0;
+    p.state = GONE;
+  }
+
   /** The sidewalk near (x, z): {x, z, tx, tz} with the way it runs, or null (none within 14 m, or a crossing). */
   sidewalk(x, z) {
     const f = this._nearest(x, z);

@@ -50,11 +50,11 @@ function cleanRace(msg, to) {
   if (typeof msg.id !== 'string' || !RACE.test(msg.id)) return null;
   const base = { a: 'race', to, r: msg.r, id: msg.id };
   if (msg.r === 'in' || msg.r === 'out' || msg.r === 'end') return base;
-  if (msg.r === 'offer') return typeof msg.c === 'string' && COURSE.test(msg.c) ? { ...base, c: msg.c, again: msg.again === 1 } : null;
+  if (msg.r === 'offer') return typeof msg.c === 'string' && COURSE.test(msg.c) ? { ...base, c: msg.c, again: msg.again === 1, b: msg.b === 1 } : null;
   if (msg.r === 'go') {
     const g = msg.g;
     return typeof msg.c === 'string' && COURSE.test(msg.c) && Array.isArray(g) && g.length >= 2 && g.length <= RACE_MAX && g.every((id) => SEAT.test(id))
-      && new Set(g).size === g.length ? { ...base, c: msg.c, g: g.slice(), f: int(msg.f, 1, RIVALS) ? msg.f : 0 } : null;
+      && new Set(g).size === g.length ? { ...base, c: msg.c, g: g.slice(), f: int(msg.f, 1, RIVALS) ? msg.f : 0, b: msg.b === 1 } : null;
   }
   if (msg.r === 'ai') return Array.isArray(msg.p) && msg.p.length <= RIVALS && msg.p.every(rivalRow) ? { ...base, p: msg.p.map((row) => row.slice()) } : null;
   if (msg.r === 'at') return int(msg.n, 0, 99) && int(msg.ms, 0, 3600000) ? { ...base, n: msg.n, ms: msg.ms } : null; // `t` is the frame's own type
