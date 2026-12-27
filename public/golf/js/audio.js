@@ -489,6 +489,9 @@ export class Sound {
   /** A person run into at `speed` m/s. */
   struck(speed, place) { if (this.ctx && this.enabled) this.#crashes().person(speed, place); }
 
+  /** A broken hydrant's water (crash-audio.js gush). */
+  gush(level, side) { if (this.ctx && this.enabled) this.#crashes().gush(level, side); }
+
   /** Someone gets into or out of a car. */
   door(gain = 0.8) {
     if (!this.ctx || !this.enabled) return;

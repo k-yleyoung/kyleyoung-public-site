@@ -509,9 +509,11 @@ export class DestructionView {
     } else if (hit.kind === 'person' && energy > 900) {
       const p = hit.other?.ref;
       if (p === this.roam.player && this.roam.player.mode === 'foot') this.roam.damage?.(Math.min(70, energy / 120), 'debris', [b.x, b.y, b.z]);
-    } else if (hit.kind === 'ground' && b.m > 300 && hit.speed > 3) {
-      this.dust(hit.x, hit.y + 0.3, hit.z, Math.min(2, b.r / 2), 0.5);
-      this.sound([hit.x, hit.y, hit.z], Math.min(1, energy / 2e5), b.data?.kind === 'brick' ? 'stone' : 'timber');
+    } else if (hit.kind === 'ground' && hit.speed > 3 && (b.m > 300 || (b.data?.fixture != null && energy > 150))) {
+      if (b.m > 300) this.dust(hit.x, hit.y + 0.3, hit.z, Math.min(2, b.r / 2), 0.5);
+      const f = b.data?.fixture != null ? this.state.fixtures.get(b.data.fixture) : null; // a lamp, a pole or a tree lands
+      if (f) this.sound([hit.x, hit.y, hit.z], Math.min(1, Math.sqrt(energy / 6e4)), f.tree != null ? 'tree' : f.material === 'metal' ? 'metal' : b.m > 300 ? 'log' : 'timber');
+      else this.sound([hit.x, hit.y, hit.z], Math.min(1, energy / 2e5), b.data?.kind === 'brick' ? 'stone' : 'timber');
     }
   }
 

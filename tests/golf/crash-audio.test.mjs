@@ -19,7 +19,8 @@ test('every crash sound is made whole: no gap, no clipping, no click at its end'
   for (const name of Object.keys(CRASHES)) {
     const s = crashSamples(name, RATE), peak = s.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
     assert.ok(s.every(Number.isFinite) && peak > 0.9 && peak <= 1.0001, `${name} ${peak}`);
-    assert.ok(Math.abs(s.at(-1)) < 1e-3, name);
+    if (!CRASHES[name].loop) assert.ok(Math.abs(s.at(-1)) < 1e-3, name);
+    else { const step = s.reduce((m, v, i) => Math.max(m, i ? Math.abs(v - s[i - 1]) : 0), 0); assert.ok(Math.abs(s[0] - s.at(-1)) < step, `${name}: its end runs into its start`); }
   }
 });
 
@@ -44,6 +45,21 @@ test('glass is heard when a window goes, not again at the next blow', () => {
   crash.hit(0.8, { vehicle: car }); assert.equal(panes(), 0);
   car.glassBroken.left = true;
   crash.hit(0.8, { vehicle: car }); assert.equal(panes(), 1);
+});
+
+test('a post that gives way is heard for itself, not a second time in the car', () => {
+  assert.deepEqual(names(crashLayers(0.5, { material: 'metal', broke: true })), ['crunch', 'bits']);
+  assert.deepEqual(names(crashLayers(0.5, { car: false, material: 'tree' })), ['boughs']);
+  assert.deepEqual(names(crashLayers(0.5, { car: false, material: 'log' })), ['log']);
+});
+
+test("a hydrant's water runs in one loop while it is kept going, and stops", () => {
+  const ctx = context(), crash = new CrashAudio(ctx, ctx.destination);
+  for (let i = 0; i < 20; i++) { crash.gush(0.6, 0.2); ctx.currentTime += 0.05; }
+  assert.equal(ctx.played.length, 1); assert.ok(crash.water.source.loop);
+  let stopped = 0; crash.water.source.stop = () => stopped++;
+  crash.gush(0); crash.gush(0);
+  assert.equal(stopped, 1); assert.equal(crash.water, null);
 });
 
 test('someone run into is heard once per blow, and a nudge not at all', () => {

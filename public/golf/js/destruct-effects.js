@@ -248,11 +248,8 @@ export class DestructionEffects {
     if (g < 0.04 || now - (this.soundAt.get(kind) ?? -1) < (kind === 'chip' ? 0.05 : 0.09)) return;
     this.soundAt.set(kind, now);
     try {
-      if (kind === 'glass') {
-        s.noise(0.32, { type: 'highpass', freq: 3800, gain: 0.55 * g });
-        s.tone(this.rand(3200, 5200), 0.07, { type: 'sine', gain: 0.06 * g });
-        s.tone(this.rand(2400, 4200), 0.11, { type: 'triangle', gain: 0.04 * g });
-      } else if (kind === 'arc') {
+      if (kind === 'glass') s.crash?.(0.75 * strength, { car: false, material: 'glass', distance: d }); // crash-audio.js
+      else if (kind === 'arc') {
         s.noise(0.14, { type: 'bandpass', freq: 3200, q: 1.5, gain: 0.5 * g });
         s.tone(120, 0.16, { type: 'sawtooth', gain: 0.08 * g, slide: -20 });
       } else if (kind === 'pop') {

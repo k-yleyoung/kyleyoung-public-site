@@ -142,6 +142,48 @@ function body(rate) {
   return out;
 }
 
+/** A pole or a trunk hitting the road: heavy, hollow, and it settles. */
+function log(rate) {
+  const out = new Float32Array(Math.round(0.8 * rate)), rnd = dice(173);
+  weight(out, rate, 0.8, [100, 48], 0.07, 340, rnd);
+  strike(out, rate, 0, 0.7, [[131, 0.07, 0.7], [247, 0.05, 0.6], [418, 0.03, 0.45], [890, 0.012, 0.3]], [0.006, 0.6], rnd);
+  strike(out, rate, 0.19, 0.28, [[139, 0.05, 0.7], [262, 0.035, 0.5], [450, 0.02, 0.4]], [0.005, 0.5], rnd);
+  return out;
+}
+
+/** A tree coming down: the trunk, its twigs breaking, and the leaves, which hiss and go quiet last. */
+function boughs(rate) {
+  const out = new Float32Array(Math.round(1.7 * rate)), rnd = dice(191), pole = 1 - Math.exp(-TAU * 1500 / rate);
+  weight(out, rate, 0.5, [88, 42], 0.09, 300, rnd);
+  let low = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate, w = rnd() * 2 - 1;
+    low += (w - low) * pole;
+    out[i] += 0.32 * (w - low) * Math.min(1, t / 0.07) * Math.exp(-t / 0.38);
+  }
+  for (let i = 0; i < 44; i++) {
+    const t = 0.01 + 0.95 * rnd() ** 1.6, hz = 420 * 5 ** rnd();
+    strike(out, rate, t, (0.1 + 0.42 * rnd() ** 2) * Math.exp(-t / 0.36), [[hz, 0.005, 0.6], [hz * 1.7, 0.003, 0.4]], [0.0018, 0.7], rnd);
+  }
+  return out;
+}
+
+/** Water thrown up by a broken hydrant and falling back on the road. Its end runs into its start, to be looped. */
+function jet(rate) {
+  const n = Math.round(2.4 * rate), blend = Math.round(0.2 * rate), long = new Float32Array(n + blend), rnd = dice(211);
+  const soft = 1 - Math.exp(-TAU * 3400 / rate), deep = 1 - Math.exp(-TAU * 260 / rate);
+  let a = 0, b = 0, slow = 0;
+  for (let i = 0; i < long.length; i++) {
+    const w = rnd() * 2 - 1;
+    a += (w - a) * soft; b += (a - b) * deep; slow += (w - slow) * 0.0012;
+    long[i] = (a - 0.8 * b) * (0.8 + 9 * slow);
+  }
+  for (let i = 0; i < 260; i++) strike(long, rate, (long.length / rate - 0.05) * rnd(), 0.12 + 0.3 * rnd() ** 3, [[700 * 5 ** rnd(), 0.004, 0.5]], [0.0025, 0.5], rnd);
+  const out = long.slice(0, n);
+  for (let i = 0; i < blend; i++) { const k = i / blend; out[i] = long[i] * Math.sqrt(k) + long[n + i] * Math.sqrt(1 - k); }
+  return out;
+}
+
 /** Every sound: how it is made, and how hard it is pressed (a denser sound is louder at the same peak). */
 export const CRASHES = Object.freeze({
   dent: { make: (r) => crunch(r, { length: 0.28, buckles: 14, heavy: 0.55, seed: 7 }), press: 1.4 },
@@ -149,29 +191,31 @@ export const CRASHES = Object.freeze({
   wreck: { make: (r) => crunch(r, { length: 1.05, buckles: 220, heavy: 1.2, seed: 29 }), press: 3 },
   glass: { make: glass, press: 1.6 }, bits: { make: bits, press: 1 }, clank: { make: clank, press: 1.5 }, snap: { make: snap, press: 1.8 },
   rubble: { make: rubble, press: 1.8 }, grind: { make: grind, press: 1.6 }, body: { make: body, press: 1.8 },
+  log: { make: log, press: 1.6 }, boughs: { make: boughs, press: 1.6 }, jet: { make: jet, press: 1.4, loop: true },
 });
 
 /** One of them as samples from -1 to 1. */
 export function crashSamples(name, rate) {
-  const { make, press } = CRASHES[name], out = make(rate);
+  const { make, press, loop } = CRASHES[name], out = make(rate);
   let peak = 0;
   for (const v of out) peak = Math.max(peak, Math.abs(v));
-  const full = Math.tanh(press), fade = Math.min(out.length, Math.round(0.01 * rate));
+  const full = Math.tanh(press), fade = loop ? 0 : Math.min(out.length, Math.round(0.01 * rate));
   for (let i = 0; i < out.length; i++) out[i] = Math.tanh(press * out[i] / (peak || 1)) / full;
   for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= i / fade;
   return out;
 }
 
-const HIT = { timber: 'snap', bark: 'snap', metal: 'clank', masonry: 'rubble', stone: 'rubble' };
+const HIT = { timber: 'snap', bark: 'snap', metal: 'clank', masonry: 'rubble', stone: 'rubble', glass: 'glass', log: 'log', tree: 'boughs' };
 
 /**
  * What is heard of one blow: [sound, level, seconds from now, speed of play].
  * @param {number} force 0 to 1, 1 being a stop from about 30 mph
  * @param {{ car?: boolean, material?: string, scrape?: number, panes?: number, heavy?: number }} what `car`: bodywork is
- *   in it (else a wall falling, say); `scrape`: sliding speed along it, m/s; `panes`: windows that went; `heavy`: 1 for a car, 5 for a truck, 0.15 for a
+ *   in it (else a wall falling, say); `broke`: it gave way, and is
+ *   heard for itself; `scrape`: sliding speed along it, m/s; `panes`: windows that went; `heavy`: 1 for a car, 5 for a truck, 0.15 for a
  *   motorcycle, which has no panels to fold
  */
-export function crashLayers(force, { car = true, material = 'masonry', scrape = 0, panes = 0, heavy = 1 } = {}) {
+export function crashLayers(force, { car = true, material = 'masonry', broke = false, scrape = 0, panes = 0, heavy = 1 } = {}) {
   const f = clamp(force, 0, 1), deep = Math.max(0.4, heavy) ** -0.22, out = [];
   if (car) {
     if (f < 0.3 || heavy < 0.3) out.push(['dent', 0.2 + 1.5 * Math.min(f, 0.45), 0, deep]);
@@ -181,7 +225,7 @@ export function crashLayers(force, { car = true, material = 'masonry', scrape = 
     if (panes) out.push(['glass', 0.4 + 0.1 * Math.min(3, panes), 0.012, 1]);
   }
   if (material === 'vehicle') out.push([f < 0.3 ? 'dent' : 'crunch', 0.55 * (0.2 + 0.8 * f), 0.014, 0.86]); // the other car's side of it
-  else if (HIT[material]) out.push([HIT[material], (car ? 0.55 : 1) * (0.15 + 0.85 * f), 0, 1]);
+  else if (HIT[material] && !(car && broke)) out.push([HIT[material], (car ? 0.55 : 1) * (0.15 + 0.85 * f), 0, 1]);
   if (scrape > 5) out.push(['grind', clamp(scrape / 70, 0.07, 0.26), 0.02, 0.9 + scrape / 120]);
   return out;
 }
@@ -251,6 +295,29 @@ export class CrashAudio {
     if (vehicle) { const gone = panesGone(vehicle); panes = Math.max(0, gone - (this.panes.get(vehicle) ?? 0)); this.panes.set(vehicle, gone); }
     const near = this.#play(crashLayers(force, { panes, heavy: clamp(mass / 1400, 0.01, 7), ...what }), what);
     this.desk?.flinch?.(clamp(force, 0, 1) * 0.9 * near, what.distance > 30 ? what.distance / 343 : 0);
+  }
+
+  /** The water of a broken hydrant, for as long as this keeps being called. `level` 0 to 1 where you stand, `side` -1 to 1. */
+  gush(level, side = 0) {
+    const { ctx } = this, now = ctx.currentTime;
+    if (!(level > 0.004)) { this.water?.source.stop(now + 0.8); this.water?.gain.gain.setTargetAtTime(0, now, 0.15); this.water = null; return; }
+    if (this.water && now - this.water.at < 0.1) return;
+    if (!this.water) {
+      const source = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner?.();
+      source.buffer = this.#buffer('jet');
+      source.loop = true;
+      gain.gain.value = 0;
+      if (pan) source.connect(gain).connect(pan).connect(this.desk?.world ?? this.out); else source.connect(gain).connect(this.desk?.world ?? this.out);
+      source.onended = () => { source.disconnect(); gain.disconnect(); pan?.disconnect(); };
+      source.start(now);
+      this.water = { source, gain, pan };
+    }
+    const g = this.water.gain.gain;
+    this.water.at = now;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(0.22 * level, now, 0.12);
+    g.setTargetAtTime(0, now + 0.7, 0.2); // nobody keeps it going while the game is paused
+    this.water.pan?.pan.setTargetAtTime(clamp(side || 0, -1, 1) * 0.7, now, 0.1);
   }
 
   /** A person struck at `speed` m/s. Once for one blow, however many frames it lasts. */
