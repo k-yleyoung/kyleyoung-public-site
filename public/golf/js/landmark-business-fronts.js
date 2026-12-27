@@ -11,7 +11,7 @@ import { courtRow, EAST_ROW, WEST_ROW } from './third-street-court.js';
 import { ELEVATOR, LEG, elevator, mill, pumpHouse, grainLeg, office, steelStore } from './milbank-mills.js';
 import { V_PLAN, TALL_PLAN, PRESS_PLAN, LOT_PLANS, vBillboard, century21, pressBillboard, powerBillboard, homesBillboard } from './washington-billboards.js';
 import { hospitalLink, technicalSchool, airfieldOffice, freeMethodist, youthHall, whiteShed } from './county-photo-fronts.js';
-import { SHOP_DETAILS, shopDetails, blueShed, washingtonStrip } from './shop-photo-details.js';
+import { SHOP_DETAILS, shopDetails, blueShed, washingtonStrip, BLACKWATER_HALL, blackwaterHall, YARD_BOXES, yardBox, STORAGE_SHED, storageShed } from './shop-photo-details.js';
 import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
 import { PHOTO_HALLS, HALL_RETURNS } from './photo-halls.js';
 import { PHOTO_YARDS } from './photo-yards.js';
@@ -105,7 +105,7 @@ function woodys() {
   // The lot (5949): tan and dark mowers along the front, two red rows, an orange one by the far posts; black posts with green caps, two flags.
   const rows = group({ near: true });
   const mower = (u, d, c, turn = 0) => { const k = turn ? .75 : .55, m = turn ? .55 : .75;
-    rows.box(f, u - k, 0, 2 * k, .3, d + m, 2 * m, '#1e1f21', 'PLAIN', { back: true }).box(f, u - k * .8, .3, 1.6 * k, .24, d + m * .9, 1.8 * m, c, 'PLAIN', { back: true }).box(f, u - .24, .54, .48, .5, d - .1, .42, '#26282a', 'PLAIN', { back: true }); };
+    rows.box(f, u - k, 0, 2 * k, .3, d + m, 2 * m, '#1e1f21', 'PLAIN', { back: true, top: false }).box(f, u - k * .8, .3, 1.6 * k, .24, d + m * .9, 1.8 * m, c, 'PLAIN', { back: true }).quad(f, u - .24, .54, .48, .5, d - .2, '#26282a').face([f.p(u + .24, .54, d - .22), f.p(u - .24, .54, d - .22), f.p(u - .24, 1.04, d - .22), f.p(u + .24, 1.04, d - .22)], '#26282a', 'PLAIN', f.n.map(v => -v)); }; // seat back
   for (let i = 0; i < 7; i++) mower(1.2 + i * 1.5, 2.7, i % 3 === 1 ? '#3f4346' : '#a59b84');
   for (const d of [4.6, 6.3]) for (let i = 0; i < 9; i++) mower(3.4 + i * 1.32, d, i > 6 ? '#33363a' : '#c23a2b');
   for (let i = 0; i < 5; i++) mower(2.4 + i * 1.6, 8.6, '#c9602a', 1);
@@ -305,6 +305,14 @@ const ADDED = [
   // The gabled shed in the yard behind the Locust Street row (4856).
   { id: -2112514, poly: LOCUST_SHED, height: 3.4, ridge: 5.6, roof: 'gable', front: Math.PI / 2, by: 825423262, at: [271.8, 2024], model: 'locust-shed', build: locustShed,
     ref: { street: 'Ann Street', camera: [309.14, 2036.72], views: [4856] } },
+  // The steel hall behind Blackwater and the two shipping boxes south of it (6233, 5302).
+  { id: -2112517, poly: BLACKWATER_HALL, height: 4.95, ridge: 5.2, roof: 'gable', front: Math.PI / 2, by: 481137907, at: [276.7, 2364.4], reach: 25, model: 'steel-hall', build: blackwaterHall,
+    ref: { street: '1st Street', camera: [235.97, 2404.76], views: [6233, 5302, 5818] } },
+  ...YARD_BOXES.map((poly, i) => ({ id: -2112518 - i, poly, height: 2.6, ridge: 2.6, roof: 'flat', front: Math.PI / 2, by: 481137907, at: [276.7, 2364.4], reach: 25, model: 'shipping-box', build: () => yardBox(i),
+    ref: { street: '1st Street', camera: [235.97, 2404.76], views: [6233] } })),
+  // Closed carport in the storage yard on 2nd Street, with the yard's board (4536, 4531).
+  { id: -2112520, poly: STORAGE_SHED, height: 1.75, ridge: 2.45, roof: 'gable', front: Math.PI / 2, by: 986051914, at: [1057.2, 2267.3], reach: 12, model: 'closed-carport', build: storageShed,
+    ref: { street: '2nd Street', camera: [1021.28, 2234.72], views: [4536, 4539, 4531] } },
   // A whole house on the way out of town, named by its only mapped neighbour.
   { ...LIV_243_HOUSE, by: 1048582067, at: [1285, -106], paving: LIV_243_DRIVE, model: 'portico-house', build: porticoHouse,
     ref: { street: 'Liv 243', camera: [1305.02, -239.8], views: [3794, 3796, 3798], maxDistance: 75 } },

@@ -88,7 +88,7 @@ picture(5001, 'South Washington Street', [205.36, 3273.58], [
   [954783660, {
     parts: [P(-5.6, 5.3, -13.7, 13.6, 3.7, 3.7, 'flat'), P(-2.6, 1.8, 11.6, 13.7, 5.4, 5.4, 'flat'), P(2.6, 5.5, -2.8, 2.2, 5.4, 5.4, 'flat')],
     style: { wall: 'stucco', wallColour: '#c2c1c5', roofColour: '#d6d6d5', trim: '#d2d2d4', roof: 'flat' },
-    fit: { ...inside(base(.12)), ...shop, noSign: true, signText: 'verizon', signAt: { face: 'right', u0: .478, u1: .584, y0: 3.2, y1: 4.6, board: '#57585f', ink: '#ffffff', out: .12 } },
+    fit: { ...inside(base(.12)), ...shop, noSign: true }, // its panel and pole sign: shop-photo-details.js
     add: [glass('front', .16, 1.1, .5, 1.45, '#d9d8d6'), { ...man(.38, 'front', '#4c4a48', 1.1), h: 2.2, glass: true }, glass('front', .78, 1.7, .5, 1.45, '#d9d8d6'), boards('front', .27, .5, 2.6, 4.5, '#57585f', 'stucco', { projection: .06 }),
       glass('right', .18, 1.75, .5, 1.45, '#d9d8d6'), glass('right', .34, 1.75, .5, 1.45, '#d9d8d6'), boards('right', .238, .262, 0, 2.6, '#b3b2b7', 'stucco', { projection: .16 }),
       boards('front', .27, .65, 5.55, 6, '#d6d6d8', 'stucco', { projection: .16 }), boards('right', .421, .601, 5.55, 6, '#d6d6d8', 'stucco', { projection: .16 }),

@@ -1,6 +1,7 @@
 // Lettering and fittings the newest photos add to shops that other modules already fit: near-only groups drawn over the
 // fitted walls (fit.streetDetails), heights above each building's floor. landmark-business-fronts.js puts them on last.
 import { frame, group } from './corridor-photo-fronts.js';
+import { blackwaterLettering } from './blackwater-lettering.js';
 import { downtownRow, ridersWall, snapshotWall, snowEnd } from './locust-murals.js';
 
 /** Text stretched to fill its board. */
@@ -230,7 +231,124 @@ function redShed(g) {
   g.prism([[-503.95, 1083], [-503.2, 1083], [-503.2, 1083.8], [-503.95, 1083.8]], 4, 4.75, '#e4e2dc', 'PLAIN', { top: false }).hipBand([[-504.15, 1082.8], [-503, 1082.8], [-503, 1084], [-504.15, 1084]], 4.75, [[-503.6, 1083.38], [-503.55, 1083.38], [-503.55, 1083.42], [-503.6, 1083.42]], 5.25, '#7c3a35', 'METALROOF');
 }
 
+// Blackwater from the west (5302 May 2026, 6233): dark steel foot, two sign windows, the back wing's flatter roof with its open porch, cookers' vents, white
+// lettering under the ridge and the board on the wing. The east and north fronts are blackwater-frontage.js.
+const BW_FLOOR = 236.52, bwMain = x => 3.93 + (x - 266) * .358, bwWest = x => 3.8 + (x - 262) * .25, bwEast = x => 3.8 + (290.7 - x) * .25;
+function blackwaterWest(g, all) {
+  const w = frame([265.51, 2347.41], [265.83, 2366.91]), wing = frame([261.92, 2366.97], [262.15, 2380.86]), foot = '#5e3f40', roof = '#704349', trim = '#4c3236', cream = '#d3c8b2';
+  // The wing's roof lies flatter than the main one and dies into it (laser scan).
+  all.face([[261.4, bwWest(261.4) + .1, 2381.1], [274.4, bwWest(274.4) + .1, 2381.1], [274.4, bwWest(274.4) + .1, 2366.6], [261.4, bwWest(261.4) + .1, 2366.6]], roof, 'METALROOF', [-.25, 1, 0]);
+  all.face([[282.8, bwEast(282.8) + .1, 2381.1], [291.2, bwEast(291.2) + .1, 2381.1], [291.2, bwEast(291.2) + .1, 2367.6], [282.8, bwEast(282.8) + .1, 2367.6]], roof, 'METALROOF', [.25, 1, 0]);
+  for (const [z, n] of [[2367, -1], [2380.88, 1]]) {
+    all.face([[262, 3.78, z], [265.8, 3.78, z], [274.4, bwWest(274.4), z]], cream, 'METAL', [0, 0, n]);
+    all.face([[290.7, 3.78, z], [287, 3.78, z], [282.8, bwEast(282.8), z]], cream, 'METAL', [0, 0, n]);
+  }
+  for (const [z, x0, x1] of [[2366.6, 261.4, 274.4]]) g.face([[x0, bwWest(x0) - .12, z], [x1, bwWest(x1) - .12, z], [x1, bwWest(x1) + .12, z], [x0, bwWest(x0) + .12, z]], trim, 'PLAIN', [0, 0, -1]);
+  g.face([[261.4, bwWest(261.4) - .14, 2366.6], [261.4, bwWest(261.4) - .14, 2381.1], [261.4, bwWest(261.4) + .12, 2381.1], [261.4, bwWest(261.4) + .12, 2366.6]], trim, 'PLAIN', [-1, 0, 0]);
+  all.quad(w, 0, -.1, 11.75, 1.46, .04, foot, 'METAL').quad(wing, 6.7, 0, 6.9, 2.95, .03, '#6d655a');
+  for (const u of [6.6, 9.4, 12.3]) g.box(wing, u, 0, .16, 3.5, .12, .1, trim, 'PLAIN', { top: false });
+  g.box(w, 11.55, 1.3, .14, 2.5, .14, .12, trim, 'METAL').box(wing, .05, 0, .14, 3.5, .12, .1, trim, 'METAL').box(wing, 3.6, 3.15, .3, .16, .2, .18, '#e9e9e4', 'PLAIN', { bottom: true });
+  for (const [u, y, width, h] of [[6.05, 1.42, 1.5, 1.15], [9.75, 1.42, 1.5, 1.15], [17.35, 2.08, 1.4, .56]]) pane(g, w, u, y, width, h, '#33291f'); // dark frames
+  g.quad(w, 6.12, 1.98, 1.36, .05, .064, '#33291f'); word(g, w, 6.35, 1.98, .92, .3, .075, 'OPEN', '#e2553c', block(700)); g.quad(w, 6.3, 1.92, 1.02, .03, .075, '#3f6fd0').quad(w, 6.3, 2.31, 1.02, .03, .075, '#3f6fd0');
+  g.quad(w, 4.75, 1.45, .3, .38, .055, '#2f5fa8').quad(w, 8.5, 1.45, .28, .38, .055, '#2f5fa8').box(w, 8.6, 3.35, .24, .14, .2, .2, '#26272a', 'PLAIN', { bottom: true });
+  // White letters across the west slope, tops to the ridge.
+  blackwaterLettering('BLACKWATER', 14.6, 1.15, ([a, b], [c, d]) => {
+    const k = Math.hypot(c - a, d - b), m = .085, p = (d - b) * m / k, q = -(c - a) * m / k, at = (u, v) => [275.7 + v * .94, bwMain(275.7 + v * .94) + .12, 2367.2 + u];
+    g.face([at(a - p, b - q), at(c - p, d - q), at(c + p, d + q), at(a + p, b + q)], '#f1efe9', 'PLAIN', [-.358, 1, 0]);
+  });
+  for (const [x, z] of [[267.5, 2367.9], [267.7, 2370.1], [267.8, 2372.6]]) {
+    const y = bwWest(x) - .15, f = frame([x - .45, z - .45], [x - .45, z + .45]);
+    g.box(f, 0, y, .9, 1.05, 0, .9, '#2b2a2b', 'METAL').prism([[x - .3, z - .3], [x + .3, z - .3], [x + .3, z + .3], [x - .3, z + .3]], y + 1.05, y + 1.5, '#c3c6c8', 'METAL').prism([[x - .42, z - .42], [x + .42, z - .42], [x + .42, z + .42], [x - .42, z + .42]], y + 1.5, y + 1.62, '#d8dadb', 'METAL');
+  }
+  const b = frame([273.6, 2375], [273.6, 2378.5]);
+  g.box(b, 0, 7.35, 3.5, 1.4, .05, .1, '#1f1f21', 'PLAIN', { back: true, bottom: true });
+  word(g, b, .15, 8.25, 3.2, .42, .06, 'RESTAURANT', '#ecebe6'); word(g, b, 1.6, 7.98, .3, .24, .06, '&', '#ecebe6'); word(g, b, .75, 7.46, 2, .42, .06, 'LOUNGE', '#ecebe6');
+  for (const u of [.6, 2.8]) g.box(b, u, 6.9, .08, .5, 0, .06, '#1f1f21', 'METAL');
+}
+/** The long steel hall against Blackwater's back (6233, 5302, 5818; plan and heights from the laser scan, which the map leaves out). */
+export const BLACKWATER_HALL = [[259.5, 2382.4], [290.2, 2382.1], [290.35, 2395], [259.65, 2395.3]];
+export function blackwaterHall() {
+  const both = group(), g = group({ near: true }), far = group({ far: true }), [nw, ne, se, sw] = BLACKWATER_HALL, wall = '#d5d8d3', eave = 4.95, top = 5.2, trim = '#4a3f3c';
+  const w = frame(nw, sw), s = frame(sw, se), e = frame(se, ne), n = frame(ne, nw), mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], a = mid(nw, sw), b = mid(ne, se);
+  for (const f of [w, s, e, n]) both.quad(f, 0, -1, f.L, eave + 1, 0, wall, 'METAL');
+  for (const f of [w, e]) both.face([f.p(0, eave, 0), f.p(f.L, eave, 0), f.p(f.L / 2, top, 0)], wall, 'METAL', f.n);
+  both.face([[nw[0] - .1, eave, nw[1] - .12], [ne[0] + .1, eave, ne[1] - .12], [b[0] + .1, top, b[1]], [a[0] - .1, top, a[1]]], '#dfe2e3', 'METALROOF', [0, 1, -.04]).face([[a[0] - .1, top, a[1]], [b[0] + .1, top, b[1]], [se[0] + .1, eave, se[1] + .12], [sw[0] - .1, eave, sw[1] + .12]], '#dfe2e3', 'METALROOF', [0, 1, .04]);
+  for (const f of [w, e]) for (const [u, v, y, z] of [[-.1, f.L / 2, eave, top], [f.L / 2, f.L + .1, top, eave]]) g.face([f.p(u, y - .14, .12), f.p(v, z - .14, .12), f.p(v, z + .02, .12), f.p(u, y + .02, .12)], trim, 'PLAIN', f.n);
+  for (const f of [s, n]) g.box(f, -.1, eave - .14, f.L + .2, .16, .14, .12, trim, 'METAL', { bottom: true });
+  // Truck door: two plain courses, two of four panes, three more plain ones, the lowest stained.
+  g.box(w, 4.15, -.1, .15, 4.45, .06, .05, '#8b8d88', 'METAL').box(w, 7.9, -.1, .15, 4.45, .06, .05, '#8b8d88', 'METAL').box(w, 4.15, 4.35, 3.9, .14, .06, .05, '#8b8d88', 'METAL');
+  g.quad(w, 4.3, 0, 3.6, 4.35, .03, '#e6e8e4', 'SECTIONAL_GARAGE').quad(w, 4.3, 0, 3.6, .55, .036, '#a79f90'); far.quad(w, 4.3, 0, 3.6, 4.35, .03, '#e6e8e4').quad(w, 4.3, 1.95, 3.6, 1.2, .04, '#3f4648');
+  for (let i = 0; i < 4; i++) for (const y of [1.98, 2.6]) g.quad(w, 4.38 + i * .88, y, .8, .54, .045, [0, 0, .16], 'GLASS');
+  for (const y of [.62, 1.24, 1.92, 3.17, 3.76]) g.quad(w, 4.3, y, 3.6, .025, .05, '#a9aca7');
+  pane(g, w, .7, 1.2, 1.15, .95, '#7f756a'); g.quad(w, 2.3, -.05, 1, 2.1, .04, '#eceeea', 'DOOR').quad(w, 2.45, 1.2, .55, .6, .05, '#c9cdca'); g.quad(w, 1.35, -.1, .85, 1.1, .09, '#8a6a4a', 'WOOD');
+  return { floorAt: [258, 2388.8], step: 0, groups: [both, g, far].map(v => v.data()) };
+}
+/** Two steel shipping boxes in the yard south of the hall (6233): plain, without the line's name. */
+export const YARD_BOXES = [[[261.1, 2396.1], [267.2, 2396], [267.25, 2398.45], [261.15, 2398.55]], [[258.6, 2399.1], [270.75, 2398.9], [270.8, 2401.35], [258.65, 2401.55]]];
+export function yardBox(i) {
+  const both = group(), g = group({ near: true }), c = ['#3d4b66', '#c39a4a'][i], ring = YARD_BOXES[i], w = frame(ring[0], ring[3]);
+  both.walls([...ring].reverse(), -.4, 2.6, c, 'METAL').slab([...ring].reverse(), 2.6, c, 'METAL');
+  for (const u of [.4, .85, 1.55, 2]) g.quad(w, u, .12, .05, 2.35, .05, '#b9bcbd'); g.quad(w, w.L / 2 - .02, .05, .04, 2.5, .04, '#26282c'); for (const y of [.02, 2.46]) g.quad(w, 0, y, w.L, .12, .035, i ? '#a5813c' : '#313d55');
+  return { floorAt: [ring[0][0], ring[0][1]], step: 0, groups: [both, g].map(v => v.data()) };
+}
+
+// Storage yard on 2nd Street (4536, 4539, 4531, Jul 2023): white ribbed halls under sage-green roofs, five truck doors in the first one, a row of low
+// unit doors in the two behind it (the first and last of the middle hall's show, the others are spaced as in the last hall's).
+const SAGE = '#83a184', unitDoors = (a, b, edges, h) => (g, all) => {
+  const f = frame(a, b);
+  for (const [u, v] of edges) { all.quad(f, u, -.05, v - u, h, .03, '#f1f2ee', 'SECTIONAL_GARAGE'); g.box(f, u - .07, 0, .07, h, .06, .05, '#c3c8c0', 'METAL', { top: false }).box(f, v, 0, .07, h, .06, .05, '#c3c8c0', 'METAL', { top: false }).box(f, u - .07, h - .05, v - u + .14, .08, .06, .05, '#c3c8c0', 'METAL', { bottom: true }); }
+};
+const eight = L => Array.from({ length: 8 }, (_, i) => [L * (i + .5) / 8 - 1.3, L * (i + .5) / 8 + 1.3]);
+const STORAGE_LOOK = [{ wall: 'metal', wallColour: '#e9eae5', trim: '#5c7a60', roofColour: SAGE }, { blankFaces: ['front', 'back', 'left', 'right'], noSign: true, eaveOverhang: .12, foundation: { height: .1, colour: '#d9dbd4' } }, { colour: SAGE }];
+/** The low hall by the garden: bare to the street but for its meter. Its door is on the gravel side, which no photo shows. */
+function gardenHall(g, all) {
+  g.box(frame([1053.34, 2259.64], [1053.56, 2275.08]), 1.05, 1.1, .35, .5, .16, .14, '#a9aeab', 'METAL', { bottom: true });
+  unitDoors([1061.14, 2274.97], [1060.91, 2259.53], [[6.1, 9.1]], 2.6)(g, all);
+}
+/** Green-roofed carport with closed sides, and before it the yard's board, a heap of gravel, a stack of culvert pipe and the floodlights. */
+export const STORAGE_SHED = [[1054.2, 2247.4], [1059.8, 2247.4], [1059.8, 2253.5], [1054.2, 2253.5]];
+export function storageShed() {
+  const both = group(), g = group({ near: true }), [nw, ne, se, sw] = STORAGE_SHED, line = [[0, 1.75], [.35, 2.08], [2.8, 2.45], [5.25, 2.08], [5.6, 1.75]], white = '#e6e8e0', roof = '#7b957c', at = ([x, y], z) => [nw[0] + x, y, z];
+  both.quad(frame(nw, sw), 0, -.4, 6.1, 2.15, 0, white, 'SIDING').quad(frame(se, ne), 0, -.4, 6.1, 2.15, 0, white, 'SIDING');
+  for (const [z, n] of [[nw[1], -1], [sw[1], 1]]) both.face([[nw[0], -.4, z], [ne[0], -.4, z], ...[...line].reverse().map(p => at(p, z))], white, 'METAL', [0, 0, n]);
+  for (let i = 0; i < 4; i++) both.face([at(line[i], nw[1] - .1), at(line[i + 1], nw[1] - .1), at(line[i + 1], sw[1] + .1), at(line[i], sw[1] + .1)], roof, 'METALROOF', [[-1, 1, 0], [-.15, 1, 0], [.15, 1, 0], [1, 1, 0]][i]);
+  const b = frame([1051.2, 2238.3], [1051.2, 2240.74]), text = '#23231f', red = '#b5332c';
+  both.box(b, 0, .85, 2.44, 1.22, .05, .1, '#e9ead9', 'PLAIN', { back: true, bottom: true }); for (const u of [.1, 2.14]) both.box(b, u, -.7, .18, 1.6, -.05, .14, '#5d5346', 'WOOD', { back: true });
+  word(g, b, .1, 1.62, .27, .33, .06, 'P', red); word(g, b, .33, 1.46, .2, .5, .06, '/', text, block(500)); word(g, b, .46, 1.42, .3, .32, .06, 'M', red); word(g, b, .8, 1.5, 1.56, .36, .06, 'STORAGE', text);
+  word(g, b, .32, 1.17, .83, .2, .06, 'Indoor', text, block(600)); word(g, b, 1.15, 1.17, 1, .2, .06, '/Outdoor', red, block(600));
+  for (const [u, y, w, h] of [[0, .85, 2.44, .035], [0, 2.035, 2.44, .035], [0, .85, .035, 1.22], [2.405, .85, .035, 1.22]]) g.quad(b, u, y, w, h, .06, '#6f8f74');
+  const cone = (x, z, r, h, c) => { for (let i = 0; i < 9; i++) { const p = i * Math.PI * 2 / 9, q = (i + 1) * Math.PI * 2 / 9; g.face([[x + Math.cos(q) * r, -.45, z + Math.sin(q) * r], [x + Math.cos(p) * r, -.45, z + Math.sin(p) * r], [x, h, z]], c, 'CONCRETE', [Math.cos((p + q) / 2), 1.6, Math.sin((p + q) / 2)]); } };
+  cone(1055.6, 2238.6, 2.6, .75, '#b9b2a6');
+  for (let row = 0; row < 4; row++) for (let i = 0; i < 5 - row; i++) {
+    const z = 2242.6 + (i + row / 2) * .58, y = .1 + row * .5, ring = Array.from({ length: 7 }, (_, k) => [Math.cos(k * Math.PI * 2 / 7 + .2) * .28, Math.sin(k * Math.PI * 2 / 7 + .2) * .28]);
+    ring.forEach(([c, s], k) => { const [e, t] = ring[(k + 1) % 7]; if (s + t > -.3) g.face([[1053.9, y + s, z + c], [1053.9, y + t, z + e], [1058.2, y + t, z + e], [1058.2, y + s, z + c]], '#c3c8ca', 'METAL', [0, s + t, c + e]); });
+    g.face(ring.map(([c, s]) => [1053.88, y + s, z + c]), '#b9bec0', 'METAL', [-1, 0, 0]).face(ring.map(([c, s]) => [1053.86, y + s * .8, z + c * .8]), '#2d2f31', 'PLAIN', [-1, 0, 0]);
+  }
+  g.post(1080.4, 2234.7, .12, .4, 6, '#6b6860', 'WOOD', '#6b6860'); const l = frame([1079.9, 2234.6], [1080.9, 2234.6]); for (const u of [0, .6]) g.box(l, u, 5.7 - u * .5, .42, .42, .2, .16, '#3a3c3e', 'METAL', { bottom: true });
+  return { floorAt: [1057, 2250.4], step: 0, groups: [both, g].map(v => v.data()) };
+}
+
+// Phone shop on South Washington (5001, June 2026): the charcoal panel on the north entry with the name low on it, a chiller on the roof, and the pole
+// sign at the corner: a charcoal board on two square posts over a cream reader board.
+function phoneShop(g, all) {
+  const n = frame([194.08, 3294.35], [166.84, 3295.14]), slate = '#59636c', ink = '#eef0f0';
+  all.box(n, 13.45, 2.55, 2.1, 2.35, .14, .1, '#4d545f'); word(g, n, 13.65, 2.8, 1.7, .5, .15, 'verizon', ink, block(700));
+  all.box(frame([186.4, 3298.6], [184.1, 3298.67]), 0, 3.6, 2.3, 1.35, 0, 1.5, '#b3b4b1', 'METAL'); g.quad(frame([186.4, 3298.6], [184.1, 3298.67]), .15, 3.9, .9, .85, .02, '#8d908e', 'LOUVER');
+  for (const x of [196.45, 194.75]) { const p = frame([x + .13, 3293.97], [x - .13, 3293.97]); all.box(p, 0, -.4, .26, 6.2, 0, .26, '#747f88', 'METAL', { back: true }); g.box(p, -.05, -.4, .36, 2.7, .05, .36, '#66717a', 'METAL', { back: true }); }
+  const north = frame([197.08, 3293.93], [194.12, 3293.93]), south = frame([194.12, 3294.27], [197.08, 3294.27]);
+  all.box(north, 0, 5.75, 2.96, 1.9, 0, .34, slate, 'PLAIN', { back: true, bottom: true }).box(north, .78, 3.25, 1.42, 1.35, -.02, .3, '#dedccb', 'PLAIN', { back: true, bottom: true });
+  for (const f of [north, south]) {
+    word(g, f, .3, 6.35, 2.25, .68, .015, 'verizon', ink, block(700)); const q = (u, y) => f.p(u, y, .016); // the red tick
+    g.face([q(2.6, 6.78), q(2.68, 6.72), q(2.72, 6.82), q(2.68, 6.88)], '#d8372f', 'PLAIN', f.n).face([q(2.68, 6.72), q(2.86, 7.06), q(2.79, 7.06), q(2.68, 6.86)], '#d8372f', 'PLAIN', f.n);
+    ['BUSINESS', 'WIFI', 'WE GOT YOU'].forEach((t, i) => { const w = [.95, .45, 1.25][i], u = f === north ? 1.49 : 1.47; word(g, f, u - w / 2, 4.07 - i * .3, w, .23, -.004, t, '#26272a', block(700)); });
+  }
+}
+
 export const SHOP_DETAILS = new Map([
+  [954783660, [phoneShop, { wallColour: '#b4b3b1' }]],
+  [147519094, [unitDoors([1080.32, 2235.57], [1080.48, 2260.27], [[.39, 3.95], [4.94, 8.5], [9.38, 12.94], [13.85, 17.41], [18.38, 21.94]], 3.65), ...STORAGE_LOOK]], [986051914, [gardenHall, ...STORAGE_LOOK]],
+  [234574389, [unitDoors([1078.92, 2267.86], [1079.13, 2292.79], eight(24.9), 2.6), ...STORAGE_LOOK]], [659292343, [unitDoors([1079.33, 2306.24], [1079.3, 2330.93], eight(24.7), 2.7), ...STORAGE_LOOK]],
+  [481137907, [blackwaterWest, {}]],
   [266463290, [cricket, {}]], [10121912, [storageBoard, {}, { eaveOverhang: .1 }]], [264941344, [blackTrim, {}, { eaveOverhang: .1 }, { fasciaColour: '#2b2d2e' }]],
   [573014743, [steppedGable, {}, { eaveOverhang: .2 }]], [1060487875, [southDoors, {}, { eaveOverhang: .12 }]],
   [773644965, [paintedShop, {}]], [314595090, [plazaWest, {}, { blankFaces: ['left'] }]], [307007300, [plazaMiddle, {}, { blankFaces: ['right'] }]],
