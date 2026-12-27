@@ -4,6 +4,7 @@ import { ballGame, clockAt, condenserOn, highwayLevel, townIndex } from '../../p
 import { MIX, admit, createDesk, limiterTrim, occlusion } from '../../public/golf/js/audio-mix.js';
 import { Sound } from '../../public/golf/js/audio.js';
 import { TheftSound } from '../../public/golf/js/car-theft-audio.js';
+import { CombatAudio } from '../../public/golf/js/combat-audio.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { VOICES, engineOrders, engineRpm, firingRate, voiceOf } from '../../public/golf/js/engine-voice.js';
 import { IndoorAudio, roomKind, talkLevel } from '../../public/golf/js/indoor-audio.js';
@@ -85,6 +86,52 @@ test('an alert dips the engine and the street, then lets them back, and is not d
   const [down, up] = sound.desk.bed.gain.events;
   assert.ok(down[1] === MIX.duck && down[2] === 0 && up[1] === 1 && up[2] === 0.5);
   assert.ok(path(sound.world).has(sound.desk.bed) && path(sound.own).has(sound.desk.bed) && !path(sound.alert).has(sound.desk.bed));
+});
+
+test('a shot makes room for itself: engine and street dip for an instant, the shot and the alerts do not', () => {
+  const { sound, ctx } = ready(), ear = sound.desk.ear;
+  for (const bus of [sound.world, sound.own]) assert.ok(path(bus).has(ear));
+  assert.ok(!path(sound.alert).has(ear));
+  ctx.createConvolver = ctx.createGain;
+  const guns = new CombatAudio(sound), dips = () => ear.gain.events.filter(([, v]) => v < 1);
+  guns.shot('shotgun', 0);
+  assert.ok(!path(guns.bus).has(ear), 'the shot is not dipped by itself');
+  const [[, low, at], [, back, later]] = ear.gain.events;
+  assert.ok(low === MIX.flinch.depth && at === 0 && back === 1 && later > 0 && later < 0.2);
+  // A quieter shot a moment later must not bring the engine back early; one after the dip counts again.
+  guns.shot('rimfire', 40);
+  assert.equal(dips().length, 1);
+  ctx.currentTime = 2;
+  guns.shot('pistol', 0);
+  assert.ok(dips().length === 2 && dips()[1][1] > low && dips()[1][1] < 0.6);
+  // A blast down the block dips it when its sound arrives, and less; a small gun or a shot streets away not at all.
+  ctx.currentTime = 4;
+  guns.boom(40);
+  assert.ok(dips().length === 3 && Math.abs(dips()[2][2] - 4 - 40 / 343) < 1e-9 && dips()[2][1] > 0.75);
+  ctx.currentTime = 6;
+  guns.shot('rimfire', 0);
+  assert.equal(dips().length, 3);
+  ctx.currentTime = 8;
+  guns.shot('rifle', 60);
+  assert.equal(dips().length, 3);
+});
+
+test('a gunshot stays at the top long enough to be heard as one, and never goes over it', () => {
+  const { sound, ctx } = ready();
+  ctx.createConvolver = ctx.createGain;
+  ctx.sampleRate = 48000;
+  const guns = new CombatAudio(sound);
+  guns.ready();
+  const strength = (name) => {
+    const d = guns.buffer(name).getChannelData(0);
+    let sum = 0, peak = 0;
+    for (let i = 0; i < d.length; i++) { peak = Math.max(peak, Math.abs(d[i])); if (i < 4800) sum += d[i] * d[i]; }
+    return [Math.sqrt(sum / 4800), peak];
+  };
+  for (const name of ['pistol', 'shotgun', 'rifle', 'rimfire']) assert.ok(strength(name)[1] <= 1.0001, name);
+  const [shotgun, pistol, rimfire] = ['shotgun', 'pistol', 'rimfire'].map((n) => strength(n)[0]);
+  assert.ok(shotgun > 0.4 && pistol > 0.2, `${shotgun} ${pistol}`);
+  assert.ok(shotgun > pistol && pistol > rimfire * 1.5, `${shotgun} ${pistol} ${rimfire}`);
 });
 
 test('one-shots are capped, the quiet ones giving way first, and places are given back', () => {

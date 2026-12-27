@@ -896,11 +896,21 @@ export class ParkedFleet {
  * street fixtures, junctions and the places parkingClearance names.
  */
 export function parkStreets(roam) {
+  const steps = parkSteps(roam);
+  for (;;) { const { done, value } = steps.next(); if (done) return value; }
+}
+
+export function* parkSteps(roam) {
   const clear = parkingClearance(roam.world.course, roam.view?.streetItems);
+  yield;
   const drives = drivewayParking(roam.world, roam.env).filter(clear);
+  yield;
   const kerbs = kerbParking(roam.world, roam.env, [...roam.vehicles.values()]).filter(clear);
+  yield;
   const homes = homeKerbParking(roam.world, roam.env, [...roam.vehicles.values(), ...drives, ...kerbs], clear);
+  yield;
   const lots = lotParking(roam.world, roam.env, [...roam.vehicles.values(), ...drives, ...kerbs, ...homes]).filter(clear);
+  yield;
   const fleet = new ParkedFleet(roam, [...drives, ...lots, ...kerbs, ...homes]);
   fleet.inLane = kerbFootprints(homes); // the cars drivers must ease round (traffic.js setKerbCars)
   return fleet;
