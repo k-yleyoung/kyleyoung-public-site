@@ -1,6 +1,8 @@
 // How an ordinary home is furnished beyond its main pieces, and where its windows are. Pure: no DOM, no three.js.
 // interiors.js places a home's bed, sofa, kitchen and bath; what is added here is marked `extra`, and a home the
 // player owns drops it again (home-life.js), because it is furnished by its owner's style instead (home-decor.js).
+import { reachOf } from './room-reach.js';
+
 const GAP = 0.105; // from a wall's middle to the back of what stands against it (interiors.js furnish)
 
 const overlaps = (a, b, m = 0) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + m && Math.abs(a.z - b.z) < (a.d + b.d) / 2 + m;
@@ -33,27 +35,11 @@ export function facingPair(room, free, sofa, tv) {
  * room a shopper leaves around things, so that a home with everything in it is as easy to cross as a bare one.
  */
 function withinReach(room, doors, props) {
-  const step = 0.17, body = 0.4, W = room.w - 2 * (body + 0.075), D = room.d - 2 * (body + 0.075), nx = Math.max(1, Math.floor(W / step) + 1), nz = Math.max(1, Math.floor(D / step) + 1);
-  const x0 = room.x - (nx - 1) * step / 2, z0 = room.z - (nz - 1) * step / 2, inside = props.filter((p) => overlaps(p, room)), at = new Uint8Array(nx * nz); // 0 free, 1 taken, 2 reached
-  const ways = doors.filter((d) => Math.abs(d.x - room.x) < room.w / 2 + 0.05 && Math.abs(d.z - room.z) < room.d / 2 + 0.05);
-  if (!ways.length) return 0;
-  const range = (mid, half, from, n) => [Math.max(0, Math.ceil((mid - half - from) / step)), Math.min(n - 1, Math.floor((mid + half - from) / step))];
-  for (const p of inside) { const [i0, i1] = range(p.x, p.w / 2 + body, x0, nx), [j0, j1] = range(p.z, p.d / 2 + body, z0, nz); for (let j = j0; j <= j1; j++) at.fill(1, i0 + j * nx, Math.max(i0, i1 + 1) + j * nx); }
-  const cell = (d) => Math.min(nx - 1, Math.max(0, Math.round((d.x - x0) / step))) + nx * Math.min(nz - 1, Math.max(0, Math.round((d.z - z0) / step)));
-  const todo = [cell(ways[0])];
-  if (at[todo[0]]) return 0;
-  at[todo[0]] = 2;
-  while (todo.length) {
-    const c = todo.pop(), i = c % nx;
-    for (const n of [i + 1 < nx ? c + 1 : -1, i ? c - 1 : -1, c + nx, c - nx]) if (n >= 0 && n < at.length && !at[n]) { at[n] = 2; todo.push(n); }
-  }
-  const beside = (p, arm) => {
-    const [i0, i1] = range(p.x, p.w / 2 + arm, x0, nx), [j0, j1] = range(p.z, p.d / 2 + arm, z0, nz);
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (at[i + j * nx] === 2) return true;
-    return false;
-  };
-  const near = (arm) => inside.filter((p) => !p.extra && beside(p, arm)).length;
-  return ways.filter((d) => at[cell(d)] === 2).length + near(0.5) + near(0.75);
+  const inside = props.filter((p) => overlaps(p, room)), ways = doors.filter((d) => Math.abs(d.x - room.x) < room.w / 2 + 0.05 && Math.abs(d.z - room.z) < room.d / 2 + 0.05);
+  const reach = ways.length ? reachOf(room, ways[0], inside) : null;
+  if (!reach) return 0;
+  const near = (arm) => inside.filter((p) => !p.extra && reach.beside(p, arm)).length;
+  return ways.filter((d) => reach.at(d.x, d.z)).length + near(0.5) + near(0.75);
 }
 
 /** What people have around the main pieces: tables, lamps, chairs, a dresser, a plant. Added to `props`. */
