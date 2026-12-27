@@ -80,6 +80,13 @@ export const LINE_SURVEY = Object.freeze([
   { street: 'Webster Street', ids: [18570239], across: 'z', near: 1662, shift: [[-1181, 0], [-1165, -0.6], [-1140, -0.6], [-1100, 0]] },
   { street: 'Miller Street', ids: [18570004], across: 'x', near: -504, shift: [[1225, 0], [1243, -0.7], [1282, -0.7], [1300, 0]] },
   { street: 'Baptist Home Lane', ids: [740632832], across: 'x', near: 660, within: 22, shift: [[-1421, 0], [-1411, -2.6], [-1300, -2.4], [-1288, 0]] },
+  // Found with a second reading, on 22 December: slanting streets and blocks with few clear edges. Aerial and scan agree.
+  { street: 'Old Highway 190', ids: [18569633], across: 'x', shift: [[530, 0], [580, -1.0], [655, -1.1], [675, -1.4], [690, -1.8], [745, -1.8], [756, -1.5]] },
+  { street: 'Curtis Street', ids: [18570053], across: 'z', near: 2758, shift: [[324, 0], [384, 1.5], [540, 1.5], [600, 0]] },
+  { street: 'Dorney Drive', ids: [845498167], across: 'z', near: 540, shift: [[-670, 1.8], [-640, 1.7], [-610, 1.3], [-560, 0.6], [-520, 0]] },
+  { street: 'Paul Street', ids: [18570116], across: 'x', near: 1220, shift: [[1800, 0], [1860, 1.1], [1960, 1.3], [1990, 1.3]] },
+  { street: '1st Street', ids: [18569735], across: 'z', near: 2337, shift: [[-40, 0], [10, 1.7], [90, 1.5], [150, 0]] },
+  { street: 'Forest Drive', ids: [18570069], across: 'x', near: -246, shift: [[765, 0], [781, -1.4], [850, -1.3], [915, -1.0], [950, 0]] },
   { street: 'unnamed', ids: [18568228], across: 'x', near: 5664, shift: [[3510, 0], [3530, 1.3], [3552, 1.3], [3575, 0]] },
 ]);
 
@@ -130,9 +137,14 @@ export function moveLines(course, roads, table = [...LINE_SURVEY, ...ALLEY_SURVE
       if ((dx || dz) && meets(j, p)) step.set(j, [dx || old[0], dz || old[1]]);
     }
   }
+  const pathOf = (road) => paths.find(({ id, from }) => id === road.id && Math.hypot(from[0] - road.pts[0][0], from[1] - road.pts[0][1]) < .5);
+  for (const road of roads) { // a street that meets the next one elsewhere takes the junction there
+    const path = road.pts?.length > 1 && pathOf(road), old = path?.meets && course.junctions?.[road.b], end = path?.pts?.at(-1);
+    if (old) step.set(road.b, [end[0] - old[0], end[1] - old[1]]);
+  }
   const next = roads.map((road, index) => {
     if (!(road.pts?.length > 1)) return road;
-    const path = paths.find(({ id, from }) => id === road.id && Math.hypot(from[0] - road.pts[0][0], from[1] - road.pts[0][1]) < .5);
+    const path = pathOf(road);
     if (path) {
       moved.push({ index, was: road.pts, width: road.width });
       return { ...road, pts: path.pts, ...(path.end ? { b: -1 } : {}) };
