@@ -2,7 +2,6 @@
 // offsets to the caller so its normal bridge clearance and wall sweeps apply.
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-const TAU=Math.PI*2;
 function ramp(a,b,x) {
   const t=clamp((x-a)/(b-a),0,1);
   return t*t*(3-2*t);
@@ -54,32 +53,23 @@ export function roadCamera(cam,car,dt,reduced,aligning) {
   };
 }
 
-/** How rough each kind of ground feels through the seat: 0 is glass, 1 a gravel road. */
-export const ROUGH=Object.freeze({asphalt:.16,concrete:.26,path:.3,gravel:1,grass:1.15,sand:.7});
-
 /**
- * The small movements that make speed felt: a fine tremble that quickens with the wheels and grows with speed and rough
- * ground, a lean into a fast bend, and the drop of a landing. Added to whatever camera is up after it has been placed.
- * A few thousandths of a radian (a pixel or three); the reduced-motion setting leaves all of it out (still()).
+ * The two camera movements of a drive that are not a shake: the lean into a fast bend and the single drop of a landing.
+ * Added to whatever camera is up after it has been placed; the reduced-motion setting leaves both out (still()).
+ * The picture does not tremble with speed or rough ground (Kyle, 27 Dec 2026: no camera shake when driving).
  */
 export class RideMotion {
-  constructor() { this.phase=0; this.dip=0; this.rate=0; this.air=0; this.still(); }
-  still() { this.pitch=0; this.roll=0; this.bank=0; this.level=0; this.dip=0; this.rate=0; return this; }
-  /** @param {object} v the vehicle driven @param {number} rough ROUGH of the ground under it */
-  step(v,dt,rough=ROUGH.asphalt) {
+  constructor() { this.rate=0; this.air=0; this.still(); }
+  still() { this.pitch=0; this.bank=0; this.rate=0; return this; }
+  /** @param {object} v the vehicle driven */
+  step(v,dt) {
     if(!(dt>0) || !v) return this;
     const h=Math.min(dt,.05), speed=Math.hypot(v.speed||0,v.lat||0), air=v.air>0;
     // Wheels down: the picture drops with the springs and comes back once.
     if(this.air && !air) this.rate-=clamp((v.landed||0)*.034,0,.3);
     this.air=air?1:0;
-    this.rate+=(-190*this.dip-17*this.rate)*h;
-    this.dip+=this.rate*h;
-    const want=air||v.wrecked?0:.00075*ramp(16,46,speed)+.0021*rough*ramp(4,26,speed)+.0009*clamp(Math.abs(v.lat||0)/9,0,1);
-    this.level+=(want-this.level)*(1-Math.exp(-6*h));
-    this.phase=(this.phase+h*(9+1.05*Math.min(speed,48)))%(TAU*100);
-    const a=this.phase;
-    this.pitch=this.level*(Math.sin(a)+.55*Math.sin(1.73*a+1.1))+this.dip;
-    this.roll=this.level*.6*Math.sin(.81*a+.4);
+    this.rate+=(-190*this.pitch-17*this.rate)*h;
+    this.pitch+=this.rate*h;
     const lean=air||v.wrecked?0:clamp((v.yawRate||0)*(v.speed||0)*.0021,-.021,.021)*ramp(6,18,speed);
     this.bank+=(lean-this.bank)*(1-Math.exp(-3.5*h));
     return this;

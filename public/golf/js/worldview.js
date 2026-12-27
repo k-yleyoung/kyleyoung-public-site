@@ -17,6 +17,7 @@ import { buildCanopyShadows } from './canopy-shadows.js';
 import { QUALITY, discard } from './config.js';
 import { createLawnBlades } from './grass.js';
 import { loadScenicHeight, pavementPolygon, WorldLoadError } from './world.js';
+import { steadyPicture } from './steady-load.js';
 import { createGround, rectDistance, tileGrid } from './tiles.js';
 import { buildScenery, buildTrees } from './scenery.js';
 import { speciesKit } from './veg-trees.js';
@@ -44,16 +45,14 @@ import { packedPhoto, redTexture, stripPortions, unpackPhoto } from './atlas-mem
 import { phonePicture } from './phone-map.js';
 
 function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
-  return new Promise((resolve, reject) => {
-    new THREE.TextureLoader().load(url + file, (t) => {
-      t.flipY = false;
-      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      t.generateMipmaps = mipmaps;
-      t.minFilter = mipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
-      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-      resolve(t);
-    }, undefined, () => reject(new WorldLoadError(file)));
-  });
+  return steadyPicture(url + file, address => new THREE.TextureLoader().loadAsync(address)).then((t) => {
+    t.flipY = false;
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.generateMipmaps = mipmaps;
+    t.minFilter = mipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    return t;
+  }, (err) => { throw new WorldLoadError(file, err); });
 }
 
 /** Height of the camera above its street that counts as distance: nothing for a chase camera or a balcony. */
@@ -112,7 +111,7 @@ export function paintServiceLanes(ctx, world, { width: across, height: down } = 
 /** A picture to paint with, decoded off the main thread where the browser can (see tiles.js requestPhoto). */
 async function loadStrip(url, file) {
   if (typeof createImageBitmap !== 'function' || typeof fetch !== 'function') return loadTexture(url, file);
-  const image = await new THREE.ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none' }).loadAsync(url + file);
+  const image = await steadyPicture(url + file, address => new THREE.ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none' }).loadAsync(address));
   return { image, dispose: () => image.close() };
 }
 

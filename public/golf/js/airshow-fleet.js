@@ -136,15 +136,17 @@ export function shape(id, level) {
   do step = steps.next(); while (!step.done);
   return keep(step.value);
 }
+const PATIENCE = 10000; // ms; a worker that has not said it is there by then is not coming
 function startWorker() {
   if (worker !== null) return worker;
   worker = false;
   if (typeof Worker === 'undefined' || typeof document === 'undefined') return worker;
   try {
     const w = new Worker(new URL('./aircraft-worker.js', import.meta.url), { type: 'module', name: 'aircraft' });
-    w.onmessage = ({ data }) => keep(data);
-    // no worker here (an old browser, a strict page): the same work in small steps on this thread
-    w.onerror = () => { worker = false; w.terminate(); for (const [key, job] of asked) if (job === true) asked.set(key, begin(...split(key))); };
+    // no worker here (an old browser, a strict page, a request that was lost): the same work in small steps on this thread
+    w.onerror = () => { clearTimeout(late); worker = false; w.terminate(); for (const [key, job] of asked) if (job === true) asked.set(key, begin(...split(key))); };
+    const late = setTimeout(w.onerror, PATIENCE);
+    w.onmessage = ({ data }) => { clearTimeout(late); if (data) keep(data); };
     worker = w;
   } catch { worker = false; }
   return worker;
