@@ -281,7 +281,7 @@ export class World {
     this.trees = settled.trees;
     this.treeSourceIds = settled.treeSourceIds;
     this.bounds = course.bounds;
-    this._bridges = (course.drivableBridges ?? []).map(bridgeFrame);
+    this._bridges = (this.course.drivableBridges ?? []).map(bridgeFrame); // with street-bridges.js's
     this._bridgesByRoad = new Map();
     for (const bridge of this._bridges) {
       for (const road of [bridge.road, ...(bridge.approaches ?? [])]) {

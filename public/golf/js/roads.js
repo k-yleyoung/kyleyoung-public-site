@@ -247,14 +247,14 @@ export function pavementSections(road) {
   const sections = [];
   let start = 0;
   let section = road;
-  for (const { at, surface, kerb, gutter, kerbSides } of road.surfaceChanges) {
+  for (const { at, surface, kerb, gutter, kerbSides, markings } of road.surfaceChanges) {
     if (!Number.isInteger(at) || at <= start || at >= road.pts.length - 1 || !Object.hasOwn(SURFACES, surface)) continue;
     const [ax, az] = road.pts[at - 1];
     const [bx, bz] = road.pts[at + 1];
     const tangent = [bx - ax, bz - az];
     sections.push({ ...section, pts: road.pts.slice(start, at + 1), b: -1, endTangent: tangent });
     section = { ...section, a: -1, surface, kerb: kerb ?? section.kerb,
-      gutter: gutter ?? section.gutter, kerbSides: kerbSides ?? section.kerbSides, startTangent: tangent };
+      gutter: gutter ?? section.gutter, kerbSides: kerbSides ?? section.kerbSides, markings: markings ?? section.markings, startTangent: tangent };
     start = at;
   }
   sections.push({ ...section, pts: road.pts.slice(start) });

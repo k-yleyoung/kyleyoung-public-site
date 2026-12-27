@@ -8,7 +8,7 @@
 //   at        optional [x, z] points inside the surveyed blocks; then only the segment of those
 //             ways nearest each point (within 12 m) is changed, otherwise every segment
 //   markings  'none' | 'centre' (double yellow) | 'rural' (double yellow and white edge lines) | 'passing' (dashed yellow
-//             and white edge lines) | 'turn' (a lane either way and a turn lane between them)
+//             and white edge lines) | 'dashed' (dashed yellow alone) | 'turn' (a lane either way and a turn lane between them)
 //   surface   'asphalt' | 'concrete' | 'chipseal' | 'gravel' | 'brick'
 //   until     [x, z] where the surveyed surface ends, counted from the road's first point; the rest keeps its own
 //   kerb      'none' | 'square' | 'roll' | 'low' (a worn square kerb, a few centimetres high)
@@ -25,6 +25,7 @@ import { surveyLanes } from './street-lanes.js';
 import { moveLines, vacatedStrips } from './street-lines.js';
 import { WIDTH_SURVEY } from './street-widths.js';
 import { postsOffStreets } from './roadside-posts.js';
+import { withStreetBridges } from './street-bridges.js';
 
 export const ROAD_SURVEY = [
   // ----- State routes: the only centre lines in the photos -----
@@ -55,8 +56,10 @@ export const ROAD_SURVEY = [
   { street: 'Grandview Avenue', ids: [550186385], markings: 'none', photos: [268] },
   { street: 'East Ryan Lane', ids: [315253669], markings: 'none', photos: [1852, 1857], note: 'continues Ryan Lane' },
   { street: 'Brunswick Street', ids: [18569709, 18570634], markings: 'none', photos: [3038, 3033] },
-  { street: 'Old Highway 190 east of the bridge', ids: [18569633], at: [[-683, 711]], markings: 'none', photos: [235, 237],
-    note: 'narrow, white edge line only; the dashed centre line further west is from an earlier survey' },
+  // East of its bridge it has no line at all (street-bridges.js).
+  { street: 'East Polk Street at the bridge', ids: [550186574], at: [[1200, 1335]], until: [1091.5, 1336.9], surface: 'concrete', override: ['surface'], photos: [6226] },
+  { street: 'Old Highway 190', ids: [18569633], markings: 'dashed', photos: [6000, 6002, 6003, 6004, 6005, 6006, 6007, 6008, 6009, 6010, 6011, 5336],
+    note: 'red asphalt with a broken edge' },
   { street: 'Hickory Street', ids: [18570025], markings: 'none', photos: [1279, 1182, 1230] },
   { street: 'Hickory Street kerbs', ids: [18570025], at: [[-131, 2293], [-128, 2181]], kerb: 'square', photos: [1279, 1182] },
   // Pale jointed concrete with grass shoulders.
@@ -187,7 +190,7 @@ export const ROAD_SURVEY = [
   ...WIDTH_SURVEY.map(([street, id, width, at]) => ({ street, ids: [id], at, width, override: ['width'] })),
 ];
 
-const MARKINGS = { none: 'none', centre: 'two-lane', rural: 'rural-two-lane', passing: 'yellow-dashed-edges', turn: 'centre-turn' };
+const MARKINGS = { none: 'none', centre: 'two-lane', rural: 'rural-two-lane', passing: 'yellow-dashed-edges', dashed: 'yellow-dashed', turn: 'centre-turn' };
 const KERBS = new Set(['none', 'square', 'roll', 'low']);
 
 function distanceToRoad(pts, x, z) {
@@ -297,6 +300,7 @@ export function withRoadSurvey(course) {
   // road-tones.js: how worn each block is; street-lanes.js: Washington Street's lanes; street-lines.js: streets the map has beside their real place
   course.roads = moveLines(course, surveyLanes(toneRoads(surveyRoads(straightenPair(before)))));
   narrowStreets(course, before);
+  withStreetBridges(course); // over the creeks and the railway cutting
   if (course.movedStreets) course.frontageGrass = [...(course.frontageGrass ?? []), ...vacatedStrips(course)];
   course.features = {
     ...course.features,
