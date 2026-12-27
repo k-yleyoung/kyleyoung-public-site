@@ -15,7 +15,9 @@ const world = await loadWorld('/d/', null, fromMap, GREEN_HILLS, DOWNTOWN);
 
 test('Wise Street preserves the drivable centerline and loads the surveyed houses and paths', () => {
   const road = world.course.roads.find(road => road.name === 'Wise Street' && road.pts[0][0] === 586.5);
-  assert.deepEqual(road.pts, [[586.5, 2062.6], [671.9, 2062.2]]);
+  // Its east end lies further north on the aerial (street-lines.js); the houses' stretch is where the photos have it.
+  assert.deepEqual(road.pts[0], [586.5, 2062.6]);
+  assert.ok(Math.abs(road.pts.at(-1)[0] - 671.9) < .01 && Math.abs(road.pts.at(-1)[1] - 2062.2) < 1);
   assert.equal(road.width, 5.8);
   assert.equal(road.surface, 'concrete');
   assert.equal(world.surfaceAt(630, 2062.28), SURFACE.ROAD);

@@ -28,7 +28,12 @@ function vergeWalk(side, width, pts) {
 
 // Street-level observations registered against the map's leaf-off orthophotos.
 // Each record identifies one surveyed part of a road, since multiple blocks can share an OSM ID.
+// West Polk is one-way but as wide as any other street: 7.8 m from kerb to kerb on the 2023 orthophoto, not the map's 4.2.
+const WEST_POLK = [[-1096.9, 1375.6], [-960, 1371.7], [-802.5, 1367.3], [-709.7, 1365.4], [-613.9, 1362.9], [-595.2, 1362.4], [-501.1, 1359.9], [-407, 1357.4],
+  [-320.4, 1355.1], [-227.1, 1354.2], [-137.9, 1352.5], [-93.9, 1351.3], [-46.1, 1350.6], [0.5, 1349.5], [47.1, 1348.4], [146.9, 1346.9]];
+
 const streets = [
+  ...WEST_POLK.slice(1).map((to, i) => ({ road: 550186374, from: WEST_POLK[i], to, finish: { width: 7.8 } })),
   ...EASTON_STREETS,
   ...WOODWARD_STREETS,
   ...WALNUT_SURVEY,

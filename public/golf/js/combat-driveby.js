@@ -6,6 +6,7 @@
 // Frames follow vehicle.js: heading h faces (sin h, -cos h); the right-hand side is
 // (cos h, sin h); seat 0 is the driver, on the left.
 
+import { isBike } from './bike-designs.js';
 import { WEAPONS } from './combat.js';
 
 const TAU = Math.PI * 2;
@@ -35,6 +36,7 @@ export function drivebyBlock(kind, seat, weapon) {
   const driver = !(seat > 0);
   if (!kind) return 'vehicle';
   if (driver && DRIVEBY.never.includes(kind)) return 'pilot';
+  if (isBike(kind)) return 'both hands'; // the rider's are on the bars, the passenger's round the rider
   const w = WEAPONS[weapon];
   if (!w || w.melee || w.thrown) return 'unarmed';
   if (driver && !DRIVEBY.driverWeapons.includes(weapon)) return 'one-handed';

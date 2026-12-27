@@ -7,6 +7,7 @@ import { GeoBuffer, buildBuilding, MAT } from '../../public/golf/js/houses.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { pavementStations } from '../../public/golf/js/pavement.js';
 import { SURFACE } from '../../public/golf/js/config.js';
+import { assertSameDrive } from './carried-drive.mjs';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
@@ -24,7 +25,7 @@ test('the Brennan and Country Club references retain measured lots, doors and en
     assert.ok(b.poly.some(([a, c]) => Math.hypot(a - x, c - z) < 39));
     for (const key of ['poly', 'front', 'door', 'roofParts', 'entryWalk'])
       assert.deepEqual(b[key], source[key], id + ' ' + key);
-    if (id !== 244 && id !== 246) assert.deepEqual(b.driveway, source.driveway);
+    if (id !== 244 && id !== 246) assertSameDrive(b.driveway, source.driveway, `${id} driveway`);
     assert.deepEqual(b.driveway.path.at(-1), source.driveway.path.at(-1));
     const stale = { ...source, poly: [[12, 7], ...source.poly.slice(1)] };
     const course = { buildings: [stale, b] };

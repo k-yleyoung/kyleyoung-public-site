@@ -5,6 +5,32 @@ const chalk = 0xeee9dc,
   dark = 0x343635,
   tin = 0xadafa7,
   blue = 0x566fa5;
+/** One word stretched to its board, whole and clear of the edges. */
+function stretched(ctx, f, u, y, width, height, d, text, ink, edge = null) {
+  ctx.signs.push({
+    text,
+    painted: true,
+    corners: f.rect(u, y, width, height, d),
+    drawLettering(g, w, h) {
+      g.font = '900 ' + 0.98 * h + 'px Arial, Helvetica, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.save();
+      g.translate(w / 2, h * 0.53);
+      g.scale((w * 0.96) / Math.max(1, g.measureText(text).width), 1);
+      if (edge) {
+        g.strokeStyle = edge;
+        g.lineWidth = h * 0.14;
+        g.lineJoin = 'round';
+        g.strokeText(text, 0, 0);
+      }
+      g.fillStyle = ink;
+      g.fillText(text, 0, 0);
+      g.restore();
+    },
+  });
+}
+
 function gable(ctx, f, u, width, depth, end, eave, ridge, wall, roof, metal = false, over = 0.3) {
   const { face, p } = f,
     M = ctx.mat;
@@ -339,11 +365,14 @@ function garage(ctx, f, s) {
 function storage(ctx, f, s, edge) {
   const { width: w, depth: d, ridge: r, height: h, key } = s,
     M = ctx.mat;
-  const end = ['end', 'back'].includes(key),
+  const far = key === 'back',
+    end = key === 'end' || far,
     wall = 0xe9e5d5,
-    navy = 0x294b71;
-  f.box(0, -0.93, w, h + 0.95, 0, d, wall, M.METAL, true);
-  f.box(-0.015, -0.4, w + 0.03, 0.93, 0.018, d + 0.036, navy, M.METAL, true);
+    navy = 0x26477f,
+    foot = far ? -2.4 : -0.93;
+  f.box(0, foot, w, h + 0.02 - foot, 0, d, wall, M.METAL, true);
+  // The blue skirt runs down to the gravel on every wall (1358, 1359, 5950).
+  f.box(-0.015, foot, w + 0.03, (far ? 0.95 : 0.88) - foot, 0.018, d + 0.036, navy, M.METAL, true);
   gable(ctx, f, 0, w, d, 0, h, r, wall, 0x5276a1, true, 0.14);
   const bay = (g, x, v, high) => {
     g.panel(x, 0.004, v, high, 0.062, 0x706f6b);
@@ -355,17 +384,21 @@ function storage(ctx, f, s, edge) {
     g.panel(x + v * 0.4, high - 0.31, 0.44, 0.169, 0.117, 0xbcbcb7);
     g.box(x + v - 0.04, 0.005, 0.092, 0.98, 0.19, 0.15, navy, M.METAL, true);
   };
-  if (key !== 'back') {
+  if (!far) {
     const n = key === 'center' ? 3 : key === 'long' ? 2 : 4,
       span = (w - 0.57) / n;
     for (let j = 0; j < n; j++) bay(f, 0.28 + j * span, span - 0.046, Math.min(2.63, h - 0.51));
   }
   if (!ctx.near) return;
-  for (const side of [edge(0, -d, 0, 0), edge(w, 0, w, -d)]) {
-    const count = Math.floor(d / 3.16),
-      span = (d - 0.88) / count;
-    for (let j = 0; j < count; j++) bay(side, 0.44 + span * j, span - 0.14, 2.48);
-    for (const x of [0.065, d - 0.198]) side.box(x, 0.12, 0.13, h - 0.08, 0.172, 0.148, tin, M.METAL, true);
+  for (const [north, side] of [edge(0, -d, 0, 0), edge(w, 0, w, -d)].entries()) {
+    // Towards the street the long row is plain (1358); the rental row starts its doors 8 m back (1359).
+    if (north && key === 'center') for (let j = 0; j < 8; j++) bay(side, 7.95 + 2.72 * j, 2.05, 2.2);
+    else if (!(north && key === 'long')) {
+      const count = Math.floor(d / (far ? 3.02 : 3.16)),
+        span = (d - 0.88) / count;
+      for (let j = 0; j < count; j++) bay(side, 0.44 + span * j, span - 0.14, Math.min(2.48, h - 0.35));
+    }
+    for (const x of [0.065, d - 0.198]) side.box(x, 0.12, 0.13, h - 0.08, 0.172, 0.148, far ? navy : tin, M.METAL, true);
   }
   for (const u of [0.044, w - 0.156]) {
     f.box(u, 0.01, 0.108, h, 0.14, 0.11, chalk, M.METAL, true);
@@ -378,11 +411,17 @@ function storage(ctx, f, s, edge) {
   // The two branded gables have different lettering in 1359–61. The
   // shortest building at the north entrance is a two-bay boat/RV store.
   if (key === 'center') {
-    f.panel(x - 2.98, 2.83, 5.96, 0.221, 0.115, 0x37414b);
-    letters(ctx, f, x - 3.05, 3.05, 6.1, 0.88, 0.144, 'RENTALS', '#8f3434');
-    f.panel(x - 2.06, 3.79, 4.12, 0.46, 0.173, 0x333836);
-    f.panel(x - 2.02, 3.82, 4.04, 0.4, 0.181, 0xeee9d8);
-    letters(ctx, f, x - 1.949, 3.817, 3.898, 0.394, 0.193, 'LAUHOFF', '#283035');
+    // Big red letters with a dark edge over a grey strip, the family name in a white oval on top (1359; the numbers are left off).
+    f.panel(x - 3.15, 2.45, 6.3, 0.3, 0.115, 0x37414b);
+    stretched(ctx, f, x - 3.2, 2.78, 6.4, 0.98, 0.144, 'RENTALS', '#a8322f', '#2a2d31');
+    const oval = (a, b, c, o) =>
+      f.face(
+        Array.from({ length: 16 }, (_, i) => f.p(x + a * Math.cos((i * Math.PI) / 8), 3.9 + b * Math.sin((i * Math.PI) / 8), o)),
+        c,
+      );
+    oval(2.15, 0.27, 0x333836, 0.173);
+    oval(2.09, 0.23, 0xeee9d8, 0.181);
+    stretched(ctx, f, x - 1.6, 3.76, 3.2, 0.28, 0.193, 'LAUHOFF', '#283035');
     plant(ctx, f, w + 0.38, 0.28, false);
   } else if (key === 'south') {
     f.box(x - 1.35, 3.19, 2.7, 0.88, 0.11, 0.124, 0x18251b);

@@ -238,3 +238,184 @@ export function milbank(c, w, h) {
   // Coarse brick joints show through the paint.
   for (let y = 0; y < 390; y += 9) rect(0, y, 1000, 1, 'rgba(60,50,48,.13)');
 }
+
+// Block letters as outlines in a unit square, so that the wall reads the same on every device.
+const ROUND = (from, to, r, n) => Array.from({ length: n + 1 }, (_, i) => { const t = from + (to - from) * i / n; return [.5 + r * Math.cos(t), .5 + r * Math.sin(t)]; });
+const BLOCK = {
+  C: [...ROUND(-.72, -5.56, .5, 14), ...ROUND(-5.4, -.88, .2, 12)],
+  H: [[0, 0], [.36, 0], [.36, .35], [.64, .35], [.64, 0], [1, 0], [1, 1], [.64, 1], [.64, .64], [.36, .64], [.36, 1], [0, 1]],
+  I: [[0, 0], [1, 0], [1, 1], [0, 1]],
+  L: [[0, 0], [.45, 0], [.45, .72], [1, .72], [1, 1], [0, 1]],
+  O: ROUND(0, Math.PI * 2, .5, 18),
+  T: [[0, 0], [1, 0], [1, .28], [.69, .28], [.69, 1], [.31, 1], [.31, .28], [0, .28]],
+  E: [[0, 0], [1, 0], [1, .24], [.42, .24], [.42, .39], [.9, .39], [.9, .61], [.42, .61], [.42, .76], [1, .76], [1, 1], [0, 1]],
+};
+
+/** "Greetings from Chillicothe, Missouri" on the Community Press wall (6083, Jun 2026): big postcard letters filled with scenes, on teal.
+ *  The word hangs 85 units out over the bare wall at its left end. */
+export function greetings(c, w, h) {
+  const { rect, poly } = tools(c, w, h, 1845, 400);
+  rect(85, 0, 1760, 400, '#2f8d75');
+  for (let i = 0; i < 16; i++) poly(i % 3 ? '#3f9c84' : '#25796a', [85 + i * 112, 400], [150 + i * 112, 400], [Math.min(1845, 330 + i * 112), 0], [Math.min(1845, 290 + i * 112), 0]);
+  // letter, left, width, top, bottom, and the bands of its scene from the top down
+  const word = [
+    ['C', 6, 240, 46, 372, ['#26275c', '#3b3a86', '#c06a34', '#a4522c', '#e0a24e']], ['H', 250, 232, 48, 318, ['#cfd9de', '#7f9fb4', '#22262b', '#e9e7de', '#30343a', '#c9c4b4']],
+    ['I', 497, 78, 54, 306, ['#e8e4d6', '#8fa9b5', '#53606a']], ['L', 590, 138, 57, 298, ['#7fb2cf', '#c8b48e', '#8c5b41', '#e6d9b8']], ['L', 742, 142, 59, 292, ['#cfd3cf', '#6d8fa6', '#3a4a57', '#b9a27c']],
+    ['I', 898, 72, 60, 284, ['#9fc2d4', '#a8412f', '#54321f']], ['C', 984, 158, 61, 278, ['#c23a55', '#7c2a4c', '#dd8d8a', '#4a2036']], ['O', 1156, 164, 70, 266, ['#5f8fbf', '#d9d4c4', '#b2352d', '#5a3a2a']],
+    ['T', 1332, 122, 74, 256, ['#e7dfcb', '#4f7f9c', '#33505f']], ['H', 1466, 126, 78, 252, ['#d8b25a', '#7f9a4c', '#41602f']], ['E', 1606, 126, 80, 250, ['#7fb0d8', '#e4e2da', '#8b4a35']],
+  ];
+  const place = ([k, x, a, t, b], dx = 0, dy = 0) => BLOCK[k].map(([u, v]) => [x + u * a + dx, t + v * (b - t) + dy]);
+  const outline = (pts, colour, width) => { c.beginPath(); c.moveTo(...pts[0]); for (const p of pts.slice(1)) c.lineTo(...p); c.closePath(); c.lineJoin = 'round'; c.strokeStyle = colour; c.lineWidth = width; c.stroke(); };
+  for (const l of word) for (let k = 26; k > 0; k -= 2) poly('#d8692c', ...place(l, k * .5, k + 6));
+  for (const l of word) for (let k = 24; k > 0; k -= 2) poly('#23262f', ...place(l, k, k * .35));
+  for (const l of word) {
+    const [k, x, a, t, b, bands] = l, pts = place(l), fill = c.createLinearGradient?.(0, t, x * 0, b);
+    if (fill?.addColorStop) bands.forEach((colour, i) => { fill.addColorStop(i / bands.length, colour); fill.addColorStop((i + .92) / bands.length, colour); });
+    outline(pts, '#f3f1ea', 13); poly(fill?.addColorStop ? fill : bands[1], ...pts);
+    if (k === 'O') { const eye = BLOCK.O.map(([u, v]) => [x + a * (.5 + (u - .5) * .4), t + (b - t) * (.5 + (v - .5) * .4)]); poly('#2f8d75', ...eye); outline(eye, '#f3f1ea', 7); }
+    outline(pts, '#2a2d3a', 3);
+  }
+  // Barn and stars in the first letter, the striped walk in the H.
+  poly('#8f4327', [30, 330], [30, 235], [62, 200], [94, 235], [94, 330]); for (const [x, y] of [[70, 110], [120, 80], [168, 92], [52, 160]]) rect(x, y, 6, 6, '#f2e9b8');
+  for (let i = 0; i < 5; i++) poly('#f0eee6', [345, 160 + i * 20], [390, 150 + i * 20], [390, 158 + i * 20], [345, 168 + i * 20]);
+  const script = (s, x, y, size, width, font) => { c.font = `${font} ${size}px Georgia, serif`; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.strokeStyle = '#1f3f3a'; c.lineWidth = 7; c.strokeText?.(s, x, y, width); c.fillStyle = '#e2722f'; c.fillText(s, x, y, width); };
+  script('Greetings from', 1235, 56, 62, 480, 'italic 700'); script('Missouri', 1140, 378, 78, 420, '900');
+}
+
+/** The painted front of Community Press on Washington Street (6216, 6083): blue lettering over streaks of paint running up from the walk. */
+export function pressFront(c, w, h) {
+  const { poly, disk, text } = tools(c, w, h, 1440, 620);
+  const streaks = [[40, 330, 150, '#3f63b8'], [120, 250, 130, '#6fa8e0'], [215, 190, 170, '#2c3f8c'], [330, 300, 120, '#7a4fa8'], [420, 210, 150, '#4f86d0'], [540, 270, 190, '#86bdf0'], [700, 230, 150, '#3a55a8'],
+    [820, 330, 140, '#8a3f8f'], [920, 220, 130, '#b03f79'], [1020, 290, 150, '#6a3f92'], [1130, 240, 130, '#c2477f'], [1230, 350, 150, '#5a3f86']];
+  for (const [x, top, a, colour] of streaks) poly(colour, [x, 620], [x + a * .1, top + 60], [x + a * .42, top], [x + a * .6, top + 40], [x + a * .9, top + 90], [x + a, 620]);
+  poly('#5b8fe0', [430, 620], [560, 430], [690, 330], [720, 345], [650, 470], [640, 620]); poly('#a9d3f6', [500, 620], [600, 470], [680, 380], [640, 500], [590, 620]);
+  for (const [x, y, r, colour] of [[180, 300, 13, '#e09a3c'], [390, 260, 10, '#e4c24a'], [780, 280, 14, '#d9623c'], [980, 250, 9, '#e09a3c'], [1180, 300, 12, '#d9623c']]) disk(x, y, r, colour);
+  disk(150, 95, 78, '#2a4f9c'); disk(150, 95, 60, '#e4cba6'); text(98, 122, 78, 'CP', '#2a4f9c', 104);
+  text(262, 128, 104, 'Community Press', '#1f3a78', 950); text(256, 122, 104, 'Community Press', '#4f7fd0', 950);
+}
+
+const crown = (disk, u, v, a, b, colours) => { for (let i = 0; i < 26; i++) { const t = i * 2.4, r = Math.sqrt((i + .5) / 26); disk(u + a * r * Math.cos(t), v + b * r * Math.sin(t), a * .3, colours[i % colours.length], b * .27); } };
+const arched = ({ rect, disk }, x, y, w, h, frame, pane) => { disk(x + w / 2, y + w / 2, w * .62, frame); rect(x - w * .12, y + w / 2, w * 1.24, h - w / 2 + 6, frame); disk(x + w / 2, y + w / 2, w * .44, pane); rect(x + w * .06, y + w / 2, w * .88, h - w / 2, pane); };
+
+/** Downtown as a street scene on the Cultural Corner's south wall (0419, Jun 2026): theatre, gazebo, brick fronts, a white tent under a
+ *  great tree and the ART sign at the Locust Street corner. 34.1 m wide by 5.55 m high, 100 units to the metre. */
+export function downtownRow(c, w, h) {
+  const t = tools(c, w, h, 3410, 555), { rect, poly, disk, line, text } = t, U = u => u * 100 + 160, Y = y => 555 - y * 100, brick = '#9a5548', deep = '#7f4238', glass = '#4d5560', cream = '#ddd6c8';
+  const block = (u, v, y0, y1, colour) => rect(U(u), Y(y1), (v - u) * 100, (y1 - y0) * 100, colour), shape = (colour, ...p) => poly(colour, ...p.map(([u, y]) => [U(u), Y(y)]));
+  const courses = (u, v, y0, y1) => { for (let y = y0; y < y1; y += .16) line(U(u), Y(y), U(v), Y(y), 1.2, '#b0705f'); };
+  rect(0, 0, 3410, 555, '#bcd0dd'); block(-1.6, 32.5, 0, 1.5, '#8f9fa4');
+  // Red corner building and the theatre with its orange fins.
+  block(-1.6, 0, 1, 5.55, brick); courses(-1.6, 0, 1, 5.5); for (const u of [-1.2, -.6]) for (const y of [4, 2.5]) arched(t, U(u), Y(y + .9), 38, 90, '#c98a78', glass);
+  block(0, 2, 1.4, 4.6, '#c8bcae'); shape('#d8c3a2', [1.9, 1.4], [1.9, 4.3], [2.4, 4.5], [4.3, 4.3], [4.3, 1.4]); for (const [u, y] of [[2.3, 4.6], [2.65, 4.8], [3, 4.9], [3.35, 4.8], [3.7, 4.6]]) block(u, u + .28, 2.9, y, '#e9a873'); block(3.05, 3.2, 2.9, 5, '#5f86b8');
+  block(1.9, 3.9, 2.2, 2.85, '#eceae2'); for (const y of [2.4, 2.62]) block(2.1, 3.7, y, y + .07, '#8b8f93'); block(0, 4.3, 1.3, 2.1, '#7d6f68');
+  // Brickwork, tree and gazebo in the park.
+  block(5, 9.9, 1.2, 4.6, '#a9655a'); courses(5, 9.9, 1.3, 4.5); crown(disk, U(5.4), Y(4.6), 250, 95, ['#7f9d88', '#93ae97', '#6b8c79', '#a5bba5']);
+  shape('#59636e', [5.4, 3.2], [7.5, 4.35], [9.75, 3.15], [9.5, 2.95], [5.7, 2.95]); shape('#6f7a85', [7.5, 4.35], [8.2, 3.05], [6.8, 3.05]); block(5.75, 9.55, 2.8, 2.98, '#f1f1ee');
+  for (const u of [5.8, 6.6, 7.5, 8.4, 9.35]) block(u, u + .13, 1, 2.9, '#f3f3f0'); for (const u of [5.95, 6.75, 7.65, 8.55]) { c.strokeStyle = '#f3f3f0'; c.lineWidth = 9; c.beginPath(); c.arc(U(u + .37), Y(2.35), 40, Math.PI, 0); c.stroke(); } for (let u = 5.9; u < 9.4; u += .14) line(U(u), Y(1.65), U(u), Y(1.05), 3, '#f3f3f0'); block(5.8, 9.45, 1.62, 1.7, '#f3f3f0');
+  // Two-storey front with the red sign, tall sashes and blue awnings; its long side runs off to the right.
+  block(9.7, 14.15, .9, 5.55, brick); courses(9.7, 14.15, 1, 5.5); block(10.75, 14, 3.1, 5.45, '#cfcabf'); for (let i = 0; i < 6; i++) { block(10.88 + i * .52, 11.27 + i * .52, 3.25, 5.3, glass); block(10.88 + i * .52, 11.27 + i * .52, 4.2, 4.26, '#cfcabf'); }
+  block(10, 10.62, 4.15, 5.5, '#c8362f'); for (const y of [5.1, 4.75, 4.4]) block(10.12, 10.5, y, y + .16, '#f0dcd4'); disk(U(10.95), Y(3.35), 17, '#c8362f'); block(9.85, 13.95, 2.95, 3.12, deep); block(10.1, 13.8, .95, 2.9, '#4a3a36');
+  for (const u of [10.1, 12.85]) shape('#5c86c4', [u + .1, 3.05], [u + .9, 3.05], [u + .85, 2.1], [u - .05, 2.1]);
+  shape(brick, [14.15, 1.4], [14.15, 5.5], [18.2, 4.75], [18.2, 1.9]); for (const [u, k] of [[14.85, 1], [16.15, .82], [16.55, .82], [17.3, .72], [17.6, .72], [17.95, .66]]) arched(t, U(u), Y(3.05 + k * 1.65), 30 * k, 150 * k, '#d9cfc0', glass);
+  // Tree, tent and the brick gateway.
+  crown(disk, U(22.2), Y(4.35), 385, 125, ['#6fae8c', '#5c9c7b', '#86bf9d', '#4f8d70']); for (let u = 14; u < 25; u += .8) disk(U(u), Y(1.35), 58, '#7b9396', 34);
+  shape('#f0eee6', [14.4, 1.65], [14.5, 2], [17, 2.55], [19, 3.45], [22.1, 3.55], [23.8, 2.3], [23.8, 1], [15.5, 1.3]); shape('#dcd9cf', [22.1, 3.55], [23.8, 2.3], [23.8, 1], [22.4, 1]); block(19.65, 20.7, 2.1, 3.1, '#8d99a3'); block(19.72, 20.63, 2.17, 3.03, '#a9b6be');
+  block(21.4, 23.3, 1, 2.25, brick); shape(deep, [21.3, 2.2], [22.35, 3], [23.4, 2.2]); arched(t, U(21.95), Y(2.1), 80, 110, '#d9cfc0', '#4b3a36');
+  // The red fragment with its ladder, then the brown block and the sign at the corner.
+  shape('#cf6a57', [25, 1.2], [25.1, 3.3], [26, 3.9], [26.3, 4.6], [26.9, 4.5], [27.4, 1.2]); shape('#b9584a', [26.3, 4.6], [26.9, 4.5], [27.4, 1.2], [26.7, 1.2]); for (const u of [0, .35]) line(U(25.5 + u), Y(1), U(26.5 + u), Y(3.4), 6, '#7b6a5b'); for (let i = 1; i < 9; i++) line(U(25.5 + i / 9), Y(1 + i * .267), U(25.85 + i / 9), Y(1 + i * .267), 5, '#7b6a5b');
+  block(27.9, 31.5, 1, 5.4, '#7c5a4c'); block(27.8, 31.55, 5.2, 5.45, cream); block(27.9, 31.5, 3.05, 3.3, cream); for (const u of [28.35, 29.2, 30.3, 31]) arched(t, U(u), Y(4.75), u > 30 ? 34 : 46, 130, cream, glass); block(28.05, 31.4, 1.05, 2.9, '#ded8ca'); for (const u of [28.2, 29.35, 30.5]) block(u, u + .95, 1.3, 2.35, glass); shape('#6b7f8c', [28, 2.95], [31.45, 2.95], [31.5, 2.5], [27.95, 2.5]);
+  block(31.4, 32.25, .9, 5.55, '#b23a33'); c.textAlign = 'center'; ['A', 'R', 'T'].forEach((s, i) => text(U(31.82), Y(4.55 - i * .85), 78, s, '#f3e6da')); c.textAlign = 'left';
+  // Lawn, bench and the grey kerb along the foot.
+  block(-1.6, 32.5, .25, .85, '#7fc99c'); for (let u = -1.5; u < 32; u += .55) disk(U(u), Y(.82 + .06 * Math.sin(u * 7)), 30, '#93d3ab', 10); block(-1.6, 32.5, 0, .27, '#a7adab');
+  for (const y of [.62, .5, .36]) block(6.5, 9.2, y, y + .08, '#d8cbb4'); for (const u of [6.6, 7.8, 9]) block(u, u + .08, .1, .7, '#b7aa94');
+  rect(0, 0, 3410, 555, 'rgba(226, 232, 228, .2)'); // the paint has faded to pastel
+}
+
+/** Covered bridge, weir and mill on the side of Martin House (5448, May 2026; the west end, behind the oak, from 6211). 29.6 m by 8 m. */
+export function coveredBridge(c, w, h) {
+  const t = tools(c, w, h, 2960, 800), { rect, poly, disk, line } = t, Y = y => 800 - y * 100, shape = (colour, ...p) => poly(colour, ...p.map(([u, y]) => [u * 100, Y(y)]));
+  const cloud = (u, y, a, b) => { for (let i = 0; i < 16; i++) disk(u * 100 + a * Math.sin(i * 2.4) * Math.sqrt(i / 16), Y(y) + b * Math.cos(i * 2.4) * Math.sqrt(i / 16), a * .36, ['#dfe6f2', '#ffffff', '#c3d0e8', '#f4f7fb'][i % 4], b * .42); };
+  // Bare brick stays between the painted shapes.
+  rect(0, 0, 2960, 800, '#a0674e'); for (let r = 0; r < 100; r++) for (let i = 0; i < 46; i++) if ((r * 7 + i * 13) % 5 < 2) rect(i * 66 + (r % 2 ? 33 : 0), r * 8, 62, 6.6, ['#8f5842', '#b07a5f', '#96604b'][(r + i) % 3]);
+  cloud(1.6, 7.3, 130, 55); cloud(17.4, 6.8, 165, 85); cloud(20.9, 6.9, 210, 105);
+  crown(disk, 370, Y(5.4), 330, 230, ['#8a9a5c', '#a7a86a', '#6f8a57', '#c08a4a']); crown(disk, 90, Y(4.6), 170, 220, ['#6f8a57', '#87985f', '#5c7a4e']);
+  shape('#8f3a33', [7.8, 3.2], [7.8, 6.6], [9.7, 7.9], [11.6, 6.8], [11.6, 3.2]); shape('#6b2c29', [7.5, 6.5], [9.7, 8], [12, 6.8], [11.8, 6.55], [9.7, 7.6], [7.7, 6.3]); arched(t, 905, Y(6.4), 110, 220, '#b98a78', '#59393a');
+  // Far bank, river and the bridge running into the distance.
+  shape('#b9803f', [11, 3.4], [21, 4.4], [29.6, 4.6], [29.6, 3], [11, 3]); shape('#6e8b62', [11, 4.1], [21.3, 4.45], [22.6, 3.9], [11, 3.3]);
+  shape('#a33a30', [11.4, 7.1], [21.3, 5.55], [21.3, 4.45], [11.4, 4.1]); shape('#5d2b2b', [11.2, 7.75], [21.5, 5.75], [21.4, 5.45], [11.2, 7.05]); for (let i = 0; i < 24; i++) { const k = i / 24, u = 11.5 + 9.7 * (1 - (1 - k) * (1 - k * .35)); line(u * 100, Y(7 - (u - 11.4) * .152), u * 100, Y(4.12 + (u - 11.4) * .034), 3, '#7f2a26'); }
+  crown(disk, 2270, Y(5.2), 140, 130, ['#d79a3e', '#e3b257', '#b9782f', '#c98d3a']); shape('#c8b795', [21.4, 3.3], [21.4, 4.1], [23.7, 4], [23.7, 3.3]);
+  crown(disk, 2795, Y(6), 185, 215, ['#4f8a4a', '#6aa35a', '#3f7540', '#83b56c']); crown(disk, 2690, Y(4.1), 90, 60, ['#d79a3e', '#c9803a']);
+  shape('#b8362d', [23.65, 3.45], [23.65, 6.7], [24.75, 8], [25.85, 6.7], [25.85, 3.45]); shape('#8f2a25', [23.5, 6.6], [24.75, 8], [26, 6.6], [25.8, 6.55], [24.75, 7.75], [23.7, 6.55]); rect(2415, Y(6.85), 125, 55, '#efe6cf'); for (const y of [6.7, 6.5]) rect(2430, Y(y), 95, 8, '#9a5a48');
+  for (const [u, y] of [[24.6, 7.2], [24.05, 5.6], [25.1, 5.6], [24.05, 4.7], [25.1, 4.7]]) { rect(u * 100, Y(y + .42), 34, 42, '#f0ece0'); rect(u * 100 + 5, Y(y + .37), 24, 32, '#4a4548'); } rect(2330, Y(3.5), 290, 55, '#cdbfa6');
+  c.save(); const g = c.createLinearGradient?.(0, Y(3.3), 0, 800); if (g) { g.addColorStop(0, '#5d7fae'); g.addColorStop(.5, '#3f639b'); g.addColorStop(1, '#2f4f86'); } c.fillStyle = g ?? '#41659c'; c.fillRect(1500, Y(3.2), 1460, 320); c.restore();
+  shape('#5d7fae', [11.5, 3.3], [23.5, 3.3], [23.5, 2.2], [11.5, 1.4]); for (let i = 0; i < 260; i++) { const u = 12.5 + (i * 7.31) % 17, y = .1 + (i * 1.37) % 3; line(u * 100, Y(y), u * 100 + 26 + i % 30, Y(y), 2.6, ['#8fb0d8', '#28457a', '#b9cde6'][i % 3]); }
+  // The weir: a white lip and the water coming down it.
+  shape('#dfe9f5', [17.3, 1.85], [23.1, 3.35], [23.2, 3], [21, .1], [18.9, .1]); for (let i = 0; i < 46; i++) { const k = i / 46, u = 17.4 + 5.7 * k; line(u * 100, Y(1.85 + 1.5 * k), (18.9 + 2.2 * k + .12 * Math.sin(i * 5)) * 100, Y(.1 + .25 * Math.abs(Math.sin(i * 3))), 5, ['#ffffff', '#a9c3e2', '#c9daee'][i % 3]); } line(1730, Y(1.88), 2310, Y(3.38), 9, '#ffffff');
+  for (const [u, y] of [[17, 3.35], [18, 3.5], [19, 3.45], [20, 3.6], [21.2, 3.4], [22.3, 3.45]]) disk(u * 100, Y(y), 42, '#8d8577', 17);
+  crown(disk, 1430, Y(4.6), 215, 320, ['#5f9a63', '#4b8453', '#7fb478', '#3e7449']);
+  // Near bank: path, rocks, bushes and the red canoe.
+  shape('#6fa35a', [0, 2.9], [6, 2.2], [13, 1.5], [18.2, .75], [18.8, 0], [0, 0]); shape('#d1853f', [0, 1.1], [6, .85], [13, .5], [19.5, .12], [19.5, 0], [0, 0]);
+  shape('#c23a30', [6.2, .75], [8, .8], [11, 1.15], [13.2, 1.75], [12.6, 1.8], [9.5, 1.55], [6.6, 1.15]); line(690, Y(1.12), 1270, Y(1.72), 7, '#7d2622');
+  for (const [u, y, r, k] of [[13.4, 1.25, 62, '#8a6a5c'], [14.5, 1.2, 75, '#a07c68'], [15.8, 1.05, 80, '#8f7263'], [16.9, .95, 52, '#a58b78']]) { disk(u * 100, Y(y), r, k, r * .55); disk(u * 100 - 12, Y(y) - 10, r * .6, '#c4a48c', r * .24); }
+  for (const [u, y, k] of [[13.6, 1.85, '#c9c05c'], [14.5, 1.75, '#7f9fc0'], [15.4, 1.95, '#e0d48a'], [16.3, 1.6, '#6f97ad'], [16.9, 2, '#d8cf7d'], [17.1, 1.35, '#7fa860']]) crown(disk, u * 100, Y(y), 44, 30, [k, '#8fae72', k]);
+  // Three townspeople on the path.
+  for (const [u, y, coat, low, hat] of [[20.75, 1.78, '#8a6a48', '#6b5138', '#5b4632'], [21.25, 1.66, '#3f4c66', '#2f3a50', '#3b3a3c'], [21.75, 1.68, '#e6e0d6', '#a03a34', '#8d3a34']]) { rect(u * 100 - 15, Y(.95), 30, 92, low); poly(coat, [u * 100 - 20, Y(y - .3)], [u * 100 + 20, Y(y - .3)], [u * 100 + 17, Y(.72)], [u * 100 - 17, Y(.72)]); disk(u * 100, Y(y - .17), 11, '#d9b392', 13); disk(u * 100, Y(y - .05), 17, hat, 5); }
+}
+
+/** The green alley wall on Ann Street with its row of painted snapshots (0417, Jun 2026). 18.8 m by 4.4 m, the foot at y = -.25. The
+ *  children in the pictures are left out on purpose, as nothing in the game may show a child being hit. */
+export function snapshotWall(c, w, h) {
+  const { rect, poly, disk, line } = tools(c, w, h, 1880, 440), X = u => (u - .4) * 100, Y = y => 440 - (y + .25) * 100;
+  rect(0, 0, 1880, 440, '#5ba58b'); for (let r = 0; r < 22; r++) { line(0, r * 20, 1880, r * 20, 1.6, '#4c937a'); for (let i = 0; i < 47; i++) line(i * 40 + (r % 2 ? 20 : 0), r * 20, i * 40 + (r % 2 ? 20 : 0), r * 20 + 20, 1.4, '#4c937a'); }
+  // Each snapshot casts a painted shadow down to the left; a, b are its half sizes.
+  const shot = (u, y, a, b, turn, draw) => { c.save(); c.translate(X(u), Y(y)); c.rotate(turn); rect(-a - 13, -b + 12, 2 * a, 2 * b, '#2f5a4c'); rect(-a, -b, 2 * a, 2 * b, '#f2efe6'); c.beginPath(); c.rect(-a + 9, -b + 9, 2 * a - 18, 2 * b - 18); c.clip(); draw(a, b); c.restore(); };
+  shot(1.95, 2.3, 107, 152, -.11, (a, b) => { // a woman in a rust robe at her door
+    rect(-a, -b, 2 * a, 2 * b, '#d3a672'); rect(-30, -b, 62, 2 * b, '#8a4a34'); rect(-22, -b + 16, 46, 2 * b - 70, '#9c5a40'); rect(-a, b - 52, 2 * a, 52, '#c39a78'); for (let i = 0; i < 6; i++) line(-a, b - 48 + i * 9, a, b - 48 + i * 9, 2, '#a67c5e');
+    poly('#8f3d33', [-82, -84], [-46, -84], [-36, 62], [-90, 62]); line(-64, -80, -62, 60, 4, '#6d2c26'); poly('#a34a3c', [-82, -82], [-94, -10], [-82, -4], [-70, -60]); rect(-82, 62, 14, 22, '#3a2c28'); rect(-58, 62, 14, 22, '#3a2c28'); disk(-64, -100, 14, '#dcb08c', 17); disk(-64, -112, 16, '#5b3a2a', 10); rect(48, 40, 44, 34, '#4f8a5a'); rect(54, 14, 32, 26, '#e3d6b4');
+  });
+  line(X(3.75), Y(3.3), X(3.1), Y(2.2), 7, '#2f5a4c'); disk(X(3.8), Y(3.45), 44, '#1f5f3f'); for (const k of [0, 1, 2]) { poly('#f2f4ee', [X(3.5 + k * .16), Y(3.2 + k * .05)], [X(3.62 + k * .16), Y(3.55 + k * .05)], [X(3.78 + k * .16), Y(3.72 + k * .03)], [X(3.86 + k * .16), Y(3.62 + k * .03)], [X(3.72 + k * .16), Y(3.42 + k * .05)], [X(3.64 + k * .16), Y(3.18 + k * .05)]); }
+  shot(6.05, 2.35, 112, 150, .05, (a, b) => { // the red wagon with its crate, on rocks in front of clapboards
+    rect(-a, -b, 2 * a, 2 * b, '#a9adb4'); for (let y = -b; y < 30; y += 16) line(-a, y, a, y, 2.4, '#8b9098'); rect(-62, -62, 92, 74, '#c9a06a'); for (const y of [-40, -16]) line(-62, y, 30, y, 3, '#9a7446'); rect(-80, 12, 170, 30, '#b8322b'); rect(-80, 12, 170, 6, '#d35a4e'); line(88, 14, 108, -34, 6, '#4a4648');
+    for (let i = 0; i < 46; i++) disk(-a + (i * 47) % (2 * a), 62 + (i * 29) % 88, 15, ['#8f8a88', '#a4483c', '#c4bfbb', '#7b3a33', '#6f6c6c'][i % 5], 10); for (const x of [-46, 56]) { disk(x, 52, 27, '#e8e4da'); disk(x, 52, 21, '#5a4a48'); for (let k = 0; k < 6; k++) line(x, 52, x + 22 * Math.cos(k * 1.05), 52 + 22 * Math.sin(k * 1.05), 3, '#e8e4da'); }
+  });
+  shot(3.7, 1.35, 145, 112, -.09, (a, b) => { // harvest: pumpkins on a green wagon and a white turkey
+    rect(-a, -b, 2 * a, 2 * b, '#8fbbe0'); poly('#7f9a62', [-a, -18], [-40, -34], [60, -26], [a, -40], [a, b], [-a, b]); poly('#9fbf6a', [-a, 26], [a, 14], [a, b], [-a, b]); for (const x of [-110, -84, 70, 104, 126]) { line(x, -20, x + 4, -92, 5, '#5b4636'); for (const k of [-1, 1]) line(x + 2, -58, x + 22 * k, -88, 3, '#5b4636'); }
+    for (const [x, y, r] of [[-38, -22, 20], [-6, -30, 23], [26, -24, 21], [-22, -46, 17], [12, -52, 18], [44, -14, 15]]) { disk(x, y, r, '#dd8a34', r * .8); disk(x, y, r * .45, '#ec9f48', r * .78); rect(x - 2, y - r - 2, 5, 8, '#5b7a3a'); }
+    rect(-62, -14, 126, 34, '#3f7f4a'); rect(-62, -14, 126, 6, '#5c9a62'); for (const x of [-40, 44]) { disk(x, 34, 25, '#4a6b3c'); disk(x, 34, 18, '#a9c27a'); for (let k = 0; k < 4; k++) line(x - 18 * Math.cos(k * .79), 34 - 18 * Math.sin(k * .79), x + 18 * Math.cos(k * .79), 34 + 18 * Math.sin(k * .79), 3, '#4a6b3c'); }
+    disk(100, 28, 26, '#f2f0ea', 20); disk(122, 8, 15, '#e4e0d6', 24); disk(80, 8, 7, '#f2f0ea', 14); disk(79, -6, 6, '#c8463c');
+  });
+  // Oval garden picture with an empty swing.
+  c.save(); disk(X(9.05), Y(2.05), 144, '#2f5a4c', 194); disk(X(9.18), Y(2.15), 140, '#f2efe6', 190); c.beginPath(); c.ellipse(X(9.18), Y(2.15), 126, 176, 0, 0, Math.PI * 2); c.clip(); c.translate(X(9.18), Y(2.15));
+  rect(-126, -176, 252, 352, '#4f8a4a'); crown(disk, 0, -90, 120, 95, ['#5f9a52', '#3f7540', '#86b566', '#d8d27a']); poly('#c98d4c', [-126, 92], [0, 60], [126, 84], [126, 176], [-126, 176]); poly('#a9703a', [-90, 130], [20, 96], [110, 176], [-60, 176]); for (const x of [-34, 34]) line(x, -176, x, 40, 5, '#d9c9a0'); rect(-46, 38, 92, 11, '#7a5230'); for (let i = 0; i < 16; i++) disk(-110 + i * 15, 70 + 12 * Math.sin(i * 2), 7, ['#e4cf5a', '#d8705a', '#f0ece0'][i % 3]); c.restore();
+  shot(12.5, 2.1, 128, 166, .13, (a, b) => { // a brown awning against the sky over straw bales
+    rect(-a, -b, 2 * a, 2 * b, '#7fb0e0'); poly('#f0f3f6', [-a, -10], [-40, -34], [30, -14], [a, -30], [a, 30], [-a, 30]); poly('#9a5240', [-a, -b], [-20, -b], [98, -44], [72, -40], [-a, -96]); poly('#7a3c30', [-a, -96], [72, -40], [98, -44], [92, -30], [-a, -82]); for (const x of [-78, -30, 20, 62]) rect(x, -60 + x * .2, 7, 130, '#d9dfe4');
+    rect(-a, 62, 2 * a, 110, '#c9a062'); for (let r = 0; r < 4; r++) for (let i = -1; i < 4; i++) { rect(-a + i * 66 + (r % 2 ? 30 : 0), 64 + r * 26, 61, 22, ['#d8b06c', '#bd9250', '#caa25e'][(r + i + 3) % 3]); }
+  });
+  shot(15.05, 2.45, 108, 163, -.05, (a, b) => { // a man in a dark suit in the stubble
+    rect(-a, -b, 2 * a, 2 * b, '#6f9fdc'); disk(-40, -92, 70, '#eef2f7', 20); disk(50, -72, 80, '#eef2f7', 18); for (let i = 0; i < 12; i++) disk(-a + i * 20, -42, 20, i % 2 ? '#4f7a4a' : '#6a8f55', 18); rect(-a, -34, 2 * a, 200, '#d0a866'); poly('#e2c48c', [-30, -34], [6, -34], [90, 166], [-70, 166]);
+    rect(-24, 14, 17, 86, '#2f2a30'); rect(2, 14, 17, 86, '#2f2a30'); poly('#4a2f34', [-32, -74], [28, -74], [30, 26], [-34, 26]); rect(-42, -70, 12, 74, '#4a2f34'); rect(27, -70, 12, 74, '#4a2f34'); disk(-2, -92, 14, '#c99a78', 17); disk(-2, -106, 22, '#2b2629', 6); rect(-14, -120, 24, 15, '#2b2629');
+  });
+  shot(17.5, 1.75, 110, 142, 0, (a, b) => { // green banner and flag under the trees
+    rect(-a, -b, 2 * a, 2 * b, '#a9cdea'); crown(disk, 0, -66, 120, 62, ['#5c8a58', '#47754a', '#7ba56a']); rect(-a, 0, 2 * a, 150, '#8fae72'); rect(-40, -46, 84, 116, '#3f8f6c'); rect(-34, -40, 72, 104, '#5fae88'); disk(2, 6, 22, '#e8efe4'); rect(-88, -30, 40, 52, '#f0ece0'); line(-90, 100, -90, -60, 6, '#6b4a34'); line(66, 100, 66, -120, 6, '#6b4a34'); rect(69, -118, 34, 40, '#c8463c'); for (let i = 0; i < 4; i++) rect(69, -114 + i * 10, 34, 4, '#f3f0ea');
+  });
+}
+
+/** Winter hills with riders on the clapboards of the shop on West Calhoun Street (4770, May 2026), faded; 21.2 m by 3.6 m. */
+export function ridersWall(c, w, h) {
+  const { rect, poly, disk, line } = tools(c, w, h, 2120, 360), Y = y => 360 - y * 100, shape = (colour, ...p) => poly(colour, ...p.map(([u, y]) => [u * 100, Y(y)]));
+  rect(0, 0, 2120, 360, '#a9bcc6'); for (let i = 0; i < 22; i++) disk(860 + (i * 61) % 560, 40 + (i * 37) % 130, 70, i % 2 ? '#c7d3d8' : '#b9c8d0', 24);
+  shape('#7f9896', [0, 3.6], [4.2, 3.6], [6.6, 2.3], [9.6, 1.6], [9.6, 0], [0, 0]); shape('#6f8a88', [0, 2.2], [3.4, 2.6], [7.8, .9], [8.6, 0], [0, 0]); shape('#a7b39f', [2.8, 2.7], [4.4, 2.9], [7.2, 1.7], [6.2, 1.6]); shape('#c3c6b6', [4.6, 2.1], [8.8, 2], [12.4, 1.2], [12, .5], [7.6, 1.2]);
+  crown(disk, 720, Y(.8), 60, 34, ['#b5745c', '#a9634b', '#c08a6c']); crown(disk, 1010, Y(2.75), 70, 40, ['#8ba095', '#78918a']);
+  for (let i = 0; i < 60; i++) { const u = 1420 + (i * 97) % 700, y = 2.05 + ((i * 53) % 100) / 78; poly(['#5f7d78', '#74918a', '#4f6d6a', '#8aa39a'][i % 4], [u, Y(y + .55)], [u + 26, Y(y - .15)], [u - 26, Y(y - .15)]); }
+  shape('#c9cbbd', [11.6, 1.9], [14.8, 2], [21.2, 2.3], [21.2, 0], [9.6, 0]); shape('#b4b49f', [12, 1.2], [21.2, 1.5], [21.2, .8], [12, .5]); for (let i = 0; i < 40; i++) line(1250 + (i * 71) % 840, Y(.2 + (i % 9) * .13), 1300 + (i * 71) % 840, Y(.24 + (i % 9) * .13), 3, '#9da393');
+  for (const [u, k] of [[1840, '#8a6a52'], [1905, '#b9a98f'], [1965, '#6f5546'], [2025, '#94735a']]) { disk(u, Y(1.5), 26, k, 13); for (const x of [-18, -8, 10, 18]) line(u + x, Y(1.45), u + x, Y(1.05), 4, k); poly(k, [u + 18, Y(1.55)], [u + 38, Y(1.95)], [u + 46, Y(1.8)], [u + 28, Y(1.45)]); rect(u - 9, Y(2.02), 15, 40, '#5b6a78'); disk(u - 2, Y(2.1), 7, '#cfa98a'); rect(u - 13, Y(2.2), 23, 5, '#4a4038'); }
+  for (const [a, b] of [[4, 5.9], [5.6, 7.9], [11.6, 13.2], [17.2, 19.4]]) line(a * 100, Y(3.55), b * 100, Y(1.05), 11, '#5c7378'); for (let y = 0; y < 3.6; y += .17) line(0, Y(y), 2120, Y(y), 2.4, 'rgba(70, 92, 96, .45)');
+}
+
+/** The snow scene round the corner of the same shop (6223, May 2026); 5.1 m by 3.8 m. */
+export function snowEnd(c, w, h) {
+  const { rect, poly, disk, line } = tools(c, w, h, 510, 380), Y = y => 380 - y * 100;
+  rect(0, 0, 510, 380, '#93aaa8'); for (let i = 0; i < 34; i++) line((i * 47) % 510, Y(3.8), (i * 47) % 510 + 4, Y(2.4), 5, i % 2 ? '#7f9694' : '#b9c6c0');
+  for (const [y, k, colour] of [[2.35, 30, '#e8ecea'], [1.75, 24, '#a9b8bb'], [1.95, 22, '#dfe5e4'], [1.2, 26, '#93a6ab'], [.75, 32, '#e9edeb'], [.2, 24, '#a3b4b8']]) { poly(colour, [0, Y(y)], [510, Y(y)], [510, Y(y - .5)], [0, Y(y - .5)]); for (let i = 0; i < 7; i++) disk(i * 85, Y(y), 56, colour, k); }
+  rect(220, Y(1.65), 58, 30, '#b9ab8e'); poly('#8d7c63', [212, Y(1.65)], [249, Y(1.95)], [286, Y(1.65)]); for (let y = 0; y < 3.8; y += .17) line(0, Y(y), 510, Y(y), 2.4, 'rgba(70, 92, 96, .4)');
+}

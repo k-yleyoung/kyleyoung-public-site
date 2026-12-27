@@ -1,5 +1,6 @@
 // The player's smartphone: pure rules shared by the phone UI, apps and tests.
 // No DOM, no three.js, no clock: time and positions are passed in.
+import { isBike } from './bike-designs.js';
 import { SHOWROOM_CARS } from './car-models.js';
 
 /** Keyboard key that takes the phone out and puts it away (customisable later; N is free in free roam). */
@@ -241,9 +242,11 @@ export function carQuote(price, { paint = 0, options = [], delivery = 0, taxRate
 /** Car classes for the dealer site, in browsing order. */
 export const CAR_CLASSES = Object.freeze([
   ['sports', 'Sports'], ['coupe', 'Coupes'], ['sedan', 'Sedans'], ['suv', 'SUVs & off-road'], ['truck', 'Trucks & work'],
+  ['bike', 'Motorcycles & bicycles'],
 ]);
 
 export function classOf(kind, model) {
+  if (isBike(kind)) return 'bike';
   if (model === 'vesper') return 'sports';
   if (model === 'crawler') return 'suv';
   if (kind === 'roadster' || kind === 'rally') return 'sports';
@@ -257,13 +260,13 @@ export function classOf(kind, model) {
 export function specSheet(spec, topMph = null) {
   if (!spec) return [];
   const mph = Number.isFinite(topMph) ? Math.round(topMph) : Math.round(spec.topSpeed * 2.23694 * 1.4);
-  const zero60 = spec.accel > 0 ? Math.max(2.6, 26.8 / spec.accel * 1.18) : null;
+  const zero60 = spec.accel > 0 && mph > 60 ? Math.max(2.6, 26.8 / spec.accel * 1.18) : null;
   return [
     ['Top speed', mph + ' mph'],
     ['0–60 mph', zero60 ? zero60.toFixed(1) + ' s' : '—'],
     ['Weight', Math.round(spec.mass * 2.20462).toLocaleString('en-US') + ' lb'],
     ['Seats', String(spec.seats ?? 2)],
     ['Length', (spec.length * 3.28084).toFixed(1) + ' ft'],
-    ['Drive', spec.tracked ? 'Tracked' : spec.offroad > 1.25 ? 'All-wheel' : 'Rear-wheel'],
+    ['Drive', spec.bike ? (spec.pedals ? 'Pedals' : 'Rear wheel') : spec.tracked ? 'Tracked' : spec.offroad > 1.25 ? 'All-wheel' : 'Rear-wheel'],
   ];
 }

@@ -40,8 +40,7 @@ export function streetFirst(drive, edge) {
   return turned;
 }
 
-export function turnDrives(course) {
-  const edge = streetEdge(course.roads ?? []);
+export function turnDrives(course, edge = streetEdge(course.roads ?? [])) {
   for (let i = 0; i < course.buildings.length; i++) {
     const b = course.buildings[i];
     if (b.driveways) {

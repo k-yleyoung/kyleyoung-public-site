@@ -213,6 +213,37 @@ const ENV_GLSL = CAR_SKY_GLSL + /* glsl */ `
   }
 `;
 
+/**
+ * Moving parts of a motorcycle or bicycle (bike-body.js bikeTags, packed by bike-view.js packStance). `point` is 1 for a
+ * position, 0 for a normal. 10 turns with the bars about the raked steering axis, 11 also slides up with the fork, 12
+ * swings with the rear wheel, 13 is the stand, 14 and 15 are the chain's top and bottom runs. On a bicycle 16 turns with
+ * the cranks, 17 is a pedal that stays level on them, 18 and 19 are its chain, which does not swing.
+ */
+const BIKE_PARTS = /* glsl */ `
+vec3 bikePart(vec3 p, float id, float point) {
+  vec4 at=floor(aDoorOpen*255.0+.5);
+  if(id<11.5) {
+    float a=(128.0-at.x)*.8/127.0;
+    vec3 axis=normalize(vec3(0.0,1.0,aDoor.z)), foot=vec3(0.0,0.0,aDoor.y*point);
+    p-=foot;
+    p=p*cos(a)+cross(axis,p)*sin(a)+axis*dot(axis,p)*(1.0-cos(a));
+    if(id>10.5) p+=axis*(at.y-96.0)*.0016*point;
+    return p+foot;
+  }
+  float a=(128.0-at.z)*.6/127.0;
+  if(id>12.5 && id<13.5) a=at.w>127.5 ? -1.45 : (at.w/127.0-1.0)*1.45;
+  if(id>13.5 && (id<15.5 || id>17.5) && at.w>127.5) p.yz+=vec2(sin(aDoor.w),cos(aDoor.w))*((at.w-128.0)/127.0)*.03175*(mod(id,2.0)<.5 ? -point : point);
+  if(id>15.5) {
+    if(id>17.5) return p;
+    a=-at.z*6.2831853/256.0;
+    if(id>16.5) return p+vec3(0.0,1.0-cos(a),-sin(a))*aDoor.w*point; // a pedal stays level as it goes round
+  }
+  vec2 pivot=aDoor.yz*point, arm=p.yz-pivot;
+  p.yz=pivot+vec2(cos(a)*arm.x-sin(a)*arm.y,sin(a)*arm.x+cos(a)*arm.y);
+  return p;
+}
+`;
+
 export function vehiclePaint(indoor = false, weather = null) {
   const material = new THREE.MeshPhongMaterial({
     vertexColors: true,
@@ -237,7 +268,7 @@ export function vehiclePaint(indoor = false, weather = null) {
       // swings and the latest blow [along the side, side, door-pane levels, broken panes and lenses].
       'attribute vec4 aDoor;\nattribute vec4 aDoorOpen;\nattribute vec4 aCarHit;\n' +
       'varying vec4 vPanel;\nvarying vec3 vFinish;\nvarying vec3 vCabin;\nvarying vec3 vCarEye;\nvarying vec4 vCarSeed;\nvarying float vLampDamage;\nvarying vec4 vGlassHit;\n' +
-      shader.vertexShader;
+      BIKE_PARTS + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace(
       '#include <color_vertex>',
       `
@@ -280,7 +311,7 @@ export function vehiclePaint(indoor = false, weather = null) {
       float carDoorId=floor(aDoor.x+.5);
       float carOpen=0.0;
       // A semi's trailer (id 9) swings about its kingpin (aDoor.z) by the hitch angle in aDoorOpen.w (.5 straight).
-      float carHitch=carDoorId>8.5 ? (aDoorOpen.w-.5)*2.2 : 0.0;
+      float carHitch=carDoorId>8.5 && carDoorId<9.5 ? (aDoorOpen.w-.5)*2.2 : 0.0;
       if(carDoorId>.5 && carDoorId<8.5) {
         float slot=mod(carDoorId-1.0,4.0);
         carOpen=slot<.5 ? aDoorOpen.x : slot<1.5 ? aDoorOpen.y : slot<2.5 ? aDoorOpen.z : aDoorOpen.w;
@@ -362,7 +393,8 @@ export function vehiclePaint(indoor = false, weather = null) {
       if(carHitch!=0.0) {
         float cs=cos(carHitch), sn=sin(carHitch);
         objectNormal.xz=vec2(cs*objectNormal.x+sn*objectNormal.z,-sn*objectNormal.x+cs*objectNormal.z);
-      }`
+      }
+      if(carDoorId>9.5) objectNormal=bikePart(objectNormal,carDoorId,0.0);`
     );
     shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
@@ -421,7 +453,8 @@ export function vehiclePaint(indoor = false, weather = null) {
         vec2 arm=transformed.xz-vec2(0.0,aDoor.z);
         float cs=cos(carHitch), sn=sin(carHitch);
         transformed.xz=vec2(0.0,aDoor.z)+vec2(cs*arm.x+sn*arm.y,-sn*arm.x+cs*arm.y);
-      }`
+      }
+      if(carDoorId>9.5) transformed=bikePart(transformed,carDoorId,1.0);`
     );
     shader.fragmentShader = 'varying vec4 vDriver;\nvarying vec4 vPanel;\nvarying vec3 vFinish;\nvarying vec3 vCabin;\nvarying vec3 vCarEye;\nvarying vec4 vCarSeed;\nvarying float vLampDamage;\nvarying vec4 vGlassHit;\n' +
       'uniform float uShowroom, uFinishCloud, uFinishWetness, uFinishNight;\nuniform vec3 uZenith;\nuniform vec3 uHorizon;\n' +
