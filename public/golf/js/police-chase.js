@@ -19,8 +19,14 @@ import { CRIMES, crimeKind, witnessesOf, CrimeDesk, SearchArea, SEARCH, reckless
 import { PursuitTactics } from './police-pursuit.js';
 import { RESPONSE, Places, chokepoints, chokeAhead, layoutRoadblock, Helicopter, HELI, spikeTyres } from './police-response.js';
 import { Scanner, compass, describeVehicle, callsign, speedCall } from './police-scanner.js';
-import { PoliceCrews } from './npc-officers.js';
-import { fire, canFight, combatWorld, vehicleHitDamage } from './combat.js';
+import { CREW, PoliceCrews } from './npc-officers.js';
+import { recordHit, warnFrom } from './combat-play.js';
+import { WEAPONS, fire, canFight, combatWorld, vehicleHitDamage } from './combat.js';
+import { FireControl, carInLine, dulled, lobAngle, onScreen } from './combat-tactics.js';
+import { GRENADE, launch, zoneWithin } from './combat-grenades.js';
+import { lineBlocked } from './cover.js';
+import { bodyHeight } from './avatar.js';
+import { distToBox } from './roam-core.js';
 import { drivebySway } from './combat-driveby.js';
 import { VEHICLES, puncture, wheelPoint } from './vehicle.js';
 import * as cmb from './roam-combat.js';
@@ -50,12 +56,16 @@ export const CHASE = Object.freeze({
   footArrestHold: 1.1, // s an officer must hold a still suspect on foot
   tackleHold: 0.5, // s of contact before a chasing officer takes a running suspect down
   footArrestStars: 2, // officers on foot cuff at up to this many stars
+  // At up to `stars` someone on foot is told to stay where they are first: at least `after` s from then to the cuffs,
+  // and a car alone needs `need` s (`needFar` from further off). Time to run, or to stand still and give up.
+  order: Object.freeze({ stars: 2, after: 4, need: 4.5, needFar: 5.5, near: 18, again: 14 }),
   shootRange: { pistol: 42, shotgun: 24, rifle: 110 },
   aimBase: { pistol: 0.034, shotgun: 0.02, rifle: 0.014 },
   burst: { pistol: [2, 3], shotgun: [1, 1], rifle: [3, 4] },
   burstGap: { pistol: 0.34, shotgun: 1.05, rifle: 0.12 },
   pauseAfter: { pistol: [1.1, 2.2], shotgun: [1.2, 2], rifle: [0.9, 1.7] },
-  reaction: [0.7, 1.4], // s before a newly armed officer opens fire
+  gas: Object.freeze({ stars: 5, after: 11, still: 6, every: 26, near: 10, far: 27 }), // tear gas at someone who stays within `still` m for `after` s
+  coverRange: 46, // m round the player that parked cars count as cover
   carShootStars: 4, // officers fire from moving cars at this many stars (or 3 once fired upon)
   heliDelay: 9, // s after reaching the heli stars before it arrives
   evadeCap: 3, // stars evading alone can reach
@@ -68,6 +78,9 @@ export const CHASE = Object.freeze({
   grace: Object.freeze([10, 10, 12, 15, 18, 22]),
 });
 
+const DROPPED_ROUNDS = Object.freeze({ pistol: 10, shotgun: 4, rifle: 18 }); // left in a weapon an officer lost
+const MARKS = Object.freeze([0.75, 0.93]); // the chest, then the head, as shares of the body's height
+const NEAR_LINE = 9; // m from the player that low things in the line are looked for
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -101,9 +114,10 @@ export class PoliceChase {
     this.wasInVehicle = false;
     this.lastReport = null;
     this.reckless = { t: 0 };
-    this.shooters = new Map();
-    /** Other armed NPCs using shootAtPlayer(): id -> burst state. */
-    this.npcShooters = new Map();
+    const fireRules = { rng: this.rng, burst: CHASE.burst, gap: CHASE.burstGap, pause: CHASE.pauseAfter };
+    this.fire = new FireControl(fireRules); // which officers may fire, and how true (combat-tactics.js)
+    this.npcFire = new FireControl(fireRules); // the same for anyone else using shootAtPlayer()
+    this.camp = { x: 0, z: 0, t: 0, gasAt: -Infinity }; // how long the player has stayed in one place
     this.ramAt = new Map();
     this.copHitAt = new Map();
     this.footArrest = 0;
@@ -173,6 +187,7 @@ export class PoliceChase {
   _subscribe() {
     const r = this.roam;
     r.on?.('hit', (e) => this._onHit(e));
+    r.on?.('fire', (e) => this._onMyFire(e));
     r.on?.('busted', () => this._onBusted());
     r.on?.('down', (e) => this._onDown(e));
     r.on?.('respawn', (e) => this._onRespawn(e));
@@ -626,13 +641,16 @@ export class PoliceChase {
       const crews = this.crews;
       const o = crews?.find(id);
       if (!o) return;
-      const res = crews.hit(id, e.damage ?? 0, { from: e.from ? [e.from[0], e.from[2]] : null });
+      const well = o.health >= CREW.shaken;
+      const res = crews.hit(id, e.damage ?? 0, { from: e.from ? [e.from[0], e.from[2]] : null, part: e.part, weapon: e.weapon, heavy: e.heavy });
+      if (res?.hit) recordHit(r.pedHits, id, e.part, e.from, e.point, r.time);
+      if (res?.dropped) r.dropped?.add(res.dropped, o, [(o.vx ?? 0) * 0.8 + Math.cos(o.heading), (o.vz ?? 0) * 0.8 + Math.sin(o.heading)], o.heading, DROPPED_ROUNDS[res.dropped] ?? 6);
       // roam.js marks the hit before the officer's own health is known here: a takedown shows as one.
       if (res?.killed && e.weapon !== 'vehicle') r.hud?.hitMarker?.(true, e.part);
       this.weaponsFree = this.weaponsFree || e.weapon !== 'fist';
       const kind = res?.killed ? 'killCop' : e.weapon === 'fist' ? 'assault' : e.weapon === 'vehicle' ? 'hitCop' : 'shootCop';
       this.reportCrime(kind, o.x, o.z, 1, { officers: 1 }, { immediate: true });
-      this.scanner.say(res?.killed ? 'officerDown' : 'shots', { unit: o.unit, place: this.places.radioPlace(o.x, o.z), street: this.places.radioStreet(o.x, o.z) });
+      this.scanner.say(res?.killed ? 'officerDown' : well && o.health < CREW.shaken ? 'officerHurt' : 'shots', { unit: o.unit, place: this.places.radioPlace(o.x, o.z), street: this.places.radioStreet(o.x, o.z) });
       return;
     }
     if (!isUnitId(id)) return;
@@ -746,8 +764,8 @@ export class PoliceChase {
     this.weaponsFree = false;
     this.footArrest = 0;
     this.tackle = 0;
-    this.shooters.clear();
-    this.npcShooters.clear();
+    this.fire.clear();
+    this.npcFire.clear();
     this.desk.clear();
     this.search.active = false;
     if (police) for (const u of police.units) { u.role = null; u.pit = null; u.blockAt = null; }
@@ -879,8 +897,9 @@ export class PoliceChase {
     // Officers on foot shoot back and make arrests.
     if (live && stars > 0) {
       this._stepShooting(dt, v);
+      this._stepOrder(v);
       this._stepFootArrest(dt, v, speed);
-    } else this.shooters.clear();
+    } else { this.fire.clear(); this.orderedAt = null; }
 
     // Busted: hold the fade while the officer walks up and cuffs.
     const o = this.outcome;
@@ -1054,122 +1073,150 @@ export class PoliceChase {
   _stepShooting(dt, v) {
     const r = this.roam;
     const p = r.player;
-    if (p.protected || p.mode === 'interior' || p.mode === 'swim') { this.shooters.clear(); return; }
-    const free = this.weaponsFree || this.stars >= RESPONSE.shootStars;
-    if (!free) { this.shooters.clear(); return; }
-    const crews = this.crews;
-    const now = this.time;
-    const seenIds = this._seenShooters ??= new Set();
-    seenIds.clear();
+    const f = this.fire;
+    if (this.crews && this.time >= (this.parkedAt ?? 0)) { this.parkedAt = this.time + 0.4; this.crews.parked = this._parkedCars(); }
+    if (p.protected || p.mode === 'interior' || p.mode === 'swim' || !(this.weaponsFree || this.stars >= RESPONSE.shootStars)) { f.clear(); return; }
+    f.begin(this.time, this.stars);
     // On foot.
-    for (const o of crews?.officers ?? []) {
+    for (const o of this.crews?.officers ?? []) {
+      o.up = false;
+      o.reloadProgress = f.reload(o.id);
       if (!o.canShoot || o.down) continue;
-      const range = CHASE.shootRange[o.gun] ?? 40;
-      if (Math.abs(o.x - p.x) > range || Math.abs(o.z - p.z) > range) continue;
-      seenIds.add(o.id);
-      this._shooter(o.id, o.gun, now, (st) => this._fireFrom(st, [o.x, o.y + (o.kneel ? 1.08 : 1.46), o.z], o.gun, 0, v));
+      this._take(f, o.id, o.gun, [o.x, o.y + (o.kneel ? 1.08 : 1.46), o.z], v, { cover: !!o.hid, hurt: o.health < 50, words: 'Police! Drop the weapon!' });
+      o.up = !!f.get(o.id)?.up;
+      o.blind = f.get(o.id)?.mark ? 0 : o.blind + dt; // no line for a while: npc-officers.js brings them round
     }
+    this._stepGas(dt, v);
     // From cars: the partner leans out at high stars (combat-driveby.js sway for a moving car).
-    const carStars = this.weaponsFree ? 3 : CHASE.carShootStars;
-    if (this.stars >= carStars) {
-      for (const u of r.systems.police.units) {
-        if (u.suspectId !== r.playerId || u.state !== 'chase' || !activePolice(u) || u.parked) continue;
-        const crewN = UNIT_TYPES[unitType(u.id)]?.crew ?? 2;
-        if (crewN < 2) continue;
-        const c = u.vehicle;
-        if (Math.abs(c.x - p.x) > 45 || Math.abs(c.z - p.z) > 45) continue;
-        const crew = crews?.crews.get(u.id);
-        if (crew?.out) continue; // they are out on foot instead
-        const gun = UNIT_TYPES[unitType(u.id)].weapon;
-        const id = `${u.id}:car`;
-        seenIds.add(id);
-        const spec = VEHICLES[c.kind] ?? VEHICLES.police;
-        // The passenger window on the side facing the suspect.
-        const rx = Math.cos(c.heading), rz = Math.sin(c.heading);
-        const side = (p.x - c.x) * rx + (p.z - c.z) * rz >= 0 ? 1 : -1;
-        this._shooter(id, gun, now, (st) => this._fireFrom(st, [c.x + rx * side * (spec.width / 2 + 0.25), (c.y ?? 0) + 1.25, c.z + rz * side * (spec.width / 2 + 0.25)], gun,
-          drivebySway(1, c.speed, false), v, u.vehicle));
-      }
+    if (this.stars < (this.weaponsFree ? 3 : CHASE.carShootStars)) return;
+    for (const u of r.systems.police.units) {
+      if (u.suspectId !== r.playerId || u.state !== 'chase' || !activePolice(u) || u.parked) continue;
+      if ((UNIT_TYPES[unitType(u.id)]?.crew ?? 2) < 2) continue;
+      const c = u.vehicle;
+      if (Math.abs(c.x - p.x) > 45 || Math.abs(c.z - p.z) > 45) continue;
+      if (this.crews?.crews.get(u.id)?.out) continue; // they are out on foot instead
+      const spec = VEHICLES[c.kind] ?? VEHICLES.police;
+      // The passenger window on the side facing the suspect.
+      const rx = Math.cos(c.heading), rz = Math.sin(c.heading);
+      const side = (p.x - c.x) * rx + (p.z - c.z) * rz >= 0 ? 1 : -1;
+      this._take(f, `${u.id}:car`, UNIT_TYPES[unitType(u.id)].weapon, [c.x + rx * side * (spec.width / 2 + 0.25), (c.y ?? 0) + 1.25, c.z + rz * side * (spec.width / 2 + 0.25)], v,
+        { sway: drivebySway(1, c.speed, false), ownCar: c, words: v ? 'Police! Pull over!' : 'Police! Drop the weapon!' });
     }
-    for (const id of this.shooters.keys()) if (!seenIds.has(id)) this.shooters.delete(id);
-    for (const [id, st] of this.npcShooters) if (now - st.seen > 3) this.npcShooters.delete(id);
+  }
+
+  /** Parked cars and stopped units near the player, as places to fight from behind (combat-tactics.js pickCover). */
+  _parkedCars() {
+    const r = this.roam, p = r.player, out = this._parked ??= [];
+    out.length = 0;
+    const add = (v) => {
+      const s = v && VEHICLES[v.kind];
+      if (!s || !(s.height >= 1.2) || s.length > 9 || v.kind === 'heli' || v.kind === 'plane' || Math.hypot(v.speed ?? 0, v.lat ?? 0) > 0.4) return;
+      if (Math.abs(v.x - p.x) > CHASE.coverRange || Math.abs(v.z - p.z) > CHASE.coverRange) return;
+      out.push({ x: v.x, z: v.z, heading: v.heading, length: s.length, width: s.width, height: s.height, y: finite(v.y) ? v.y : r.world.heightAt(v.x, v.z) });
+    };
+    for (const v of r.vehicles?.values?.() ?? []) add(v);
+    for (const u of r.systems?.police?.units ?? []) add(u.vehicle);
+    return out;
   }
 
   /**
-   * Hook for other armed NPCs (gang members, drive-by shooters): call it every frame a shooter
-   * wants to fire at the local player. Burst cadence, reaction time, line of sight, holding fire for
-   * bystanders, and drive-by sway from a moving car work as they do for officers, through combat.js
-   * `fire()`. The caller decides whether the shooter is hostile; this raises no heat.
+   * Hook for other armed NPCs (combat-foes.js): call it every step a shooter wants to fire at the local player. The
+   * same rules as for officers: a warning, bursts, line of sight, holding fire for bystanders, and drive-by sway from
+   * a moving car. The caller decides whether the shooter is hostile; this raises no heat.
    * @param {string} id a stable shooter id
    * @param {number[]} origin the muzzle, [x, y, z]
    * @param {string} [weapon] a combat.js weapon id
-   * @param {{car?: object, seat?: number}} [opts] the shooter's car: its body is not hit and its speed adds sway
-   * @returns {boolean} true if a shot was fired this frame
+   * @param {{car?: object, seat?: number, skill?: number, words?: string, cover?: boolean, hurt?: boolean}} [opts] the shooter's
+   *   car: its body is not hit and its speed adds sway; skill 1..5 as stars; words they shout first
+   * @returns {boolean} true if a shot was fired this step
    */
-  shootAtPlayer(id, origin, weapon = 'pistol', { car = null, seat = 1 } = {}) {
+  shootAtPlayer(id, origin, weapon = 'pistol', { car = null, seat = 1, skill = 2, words = 'Back off!', cover = false, hurt = false } = {}) {
     const r = this.roam;
     const p = r.player;
     if (!p || p.protected || p.mode === 'golf' || p.mode === 'interior' || p.mode === 'swim' || p.mode === 'down') return false;
     if (!Array.isArray(origin) || !origin.every(Number.isFinite)) return false;
-    const now = this.time;
-    let fired = false;
-    const v = r.myVehicle?.() ?? null;
-    const sway = car ? drivebySway(seat, car.speed ?? 0, false) : 0;
-    this._shooter(String(id), weapon, now, (s) => (fired = this._fireFrom(s, origin, weapon, sway, v, car)), this.npcShooters);
-    return fired;
+    this.npcFire.begin(this.time, skill);
+    return this._take(this.npcFire, String(id), weapon, origin, r.myVehicle?.() ?? null, { sway: car ? drivebySway(seat, car.speed ?? 0, false) : 0, ownCar: car, words, cover, hurt });
   }
 
-  _shooter(id, gun, now, shoot, map = this.shooters) {
-    let st = map.get(id);
-    if (!st) {
-      const [a, b] = CHASE.reaction;
-      st = { next: now + a + (b - a) * this.rng(), left: 0, seen: now };
-      map.set(id, st);
-    }
-    st.seen = now;
-    if (now < st.next) return;
-    if (st.left <= 0) {
-      const [lo, hi] = CHASE.burst[gun] ?? [1, 2];
-      st.left = lo + Math.floor(this.rng() * (hi - lo + 1));
-    }
-    const fired = shoot(st);
-    st.left--;
-    if (!fired) { st.left = 0; st.next = now + 0.6; return; }
-    if (st.left > 0) st.next = now + (CHASE.burstGap[gun] ?? 0.4) * (0.85 + 0.3 * this.rng());
-    else {
-      const [lo, hi] = CHASE.pauseAfter[gun] ?? [1, 2];
-      st.next = now + lo + (hi - lo) * this.rng();
-    }
+  /** One opponent's turn: aim, warn, fire a round or wait, as the fire control `f` says. True when a round left. */
+  _take(f, id, gun, origin, v, { sway = 0, ownCar = null, cover = false, hurt = false, words = '' } = {}) {
+    const p = this.roam.player, range = CHASE.shootRange[gun] ?? 40;
+    if (Math.abs(origin[0] - p.x) > range || Math.abs(origin[2] - p.z) > range) return false;
+    const last = f.get(id);
+    // Whether they have a line is worked out eight times a second and just before a round.
+    let mark = last?.mark ?? null;
+    if (!last || this.time >= (last.lookAt ?? 0)) mark = this._mark(origin, v);
+    const seen = this._inView(origin);
+    let say = f.ask(id, gun, { line: !!mark, seen, cover, hurt });
+    const st = f.get(id);
+    if (!last || this.time >= (st.lookAt ?? 0)) st.lookAt = this.time + 0.12;
+    st.mark = mark;
+    if (say === 'warn') { warnFrom(this.roam, origin, words); return false; }
+    if (say !== 'fire') return false;
+    st.mark = mark = this._mark(origin, v);
+    if (!mark || !this._fireFrom(id, origin, gun, sway, v, ownCar, mark, f, seen)) { f.held(id); return false; }
+    f.fired(id);
+    return true;
+  }
+
+  /** Is someone at `origin` on the player's screen? */
+  _inView(origin) {
+    const r = this.roam, cam = r.camera, yaw = r.cam?.yaw;
+    if (!cam || !finite(yaw)) return true;
+    const half = Math.atan(Math.tan(((cam.fov ?? 60) * Math.PI) / 360) * (cam.aspect ?? 1.6)) * 0.94;
+    return onScreen(yaw, half, origin[0] - (cam.position?.x ?? r.player.x), origin[2] - (cam.position?.z ?? r.player.z));
   }
 
   /**
-   * One shot at the local player through combat.js: line of sight, bystanders in the way hold fire,
-   * damage to the player or their car, people struck behind them, and the shot's flash, tracer and
-   * sound through roam.combatFx.
+   * What a round from `origin` could strike of the player now, [x, y, z]: the chest, else the head over the top of
+   * what they hide behind, else null. Fences, low walls and parked cars count at their height (cover.js lineBlocked).
    */
-  _fireFrom(st, origin, gun, extraSway, v, ownCar = null) {
+  _mark(origin, v) {
+    const r = this.roam, p = r.player, cars = this._parked ?? [];
+    if (!this.clear(origin[0], origin[2], p.x, p.z)) return null;
+    const ground = finite(p.y) ? p.y : r.world.heightAt(p.x, p.z);
+    if (v) { const to = [p.x, (v.y ?? ground) + 0.95, p.z]; return carInLine(cars, origin, to) ? null : to; }
+    const h = r.avatar ? bodyHeight(r.avatar) : 1.8;
+    for (const k of MARKS) { const to = [p.x, ground + k * h, p.z]; if (this._open(origin, to) && !carInLine(cars, origin, to)) return to; }
+    return null;
+  }
+
+  /** Is the last stretch to `to` free of low things too? Buildings are lineOfSight's work; the cars near the player are in footEnv. */
+  _open(from, to) {
+    const env = this.roam.footEnv ?? this.roam.env;
+    if (!env?.blocked) return true;
+    const d = hypot3(to[0] - from[0], to[1] - from[1], to[2] - from[2]), k = d > NEAR_LINE ? 1 - NEAR_LINE / d : 0;
+    return lineBlocked(env, from.map((q, i) => q + (to[i] - q) * k), to) === null;
+  }
+
+  /**
+   * One shot at the local player through combat.js: bystanders in the way hold fire, parked cars and low walls stop
+   * rounds, damage to the player or their car, people struck behind them, and the shot's flash, tracer and sound
+   * through roam.combatFx.
+   */
+  _fireFrom(id, origin, gun, extraSway, v, ownCar, aim, f, seen) {
     const r = this.roam;
     const p = r.player;
     const world = r.world;
     if (!canFight(world, [origin[0], origin[2]], {})) return false;
-    const ground = world.heightAt(p.x, p.z);
-    const aim = [p.x, (v ? (v.y ?? ground) + 0.95 : ground + 1.22), p.z];
     const dx = aim[0] - origin[0], dy = aim[1] - origin[1], dz = aim[2] - origin[2];
     const d = hypot3(dx, dy, dz);
     const range = CHASE.shootRange[gun] ?? 40;
     if (d > range || d < 0.5) return false;
-    if (!this.clear(origin[0], origin[2], aim[0], aim[2])) return false;
     // Hold fire with a bystander or another officer close to the line.
     for (const q of this._civilians()) {
-      if (q.state === 'down' || q.state === 'gone') continue;
+      if (q.state === 'down' || q.state === 'gone' || q.id === id) continue;
       if (lineNear(origin, aim, q.x, q.z, 1.1)) return false;
     }
     for (const o of this.crews?.officers ?? []) if (!o.down && lineNear(origin, aim, o.x, o.z, 0.9) && hypot(o.x - origin[0], o.z - origin[2]) > 0.8) return false;
-    const speed = v ? Math.abs(v.speed) : hypot(r.avatar?.vx ?? 0, r.avatar?.vz ?? 0);
-    const sway = (CHASE.aimBase[gun] ?? 0.03) + d * 0.0008 + speed * 0.0032 + extraSway;
+    const a = r.avatar, speed = v ? Math.abs(v.speed) : hypot(a?.vx ?? 0, a?.vz ?? 0);
+    const wide = f.error(id, { dodging: !v && !!(a?.dodge || a?.slide), low: !v && a?.crouch > 0.5, hidden: !v && !!a?.cover, seen });
+    const sway = Math.min(0.2, ((CHASE.aimBase[gun] ?? 0.03) + d * 0.0008 + speed * 0.0032) * wide + extraSway);
     const dir = [dx / d, dy / d, dz / d];
-    const targets = this._targets(origin, range, v, ownCar);
-    const hits = fire(gun, origin, dir, world, targets, this.rng, { shooter: { x: origin[0], z: origin[2] }, sway });
+    const targets = this._targets(origin, range, v, ownCar, id);
+    const hits = fire(gun, origin, dir, world, targets, this.rng, { shooter: { x: origin[0], z: origin[2] }, sway })
+      .filter((h) => v || h.id !== r.playerId || this._open(origin, h.point));
     const first = hits.reduce((m, h) => (!m || h.distance < m.distance ? h : m), null);
     const end = first?.point ?? origin.map((o, k) => o + dir[k] * Math.min(range, r.solidAlong ? r.solidAlong(origin, dir, range) : range));
     r.combatFx?.shot({ weapon: gun, origin, dir, end, hits, time: r.time, local: false });
@@ -1178,13 +1225,55 @@ export class PoliceChase {
     return true;
   }
 
-  _targets(origin, range, v, ownCar) {
+  _targets(origin, range, v, ownCar, id = null) {
     const r = this.roam;
     const p = r.player;
-    const peds = this._civilians().filter((q) => !q.child);
-    const remote = v ? [] : [{ id: r.playerId, kind: 'player', x: p.x, y: r.world.heightAt(p.x, p.z), z: p.z, r: 0.33, h: 1.8 }];
-    return cmb.shotTargets({ peds, cars: r.systems.traffic?.cars ?? [], vehicles: v ? [v] : [], remote,
+    const peds = this._civilians().filter((q) => !q.child && q.id !== id);
+    const h = r.avatar ? bodyHeight(r.avatar) : 1.8;
+    const remote = v ? [] : [{ id: r.playerId, kind: 'player', x: p.x, y: finite(p.y) ? p.y : r.world.heightAt(p.x, p.z), z: p.z, r: 0.33, h }];
+    // Parked cars stop rounds too, but for the one the shooter leans over and the ones beside the player (_open knows their real shape).
+    const cars = v ? [v] : [];
+    for (const c of r.vehicles?.values?.() ?? []) {
+      const s = VEHICLES[c.kind];
+      if (c === v || c === ownCar || !s || Math.abs(c.x - origin[0]) > range || Math.abs(c.z - origin[2]) > range) continue;
+      const box = { x: c.x, z: c.z, heading: c.heading, length: s.length, width: s.width };
+      if (distToBox(box, origin[0], origin[2]) < 1.3 || distToBox(box, p.x, p.z) < 1.6) continue;
+      cars.push(c);
+    }
+    return cmb.shotTargets({ peds, cars: r.systems.traffic?.cars ?? [], vehicles: cars, remote,
       exclude: ownCar?.id ?? null, origin, range, heightAt: (x, z) => r.world.heightAt(x, z) });
+  }
+
+  /** My own rounds going past officers keep their heads down. */
+  _onMyFire(e) {
+    const w = WEAPONS[e?.weapon];
+    if (!w || w.melee || w.thrown || !Array.isArray(e.origin) || !Array.isArray(e.dir)) return;
+    for (const o of this.crews?.officers ?? []) {
+      if (o.down) continue;
+      const dx = o.x - e.origin[0], dz = o.z - e.origin[2], along = dx * e.dir[0] + dz * e.dir[2];
+      if (along < 2 || along > Math.min(w.range, 70) || Math.abs(dx * e.dir[2] - dz * e.dir[0]) > 1.3) continue;
+      this.fire.pin(o.id);
+    }
+  }
+
+  /** At five stars, someone who stays put behind their cover gets tear gas, with a shout first. */
+  _stepGas(dt, v) {
+    const r = this.roam, p = r.player, c = this.camp, G = CHASE.gas;
+    if (hypot(p.x - c.x, p.z - c.z) > G.still) { c.x = p.x; c.z = p.z; c.t = 0; }
+    c.t += dt;
+    if (this.stars < G.stars || v || p.mode !== 'foot' || !r.arms?.grenades || c.t < G.after || this.time - c.gasAt < G.every) return;
+    let best = null, bd = Infinity;
+    for (const o of this.crews?.officers ?? []) {
+      const d = hypot(o.x - p.x, o.z - p.z);
+      if (o.canShoot && !o.down && d > G.near && d < G.far && d < bd && this.clear(o.x, o.z, p.x, p.z)) { best = o; bd = d; }
+    }
+    if (!best || zoneWithin(r.world, p.x, p.z, WEAPONS.gas.radius + 4)) return; // never where it would drift onto school grounds
+    const a = lobAngle(bd - 1.5, GRENADE.speed, GRENADE.gravity);
+    if (a === null) return;
+    c.gasAt = this.time;
+    const from = [best.x, best.y + 1.75, best.z], flat = Math.cos(a - GRENADE.lob);
+    warnFrom(r, from, 'Gas! Move!');
+    r.arms.grenades.push(launch('gas', from, [((p.x - best.x) / bd) * flat, Math.sin(a - GRENADE.lob), ((p.z - best.z) / bd) * flat], { owner: 'police', id: r.arms.ids++ }));
   }
 
   _applyPoliceHit(h, origin, gun, v) {
@@ -1192,25 +1281,52 @@ export class PoliceChase {
     if (h.id == null) return;
     if (h.kind === 'player' && h.id === r.playerId) {
       r.hitEffects?.burst(h.point, origin, r.time, { weapon: gun, part: h.part, damage: h.damage });
-      r.damage(h.damage, 'shot', origin);
+      r.damage(dulled(h.damage, gun, h.part), 'shot', origin, { part: h.part, weapon: gun });
+      if (r.pedHits) recordHit(r.pedHits, 'local-avatar', h.part, origin, h.point, r.time);
     } else if (h.kind === 'vehicle' && v && h.id === v.id) {
       cmb.vehicleDamage(v, h.damage * 0.7);
       v.moved = true;
       // Rounds through the glass reach the people inside.
       if (h.part === 'glass') {
         r.hitEffects?.burst(h.point, origin, r.time, { weapon: gun, part: 'torso', damage: h.damage * 0.55 });
-        r.damage(h.damage * 0.55, 'shot', origin);
+        r.damage(dulled(h.damage, gun) * 0.55, 'shot', origin);
       }
     } else if (h.kind === 'ped' && r.systems.authority === 'host') {
-      const hp = cmb.pedDamage(r.pedHealth?.get(h.id) ?? cmb.PED_HEALTH, h.damage);
-      r.pedHealth?.set(h.id, hp.health);
-      r.systems.peds.hit(h.id, { from: [origin[0], origin[2]], force: hp.force, stagger: !hp.kill && (h.part === 'arm' || h.part === 'legs') });
       const body = r.systems.peds.peds.find((q) => q.id === h.id) ?? null;
+      const hp = cmb.pedDamage(r.pedHealth?.get(h.id) ?? cmb.PED_HEALTH, h.damage, { part: h.part, weapon: gun, speed: body?.speed });
+      r.pedHealth?.set(h.id, hp.health);
+      r.systems.peds.hit(h.id, { from: [origin[0], origin[2]], force: hp.force, stagger: hp.stagger });
       r.hitEffects?.burst(h.point, origin, r.time, { weapon: gun, part: h.part, damage: h.damage, body, intense: hp.kill });
     }
   }
 
   // ---------- arrests on foot ----------
+
+  /** The first officer or car to reach someone on foot tells them to stay where they are. */
+  _stepOrder(v) {
+    const r = this.roam, p = r.player, O = CHASE.order, now = r.time;
+    if (v || p.mode !== 'foot' || p.protected || this.stars > O.stars) { this.orderedAt = null; return; }
+    if (this.orderedAt != null && now - this.orderNear > O.again) this.orderedAt = null; // they got away: told again next time
+    let from = null;
+    for (const o of this.crews?.officers ?? []) if (!o.down && o.visible && o.state === 'engage' && Math.hypot(o.x - p.x, o.z - p.z) < O.near) { from = [o.x, o.y ?? p.y, o.z]; break; }
+    if (!from && r.arrest?.t > 0) {
+      let best = O.near;
+      for (const u of r.systems.police.units) { const c = u.vehicle, d = Math.hypot(c.x - p.x, c.z - p.z); if (u.suspectId === r.playerId && d < best) { best = d; from = [c.x, c.y ?? p.y, c.z]; } }
+    }
+    if (!from) return;
+    this.orderNear = now;
+    if (this.orderedAt == null) { this.orderedAt = now; warnFrom(r, from, 'Police! Stay where you are!'); }
+  }
+
+  /** How long a car has to hold someone before the arrest (wanted.js arrestStep), or none for its own times. */
+  arrestTerms() {
+    const r = this.roam;
+    return r.player.mode === 'foot' && this.stars > 0 && this.stars <= CHASE.order.stars ? CHASE.order : null;
+  }
+
+  /** Has someone on foot who was told to stay had their time? */
+  hadTime() { return this.stars > CHASE.order.stars || (this.orderedAt != null && this.roam.time - this.orderedAt >= CHASE.order.after); }
+
 
   _stepFootArrest(dt, v, speed) {
     const r = this.roam;
@@ -1224,7 +1340,7 @@ export class PoliceChase {
     }
     this.footArrest = holding ? this.footArrest + dt : 0;
     this.tackle = tackling ? this.tackle + dt : 0;
-    if (this.footArrest >= CHASE.footArrestHold || this.tackle >= CHASE.tackleHold) {
+    if ((this.footArrest >= CHASE.footArrestHold || this.tackle >= CHASE.tackleHold) && this.hadTime()) {
       this.footArrest = this.tackle = 0;
       r.bust();
     }
@@ -1332,7 +1448,7 @@ export class PoliceChase {
     out.length = 0;
     for (const o of this.crews?.officers ?? []) {
       if (o.down || !o.visible || o.id === 'officer:arrest') continue;
-      out.push({ id: o.id, kind: 'player', x: o.x, y: o.y, z: o.z, r: 0.33, h: o.kneel ? 1.25 : 1.8 });
+      out.push({ id: o.id, kind: 'player', x: o.x, y: o.y, z: o.z, r: 0.33, h: o.fell > 0 ? 0.6 : o.kneel ? 1.25 : 1.8 });
     }
     return out;
   }

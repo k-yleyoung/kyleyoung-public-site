@@ -20,7 +20,7 @@ import { VEHICLES, newVehicle, vehicleStep } from '../../public/golf/js/vehicle.
 import { parkedLock } from '../../public/golf/js/car-theft-rules.js';
 import { Roam } from '../../public/golf/js/roam.js';
 import { HomeLife } from '../../public/golf/js/home-life.js';
-import { HOME_ID, carHouse } from '../../public/golf/js/driveway-parking.js';
+import { HOME_ID, buckets, carHouse } from '../../public/golf/js/driveway-parking.js';
 import {
   ParkedFleet, sidewalkStrip, PLAIN, WAKE, WAKE_NOW, WAKE_BATCH, SLEEP, DRAW, LOT_ID, MARKED_ID, EDGE_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
   bodyDistance, bodiesOverlap, lotParking, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
@@ -93,25 +93,18 @@ test('drive and lot cars come at the captures\' densities, with stable unique id
 
 test('no parked car stands in a traffic lane, on a road or sidewalk, or on another car', () => {
   const lanes = buildLanes(course.roads, course.junctions);
-  const grid = new Map(), key = (x, z) => `${Math.floor(x / 50)},${Math.floor(z / 50)}`;
+  // Every square a lane's half width reaches holds its pieces, so a point asks only its own square.
+  const grid = buckets(10), half = LANE_W / 2;
   for (const l of lanes) for (let i = 0; i + 1 < l.pts.length; i++) {
     const [a, b] = [l.pts[i], l.pts[i + 1]];
-    for (const p of [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]) {
-      const k = key(...p);
-      if (!grid.has(k)) grid.set(k, new Set());
-      grid.get(k).add([a, b, Math.min(LANE_W, course.roads[l.segment].laneWidth ?? LANE_W) / 2]); // some downtown lanes are narrower
-    }
+    grid.add(Math.min(a[0], b[0]) - half, Math.min(a[1], b[1]) - half, Math.max(a[0], b[0]) + half, Math.max(a[1], b[1]) + half, [a, b, Math.min(LANE_W, course.roads[l.segment].laneWidth ?? LANE_W) / 2]); // some downtown lanes are narrower
   }
   const room = streetClearance(course.roads.filter((r) => !['footway', 'path', 'steps', 'cycleway'].includes(r.kind)));
   for (const v of cars) {
     for (const p of outline(v)) {
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-        for (const [a, b, half] of grid.get(`${Math.floor(p[0] / 50) + i},${Math.floor(p[1] / 50) + j}`) ?? []) {
-          // Residential streets have no parking lane: a car at the kerb stands in the edge of the traffic lane, as in
-          // the photos, and drivers ease round it (its own test below).
-          if (!isHomeKerb(v)) assert.ok(segDistance(p, a, b) >= half, `${v.id} in a lane`);
-        }
-      }
+      // Residential streets have no parking lane: a car at the kerb stands in the edge of the traffic lane, as in
+      // the photos, and drivers ease round it (its own test below).
+      if (!isHomeKerb(v)) for (const [a, b, own] of grid.at(...p)) assert.ok(segDistance(p, a, b) >= own, `${v.id} in a lane`);
       assert.notEqual(world.streetSurfaceAt(...p), SURFACE.BUILDING, v.id);
       // Lot cars keep off every carriageway and its kerb and sidewalk; drive cars stand on their drives.
       if (isLot(v)) assert.ok(room(...p) >= 0, `${v.id} on a street or sidewalk`);
@@ -150,13 +143,13 @@ test('a car at a residential kerb leaves the way past open: one side only, clear
 // The ambulance drives as a pickup (ems-system.js) with a wider body.
 test('the ambulance and the cab drive past every car at a residential kerb without touching it or stopping', () => {
   let passed = 0;
+  const streets = course.roads.filter((r) => r.kind === 'residential').map((r) => [r.pts, cumulative(r.pts)]);
   for (const c of fleet.inLane) {
     // The street it stands on, in its own direction of travel.
     let best = null;
-    for (const r of course.roads) {
-      if (r.kind !== 'residential') continue;
-      const at = project(r.pts, cumulative(r.pts), c.x, c.z);
-      if (at && (!best || at.d < best.d)) best = { d: at.d, s: at.s, pts: r.pts };
+    for (const [pts, along] of streets) {
+      const at = project(pts, along, c.x, c.z);
+      if (at && (!best || at.d < best.d)) best = { d: at.d, s: at.s, pts };
     }
     let raw = best.pts, s = best.s;
     const cum = cumulative(raw), a = pointAt(raw, cum, s - 1, [0, 0]), b = pointAt(raw, cum, s + 1, [0, 0]);
@@ -206,15 +199,20 @@ test('parked cars keep clear of hydrants, junctions, doors, the EMS bay, station
   const doors = course.buildings.filter((b) => Array.isArray(b.door)).map((b) => b.door);
   const stations = course.buildings.filter((b) => [104748739, 87529062].includes(b.id));
   assert.equal(stations.length, 2);
-  for (const v of cars) {
-    for (const h of hydrants) assert.ok(bodyDistance(v, h.x, h.z) >= FIXTURE_CLEAR.hydrant, `${v.id} at a hydrant`);
-    for (const it of items) if (FIXTURE_CLEAR[it.type] && Math.abs(it.x - v.x) < 8 && Math.abs(it.z - v.z) < 8) assert.ok(bodyDistance(v, it.x, it.z) >= FIXTURE_CLEAR[it.type], `${v.id} on a ${it.type}`);
-    for (const j of course.junctions) assert.ok(bodyDistance(v, j[0], j[1]) >= JUNCTION_CLEAR, `${v.id} in a junction`);
-    for (const p of [EMS.bay, [350.69, -885.47], course.spawn.pos, ...stops, ...stations.flatMap((b) => b.door ? [b.door] : b.poly)]) {
-      assert.ok(bodyDistance(v, p[0], p[1]) >= KEEP_CLEAR - 3, `${v.id} near ${p}`);
-    }
-    if (isLot(v)) for (const d of doors) if (Math.abs(d[0] - v.x) < 9 && Math.abs(d[1] - v.z) < 9) assert.ok(bodyDistance(v, d[0], d[1]) >= DOOR_CLEAR - 0.5, `${v.id} at a door`);
+  // Each thing with the room it needs, by place: every car asks for all that its body could come too close to.
+  const spots = buckets(16), body = Math.max(...cars.map((v) => Math.hypot(VEHICLES[v.kind].length, VEHICLES[v.kind].width) / 2));
+  const keep = (x, z, room, what, lot = false) => spots.add(x - room - body, z - room - body, x + room + body, z + room + body, { x, z, room, what, lot });
+  for (const it of items) if (FIXTURE_CLEAR[it.type]) keep(it.x, it.z, FIXTURE_CLEAR[it.type], it.type);
+  for (const j of course.junctions) keep(j[0], j[1], JUNCTION_CLEAR, 'junction');
+  for (const p of [EMS.bay, [350.69, -885.47], course.spawn.pos, ...stops, ...stations.flatMap((b) => b.door ? [b.door] : b.poly)]) keep(p[0], p[1], KEEP_CLEAR - 3, 'key place');
+  for (const d of doors) keep(d[0], d[1], DOOR_CLEAR - 0.5, 'door', true);
+  let asked = 0;
+  for (const v of cars) for (const s of spots.at(v.x, v.z)) {
+    if (s.lot && !isLot(v)) continue;
+    asked++;
+    assert.ok(bodyDistance(v, s.x, s.z) >= s.room, `${v.id} at ${s.what} ${s.x},${s.z}`);
   }
+  assert.ok(asked > cars.length / 4, `${asked} near`);
 });
 
 test('no post, trunk or wall reaches into a parked car: it stays where it stands when somebody gets in', () => {
@@ -320,8 +318,10 @@ test('the occupants\' cars on the player\'s own home stay away, every one of the
 test('a full lot wakes a few cars per frame, the nearest at once', () => {
   const h = spawn();
   const f = h.parkedFleet;
-  const count = (v, r) => f.all().filter((c) => Math.hypot(c.x - v.x, c.z - v.z) < r).length;
-  const v = f.all().filter(isLot).sort((a, b) => count(b, WAKE) - count(a, WAKE))[0];
+  const places = buckets(WAKE);
+  for (const c of f.all()) places.add(c.x, c.z, c.x, c.z, c);
+  const count = (v, r) => places.around(v.x, v.z, r).filter((c) => Math.hypot(c.x - v.x, c.z - v.z) < r).length;
+  const v = f.all().filter(isLot).map((c) => [count(c, WAKE), c]).sort((a, b) => b[0] - a[0])[0][1];
   f.update(v.x, v.z);
   const first = f.awake.size, near = count(v, WAKE_NOW), all = count(v, WAKE);
   assert.ok(all > near + 2 * WAKE_BATCH, `${near} near, ${all} in all`);
@@ -337,6 +337,7 @@ test('dormant cars draw in four instanced batches, one more where trucks stand, 
   const f = h.parkedFleet;
   const v = f.all()[0];
   settle(f, v.x, v.z);
+  f.show(); // as roam does each frame: the cars woken last leave the batches
   const batches = h.scene.children.filter((m) => m.isInstancedMesh && m.name.startsWith('parked-'));
   assert.deepEqual(batches.map((m) => m.name).sort(), ['parked-car', 'parked-pickup', 'parked-plain', 'parked-suv', 'parked-truck']);
   // A car woken after the batches were filled keeps its place there, shrunk to nothing.

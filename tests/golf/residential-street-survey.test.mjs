@@ -277,7 +277,8 @@ test('street views use the exchange facade and the mapped Locust workshop in bot
       const buffer = new GeoBuffer();
       const result = buildBuilding(buffer, building, { ground, lod });
       assert.deepEqual(result.warnings, [], `building ${id} at ${lod}`);
-      assert.ok(result.triangles > 10);
+      // From afar the yard building is the plain flat-roofed box of photo 0148: four walls and a roof are ten triangles.
+      assert.ok(result.triangles >= 10, `${id} at ${lod}: ${result.triangles}`);
       if (id !== 625987948) continue;
       assert.ok(result.bounds[0] > 58.8 && result.bounds[0] < 59.05);
       assert.ok(buffer.mat.includes(MAT.GLASS) && buffer.mat.includes(MAT.BRICK));

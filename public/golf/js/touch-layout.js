@@ -27,7 +27,7 @@ export const steersOnly = (scheme) => scheme === 'drive' || scheme === 'boat' ||
  * Is this button useful now?
  * @param {string} name one of TOUCH_BUTTONS
  * @param {{scheme: string, prompt?: string|null, beams?: boolean, turbo?: boolean, fire?: boolean, guns?: boolean,
- *   drawn?: boolean, canReload?: boolean, seatGun?: boolean, aiming?: boolean, emotes?: boolean}} s
+ *   drawn?: boolean, canReload?: boolean, seatGun?: boolean, aiming?: boolean, emotes?: boolean, block?: boolean}} s
  */
 export function buttonShown(name, s) {
   const walk = s.scheme === 'foot' || s.scheme === 'interior';
@@ -42,10 +42,10 @@ export function buttonShown(name, s) {
     case 'camera': return s.scheme === 'interior' || s.scheme === 'rider' || steersOnly(s.scheme);
     case 'beams': return s.scheme === 'drive' && !!s.beams;
     case 'fire': return walk ? !!s.fire : s.scheme === 'drive' && !!s.seatGun && !!s.aiming;
-    case 'aim': return walk ? !!s.fire && !!s.guns && !!s.drawn : s.scheme === 'drive' && !!s.seatGun;
+    case 'aim': return walk ? !!s.fire && (!!s.block || (!!s.guns && !!s.drawn)) : s.scheme === 'drive' && !!s.seatGun; // the block, with fists or a melee weapon
     case 'reload': return walk && !!s.fire && !!s.guns && !!s.drawn && !!s.canReload;
     case 'weapon': return walk && !!s.guns;
-    case 'emote': return s.scheme === 'foot' && !!s.emotes && !s.drawn; // in the place of Aim and Reload
+    case 'emote': return s.scheme === 'foot' && !!s.emotes && !s.drawn && !s.block; // in the place of Aim and Reload
     default: return false;
   }
 }

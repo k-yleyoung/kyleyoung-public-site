@@ -6,6 +6,7 @@ import { hasSunroof, ROOF_PANE, MIRROR_GLASS, LIVERY_WHITE } from './fleet-detai
 import { WHEEL_PART, WHEEL_STYLES, rimShade, wheelGeometryOf, wheelPaint } from './car-wheel.js';
 import { vehicleTrim, PUNCTURE } from './vehicle.js';
 import { brokenLampMask } from './vehicle-impact.js';
+import { LooseWheel } from './loose-wheels.js';
 import { modelSize } from './vehicle-variants.js';
 import { Exotics } from './exotics.js';
 import { buildPioneer, CrawlerTracks } from './vehicle-crawler.js';
@@ -774,6 +775,7 @@ export class VehicleViews {
     this.bodyRadius = 33;
     this.midRadius = 60;
     this.wheelRadius = 20;
+    this.groundAt = this.wallAt = null; // for wheels that have come off (roam.js)
     this.chassisBatches = [];
     this.detailWheels = new Map();
     this.group = new THREE.Group();
@@ -1064,7 +1066,7 @@ export class VehicleViews {
   #spin(state) {
     if (state.id === undefined || state.id === null) return null;
     let s = this.spins.get(state.id);
-    if (!s) { s = { wheel: 0, rear: 0, rotor: 0, seen: 0, lastSpeed: 0, lastSample: -1, brakeUntil: -1 }; this.spins.set(state.id, s); }
+    if (!s) { s = { wheel: 0, rear: 0, rotor: 0, seen: 0, lastSpeed: 0, lastSample: -1, brakeUntil: -1, seenAt: -1, pace: 0, wheels: 15, loose: undefined }; this.spins.set(state.id, s); }
     s.seen = this.frame;
     return s;
   }
@@ -1275,7 +1277,9 @@ export class VehicleViews {
       this._e.set(left ? roll : -roll, -angle + (left ? Math.PI : 0), 0, 'YXZ');
       this._q.setFromEuler(this._e);
       this._t.compose(this._p.set(w.x, w.y - PUNCTURE.drop * d, w.z), this._q, this._s.set(w.w * (1 + 0.08 * d), w.r, w.r));
-      wheels.setMatrixAt(j, this._m.multiplyMatrices(trailer ? back : axles, this._t));
+      if (flats && n < 4 && flat[n] > 1) this.#looseWheel(spin, n, trailer ? back : axles, w, heading, speed);
+      else this._m.multiplyMatrices(trailer ? back : axles, this._t);
+      wheels.setMatrixAt(j, this._m);
       const shade = v.wrecked ? .35 : detailed ? 1 : K.rimShade ??= rimShade(K.wheelStyle);
       rims[j * 3] = rims[j * 3 + 1] = rims[j * 3 + 2] = shade;
       if (d >= PUNCTURE.rim && scrape > 0.5 && this.sparkEmitCount < SPARK_EMIT_MAX) {
@@ -1285,6 +1289,12 @@ export class VehicleViews {
         this.sparkEmit[e + 3] = -fx * speed * 0.35; this.sparkEmit[e + 4] = -fz * speed * 0.35;
         this.sparkEmit[e + 5] = Math.min(90, 14 + 5 * scrape);
       }
+    }
+    if (spin) {
+      // What was on it in this picture and how fast it went, for a wheel that is gone in the next.
+      spin.seenAt = this.frame; spin.pace = speed;
+      spin.wheels = flats ? (flat[0] > 1 ? 0 : 1) | (flat[1] > 1 ? 0 : 2) | (flat[2] > 1 ? 0 : 4) | (flat[3] > 1 ? 0 : 8) : 15;
+      if (!flats && spin.loose) spin.loose = undefined;
     }
 
     const t = this.time;
@@ -1320,6 +1330,26 @@ export class VehicleViews {
       }
     }
 
+  }
+
+  /**
+   * A wheel that has come off: its place in the batch follows it down the road (loose-wheels.js), into `_m`. One that
+   * was gone before this car was first seen is not drawn.
+   */
+  #looseWheel(spin, n, axles, w, heading, speed) {
+    let loose = spin?.loose?.[n];
+    if (spin && !loose && spin.seenAt === this.frame - 1 && spin.wheels >> n & 1) {
+      const fx = Math.sin(heading), fz = -Math.cos(heading), side = Math.sign(w.x) || 1, out = side * (1.6 + Math.abs(speed) * .08);
+      this._p.set(w.x + side * w.w, w.y, w.z).applyMatrix4(axles);
+      const on = Math.max(5, Math.abs(spin.pace ?? speed)) * Math.sign(spin.pace || speed || 1);
+      loose = (spin.loose ??= [])[n] = new LooseWheel(this._p.x, this._p.y, this._p.z, fx * on * .8 - fz * out, 2.2, fz * on * .8 + fx * out, w.r, w.w, side);
+    }
+    if (!loose) { this._m.makeScale(0, 0, 0); return; }
+    loose.step(this.dt, this.groundAt, this.wallAt);
+    const left = loose.side < 0;
+    this._e.set(left ? loose.spin : -loose.spin, -loose.yaw + (left ? Math.PI : 0), left ? loose.lean : -loose.lean, 'YZX');
+    this._q.setFromEuler(this._e);
+    this._m.compose(this._p.set(loose.x, loose.y, loose.z), this._q, this._s.set(w.w, w.r, w.r));
   }
 
   /**
