@@ -497,6 +497,7 @@ export const CITY_MODULES = [
   './combat-driveby.js',
   './roam-core.js',
   './camera-occluders.js',
+  './camera-feel.js',
   './economy-view.js',
   './near-list.js',
   './first-tee-favor.js',

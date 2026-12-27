@@ -166,7 +166,8 @@ vec3 shafts(float z) {
   float glow = smoothstep(${SHAFT_CONE}, 1., phase) * (.12 + .88 * pow(phase, 10.));
   return uSunTint * (glow * sum / total * min(120., z * length(ray)) * uSun.w * .0054);
 }
-float blur(float z) { return clamp(uFocus.y * abs(1. - uFocus.x / max(z, .01)), 0., 1.) * 14. * uLens.w; }
+// A negative focus distance blurs only what is nearer than the focus (an aim, camera-feel.js).
+float blur(float z) { float d = 1. - abs(uFocus.x) / max(z, .01); return clamp(uFocus.y * (uFocus.x < 0. ? max(-d, 0.) : abs(d)), 0., 1.) * 14. * uLens.w; }
 void main() {
 #ifdef FXAA
   vec3 scene = gfxFxaa(tScene, vUv, uTexel);
@@ -215,6 +216,10 @@ void main() {
   vec3 hdr = acesInverse(scene) * uExposure;
   hdr += texture2D(tBloom, vUv).rgb * uBloom;
   vec3 c = grade(aces(hdr), vUv);
+  // Film grain last of all (gfx-post.js: this frame's seed in uTint.w, the strength in uTone.w), less in the highlights.
+  vec3 film = fract((gl_FragCoord.xyx + uTint.w * vec3(571.3, 829.7, 571.3)) * .1031);
+  film += dot(film, film.yzx + 33.33);
+  c += (fract((film.x + film.y) * film.z) - .5) * uTone.w * (2. - 1.4 * dot(c, vec3(.2126, .7152, .0722)));
   float dither = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))) - .5;
   gl_FragColor = vec4(c + dither / 255., 1.);
 }`;
@@ -364,7 +369,7 @@ export function webglPost(renderer, settings) {
       if (ao) u.uAoSize.value.set(ao.width, ao.height);
       u.uSunTint.value.copy(look.sunTint);
       u.uMotion.value = extras ? look.lens[1] : 0;
-      u.uFocus.value.set(focus.distance, focus.strength);
+      u.uFocus.value.set(focus.near ? -focus.distance : focus.distance, focus.strength);
       pass(focus.strength > 0 ? finalFocus : final, null);
       presented++;
     } finally {
@@ -379,9 +384,10 @@ export function webglPost(renderer, settings) {
     /** A device that can't keep up (display-quality.js) draws without shafts and motion blur; no program changes. */
     ease(rung) { extras = !(rung > 0); },
     /** Depth of field for cutscenes and the phone camera: focus distance in metres, strength 0 (off) to 1. */
-    setFocus(distance = 0, strength = 1) {
+    setFocus(distance = 0, strength = 1, near = false) {
       focus.distance = Number.isFinite(distance) && distance > 0 ? distance : 0;
       focus.strength = focus.distance ? Math.max(0, Math.min(1, strength ?? 0)) : 0;
+      focus.near = !!near; // only what is nearer than the focus (an aim)
     },
     dispose() {
       scene.dispose();
