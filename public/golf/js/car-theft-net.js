@@ -5,14 +5,15 @@
 // hotwired, sold to the chop shop (gone) or resprayed with new plates. A thief also sends the theft under way (which
 // car, which kind of theft, how far through it, which side), so everyone sees them kneel at the sill and hotwire it.
 // People are the host's (peds.js runs there): a guest's carjack victims, startled passers-by, neighbours and the
-// owner running out are asked of the host, which spawns them as peds and sends back the owners' fists.
+// owner running out are asked of the host, which spawns them as peds and sends back who is in a fight with whom.
 //
 // Wire (v 1):
 //   c: [[id, glassL 0..10, glassR 0..10, door bits, alarm age ds or -1, flags, colour?, plate?], ...]
 //      flags: 1 hotwired, 2 window broken, 4 gone (sold), 8 resprayed (colour and plate follow)
 //   j: [car id, plan, t cs, side, flags] the sender's theft in progress (flags 1 gun), or 0 when it ends
-//   o: [[ped id, fighting 0/1, cs since the last punch], ...] host: owners squaring up, for their guard and punches
-//   h: [player id, damage, x, z] host: an owner's punch landed on that player
+//   o: [[ped id, fighting 0/1, cs since their last blow began], ...] host: people in a fist fight (combat-foes.js)
+//   a: [[ped id, player id, 1 kneeling + 2 behind something], ...] host: people pointing a pistol at that player
+//   h: [player id, damage, x, z] host: one of their blows landed on that player
 //   q: [request, ...numbers] guest to host: people to spawn (see CarTheft.serve)
 import { BEATS } from './car-theft-rules.js';
 
@@ -80,10 +81,11 @@ export function unpackRequest(row) {
 }
 
 /** A whole message, rows trimmed to stay under the relay's size. */
-export function packMessage({ cars = [], job, owners = [], hit = null, requests = [] }) {
+export function packMessage({ cars = [], job, owners = [], guns = [], hit = null, requests = [] }) {
   const msg = { k: NET.kind, v: NET.version };
   if (job !== undefined) msg.j = job;
   if (owners.length) msg.o = owners.slice(0, 8);
+  if (guns.length) msg.a = guns.slice(0, 4);
   if (hit) msg.h = hit;
   if (requests.length) msg.q = requests.slice(0, 4);
   msg.c = [];
@@ -101,11 +103,14 @@ export function packMessage({ cars = [], job, owners = [], hit = null, requests 
 /** Validate a received message; null if it is not a version this client reads. */
 export function readMessage(msg) {
   if (!msg || typeof msg !== 'object' || msg.k !== NET.kind || msg.v !== NET.version) return null;
-  const out = { cars: [], job: undefined, owners: [], hit: null, requests: [] };
+  const out = { cars: [], job: undefined, owners: [], guns: [], hit: null, requests: [] };
   if (Array.isArray(msg.c)) for (const row of msg.c.slice(0, NET.rows)) { const c = unpackCar(row); if (c) out.cars.push(c); }
   if (msg.j !== undefined) { const j = unpackJob(msg.j); if (j !== null) out.job = j; }
   if (Array.isArray(msg.o)) {
     for (const o of msg.o.slice(0, 8)) if (Array.isArray(o) && o.length === 3 && int(o[0], 0, 2 ** 31 - 1) && int(o[1], 0, 1) && int(o[2], 0, 6000)) out.owners.push({ id: o[0], fight: !!o[1], since: o[2] / 100 });
+  }
+  if (Array.isArray(msg.a)) {
+    for (const a of msg.a.slice(0, 4)) if (Array.isArray(a) && a.length === 3 && int(a[0], 0, 2 ** 31 - 1) && typeof a[1] === 'string' && a[1].length <= 64 && int(a[2], 0, 3)) out.guns.push({ id: a[0], to: a[1], kneel: !!(a[2] & 1), hid: !!(a[2] & 2) });
   }
   if (Array.isArray(msg.h) && msg.h.length === 4 && typeof msg.h[0] === 'string' && msg.h[0].length <= 64 && int(msg.h[1], 1, 30) && num(msg.h[2]) && num(msg.h[3])) {
     out.hit = { to: msg.h[0], damage: msg.h[1], x: msg.h[2], z: msg.h[3] };
@@ -132,8 +137,11 @@ export class TheftNet {
     this.sentJob = false;
     /** @type {Map<string, {job: object, at: number}>} theft under way by remote player id */
     this.jobs = new Map();
-    /** @type {Map<number, {fight: boolean, at: number}>} owners squaring up, from the host */
+    /** @type {Map<number, {fight: boolean, at: number}>} people in a fist fight, from the host */
     this.fists = new Map();
+    /** @type {Map<number, {to: string, gun: string, kneel: boolean, hid: boolean, seen: number}>} people with a pistol out, from the host */
+    this.armed = new Map();
+    this.soon = false;
     this.roam.on?.('remote-theft', (e) => this.receive(e?.msg, e?.remote));
   }
 
@@ -155,7 +163,10 @@ export class TheftNet {
     return true;
   }
 
-  /** Host: an owner's punch landed on a remote player. */
+  /** Host: a blow has just begun; the player it is meant for should see it in time. */
+  nudge() { this.soon = true; }
+
+  /** Host: somebody's punch landed on a remote player. */
   punch(to, damage, x, z) {
     if (this.online) this.hit = [String(to), Math.round(damage), cm(x), cm(z)];
   }
@@ -168,7 +179,7 @@ export class TheftNet {
     this.jobIn -= dt;
     const job = t.netJob();
     const jobDue = job ? this.jobIn <= 0 : this.sentJob;
-    const hostOwners = this.roam.systems?.authority === 'host' ? t.netOwners() : [];
+    const foes = this.roam.systems?.authority === 'host' ? this.roam.foes : null, hostOwners = foes?.fistRows() ?? [], guns = foes?.gunRows() ?? [];
     if (this.refreshIn <= 0) {
       this.refreshIn = NET.refresh;
       // Late joiners: whatever this client did to cars lately.
@@ -176,14 +187,15 @@ export class TheftNet {
         .sort((a, b) => b.changed - a.changed).slice(0, NET.rows);
       for (const st of mine) this.dirty.add(st.id);
     }
-    const urgent = this.requests.length || this.hit;
+    const urgent = this.requests.length || this.hit || (this.soon && hostOwners.length);
+    this.soon = false;
     if (this.clock > 0 && !urgent) return;
-    if (!this.dirty.size && !jobDue && !urgent && !hostOwners.length) return;
-    if (!this.dirty.size && !jobDue && !urgent && this.clock > -0.7) return; // owners alone: a slower beat
+    if (!this.dirty.size && !jobDue && !urgent && !hostOwners.length && !guns.length) return;
+    if (!this.dirty.size && !jobDue && !urgent && this.clock > -0.7) return; // people in a fight alone: a slower beat
     this.clock = NET.period;
     const cars = [];
     for (const id of this.dirty) { const st = t.cars.get(id); if (st) cars.push(packCar(st, this.roam.time)); }
-    const msg = packMessage({ cars, job: jobDue ? (job ? packJob(job) : 0) : undefined, owners: hostOwners, hit: this.hit, requests: this.requests });
+    const msg = packMessage({ cars, job: jobDue ? (job ? packJob(job) : 0) : undefined, owners: hostOwners, guns, hit: this.hit, requests: this.requests });
     if (!this.roam.net.sendLiveEv(msg)) return;
     const sent = new Set((msg.c ?? []).map((row) => row[0]));
     for (const id of sent) this.dirty.delete(id);
@@ -200,7 +212,8 @@ export class TheftNet {
     if (msg.job === 0) this.jobs.delete(remote.id);
     else if (msg.job) this.jobs.set(remote.id, { job: msg.job, at: now - msg.job.t });
     for (const o of msg.owners) this.fists.set(o.id, { fight: o.fight, at: now - o.since, seen: now });
-    if (msg.hit && msg.hit.to === this.me) t.ownerHit(msg.hit.damage, msg.hit.x, msg.hit.z);
+    for (const a of msg.guns) this.armed.set(a.id, { to: a.to, gun: 'pistol', kneel: a.kneel, hid: a.hid, seen: now });
+    if (msg.hit && msg.hit.to === this.me) this.roam.foes?.hitMe(msg.hit.damage, msg.hit.x, msg.hit.z);
     if (this.roam.systems?.authority === 'host') for (const q of msg.requests) t.serve(q.kind, q.values, remote.id);
   }
 

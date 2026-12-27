@@ -46,6 +46,7 @@ const SOCKS = new THREE.Color(0xe4e2dc);
 const UPRIGHT = new Set(['idle', 'walk', 'chat', 'browse', 'watch-traffic']);
 const TAU = Math.PI * 2;
 
+const LOOSE = Object.freeze({ reloadProgress: 0, gun: null }); // a weapon at rest (partPose)
 const ARMORY_MODELS = [...Object.keys(ARMORY_STYLES), ...ARMORY_PART_KEYS]; // guns, then their moving parts (slides, bolts, magazines)
 const NO_PARTS = [];
 const BODY_ATTRS = ['aBody', 'aCloth'];
@@ -1253,6 +1254,22 @@ export class People {
   /** this._ratio = a / b per channel (linear), for regions drawn in another colour. */
   #ratio(a, b) {
     this._ratio.setRGB(a.r / Math.max(b.r, .004), a.g / Math.max(b.g, .004), a.b / Math.max(b.b, .004));
+  }
+
+  /** A weapon nobody holds, drawn with the held ones: lying at (x, y, z), turned about the vertical, rolled onto its side. */
+  looseWeapon(id, x, y, z, turn = 0, roll = Math.PI / 2) {
+    const mesh = this.parts[id];
+    if (!mesh || !Object.hasOwn(this.n, id) || this.n[id] >= mesh.instanceMatrix.count) return;
+    (this._looseTurn ??= new THREE.Euler()).set(Math.PI / 2, turn, roll, 'YXZ');
+    this._q.setFromEuler(this._looseTurn);
+    mesh.setColorAt(this.n[id], this._c.setRGB(1, 1, 1));
+    mesh.setMatrixAt(this.n[id]++, this._tmp.compose(this._p.set(x, y, z), this._q, this._s.set(1, 1, 1)));
+    for (const part of ARMORY_PARTS[id] ?? NO_PARTS) {
+      const offset = partPose(part, LOOSE, this._tmp2);
+      if (!offset) continue;
+      this.parts[part.key].setColorAt(this.n[part.key], this._c.setRGB(1, 1, 1));
+      this.parts[part.key].setMatrixAt(this.n[part.key]++, this._lower.multiplyMatrices(this._tmp, offset));
+    }
   }
 
   /** Finish the frame: set instance counts and flag the buffers for upload. */
