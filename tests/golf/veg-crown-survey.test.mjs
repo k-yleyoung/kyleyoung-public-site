@@ -4,10 +4,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
-import { crownStart, residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
+import { crownStart, grownTree, residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
 import { CROWN_REACH, MEASURED_REACH, ROADSIDE_UNKNOWN, SURVEYED_POLES, WALL_RETURNS, WOODS_GAPS, trueCrowns } from '../../public/golf/js/veg-crown-survey.js';
-import { EVERGREENS, FALSE_RETURNS, LEAF_DROPPERS, MISSED_CROWNS } from '../../public/golf/js/veg-survey-check.js';
+import { EVERGREENS, FALSE_RETURNS, LEAF_DROPPERS, MISSED_CROWNS, PHOTO_THICKETS, THICKET_REACH } from '../../public/golf/js/veg-survey-check.js';
 
+const { groundContext } = await import('../../public/golf/js/grass.js');
+const { thicketChunk } = await import('../../public/golf/js/veg-hedges.js');
 const { crownFoot, leafAlbedo, woodsGrid } = await import('../../public/golf/js/veg-trees.js');
 const { SPECIES } = await import('../../public/golf/js/veg-species.js');
 const { Color } = await import('three');
@@ -170,4 +172,27 @@ test('tall town trees fork low, woods hang to the ground, and no leaf is greener
   assert.ok(!woodsGrid(grove, () => ({ town: true }))(8, 8));
   assert.ok(!woodsGrid(grove, () => ({ town: false }))(80, 80));
   for (const c of [0x46692f, 0x4c7a33, 0x3f6630, 0x637f46]) { const { r, g } = leafAlbedo(new Color(c)); assert.ok(g / r < 1.42, c.toString(16) + ' ' + g / r); }
+});
+
+test('survey trees are drawn as tall and wide as six summers made them, trees sized from a photo as they are', () => {
+  const small = grownTree(7, 5, 1.5, 0), tall = grownTree(7, 18, 5, 0), fir = grownTree(7, 18, 5, 1);
+  assert.ok(small.h > 5.5 && small.h < 6.4 && small.r > 1.5 && small.r < 2.1);
+  assert.ok(Math.abs(tall.h - 19.4) < 1e-9 && Math.abs(tall.r - 5.85) < 1e-9 && fir.r < tall.r);
+  const fit = { height: 18, radius: 5, major: 6, minor: 4, angle: .3, base: 5 }, grown = grownTree(7, 18, 5, 0, fit).fit;
+  assert.ok(Math.abs(grown.major / grown.minor - 1.5) < 1e-9 && grown.major > 6 && grown.angle === .3 && grown.base === 5);
+  assert.deepEqual(grownTree(0x50000001, 9, 3, 0), { h: 9, r: 3, fit: null });
+  assert.equal(grownTree(7, 9, 3, 0, { colour: 0x553344 }).h, 9);
+});
+
+test('the photographed thickets close under their own trees and stay off paving', () => {
+  const ctx = groundContext(after), chunk = 32; let grown = 0;
+  assert.equal(at(PHOTO_THICKETS, 2).size * 2, PHOTO_THICKETS.length);
+  for (let i = 0; i < PHOTO_THICKETS.length; i += 2) {
+    const x = PHOTO_THICKETS[i], z = PHOTO_THICKETS[i + 1];
+    assert.ok(after.treesNear(x, z, THICKET_REACH).length > 0, `${x},${z} has no trees`);
+    const clumps = thicketChunk(after, ctx, Math.floor(x / chunk), Math.floor(z / chunk));
+    for (let k = 0; k < clumps.length; k += 5) assert.ok([SURFACE.ROUGH, SURFACE.OB].includes(after.streetSurfaceAt(clumps[k], clumps[k + 1])), `${x},${z}`);
+    if (clumps.length) grown++;
+  }
+  assert.ok(grown > PHOTO_THICKETS.length / 2 * .9, `${grown} plots closed`);
 });

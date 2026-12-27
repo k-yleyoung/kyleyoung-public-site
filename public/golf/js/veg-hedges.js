@@ -11,6 +11,7 @@ import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { ATMOSPHERE_GLSL, GROUND_AMBIENT, GROUND_SUN, sunDirection } from './terrain.js';
 import { VEG_SEASON_GLSL } from './veg-uniforms.js';
 import { SURFACE } from './config.js';
+import { PHOTO_THICKETS, THICKET_REACH } from './veg-survey-check.js';
 
 const LEAF_MAT = 19;   // houses.js MAT.LEAF
 const RANGE = 46;      // metres of leafy hedges around the camera
@@ -304,6 +305,15 @@ function brushGeometry() {
   return g;
 }
 
+/** A grove whose floor a street photo shows closed, however near the houses are. */
+function overgrown(x, z) {
+  for (let i = 0; i < PHOTO_THICKETS.length; i += 2) {
+    const dx = PHOTO_THICKETS[i] - x, dz = PHOTO_THICKETS[i + 1] - z;
+    if (dx * dx + dz * dz < THICKET_REACH ** 2) return true;
+  }
+  return false;
+}
+
 /**
  * Where undergrowth grows in one chunk: a flat array of [x, z, width, height, seed] per clump.
  * `ctx` is grass.js groundContext; `wooded(x, z)` (optional) is true under woodland and
@@ -331,8 +341,9 @@ export function thicketChunk(world, ctx, ci, cj, { wooded = null, skip = null, e
     if (eligible.has(n)) return eligible.get(n);
     const x = t[n * 5], z = t[n * 5 + 1];
     const house = ctx.building(x, z);
-    let ok = house > 28 && !ctx.managed(x, z) && open(x, z, 3) && ctx.houses(x, z, 100) <= 2;
-    if (ok) {
+    const seen = overgrown(x, z);
+    let ok = seen ? house > 3 && open(x, z, 3) : house > 28 && !ctx.managed(x, z) && open(x, z, 3) && ctx.houses(x, z, 100) <= 2;
+    if (ok && !seen) {
       const close = world.treesNear?.(x, z, 14) ?? [];
       ok = close.length >= 3 || (close.length >= 2 && ctx.water(x, z) < 12);
     }

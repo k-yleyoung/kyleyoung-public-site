@@ -194,8 +194,9 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   const condemned = spots(FALSE_RETURNS), evergreen = spots(EVERGREENS);
   let cleared = 0, green = 0;
   for (const [k,[x,z,h,r]] of [...rows]) {
+    if (lists.has(k)) continue; // a photo module has settled this one, below
     const spot = Math.floor(x)+','+Math.floor(z), t = standing.get(k);
-    if (condemned.has(spot) && !lists.has(k)) { assert.equal(t,undefined,k+' is on the list and still stands'); cleared++; }
+    if (condemned.has(spot)) { assert.equal(t,undefined,k+' is on the list and still stands'); cleared++; }
     else if (evergreen.has(spot) && t?.[4]>.5) { assert.ok(Math.abs(t[2]-h)<.05 && Math.abs(t[3]-r)<.05,k+' changed its size'); green++; }
     else continue;
     rows.delete(k);
