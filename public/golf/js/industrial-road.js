@@ -14,12 +14,16 @@ const sites = new Map([
 ]);
 // These were mapped as houses, including residential windows and doors on
 // the corrugated circular walls. Keep the actual 19-point collision rings.
-const bins = new Set([836831201,286887748,639680210,1058533416,135454654,
-  376918877,561283787,947729457,259924903,533006134,684078752,509289731]);
+// Bins: centre, eave and cone peak above the yard. The 2020 laser scan has the whole yard about 4.7 m east of the mapped rings, which
+// reached onto Harvester Road; 70 to 79 % of each roof's returns lie within 15 cm of the fitted cone.
+const bins = new Map([[509289731,[938.97,3296.47,7.78,10.71]],[684078752,[948.67,3296.23,7.94,10.53]],
+  [533006134,[958.37,3295.99,7.8,10.64]],[259924903,[968.07,3295.85,7.81,10.64]],[947729457,[977.77,3295.51,7.82,10.49]],
+  [561283787,[987.57,3295.37,7.78,10.66]],[376918877,[997.26,3295.13,7.82,10.67]],[836831201,[938.95,3315.72,7.87,10.49]],
+  [286887748,[948.75,3315.55,7.81,10.44]],[639680210,[977.95,3314.93,7.81,10.68]],[1058533416,[987.65,3314.8,7.9,10.52]],
+  [135454654,[997.45,3314.46,7.89,10.74]]]);
 
-// Their outlines were traced on the caps, which lean west in the aerial. The laser scan has all twelve 4 to 5.5 m further
-// east, and the first two clear of Harvester Road (22 December 2026).
-const BINS_EAST = 4.7;
+// End bins with a downspout: the side it stands on.
+const SPOUTS = new Map([[509289731,[-.88,.47]],[836831201,[-.76,-.65]],[376918877,[.94,.34]],[135454654,[.79,-.61]]]);
 
 const parked = [
   [991.4,3353.1,0,2,0x92989c], [987.8,3353.3,3.12,1,0xeeeeec],
@@ -56,7 +60,7 @@ function aprons() {
     [930,3350.8],[942.5,3350.4]]);
   add([[930.3,3387.7],[990,3387],[990.2,3398.7],[968,3399],[968,3403.3],
     [941,3403.3],[940.9,3398],[930.3,3398.2]],'gravel','#baae99');
-  add([[930.2,3289],[1003.5,3286],[1004,3318.8],[930.2,3321]],'gravel','#b5afa0');
+  add([[928.2,3289],[998,3286],[998.6,3318.8],[929,3321]],'gravel','#b5afa0');
   // Gravel truck court, innermost loading dock, brick office parking bays.
   add([[1013.6,3319],[1065,3318.5],[1065,3356.7],[1080.6,3356.5],[1081,3373.7],
     [1032,3374.7],[1032,3367.8],[1025.4,3368],[1014,3364]],'gravel','#c6bba7');
@@ -76,13 +80,18 @@ function aprons() {
 export function fitIndustrialRoad(course, land, contains) {
   if (course.origin?.zone!==15 || !course.buildings.some(b=>b.id===114964599 && !b.industrialSite &&
       b.poly.length===4 && b.poly[0][0]===995.79)) return;
+  const moved=[];
   course.buildings.forEach((b,i)=>{
     const fit=sites.get(b.id);
     if (!fit && !bins.has(b.id)) return;
-    const [model,ref,height,ridge]=fit ?? ['bin',1845,8.65,10.79];
+    const [x,z,eave,peak]=bins.get(b.id) ?? [], [model,ref,height,ridge]=fit ?? ['bin',5353,eave,peak];
     const roof=model==='bin'?'cone':ridge>height && model!=='foods' && model!=='gloves'?'gable':'flat';
     const {roofParts,workshop,...source}=b;
-    if (model==='bin') source.poly=b.poly.map(([x,z])=>[x+BINS_EAST,z]);
+    if(!fit){
+      const mean=k=>b.poly.reduce((sum,p)=>sum+p[k],0)/b.poly.length, [dx,dz]=[x-mean(0),z-mean(1)], old=b.poly;
+      source.poly=old.map(p=>[+(p[0]+dx).toFixed(2),+(p[1]+dz).toFixed(2)]);
+      moved.push([old,source.poly]);
+    }
     course.buildings[i]={...source,kind:'industrial',industrialSite:{model,ref},height,ridge,front:Math.PI,
       roof,storeys:1,style:{...b.style,form:'commercial',wall:'metal',roofMaterial:'metal',metalPanelWidth:.32,roof}};
   });
@@ -91,6 +100,20 @@ export function fitIndustrialRoad(course, land, contains) {
   course.features={...course.features,surveyedPavement:[...(course.features?.surveyedPavement??[]),...aprons()]};
   course.parked=[...(course.parked??[]),...parked.map(p=>p.slice())];
   fitHarvester(course);
+  // The ground under the bins that moved: the road's edge and the yard come back where they stood.
+  if(land&&contains&&moved.length){
+    const {x0,z0,w,h,cell}=course.surface;
+    const stamp=(poly,value)=>{
+      const [xs,zs]=[0,1].map(k=>poly.map(p=>p[k]));
+      for(let j=Math.max(0,Math.floor((Math.min(...zs)-z0)/cell));j<Math.min(h,Math.ceil((Math.max(...zs)-z0)/cell));j++)
+        for(let i=Math.max(0,Math.floor((Math.min(...xs)-x0)/cell));i<Math.min(w,Math.ceil((Math.max(...xs)-x0)/cell));i++) {
+          const x=x0+(i+.5)*cell;
+          if(contains(x,z0+(j+.5)*cell,poly))land[j*w+i]=value(x);
+        }
+    };
+    for(const [old] of moved)stamp(old,x=>x<929.8?SURFACE.ROAD:SURFACE.ROUGH);
+    for(const [,poly] of moved)stamp(poly,()=>SURFACE.BUILDING);
+  }
   // Standing box trailer on the back edge of the gravel court (0522).
   // Include its footprint in the land mask, like the Green Street container.
   if (!land || !contains || course.buildings.some(b=>b.id===810000034)) return;
@@ -343,7 +366,7 @@ function metalShop({W,b,M,detail,paint,base,cx,cz,fill,P,wall,grade,beam,steel,z
 // warehouse (0525, 1845). Heights of the two heads follow local roof returns.
 function grainBin({W,b,M,detail,paint,base,cx,cz,fill,P,grade,beam,steel,zinc,pad}) {
   const y=grade(cx,cz), top=y+b.height, cap=y+b.ridge, r=4.76;
-  const bright=paint('#c5ced0'), shadow=paint('#808e92');
+  const bright=paint('#a4aeb5'), shadow=paint('#8a969c'), cone=paint('#c6cac8'), rusty=paint('#b7a090'), blue=paint('#8fb4d2'), legGrey=paint('#6c757a'), lattice=paint('#92877e');
   const count=detail?32:16;
   const polar=(i,r,h)=>P(cx+r*Math.sin(i*2*Math.PI/count),h,cz+r*Math.cos(i*2*Math.PI/count));
   function strip(y0,y1,r0,r1,col,m=M.PLAIN) {
@@ -355,7 +378,7 @@ function grainBin({W,b,M,detail,paint,base,cx,cz,fill,P,grade,beam,steel,zinc,pa
   }
   strip(base,y+.39,r+.037,r+.037,pad,M.CONCRETE);
   strip(y+.39,top,r,r,bright,M.ROLL_UP);
-  strip(top,cap,r+.12,.54,bright,M.METALROOF);
+  strip(top,cap,r+.12,.54,cone,M.METALROOF);
   strip(cap,cap+.3,.55,.54,shadow);
   strip(cap+.3,cap+.47,.61,0,bright);
   if (detail) {
@@ -365,20 +388,32 @@ function grainBin({W,b,M,detail,paint,base,cx,cz,fill,P,grade,beam,steel,zinc,pa
       fill(cx+r*s,cz+r*c,y+.34,.073,.073,top-y-.34,zinc);
       beam([cx+(r+.11)*s,top+.04,cz+(r+.11)*c],[cx+.54*s,cap+.05,cz+.54*c],.063,zinc);
     }
-    if(cx>990+BINS_EAST||cx<939+BINS_EAST) {
-      const x=cx+Math.sign(cx-965)*(r+.105);
-      for(const u of [-.26,.26])fill(x,cz+u,y+.5,.06,.06,8.69,steel);
-      for(let j=0;j<26;j++)fill(x,cz+.005,y+.64+j*.335,.054,.57,.039,steel);
+    if(SPOUTS.has(b.id)) {
+      // Lattice support under the walkway's end, on the row's outer corner.
+      const x=cx+Math.sign(cx-968)*(r+.95)*.86, z=cz+Math.sign(cz-3305)*(r+.95)*.55, foot=[[-.6,-.6],[.6,-.6],[.6,.6],[-.6,.6]];
+      for(const [u,v] of foot)fill(x+u,z+v,y-.2,.09,.09,11.9,lattice);
+      for(let k=0;k<5;k++)foot.forEach(([u,v],i)=>{
+        const [m,n]=foot[(i+1)%4], h=y+.2+2.3*k;
+        beam([x+u,h,z+v],[x+m,h+2.3,z+n],.05,lattice);
+      });
     }
   }
-  if (b.id!==947729457) return .31;
   // Map increments in world coordinates so the irregular bin bearings do
   // not rotate the walkways away from the other bin centres.
   function at(x,h,z) {
-    const [u,v]=W.fr.toLocal(x+BINS_EAST,z);
+    const [u,v]=W.fr.toLocal(x,z);
     return [u+cx,y+h,v+cz];
   }
   const line=(a,b,width,c)=>beam(at(...a),at(...b),width,c);
+  // The four end bins: a pale blue downspout on the outside and rust running down some roof sheets (5019, 5314, 5353).
+  const spout=SPOUTS.get(b.id);
+  if(spout){
+    const [x,z]=bins.get(b.id), [dx,dz]=spout, p=(d,h)=>[x+dx*d,h,z+dz*d];
+    line(p(r+.3,.9),p(r+.3,b.height+.5),.27,blue);line(p(r+.3,b.height+.5),p(r-1.9,b.ridge+.6),.27,blue);
+  }
+  if(detail&&spout)for(const i of [1,4,5,9,14,20,21,27])
+    W.face([polar(i+.15,r+.05,top+.05),polar(i+.85,r+.05,top+.05),polar(i+.6,2,top+(cap-top)*.6+.05),polar(i+.4,2,top+(cap-top)*.6+.05)],rusty,M.METALROOF,[[0,0],[1,0],[1,1],[0,1]]);
+  if (b.id!==947729457) return .31;
   function walk(x,z,x1,z1,h) {
     const n=Math.ceil(Math.hypot(x1-x,z1-z)/2.24), yaw=Math.atan2(z1-z,x1-x);
     const point=(t,k,u)=>[x+(x1-x)*t-Math.sin(yaw)*u,h+k,z+(z1-z)*t+Math.cos(yaw)*u];
@@ -392,20 +427,22 @@ function grainBin({W,b,M,detail,paint,base,cx,cz,fill,P,grade,beam,steel,zinc,pa
       }
     }
   }
-  for(const [x,z,h] of [[972.5,3295.6,20.3],[965.4,3313.7,16.1]]) {
+  // The leg stands clear of the row; the mill tower south of it is an added building of grain-yards.js.
+  for(const [x,z,h] of [[972.8,3299.5,20.3]]) {
     const [u,,v]=at(x,0,z);
-    if(x<970)fill(u,v,base,2.06,2.05,12+y-base,zinc,M.METAL);
-    fill(u,v,y+10.38,1.46,1.56,h-10.38,shadow,M.METAL);
-    fill(u,v,y+h-1,2.65,2.9,1.32,bright,M.METAL);
-    fill(u,v,y+h+.27,2.95,3.1,.11,steel);
+    for(const o of [-.38,.38])fill(u+o,v,base,.44,.5,y+h-base,legGrey,M.METAL);
+    fill(u,v,y+h-1,1.7,1.3,1.5,legGrey,M.METAL);
+    for(const k of [9.4,14.6,h-1.4])fill(u,v,y+k,2.7,2.5,.1,steel);
     for(const dir of [-1,1]) {
-      line([x,h-1,z],[x+dir*11.5,11,z],.2,steel);
-      line([x,h-.5,z],[dir<0?934:992,11.55,z],.082,steel);
+      line([x,h-1,z],[x+dir*11.5,11,3295.8],.2,steel);
+      line([x,h-.5,z],[dir<0?939:997.3,11.55,3295.8],.082,steel);
+      line([x,h-1,z],[x+dir*13,11,3315],.2,steel);
     }
   }
-  walk(933.6,3296,992.6,3295,11.7);
-  walk(933.7,3315.2,993.4,3314,11.7);
-  walk(972.5,3295.6,965.4,3313.7,14.4);
+  walk(938.7,3296.5,997.5,3295.1,11.7);
+  walk(938.7,3315.7,960.1,3315.3,11.7);
+  walk(973,3315,997.7,3314.5,11.7);
+  walk(972.8,3298.6,968.6,3309.6,12.6);
   return 37;
 }
 

@@ -17,16 +17,19 @@ export function hospitalLink() {
   return { floorAt: [350, -842], step: .04, groups: [both, near].map(g => g.data()) };
 }
 
-/** Long flat-roofed brown-brick shop building; its only openings toward Fair and Springhill are pairs of dark slots. */
+/** Long flat-roofed brown-brick shop building; its only openings toward Fair and Springhill are three pairs of dark slots in the southern half (5371,
+ * 5372, 5095); the northern half has a vent hood and a boarded service pen (6103). The south-west wing is grey ribbed steel with open bays (6118). */
 export function technicalSchool(b) {
-  const both = group(), near = group({ near: true }), brick = '#8b6c58', p = b.poly, cap = '#a9b3b8';
+  const both = group(), near = group({ near: true }), brick = '#7b5f50', steel = '#aaa69b', p = b.poly, cap = '#a9b3b8';
   both.prism(p, -2.6, 4.4, brick, 'BRICK', { topColour: '#d5d5cf', topMat: 'MEMBRANE' });
   const wall = (i, j) => frame(p[i], p[j]);
   p.forEach((_, i) => { const f = wall((i + 1) % p.length, i); near.box(f, -.05, 4.22, f.L + .1, .24, .1, .14, cap, 'METAL', { bottom: true }); });
   const slot = (f, u, w) => { near.box(f, u - .07, -.05, w + .14, 2.8, .05, .05, '#4a4541', 'METAL', { top: false }).quad(f, u, .02, w, 2.66, .06, glass(.12), 'GLASS'); };
   const east = wall(2, 1), north = wall(1, 0), south = wall(4, 3), west = wall(0, 9);
-  for (const u of [7.5, 29.9, 52.1, 74.4]) { slot(east, u, 1.25); slot(east, u + 1.9, 1.25); }
-  for (const u of [14, 38]) { slot(east, u + 48, 1.25); }
+  for (const u of [7.5, 29.9, 52.1]) { slot(east, u, 1.25); slot(east, u + 1.6, 1.25); }
+  // The coping steps at a pale panel over the boarded pen; further north a conduit box and a white vent hood.
+  near.quad(east, 63.3, 2.9, 1.9, 1.3, .04, '#d3d6d6', 'METAL').box(east, 62.6, -.3, 4.3, 2.3, 3, 3, '#8f8576', 'WOOD', { top: false }).quad(east, 62.75, .5, 1.7, 1.2, 3.03, '#dcdcd6');
+  near.box(east, 71.5, 3.2, .75, .5, .2, .2, '#3c3a38').box(east, 71.85, 1.1, .06, 2.1, .05, .05, '#8d9091', 'PLAIN', { top: false }).box(east, 71.75, .85, .26, .35, .1, .1, '#8d9091').box(east, 81.9, 2.75, 1.9, .95, .7, .7, '#d9dbd8', 'METAL', { bottom: true });
   // Yard side: a roll-up shop door and a man door (5132); service court to the south.
   near.quad(north, 32, -.1, 4.6, 3.5, .05, '#4d5153', 'ROLL_UP').quad(north, 39.4, 0, 1.05, 2.15, .05, '#dfe2df', 'DOOR').box(north, 12, 4.4, 2.4, 1.05, -2, 2, '#b9bcb8', 'METAL', { back: true }).quad(south, 3, -.1, 3.6, 3.2, .05, '#c9ccc8', 'ROLL_UP');
   // Street entry at the mapped door: glazed doors under a flat canopy, the school's name beside them.
@@ -34,7 +37,14 @@ export function technicalSchool(b) {
   near.box(west, u - 2.2, 2.75, 4.4, .3, 1.9, 1.95, cap, 'METAL', { bottom: true }); for (const s of [-2, 1.85]) near.box(west, u + s, -.3, .15, 3.05, 1.8, .15, '#8d9396', 'METAL', { back: true });
   near.quad(west, u - 1.35, 0, 2.7, 2.6, .05, '#d9dcda').quad(west, u - 1.25, .06, 1.2, 2.45, .065, glass(.25), 'GLASS').quad(west, u + .05, .06, 1.2, 2.45, .065, glass(.25), 'GLASS');
   near.label(west, u + 3.2, 3.05, 10.4, .55, .05, 'GRAND RIVER TECHNICAL SCHOOL', '#ece9e1');
-  for (let v = 5; v < west.L - 6; v += 11.5) if (Math.abs(v - u) > 5) { slot(west, v, 1.25); slot(west, v + 1.9, 1.25); }
+  for (let v = 5; v < 36; v += 11.5) { slot(west, v, 1.25); slot(west, v + 1.9, 1.25); }
+  // The steel wing, a little higher than the brick, with three open bays on its yard side.
+  const end = wall(9, 8), court = wall(7, 6), lobby = wall(5, 4);
+  both.quad(west, 38, -2.6, west.L - 38, 7.7, .03, steel, 'METAL').quad(end, 0, -2.6, end.L, 7.7, .03, steel, 'METAL').box(west, 38, 5.02, west.L - 38, .16, .12, .2, '#d9dad6', 'METAL').box(end, 0, 5.02, end.L, .16, .12, .2, '#d9dad6', 'METAL');
+  for (const [a, w] of [[48.2, 4], [64.8, 4.3], [80, 3.4]]) near.box(west, a - .15, -2.5, w + .3, 5.95, .06, .06, '#6f6c65', 'METAL', { top: false }).quad(west, a, -2.5, w, 5.8, .07, '#26282a');
+  // The court on the south side: glass doors under a white canopy, one window, and the lobby's deep white canopy over a pale wall.
+  near.box(court, 5.4, 2.6, 4.3, 1.3, 1.2, 1.2, '#dfe0dc', 'METAL', { bottom: true }).quad(court, 6.2, -.3, 2, 2.75, .05, '#d5d8d6').quad(court, 6.3, -.2, .85, 2.55, .06, glass(.28), 'GLASS').quad(court, 7.25, -.2, .85, 2.55, .06, glass(.34), 'GLASS').box(court, 15.3, .75, 1.3, 1.9, .05, .05, '#5d4a40', 'PLAIN', { top: false }).quad(court, 15.38, .83, 1.14, 1.74, .06, glass(.3), 'GLASS');
+  near.box(lobby, -2.4, 2.95, 11, .9, 1.5, 1.5, '#e4e5e1', 'METAL', { bottom: true }).quad(lobby, .4, -.4, 8, 3.35, .05, '#c9c5bb', 'METAL');
   return { floorAt: [b.door[0], b.door[1]], step: .1, groups: [both, near].map(g => g.data()) };
 }
 

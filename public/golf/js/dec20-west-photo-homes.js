@@ -71,13 +71,13 @@ dwSurvey('Cooper Street', [-297.21, 1460.63], [
   // metal railings, steps and a white storm door; two sashes on the long
   // west wall and the next one at the back (394, 391).
   [478166884, [394, 391], {
-    style: dwSiding('#eeeeea', '#5f6266'),
+    style: dwSiding('#eeeeea', '#a4a39e'),
     fit: { ...dwBase('block', '#9a968e', .45), parts: [
       dwPart('gable', [-283.0, 1437.975], 10.61, 5.2, 0, 237.98, 2.9, 5.2),
       dwPart('gable', [-277.2, 1437.975], 6.47, 10.61, 1.5708, 237.98, 2.7, 4.7)] },
     add: [{ ...dwSash(.19, 1.25, '#4b5560', .95, 1.3), panes: [2, 2] }, dwVent(.2, 3.95, 'front', .4, .35),
       dwPorch(.41, .78, 1.7, 'shed', 2, { colour: dwWhite, postWidth: .14, railing: [0, .72], railPattern: 'open',
-        balusterColour: '#232325', stepRailColour: '#232325', roofRise: .2, roofColour: '#5f6266', concreteColour: '#a4a098', stepAt: .7 }),
+        balusterColour: '#232325', stepRailColour: '#232325', roofRise: .2, roofColour: '#a4a39e', concreteColour: '#a4a098', stepAt: .7 }),
       dwDoor(.52, '#efefea', .5), dwSash(.67, .7, null, 1.0, 1.25),
       dwSash(.35, .75, null, .95, 1.3, 'left'), dwSash(.545, .75, null, .95, 1.3, 'left'), dwSash(.72, .75, null, .95, 1.3, 'left'),
       dwSash(.4, .75, null, .95, 1.3, 'right'), dwDrain(.01), dwDrain(.4)],

@@ -42,22 +42,22 @@ export function patioCounters(f) {
 // Static outlines are independent of which street tiles are currently drawn.
 // Keep the east end of the enclosure open and the passage under the arch clear.
 const boxes = [];
-function rectangle(x, z, width, depth) {
+function rectangle(x, z, width, depth, top, stand) { // top: metres above the ground as kingdom-corner.js draws it
   const l = x - width/2, r = x + width/2, a = z - depth/2, b = z + depth/2;
-  boxes.push({id: KINGDOM_ANCHOR.kingdom, poly:[[l,a],[r,a],[r,b],[l,b]]});
+  boxes.push({id: KINGDOM_ANCHOR.kingdom, poly:[[l,a],[r,a],[r,b],[l,b]], ...(top && {top, stand})});
 }
 for (const f of KINGDOM_FIXTURES) {
   if (f.kind === 'patio') {
-    for (const [a, b] of patioCounters(f)) rectangle((a+b)/2, f.z1-COUNTER_D/2, b-a, COUNTER_D);
-    rectangle(f.x0, (f.z0+f.z1)/2, .18, f.z1-f.z0);
-    rectangle(f.x1, f.z0+.45, .17, .9);
-  } else if (f.kind === 'planter' || f.kind === 'bin') rectangle(f.x, f.z, .57, .57);
+    for (const [a, b] of patioCounters(f)) rectangle((a+b)/2, f.z1-COUNTER_D/2, b-a, COUNTER_D, 1.07);
+    rectangle(f.x0, (f.z0+f.z1)/2, .18, f.z1-f.z0, .82);
+    rectangle(f.x1, f.z0+.45, .17, .9, .82);
+  } else if (f.kind === 'planter' || f.kind === 'bin') rectangle(f.x, f.z, .57, .57, f.kind === 'bin' ? .99 : .86, false);
   else if (f.kind === 'art-court') {
     for (const dx of [3.6, 6.4]) rectangle(f.x+dx, f.z+2.4, .76, .76);
-    for (const dx of [-3.4, -1.6, 1.6]) rectangle(f.x+dx, f.z+3.1, .75, .75);
+    for (const dx of [-3.4, -1.6, 1.6]) rectangle(f.x+dx, f.z+3.1, .75, .75, .78, false);
     rectangle(f.x, f.z, 2.2, .45);
-    rectangle(f.x-3, f.z+1.1, 2.4, .9);
-    rectangle(f.x+1.6, f.z+1.4, 1.6, .46);
+    rectangle(f.x-3, f.z+1.1, 2.4, .9, .36);
+    rectangle(f.x+1.6, f.z+1.4, 1.6, .46, .48);
   }
 }
 export const SQUARE_SOLIDS = boxes;

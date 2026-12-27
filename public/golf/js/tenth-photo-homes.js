@@ -5,7 +5,7 @@
 // mapped "front" faces do not face 10th Street; the visible street face is
 // called out per home and the stored front bearing is left untouched.
 import { frontage as tenthKit, applyStreetFit as applyTenthFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, lights } from './photo-kit.js';
 const { white, sash, picture, door, lamp, drain, garage, porch, cladding, bed, bush, row, siding, brick } = tenthKit;
 
 const concrete = '#b9b4a8';
@@ -142,24 +142,12 @@ const homes = new Map([
       views: [2362, 2390],
       street: '10th Street',
       style: { ...siding('#c4c6c4', '#8c877b'), shutters: maroon, roofMaterial: 'shingle' },
-      fit: { floor: 243.61, foundation: { height: 0.82, material: 'block', colour: '#e6e4dc' } },
-      add: [
-        sash(0.32, 0.8, maroon, 1.0, 1.4),
-        sash(0.62, 0.8, maroon, 1.0, 1.4),
-        sash(0.86, 0.8, maroon, 1.0, 1.4),
-        drain(0.99),
-        ...on('right', [
-          sash(0.24, 0.85, maroon, 1.0, 1.4),
-          door(0.45, white, 0.6),
-          sash(0.64, 0.85, maroon, 1.0, 1.4),
-          porch(.035, .77, 2.13, 'gable', 4, { colour:white, concreteColour:'#cfcbc0', railing:true,
-            skirt:'lattice', stepRails:true, stepRailColour:white, stepAt:.61, roofRise:.74, postWidth:.18 }),
-          drain(0.005),
-        ]),
-        chimney([719.8, 1094.5], 243.17, 6.4),
-      ],
+      fit: { floor: 243.61, foundation: { height: 0.82, material: 'block', colour: '#e6e4dc' }, parts: sections(3.1362, 243.61, [717.81, 1097.25, 8.9, 9.8, 3.6, 5.8, 'hip'], [717.78, 1092.5, 9.4, 9.8, 3.55, 5.25, 'hip']), roofOutline: [[722.66, 1087.78], [722.73, 1101.68], [712.93, 1101.73], [712.86, 1087.83]] },
+      add: [sash(.22, .8, maroon, .9, 1.25), sash(.57, .8, maroon, .9, 1.75), sash(.83, .8, maroon, .9, 1.75), drain(.99), ...lights('left', [.25, .85], .8, 1.1, 1), ...on('right', [sash(.12, .85, maroon, 1, 1.4), door(.42, white, .6), sash(.74, .85, maroon, 1, 1.4), porch(0, 1, 2.2, 'gable', 4, { roofRise: .6, colour: white, concreteColour: '#cfcbc0', railing: true, skirt: 'lattice', stepRails: true, stepRailColour: white, stepAt: .65, postWidth: .18, postBase: { colour: '#e6e4dc', material: 'block', width: .5, height: 1.1, toGrade: true } })]), { kind: 'awning', roofColour: '#a9a59b', trim: '#ecece6', poly: [[728.36, 1088.45], [728.41, 1097.35], [722.11, 1097.38], [722.06, 1088.48]],
+        plane: { origin: [725.23, 1092.91], elevation: 246.16, gradient: [-0.206, 0.001] }, supports: [[728.16, 1088.65], [728.18, 1092.95], [728.21, 1097.15]] }, chimney([719.8, 1094.5], 243.17, 6.4)],
       entryWalk: walk([[720.5, 1105.2], [720.6, 1108], [720.6, 1109.55]]),
       planting: [],
+      outline: [[722.16, 1088.38], [722.23, 1101.08], [713.43, 1101.13], [713.36, 1088.43]],
     },
   ],
   // Two storey grey-beige fourplex (2365, 2366). South front: stacked

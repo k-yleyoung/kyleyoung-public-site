@@ -1659,6 +1659,34 @@ function fnv(s) {
   return h >>> 0;
 }
 
+const surfaces = new Map();
+/**
+ * What a walker meets of a model, in its own space (z ahead negative, y over the ground): boxes {z0, z1, half, y0, y1
+ * at the two ends, stand, x}. The bonnet, windscreen, roof, back and boot, or a truck's bed, at the heights drawn here.
+ */
+export function carSurfaces(name) {
+  let out = surfaces.get(name);
+  if (out) return out;
+  const S = MODELS[name], { shell } = shapeOf(S), { cab, bed, half } = S, crown = spline(S.hood.crown), roof = spline(cab.crest);
+  const z0 = S.z0 ?? -S.L / 2, z1 = S.z1 ?? S.L / 2, hood = (z) => shell.edge(z) + crown(z), at = (a, b, y0, y1, more) => ({ z0: a, z1: b, half, y0, y1, stand: true, ...more });
+  const r0 = cab.roof.z0, r1 = cab.roof.z1, top = cab.roof.half[0][1], back = Math.min(cab.base.z1, z1), rear = shell.edge(back);
+  out = [at(z0, S.hood.end, hood(z0 + .2), hood(S.hood.end)), at(S.hood.end, r0, hood(S.hood.end), roof(r0), { half: top + .08, stand: false }),
+    at(S.hood.end, back, shell.edge(S.hood.end), rear, { stand: false }), at(r0, r1, roof(r0), roof(r1), { half: top }), at(r1, back, roof(r1), rear, { half: top, stand: false })];
+  if (back < z1) out.push(at(back, z1, rear, shell.edge(z1 - .1)));
+  if (bed?.trailer) out.push(at(z1, bed.trailer.z0, 2, 2, { stand: false }), // the frame and hoses between cab and trailer
+    at(bed.trailer.z0, bed.trailer.z1, bed.trailer.top, bed.trailer.top, { half: bed.trailer.half }));
+  else if (bed?.half) out.push(at(bed.z0, bed.z1, bed.top, bed.top, { half: bed.half }));
+  else if (bed) {
+    const wide = half - .06, y = bed.rail, w = bed.wall ?? (y ? .44 : 0); // the utility body's locking boxes, drawn .44 wide
+    out.push(at(bed.z0, bed.z1, bed.floor, bed.floor, { half: wide }));
+    if (y) for (const [a, b, x, h] of [[bed.z0, bed.z0 + .08, 0, half], [bed.z1 - w, bed.z1, 0, half], [bed.z0, bed.z1, half - w / 2 - .03, w / 2 + .03], [bed.z0, bed.z1, w / 2 + .03 - half, w / 2 + .03]]) {
+      out.push(at(a, b, y, y, { x, half: h, stand: w > .3 && x !== 0 }));
+    }
+  }
+  surfaces.set(name, out);
+  return out;
+}
+
 /**
  * Which model a vehicle is drawn as. Parked and traffic cars vary by id; trims, players and anything else use the
  * base model unless `variant` names one.

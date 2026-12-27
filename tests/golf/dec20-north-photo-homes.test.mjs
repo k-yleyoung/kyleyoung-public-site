@@ -100,7 +100,8 @@ test('north photo details: garages, the villa row, the tank and the office strip
   }
   // The Springhill two-storey's gable reaches the street wall, which splits under its eaves.
   assert.equal(fit(902).fit.wallEaves, 'split');
-  assert.ok(fit(902).fit.parts.some(p => p.eave > 6));
+  // The roof scan has that eave at 5.5 m, over the upper windows of photo 2227, and the lower wings at 3 and 4 m.
+  assert.ok(fit(902).fit.parts.some(p => p.eave > 5.4));
   // Brick cladding on the split-level's brick section.
   assert.ok(fit(1832149361).fit.features.some(f => f.kind === 'cladding' && f.material === 'brick'));
 });

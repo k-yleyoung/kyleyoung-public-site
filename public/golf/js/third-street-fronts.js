@@ -197,7 +197,7 @@ survey('East 3rd Street', [1148.61, 2138.47], [
     remove: [[1136.5, 2119.5, 3.03, 1.5]],
   }],
   [225671291, [3005, 3002, 3003, 2964], {
-    front: Math.PI + .032, style: siding('#f2f1e9', '#838486'), fit: base(.19),
+    front: Math.PI + .032, style: siding('#f2f1e9', '#5f5c5f'), fit: base(.19),
     add: [porch(.012, .979, .92, 'shed', 0, { roofRise: .46, hipped: true, roofColour: '#737572',
         concreteColour: '#b3b1a5' }),
       picture(.276, 3.29, .09, 2.04), sash(.764, .94, '#353a38', .74, 1.34),
@@ -212,7 +212,7 @@ survey('East 3rd Street', [1148.61, 2138.47], [
 
 survey('East 3rd Street', [1128.12, 2138.9], [
   [469573846, [3000, 905, 904], {
-    style: siding('#d6d1b6', '#9b836c'), front: 1.5 * Math.PI - .047,
+    style: siding('#9ea496', '#9b836c'), front: 1.5 * Math.PI - .047,
     fit: { ...base(.22), parts: [
       wing([1141.59, 2158.23], 11.04, 8.52, -.047, 2.88, 4.27, -.047, 237.52, 'hip'),
       wing([1143.62, 2167.19], 6.89, 5.56, -.047, 2.74, 3.81, -.047, 237.52, 'hip'),
@@ -243,7 +243,7 @@ survey('East 3rd Street', [1179.18, 2137], [
 survey('East 2nd Street', [1176.36, 2233.48], [
   [885440420, [2996], {
     front: Math.PI - .021,
-    style: siding('#d9dcda', '#95836c'), fit: base(.63, '#a8a192'),
+    style: siding('#9eacb9', '#95836c'), fit: base(.63, '#a8a192'),
     add: [door(.412, '#53473b', .69), lamp(.491), sash(.175, 1.04, null, .81, 1.24), sash(.693, .98, null, .74, 1.33),
       porch(.074, .572, 2.17, 'shed', 3, { railing: true, colour: '#e2e5e2', postWidth: .095, roofRise: .4,
         roofColour: '#708386', deckColour: '#968674', stepRails: true, stepAt: .695 }),

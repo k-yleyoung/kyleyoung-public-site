@@ -57,7 +57,7 @@ leSurvey('Asher Street', [378.37, 2457.5], [
   // wood deck, rails and steps, a dark lit door and shuttered windows (2093);
   // the Asher wall has paired windows and side steps at its south end (2094).
   [955991519, [2093, 2094, 1998], {
-    style: { ...leMetalRoof('siding', '#b7c2a2', '#7b8083'), shutters: null },
+    style: { ...leMetalRoof('siding', '#b1b9a5', '#7b8083'), shutters: null },
     fit: { ...leBase(.75, '#8f8a80', 'block'),
       parts: [leGable([367.2, 2478.3], 15.3, 9.1, 3.132, 233.828, 3.95, 6.1)] },
     add: [
@@ -292,16 +292,15 @@ leSurvey('Herriford Street', [716.51, 2618.86], [
   // entry and a window (1941).
   [375649714, [1941, 1944], {
     style: leSiding('#e5e5df', '#4f5053', '#eeeeea'),
-    fit: { ...leBase(.55, '#8e8a83'), parts: [
-      leGable([729.85, 2628.5], 7.1, 7.2, 1.56, 233.036, 2.7, 4.6, 3.13),
-      leGable([736.9, 2628.5], 7.0, 7.2, 1.56, 233.036, 2.7, 4.2),
-      { c: [736.9, 2622.3], w: 6.8, d: 4.8, angle: 1.56, eave: 2.7, ridge: 2.7, type: 'flat', datum: 233.036 }] },
-    add: [lePorch(.49, .98, 2.1, 'shed', 2, { colour: '#d9d6cd', postWidth: .1, skirt: 'lattice', skirtColour: '#4a3a2c',
+    fit: { ...leBase(.55, '#8e8a83'), parts: sections(3.1352, 233.31, [732.24, 2628.71, 8.4, 4.4, 3, 4.2, 'gable', 'w', { continuous: true }], [737.44, 2629.38, 6.2, 7.8, 2.5, 4.1, 'gable', 'd', { continuous: true }], [728.74, 2628.73, 8.4, 3, 2.2, 2.95, 'shed', 'w', { eaves: [2.95, 2.2], continuous: true }]), roofOutline: [[741.32, 2626.25], [741.36, 2632.45], [734.46, 2632.5], [734.47, 2632.9], [727.27, 2632.94], [727.21, 2624.54], [734.41, 2624.5], [734.42, 2626.3]] },
+    add: [lePorch(.03, 1, 2.9, 'main', 3, { surveyedSupports: true, eave: 2.1, datum: 233.31, railing: [0, .3], colour: '#d9d6cd', postWidth: .1, skirt: 'lattice', skirtColour: '#4a3a2c',
         deckColour: '#5a4a3b', stepAt: .5, roofColour: '#4f5053' }),
-      leSash(.52, .6, null, 1.05, .8), leDoor(.67, '#f0f0ec', .55), leSash(.84, .6, null, .95, 1.2),
-      lePicture(.2, 3.8, .45, 1.65),
-      { ...leSash(.8, .55, null, 1.05, 1.15, 'left'), wallAt: [729.1, 2625.05] },
-      { ...leVent(.75, 3.5, 'left', .25, .55), wallAt: [729.85, 2625.05] }],
+      leSash(.2, .6, null, 1.05, .8), leDoor(.42, '#f0f0ec', .55), leSash(.7, .6, null, .95, 1.2),
+      leSash(.78, .55, null, 1.05, 1.15, 'left'),
+      leVent(.829, 3.3, 'left', .25, .4),
+      { kind: 'awning', roofColour: '#d9d9d5', trim: '#d9d6cd', poly: [[741.18, 2619.65], [741.23, 2626.65], [734.53, 2626.7], [734.48, 2619.7]],
+        plane: { origin: [737.85, 2623.18], elevation: 235.76, gradient: [-0.0, 0.0] }, supports: [[734.68, 2619.9], [734.7, 2623.2], [740.98, 2619.86], [741.0, 2623.16], [734.72, 2626.4]] }],
+    outline: [[740.93, 2626.76], [740.96, 2631.96], [734.06, 2632.0], [734.06, 2632.5], [730.46, 2632.52], [730.42, 2624.92], [734.02, 2624.9], [734.03, 2626.8]],
   }],
 ]);
 
@@ -461,7 +460,7 @@ leSurvey('Locust Street', [242.3, 1487.5], [
   // door; the Locust front is natural brick with an open bay, a window and a
   // glazed door (2184).
   [386013159, [2184, 2185], {
-    style: { wall: 'brick', wallColour: '#a4553f', roofColour: '#6c6c6a', trim: '#e6e6e1' },
+    style: { wall: 'brick', wallColour: '#bf7c62', roofColour: '#6c6c6a', trim: '#e6e6e1' },
     fit: { ...leBase(.05, '#a29f98'), blankFaces: ['right', 'back'] },
     add: [...[[0, .21], [.39, .545], [.775, 1]].map(([u0, u1]) => ({ ...leCladding(u0, u1, 'brick', '#8b2e2b', 4.2), face: 'left' })),
       leOverhead(.3, 3.4, 3.2, 'left', '#2b2b2b', { openDepth: 6, wallAt: [269.46, 1502.52] }),

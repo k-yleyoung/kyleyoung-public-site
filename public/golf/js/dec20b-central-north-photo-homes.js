@@ -165,10 +165,10 @@ cbSurvey('Jefferson Street', [771.37, 1492.79], [
   // wide three-part window, the white two-car garage door at the north end
   // at the head of a concrete drive (4304).
   [709784144, [4304], {
-    style: cbHouse('#a8b3c1', '#5f6265', '#f2f2ee', { roof: 'hip' }),
+    style: cbHouse('#a8b3c1', '#848788', '#f2f2ee', { roof: 'hip' }),
     fit: { ...cbBase(.35, '#a19d95'), parts: sections(1.5525, 241.44, [749, 1504.76, 11.13, 16.97, 3.23, 5.24, 'hip', 'd']) },
     add: [cbSash(.3, .8, null, .95, 1.2),
-      cbPorch(.42, .76, 1.6, 'shed', 3, { postWidth: .12, colour: '#2f3133', postColour: '#2f3133', roofColour: '#5f6265',
+      cbPorch(.42, .76, 1.6, 'shed', 3, { postWidth: .12, colour: '#2f3133', postColour: '#2f3133', roofColour: '#848788',
         deckColour: '#a19d95', stepAt: .6, roofRise: .2 }),
       cbDoor(.55, '#f2f2ee', .9), cbLamp(.6), { ...cbPicture(.7, 1.6, .85, 1.25), panes: [3, 1] },
       cbOverhead(.87, 4.0, 2.15, 'front', '#f2f2ee'), cbDrain(.01), cbDrain(.99)],
@@ -340,7 +340,7 @@ cbSurvey('Woodward Street', [847.73, 1579.54], [
   // board man door and a small white-framed light in the north wall (4290,
   // 4289).
   [641133490, [4290, 4289], {
-    style: { wall: 'block', wallColour: '#a8a297', roofColour: '#e6e6e2', trim: '#e6e6e2', roofMaterial: 'metal', metalPanelWidth: .45, roof: 'hip' },
+    style: { wall: 'block', wallColour: '#91886f', roofColour: '#e6e6e2', trim: '#e6e6e2', roofMaterial: 'metal', metalPanelWidth: .45, roof: 'hip' },
     fit: { parts: [cbPart('hip', [858.8, 1587.3], 6.4, 4.8, 1.58, 240.06, 2.75, 3.9)] },
     add: [cbOverhead(.34, 2.6, 2.05, 'front', '#e4e4e0', { panels: [4, 1] }), cbClad(.02, .66, 'wood', '#6b4a32', 2.5, 2.12),
       { ...cbDoor(.22, '#7a6a55', .5, 'left'), plain: true }, cbSash(.56, .55, null, 1.3, .6, 'left')],
@@ -364,20 +364,19 @@ cbSurvey('Mechanic Street', [501.03, 1458.82], [
   // big shrub at the west corner and flower beds along the porch (4423).
   [10566341, [4423], {
     style: cbHouse('#d9ccb0', '#7a6c60', '#f4f4f0', { roof: 'hip' }),
-    fit: { ...cbBase(.6, '#9b978f', 'block'), parts: [
-      cbPart('hip', [508.83, 1437.5], 16.98, 10.08, -.12, 238.27, 3.21, 5.36),
-      cbPart('gable', [508.39, 1444.6], 3.0, 4.6, -.12, 238.27, 3.21, 5.0)] },
-    add: [cbPorch(0, 1, 2.2, 'shed', 5, { face: 'right', hipped: true, postWidth: .16, colour: '#f4f4f0', postColour: '#f4f4f0',
-        roofColour: '#7a6c60', railing: true, balusterColour: '#f4f4f0', deckColour: '#8c8984', stepAt: .37, stepRails: true,
+    fit: { ...cbBase(.6, '#9b978f', 'block'), parts: sections(3.0452, 238.4, [509.41, 1440.79, 10.3, 11.4, 3.05, 5.1, 'hip'], [509.35, 1440.15, 6.6, 5, 3.9, 4.95], [508.52, 1432.59, 7, 8.6, 3, 4.75]), roofOutline: [[512.46, 1428.69], [513.09, 1435.26], [514.59, 1435.12], [515.58, 1445.37], [504.23, 1446.47], [503.24, 1436.22], [504.53, 1436.09], [503.9, 1429.52]] },
+    add: [cbPorch(0, 1, 2.1, 'main', 5, { face: 'right', surveyedSupports: true, eave: 2.75, datum: 238.4, postWidth: .16, colour: '#f4f4f0', postColour: '#f4f4f0',
+        roofColour: '#7a6c60', railing: true, balusterColour: '#f4f4f0', deckColour: '#8c8984', stepAt: .42, stepRails: true,
         stepRailColour: '#f4f4f0', roofRise: .3 }),
       { ...cbSash(.15, 1.5, '#6b2a2e', .95, 1.35, 'right'), panes: [2, 2] }, cbDoor(.33, '#3a2a28', .9, 'right'),
       { ...cbSash(.48, 1.3, '#6b2a2e', .95, 1.35, 'right'), panes: [2, 2] }, cbSash(.78, .85, '#6b2a2e', .95, 1.35, 'right'),
-      { ...cbVent(.37, 3.0, 'right', .55, .55), shape: 'round' },
+      { ...cbVent(.5, 4.1, 'right', .5, .5), shape: 'round' },
       ...cbLights('front', [.25, .55, .8], .85, .95, 1.35), ...cbLights('left', [.3, .65], .85, .95, 1.35),
       cbDrain(.01, 'right'), cbDrain(.99, 'right')],
-    planting: [cbShrub(.02, 2.0, 1.8, '#5a6e3a', 1.2, 'right'), cbShrub(.55, 1.4, .6, '#4c6633', 2.6, 'right'),
-      cbShrub(.75, 1.4, .6, '#55703a', 2.6, 'right')],
+    planting: [cbShrub(.93, 2.4, 2, '#8c8b4d', 1.5), cbShrub(.55, 1.4, .6, '#4c6633', 2.9, 'right'),
+      cbShrub(.75, 1.4, .6, '#55703a', 2.9, 'right')],
     entryWalk: cbWalk([[508.6, 1448.6], [508.8, 1452.8]], 1.1),
+    outline: [[512.09, 1429.03], [512.74, 1435.7], [514.13, 1435.56], [514.85, 1443.03], [504.5, 1444.03], [503.78, 1436.57], [504.97, 1436.45], [504.33, 1429.78]],
   }],
 ]);
 
@@ -404,7 +403,7 @@ cbSurvey('Easton Street', [593.8, 1578.21], [
   // Yellow vertical-board garage under grey shingles, its gable to the alley
   // with a grey-white roll-up door (4357, 4359; front faces west, u = 0 at the north end).
   [917356727, [4357, 4359], {
-    style: { ...cbHouse('#d8c27c', '#6a6966', '#f2f2ee'), wall: 'wood' },
+    style: { ...cbHouse('#d8c27c', '#817e77', '#f2f2ee'), wall: 'wood' },
     add: [cbOverhead(.51, 3.0, 2.15, 'front', '#d6d6d1', { panels: [1, 9] }), cbDrain(.01), cbDrain(.99)],
   }],
   // White vinyl garage under grey shingles, gable to the alley: two white
