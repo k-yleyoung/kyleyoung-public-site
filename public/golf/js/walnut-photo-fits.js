@@ -188,14 +188,14 @@ const homes = new Map([
       shrub(.609, 1.22, .85, '#657245', 1.39)],
   }],
   [915, { camera: springhill, views: [1071, 1076],
-    fit: { parts: sections(1.6042, 236.16, [-69.03, 1155.72, 6.5, 9.5, 3.9, 6.2, 'gable', 'd', { continuous: true }], [-64.68, 1152.81, 8.2, 6.4, 3.65, 6.1, 'gable', 'w', { continuous: true }], [-72.33, 1157.11, 6.8, 6.1, 2.9, 6, 'gable', 'w', { eaves: [4.2, 2.9], ridgeAt: [-72.93, 1157.04], continuous: true }], [-73.61, 1151.96, 6.7, 4.9, 3.4, 4.3, 'shed', 'w', { eaves: [3.4, 4.3] }], [-77.81, 1156.43, 5, 7.1, 2.9, 3, 'flat'], [-64.65, 1157.97, 3.4, 5.3, 3, 3.9, 'shed', 'd', { eaves: [3.9, 3.0] }]), partsFromRoof: false, foundation: { height: .85, material: 'block', colour: '#62768c' }, roofOutline: [[-80.19, 1152.8], [-76.99, 1152.9], [-76.87, 1149.2], [-60.48, 1149.75], [-60.69, 1156.15], [-62.89, 1156.07], [-63.04, 1160.67], [-80.43, 1160.09]] },
+    fit: { parts: sections(1.6042, 236.16, [-68.88, 1155.77, 5.8, 9.5, 3.6, 6.2, 'gable', 'd', { continuous: true }], [-64.68, 1152.81, 8.2, 6.4, 3.65, 6.1, 'gable', 'w', { continuous: true }], [-73.72, 1156.91, 4, 6.1, 2.9, 6, 'gable', 'w', { eaves: [4.2, 2.9], ridgeAt: [-73.73, 1157.01], continuous: true }], [-73.61, 1151.96, 6.7, 4.9, 3.4, 4.3, 'shed', 'w', { eaves: [3.4, 4.3] }], [-77.81, 1156.43, 5, 7.1, 2.9, 3, 'flat'], [-64.65, 1157.97, 3.4, 5.3, 3, 3.9, 'shed', 'd', { eaves: [3.9, 3.0] }]), partsFromRoof: false, foundation: { height: .85, material: 'block', colour: '#62768c' }, roofOutline: [[-80.19, 1152.8], [-76.99, 1152.9], [-76.87, 1149.2], [-60.48, 1149.75], [-60.69, 1156.15], [-62.89, 1156.07], [-63.04, 1160.67], [-80.43, 1160.09]] },
     style: { wallColour: '#e5e5dc', roofColour: '#736d64' },
     amend: f => f.kind === 'porch' ? { u0: .29, u1: .43, roof: 'shed', columns: 2, postWidth: .1, eaveDrop: .25,
       postBase: { width: .43, height: .64, colour: '#8b8d84', toGrade: true }, postColour: white,
       deckColour: '#827460', stepRailColour: '#695443', railing: [.48, .99] } : f.kind === 'door' ? { ...stormDoor(f), u: .36 }
       : f.kind === 'window' && f.face !== 'left' ? { u: f.u < .5 ? .235 : .52 } : {},
-    add: [spout(.725), lamp(.315), entry(.284, white, .62, 'right'), sash(.795, .96, .77, 1.42, null, 'right'),
-      kitPorch(0, .485, 2.7, 'main', 2, { face: 'right', surveyedSupports: true, eave: 2.85, datum: 236.1, colour: '#4a3a30', postColour: white, postWidth: .34, railing: true, skirt: 'lattice', skirtColour: white, postBase: { colour: '#62768c', material: 'block', width: .6, height: 1, toGrade: true } })],
+    add: [spout(.725), lamp(.315), entry(.41, white, .62, 'right'), sash(.13, 1, .8, 1.4, null, 'right'), sash(.795, .96, .77, 1.42, null, 'right'),
+      kitPorch(0, .485, 2.7, 'main', 2, { face: 'right', surveyedSupports: true, eave: 2.85, datum: 236.1, colour: '#4a3a30', postColour: white, postWidth: .34, railing: true, stepAt: .92, skirt: 'lattice', skirtColour: white, postBase: { colour: '#62768c', material: 'block', width: .6, height: 1, toGrade: true } })],
     outline: [[-79.8, 1153.1], [-80, 1160], [-66.4, 1160.5], [-66.25, 1155.5], [-61.4, 1155.5], [-61.2, 1150.3], [-77, 1149.7], [-77.1, 1153.2]],
   }],
 

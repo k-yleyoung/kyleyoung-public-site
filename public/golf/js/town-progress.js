@@ -299,7 +299,7 @@ export class LapSwim {
   }
 }
 export function emptyTown() {
-  return { dance:Object.fromEntries(Object.keys(CLUBS).map(key=>[key,0])), moonlight:0, skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
+  return { dance:Object.fromEntries(Object.keys(CLUBS).map(key=>[key,0])), moonlight:0, skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'bluestem',
     streetJobs: readStreetJobs(), circuits: {}, stunts: {}, roadside: {}, goals: emptyGoals(),
     tally: readTally(), today: emptyToday() };
 }

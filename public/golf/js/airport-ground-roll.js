@@ -1,8 +1,8 @@
 // Hand-flown ground handling for any aircraft the player boards on foot (airport-fleet.js): engine start where it is
 // parked, then the pilot taxis it (W taxi power, Shift takeoff power, S brakes, A / D nose-wheel steering), lines up
-// anywhere on runway 14/32, rotates by holding W past the rotation speed and climbs into the existing free-flight
-// model (airshow-pilot.js 'cruise'). Touching down again returns the plane to the ground phase; stopped, E gets out
-// and the plane stays where it was left. Pure: no three.js, no DOM, no clock.
+// anywhere on runway 14/32 (L puts it there at once), rotates by holding W past the rotation speed and climbs into free
+// flight (flight-model.js). Touching down again returns the plane to the ground phase; stopped, E gets out and the
+// plane stays where it was left. Pure: no three.js, no DOM, no clock.
 import { SURFACE } from './config.js';
 import { FENCE, RUNWAY, TURF, runwayFrame } from './airport-ground-layout.js';
 
@@ -10,18 +10,18 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
- * Per-type ground figures. roll: metres of takeoff roll at full power to the rotation speed (CHT's runway is 1188 m, so
- * every type gets off it, the heavies only just); half: fuselage half-width; door: [right, aft] metres of the crew door
+ * Per-type ground figures. roll: metres of takeoff roll at full power to the rotation speed, short enough that every
+ * type is off within about five to ten seconds (CHT's runway is 1188 m); half: fuselage half-width; door: [right, aft] metres of the crew door
  * on the left side in the model frame (nose toward -z), where the player boards and gets out.
  */
 export const GROUND = Object.freeze({
-  sky: Object.freeze({ roll: 240, half: 0.6, door: [-1.7, -0.4], taxi: 7 }),
-  twin: Object.freeze({ roll: 760, half: 2.0, door: [-3.4, -13.5], taxi: 9 }),
-  jumbo: Object.freeze({ roll: 980, half: 3.3, door: [-4.8, -24.5], taxi: 8.5 }),
-  falcon: Object.freeze({ roll: 430, half: 1.0, door: [-2.3, -3.2], taxi: 9 }),
-  cargo: Object.freeze({ roll: 560, half: 2.3, door: [-3.7, -9.6], taxi: 8.5 }),
-  wing: Object.freeze({ roll: 820, half: 2.0, door: [-3.4, -9.0], taxi: 9 }),
-  dart: Object.freeze({ roll: 700, half: 1.4, door: [-2.6, -9.5], taxi: 9.5 }),
+  sky: Object.freeze({ roll: 124, half: 0.6, door: [-1.7, -0.4], taxi: 7 }),
+  twin: Object.freeze({ roll: 235, half: 2.0, door: [-3.4, -13.5], taxi: 9 }),
+  jumbo: Object.freeze({ roll: 265, half: 3.3, door: [-4.8, -24.5], taxi: 8.5 }),
+  falcon: Object.freeze({ roll: 170, half: 1.0, door: [-2.3, -3.2], taxi: 9 }),
+  cargo: Object.freeze({ roll: 190, half: 2.3, door: [-3.7, -9.6], taxi: 8.5 }),
+  wing: Object.freeze({ roll: 270, half: 2.0, door: [-3.4, -9.0], taxi: 9 }),
+  dart: Object.freeze({ roll: 250, half: 1.4, door: [-2.6, -9.5], taxi: 9.5 }),
 });
 const figures = (spec) => GROUND[spec?.id] ?? { roll: 500, half: 1.5, door: [-2.5, -3], taxi: 9 };
 
@@ -96,6 +96,23 @@ export const GROUND_BUMP = 12;
 /** True when the pilot can climb down: on the wheels, (nearly) stopped. */
 export const canLeave = (f) => !!f && (f.phase === 'ground' || f.phase === 'start' || f.phase === 'parked') && Math.abs(f.speed ?? 0) < 1.2;
 
+/** Just down: whatever was asked for in the air is over. */
+export const settled = () => ({ going: false, flare: true, holdW: 0 });
+
+/**
+ * What the pilot wants on the wheels: {lift, boost}. W held (off the apron, where it taxis) or Shift goes to takeoff power,
+ * and that stays on without a key until S or the brakes. After a landing it rolls out by itself: W or Shift
+ * still held from the air counts only once it has been let go.
+ */
+export function rollWish(f, dt, { lift = 0, run = false, brake = false } = {}) {
+  if (f.flare && lift <= 0.25 && !run) f.flare = false;
+  const up = f.flare ? Math.min(0, lift) : lift;
+  f.holdW = up > 0.25 ? (f.holdW ?? 0) + dt : 0;
+  if ((run && !f.flare) || (!f.apron && f.holdW > 0.45)) f.going = true;
+  else if (lift < -0.05 || brake || f.apron || !(f.speed > 11)) f.going = false;
+  return { lift: up, boost: !!f.going };
+}
+
 /**
  * One step on the wheels. input: {steer, lift, boost, brake} (lift: W +, S -; boost: Shift; brake: Space or handbrake).
  * env: {surfaceAt(x, z)}. Returns 'liftoff' on the step the wheels leave the ground, else null.
@@ -107,14 +124,15 @@ export function groundRoll(f, spec, dt, input = {}, env = {}) {
   const vr = rotateSpeed(spec), top = wheelTop(spec), A = takeoffAccel(spec);
   const surface = env.surfaceAt?.(f.x, f.z);
   const rough = surface !== undefined && surface !== SURFACE.PATH && surface !== SURFACE.ROAD;
-  const boost = !!input.boost && lift >= 0;
+  const boost = !!input.boost && lift >= 0 && !(f.hurt?.engine <= 0), belly = f.hurt?.gear < 0.5; // no engine; no wheels
   const braking = lift < -0.05 || !!input.brake;
   let a;
-  if (boost) {
+  if (boost && !belly) {
     // takeoff power: thrust falls off toward the top wheel speed; grass drags
     a = A * (1 - (Math.max(0, f.speed) / top) ** 2) - (rough ? 0.55 : 0);
     if (f.speed < 0) a = 3;
-  } else if (lift > 0.05) {
+  } else if (belly) a = f.speed > 0 ? -Math.min(6.5, f.speed / dt) : 0; // sliding on its belly
+  else if (lift > 0.05 && !(f.hurt?.engine <= 0)) {
     // taxi power: a governor on the nose-wheel speed (about 14 knots for the light single, 18 for the jets)
     const want = g.taxi * (0.4 + 0.6 * lift);
     a = clamp((want - f.speed) * 0.9, -1.2, Math.min(2.2, A * 0.8));
@@ -129,7 +147,7 @@ export function groundRoll(f, spec, dt, input = {}, env = {}) {
     const friction = (rough ? 1.1 : 0.6) + 0.004 * f.speed * f.speed;
     a = f.speed > 0 ? -Math.min(friction, f.speed / dt) : f.speed < 0 ? Math.min(friction, -f.speed / dt) : 0;
   }
-  f.speed = clamp(f.speed + a * dt, -2, top);
+  f.speed = clamp(f.speed + a * dt, -2, Math.max(top, f.speed)); // a fast arrival rolls out from its own speed
   const want = boost ? 1 : lift > 0.05 ? 0.22 + 0.16 * lift : 0.12;
   f.power = (f.power ?? 0) + (want - (f.power ?? 0)) * (1 - Math.exp(-(want > (f.power ?? 0) ? 1.6 : 2.4) * dt));
   // nose-wheel steering: tight at walking pace, the rudder only at speed
@@ -144,24 +162,36 @@ export function groundRoll(f, spec, dt, input = {}, env = {}) {
   f.z -= Math.cos(f.heading) * f.speed * dt;
   f.elapsed = (f.elapsed ?? 0) + dt;
   f.angle = ((f.angle ?? 0) + (44 + f.power * 26) * dt) % (Math.PI * 2);
-  // rotate: past the rotation speed, holding W lifts the nose and the plane flies (airshow-pilot.js 'cruise')
-  if (f.speed >= vr && lift > 0.25) {
-    Object.assign(f, { phase: 'cruise', altitude: 0.3, climb: Math.max(2.2, spec.climb * 0.28), bank: 0, returning: false, airborne: (f.airborne ?? 0) + 1 });
+  // rotate: past the rotation speed, holding W lifts the nose and the plane flies (airshow-pilot.js 'cruise'); at full
+  // power it comes off by itself a little later
+  if (!belly && ((f.speed >= vr && lift > 0.25) || (boost && f.speed >= vr * 1.1))) {
+    Object.assign(f, { phase: 'cruise', altitude: 0.3, climb: Math.max(2.2, spec.climb * 0.28), bank: 0, returning: false, y: null, air: null, airborne: (f.airborne ?? 0) + 1 });
     f.pitch = Math.atan2(f.climb, f.speed);
     return 'liftoff';
   }
   return null;
 }
 
+/** Put an aircraft on the wheels at the start of runway 14/32, engine running: the nearer end, unless `busy(x, z)`. */
+export function toRunway(f, spec, busy = null) {
+  const ends = [['32', '14'], ['14', '32']].map(([id, to]) => {
+    const frame = runwayFrame(id, to), [x, z] = frame.at(30 + (spec.size ?? spec.span) * 0.5);
+    return { id, x, z, heading: frame.heading, d: Math.hypot(x - f.x, z - f.z) + (busy?.(x, z) ? 1e5 : 0) };
+  }).sort((a, b) => a.d - b.d);
+  const { id, x, z, heading } = ends[0];
+  Object.assign(f, { phase: 'ground', engine: 1, power: 0.3, x, z, y: null, air: null, heading, speed: 0, altitude: 0, climb: 0, bank: 0, pitch: 0, orbit: 0, orbitHold: 0, holdW: 0, score: null, returning: false });
+  return id;
+}
+
 /**
  * What a hand-flown arrival is, from crashProbe's verdict (airport-ground-crash.js) and the ground below: a runway
- * touchdown stays one; a gentle arrival on open, level ground (sink under 2.5 m/s, wings level, not too fast, not water)
- * is a field landing; anything else stays a crash.
+ * touchdown stays one; an arrival on open ground that the gear can take, if only just (sink up to 5 m/s, wings level,
+ * not too fast, not water), is a field landing; anything else stays a crash.
  */
 export function classifyArrival(hit, f, spec, world) {
   if (!hit || hit.kind !== 'ground') return hit;
   const surface = world?.surfaceAt?.(f.x, f.z);
   if (surface === SURFACE.WATER || surface === SURFACE.BUILDING || surface === SURFACE.OB) return hit;
-  if (f.climb < -2.5 || Math.abs(f.bank) > 0.2 || f.speed > rotateSpeed(spec) * 1.45) return hit;
+  if (f.climb < -5 || Math.abs(f.bank) > 0.35 || f.speed > rotateSpeed(spec) * 2) return hit;
   return { kind: 'touchdown', field: true, surface };
 }

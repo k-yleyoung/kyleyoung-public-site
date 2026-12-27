@@ -150,9 +150,10 @@ const homes = [
 
 const light = [
   // Red-brown brick under several steep brown roofs, cream lap in the gables, cream garage door at the left.
-  [7400347, seen('Litton Rd', [1302.93, -904.74], [3747, 3749, 1022], { ...brick('#8f5c4b', '#75685f', '#e8e4d6'), ...bare, wall2: { material: 'siding', colour: '#e4e0cf', where: 'gables' },
-    frontGable: true, chimney: 'siding', chimneySide: 'right', garage: attached('left', 1, '#e2dcc8', { wide: true }), porch: 'recessed' },
-    { extra: { h: 3.3 }, parts: [{ c: [1265.2, -909.1], w: 37.4, d: 28.4, angle: .99, datum: 239.83, eave: 3.3, ridge: 9.1, type: 'hip', ridgeDir: .99 }] })],
+  [7400347, seen('Litton Rd', [1302.93, -904.74], [3747, 3749, 1022], { ...brick('#8f5c4b', '#75685f', '#e8e4d6'), ...bare, 
+    frontGable: true, garage: { type: 'none' }, porch: 'none' },
+    { extra: { h: 3.3 }, parts: sections(1.0362, 240.36, [1263.22, -911.08, 32, 16.5, 3, 6.9, 'hip'], [1271.99, -918.25, 10.4, 9.7, 3.3, 7.7, 'gable', 'w', { gableMaterial: 'siding', gableColour: '#e4e0cf' }], [1258.51, -895.57, 10.1, 14.4, 3, 5.9, 'gable', 'd'], [1265.8, -907.5, 10, 19.3, 3, 5.9, 'gable', 'd'], [1278.87, -909.37, 8.6, 15.4, 3, 5.7, 'gable', 'd'], [1252.35, -899.59, 6.4, 5, 2.9, 4.3], [1279.22, -916.43, 7, 4.8, 2.9, 4.3, 'gable', 'w', { gableMaterial: 'siding', gableColour: '#e4e0cf' }], [1258.2, -917.58, 23, 6.8, 2.9, 4.6, 'hip']), add: [overhead(.168, 4.9, 2.2, 'front', '#e6e1d2'), overhead(.815, 4.9, 2.2, 'front', '#e6e1d2'), ...lights('front', [.42, .54], 1.2, .8, 1.4), ...lights('right', [.12, .3], 1, .9, 1.3), { ...sash(.48, 1.6, null, .5, 1.9, 'right'), panes: [2, 3] },
+      ...lights('right', [.62, .72], 1.1, 1.2, 1.4), boards('right', .4, .85, 0, 2.9, '#e4e0cf'), ...lights('left', [.3, .8], 1, .9, 1.3), ...lights('back', [.42, .6], 1.3, .9, 1.3), man(.66)] })],
   // ---- Hickory, 15th, 16th, Burnam
   // Long beige two-level house under a brown hip roof, white overhead door in a brick-piered garage end (0388, 0463).
   [148874433, { street: 'Hickory Drive', camera: [627.73, 450.98], views: [388, 463],
@@ -210,11 +211,11 @@ const light = [
   // Dark blue-grey siding, pale steel roof.
   [82996504, seen('N Washington St', [716.97, -1980.66], [3697], { ...siding('#4f5668', '#d8dadc'), roofMaterial: 'metal', ...bare })],
   // White siding and dark shutters behind the trees.
-  [445986018, seen('N Washington St', [535.56, -1696.7], [3693], { ...siding('#e9eae7', '#83817d'), ...bare, shutters: '#33373b' })],
+  [445986018, seen('N Washington St', [535.56, -1696.7], [3693], { ...siding('#e9eae7', '#83817d'), ...bare, shutters: '#33373b' }, { add: [overhead(.66, 4.9, 2.1, 'left', '#f1f1ed'), sash(.12, .9, '#33373b', .9, 1.3, 'left'), sash(.32, .9, '#33373b', .9, 1.3, 'left'), { ...stack([589.02, -1667.42], 248.52, 5.7, '#8a4f42', 1.0, .7) }, door(.4, '#eeeeea', .5), sash(.18, 1.1, '#33373b', .9, 1.3), sash(.75, 1.1, '#33373b', .9, 1.3), ...lights('right', [.15, .4, .65, .88], .9, .9, 1.3), ...lights('back', [.3, .7], .9, .9, 1.3)] })],
   // Cream siding, black shutters, brick chimney on the ridge, long front porch on white posts over a brick base, garage under the left end.
   [529392809, seen('N Washington St', [566.98, -1749.04], [3691, 3693], { ...siding('#ece8d6', '#77777a'), ...bare, shutters: '#26282c', chimney: 'none', porch: 'none', garage: { type: 'none' }, windows: 'small' }, { extra: { front: 4.826 }, parts: sections(-3.028, 246.84, [589.3, -1707.53, 6, 10.9, 2.8, 4.5], [589.96, -1698.75, 11.7, 9.8, 2.8, 4.45, 'gable', 'w', { eaves: [2.8, 3.2], ridgeAt: [589.79, -1699.02] }], [583.55, -1699.48, 11.7, 3.5, 2.6, 3.25, 'shed', 'w', { eaves: [3.25, 2.6] }]), add: [sash(.12, .8, '#26282c', 1, 1.2), sash(.26, .8, '#26282c', 1, 1.2), boards('front', 0, .325, -2.2, .1, '#ece8d6'), boards('front', .335, 1, -.1, 3.1, '#7d5a48', 'brick'), door(.5, '#f2f2ee', .5), triple(.68, 2.4, .8, 1.35), sash(.89, .9, null, 1, 1.2), porch(.33, 1, 2.5, 'main', 5, { surveyedSupports: true, eave: 2.45, datum: 246.84, postWidth: .14, colour: '#f2f2ee', postColour: '#f2f2ee', railing: [0, .28], stepAt: .06, deckColour: '#b9b4a9', skirt: 'solid', skirtColour: '#7d5a48' }), ...lights('left', [.24, .8], .95, 1, 1.25, '#26282c'), stack([589.96, -1700.51], 246.84, 5.4, '#7d5a48', 1.2, .8)], outline: [[594.5, -1709.45], [593.89, -1704.09], [594.98, -1703.96], [593.73, -1692.93], [584.09, -1694.03], [585.35, -1705.06], [584.05, -1705.21], [584.67, -1710.57]], fit: { roofOutline: [[595.06, -1709.89], [594.4, -1704.13], [595.49, -1704.0], [594.17, -1692.38], [581.15, -1693.86], [582.45, -1705.29], [583.55, -1705.17], [584.23, -1711.13]] } })],
   // White garage, grey roof.
-  [364863167, seen('Harvest Dr', [680.4, -1618.49], [3649], { ...siding('#eaebe8', '#8c8a92'), ...own('#f1f1ed') })],
+  [364863167, seen('Harvest Dr', [680.4, -1618.49], [3649], { ...siding('#eaebe8', '#8c8a92'), ...own('#f1f1ed') }, { add: [overhead(.47, 2.3, 2.1, 'right', '#f1f1ed'), overhead(.86, 2.1, 2.1, 'right', '#f1f1ed'), { ...sash(.06, .7, null, 1, .7, 'right') }, man(.22, 'right', '#f1f1ed')] })],
   // Tan siding with two brick front gables, arched entry between them, two white garage doors at the left.
   [235008601, seen('Harvest Dr', [949.59, -1696.66], [3676], { ...siding('#cbb795', '#857565'), ...bare, frontGable: true,
     garage: { type: 'none' }, porch: 'none', door: '#6b2f2a', doorPos: 'centre', shutters: '#6d675d' }, { parts: sections(2.2312, 247.89, [986.54, -1733.12, 28.4, 9.6, 2.9, 5.5], [977.62, -1737.46, 8.6, 8.5, 2.9, 5.5, 'gable', 'd'], [993.58, -1725.56, 8, 7.7, 2.9, 5.7, 'gable', 'd'], [985.42, -1729.56, 5, 5.4, 2.9, 4.9, 'gable', 'd'], [990.83, -1724.72, 4.5, 4.4, 2.9, 4.7, 'gable', 'd']),
@@ -223,7 +224,9 @@ const light = [
   // Tan stucco with quoins under a big brown-grey hip roof, two tan garage doors right of a recessed entry.
   [539624728, seen('Harvest Dr', [857.75, -1691.17], [3662], { wall: 'stucco', wallColour: '#cdbda0', roofColour: '#6f675e', trim: '#e0d6c0', ...bare, roof: 'hip', garage: attached('right', 2, '#cbbb9e'), porch: 'recessed', doorPos: 'centre' })],
   // Grey board-and-batten two-storey, dark roof, arched entry porch at the left, garage wing at the right.
-  [135647130, seen('Harvest Dr', [949.59, -1696.66], [3677], { ...siding('#77746f', '#4d5058'), ...bare, garage: attached('right', 2, '#e4e2dc'), porch: 'portico', doorPos: 'left', windows: 'tall' })],
+  [135647130, seen('Harvest Dr', [949.59, -1696.66], [3677], { ...siding('#77746f', '#4d5058'), ...bare, garage: { type: 'none' }, porch: 'portico', doorPos: 'left', windows: 'tall' }, { parts: sections(-1.3283, 248.96, [959.34, -1636.66, 14.5, 12.4, 5.4, 9.3], [959.36, -1646.34, 9.9, 7.8, 2.9, 6.9, 'gable', 'd'], [953.24, -1629.31, 6.2, 5.6, 3.1, 4.8, 'gable', 'd']),
+    add: [overhead(.075, 2.6, 2.2, 'right', '#e4e2dc'), overhead(.19, 2.6, 2.2, 'right', '#e4e2dc'), man(.268, 'right', '#e4e2dc'), boards('right', 0, .29, 0, .9, '#a39a8c', 'stone'), { kind: 'dormer', face: 'right', pos: [956.42, -1647.16], style: 'gable', w: 2.3, wallHeight: 1.35, rise: .8, windowPanes: [1, 2] },
+      triple(.5, 1.5, 3.7, 1.2, 'right'), triple(.38, 1.4, .8, 1.2, 'right'), sash(.7, .9, null, 3.7, 1.2, 'right'), sash(.62, 1.1, null, .8, 1.4, 'right'), door(.7, '#4a3d33', .5), sash(.8, .8, null, .8, 1.3), sash(.2, .9, null, .8, 1.3), gableLight(.8, 1.1, 3.4, 1.2), ...lights('left', [.3, .5, .7], .9, .8, 1.3), ...lights('left', [.35, .6], .9, 3.5, 1.2), ...lights('back', [.2, .5, .8], 1.1, .8, 1.3)] })],
   // Taupe Cape with two gable dormers, full porch on white posts, dark red shutters and door, brick chimney.
   [157445914, seen('Liv 230', [1099.74, -1086.74], [3723, 3721], { ...siding('#b3a796', '#6f6156'), ...bare, form: 'one-and-half', dormers: { count: 2, style: 'gable' }, porch: 'full', porchPosts: '#f2f2ee',
     shutters: '#5c2529', door: '#5e2228', doorPos: 'centre', chimney: 'brick', chimneySide: 'left' })],
@@ -256,7 +259,7 @@ const light = [
   // Red brick under a long brown roof with a brick chimney, behind the oaks.
   [744, seen('Elmdale Rd', [397.04, 925.25], [2318, 2323], { ...brick('#7d4534', '#a08f7c'), ...bare, chimney: 'brick', chimneySide: 'centre', shrubs: 'row' })],
   // Weathered brown garage, white overhead door with cream trim.
-  [803, seen('Locust St', [239.42, 990.59], [2257], { wall: 'wood', wallColour: '#7b756a', roofColour: '#a38d7d', trim: '#ddd5b9', ...own('#dfe2dc') })],
+  [803, seen('Locust St', [239.42, 990.59], [2257], { wall: 'wood', wallColour: '#7b756a', roofColour: '#a38d7d', trim: '#ddd5b9', ...own('#dfe2dc') }, { parts: sections(0.0392, 235.83, [200.25, 980.12, 5.3, 6.7, 2.35, 3.6, 'hip', 'd']) })],
   // Beige lap-sided garage under a light hip roof, overhead door toward Elm.
   [796, seen('Elm St', [338.74, 955.26], [2310, 2253], { ...siding('#c7beb0', '#c9c4bc'), roof: 'hip', ...own('#f1f1ed') }, { roofType: 'hip', extra: { front: 1.57, fit: { features: [overhead(.5, 3.6, 2.1, 'front', '#f1f1ed')] } } })],
   // Taupe siding with steep gables, tall brick chimney beside a brick entry gable, a band of windows at the left end.

@@ -188,7 +188,7 @@ cbSurvey('Jefferson Street', [771.2, 1461.97], [
   [800633605, [4310, 4307], {
     style: { ...cbHouse('#e3d7b3', '#6b6d6f', '#f4f2ea'), porch: 'full' },
     fit: { ...cbBase(.6, '#9e9a91', 'block'), parts: [
-      cbPart('hip', [785.51, 1444.58], 9.01, 11.15, 1.42, 242.84, 3.0, 5.4, 1.42)] },
+      cbPart('hip', [785.51, 1444.58], 9.01, 11.15, 1.42, 242.84, 3.0, 5.4, 1.42)], roofOutline: [[780.22, 1439.76], [789.11, 1438.39], [790.8, 1449.38], [781.91, 1450.75]] },
     add: [{ kind: 'porch', face: 'front', roof: 'main', u0: 0, u1: 1, depth: 2.4, columns: 3, surveyedSupports: true,
         postWidth: .24, colour: '#f4f2ea', postColour: '#f4f2ea', deckColour: '#6f5c4a', railing: true, balusterColour: '#4c3c31',
         skirt: 'lattice', skirtColour: '#f4f2ea', stepAt: .25, stepRails: true, stepRailColour: '#4c3c31',
@@ -198,6 +198,7 @@ cbSurvey('Jefferson Street', [771.2, 1461.97], [
       cbSash(.85, .8, null, .95, 1.3, 'right'), ...cbLights('left', [.35, .7], .8, .95, 1.3),
       cbDrain(.99, 'right'), cbDrain(.01)],
     driveway: cbDrive([[772.5, 1455.2], [781.0, 1454.0], [791.0, 1452.6]], 3.4, 'gravel'),
+    outline: [[782.62, 1439.39], [789.11, 1438.39], [790.8, 1449.38], [784.31, 1450.38]],
   }],
 ]);
 
@@ -252,7 +253,7 @@ cbSurvey('Webster Street', [716.36, 1641.58], [
   [1015672080, [4383, 4386, 4387], {
     style: { ...cbHouse('#efefeb', '#8d9093', '#f6f6f2', { roof: 'hip' }), porch: 'full' },
     fit: { ...cbBase(.85, '#ecece8', 'brick'), parts: [
-      cbPart('hip', [728.5, 1662.4], 17.6, 9.6, 3.12, 237.43, 4.1, 7.3)] },
+      cbPart('hip', [728.5, 1662.4], 17.6, 9.6, 3.12, 237.43, 4.1, 7.3)], roofOutline: [[733.47, 1671.22], [723.57, 1671.28], [723.46, 1653.58], [733.36, 1653.52]] },
     add: [{ kind: 'porch', face: 'front', roof: 'main', u0: 0, u1: 1, depth: 2.4, columns: 4, surveyedSupports: true,
         postWidth: .3, colour: '#f6f6f2', postColour: '#f6f6f2', deckColour: '#8a8580', railing: true, balusterColour: '#3b302a',
         skirt: 'lattice', skirtColour: '#3b302a', stepAt: .58, stepRails: true, stepRailColour: '#f6f6f2',
@@ -266,6 +267,7 @@ cbSurvey('Webster Street', [716.36, 1641.58], [
     planting: [cbShrub(.35, .9, .55, '#4c6633', 2.9), cbShrub(.12, .8, .6, '#4c6633', 2.9)],
     driveway: cbDrive([[721.3, 1645.0], [721.3, 1660.0], [721.3, 1672.0]], 3.0),
     entryWalk: cbWalk([[727.5, 1652.9], [727.5, 1646.5]], 1.2),
+    outline: [[733.21, 1655.92], [723.53, 1656.08], [723.87, 1671.28], [733.47, 1671.12]],
   }],
 ]);
 

@@ -77,7 +77,7 @@ test('sidewalks follow the pedestrian graph, clear porches and cross only the Br
   }
   assert.ok(span>1700);
   assert.deepEqual(astray,[]);
-  assert.equal(posts,32);
+  assert.equal(posts,30); // the two lamps of the overpass are rows of street-photo-rows.js now
 });
 
 test('the steel tower replaces the tank return and footprint only in the registered atlas', () => {

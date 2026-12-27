@@ -141,10 +141,11 @@ P = lot(-240.4, 1619.1, 3.1809, 233.938, 233.89, 22);
 picture(4712, 'Webster Street', [-271.24, 1645.06], [
   // Cream two-storey house, hipped roof, black shutters over a white-roofed porch.
   [252502051, {
-    extra: { front: 3.1809 }, parts: [P(-4, 3.95, -8.6, 6.4, 5.5, 7.5, 'hip', 'v')], storeys: 2,
-    style: siding('#e8e3d4', '#a19c94', trim), fit: inside(P.raise(.45, '#b9b2a3', 'block')), driveway: P.drive(-7.5, 0, 3.2, 21),
+    extra: { front: 3.1809 }, parts: [P(-4, 3.95, .9, 8.6, 6.1, 8.1, 'hip', 'v'), P(-4, 3.95, -8.6, 1, 3.3, 5.4, 'gable', 'v', { roofColour: '#9a7d66' })], storeys: 2,
+    style: siding('#ece3c4', '#a19c94', trim), fit: { ...inside(P.raise(.45, '#b9b2a3', 'block')), wallEaves: 'split' }, // cream, with a two-storey bay and a low rear wing (5406) driveway: P.drive(-7.5, 0, 3.2, 21),
     add: [porch(0, 1, 2.2, 'shed', 3, { roofRise: .55, roofColour: '#dcdad2', postWidth: .16, colour: trim, stepAt: .8 }), door(.3, '#6a625a', .3), triple(.78, 2, .75, 1.35),
-      shuttered(sash(.33, .75, null, 3.3, 1.35), '#3b332e'), shuttered(sash(.8, .75, null, 3.3, 1.35), '#3b332e'), sash(.7, .7, null, 3.3, 1.2, 'left'), sash(.7, .6, null, 1.3, .7, 'left')],
+      shuttered(sash(.33, .75, null, 3.3, 1.35), '#3b332e'), shuttered(sash(.8, .75, null, 3.3, 1.35), '#3b332e'), sash(.7, .7, null, 3.3, 1.2, 'left'), sash(.7, .6, null, 1.3, .7, 'left'),
+      ...[.75, 3.3].map(y => ({ ...sash(.345, 1.9, null, y, 1.45, 'right'), style: 'bay' })), sash(.16, .8, null, 3.3, 1.35, 'right'), sash(.16, .8, null, .8, 1.35, 'right'), door(.67, '#6a625a', .3, 'right'), sash(.8, .8, null, .9, 1.2, 'right'), sash(.92, .8, null, .9, 1.2, 'right')],
     planting: [bush(.12, 1.4, 1, '#66793a', 2.9), bush(.35, 1.4, .8, '#66793a', 2.9)],
   }],
 ], [
