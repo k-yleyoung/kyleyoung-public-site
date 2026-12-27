@@ -12,7 +12,7 @@ import { SHADOW_STRENGTH, SHADOW_TINT, sunlightPass, sunShader } from './sunligh
 import { preferGPU } from './gallery-renderer.js';
 import { gfxPath, gfxSettings, GFX_TIERS, HALTON, JITTER } from './gfx-quality.js';
 import { movers, MOVER_FLOATS, MOVERS_WGSL } from './gfx-movers.js';
-import { ACES_WGSL, AERIAL_EXTINCTION, GRADE_WGSL, postParameters } from './gfx-post.js';
+import { ACES_WGSL, AERIAL_EXTINCTION, GRADE_WGSL, lookCut, postParameters } from './gfx-post.js';
 import { FAR_LAND } from './terrain.js';
 import { webglPost } from './gfx-webgl-post.js';
 import { installSky, ringMean, scatterTable, skyTemporal } from './gfx-sky.js';
@@ -44,6 +44,7 @@ struct Air {
   sunAxis: vec4f,      // sky sun azimuth (x, z) in world space, frame phase, temporal AO phase
   toWorld: mat4x4f,    // view to world rotation
   ring: array<vec4f, 6>, // fog colour ratio from the sun side (0) to the opposite side (5)
+  tune: vec4f,         // the look panel: share of contact shading, sun shadow, shafts and wet reflections to take away
 };
 @group(0) @binding(9) var<uniform> air: Air;
 ${sunShader}
@@ -202,7 +203,7 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
   var ao = 0.;
   // Depth-aware upsampling preserves window frames and avoids dark outlines
   // behind people or vehicles. Odd viewport dimensions share the last texel.
-  if (z < 75.) {
+  if (z < 75. && air.tune.x < 1.) {
     var total = .12;
     let step = max(.035, z * lens.z * 3.);
     for (var y = -1; y <= 1; y++) {
@@ -215,7 +216,7 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
         total += weight;
       }
     }
-    ao /= total;
+    ao = ao / total * (1. - air.tune.x);
   }
   let centre = viewAt(p, size, z);
   let wet = air.eye.z;
@@ -236,7 +237,7 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
     // Grazing faces keep no shadow (acne on the ground under a low sun).
     let facing = smoothstep(0., .22, ndl) * min(1., (ndl / (ndl * ${SUN_SHARE.toFixed(2)} + 1.)) / (ground / (ground * ${SUN_SHARE.toFixed(2)} + 1.)));
     var blocked = 0.;
-    if (facing > 0.) { blocked = cascadeShade(pos.xy, size, z); shadow = blocked * facing; }
+    if (facing > 0. && air.tune.y < 1.) { blocked = cascadeShade(pos.xy, size, z) * (1. - air.tune.y); shadow = blocked * facing; }
     let lit = smoothstep(0., .25, ndl) * (1. - min(blocked / sun.power, 1.));
     shut = clear * (1. - lit);
   }
@@ -274,8 +275,8 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
   }
   if (!sky && wet > .05 && z < 90.) {
     let level = (air.toWorld * vec4f(normal, 0.)).y;
-    if (level > .85) {
-      light += wetReflection(pos.xy, limit, size, centre, normal) * wet * smoothstep(.85, .97, level) * (1. - smoothstep(50., 90., z));
+    if (level > .85 && air.tune.w < 1.) {
+      light += wetReflection(pos.xy, limit, size, centre, normal) * wet * smoothstep(.85, .97, level) * (1. - smoothstep(50., 90., z)) * (1. - air.tune.w);
     }
   }
   let world = (air.toWorld * vec4f(centre, 0.)).xyz;
@@ -295,7 +296,7 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
     let fogged = share * (1. - exp(-reach * air.haze.rgb - fog * fog));
     light = max(light + fogged * (hazeColour(world) - air.fog.rgb), vec3f(0.));
   }
-  light += scatteredLight(pos.xy, size, z);
+  if (air.tune.z < 1.) { light += scatteredLight(pos.xy, size, z) * (1. - air.tune.z); }
   // Debug views (localhost): 1 shadow, 2 occlusion, 3 normals.
   if (air.eye.w > .5) {
     if (air.eye.w < 1.5) { light = vec3f(1. - shadow); }
@@ -800,8 +801,11 @@ async function startLighting(renderer, settings) {
         lastQuaternion.copy(camera.quaternion);
         unjittered.copy(camera.projectionMatrix);
         const target = renderer.getRenderTarget();
+        // The look panel (look-panel.js) rides on the weather; none is the picture as designed.
+        const tune = weather?.look;
+        const taa = settings.taa && tune?.taa !== 0;
         let jx = 0, jy = 0;
-        if (settings.taa) {
+        if (taa) {
           const steps = scale < 1 ? JITTER : HALTON;
           [jx, jy] = steps[frames % steps.length];
           camera.projectionMatrix.elements[8] += 2 * jx / drawn.width;
@@ -842,6 +846,8 @@ async function startLighting(renderer, settings) {
         airData[6] = weather?.wetness ?? 0;
         airData[7] = globalThis.__gfxDebugView ?? 0;
         airData.set(AERIAL_EXTINCTION, 8);
+        if (!taa) airData[15] = 0;
+        airData[56] = lookCut(tune, 'ao'); airData[57] = lookCut(tune, 'shadows'); airData[58] = lookCut(tune, 'shafts'); airData[59] = lookCut(tune, 'reflections');
         device.queue.writeBuffer(airBuffer, 0, airData);
         nightLights.write(scene, camera, weather?.night ?? 0, lampData);
         device.queue.writeBuffer(lampBuffer, 0, lampData);
@@ -853,7 +859,7 @@ async function startLighting(renderer, settings) {
         device.queue.writeBuffer(moverBuffer, 0, moverData);
         viewProjection.multiplyMatrices(unjittered, camera.matrixWorldInverse);
         frameData[16] = camera.near; frameData[17] = camera.far; frameData[18] = params[2] * drawn.height / height; frameData[19] = ratio;
-        frameData[20] = fresh ? 0 : 1; frameData[21] = look.taaBlend;
+        frameData[20] = fresh || !taa ? 0 : 1; frameData[21] = look.taaBlend;
         // Where a drawn pixel's sample lies from its centre: the jitter moves the picture left and, on screen, down.
         frameData[22] = jx; frameData[23] = -jy;
         device.queue.writeBuffer(frameBuffer, 0, frameData);
@@ -874,11 +880,13 @@ async function startLighting(renderer, settings) {
 
         const encoder = device.createCommandEncoder();
         sunlight.render(encoder, scene, camera, weather, look.sunTint);
-        const compute = encoder.beginComputePass();
-        compute.setPipeline(contact);
-        compute.setBindGroup(0, groups.contact);
-        compute.dispatchWorkgroups(Math.ceil(drawn.width / 16), Math.ceil(drawn.height / 16));
-        compute.end();
+        if (airData[56] < 1) {
+          const compute = encoder.beginComputePass();
+          compute.setPipeline(contact);
+          compute.setBindGroup(0, groups.contact);
+          compute.dispatchWorkgroups(Math.ceil(drawn.width / 16), Math.ceil(drawn.height / 16));
+          compute.end();
+        }
         fullPass(encoder, shadePipe, groups.shade, groups.views.lit);
         current = 1 - current;
         fullPass(encoder, taaPipe, groups.taa[current], groups.views.history[current]);
@@ -887,11 +895,13 @@ async function startLighting(renderer, settings) {
         metering.setBindGroup(0, groups.meter[current]);
         metering.dispatchWorkgroups(1);
         metering.end();
-        for (let level = 0; level < BLOOM_LEVELS; level++) {
-          fullPass(encoder, downPipe, groups.down[current][level], groups.views.glow[level]);
-        }
-        for (let level = BLOOM_LEVELS - 2; level >= 0; level--) {
-          fullPass(encoder, upPipe, groups.up[level], groups.views.glow[level], true);
+        if (look.bloom[0] > 0) {
+          for (let level = 0; level < BLOOM_LEVELS; level++) {
+            fullPass(encoder, downPipe, groups.down[current][level], groups.views.glow[level]);
+          }
+          for (let level = BLOOM_LEVELS - 2; level >= 0; level--) {
+            fullPass(encoder, upPipe, groups.up[level], groups.views.glow[level], true);
+          }
         }
         fullPass(encoder, presentPipe, groups.present[current], context.getCurrentTexture().createView());
         device.queue.submit([encoder.finish()]);
