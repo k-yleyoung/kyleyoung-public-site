@@ -24,6 +24,7 @@ import { h as makeHudElement } from './hud-roam.js';
 import * as THREE from 'three';
 import { roadCamera } from './drive-motion.js';
 import { ChassisLean, DriftChain, surfaceGrip, gearLabel } from './drive-dynamics.js';
+import { DrivePlay } from './drive-play.js';
 import { hasCafe, WEBSTER_BAYS } from './webster-square.js';
 import { parkStreets } from './parked-streets.js';
 import { trafficLevel } from './town-clock.js';
@@ -44,7 +45,7 @@ import { readPad, PadEdges, firstPad } from './gamepad.js';
 import { padMenuButtons } from './input.js';
 import { LocalMenu } from './local-menu.js';
 import { TOWER, placeInTower } from './local-tower.js';
-import { VEHICLES, CRAWLER_DEMO_ID, PARKED_TRIMS, parkedVehicleKind, newVehicle, newHeli, vehicleStep, heliStep, seatPosition, isDeepVehicleWater } from './vehicle.js';
+import { VEHICLES, CRAWLER_DEMO_ID, PARKED_TRIMS, parkedVehicleKind, newVehicle, newHeli, vehicleFeel, vehicleStep, heliStep, seatPosition, isDeepVehicleWater } from './vehicle.js';
 import { getIn, getOut, boardingPose, boardingDoor, stillOutside, lowSeat } from './vehicle-boarding.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { streetStopSigns } from './streetkit.js';
@@ -266,6 +267,7 @@ export class Roam {
     this.driveLean = { pitch: 0, roll: 0 };
     this.chassis = new ChassisLean();
     this.driftChain = new DriftChain();
+    this.drivePlay = new DrivePlay(this); // the feel of speed (drive-play.js)
     this.driveHandbrake = false;
     this.seatMotion = null;
     this.impactAt = -1;
@@ -867,32 +869,16 @@ export class Roam {
       if (v.id?.startsWith('exotic:')) control = { ...control, brake: control.brake || !!i.jumpHeld || !!i.handbrake, handbrake: !!i.run };
       else control = { ...control, boost: !!i.run };
       const flown = this.local?.extras.roadster.step(v, control, dt);
-      const wasAir = v.air || 0;
       hits = flown ? [] : vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
         snow: this.roadSnow, wetness: this.systems.weather.wetness, assist: true, ...this.destruct?.near(v) }).hits;
       if (this.together?.struck) hits.push(...this.together.takeStruck(v)); // another player's car ran into this one
-      if (v.air > 0) this.airPeak = Math.max(this.airPeak || 0, v.air);
-      else if (this.airPeak) {
-        const peak = wasAir > 0 ? this.airPeak : 0;
-        this.airPeak = 0;
-        if (peak >= 0.65 && !v.wrecked && Math.abs(v.tip || 0) < 0.7) {
-          if (v.boost !== undefined) v.boost = Math.min(1, v.boost + 0.45);
-          const bonus = Math.min(500, Math.max(50, Math.round(peak * 4) * 25));
-          this.wallet?.awardCash?.(bonus)?.then?.(earned => {
-            if (earned > 0) {
-              this.hud.setCash(this.wallet.cash);
-              this.hud.showNotice(`Stunt jump +$${earned}`, 2.1);
-            }
-          });
-          this.sfx?.('pickup', 0.45);
-        }
-      }
       this.tireTrails.observe(v, this.time, this.roadSnow, this.systems.weather.wetness);
       this.driveHandbrake = !!control.handbrake;
       // Grip-aware sprung weight transfer from the simulated motion.
-      this.chassis.step(v, dt, { grip: surfaceGrip(this.systems.weather.wetness, this.roadSnow) });
+      this.chassis.step(v, dt, { grip: surfaceGrip(this.systems.weather.wetness, this.roadSnow), feel: vehicleFeel(v) });
       this.driveLean.pitch = this.chassis.pitch;
       this.driveLean.roll = this.chassis.roll;
+      this.drivePlay.step(v, dt, this._othersNear, hits);
     }
     v.moved = true;
     let impact = 0, strongest = null;
@@ -927,7 +913,7 @@ export class Roam {
       if (strength > .35 && this.systems.authority === 'host') this.systems.peds.witnessCrash(v.x, v.z); // onlookers (peds.js)
       this.crashKick = { strength, side: (strongest.nx ?? 0) * Math.cos(this.cam.yaw) + (strongest.nz ?? 0) * Math.sin(this.cam.yaw) };
     }
-    if (v.kind !== 'heli' && v.kind !== 'cart') {
+    if (v.kind !== 'heli' && v.kind !== 'cart' && this.comfort.bonus !== 'off') {
       const drift = this.driftChain.step(v, dt, { impact: hits.some(h => h.kind === 'body') ? Infinity : impact });
       if (drift?.type === 'bank' && drift.points >= 25) {
         if (v.boost !== undefined) v.boost = Math.min(1, v.boost + 0.35);
@@ -1104,6 +1090,7 @@ export class Roam {
     }, { host: this });
     this.systems.peds.hurtOf = (q) => this.hitEffects.hurtOf(q); // wounded pedestrians limp (peds.js)
     this.crashEffects = new CrashEffects(g, surfaceHeight);
+    Object.assign(this.vviews, { groundAt: surfaceHeight, wallAt: (x, z) => !!this.world.buildingAt(x, z) }); // wheels that come off
     // Muzzle flash, smoke, tracers, casings, bullet impacts, recoil and gun sounds (combat-fx.js).
     this.combatFx = new CombatFx(g, { world: this.world, floorAt: surfaceHeight, sound: () => this.game?.sound });
     this.scene.add(g);
@@ -2253,6 +2240,7 @@ export class Roam {
     this.driveHandbrake = false;
     this.chassis.reset();
     this.driftChain.cancel();
+    this.drivePlay.reset();
     this.sinkTimer = 0;
     this.game.sound?.board?.(v, c.traffic != null); // door and starter (audio.js)
     if (v.kind === 'heli') this.hud.showNotice(this.device === 'pad' ? 'Hold RT to spin up and lift off' : this.device === 'touch' ? 'Hold Up to spin up and lift off' : 'Hold Space to spin up and lift off');
@@ -3013,6 +3001,7 @@ export class Roam {
       this.camera.rotateX(.056 * scale * Math.sin(32 * age));
       this.camera.rotateZ(.065 * scale * this.crashKick.side * Math.sin(26 * age));
     }
+    this.drivePlay.frame(dt);
     const v = this.seatedIn();
     this.updateWeatherView(dt, v);
     if (this.houseFire && !this.houseFire.update()) this.houseFire = null;
@@ -3184,7 +3173,7 @@ export class Roam {
           occupied: !c.driver && !c.abandoned,
           signal: c.indicator ?? trafficSignalSide(c,this.systems.traffic),
           braking: c.braking, lights: lampStrength > 0 || c.flashing, colour: c.color, id: `traffic:${c.id}`, length: c.length,
-          damageZone: c.damageZone, lastHit: c.lastHit, health: c.health, maxHealth: c.maxHealth, wrecked: c.wrecked });
+          damageZone: c.damageZone, lastHit: c.lastHit, glassBroken: c.glassBroken, deflation: c.deflation, health: c.health, maxHealth: c.maxHealth, wrecked: c.wrecked });
       }
       for (const u of this.systems.police.units) {
         const pv = u.vehicle;
@@ -3261,7 +3250,7 @@ export class Roam {
     hud.setSpeed(v ? (v.wrecked ? 'Wrecked' : `${core.speedText(v.speed)}${gear ? ` · ${gear}` : ''}${turbo}${altitude}${wet}${condition < 100 ? ` · ${condition}%` : ''}`) : '');
     const driving = v && v.kind !== 'heli' && v.kind !== 'cart';
     hud.showInstruments?.(driving && !(p.seat > 0) ? v : null, condition, wet.slice(3), v?.wrecked ? 2 : this.indicators.side, v ? null : this.stamina);
-    hud.setDrift?.(v && !(p.seat > 0) && v.kind !== 'heli' && v.kind !== 'cart' && !v.wrecked ? this.driftChain.view() : null);
+    hud.setDrift?.(v && !(p.seat > 0) && v.kind !== 'heli' && v.kind !== 'cart' && !v.wrecked ? this.drivePlay.view() : null);
     const highBeams = v && !(p.seat > 0) && v.kind !== 'heli' && !v.wrecked ? this.highBeams : null;
     hud.setHighBeams(highBeams);
     hud.setFade(p.mode === 'down' ? p.fade * 0.85 : 0);
