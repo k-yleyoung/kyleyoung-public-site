@@ -68,7 +68,7 @@ picture(5453, 'Dorney Drive', [-239.81, 497.67], [
   [551, {
     parts: [P(-11.5, 11.7, -5.2, 5.5, 2.7, 4.7, 'hip', 'u', roofed), P(3.9, 11.7, -5.1, 7.7, 2.7, 4.8, 'hip', 'v'), P(-11.6, -3.4, -5.1, 7.7, 2.7, 4.8, 'hip', 'v'), P(-2.2, 1, -7.9, -5.1, 2.5, 2.7, 'flat', 'v'), ...rooms(P, 2.7, [-3.44, 3.94, -5.1, 5.4])], style: { wall: 'wood', wallColour: '#7d7466', roofColour: '#8f8984', trim: '#6b6256' },
     fit: { ...inside(base(.15)), streetDetails: [front(P, 3.9, 11.7, 7.72, (g, f) => { for (let u = .3; u < 7.7; u += 1.2) g.quad(f, u, .1, .07, 2.55, .04, '#6b6256'); }), side(P, 'right', 11.72, -5, 7.7, (g, f) => { for (let u = .3; u < 12.6; u += 1.2) g.quad(f, u, .1, .07, 2.55, .04, '#6b6256'); })] },
-    add: [boards('front', .352, .665, 0, 2.4, '#8d5142', 'brick'), glass('front', .515, 2.9, .55, 1.75, '#8b8273', [5, 1]), door(.391, '#5a4438', .15), sash(.781, .85, null, .85, 1.5), sash(.927, 1.05, null, .75, 1.55), ...[.096, .263].map(v => sash(v, .75, null, .85, 1.45, 'right')), { kind: 'service-meter', face: 'right', u: .048 }, sash(.176, 1.6, null, .85, 1.4), P.chimney(-1.4, -1.5, 5.3, '#8d5142', .9, .6)],
+    add: [overhead(.733, 4.9, 2.05, 'left', '#e6e2d8'), boards('front', .352, .665, 0, 2.4, '#8d5142', 'brick'), glass('front', .515, 2.9, .55, 1.75, '#8b8273', [5, 1]), door(.391, '#5a4438', .15), sash(.781, .85, null, .85, 1.5), sash(.927, 1.05, null, .75, 1.55), ...[.096, .263].map(v => sash(v, .75, null, .85, 1.45, 'right')), { kind: 'service-meter', face: 'right', u: .048 }, sash(.176, 1.6, null, .85, 1.4), P.chimney(-1.4, -1.5, 5.3, '#8d5142', .9, .6)],
     planting: [{ kind: 'cone', u: .824, w: 2.6, h: 2.5, colour: '#7f9b3f', out: 5.5 }, bush(.199, 1.8, 1, '#8a5c4c', 1, 'right'), bush(.824, 1, 1.2, '#4f6b33', .8), { kind: 'cone', u: .112, w: 3, h: 5, colour: '#3d5535', out: 3 }],
   }],
 ]);
@@ -359,11 +359,11 @@ picture(5482, 'Lambert Drive', [-557.31, 196.9], [
 P = lot(-598.25, 177.9, 1.771, 226.68, 19.25, [-592.2, 181.4]);
 picture(5483, 'Lambert Drive', [-557.31, 196.9], [
   // Mottled tan-brick ranch under one big plain grey hipped roof: a long recessed porch faced in dark boards, dark sashes, tall
-  // clipped hedges all along the front.
+  // clipped hedges all along the front. The back and west end are cream boards over a tall white block basement (5960).
   [378, {
     parts: [P(-10.3, 10.4, -6.4, 6.4, 2.75, 6, 'hip', 'u', roofed), ...rooms(P, 2.75, [-9.8, -2.9, -6.4, 6.1], [-2.94, 5.9, -6.4, 4.6], [5.86, 9.9, -6.4, 6.1])], style: brick('#a08673', '#8f8f93', '#6e6156'), maxDistance: 47,
-    fit: { ...inside(base(.12)), streetDetails: [posts(P, [[1, 6.1], [3.9, 6.1]], 0, 2.7, '#d9d3c7', .12), front(P, -2.9, 5.86, 4.64, (g, f) => { for (const [a, b] of [[0, 3.05], [4.9, 6.2]]) g.quad(f, a, .1, b - a, 2.6, .02, '#5a463d', 'WOOD'); })] },
-    add: [framed(pair(.213, 1.9, .85, 1.4), '#5d4c41'), { kind: 'cladding', face: 'front', u: [.114, .145], y: [.4, 1.9], material: 'wood', colour: '#4c3f39', projection: .05 }, { ...framed(pair(.553, 1.6, .85, 1.4), '#5d4c41'), wallAt: P.world(1.1, 4.6) }, { ...door(.731, '#33302e', .05), wallAt: P.world(4.6, 4.6) }, framed(pair(.893, 1.6, .85, 1.4), '#5d4c41')],
+    fit: { ...inside({ ...base(2.2, '#dcdad2', 'stone'), floor: 226.9 }), streetDetails: [posts(P, [[1, 6.1], [3.9, 6.1]], 0, 2.7, '#d9d3c7', .12), front(P, -2.9, 5.86, 4.64, (g, f) => { for (const [a, b] of [[0, 3.05], [4.9, 6.2]]) g.quad(f, a, .1, b - a, 2.6, .02, '#5a463d', 'WOOD'); })] },
+    add: [boards('back', 0, 1, -.05, 2.65, '#ddd7c6', 'wood'), boards('left', 0, 1, -.05, 2.65, '#ddd7c6', 'wood'), shut(sash(.79, .9, null, .95, 1.2, 'back'), '#3b3a38'), glass('back', .81, .95, -1.75, 1.1, trim), glass('back', .907, .9, -2.2, 1.95, trim), sash(.3, .9, null, .95, 1.2, 'back'), ...[.14, .36].map(v => shut(sash(v, .9, null, .95, 1.2, 'left'), '#3b3a38')), framed(pair(.213, 1.9, .85, 1.4), '#5d4c41'), { kind: 'cladding', face: 'front', u: [.114, .145], y: [.4, 1.9], material: 'wood', colour: '#4c3f39', projection: .05 }, { ...framed(pair(.553, 1.6, .85, 1.4), '#5d4c41'), wallAt: P.world(1.1, 4.6) }, { ...door(.731, '#33302e', .05), wallAt: P.world(4.6, 4.6) }, framed(pair(.893, 1.6, .85, 1.4), '#5d4c41')],
     planting: [{ kind: 'hedge', u: .071, w: 2.6, h: 1.3, out: 1, colour: '#3f4d38' }, { kind: 'hedge', u: .497, w: 6.2, h: 1.45, out: 1, colour: '#3a4836' }, { kind: 'hedge', u: .904, w: 4, h: 1.2, out: 1, colour: '#3a4836' }], entryWalk: P.walk(4.6, 4.6),
   }],
 ]);
