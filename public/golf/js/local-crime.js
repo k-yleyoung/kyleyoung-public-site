@@ -6,6 +6,7 @@ import { storefrontFor } from './storefronts.js';
 import { arcadeTenant } from './retail.js';
 import { selectWeapon } from './roam-combat.js';
 import { canDamage } from './combat.js';
+import { frontOf } from './houses.js';
 
 const KEY = 'cta.arsenal.v1';
 const BANKS = ['Southern Bank', 'Investors Community Bank', 'Bank Midwest', 'BTC Bank', 'State Bank'];
@@ -43,6 +44,31 @@ function sign(text, w, h, bg = '#14241d', fg = '#f4e7b0') {
   g.fillText(text, 512, c.height / 2);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map }));
+}
+
+/** A shop's name on two posts along the front edge of its roof, where it covers nothing painted on the wall. */
+function nameBoard(name, b, ground) {
+  const W = 6, H = .93, board = sign(name.toUpperCase(), W, H, '#254a38'), front = frontOf(b), out = [Math.sin(front), -Math.cos(front)];
+  const reach = b.poly.map(([x, z]) => x * out[0] + z * out[1]), along = b.poly.map(([x, z]) => -x * out[1] + z * out[0]);
+  const d = Math.max(...reach) - .5, s = (Math.min(...along) + Math.max(...along)) / 2;
+  // The posts and the back are part of the same mesh, in the plain colour of the board's corner.
+  const { attributes: { position, normal, uv }, index } = board.geometry;
+  const at = [...position.array], n = [...normal.array], t = [...uv.array], idx = [...index.array];
+  for (const [w, h, thick, x, y, z] of [[W, H, .1, 0, 0, -.06], [.12, 1.5, .12, -W * .36, -H / 2 - .6, -.06], [.12, 1.5, .12, W * .36, -H / 2 - .6, -.06]]) {
+    const g = new THREE.BoxGeometry(w, h, thick).translate(x, y, z), first = at.length / 3;
+    at.push(...g.attributes.position.array); n.push(...g.attributes.normal.array); idx.push(...[...g.index.array].map(i => i + first));
+    for (let i = 0; i < g.attributes.position.count; i++) t.push(.004, .03);
+    g.dispose();
+  }
+  board.geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  board.geometry.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+  board.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2));
+  board.geometry.setIndex(idx); board.geometry.computeBoundingSphere();
+  board.position.set(out[0] * d - out[1] * s, 0, out[1] * d + out[0] * s);
+  board.position.y = ground(board.position.x, board.position.z) + b.height + .45 + H / 2;
+  board.rotation.y = Math.atan2(out[0], out[1]);
+  board.name = `name board ${name}`;
+  return board;
 }
 
 function person(shirt, pants = 0x26303c) {
@@ -311,11 +337,9 @@ export class Crime {
     const all = this.roam.course.buildings; this.count = all.length;
     const middle = poly => poly.reduce((m, [x, z]) => [m[0] + x / poly.length, m[1] + z / poly.length], [0, 0]);
     const list = [];
-    // Some surveyed banks have their own lettering. Keep their entrances
-    // and map markers without suspending another sign above the roof.
     for (const name of BANKS) {
       const b = all.find(q => q.name === name || q.venueName === name);
-      if (b?.poly) list.push({ name, kind: 'bank', poly: b.poly, pos: middle(b.poly), noSign: b.fit?.noSign });
+      if (b?.poly) list.push({ name, kind: 'bank', poly: b.poly, pos: middle(b.poly) });
     }
     const [gx, gz] = GUNSHOP.at;
     const home = nearestTo(gx, gz, all);
@@ -327,11 +351,12 @@ export class Crime {
     list.push({ name: WEED.name, kind: 'weed', poly: lot, pos: middle(lot) });
     // Where the game has its own interior for the building, its door wins over the place.
     for (const s of list) s.gameRoom = all.some(b => b.poly === s.poly && gameRoom(b));
-    for (const p of list) if (!p.noSign && !this.signs?.has(p.name)) {
-      const board = new THREE.Group();
-      for (const turn of [0, Math.PI]) { const s = sign(p.name.toUpperCase(), 11, 1.7); s.rotation.y = turn; board.add(s); }
-      board.position.set(p.pos[0], this.roam.world.heightAt(...p.pos) + 11, p.pos[1]);
-      this.roam.scene.add(board); (this.signs ??= new Set()).add(p.name);
+    // A named bank carries its lettering on its own wall (houses.js or its survey); a building without a name gets a board.
+    for (const p of list) {
+      const b = all.find(q => q.poly === p.poly);
+      if (!b || b.name || b.venueName || this.signs?.has(p.name)) continue;
+      this.roam.scene.add(nameBoard(p.name, b, (x, z) => this.roam.world.heightAt(x, z)));
+      (this.signs ??= new Set()).add(p.name);
     }
     // Put them on the minimap and label them on the big map.
     globalThis.localMapMarks = list.map(s => ({ kind: 'place', pos: s.pos, colour: { guns: '#ff6b57', weed: '#6fdc6f', bank: '#f7cf78' }[s.kind], mark: { guns: 'G', weed: 'W', bank: '$' }[s.kind], priority: 2 }));
