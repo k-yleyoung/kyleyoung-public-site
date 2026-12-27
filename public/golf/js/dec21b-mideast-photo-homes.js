@@ -341,6 +341,17 @@ const homes = [
     parts: [rusty(-3.16, 1, -3.93, 3.93, 3, 4.15, 'gable', 'v'),
       rusty(1, 3.16, -3.93, 3.93, 2.05, 3, 'shed', 'v', { eaves: [3, 2.05], continuous: true })],
     add: [overhead(.36, 2.75, 2.2, front, '#b7a78d')] }],
+
+  // White gabled block with the red-brick office built out toward the lot, posters between its two windows.
+  [53483598, { street: 'Clay Street', camera: [312.04, 1836.86], views: [2168], maxDistance: 60,
+    style: { ...brick('#94503c', '#efefeb', '#f1f1ec'), roof: 'gable' },
+    fit: { noSign: true, outlineWalls: false },
+    parts: [office(-7.84, 7.84, -11.66, 6.05, 2.9, 4.3, 'gable', 'v', { roofColour: '#808381', gableColour: '#f1f1ec', gableMaterial: 'metal' }),
+      office(-.78, 7.84, 6, 11.66, 2.95, 3.15, 'hip', 'u'), office(-7.84, -.7, 6, 7.9, 2.85, 3, 'hip', 'u', { annex: true })],
+    add: [clad(left, .002, .835, -.08, 2.8, '#b4b8b4', 'metal'), clad(front, .002, .448, -.08, 2.8, '#ededea', 'metal'),
+      overhead(.24, 4.6, 2.35, front, '#f1f1ee'), ...[.505, .885].map(u => sash(u, .95, null, 1.05, 1.5)),
+      ...[.63, .76].map(u => ({ ...picture(u, 1.25, 1.2, 1.3), boarded: '#1f2620' })), drain(.455),
+      sash(.55, .9, null, 1.05, 1.4, right), man(.75, right, '#dcdcd6')] }],
 ];
 
 
@@ -372,16 +383,6 @@ const light = [
   [915356040, { street: 'Clay Street', camera: [312.04, 1836.86], views: [2168], from: 'house', kind: 'garage',
     style: steelRoof({ wall: 'metal', wallColour: '#cfccc0', roofColour: '#93ab95', trim: '#46614e', roof: 'gable' }, .3),
     add: [{ ...door(.235, '#b9b3a4', .25, right), frame: '#5a4a3c' }, overhead(.5, 3, 2.5, front, '#d8d6cb')] }],
-  // White gabled block with the red-brick office built out toward the lot, posters between its two windows.
-  [53483598, { street: 'Clay Street', camera: [312.04, 1836.86], views: [2168],
-    style: { ...brick('#94503c', '#efefeb', '#f1f1ec'), roof: 'gable' },
-    fit: { noSign: true, outlineWalls: false },
-    parts: [office(-7.84, 7.84, -11.66, 6.05, 2.9, 4.3, 'gable', 'v', { roofColour: '#808381', gableColour: '#f1f1ec', gableMaterial: 'metal' }),
-      office(-.78, 7.84, 6, 11.66, 2.95, 3.15, 'hip', 'u'), office(-7.84, -.7, 6, 7.9, 2.85, 3, 'hip', 'u', { annex: true })],
-    add: [clad(left, .002, .998, -.08, 2.8, '#b4b8b4', 'metal'), clad(front, .002, .448, -.08, 2.8, '#ededea', 'metal'),
-      overhead(.24, 4.6, 2.35, front, '#f1f1ee'), ...[.505, .885].map(u => sash(u, .95, null, 1.05, 1.5)),
-      ...[.63, .76].map(u => ({ ...picture(u, 1.25, 1.2, 1.3), boarded: '#1f2620' })), drain(.455),
-      sash(.55, .9, null, 1.05, 1.4, right), man(.75, right, '#dcdcd6')] }],
   // Blue-grey board garage at the back of the lawn, one white window toward the south drive.
   [714457759, { street: 'Vine Street', camera: [432.3, 1920.5], views: [4178],
     style: { wall: 'wood', wallColour: '#8796a0', roofColour: '#7b7873', trim: '#a9aca9', roof: 'gable' },
