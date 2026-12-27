@@ -37,10 +37,11 @@ export function axiomFront() {
     near.box(f, u, -.6, w, 1.45, .03, .3, brick, 'BRICK').quad(f, u, .85, w, 2.05, -.02, frameColour);
     for (let i = 0; i < bays; i++) near.quad(f, u + .06 + i * w / bays, .92, w / bays - .12, 1.92, 0, glass(.16), 'GLASS');
   }
-  near.quad(f, 5.2, -.6, 3.25, 3.5, -1.1, '#26262a').quad(f, 5.2, -.02, 3.25, .02, 0, '#8d8a83');
-  near.face([f.p(5.2, .02, 0), f.p(8.45, .02, 0), f.p(8.45, .02, -1.1), f.p(5.2, .02, -1.1)], '#8f8b83', 'CONCRETE', UP).face([f.p(5.2, 2.88, 0), f.p(8.45, 2.88, 0), f.p(8.45, 2.88, -1.1), f.p(5.2, 2.88, -1.1)], '#2f3034', 'PLAIN', [0, -1, 0]);
-  for (const u of [5.85, 6.95]) near.quad(f, u, .05, .95, 2.15, -1.06, frameColour, 'DOOR').quad(f, u + .1, .25, .75, 1.8, -1.04, glass(.2), 'GLASS').quad(f, u + .1, 2.3, .75, .45, -1.04, glass(.24), 'GLASS');
-  for (const [u, s] of [[5.2, 1], [8.45, -1]]) near.face([f.p(u, -.02, 0), f.p(u, -.02, -1.1), f.p(u, 2.9, -1.1), f.p(u, 2.9, 0)], frameColour, 'PLAIN', f.t.map(x => x * s));
+  // The doors stand just in front of the building's own wall, 0.28 m behind the shop front.
+  near.quad(f, 5.2, -.6, 3.25, 3.5, -.26, '#26262a').quad(f, 5.2, -.02, 3.25, .02, 0, '#8d8a83');
+  near.face([f.p(5.2, .02, 0), f.p(8.45, .02, 0), f.p(8.45, .02, -.26), f.p(5.2, .02, -.26)], '#8f8b83', 'CONCRETE', UP).face([f.p(5.2, 2.88, 0), f.p(8.45, 2.88, 0), f.p(8.45, 2.88, -.26), f.p(5.2, 2.88, -.26)], '#2f3034', 'PLAIN', [0, -1, 0]);
+  for (const u of [5.85, 6.95]) near.quad(f, u, .05, .95, 2.15, -.22, frameColour, 'DOOR').quad(f, u + .1, .25, .75, 1.8, -.2, glass(.2), 'GLASS').quad(f, u + .1, 2.3, .75, .45, -.2, glass(.24), 'GLASS');
+  for (const [u, s] of [[5.2, 1], [8.45, -1]]) near.face([f.p(u, -.02, 0), f.p(u, -.02, -.26), f.p(u, 2.9, -.26), f.p(u, 2.9, 0)], frameColour, 'PLAIN', f.t.map(x => x * s));
   near.label(f, 6.2, 4.62, 1.46, 1.46, .06, 'AXIOM BRAZILIAN JIU-JITSU', '#f1f2f3', { drawLettering(g, w, h) {
     g.save(); g.translate(w / 2, h / 2); g.scale(w / 200, h / 200); const disc = (r, c, a = 0, b = 2 * Math.PI) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, a, b); g.fill(); };
     disc(98, '#1f2c4b'); disc(98, '#b8354a', -2.55, -.59); disc(62, '#eef0f2'); disc(50, '#1f2c4b'); disc(40, '#eef0f2');

@@ -120,7 +120,7 @@ function whiteReturn(b,g){
   // limestone border in front of the entry window.
   g.box(f,.52,-.37,7.75,.453,.33,.36,'#ab9b82','STONE');
   g.box(f,.39,2.32,8.05,.15,.38,.42,cream,'WOOD',{bottom:true});
-  return {style:{wallColour:'#956d54',roofColour:'#63513d'},extra:[
+  return {style:{wallColour:'#956d54',roofColour:'#4b403b'},extra:[
     fence([[-48.45,-449.5],[-42.52,-449.5]]),fence([[-42.52,-449.5],[-42.43,-431.33]]),
     shrub(-49.24,-451.49,1.54,1.08),shrub(-51.28,-451.43,2.8,.97,'#385137'),
     shrub(-71.93,-450.13,2.42,1.61,'#486334'),shrub(-73.14,-450.63,1.77,1.23,'#33482a')]};
@@ -155,7 +155,7 @@ function daleWalk(b,g){
   g.box(f,11.85,.06,4.79,.079,.6,.66,'#cfc4ad','STONE');
   const low=edge(b,4);
   g.box(low,.03,2.21,low.L+.28,.128,.41,.46,cream,'WOOD');
-  return {style:{roofColour:'#4b4744'},profiles:[[91.5,-449.5,4.65437,3,3.05,2.59,72,1.56,'#526b32']]};
+  return {style:{roofColour:'#575958'},profiles:[[91.5,-449.5,4.65437,3,3.05,2.59,72,1.56,'#526b32']]};
 }
 function burgundy(b,g){
   const f=edge(b,9);

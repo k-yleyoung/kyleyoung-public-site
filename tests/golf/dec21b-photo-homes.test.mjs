@@ -14,8 +14,8 @@ const w = await loadCityWorld('/d/', null, async path => new Response(await read
 const live = new Map(w.course.buildings.map(b => [b.id, b]));
 const ground = (x, z) => w.heightAt(x, z);
 
-test('twenty-three modules, one owner per building', () => {
-  assert.equal(passes.length, 23);
+test('twenty-seven modules, one owner per building', () => {
+  assert.equal(passes.length, 27);
   const all = passes.flatMap(p => [...p.homeIds, ...p.lightIds, ...p.goneIds]);
   assert.equal(new Set(all).size, all.length, String(all.filter((id, i) => all.indexOf(id) !== i)));
 });
@@ -29,7 +29,7 @@ for (const pass of passes) {
       const ref = pass.homeIds.includes(id) ? b.fit?.streetReference : b.style.photoReference;
       assert.ok(ref, id + ' was not fitted by this pass (kind changed, too far, or fitted elsewhere first)');
       assert.ok(typeof ref.street === 'string' && ref.street.length > 3, String(id));
-      assert.ok(ref.views.length > 0 && ref.views.every(n => Number.isInteger(n) && n > 0 && n < 6000), String(id));
+      assert.ok(ref.views.length > 0 && ref.views.every(n => Number.isInteger(n) && n > 0 && n < 7000), String(id)); // the capture's numbers reach 6383
       const reach = pass.homeIds.includes(id) ? (ref.maxDistance ?? 39) : 75;
       assert.ok(b.poly.some(([x, z]) => Math.hypot(x - ref.camera[0], z - ref.camera[1]) < reach), String(id));
       for (const k of ['wallColour', 'roofColour', 'trim', 'door', 'shutters']) if (b.style[k] != null) assert.match(b.style[k], /^#[0-9a-f]{6}$/i, id + ' ' + k);

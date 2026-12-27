@@ -2,6 +2,7 @@
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, shrub, wainscot, frame,
   at, sash, door, lamp, drain, porch, bush, fence, three as kitThree, pair as kitPair, glass as kitGlass, boards as kitBoards } from './photo-kit.js';
 import { sections } from './photo-kit.js';
+import { shopWall } from './webster-south-fronts.js';
 
 const homes = [], light = [], gone = [];
 const white = '#eeeeea', trim = '#f2f2ee';
@@ -248,51 +249,33 @@ picture(4556, 'Webster Street', [328.17, 1644], [
   // board over two square windows and a glass door, two arched sashes and a white boxed oriel above.
   [807907856, {
     kind: 'commercial', from: 'house', parts: [row(-17.2, 17.1, -3.7, 3.5, 8.9, 8.9, 'flat')],
-    style: redBrick('#a5654f'), fit: { ...base(.15), ...shop, signText: 'FURNITURE OUTLET', signAt: { face: 'left', u0: .25, u1: .9, y0: 2.35, y1: 3.5, board: '#7f9cc0', ink: '#f2f4f2', out: .1 } },
-    add: [boards('left', .005, .055, 0, 3.95, '#e9e8e2', 'stucco', { projection: .1 }), boards('left', .15, .2, 0, 3.95, '#e9e8e2', 'stucco', { projection: .1 }),
-      boards('left', .055, .15, 2.35, 3.8, '#efeee9'), { ...man(.103, 'left', '#2d2f33', .66), h: 2.25 }, boards('left', .95, .995, 0, 4, '#e9e8e2', 'stucco', { projection: .1 }),
-      boards('left', .44, .455, 0, 2.35, '#e9e8e2', 'stucco', { projection: .1 }), boards('left', .69, .705, 0, 2.35, '#e9e8e2', 'stucco', { projection: .1 }),
-      glass('left', .315, 1, .95, 1.15), { ...door(.572, '#cfcec8', .05, 'left'), w: 1, h: 2.2 }, glass('left', .83, 1.05, .95, 1.15),
-      tall('left', .115, .8, 4.75, 2.1, arch), tall('left', .355, .85, 4.75, 2.1, arch), boards('left', .505, .925, 4.1, 7.95, '#f0f0ed', 'stucco', { projection: .18 }),
-      boards('left', .71, .72, 4.5, 7.7, '#d5d5d0', 'stucco', { projection: .182 }), boards('left', 0, 1, 8.3, 8.55, '#8f4736', 'brick', { projection: .1 }),
-      ...[.1, .3, .5, .7, .9].map(u => tall('front', u, .85, 4.75, 2, arch))],
+    style: redBrick('#9a5846'), fit: { ...base(.15), ...shop, streetDetails: shopWall('outlet') },
+    add: [.1, .3, .5, .7, .9].map(u => tall('front', u, .85, 4.75, 2, arch)),
   }, 4555],
   // Exercise equipment shop: a deep brick doorway, black-on-red board over one wide window, three arched sashes with plum hoods.
   [119710342, {
     kind: 'commercial', from: 'house', parts: [gym(-15.8, 15.8, -3.6, 3.6, 8.8, 8.8, 'flat')],
-    style: redBrick('#a3604b'), fit: { ...base(.15), ...shop, signText: ['EXERCISE EQUIPMENT', 'WEIGHT MACHINES - TREADMILLS'], signAt: { face: 'left', u0: .36, u1: .92, y0: 2.4, y1: 3.65, board: '#c3272e', ink: '#1d1718', out: .08 } },
-    add: [boards('left', .03, .27, 0, 2.9, '#4b2a23', 'brick'), { ...man(.15, 'left', '#3a2a26', .9), h: 2.2 }, glass('left', .635, 2.4, .65, 1.55, '#e9e8e2', [2, 1]),
-      ...[.13, .48, .85].flatMap(u => [tall('left', u, .85, 4.7, 2.1, arch), boards('left', u - .085, u + .085, 7.05, 7.25, '#4d3a4a', 'wood', { projection: .16 })]),
-      boards('left', 0, 1, 3.95, 4.05, '#d0a58d', 'brick'), boards('left', 0, 1, 8, 8.35, '#4d3a4a', 'wood', { projection: .17 })],
+    style: redBrick('#9c5645'), fit: { ...base(.15), ...shop, streetDetails: shopWall('weights') },
   }, 4555],
 ]);
 picture(4555, 'Webster Street', [328.17, 1644], [
   // The tavern: varnished pine front between black posts, slate awning, a red
-  // door, Bud Light board and three boarded yellow arches above.
+  // door, hanging Bud Light box and three boarded yellow arches above.
   [506056956, {
     kind: 'commercial', from: 'house', parts: [pub(-15.8, 15.8, -3.4, 3.4, 8.8, 8.8, 'flat')],
-    style: redBrick('#905b48'), fit: { ...base(.12), ...shop, signText: ['BUD', 'LIGHT'], signAt: { face: 'left', u0: .03, u1: .21, y0: 4.15, y1: 5.25, board: '#2b1d18', ink: '#e8d9b0', out: .17 } },
-    add: [boards('left', 0, 1, 0, 2.95, '#c48d4e', 'wood', { vertical: true }), boards('left', 0, .035, 0, 4, '#1f2024', 'wood', { projection: .12 }), boards('left', .955, 1, 0, 4.1, '#1f2024', 'wood', { projection: .12 }),
-      glass('left', .14, .65, 1, .95, '#1f2024'), glass('left', .42, .8, .95, 1.1, '#1f2024'), { ...man(.62, 'left', '#7a2430', .95), h: 2.15 }, glass('left', .85, .85, .95, 1.1, '#1f2024'),
-      boards('left', .035, .955, 3.15, 4, '#4a525a'), boards('left', .02, .97, 2.95, 3.15, '#2a2d32', 'metal', { projection: .18 }),
-      ...[.165, .49, .81].map(u => tall('left', u, 1, 5, 2.2, { ...arch, boarded: '#dcc98a' })), boards('left', 0, 1, 7.6, 8.5, '#7e4233', 'brick', { projection: .08 })],
-  }],
+    style: redBrick('#92503f'), fit: { ...base(.12), ...shop, streetDetails: shopWall('tavern') },
+  }, 5588],
   // Two matching fronts with white-sided ground floors: rectangular sashes and
   // a plum bracketed cornice at the west one, four round-headed sashes under
   // a corbelled brick frieze at the other.
   [691077482, {
     kind: 'commercial', from: 'house', parts: [twin(-3.6, 3.6, -17.4, 17.4, 8.8, 8.8, 'flat')],
-    style: redBrick('#a06450'), fit: { ...base(.12), ...shop },
-    add: [boards('front', 0, 1, 0, 3.75, '#ecebe6'), boards('front', .4, .6, 0, 3.75, '#dcd8c6', 'stucco', { projection: .04 }), tall('front', .24, .9, .55, 1.65), tall('front', .8, .9, .55, 1.65),
-      boards('front', 0, 1, 3.75, 4.15, '#5d4348', 'wood', { projection: .14 }), ...[.13, .38, .63, .88].map(u => tall('front', u, .75, 4.75, 2, arch)), boards('front', 0, 1, 7.5, 8.45, '#8a4635', 'brick', { projection: .08 })],
-  }],
+    style: redBrick('#96523f'), fit: { ...base(.12), ...shop, streetDetails: shopWall('arches') },
+  }, 5588],
   [927823369, {
     kind: 'commercial', from: 'house', parts: [west(-3, 3, -17.3, 17.4, 8.8, 8.8, 'flat')],
-    style: redBrick('#8c5646'), fit: { ...base(.12), ...shop },
-    add: [boards('front', 0, 1, 0, 3.75, '#ecebe6'), tall('front', .28, .85, .55, 1.65), boards('front', .42, .58, 0, 3.75, '#dcd8c6', 'stucco', { projection: .04 }), tall('front', .74, .85, .55, 1.65),
-      boards('front', 0, 1, 3.75, 4.2, '#5d4348', 'wood', { projection: .14 }), ...[.2, .5, .8].map(u => tall('front', u, .95, 4.75, 2.15)), boards('front', 0, 1, 7.25, 7.5, '#5d4348', 'wood', { projection: .12 }),
-      boards('front', 0, 1, 8, 8.55, '#5d4348', 'wood', { projection: .18 })],
-  }, 4556],
+    style: redBrick('#8a4a3f'), fit: { ...base(.12), ...shop, streetDetails: shopWall('corbels') },
+  }, 4556, 5588],
 ]);
 
 // South-west corner of Webster and Elm.
@@ -309,7 +292,7 @@ picture(4554, 'Webster Street', [328.17, 1644], [
   // entry with steps, blank east wall with one small upper sash.
   [928716338, {
     parts: [hall(-4.5, 4.4, -9.3, -4.5, 8.7, 8.7, 'flat'), hall(-4.5, 4.4, -4.5, 9.3, 9.6, 9.6, 'flat')],
-    style: redBrick('#a66b56'), fit: { ...hall.raise(1, '#93624f', 'brick'), ...shop },
+    style: redBrick('#a66b56'), fit: { ...hall.raise(1, '#93624f', 'brick'), ...shop, streetDetails: shopWall('hall') },
     add: [...[.2, .5, .8].map(u => tall('front', u, 1.05, 5, 2.4)), tall('front', .2, 1.1, .75, 2.5), tall('front', .8, 1.1, .75, 2.5), { ...man(.5, 'front', '#2b2a2c', 1.1), h: 2.6 },
       boards('front', .06, .94, 3.3, 3.65, '#b9a08a', 'stone', { projection: .08 }), boards('front', 0, .07, -.9, 9.3, '#8f4c3b', 'brick', { projection: .1 }), boards('front', .93, 1, -.9, 9.3, '#8f4c3b', 'brick', { projection: .1 }),
       boards('front', 0, 1, 7.6, 7.75, '#9a6a57', 'brick', { projection: .1 }), boards('front', 0, 1, 8.1, 8.5, '#8f4c3b', 'brick', { projection: .15 }), stoop(.36, .64, 1.2, { concreteColour: '#8a7a6c' }),
@@ -318,7 +301,7 @@ picture(4554, 'Webster Street', [328.17, 1644], [
 ]);
 picture(4553, 'Webster Street', [328.17, 1644], [], [
   // Four-storey tan brick apartment block, flat roof.
-  [969608237, { ...plain, wall: 'brick', wallColour: '#d9c1a2', roofColour: '#b9b6ae', trim: '#cfc0a8', roof: 'flat' }, { kind: 'apartments', from: 'house' }],
+  [969608237, { ...plain, wall: 'brick', wallColour: '#d9c1a2', roofColour: '#b9b6ae', trim: '#cfc0a8', roof: 'flat' }, { kind: 'apartments', from: 'house', storeys: 4 }],
 ]);
 
 // ================================================= Elm Street at Jackson
@@ -364,21 +347,19 @@ picture(4558, 'Elm Street', [340.06, 1752.8], [
   // Its neighbour in weathered brown brick: three narrow upper sashes, a small shop window and an arched doorway.
   [187463858, {
     kind: 'commercial', from: 'house', parts: [old(-13.7, 13.7, -3.7, 3.9, 10.1, 10.1, 'flat')],
-    style: redBrick('#8d7b69', { trim: '#e4e1d8' }), fit: { ...base(.12), ...shop },
-    add: [...[.2, .47, .74].map(u => tall('right', u, .75, 5.7, 2.1)), glass('right', .42, 1.3, 2.1, 1, '#d9d6cc'), { ...man(.12, 'right', white, .85), h: 2.2 }, { ...man(.8, 'right', '#33302d', 1.1), h: 2.3, style: 'round-arch', archColour: '#b5aa9a' },
+    style: redBrick('#86705f', { trim: '#ecebe6' }), fit: { ...base(.12), ...shop },
+    add: [...[.195, .485, .785].map(u => tall('right', u, .95, 5.35, 1.8)), glass('right', .53, 1.6, 2.2, .9, '#e9e7e0', [2, 1]), { ...man(.12, 'right', white, .85), h: 2.2 }, { ...man(.81, 'right', '#6b4a35', 1.25), h: 2.55, style: 'round-arch', archColour: '#7a6655' },
       boards('right', 0, 1, 9, 9.6, '#75614f', 'brick', { projection: .12 })],
   }],
 ]);
 const metal = lot(308.12, 1716.61, 3.142, 239.4, 239.27, 21.25), white1 = lot(319.83, 1708.51, 1.549, 239.325, 239.39, 16.25);
 picture(4559, 'Elm Street', [340.06, 1752.8], [
-  // Tall tan ribbed-metal false front with a red Coca-Cola panel, red band and shop window below, bare grey side wall.
+  // Tall tan ribbed-metal false front over red brick, a hanging cola sign and a thin canopy, bare grey side wall.
   [425293150, {
     maxDistance: 75, parts: [metal(-3.2, 3.2, -9.1, 9.1, 10.1, 10.1, 'flat')],
     style: { wall: 'block', wallColour: '#a39f94', roofColour: '#a9a7a0', trim: '#e2ddcf', roof: 'flat' },
-    fit: { ...base(.12), ...shop, signText: 'Coca-Cola', signAt: { face: 'front', u0: .27, u1: .6, y0: 6.1, y1: 7.35, board: '#b8323a', ink: '#f4ece4', out: .16 } },
-    add: [boards('front', 0, 1, 5.8, 9.9, '#dcc6a2', 'wood', { vertical: true, projection: .08 }), boards('front', 0, 1, 3.7, 5.8, '#b3513c'), boards('front', 0, 1, 0, 3.5, '#b8604a', 'brick'), boards('front', 0, 1, 3.5, 3.7, '#d9d3c6', 'metal', { projection: .18 }),
-      glass('front', .3, 1.7, .4, 2.6), boards('front', .46, .8, .3, 3.3, '#cdb894', 'wood', { vertical: true }), { ...man(.9, 'front', '#6b3a30', .8), h: 2.2 }],
-  }],
+    fit: { ...base(.12), ...shop, streetDetails: shopWall('ribbed') },
+  }, 5227],
   // White painted block corner building, two storeys at the corner and one behind;
   // the low garage wing beside it has three brown overhead doors on the forecourt.
   [777151688, {
@@ -851,10 +832,7 @@ picture(4583, 'Elm Street', [339.18, 1286.47], [
       sash(.2, 1, null, .7, 1.5), door(.5, '#c9c6bc', .8), sash(.78, 1, null, .7, 1.5), sash(.27, .85, null, 3.75, 1.4), sash(.42, .85, null, 3.75, 1.4), sash(.76, .85, null, 3.75, 1.4),
       three(.12, 2.1, 3.75, 1.35, 'left'), sash(.42, .85, null, 3.75, 1.4, 'left'), sash(.73, .85, null, 3.75, 1.4, 'left'), sash(.58, .6, null, 2.3, 1.5, 'left'), pair(.14, 1.1, 1.5, .7, 'left'), sash(.34, .7, null, 1.4, .9, 'left'), sash(.76, .85, null, .7, 1.5, 'left')],
   }, 4582],
-], [
-  // Golden yellow foursquare with dark sage window trim, white porch.
-  [142910267, { ...plain, wall: 'siding', wallColour: '#e5b970', roofColour: '#8b8178', trim: '#5c6355', porch: 'full', porchPosts: trim }, { storeys: 2, parts: [Q(-5.6, 5.6, -6.5, 6.5, 6.4, 9, 'hip', 'v')] }],
-]);
+]); // the yellow corner house (142910267) is in dec21c-route18-photo-homes.js
 
 P = lot(317.76, 1305.2, 1.576, 243.53, 243.54, 17.5);
 picture(4584, 'Elm Street', [339.18, 1286.47], [
@@ -897,7 +875,7 @@ picture(4587, 'Vine Street', [429.87, 1492.9], [
   // dormer, red brick piers, white solid rails over dark green lattice, concrete flight in the middle.
   [700414957, {
     parts: [P(-5.2, 5.1, -7.6, 7.7, 3.7, 8.4, 'gable', 'u')],
-    style: mainPorch(siding(white, '#917a71', trim)), fit: inside(P.raise(1.1, '#a59f94', 'block')), entryWalk: P.walk(0, 10.6, 1.7),
+    style: mainPorch(siding(white, '#6a5e57', trim)), fit: inside(P.raise(1.1, '#a59f94', 'block')), entryWalk: P.walk(0, 10.6, 1.7),
     add: [brickPorch('#345244', { stepAt: .5, eave: 3.7, datum: 237.916, beamHeight: .35 }), sash(.24, .95, null, .55, 1.35), door(.5, white, .85), sash(.78, .95, null, .55, 1.35),
       { kind: 'dormer', face: 'front', u: .51, style: 'gable', w: 3.3, wallHeight: 1.6, rise: 1.05, layout: 'double-vertical', windowHeight: 1.15 }, ...lights('right', [.35, .7]), ...lights('left', [.35, .7])],
   }],
@@ -1772,15 +1750,12 @@ picture(4650, 'Rosewood Lane', [-816.23, 2062.35], [
   // Greige lap-sided ranch, grey hipped roof, navy shutters; it faces Rosewood with the garage forward at the left, white glazed door and a low timber rail.
   [960749326, {
     parts: [P(-5.8, 3.2, -7.8, 7.7, 3, 4.9, 'hip', 'v'), P(-1, 5.8, 2.9, 7.7, 2.94, 4.1, 'hip', 'u')],
-    style: siding('#bcb4a7', '#a5a3a1', trim), fit: base(.3, '#b3ab9c', 'block'),
+    style: siding('#bcb4a7', '#787774', trim), fit: base(.3, '#b3ab9c', 'block'),
     driveway: { path: [P.world(6, 5.3), P.world(14, 5.3), P.world(20, 6.5)], widths: [3.4, 3.6, 4], material: 'concrete' },
     add: [overhead(.13, 2.4, 2.05, 'right', '#e9e6de'), { ...three(.52, 2.4, .85, 1.35, 'right'), shutters: '#44586e' }, door(.695, white, .5, 'right'), sash(.92, .9, '#44586e', .85, 1.35, 'right'), wainscot('right', .77, 1, .55, '#b7ab8f'), { ...porch(.33, .74, 1.5, 'none', 0, { colour: '#8d7c66', railing: [0, .82], railPattern: 'horizontal', stepAt: .88, concreteColour: '#aaa69c' }), face: 'right' },
       sash(.3, .9, null, .85, 1.3), sash(.7, .9, null, .85, 1.3), ...lights('back', [.3, .7]), ...lights('left', [.25, .5, .75])],
     planting: [shrub(.8, 2.1, 1.7, 'right', '#4a7030', 1.5), shrub(.95, 1.9, .8, 'right', '#5f7f35', 1.2)],
   }],
-], [
-  // Rust-roofed brick house behind the parked camper.
-  [948131536, { ...plain, wall: 'brick', wallColour: '#ad7a63', roofColour: '#9b6c5b', trim, chimney: 'brick' }],
 ]);
 
 P = lot(-829.66, 2087.61, 1.562, 231.579, 231.61, 30);
@@ -1991,7 +1966,7 @@ picture(4663, 'Peacher Street', [-1172.79, 1977.31], [
   // Butter-yellow ranch, broad white shutters, grey-brown shingles: brown porch rail over a clipped hedge, triple window, brick chimney where the garage steps back.
   [1716217094, {
     parts: [Q(-8.4, 4.4, -5, 4.9, 2.75, 4.9, 'gable', 'u'), Q(4.4, 8.5, -4.9, 3.1, 2.7, 4.6, 'gable', 'u')],
-    style: siding('#eed48c', '#aba299', trim), fit: base(.35, '#d9c07c', 'block'), driveway: Q.drive(6.4, 3.1, 5),
+    style: siding('#eed48c', '#7e7770', trim), fit: base(.35, '#d9c07c', 'block'), driveway: Q.drive(6.4, 3.1, 5),
     add: [sash(.07, .85, white, .95, 1.3), sash(.31, .85, white, .95, 1.3), door(.47, white, .6), { ...three(.665, 2.5, .95, 1.3), shutters: white }, overhead(.885, 2.5, 2.1, 'front', '#eceae4', { sill: -.2 }), porch(.36, .53, 1.4, 'none', 0, { colour: '#7a5a48', railing: true, stepAt: .97, stepRails: true, concreteColour: '#8a6c58' }), lamp(.51),
       ...lights('right', [.4]), ...lights('left', [.3, .7]), stack(Q.world(4.8, -.4), 219.112, 6, '#8f6d5d', .8, .7), stack(Q.world(.4, -1.6), 219.112, 5.2, '#8f5a49', .5, .5)],
     planting: [bush(.03, 1.3, 1, '#4a6630', .9), bush(.17, 1.6, 1.1, '#4a6630', .9), bush(.27, 1.6, 1, '#4a6630', .9), bush(.38, 1.7, .9, '#7a9a4a', 2.4), bush(.47, 1.7, .9, '#7a9a4a', 2.4), bush(.68, 1.5, 1.15, '#c23a4a', 1)],
@@ -2084,7 +2059,7 @@ picture(4670, 'Webster Street', [-554.55, 1645.9], [
   // Mint-green shake cottage, tall grey-brown roof: storm door, white-shuttered front window behind a redbud, block base, gravel drive to the back.
   [866103978, {
     parts: [Q(-6.2, 6.2, -4.9, 5, 3.15, 5.9, 'gable', 'u')],
-    style: siding('#cfdec8', '#969493', trim), fit: Q.raise(.55, '#a39f95', 'block'), entryWalk: Q.walk(-4, 5.5), driveway: undefined,
+    style: siding('#cfdec8', '#777471', trim), fit: Q.raise(.55, '#a39f95', 'block'), entryWalk: Q.walk(-4, 5.5), driveway: undefined,
     add: [door(.177, white, .15), { ...three(.42, 2.2, .8, 1.35), shutters: white }, sash(.8, .9, white, .8, 1.35), { ...sash(.31, .85, white, .75, 1.4, 'right') }, sash(.58, .8, null, .9, 1.2, 'right'), stoop(.03, .27, 1.3, { railing: [0, .35], railPattern: 'open', colour: '#3b3d3f', stepAt: .6 }), wainscot('right', 0, 1, .06, white, 'panel'), ...lights('left', [.4])],
     planting: [bush(.03, 2.2, .9, '#5f7f35', 2.2), bush(.33, 1.2, .8, '#4a5a30', .9), bush(.56, 1.4, .9, '#7a9a4a', .8), bush(.78, 2.4, 2.4, '#5f8040', 2.4)],
   }, 4671],
@@ -2135,7 +2110,7 @@ picture(4674, '11th Street', [972.26, 960.93], [
   // Taupe board-sided house, tan shingles: wide low gable over a timber-railed porch, pair of windows and storm door, garage door in a lower wing, broken concrete strip.
   [330059265, {
     extra: { front: 2.66 }, parts: [A(-6.6, 2.1, -6, 6.3, 2.75, 4.1, 'gable', 'u'), A(2.1, 6.7, -4.3, 5.6, 2.65, 3.9, 'gable', 'u')],
-    style: { ...siding('#928a7a', '#ab9f92', trim), wall: 'wood' }, fit: base(.35, '#8d8577', 'block'), driveway: A.drive(4.4, 5.6, 3.2),
+    style: { ...siding('#928a7a', '#ab9f92', trim), wall: 'wood' }, fit: base(.35, '#8d8577', 'block'), driveway: A.drive(4.4, 5.6, 3.2, 15.9, -4.8),
     add: [sash(.12, .95, null, .85, 1.3), pair(.445, 2.1, .85, 1.3), door(.58, white, .1), overhead(.815, 2.7, 2.1, 'front', '#f1f0eb', { sill: -.2 }), { ...porch(.27, .655, 1.7, 'gable', 2, { colour: '#6f6456', roofRise: .7, gableSiding: true, railing: true, railColour: '#8a7a66', stepAt: .8, deckColour: '#a98a68' }) }, lamp(.67), ...lights('right', [.4]), ...lights('left', [.3, .7])],
     planting: [bush(.33, 1.6, 1.1, '#8a5a54', 2.3), bush(.42, 1.4, 1.1, '#8a5a54', 2.3), bush(.2, 1.6, 1.6, '#4a6630', 1.2)],
   }],
@@ -2227,7 +2202,7 @@ picture(4680, 'Webster Street', [-170.03, 1644.81], [
   // Pale grey bungalow, brown-grey shingles, mauve shutters: gabled porch on tapered white posts over brick piers, brown rail and lattice, small gabled bump on the drive side.
   [1041436438, {
     parts: [Q(-4.5, 4.5, -3.7, 3.7, 3.35, 5.9, 'gable', 'v'), Q(-5, -3, -3.2, .3, 3.29, 4.9, 'gable', 'u')],
-    style: siding('#e3e4e2', '#938b88', trim), fit: inside(Q.raise(.75, '#8f8d88', 'block')), entryWalk: Q.walk(3, 6.2), driveway: undefined,
+    style: siding('#e3e4e2', '#5f5b5a', trim), fit: inside(Q.raise(.75, '#8f8d88', 'block')), entryWalk: Q.walk(3, 6.2), driveway: undefined,
     add: [sash(.142, 1.2, null, .7, 1.5), door(.375, '#3b3a40', .3), sash(.875, .85, '#75606a', .6, 1.6), boards('front', .53, .54, 0, 2.5, '#cfd0ce', 'panel'),
       porch(.02, .86, 1.95, 'gable', 2, { colour: '#7a5648', trim, postColour: '#f0efea', postTrim: false, postWidth: .42, roofRise: 1.7, gableSiding: true, railing: true, stepAt: .84, skirt: 'lattice', stepRails: true, concreteColour: '#8f7468', postBase: { colour: '#9c5746', material: 'brick', width: .62, height: .85, toGrade: true } }), vent(.5, 4.2, 'front', .45, .6, '#8a8078'),
       sash(.1, .5, null, 1.1, .9, 'left'), { ...pair(.33, 1.3, .8, 1.4, 'left'), shutters: '#75606a' }, sash(.8, .85, '#75606a', .8, 1.4, 'left'), ...lights('right', [.3, .7])],
@@ -2391,7 +2366,7 @@ P = lot(-274.73, 1717.11, 3.086, 231.2, 231.2, 20.75);
 picture(4694, 'Jackson Street', [-255.93, 1742.4], [
   // Cream Cape cottage, slate-grey roof: gabled box bay with three lights, blue door in the corner porch, chimney behind the ridge.
   [136152786, {
-    parts: [P(-7.1, 3, -2, 7.3, 2.9, 6.6, 'gable', 'u'), P(2.9, 6.8, -2, 7.3, 2.9, 6.6, 'gable', 'u', { open: true }), P(2.8, 6.75, -1.95, 4, 2.84, 2.9, 'flat', 'u'), P(-3.3, 3, -7.5, -1.9, 2.8, 4.6, 'gable', 'v')], extra: { front: 3.086 }, style: siding('#e8dfbd', '#8b8993', trim), fit: inside(base(.4, '#b5ab93', 'stone')), entryWalk: P.walk(3, 9.5), driveway: P.drive(9, -5, 3),
+    parts: [P(-7.1, 3, -2, 7.3, 2.9, 6.6, 'gable', 'u'), P(2.9, 6.8, -2, 7.3, 2.9, 6.6, 'gable', 'u', { open: true }), P(2.8, 6.75, -1.95, 4, 2.84, 2.9, 'flat', 'u'), P(-3.3, 3, -7.5, -1.9, 2.8, 4.6, 'gable', 'v')], extra: { front: 3.086 }, style: siding('#e8dfbd', '#62656b', trim), fit: inside(base(.4, '#b5ab93', 'stone')), entryWalk: P.walk(3, 9.5), driveway: P.drive(9, -5, 3),
     add: [sash(.147, 1.2, '#68746e', .65, 1.5), { ...glass('front', .49, 3.6, .55, 1.65, trim, [3, 2]), style: 'bay' }, peak(.28, .7, 1.9, .4), { ...porch(.73, .99, 3.2, 'flat', 1, { postAt: 1, colour: trim, trim, stepAt: .2, concreteColour: '#cbbfa3' }), wallAt: P.world(4.9, 4) }, { ...door(.765, '#5f82a5', .35), wallAt: P.world(3.5, 4) }, { ...sash(.9, 1, null, .8, 1.3), wallAt: P.world(5.4, 4) },
       { ...sash(.31, .85, '#3f4a48', 3.8, 1.3, 'right'), gable: true, wallAt: P.world(6.8, 2.7) }, sash(.5, .9, '#3f4a48', .75, 1.4, 'right'), ...lights('left', [.7, .85]), stack(P.world(2.4, 1.6), 231.2, 7.6, '#d8cfb2', .9, .7)],
     planting: [bush(.15, 1.6, .6, '#a0634a', .9), bush(.33, 1.4, .6, '#c08a3e', 1.6), bush(.6, 1.6, .7, '#8c5a4a', 1.4)],
@@ -2530,7 +2505,7 @@ P = lot(-1006.36, 2086.31, .023, 226.66, 226.77, 19); Q = lot(-1025.55, 2087.7, 
 picture(4704, 'Rosewood Lane', [-990.1, 2064.87], [
   // Taupe ranch, grey hip roof, slate shutters: white metal carport over the end of the drive, plain wooden deck at the door.
   [1525218132, {
-    parts: [P(-8.1, 8.1, -4.7, 4.7, 2.8, 4.7, 'hip', 'u')], style: siding('#c9bfae', '#8d8b8b', trim), fit: base(.4), driveway: P.drive(-3.6, 5.5, 3.2, 18.9, 1.5),
+    parts: [P(-8.1, 8.1, -4.7, 4.7, 2.8, 4.7, 'hip', 'u')], style: siding('#c9bfae', '#8d8b8b', trim), fit: base(.4), driveway: { path: [[-1001.2, 2068], [-1001.7, 2074], [-1002.2, 2080.7]], widths: [3.4, 3.2, 3.2], material: 'concrete' },
     add: [{ ...pair(.15, 1.6, .9, 1.1), shutters: '#6b7080' }, { ...pair(.4, 1.6, .9, 1.1), shutters: '#6b7080' }, door(.62, white, .3), sash(.85, 1, '#6b7080', .9, 1.2), porch(.55, .92, 1.9, 'none', 0, { colour: '#8a7462', concreteColour: '#8a7462', railing: true, stepAt: .3 }), sash(.57, .7, null, .9, 1.1, 'left'),
       { kind: 'awning', roofColour: '#d5dadb', trim: '#c9ced0', poly: [[-6, 11], [-1, 11], [-1, 5.6], [-6, 5.6]].map(p => P.world(...p)), plane: { origin: P.world(-3.5, 8.3), elevation: 229.2, gradient: [0, 0] }, supports: [[-5.8, 10.8], [-1.2, 10.8], [-5.8, 5.9], [-1.2, 5.9]].map(p => P.world(...p)) }],
   }],

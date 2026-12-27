@@ -55,7 +55,7 @@ items.set(73,{
 // drive. Keep the gameplay door in place and add the garden landing.
 items.set(87,{
   at:[-391.9,-922],views:[3564,1028,1029],
-  style:{wallColour:'#c7b59e',roofColour:'#897963'},
+  style:{wallColour:'#c7b59e',roofColour:'#61574c'},
   add:[...facing('left',sash(.105,1.02,graphite),sash(.243,.91,graphite),
     sash(.395,.75,null,.81,1.32),door(.531,'#e0d9c7',.32),lamp(.567),
     sash(.723,.61,null,.71,1.36),sash(.888,1.04,graphite),

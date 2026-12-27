@@ -105,7 +105,7 @@ const houses = new Map([
     anchor: [138.4,-478.9], camera: [130.27,-446.94], views: [918,920,921,3225,3230],
     lawn: [115,-471.6,140.5,-457.6],
     trees: [[116.7,-464.6,6.41,3.1,3.02,2.79,72,1.57,'#56383c']],
-    style: { wall: 'wood', wallColour: '#b17c59', roofColour: '#886b53', trim: '#805337' },
+    style: { wall: 'wood', wallColour: '#b17c59', roofColour: '#746255', trim: '#805337' },
     add: [
       ...[.101,.255,.348,.751,.908].map(u => pane(u,.81,.65,1.37)),
       door(.548,'#67432c',.74), lamp(.499),

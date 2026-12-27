@@ -83,7 +83,7 @@ bwySurvey('Broadway Street', [924.16, 1382.83], [
   // white balusters, square white posts on block piers and a lattice skirt;
   // black-shuttered front window.
   [217299855, [2559, 2561, 2554], {
-    style: bwyMetal('#ece6c6', '#6f8a72'),
+    style: bwyMetal('#e4dfcd', '#6f8a72'),
     fit: bwyBase(.55, 'concrete', '#c9c6bd'),
     add: [bwyPorch(.02, .74, 2.3, 'shed', 3, { roofRise: .35, postWidth: .2, railing: true, skirt: 'lattice',
         colour: bwyWhite, postColour: bwyWhite, deckColour: '#9a8f82', roofColour: '#6f8a72',
@@ -101,7 +101,7 @@ bwySurvey('Broadway Street', [926.32, 1338.8], [
   // Dark green cottage, tan-brown shingles, white trim. Porch on the south
   // half behind a green block knee wall with white posts; tall front sash.
   [765307680, [2566, 2561], {
-    style: bwySiding('#4e5d47', '#8a6b4e'),
+    style: bwySiding('#4e5d47', '#9a846d'),
     fit: bwyBase(.5, 'concrete', '#4e5d47'),
     add: [bwyPorch(.02, .55, 2.0, 'shed', 2, { roofRise: .3, postWidth: .15, colour: bwyWhite, postColour: bwyWhite,
         deckColour: '#5b6a52', postBase: { colour: '#4e5d47', material: 'concrete', width: .5, height: .85, toGrade: true } }),
@@ -150,7 +150,7 @@ bwySurvey('Broadway Street', [924.84, 1444.4], [
   // window trim, a paired sash, white door left of centre and a white
   // service door at the north end.
   [479770713, [2550, 2556, 2552], {
-    style: bwyMetal('#b8bcbb', '#3f6a4d'),
+    style: bwyMetal('#b8bcbb', '#63776e'),
     fit: bwyBase(.25, 'concrete', '#9c988f'),
     add: [bwyDoor(.07, bwyWhite, 1.2), bwySash(.18, .7, null, 1.0, 1.15), bwySash(.24, .7, null, 1.0, 1.15),
       bwyDoor(.35, bwyWhite, .45), bwyLamp(.39), bwySash(.52, .75, null, 1.0, 1.15), bwySash(.68, .75, null, 1.0, 1.15),
@@ -166,7 +166,7 @@ bwySurvey('West Polk Street', [926.32, 1338.8], [
   // Pale grey bungalow, brown hip roof. Ribbon of three sashes centre-right,
   // a white railed timber deck with steps at the east end.
   [719388478, [2563, 2565], {
-    style: bwySiding('#dfe3dc', '#7b6857'),
+    style: bwySiding('#dfe3dc', '#9a8a7a'),
     fit: bwyBase(.5, 'concrete', '#a3a097'),
     add: [bwySash(.1, .82, null, 1.0, 1.25), bwySash(.34, .82, null, 1.0, 1.25),
       ...[.5, .55, .6].map(u => bwySash(u, .62, null, .95, 1.3)), bwySash(.72, .78, null, 1.0, 1.25),

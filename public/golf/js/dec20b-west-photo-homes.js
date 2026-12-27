@@ -175,7 +175,7 @@ w2Survey('Irvin Place', [-1017.25, 1910.05], [
   // patio between them, and one more shuttered sash on the set-back west
   // wing (895).
   [1668263039, [895], {
-    style: w2Siding('#ddd4b6', '#6e5d52', '#ece9df'),
+    style: w2Siding('#ddd4b6', '#9a8b80', '#ece9df'),
     add: [w2Shutters('#2a2a2a', .394, .9, 1.0, 1.45, 'right'), w2Shutters('#2a2a2a', .579, .95, 1.0, 1.4, 'right'),
       w2Shutters('#2a2a2a', .913, .8, 1.05, 1.2, 'right'),
       w2Porch(.43, .69, 2.6, 'none', 2, { face: 'right', surveyedSupports: true, colour: '#4a4038', postColour: '#4a4038',

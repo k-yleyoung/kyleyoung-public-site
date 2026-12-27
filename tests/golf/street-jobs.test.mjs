@@ -223,5 +223,9 @@ test('a situation turns over with each finished trip, starts plain, and pays its
   const plain = pay(undefined, 'plain-test-01234');
   assert.equal(plain.delta, STREET_JOBS.parkShuttle.pay + STREET_JOBS.parkShuttle.bonus);
   assert.equal(pay('hurry', 'hurry-test-01234').delta, Math.round(plain.delta * situationPay('hurry')));
+  // Late, a rush pays what the plain trip would have: the extra was for the hurry. Care taken with a tender load still counts.
+  const late = (situation, receipt) => recordStreetJob(readStreetJobs(), { id: 'parkShuttle', receipt, elapsedMs: 90_000, limitMs: 65_000, condition: 70, situation }, 1e6).delta;
+  assert.equal(late('hurry', 'late-hurry-01234'), late(undefined, 'late-plain-01234'));
+  assert.ok(late('tender', 'late-tender-0123') > late(undefined, 'late-plain-01235'));
   assert.equal(pay('jackpot', 'fake-test-012345').status, 'unavailable');
 });
