@@ -39,6 +39,7 @@ test('an entrance measured at a wider pavement edge opens the modeled curb at it
 
 test('narrow measured entry walks follow grade and leave the curb intact', () => {
   const world = setup();
+  world.heightAt = (x, z) => 237.4 + x * 0.06 + z * 0.05; // a steeper walk goes up in steps
   world.course.buildings[0].entryWalk = {
     path: [[3.5, 0], [5.5, 0], [6.6, 1.6]],
     widths: [1.15, 1.15, 1.25],

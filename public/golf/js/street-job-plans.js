@@ -7,7 +7,7 @@ import { SITUATIONS } from './street-job-events.js';
 // Stops lie on existing parking aprons. Staging points are outside the stopping ring.
 const STOPS = {
   club: { name: 'Country Club', pos: [169, 199], contact: [166.5, 193.9], driveway: [[179.8, 205.9], [175, 204]] },
-  park: { name: 'Simpson Park', pos: [-22.6, 333], contact: [-28.6, 331.6], driveway: [[-23, 340.5]] },
+  park: { name: 'Simpson Park', pos: [-26.5, 336.5], contact: [-28.6, 331.6], driveway: [[-23, 340.5]] },
   coffee: { name: 'Missouri Coffee Company', pos: [385.98, 284.92], contact: [389.4, 280.4] },
   greenHills: { name: 'Green Hills', pos: [553, -1007.5], contact: [547.5, -1007.1] },
   downtown: { name: 'Locust Street', pos: [202.27, 1576.56], contact: [207.6, 1577.2] },
@@ -19,8 +19,8 @@ const STOPS = {
   fastLane: { name: 'The Fast Lane', pos: [162, -1275], contact: [158.8, -1271.8] },
   airport: { name: 'Chillicothe Municipal Airport', pos: [5152, 3415], contact: [5155.2, 3418.2] },
   library: { name: 'Livingston County Library', pos: [228, 1825], contact: [229.1, 1830.5] },
-  resale: { name: 'Trader Jon’s', pos: [153, 1172], contact: [157.7, 1171.1] },
-  drivein: { name: 'Hicks Hometown Drive-In', pos: [152, 981], contact: [157.5, 979.9] },
+  resale: { name: 'Trader Jon’s', pos: [150.4, 1172.6], contact: [155.6, 1171.4] },
+  drivein: { name: 'Hicks Hometown Drive-In', pos: [151, 981], contact: [157, 979.9] },
   caseys: { name: 'Casey’s General Store', pos: [211, -852], contact: [205.4, -852] },
   museum: { name: 'Historical Society Museum', pos: [-230, 977], contact: [-226.9, 972.3] },
   waples: { name: 'Waples Street', pos: [197.2, 2669.7], contact: [193.2, 2673.7] },

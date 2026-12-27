@@ -179,7 +179,9 @@ test('no tree stands on a surveyed drive or walk: low returns go, tall trees mov
   assert.ok(strips.length > 20000, String(strips.length));
   assert.ok(old.filter(t => onPavement(t)).length > 30, 'the survey does mark trees on drives');
   assert.deepEqual(now.filter(t => onPavement(t)).map(t => t.row), []);
-  const course = { ...after.course, treeCrownProfiles: [], treeSpecies: [] }, [a, b] = strips.find(([a, b]) => a.width > 3 && Math.abs(a.x - b.x) + Math.abs(a.z - b.z) > .5);
+  // A wide drive with open ground beside it; in the middle of a paved lot a tall return has nowhere to go and is dropped too.
+  const course = { ...after.course, treeCrownProfiles: [], treeSpecies: [] }, wide = strips.filter(([a, b]) => a.width > 3 && a.width < 4 && Math.abs(a.x - b.x) + Math.abs(a.z - b.z) > .5);
+  const beside = ([a, b]) => [-1, 1].some(s => !onPavement({ row: [(a.x + b.x) / 2 + s * a.nx * 3, (a.z + b.z) / 2 + s * a.nz * 3] }, .5)), [a, b] = wide.find(beside);
   const x = Math.floor((a.x + b.x) / 2) + .5, z = Math.floor((a.z + b.z) / 2) + .5, far = [x + 3000, z + 3000, 9, 3, 0];
   const given = { trees: Float32Array.from([x, z, 5, 2, 0, x, z, 15, 4, 0, ...far]), treeSourceIds: Uint32Array.from([7, 8, 9]) };
   const got = clearSurveyedDrives(course, given);

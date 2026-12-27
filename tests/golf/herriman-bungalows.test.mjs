@@ -80,7 +80,7 @@ test('Herriman walks and drives reach their connections without crossing walls o
       if (i && i < stations.length-1) assert.ok([SURFACE.PATH,SURFACE.ROAD].includes(world.streetSurfaceAt(p.x,p.z)),label);
     }
   }
-  assert.equal(count,7);
+  assert.equal(count,9); // two of them traced from the air by the paving survey
   for (const [x,z] of [[751.5,1973.5],[759.5,1976.5],[764.5,1979.5],[782.5,2000.5],[819.5,2012.5]]) {
     assert.ok(CORE_CROWN_FITS.some(([a,b]) => x === a && z === b));
     assert.equal(world.treesNear(x,z,.1).length,1);
