@@ -6,7 +6,7 @@ import { loadCityWorld } from '../../public/golf/js/world.js';
 import { canEnter, exitPoint, interiorEnv, layoutFor } from '../../public/golf/js/interiors.js';
 import { buildInterior, disposeInterior, interiorSteps } from '../../public/golf/js/interior-view.js';
 import { buildInterior as enterRoom } from '../../public/golf/js/rooms.js';
-import { PLACE_KINDS, isMain, knownTrade, placeFor } from '../../public/golf/js/place-rooms.js';
+import { PLACE_KINDS, isMain, knownTrade, placeFor, tradeName } from '../../public/golf/js/place-rooms.js';
 import { SQUARE_VENUES } from '../../public/golf/js/square-venues.js';
 import { serviceVenue } from '../../public/golf/js/service-venues.js';
 import { newLook } from '../../public/golf/js/service-venue-menu.js';
@@ -74,11 +74,45 @@ test('a motel has a desk, keys, breakfast and guest rooms that can all be walked
     for (const look of ['motel-desk', 'key-rack', 'breakfast-bar']) assert.ok(looks.includes(look), `${b.name ?? b.id} has no ${look}`);
     while (queue.length) { const [i, j] = queue.pop(), k = i + ',' + j; if (seen.has(k) || Math.abs(i * step) > 16 || Math.abs(j * step) > 16 || env.blocked(i * step, j * step, 0.3)) continue; seen.add(k); queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); }
     assert.ok(guest.length >= 4, `${guest.length} guest rooms`);
+    assert.ok(guest.every((r) => r.w * r.d < 48), `${b.name ?? b.id}: a guest room is as big as a hall`);
+    const desk = l.props.find((p) => p.look === 'motel-desk'), rack = l.props.find((p) => p.look === 'key-rack'); assert.ok(Math.hypot(desk.x - rack.x, desk.z - rack.z) < 3, 'the keys hang behind the desk');
     for (const r of guest) {
       assert.equal(l.props.filter((p) => p.kind === 'bed' && Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.z - r.z) < r.d / 2).length, 2, `${b.name ?? b.id}: beds`);
       assert.ok([...seen].some((k) => { const [i, j] = k.split(',').map(Number); return Math.hypot(i * step - r.x, j * step - r.z) < 1.2; }), `${b.name ?? b.id}: a guest room is shut off`);
     }
   }
+});
+
+/** Where somebody of the player's size gets to from the front door. */
+function walked(l) {
+  const env = interiorEnv(l), step = 0.2, seen = new Set(), queue = [[0, 0]], at = (i, j) => [l.entry[0] + i * step, l.entry[1] + j * step];
+  while (queue.length) { const [i, j] = queue.pop(), k = i * 1000 + j; if (seen.has(k) || Math.abs(i) > 240 || Math.abs(j) > 240 || env.blocked(...at(i, j), 0.3)) continue; seen.add(k); queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); }
+  return [...seen].map((k) => { const i = Math.round(k / 1000); return at(i, k - i * 1000); });
+}
+/** Doors with one side nobody gets to, rooms nobody gets into and beds nobody gets to. */
+function shutOff(l) {
+  const spots = walked(l), near = (x, z, a, b = a) => spots.some(([u, v]) => Math.abs(u - x) < a && Math.abs(v - z) < b), out = [];
+  for (const d of l.doors) if (!d.exit) for (const s of [-0.55, 0.55]) if (!near(d.x + Math.sin(d.heading) * s, d.z - Math.cos(d.heading) * s, 0.3)) out.push(`a door at ${d.x.toFixed(1)}, ${d.z.toFixed(1)}`);
+  for (const r of l.rooms) if (!near(r.x, r.z, r.w / 2 - 0.55, r.d / 2 - 0.55)) out.push(`the ${r.use ?? r.name}, ${r.w.toFixed(1)} x ${r.d.toFixed(1)} m`);
+  for (const p of l.props) if (p.kind === 'bed' && !near(p.x, p.z, p.w / 2 + 0.75, p.d / 2 + 0.75)) out.push(`a bed at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+  return out;
+}
+
+test('every room of every inn, hotel and care home can be walked into from the corridor', () => {
+  const stays = rooms.filter(({ l }) => ['motel', 'hotel', 'care'].includes(l.place.key));
+  assert.ok(stays.length >= 6, `${stays.length} places to stay`);
+  for (const { b, l } of stays) assert.deepEqual(shutOff(l), [], `${b.venueName ?? b.name ?? b.id}`);
+  // And of any other size and shape one could have, with the door anywhere along the front.
+  for (const placeKind of ['motel', 'care']) for (let w = 16; w <= 32; w += 1.7) for (let d = 12; d <= 32; d += 2.3) {
+    const u = 0.15 + ((w * 7 + d * 3) % 7) * 0.115, b = { id: Math.round(w * 100 + d), kind: 'commercial', placeKind, height: 5, poly: [[0, 0], [w, 0], [w, d], [0, d]], door: [w * u, d + 0.8, 0] }, l = layoutFor(b, b.id);
+    assert.equal(l.place.key, placeKind);
+    assert.deepEqual(shutOff(l), [], `${placeKind} of ${w.toFixed(1)} x ${d.toFixed(1)} m, door at ${u.toFixed(2)}`);
+  }
+});
+
+test('the steakhouse has its bar under the elk, clear of the kitchen door', () => {
+  const { l } = rooms.find(({ b }) => b.id === 6309284), looks = l.props.map((p) => p.look);
+  for (const look of ['elk-bar', 'pub-bar', 'half-wall', 'booth', 'four-top']) assert.ok(looks.includes(look), look);
 });
 
 test('one room of each kind builds whole, on two or three meshes, with sound numbers', () => {
@@ -199,6 +233,17 @@ test('programs for the rooms are made between frames once the city shows, and ag
   assert.deepEqual(r.lights.at(-1), [1 + LAMPS[0], 0, 1]);
 }));
 
+test('what a gunfight draws comes along from the street, and its programs are made with the rooms\' own', () => withPen(async () => {
+  const r = standIn(), street = new THREE.Group(), effects = new THREE.Group(), blast = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial()), made = [], compile = r.compile;
+  blast.visible = false; effects.add(blast); street.add(effects);
+  r.compile = function (object, ...rest) { made.push(object); return compile.call(this, object, ...rest); };
+  const rooms = new RoomPrograms(r, roomScene(), new THREE.PerspectiveCamera(), null, effects);
+  while (!rooms.make('common', 50));
+  assert.ok(made.includes(blast), 'also what is out of sight until something goes off');
+  assert.equal(blast.parent.parent, street, 'it stays where it is');
+  assert.match(await readFile(new URL('../../public/golf/js/city.js', import.meta.url), 'utf8'), /warmInteriors\([^\n]*roam\.combatFx\?\.root\)/);
+}));
+
 test('a room is drawn once its programs have linked; until then nothing waits and nothing hurts, for a second and a half at most', () => withPen(async () => {
   const r = standIn(), scene = roomScene(), rooms = new RoomPrograms(r, scene, new THREE.PerspectiveCamera());
   const room = new THREE.Group(); room.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())); scene.add(room);
@@ -263,6 +308,34 @@ test('a big room is built over several street frames, drawn once out of sight an
     assert.ok(rooms.door === null, 'the door is still opening'); assert.equal(entered.length, 2);
   } finally { performance.now = now; }
 }));
+
+test('the library lift builds its next floor over several indoor frames, and nobody who has left is pulled back', () => withPen(async () => {
+  const r = standIn(), rooms = new RoomPrograms(r, roomScene(), new THREE.PerspectiveCamera()), now = performance.now; let clock = 0, freed = 0;
+  Object.assign(r, { linked: true, getViewport: (v) => v, getScissor: (v) => v, getScissorTest: () => false, setScissor() {}, setScissorTest() {}, setViewport() {}, render() {} });
+  const roam = { inside: { b: { id: 855101782 } }, player: { mode: 'interior' }, interiorWarmup: rooms, went: [], changeInteriorFloor(floor, landing, room) { this.went.push([floor, landing, room.group.children.length]); },
+    *floorSteps() { const group = new THREE.Group(); for (let i = 0; i < 9; i++) { clock += 5; const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()); mesh.geometry.addEventListener('dispose', () => freed++); group.add(mesh); yield; } return { group }; } };
+  const ride = (floor) => Roam.prototype.rideLift.call(roam, floor, [1, 2, 0], () => roam.went.push('arrived')), frames = async (most) => { let n = 0; for (; n < most && rooms.door; n++) { rooms.opening(); await null; } return n; };
+  performance.now = () => clock;
+  try {
+    assert.equal(ride(1), true);
+    assert.deepEqual(roam.went, [], 'not in the frame the button is pressed');
+    assert.ok(await frames(40) >= 9, 'its building, its programs and its first draws have frames of their own');
+    assert.deepEqual(roam.went, [[1, [1, 2, 0], 9], 'arrived']);
+    ride(0); roam.inside = null; await frames(40);
+    assert.equal(roam.went.length, 2); assert.equal(freed, 9, 'the floor nobody waits for is thrown away');
+  } finally { performance.now = now; }
+  const real = { inside: { b: world.course.buildings.find((b) => b.id === 855101782) }, floorSteps: Roam.prototype.floorSteps, interiorScene: new THREE.Scene(), changeInteriorFloor: Roam.prototype.changeInteriorFloor };
+  real.inside.group = new THREE.Group(); Roam.prototype.rideLift.call(real, 1, null); // without a warm-up: at once
+  assert.equal(real.inside.layout.floor, 1); assert.ok(real.interiorScene.children[0] === real.inside.group && real.inside.group.children.length > 5);
+}));
+
+test('a known business is called by its name or its trade, not "shop" or "house"', () => {
+  const b = (id) => world.course.buildings.find((q) => q.id === id);
+  assert.equal(tradeName(b(831041775)), 'Days Inn'); assert.equal(tradeName(b(1465172215)), 'motel'); assert.equal(tradeName(b(104748739)), 'fire station');
+  assert.equal(tradeName(b(8909734)), 'Missouri Farm Bureau Insurance', 'the business, not the person it is listed under');
+  assert.equal(tradeName({ id: 1, kind: 'house' }), null);
+  for (const kind of Object.values(PLACE_KINDS)) assert.ok(kind.label, kind.room);
+});
 
 test('the biggest rooms are built in many steps', () => {
   for (const id of [855101782, 754552199, 389998617, 382]) {

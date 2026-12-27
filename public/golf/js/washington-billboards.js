@@ -1,7 +1,7 @@
 // The two big billboards on the west side of Washington Street south of 1st (1299, 1358, 1359 and 0151, May and June
 // 2026): a two-deck V open to the west, and Century 21 on tall braced posts between the storage rows. Corners are crossed
 // from two photographs, heights read from 1299. A third, on one post beside Community Press (6216, 6083, June 2026; its top
-// edge is in the 2020 scan), stands between Polk and Bryan. Phone numbers are left off. All artwork is drawn from polygons and type.
+// edge is in the 2020 scan), stands between Polk and Bryan. A pair on dark posts stands behind Woody's (5949, June 2026; 5950). Phone numbers are left off. All artwork is drawn from polygons and type.
 import { frame, group } from './corridor-photo-fronts.js';
 
 const APEX = [134.45, 2383.6], NORTH_END = [127.4, 2381.4], SOUTH_END = [127.6, 2386.6], TALL = [[135.6, 2435.8], [128.3, 2437.6]];
@@ -68,4 +68,38 @@ export function pressBillboard() {
   near.face(Array.from({ length: 8 }, (_, i) => n.p(3.9 + .75 * Math.cos(i * Math.PI / 4), 9.3 + .55 * Math.sin(i * Math.PI / 4), .09)), '#c23a2c', 'PLAIN', n.n);
   word(near, n, .5, 8, 5, .55, 'ADVERTISE HERE', '#f1efe9');
   return { floorAt: [125.8, 1313.9], step: 0, groups: [both, near].map(g => g.data()) };
+}
+
+// Ends crossed from 5949 and 5950, sizes from 5949 with the face of a standard board.
+const LOT = [[[213.7, 2487.1], [226, 2484.5]], [[222.3, 2490.8], [231.9, 2490.3]]];
+const strip = ([a, b]) => { const f = frame(a, b), at = (u, d) => { const [x, , z] = f.p(u, 0, d); return [x, z]; }; return [at(.6, .15), at(f.L - .6, .15), at(f.L - .6, -.4), at(.6, -.4)]; };
+export const LOT_PLANS = LOT.map(strip);
+/** A face on five dark posts with a brown walkway under it, a plain board on the back. */
+function onPosts(ends, foot, y, h, face, back) {
+  const both = group(), near = group({ near: true }), f = frame(...ends), r = frame(ends[1], ends[0]), timber = '#5b5048';
+  for (const t of [.08, .29, .5, .71, .92]) both.box(f, f.L * t - .16, foot, .32, y + .4 - foot, -.14, .32, timber, 'WOOD', { back: true, top: false });
+  deck(both, f, y, h, face); both.quad(r, .05, y + .05, f.L - .1, h - .1, .13, back);
+  near.box(f, 0, y - .62, f.L, .5, .5, .6, '#6b6058', 'WOOD', { bottom: true, back: true });
+  return { both, near, f, r };
+}
+export function powerBillboard() {
+  const { both, near, f, r } = onPosts(LOT[0], -1.6, 9.9, 4.4, '#f2f3f2', '#2f4672'), L = f.L, y = 9.9;
+  both.quad(f, .05, y + .05, L - .1, 1.25, .08, '#23262b');
+  near.quad(f, L * .5, y + 1.32, L * .42, 2.95, .085, '#b9c6cf').quad(f, L * .5, y + 3.95, L * .42, .32, .09, '#d2524a').quad(f, L * .5, y + 1.32, L * .42, .95, .09, '#5e7a3f').quad(f, L * .5, y + 1.2, L * .42, .14, .095, '#e0a23c');
+  // The side-by-side: cage, body and wheels as plain shapes.
+  near.quad(f, L * .59, y + 2.1, L * .22, .55, .1, '#2c2f33').quad(f, L * .62, y + 2.65, L * .13, .1, .1, '#2c2f33').quad(f, L * .61, y + 3.3, L * .16, .1, .1, '#2c2f33'); for (const t of [.62, .69, .76]) near.quad(f, L * t, y + 2.6, .1, .75, .1, '#2c2f33');
+  for (const t of [.61, .79]) near.face(Array.from({ length: 8 }, (_, i) => f.p(L * t + .42 * Math.cos(i * Math.PI / 4), y + 2.02 + .42 * Math.sin(i * Math.PI / 4), .11)), '#17181a', 'PLAIN', f.n);
+  ['THE DEFENDER HD11', 'ENGINEERED TO', 'PERFORM'].forEach((t, i) => word(near, f, .45, y + 3.45 - i * .66, [5.2, 3.9, 2.6][i], .5, t, '#26292e'));
+  word(near, f, L * .3, y + .62, L * .66, .58, "WOODY'S OUTDOOR POWER", '#f3f4f3'); word(near, f, L * .55, y + .2, 2.6, .3, 'WOODYS1.COM', '#dfe2df', PLAIN_FACE);
+  const ring = (R, c, d) => near.face(Array.from({ length: 10 }, (_, i) => f.p(L * .155 + R * Math.cos(i * Math.PI / 5), y + 1.15 + R * .85 * Math.sin(i * Math.PI / 5), d)), c, 'PLAIN', f.n); ring(1.15, '#23262b', .1); ring(.98, '#f2f3f2', .105); ring(.8, '#7fae6a', .11);
+  near.quad(r, .5, y + 1.7, L * .55, .4, .15, '#dfe5ee').quad(r, .5, y + 2.6, L * .6, .45, .15, '#dfe5ee').quad(r, L - 1.3, y + .05, 1.25, 4.3, .15, '#5f93cf');
+  return { floorAt: [219.8, 2485.8], step: 0, groups: [both, near].map(g => g.data()) };
+}
+export function homesBillboard() {
+  const { both, near, f, r } = onPosts(LOT[1], -1.4, 8, 4.3, '#cfcbb4', '#e9e6e2'), L = f.L, y = 8;
+  both.quad(f, .05, y + .05, L - .1, .85, .08, '#26282c');
+  word(near, f, .3, y + 3.55, L * .54, .42, 'BUY with Confidence', '#4a4c4a', PLAIN_FACE); word(near, f, .75, y + 3.02, L * .46, .42, 'SELL with Success', '#4a4c4a', PLAIN_FACE); word(near, f, .45, y + 2.05, L * .48, .62, 'CENTURY 21', '#3c3e3f'); word(near, f, 1.5, y + 1.65, L * .24, .24, 'Farm & Home', '#4a4c4a', PLAIN_FACE);
+  const ring = (R, c, d) => near.face(Array.from({ length: 12 }, (_, i) => f.p(L * .885 + R * .78 * Math.cos(i * Math.PI / 6), y + 3.1 + R * Math.sin(i * Math.PI / 6), d)), c, 'PLAIN', f.n); ring(1.02, '#33363a', .1); ring(.88, '#cfcbb4', .105); word(near, f, L * .885 - .55, y + 2.72, 1.1, .78, '21', '#33363a');
+  near.quad(r, .1, y + .1, L * .42, 2.9, .15, '#c0453f').quad(r, L * .5, y + .4, L * .4, .5, .15, '#3a3b3e');
+  return { floorAt: [227.1, 2490.5], step: 0, groups: [both, near].map(g => g.data()) };
 }

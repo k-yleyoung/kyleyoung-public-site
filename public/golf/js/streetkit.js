@@ -353,7 +353,7 @@ function planUtilityRun(world, points, add) {
       continue;
     }
     const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
-    const pole = { type: 'pole', x, z, heading: Math.atan2(b[0] - a[0], a[1] - b[1]), prev: previous, detail };
+    const pole = { type: 'pole', x, z, heading: Math.atan2(b[0] - a[0], a[1] - b[1]), prev: previous, detail, maxSpan: 80 };
     if (detail === 'transformer') pole.transformer = 1;
     add(pole);
     previous = pole;
