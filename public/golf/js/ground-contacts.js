@@ -95,7 +95,7 @@ export class GroundContacts {
   }
   person(p) {
     movers.note(p.id, p, 1.2, 1.2, 2.1);
-    if (p.anim === 'swim' || p.anim === 'sit' || p.anim === 'passenger') return;
+    if (p.anim === 'swim' || p.anim === 'sit' || p.anim === 'passenger' || p.swing?.saddle) return;
     if (p.anim === 'down') this.place(p, 1.35, 2.1, 0.18, 39);
     else this.place(p, 0.86, 0.73, 1.34, 39);
   }

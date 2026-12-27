@@ -219,7 +219,7 @@ cbSurvey('Clay Street', [629.71, 1838.52], [
       cbDoor(.2, '#efeee8', .5), cbSash(.42, .85, null, .85, 1.4), { ...cbSash(.66, 1.1, null, .85, 1.4), panes: [1, 1] },
       cbDormer([623.0, 1854.6], 2.6, 'gable', 'front', { windowPanes: [4, 1], windowWidth: 1.9 }),
       { ...cbSash(.35, .75, null, .85, 1.3, 'left'), gable: true },
-      { ...cbSash(.7, .75, null, .85, 1.3, 'left'), gable: true }, cbGableLight(.5, .6, 3.2, .9, 'left'),
+      { ...cbSash(.7, .75, null, .85, 1.3, 'left'), gable: true }, cbGableLight(.5, .6, 3.2, .9, 'left'), { ...cbSash(.5, 1.5, null, 3.25, 1.15, 'right'), panes: [2, 1], gable: true },
       { ...cbSash(.35, .75, null, .85, 1.3, 'right'), gable: true }, { ...cbSash(.7, .75, null, .85, 1.3, 'right'), gable: true }]
   }],
 ]);
@@ -281,7 +281,7 @@ cbSurvey('Herriman Street', [503.83, 1985.8], [
   // storm door and a sash in the recess, a paired sash to the east and two
   // small sashes down the west wall (4126, 4125).
   [721139347, [4126, 4125, 4131], {
-    style: cbSiding('#eeeeea', '#9a7a58'),
+    style: cbSiding('#eeeeea', '#9c8267'),
     fit: cbBase(.45, '#a19e96'),
     add: [cbPorch(0, .52, 1.3, 'flat', 1, { postWidth: .22, colour: '#5b3f2e', roofColour: '#eeeeea', postAt: .03,
         deckColour: '#a19e96', concreteColour: '#a19e96' }),
@@ -348,7 +348,7 @@ cbSurvey('Vine Street', [431.87, 2036.51], [
   // the door, which has a black iron rail on its steps, a paired sash, and a
   // row of rounded clipped shrubs along the front (4158, 4156, 4163).
   [444443173, [4158, 4156, 4163, 4161], {
-    style: cbSiding('#eeeeea', '#a2a6a7'),
+    style: cbSiding('#eeeeea', '#6f7677'),
     fit: cbBase(.5, '#a19e96'),
     add: [cbSash(.16, .85, null, .85, 1.35), cbDoor(.4, '#efeee8', .5),
       cbPorch(.33, .47, 1.2, 'none', 0, { railing: [0, 1], railPattern: 'open', colour: '#222222', concreteColour: '#a19e96' }),
@@ -361,7 +361,7 @@ cbSurvey('Vine Street', [431.87, 2036.51], [
   // the street wall and a stained wood stoop with steps at the north end; a
   // small sash in the north gable (4158, 4161, 4163).
   [1002726996, [4158, 4161, 4163], {
-    style: cbSiding('#ebe3bf', '#8e6a4f'),
+    style: cbSiding('#ebe3bf', '#94897d'),
     fit: cbBase(.5, '#a19e96'),
     add: [cbDoor(.12, '#efeee8', .5), cbPorch(.02, .24, 1.6, 'none', 0, { railing: [0, 1], colour: '#6b4a35', deckColour: '#6b4a35',
         balusterColour: '#6b4a35', stepAt: .5 }),

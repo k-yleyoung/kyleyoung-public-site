@@ -156,7 +156,7 @@ export async function jetpack(t, shield = false) {
       status,
       screen,
       h('p', {
-        text: 'Leave the fictional bank roof with a jetpack. Hold Space or press and hold to climb. Pass between the red bars and collect gold on your way to the beach. Every fourth gem adds a robot shield.',
+        text: 'Leave the fictional bank roof with a jetpack. ' + (document.body.classList.contains('touch') ? 'Press and hold to climb' : 'Hold Space, A on a pad, or press and hold to climb') + '; short taps keep your height. ' + (document.body.classList.contains('touch') ? '' : 'R starts again. ') + 'Pass between the red bars and collect gold on your way to the beach. Every fourth gem adds a robot shield.',
       }),
       h(
         'div',
@@ -198,7 +198,20 @@ export async function jetpack(t, shield = false) {
         e.stopPropagation();
         held = k === 'keydown';
       }
+      if (k === 'keydown' && !e.repeat && (e.code === 'KeyR' || (e.code === 'Enter' && run.status !== 'flying' && run.status !== 'ready'))) { e.preventDefault(); e.stopPropagation(); start.click(); }
     });
+  // a pad: A or the right trigger flies, X starts again
+  let again = false;
+  function padHeld() {
+    for (const p of globalThis.navigator?.getGamepads?.() ?? []) {
+      if (!p?.connected) continue;
+      const x = !!p.buttons[2]?.pressed;
+      if (x && !again) start.click();
+      again = x;
+      return !!p.buttons[0]?.pressed || (p.buttons[7]?.value ?? 0) > 0.3;
+    }
+    return false;
+  }
   try {
     renderer = await galleryRenderer();
     if (closed) {
@@ -213,7 +226,8 @@ export async function jetpack(t, shield = false) {
       request = requestAnimationFrame(render);
       if (now - last < 16) return;
       const previous = run.status;
-      run.step((now - last) / 1000, held);
+      const fire = padHeld() || held;
+      run.step((now - last) / 1000, fire);
       last = now;
       if (previous === 'flying' && run.status === 'escaped')
         void t.update({ type: 'skyline', count: run.collected });
@@ -233,7 +247,7 @@ export async function jetpack(t, shield = false) {
         '   ·   Best ' +
         Math.max(t.state.skyline, run.status === 'escaped' ? run.collected : 0);
       if (status.textContent !== text) status.textContent = text;
-      world.draw(renderer, run, held);
+      world.draw(renderer, run, fire);
     }
     render(performance.now());
   } catch (error) {

@@ -46,6 +46,8 @@ export function yardPlan(poly) {
       { kind: 'rally', x: x1 - 3.4, z: z0 + 9.0 },
       { kind: 'vesper', x: x1 - 3.4, z: z0 + 16.6 },
     ],
+    // Three motorcycles side by side on their stands, in front of the sheds.
+    bikes: ['cruiser', 'standard', 'sportbike'].map((kind, i) => ({ kind, x: x0 + 2.7, z: z0 + 5.6 + 1.6 * i })),
   };
 }
 

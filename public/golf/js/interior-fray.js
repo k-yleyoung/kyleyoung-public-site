@@ -64,7 +64,7 @@ export class InteriorFray {
     this.inside = inside;
     this.dead = false;
     this.off = typeof r.on === 'function' ? r.on('fire', (e) => this.onFire(e)) : null;
-    this.lastPunch = r.punchAt;
+    this.lastBlow = r.arms?.brawl?.landed ?? null;
     this.aimCam = false;
     this.camDist = AIM_CAM.back;
     this.build();
@@ -751,13 +751,13 @@ export class InteriorFray {
     return true;
   }
 
-  /** Punches and swings thrown inside (combat-play.js swings; the blow lands here) and shared. */
+  /** Blows thrown inside, at the moment they arrive (combat-brawl.js `landed`): struck here and shared. */
   watchPunch() {
-    const r = this.r;
-    if (r.punchAt === this.lastPunch) return;
-    this.lastPunch = r.punchAt;
-    const weapon = r.loadout?.weapon;
-    if (!combat.WEAPONS?.[weapon]?.melee || !(r.time - r.punchAt < 0.25)) return;
+    const r = this.r, blow = r.arms?.brawl?.landed ?? null;
+    if (blow === this.lastBlow) return;
+    this.lastBlow = blow;
+    const weapon = blow?.weapon;
+    if (!combat.WEAPONS?.[weapon]?.melee || !(r.time - blow.at < 0.25)) return;
     const a = r.avatar, h = a.heading;
     const origin = [a.x, a.y + 1.2, a.z];
     const hits = interiorFire(weapon, origin, [Math.sin(h), 0, -Math.cos(h)], this.layout, this.targets.length ? this.targets : this.crowd.people, Math.random);
@@ -770,6 +770,7 @@ export class InteriorFray {
       const dir = [Math.sin(h), 0, -Math.cos(h)];
       if (hit.person.guest) players.set(hit.person, { damage: hit.damage, point: [hit.point[0], hit.person.y + 1.45, hit.point[2]], dir, part: 'torso' });
       else {
+        hit.damage *= blow.power; // another player's game takes a plain blow at most (interior-pvp.js)
         const kill = this.hurt(hit.person, { damage: hit.damage, point: [hit.point[0], a.y + 1.45, hit.point[2]], dir }, origin, weapon === 'fist', r.time);
         struck.push({ id: hit.person.id, damage: hit.damage, kill });
       }

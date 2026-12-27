@@ -9,6 +9,7 @@
 // fires. Where the frame has a depth texture (medium and high) puffs fade into whatever they touch; elsewhere they
 // fade into the floor they were given. Light sums run per corner of a puff, not per pixel.
 import * as THREE from 'three';
+import { EXTINCTION_GLSL } from './gfx-post.js';
 import { ATLAS, effectAtlas } from './effect-atlas.js';
 import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
@@ -212,8 +213,7 @@ void main() {
     }
     #endif
   }
-  float mist = 1.0 - exp(-uFogDensity * uFogDensity * 0.32 * far * far);
-  vFog = vec3(mist);
+  vFog = 1.0 - exp(-far * 0.32 * (${EXTINCTION_GLSL} + uFogDensity * uFogDensity * far)); // the haze every material has (gfx-post.js)
   gl_Position = projectionMatrix * mv;
 }
 `;

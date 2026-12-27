@@ -46,12 +46,17 @@ test('twenty Locust storefronts use surveyed commercial walls instead of residen
   }
   assert.ok(near < 27000 && far < 850, [near, far].join('/'));
 });
-test('Webster and Locust corner, framed by its bank pediment, has two original wall illustrations in the lettering atlas', () => {
+test('Webster and Locust corner, framed by its bank pediment, has its cast lettering, and four original wall illustrations are in the lettering atlas', () => {
   const bank = render(sites.find((b) => b.id === 396332311));
-  assert.ok(bank.ridge > 11.41 && bank.signs.some((s) => s.text === 'NATIONAL'));
+  assert.ok(bank.ridge > 11.41);
+  // The date stone in photo 2174 reads 1887 / FIRST / National / BANK.
+  for (const word of ['1887', 'FIRST', 'National', 'BANK']) assert.ok(bank.signs.some((s) => s.text === word), word);
   const signs = sites.flatMap((b) => render(b).signs);
   const paintings = signs.filter((s) => s.mural);
-  assert.equal(paintings.length, 2);
+  // Locomotive (2179, 5874), Milbank Mills, Palace of Fashion and the trolley depot on Krystal's north wall (2182, 5873).
+  assert.equal(paintings.length, 4);
+  // Milbank Mills scene on the plaza side of the cream shop (photo 5073).
+  assert.ok(paintings.find((s) => s.text === 'MILBANK MILLS').corners.every(([x]) => x > 217.9 && x < 218.2));
   assert.ok(paintings.find((s) => s.text === 'PALACE OF FASHION').corners.every(([x]) => x > 234.6 && x < 234.8));
   const ctx = new Proxy({ measureText: (t) => ({ width: t.length * 12 }) }, { get: (o, k) => o[k] ?? (() => {}) });
   const mesh = buildSigns(signs, (width, height) => ({ width, height, getContext: () => ctx }));
@@ -59,9 +64,13 @@ test('Webster and Locust corner, framed by its bank pediment, has two original w
 });
 test('Locust frontage lamps and trees stay off the carriageway and clear of buildings', () => {
   const props = LOCUST_SURVEY.flatMap((s) => s.props);
-  assert.equal(props.filter((p) => p.type === 'light').length, 12);
-  for (const p of props) {
-    assert.ok(world.course.surveyedStreetProps.includes(p));
+  // Photos 5606, 2178, 5873, 5872 and 5822 show no lamp at (253.9, 1627.2), (252, 1578.5), (236.8, 1605.4), (253.9, 1599.9)
+  // and (214, 1634.5), where five more once stood.
+  assert.equal(props.filter((p) => p.type === 'light').length, 7);
+  for (const row of props) {
+    // A street that lies or ends elsewhere than on the road map takes its lamps along (roadside-posts.js).
+    const p = world.course.surveyedStreetProps.find((q) => q.type === row.type && Math.hypot(q.x - row.x, q.z - row.z) < 1.6);
+    assert.ok(p, `${row.x},${row.z}`);
     assert.equal(world.streetSurfaceAt(p.x, p.z), SURFACE.PATH);
     assert.equal(world.buildingAt(p.x, p.z), null);
   }

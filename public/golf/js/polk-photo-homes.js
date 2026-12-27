@@ -34,9 +34,9 @@ plkSurvey('Maple Street', [697.31, 1383.93], [
   [910308541, [2462, 2460, 2469], {
     style: plkSiding('#eef0ec', '#6b665c'),
     fit: { foundation: { height: .32, material: 'concrete', colour: '#9c998f' } },
-    add: [plkPorch(.06, .48, 1.8, 'gable', 2, { roofRise: .75, postWidth: .14, colour: plkCoal,
+    add: [plkPorch(.33, .73, 1.8, 'gable', 2, { roofRise: .75, postWidth: .14, colour: plkCoal,
         postColour: '#2e2d2c', deckColour: '#8f8b82', gableMaterial: 'siding', gableColour: '#eceee9', gableFill: true }),
-      plkDoor(.24, plkWhite, .3), plkLamp(.3), plkSash(.72, .86, plkCoal, .92, 1.2),
+      plkDoor(.45, plkWhite, .3), plkLamp(.55), plkSash(.16, .86, plkCoal, .92, 1.2), plkSash(.87, .86, plkCoal, .92, 1.2),
       plkGableLight(.5, .6, 3.55, .7, null, 'left'), plkVent(.5, 3.7, 'right'),
       plkDrain(.01), plkDrain(.99),
       ...plkLights('left', [.35, .72]), ...plkLights('right', [.405, .7])],
@@ -47,7 +47,7 @@ plkSurvey('Maple Street', [697.31, 1383.93], [
   // 2462 shows the east gable end with a single small window; the north
   // front is inferred from the regular window rhythm.
   [560239664, [2462, 2469], {
-    style: plkSiding('#e6d7ae', '#8a6c5c'),
+    style: plkSiding('#e6d7ae', '#95847c'),
     fit: { foundation: { height: .26, material: 'concrete', colour: '#a29c8e' } },
     add: [plkSash(.12, 1.0, null, .95, 1.15), plkSash(.27, 1.0, null, .95, 1.15),
       plkDoor(.4, plkWhite, .3), plkLamp(.43), plkSash(.55, 1.4, null, .95, 1.15),
@@ -84,7 +84,7 @@ plkSurvey('West Polk Street', [712.88, 1339.66], [
   // Pale grey cottage under a grey standing-seam roof. Enclosed front
   // porch with a ribbon of six white sashes and a brown door, timber ramp.
   [898035865, [2470, 2473, 2468], {
-    style: plkMetal('#c8ccc8', '#8e989c'),
+    style: plkMetal('#9fa09a', '#8e989c'),
     fit: { foundation: { height: .42, material: 'concrete', colour: '#9a978f' }, parts: sections(-1.587, 240.73, [720.22, 1359.52, 8.6, 7.3, 3.1, 5.8], [720.19, 1363.97, 8.2, 8.2, 2.6, 5.7, 'gable', 'd'], [721.3, 1355.5, 5.1, 6.7, 2.5, 4.1, 'gable', 'd']) },
     add: [
       

@@ -8,12 +8,12 @@ const SLATE = { wall: '#5b6c85', roof: '#cbc7ba', rings: '#4f5f77' };
 const BINS = new Map([
   [1019564077, { at: [887.06, 2442.44], bins: [[887.76, 2444.98, 6.5, 18.7, 21.7]], ...SLATE }],
   [576101599, { at: [879.86, 2428.67], bins: [[883.49, 2431.14, 6.5, 18.5, 21.8]], ...SLATE }],
-  [245548072, { at: [1033.18, 3639.68], bins: [[1029.79, 3643.13, 6.6, 12.4, 16.1], [1039.6, 3637.2, 3.9, 8, 9.7]] }],
+  [245548072, { at: [1033.18, 3639.68], bins: [[1029.79, 3643.13, 6.6, 12.4, 16.1], [1039.55, 3637.5, 4.34, 7.88, 10.34]] }],
   [244334875, { at: [-839, 2940], bins: [[-834.1, 2940.95, 6.5, 13, 15.7]], wall: '#7fb0cf', roof: '#a9cfe4', mat: 'METAL' }],
 ]);
 const centre = poly => poly.reduce(([x, z], [a, c]) => [x + a / poly.length, z + c / poly.length], [0, 0]);
 
-function model({ bins, wall = '#b6bcbc', roof = '#d3d8d7', rings = '#97a0a2', mat }) {
+function model({ bins, wall = '#a3adb4', roof = '#c9cecd', rings = '#8d989f', mat }) {
   const near = group({ near: true }), far = group({ far: true });
   for (const [x, z, r, eave, peak] of bins) {
     bin(near, [x, z], r, eave, peak, { wall, roof, mat, n: 24 });

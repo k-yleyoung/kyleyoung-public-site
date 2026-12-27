@@ -270,7 +270,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       timer.update(t);
       if (link.status !== 'online' || graphicsLost) return;
       const seconds = timer.getDelta();
-      if (document.hidden || roam.paused || roamHud.overlayOpen || roam.homeAccountOpen) display.suspend();
+      if (document.hidden || roam.paused || roam.arrival.dark || roamHud.overlayOpen || roam.homeAccountOpen) display.suspend();
       else {
         const previousRung = display.rung;
         const ratio = display.sample(seconds);

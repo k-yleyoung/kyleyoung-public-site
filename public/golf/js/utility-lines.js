@@ -5,7 +5,8 @@
 // car knocks it down (destruct-fixtures.js rebuilds the item without `prev` to separate its wires).
 //
 // Pole item fields read here: x, z, heading (along the line), prev (pole the wires come from),
-//   profile 'arm' (crossarm, three primaries) | 'pin' (one primary on a top pin), height (m above grade),
+//   profile 'arm' (crossarm, three primaries) | 'pin' (one primary on a top pin) | 'low' (a pole of 8 m: one wire
+//   on top, the secondary and the telephone line close below it), height (m above grade),
 //   tone (0..1 timber shade), lean [x, z] (m of lean per m of height), toRoad [x, z] (unit, pole -> street
 //   centre) and reach (m), transformer (true, or 1/-1 for the fitted poles' side along the line),
 //   guy [x, z] (unit, anchor direction), drops [[x, y, z, nx, nz, head], ...] (service drops: the end of the
@@ -80,6 +81,7 @@ export function poleFrame(pole, ground) {
 export function poleAttachments(pole, ground) {
   const { y, H, lx, lz, rx, rz } = poleFrame(pole, ground);
   const at = (u, h) => [pole.x + rx * u + lx * h, y + h, pole.z + rz * u + lz * h];
+  if (pole.profile === 'low') return { p0: at(0, H + 0.14), s: at(0.17, H - 0.9), ...(pole.comm !== false && { c: at(0.17, H - 1.8) }) };
   const out = pole.profile === 'pin' ? { p0: at(0, H + 0.14) }
     : { p1: at(-1.02, H - 0.33), p0: at(0, H + 0.14), p2: at(1.02, H - 0.33) };
   // A pole-mounted cobra head (street-lights.js) hangs its arm at 7.85 m, between the secondary and the
@@ -186,7 +188,7 @@ export function buildWoodPole(buf, ground, pole) {
   buf.face([5, 4, 3, 2, 1, 0].map(i => ring(i, H, 0.1)), timber, MAT.WOOD);
   const at = (u, h) => [x + rx * u + lx * h, y + h, z + rz * u + lz * h];
   const attach = poleAttachments(pole, ground);
-  if (pole.profile === 'pin') {
+  if (pole.profile === 'pin' || pole.profile === 'low') {
     crossed(buf, [attach.p0[0], attach.p0[1], attach.p0[2]], 0.1, 0.24, INSULATOR, MAT.PLAIN, heading);
   } else {
     // Crossarm: a 2.4 m timber, its long faces only (the end grain is too small to see).
@@ -205,7 +207,7 @@ export function buildWoodPole(buf, ground, pole) {
     }
     for (const key of ['p1', 'p0', 'p2']) crossed(buf, attach[key], 0.1, key === 'p0' ? 0.24 : 0.2, INSULATOR, MAT.PLAIN, heading);
   }
-  crossed(buf, attach.n, 0.08, 0.12, HARDWARE, MAT.METAL, heading);
+  if (attach.n) crossed(buf, attach.n, 0.08, 0.12, HARDWARE, MAT.METAL, heading);
   crossed(buf, [attach.s[0], attach.s[1] + 0.12, attach.s[2]], 0.07, 0.3, HARDWARE, MAT.METAL, heading);
   if (pole.transformer) {
     // Pole-top transformer can between the neutral and the secondary, on the field side.
@@ -441,6 +443,7 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
     const zone = new Map();
     const control = s => {
       const i = stationAt(st, s);
+      if (world.bridgeAt?.(st.x[i], st.z[i])) return 0; // no pole stands in the creek or cutting under a bridge
       if (NO_LINE_AREAS.some(([x0, z0, x1, z1]) => st.x[i] >= x0 && st.x[i] <= x1 && st.z[i] >= z0 && st.z[i] <= z1)) return 0;
       let best = null;
       for (const smp of own) {
@@ -517,8 +520,12 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
   const targets = new Grid(32);
   for (const p of poles) if (chainOf.has(p)) targets.add(p);
   for (const p of fittedPoles) targets.add(p);
-  const clearSpan = (a, b) => {
-    for (const t of [0.25, 0.5, 0.75]) if (world.buildingAt?.(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) return false;
+  // `arm`: half the crossarm, for the outer wires of a span that runs close along a wall.
+  const clearSpan = (a, b, n = 4, arm = 0) => {
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, ox = (a.z - b.z) / l * arm, oz = (b.x - a.x) / l * arm;
+    for (let k = 1; k < n; k++) for (const s of arm ? [-1, 0, 1] : [0]) {
+      if (world.buildingAt?.(a.x + (b.x - a.x) * k / n + ox * s, a.z + (b.z - a.z) * k / n + oz * s)) return false;
+    }
     return true;
   };
   const candidates = [];
@@ -555,7 +562,7 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
     let best = null;
     for (const q of targets.near(p.x, p.z, MAX_SPAN, [])) {
       const d = Math.hypot(q.x - p.x, q.z - p.z);
-      if (q === p || d < 6 || best && d >= best.d || !clearSpan(p, q)) continue;
+      if (q === p || d < 6 || best && d >= best.d || !clearSpan(p, q, 24, 1.1)) continue;
       best = { q, d };
     }
     if (!best) continue;
@@ -657,7 +664,7 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
     const corner = davitCorner(world, arms, jx, jz, surfaceOk, obstacles, scratch);
     if (corner) { lamps.add(corner); lights.push(corner); }
   }
-  for (const light of lights) add(light);
+  for (const light of lights) if (!course.noLamps?.(light.x, light.z)) add(light);
   return { poles, lights };
 }
 

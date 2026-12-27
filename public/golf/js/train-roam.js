@@ -70,10 +70,11 @@ export class TrainRoam {
         this.lineCrossings[id].push({ s: c.s, horn: true, site });
       }
     }
-    this.view = new TrainView(r.scene);
+    this.view = new TrainView(r.scene, r.view?.addPicture);
     this.crossView = new CrossingView(r.scene, this.sites, this.view.material,
       (x, z) => world.terrainHeightAt?.(x, z) ?? world.heightAt(x, z));
     try { this.adoptSurveyed(); } catch (err) { console.warn('Train crossings: surveyed signal masts left as drawn.', err); }
+    this.crossView.join();
     // Track details on the drawn rails: shoulders, fills, spans, crossing panels, plates, spikes and joint bars.
     try {
       const terrain = (x, z) => world.terrainHeightAt?.(x, z) ?? world.heightAt(x, z);

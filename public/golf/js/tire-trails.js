@@ -98,11 +98,12 @@ export class TireTrails {
     const packed = snow > .035 && Math.hypot(v.speed, v.lat ?? 0) > .25;
     // Negative strength tags compacted snow without a second set of meshes.
     const strength = packed ? -(.73 + .27 * skidStrength(v)) : skidStrength(v);
-    if (wheels?.length !== 2 || Math.abs(strength) < 0.06) {
+    const slides = wheels?.length > 0 && Math.abs(strength) >= 0.06;
+    if (slides && !packed) this.dust?.skid(v, wheels, time, strength, wetness, snow);
+    if (!slides || wheels.length !== 2) { // a motorcycle smokes, but draws no pair of lines
       this.prior = null;
       return;
     }
-    if (!packed) this.dust?.skid(v, wheels, time, strength, wetness, snow);
     const prior = this.prior;
     const distance = prior?.id === v.id ? Math.hypot(v.x - prior.x, v.z - prior.z) : Infinity;
     const continuous = distance < 4.0 && time - prior.time < .24 && (prior.strength < 0) === packed;

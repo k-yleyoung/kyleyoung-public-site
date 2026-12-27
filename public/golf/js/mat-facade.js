@@ -82,7 +82,7 @@ vec3 mfMortar(vec3 base) {
   float l = dot(base, MF_LUMA);
   return min(mix(base, vec3(l), 0.5) * 1.35 + 0.025, vec3(0.62));
 }
-void mfBrick(inout vec3 col, vec3 base, vec2 uv, vec3 N, bool variegated, float dist) {
+void mfBrick(inout vec3 col, vec3 base, vec2 uv, vec3 N, bool variegated, bool blend, float dist) {
   vec2 masonry = variegated ? vec2(abs(N.x) > abs(N.z) ? vWorld.z : vWorld.x, vWorld.y) : uv;
   float h = mfWallHeight(uv);
   // Modular brick: 203 x 57 mm with 10 mm joints.
@@ -91,25 +91,31 @@ void mfBrick(inout vec3 col, vec3 base, vec2 uv, vec3 N, bool variegated, float 
   float row = floor(b.y);
   b.x += mod(row, 2.0) * 0.5;
   vec2 id = floor(b), f = fract(b);
-  float fade = 1.0 - smoothstep(0.35, 1.0, max(fw.x, fw.y));
+  float fade = 1.0 - smoothstep(0.45, 1.15, max(fw.x, fw.y));
   float bed = mfCourse(b.y, 0.148, fw.y);
   float head = mix(mfCourse(b.x, 0.047, fw.x), 0.047, smoothstep(0.4, 1.0, fw.y));
   float mortar = bed + (1.0 - bed) * head;
   // The fitted colour is the brick. Grey mortar goes on top, about a fifth of the face
   // (10 mm joints on 57 x 203 mm bricks), at every distance: from the street it mutes the
-  // wall towards the brown-red of the 2026 captures without turning its hue.
-  vec3 mor = mix(vec3(0.40, 0.385, 0.36), base, 0.22) * (0.95 + 0.1 * mfNoise(masonry * 2.1));
+  // wall towards the brown-red of the 2026 captures. It is the buff of river sand, set so that
+  // a sunlit wall keeps the average of 112 photographed ones; tones, tints and patches below are
+  // fitted to the spread inside 21 of them at 33, 66, 132 and 264 mm.
+  float blot = mfNoise(masonry * 2.1) - 0.5;
+  vec3 mor = mix(vec3(0.38, 0.35, 0.27), base, 0.12) * (1.0 + 0.1 * blot);
   vec3 body = base;
   vec2 rnd = matHash2(id + (variegated ? 17.0 : 3.0));
-  // Brightness varies brick to brick; colour only by a few percent.
-  float tone = variegated ? mix(0.82, 1.2, rnd.x) : 0.9 + 0.2 * rnd.x;
-  float flashed = smoothstep(0.82, 0.98, matHash(id + 41.0));
-  tone *= 1.0 - flashed * (0.1 + 0.14 * abs(f.x - 0.5));
-  vec3 brick = body * tone * (1.0 + 0.035 * (rnd.y - 0.5) * vec3(1.0, -0.3, -0.8));
+  // Brightness and warmth vary brick to brick. In a blend one brick in five came out of the
+  // kiln nearly black, and the rest are paler so that the wall keeps its fitted average.
+  float tone = blend ? mix(0.87, 1.47, rnd.x) : mix(0.75, 1.25, rnd.x);
+  float fired = matHash(id + 41.0);
+  tone *= 1.0 - (blend ? 0.7 * smoothstep(0.76, 0.82, fired) : smoothstep(0.82, 0.98, fired) * (0.1 + 0.14 * abs(f.x - 0.5)));
+  vec3 brick = body * tone * (1.0 + (blend ? 0.35 : 0.15) * (rnd.y - 0.5) * vec3(1.0, -0.3, -0.8));
   float close = 1.0 - smoothstep(0.12, 0.55, max(fw.y, fw.x * 2.8));
   float sand = mfNoise(masonry * vec2(61.0, 83.0)) - 0.5;
   brick *= 1.0 + close * sand * 0.22;
   vec3 wall = mix(mix(base, mor, 0.19), mix(brick, mor, mortar), fade);
+  // Patches half a metre wide, which last when single bricks can no longer be told apart.
+  wall *= (1.0 + (blend ? 0.3 : 0.2) * blot) * (1.0 + (blend ? 0.15 : 0.1) * blot * vec3(-1.0, 0.2, 1.0));
   // Weathering by age: runoff from the top, splash grime and a faint salt bloom low down.
   float streak = mfStreaks(masonry.x, h, 3.0);
   float splash = 1.0 - smoothstep(0.0, 0.5 + 0.3 * mfWear, h);
@@ -342,6 +348,11 @@ void mfMetalRibs(inout vec3 col, vec3 base, vec2 uv) {
   mfF0 = 0.05;
 }
 
+// Roof colours were read off street photos by eye, mostly from the darker ones. Against lawn, road and walls of the
+// same photo a sunlit shingle roof is 0.4 stops brighter than its row (151 roofs in 100 photos, median error
+// 0.60 stops before and 0.43 after); pale roofs were read right.
+vec3 mfShingleBase(vec3 c) { return c * mix(1.32, 1.0, smoothstep(0.25, 0.5, dot(c, MF_LUMA))); }
+
 // ---- roofs ----
 void mfShingles(inout vec3 col, vec3 base, vec2 uv, vec3 N) {
   float seed = mfColourSeed(base);
@@ -522,7 +533,7 @@ void mfWalk(inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist) {
   mfHeight += tilt - 0.004 * joint - 0.003 * crack;
   mfCavity = 0.6 * gap;
   mfRough = mix(0.84, 0.72, margin);
-  mfPool = 0.24 + 0.7 * matP4.g + 0.8 * matP3.g + 0.6 * heave * (1.0 - f) * (1.0 - f) + 0.25 * joint;
+  mfPool = 0.15 + 0.7 * matP4.g + 0.8 * matP3.g + 0.6 * heave * (1.0 - f) * (1.0 - f) + 0.25 * joint;
   mfPorosity = 0.36;
   // The lawn creeps over both sides of the walk.
   if (!lot && verge > 0.0) mfOvergrow(col, (abs(uv.x) - 1.0) * 0.66 - 0.005 - 0.25 * (1.0 - verge), 0.05);
@@ -561,7 +572,7 @@ void mfDriveway(inout vec3 col, vec3 base, vec2 uv, vec3 N, int m) {
     mfHeight += (rnd - 0.5) * 0.006 - 0.004 * joint - 0.003 * open;
     mfCavity = 0.5 * max(joint, open);
     mfRough = 0.84 - 0.25 * oil;
-    mfPool = 0.24 + 0.8 * matP4.g + 0.8 * matP3.g + 0.14 * track + 0.25 * joint;
+    mfPool = 0.17 + 0.8 * matP4.g + 0.8 * matP3.g + 0.14 * track + 0.25 * joint;
     mfPorosity = 0.36;
   } else if (m == 22) {
     float age = clamp(0.55 + 1.5 * matP4.g, 0.0, 1.0);
@@ -637,7 +648,7 @@ void mfConcrete(inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist) {
     // Flat work: gutter pans and pads collect silt, grit and leaf stains.
     float silt = clamp(0.42 + 1.6 * matP3.g + 0.5 * matP2.g, 0.0, 1.0);
     col = mix(col, col * vec3(0.72, 0.67, 0.58), silt * 0.55);
-    mfPool = 0.34 + 0.8 * matP3.g + 0.7 * matP4.g;
+    mfPool = 0.26 + 0.8 * matP3.g + 0.7 * matP4.g;
   }
   #else
   if (abs(N.y) <= 0.6) {
@@ -745,6 +756,9 @@ bool matFacade(int m, inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist, fl
   #ifdef MAT_OFF
   return false;
   #endif
+  // Blended brick (houses.js BLENDED_BRICK) is brick in everything but the spread of its tones.
+  bool blend = m == 39;
+  if (blend) m = 1;
   // Distant facades sit well beyond every micro-detail fade; keep macro tinting without heavy noise ALU.
   if (dist > 180.0 && ((m >= 1 && m <= 8) || m == 12 || m == 13 || m == 20 || m == 24)) {
     col = base;
@@ -758,7 +772,7 @@ bool matFacade(int m, inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist, fl
   // Faces written without uvs carry (0, 0): map them in world space at absolute height.
   if (length(fwidth(uv)) < 1e-7) uv = abs(N.y) > 0.6 ? vWorld.xz : vec2(abs(N.x) > abs(N.z) ? vWorld.z : vWorld.x, vWorld.y);
   mfWear = matWearAt(vWorld, N);
-  if (m == 1 || m == 20) mfBrick(col, base, uv, N, m == 20, dist);
+  if (m == 1 || m == 20) mfBrick(col, base, uv, N, m == 20, blend, dist);
   else if (m == 2) mfLapSiding(col, base, uv, N, wallSun, course);
   else if (m == 3) mfStone(col, base, uv);
   else if (m == 4) mfStucco(col, base, uv);

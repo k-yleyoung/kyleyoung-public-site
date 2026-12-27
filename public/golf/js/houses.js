@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { STREET_REFLECTION_GLSL } from './street-reflections.js';
 import { PAVING_GLSL } from './surface-material.js';
 import { PAVED_BASE_GLSL } from './paving-colours.js';
+import { LINE_FRAGMENT_GLSL, LINE_VERTEX_GLSL } from './painted-lines.js';
 import { MAT_FACADE_GLSL, matFacadeDefines, matFacadeUniforms } from './mat-facade.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { patioChair } from './dale-yard.js';
@@ -40,6 +41,7 @@ import { serviceFront } from './service-venue-fronts.js';
 import { finish } from './stream-work.js';
 import { LAP_CLASS_STEP, lapClass } from './siding-courses.js';
 import { buildingWear } from './mat-condition.js';
+import { BLENDED_BRICK_IDS } from './brick-blends.js';
 import { SERVICE_TRIANGLES, drawServiceEntry, serviceEntry } from './service-drops.js';
 
 // ---------- materials (aMat codes) ----------
@@ -48,9 +50,9 @@ export const MAT = Object.freeze({
   PLAIN: 0, BRICK: 1, SIDING: 2, STONE: 3, STUCCO: 4, METAL: 5, BLOCK: 6, WOOD: 7, SHINGLE: 8, GLASS: 9,
   GARAGE: 10, DOOR: 11, CONCRETE: 12, METALROOF: 13, MEMBRANE: 15, GARAGEWIN: 16, TILE: 17, FLAG: 18, LEAF: 19,
   VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24, PAVED: 25, PARKING_PAINT: 26, SECTIONAL_GARAGE: 27, BARK: 28, WEATHERED_CONCRETE: 29,
-  STREET_LAMP: 30, GLOBE_LAMP: 31, LOUVER: 32, PORCH_LAMP: 33, FASCIA: 34, MULCH: 35, LATTICE: 36, ROLL_UP: 37, NEON: 38,
+  STREET_LAMP: 30, GLOBE_LAMP: 31, LOUVER: 32, PORCH_LAMP: 33, FASCIA: 34, MULCH: 35, LATTICE: 36, ROLL_UP: 37, NEON: 38, BLENDED_BRICK: 39,
 });
-const WALL_MAT = { brick: MAT.BRICK, 'variegated-brick': MAT.VARIEGATED_BRICK, siding: MAT.SIDING, stone: MAT.STONE,
+const WALL_MAT = { brick: MAT.BRICK, 'variegated-brick': MAT.BLENDED_BRICK, siding: MAT.SIDING, stone: MAT.STONE,
   stucco: MAT.STUCCO, 'weathered-concrete': MAT.WEATHERED_CONCRETE, metal: MAT.METAL, block: MAT.BLOCK, wood: MAT.WOOD };
 const ROOF_MAT = { shingle: MAT.SHINGLE, tile: MAT.TILE, metal: MAT.METALROOF, membrane: MAT.MEMBRANE };
 const DEFAULT_METAL_PANEL_WIDTH = 0.45;
@@ -2031,8 +2033,9 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   const gref = clamp(Math.max(gdoor, gmed - 0.4), gmin, gmax);
   const floorOffset = (['commercial', 'school', 'hospital', 'civic', 'industrial'].includes(treat) ? 0.1 : 0.22) + raised;
   const surveyedFoundation = fit?.foundation?.height;
+  // `parkingBelow`: the photo shows a whole low storey under the house, with cars under its deck.
   const maximumFloor = gmax + (Number.isFinite(surveyedFoundation)
-    ? Math.max(floorOffset, clamp(surveyedFoundation, 0, 1.2)) : floorOffset);
+    ? Math.max(floorOffset, clamp(surveyedFoundation, 0, fit.foundation.parkingBelow ? 2.4 : 1.2)) : floorOffset);
   const floor = Number.isFinite(fit?.floor) ? clamp(fit.floor, gmin, maximumFloor) : gref + floorOffset;
   const base = gmin - 0.6;
 
@@ -2193,6 +2196,8 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       }
       // `minEave` (metres over the floor, 0.8 to 2.0; normally 2.0) lets a lean-to or a porch shed
       // sit lower. A measured shed (`eaves`) that sets it keeps its low eave, and its walls stop there.
+      // `gableColour`, `gableMaterial`: this part's gable ends where they differ from the walls.
+      const partGables = isHex(p.gableColour) ? { gableCol: lin(p.gableColour), gableMat: WALL_MAT[p.gableMaterial] ?? null } : null;
       const minEave = Number.isFinite(p.minEave) ? clamp(p.minEave, 0.8, 2.0) : null;
       const eaveFloor = (localFloor ?? floor) + (minEave ?? 2.0);
       const shedEaves = p.type === 'shed' && Number.isFinite(p.datum) && Array.isArray(p.eaves)
@@ -2229,7 +2234,8 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
           rect: { u0: -p.w / 2, u1: p.w / 2, v0: -p.d / 2, v1: p.d / 2, measuredEaves: tType === 'shed' ? eaves : null },
           eY: tType === 'shed' ? Math.min(...eaves) : peY,
           pitch: tType === 'flat' || tType === 'shed' ? 0 : clamp((tRidge - peY) / Math.max(0.5, tHalf), 0.08, 1.6),
-          roofCol: isHex(p.roofColour) ? lin(p.roofColour) : null, fasciaColour: isHex(p.fasciaColour) ? lin(p.fasciaColour) : null });
+          roofCol: isHex(p.roofColour) ? lin(p.roofColour) : null, fasciaColour: isHex(p.fasciaColour) ? lin(p.fasciaColour) : null,
+          ...partGables });
         continue;
       }
       const half = (axis === 'u' ? r.v1 - r.v0 : r.u1 - r.u0) / 2;
@@ -2337,8 +2343,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
           pitch: partPitch, roofCol: partColour, fasciaColour, measuredRidge, measuredHip, measuredEaves: isMeasuredShed || validRidge ? measuredEaves : null,
           measuredGambrel, surveyedPeak, localFloor, gableTimber, wallBase, openEnds, fascia: p.fascia,
           eaveOpening: detail && type === 'gable' ? fitEaveOpening(p.eaveOpening, fr, r, axis) : null,
-          // `gableColour`, `gableMaterial`: this part's gable ends where they differ from the walls.
-          ...(isHex(p.gableColour) ? { gableCol: lin(p.gableColour), gableMat: WALL_MAT[p.gableMaterial] ?? null } : {}),
+          ...partGables,
           // `stepWalls: true`: a part that rises above its neighbours inside the outline (a set-back
           // upper room) gets walls from the roof below it up to its own eave.
           ...(p.stepWalls === true ? { stepWalls: true } : {}) });
@@ -2346,7 +2351,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       }
       for (const cut of cuts) {
         const h2 = span(axis, cut) / 2;
-        parts.push({ ...cut, eY: peY, axis, type: isMeasuredShed ? roofType : type, roofCol: partColour, fasciaColour, localFloor, gableTimber,
+        parts.push({ ...cut, eY: peY, axis, type: isMeasuredShed ? roofType : type, roofCol: partColour, fasciaColour, localFloor, gableTimber, ...partGables,
           pitch: type === 'flat' ? 0 : clamp(Math.min(ppitch, (ridgeAbs - peY) / Math.max(0.5, h2)), 0.08, 1.6),
           ...(p.stepWalls === true ? { stepWalls: true } : {}) });
       }
@@ -2525,8 +2530,8 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     for (const [u, v] of outline) awningReach = Math.max(awningReach, umin - u, u - umax, vmin - v, v - vmax);
   }
 
-  const wallMat = S.wall === 'brick' && fit?.brickVariation === true
-    ? MAT.VARIEGATED_BRICK : WALL_MAT[S.wall] ?? MAT.SIDING;
+  const wallMat = S.wall === 'brick' && BLENDED_BRICK_IDS.has(b.id) ? MAT.BLENDED_BRICK
+    : S.wall === 'brick' && fit?.brickVariation === true ? MAT.VARIEGATED_BRICK : WALL_MAT[S.wall] ?? MAT.SIDING;
   if (!detail) {
     const wallBounds = hasRoofOutline ? { u0: umin, u1: umax, v0: vmin, v1: vmax } : null;
     const wallCol = lin(b.id === COURTHOUSE_ID ? COURTHOUSE_STONE : S.wallColour), roofCol = lin(S.roofColour);
@@ -2947,7 +2952,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     // Turned parts come after the others, so `roofs` still lines up with `parts`.
     for (const t of turnedParts) {
       roofs.push(turnedRoof(t, { o: t.type === 'flat' ? 0 : o, col: t.roofCol ?? roofCol, mat: roofMat, wallCol, wallMat,
-        gableCol, gableMat, trim: t.fasciaColour ?? trim, detail: true, fascia: t.fascia !== false,
+        gableCol: t.gableCol ?? gableCol, gableMat: t.gableMat ?? gableMat, trim: t.fasciaColour ?? trim, detail: true, fascia: t.fascia !== false,
         closeHipSoffits: fit?.closeHipSoffits === true }));
       if (t.type === 'flat') roofs[roofs.length - 1].parapet = treat === 'residential' ? 0.25 : 0.7;
     }
@@ -4994,7 +4999,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   let patioReach = 0;
   features.forEach((f, i) => {
     if (f.kind === 'awning' || f.kind === 'clerestory' || f.kind === 'site-wall' || f.kind === 'board-fence' || f.kind === 'yard-playset'
-      || f.kind === 'boat-trailer' || f.kind === 'travel-trailer' || f.kind === 'motorhome' || f.kind === 'yard-carport' || f.kind === 'yard-bin' || f.kind === 'yard-grate' || f.kind === 'yard-floodlight' || f.kind === 'yard-ac' || f.kind === 'yard-cross'
+      || f.kind === 'boat-trailer' || f.kind === 'travel-trailer' || f.kind === 'motorhome' || f.kind === 'yard-carport' || f.kind === 'yard-bin' || f.kind === 'street-yard' || f.kind === 'yard-grate' || f.kind === 'yard-floodlight' || f.kind === 'yard-ac' || f.kind === 'yard-cross'
       || f.kind === 'topiary-planter' || f.kind === 'yard-shrub' || f.kind === 'deck-chair' || f.kind === 'patio-table'
         || (f.kind === 'cladding' && f.fullHeight === true && f.face === 'front')) return;
     const face = fitFace(f);
@@ -5888,10 +5893,11 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       uniform float uHide;
       varying vec3 vCol, vN, vWorld;
       varying vec2 vUv;
-      varying float vMat, vEaveDistance;
+      varying float vMat, vEaveDistance, vLine;
       void main() {
-        vCol = color; vN = normal; vUv = uv; vMat = aMat; vEaveDistance = aEave / 16.0;
+        vCol = color; vN = normal; vUv = uv; vMat = aMat; vEaveDistance = aEave / 16.0; vLine = 0.0;
         vec4 wp = modelMatrix * vec4(position, 1.0);
+        ${LINE_VERTEX_GLSL}
         vWorld = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
         int bits = int(uHide + 0.5);
@@ -5911,7 +5917,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       uniform vec3 uLowSun;
       varying vec3 vCol, vN, vWorld;
       varying vec2 vUv;
-      varying float vMat, vEaveDistance;
+      varying float vMat, vEaveDistance, vLine;
       ${NOISE_GLSL}
       ${STREET_REFLECTION_GLSL}
       ${CANOPY_SHADOW_GLSL}
@@ -5971,9 +5977,14 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       }
       ${MAT_FACADE_GLSL}
       ${PAVED_BASE_GLSL}
+      ${LINE_FRAGMENT_GLSL}
       void main() {
         int m = int(vMat + 0.5);
+        #ifdef MAT_OFF
+        if (m == ${MAT.BLENDED_BRICK}) m = ${MAT.VARIEGATED_BRICK}; // phones: the flashed brick below
+        #endif
         vec3 base = pavedBase(vCol, m);
+        if (m == 8) base = mfShingleBase(base);
         vec2 uv = vUv;
         float dist = distance(cameraPosition, vWorld);
         vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
@@ -6367,6 +6378,16 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           if (m == 26) {
             float wear = smoothstep(0.18, 0.46, -detail.r + 0.24 * (weather - 0.5));
             col = base * (0.84 + 0.25 * detail.r - 0.45 * wear);
+            if (vLine > 0.0) {
+              vec3 ground = lineGround(vUv.y / 1000.0) * (0.92 + 0.16 * weather);
+              #ifdef STREET_FINISH
+              if (vUv.y < 2000.0) {
+                vec2 finish = texture2D(tGroundFinish, groundUV).rg;
+                ground = lotSurface(mix(0.52, finish.g, smoothstep(0.38, 0.65, finish.r)), detail, weather, vWorld.xz);
+              }
+              #endif
+              col = mix(ground, col, paintedShare(vUv.x, vLine));
+            }
           }
           if (m == 21 || m == 24) {
             float spacing = m == 24 ? 1.5 : 3.6;
@@ -6393,6 +6414,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
             }
             col *= 1. - smoothstep(.91,1.,abs(uv.x))*(.21+.09*wear);
           }
+          if (m == 26 && vLine > 0.0) col = mix(lineGround(vUv.y / 1000.0), col, paintedShare(vUv.x, vLine));
           #endif
         } else if (m == 15) { // flat roof membrane
           col = base * (0.88 + 0.18 * fbm(vWorld.xz * 0.4)) * (0.95 + 0.08 * vnoise(vWorld.xz * 6.0));
@@ -6485,7 +6507,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           col += vec3(1.0, 0.96, 0.9) * spec * pow(max(dot(N, H), 0.0), 60.0) * direct * (1.0 - 0.82 * diffuse);
         }
         col = matFacadeSheen(col, N, V, direct, diffuse, skyOpen, dist);
-        float f = aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity);
+        vec3 f = aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity);
         gl_FragColor = vec4(mix(col + emission, uFogColor, f), 1.0);
         #include <colorspace_fragment>
       }`,

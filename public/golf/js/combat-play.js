@@ -4,13 +4,153 @@
 // roam-combat.js and combat-driveby.js.
 import * as THREE from 'three';
 import { WEAPONS, fire } from './combat.js';
-import { aimDir, groupHits, muzzleFrom, nearestTargetT, witnessed } from './roam-combat.js';
+import { aimDir, giveWeapon, groupHits, muzzleFrom, nearestTargetT, witnessed } from './roam-combat.js';
+import { coverMuzzle, lineBlocked } from './cover.js';
 import { VEHICLES, seatPosition } from './vehicle.js';
 import { DRIVEBY, breakOwnGlass, drivebyAim, drivebyBlock, drivebyMuzzle, drivebyPitch, drivebySway } from './combat-driveby.js';
+import { bodyHeight } from './avatar.js';
+import { DroppedGuns } from './combat-reaction.js';
 import { castInterior } from './interior-combat.js';
+import { aimStep, clearOfBody, crosshairGap, crosshairPoint, shotCone } from './combat-handling.js';
 
 const _d = new THREE.Vector3();
 const POSE_HOLD = 1.1; // seconds the arm stays out of the window after a shot
+
+// ---------- weapons knocked out of hands ----------
+
+/** Dropped weapons fall, lie and can be picked up by walking over them (combat-reaction.js DroppedGuns). */
+export function stepDrops(roam, dt) {
+  const d = roam.dropped ??= new DroppedGuns();
+  if (!d.list.length) return;
+  d.step(dt, (x, z) => roam.world.heightAt(x, z));
+  const p = roam.player, got = p.mode === 'foot' && !p.protected ? d.take(p.x, p.z) : null;
+  if (!got) return;
+  const n = giveWeapon(roam.loadout, got.weapon, got.rounds || 1);
+  roam.hud.toast(`${WEAPONS[got.weapon].label} +${n}`);
+  roam.sfx('pickup');
+}
+
+export function drawDrops(roam, people) {
+  for (const g of roam.dropped?.list ?? []) if (Math.abs(g.x - roam.player.x) < 60 && Math.abs(g.z - roam.player.z) < 60) people.looseWeapon(g.weapon, g.x, g.y, g.z, g.turn, g.roll);
+}
+
+// ---------- on foot: bringing the gun up, the cone, the line of a shot ----------
+
+const HIP_HOLD = 1; // s the camera stays over the shoulder after a shot from the hip
+const BUSY = 0.45; // s a shot or a blow holds back a sprint
+const NEAR = 30; // m the crosshair looks ahead for something in the muzzle's way
+const drawnGun = (roam) => { const l = roam.loadout, w = WEAPONS[l.weapon]; return w && !w.melee && !w.thrown && !l.holstered ? w : null; };
+
+/**
+ * Every step before the trigger: how far the aim is up (`roam.aimK`, 0..1), how long the camera stays
+ * over the shoulder for hip fire (`roam.hipAim`, s) and how long a fight holds back a sprint
+ * (`roam.fightBusy`, s); foot-moves.js reads the last two. `roam.gunUp` (0..1) raises the gun along the view.
+ */
+export function stepAim(roam, i, dt) {
+  const id = roam.loadout.weapon, onFoot = roam.player.mode === 'foot' || roam.player.mode === 'interior';
+  if (roam.aimWith !== id) { roam.aimWith = id; roam.aimK = 0; }
+  roam.aimK = aimStep(roam.aimK, roam.aiming, id, dt);
+  const pulling = onFoot && !roam.combatBlock && (i.fire || i.firePressed);
+  roam.fightBusy = pulling ? BUSY : Math.max(0, (roam.fightBusy ?? 0) - dt);
+  roam.gunUp = roam.aiming ? 1 : (roam.gunUp ?? 0) + ((roam.hipAim > 0 ? 1 : 0) - (roam.gunUp ?? 0)) * (1 - Math.exp(-18 * dt));
+  roam.hipAim = !onFoot || roam.aiming || !drawnGun(roam) ? 0 : pulling ? HIP_HOLD : Math.max(0, (roam.hipAim ?? 0) - dt);
+}
+
+/** The cone a shot on foot leaves in now (combat-handling.js shotCone); one object, good until the next call. */
+export function coneNow(roam) {
+  const a = roam.avatar;
+  return shotCone(roam.loadout.weapon, { aim: roam.aimK ?? 0, speed: Math.hypot(a.vx ?? 0, a.vz ?? 0), air: a.onGround === false, crouch: a.crouch ?? 0,
+    blind: !!a.cover && !roam.aiming, bloom: roam.combatFx?.spread() ?? 0 }, _cone);
+}
+const _cone = { sway: 0, scale: 1 };
+
+/** The weapon as this shot fires it: its own spread narrowed on a steady first shot. */
+export const steadied = (w, cone) => (cone.scale < 1 ? { ...w, spread: w.spread * cone.scale } : w);
+
+/** solidAlong walks in half metres; close the last one, so near walls and kerbs are aimed at exactly. */
+function solidFrom(roam, o, f, max) {
+  const t = roam.solidAlong(o, f, max);
+  if (!Number.isFinite(t)) return t;
+  let lo = Math.max(0, t - 0.5), hi = t;
+  for (let k = 0; k < 5; k++) {
+    const m = (lo + hi) / 2;
+    if (roam.solidAt(o[0] + f[0] * m, o[1] + f[1] * m, o[2] + f[2] * m)) hi = m; else lo = m;
+  }
+  return hi;
+}
+
+/** Where the crosshair points: {point, distance}, or null while the camera looks at the player's own back. */
+function underCrosshair(roam, range) {
+  const cp = roam.camera.position, ro = [cp.x, cp.y, cp.z], f = aimDir(roam.cam.yaw, roam.cam.pitch);
+  const { from, through } = clearOfBody(ro, f, roam.avatar, bodyHeight(roam.avatar));
+  if (through && !roam.aiming) return null;
+  return { f, ...crosshairPoint(ro, f, from, range, (o, max) => solidFrom(roam, o, f, max), (o, max) => nearestTargetT(o, f, roam.shotTargetsFor(o, max), max)) };
+}
+
+/** The line a shot on foot takes from `origin`: to what is under the crosshair, else level ahead (`level`: the camera pitch that counts as level). */
+export function shotLine(roam, origin, range, level = 0) {
+  const at = underCrosshair(roam, range + 10);
+  if (!at) return aimDir(roam.cam.yaw, roam.cam.pitch - level);
+  const d = [at.point[0] - origin[0], at.point[1] - origin[1], at.point[2] - origin[2]], l = Math.hypot(d[0], d[1], d[2]);
+  // Something touching the muzzle: straight ahead, never back over the shoulder.
+  return l > 0.3 && (d[0] * at.f[0] + d[1] * at.f[1] + d[2] * at.f[2]) / l > 0.5 ? d : at.f;
+}
+
+/** Where a shot leaves from: past the end or the top of what the player hides behind (cover.js), else the ordinary place. */
+export const muzzleAt = (a, yaw) => coverMuzzle(a, yaw) ?? muzzleFrom(a, yaw);
+
+/** Eight times a second: does a wall or a corner beside the player stop the round before what the crosshair shows? */
+function muzzleBlocked(roam) {
+  if (roam.time - (roam.blockedAt ?? -1) < 0.12 && roam.time >= roam.blockedAt) return !!roam.blockedNow;
+  roam.blockedAt = roam.time;
+  roam.blockedNow = false;
+  const at = roam.player.mode === 'foot' ? underCrosshair(roam, NEAR) : null;
+  if (!at) return false;
+  const o = muzzleAt(roam.avatar, roam.cam.yaw), d = [at.point[0] - o[0], at.point[1] - o[1], at.point[2] - o[2]], l = Math.hypot(d[0], d[1], d[2]);
+  if (!(l > 1)) return false;
+  const near = Math.min(l - 0.9, 6);
+  return (roam.blockedNow = near > 0.2 && lineBlocked(roam.footEnv ?? roam.env, o, o.map((v, k) => v + (d[k] / l) * near)) !== null);
+}
+
+/**
+ * Someone out of view is about to fire: what they shout, and for a moment a wedge at the edge of the screen on
+ * their side, which follows as the camera turns.
+ */
+export function warnFrom(roam, at, words = '') {
+  if (words) roam.hud?.showNotice?.(words, 1.8);
+  roam.combatFx?.audio?.effect?.('shout', Math.hypot(at[0] - roam.player.x, at[2] - roam.player.z), 0.7);
+  if (!roam.hud?.root || typeof document === 'undefined') return;
+  let el = roam.warnEl;
+  if (!el) {
+    el = roam.warnEl = document.createElement('div');
+    el.setAttribute('aria-hidden', 'true');
+    el.style.cssText = 'position:absolute;left:50%;top:50%;width:0;height:0;margin:-11px 0 0 -13px;border:13px solid transparent;border-top:0;border-bottom:22px solid #ffb43a;opacity:0;pointer-events:none;filter:drop-shadow(0 1px 3px #000a)';
+    roam.hud.root.append(el);
+  }
+  roam.warning = { x: at[0], z: at[2], until: roam.time + 1.7 };
+  turnWarning(roam);
+  roam.warnFade?.cancel();
+  roam.warnFade = el.animate([{ opacity: 1 }, { opacity: 0.45 }, { opacity: 1 }, { opacity: 0.45 }, { opacity: 1 }, { opacity: 0 }], { duration: 1700 });
+}
+
+/** Every frame: keep that wedge on the shooter's side. */
+export function turnWarning(roam) {
+  const w = roam.warning;
+  if (!w) return;
+  if (roam.time > w.until) { roam.warning = null; return; }
+  const turn = Math.atan2(w.x - roam.player.x, roam.player.z - w.z) - roam.cam.yaw, s = roam.input?.surface;
+  roam.warnEl.style.transform = `rotate(${turn.toFixed(3)}rad) translateY(${-Math.round(0.34 * Math.min(s?.clientWidth || 800, s?.clientHeight || 600))}px)`;
+}
+
+/** The crosshair for a drawn gun: {gap: px, blocked}. What it opens to is where the rounds land. */
+export function crosshairNow(roam) {
+  const w = drawnGun(roam), seat = roam.player.mode === 'vehicle';
+  if (!w) return { gap: 4, blocked: false };
+  const cone = seat ? null : coneNow(roam), v = seat ? roam.myVehicle() : null;
+  const angle = seat ? w.spread + drivebySway(roam.player.seat ?? 0, v ? Math.hypot(v.speed ?? 0, v.lat ?? 0) : 0, roam.aiming) + (roam.combatFx?.spread() ?? 0)
+    : cone.sway + w.spread * cone.scale;
+  return { gap: crosshairGap(angle, roam.camera.fov, roam.input?.surface?.clientHeight || 720), blocked: !seat && (roam.aiming || roam.hipAim > 0) && muzzleBlocked(roam) };
+}
 
 /**
  * Seat controls: aim and fire from the mouse buttons or the pad's bumpers (its triggers drive).
@@ -104,7 +244,7 @@ export function shootFromSeat(roam, v, opts = {}) {
     roam.emit('glass', { vehicleId: v.id, side: aim.side });
   }
   const end = endOf(raw, origin, dir, Math.min(w.range, 120), roam);
-  roam.combatFx.shot({ weapon: l.weapon, origin, dir, end, hits: raw, time: roam.time, local: true, aiming: roam.aiming });
+  roam.combatFx.shot({ weapon: l.weapon, origin, dir, end, hits: raw, time: roam.time, local: true, aiming: roam.aiming, device: roam.device });
   roam.arms?.bullet(l.weapon, origin, dir, raw); // walls, glass and street furniture (combat-impacts.js)
   roam.seatPose = { at: roam.time, yaw: aim.yaw, pitch: aim.pitch, hand: aim.at.hand, shoulder: aim.at.shoulder, vehicle: v.id };
   roam.addThreat(p.x, p.z, 35, 5);
@@ -158,13 +298,6 @@ export function shootIndoors(roam, opts = {}) {
   const heading = opts.dir ? Math.atan2(opts.dir[0], -opts.dir[2]) : roam.aiming ? roam.cam.yaw : a.heading;
   a.heading = heading;
   roam.player.heading = heading;
-  if (w.melee) {
-    if (roam.time - roam.punchAt > 1.25) roam.guardAt = roam.time;
-    roam.leftHand = roam.time - roam.punchAt < .88 && !roam.leftHand;
-    roam.punchAt = roam.time;
-    roam.sfx('swing');
-    return { hits: [], origin: [a.x, a.y + 1.2, a.z], dir: [Math.sin(heading), 0, -Math.cos(heading)] };
-  }
   const origin = muzzleFrom(a, heading);
   let dir = opts.dir ? [...opts.dir] : aimDir(heading, 0);
   const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
@@ -175,13 +308,13 @@ export function shootIndoors(roam, opts = {}) {
   // (interior-fray.js aimCenter), then the sway and the weapon's spread.
   const from = [a.x + Math.cos(heading) * SHOULDER, origin[1], a.z + Math.sin(heading) * SHOULDER];
   const aimed = !opts.dir && inside.fray?.aimCenter ? inside.fray.aimCenter(from, dir, w) : dir;
-  const sway = roam.combatFx.spread();
+  const cone = coneNow(roam), sway = cone.sway, spread = (w.spread ?? 0) * cone.scale;
   const pellets = [];
   const n = Math.max(1, Math.floor(w.pellets ?? 1));
   const center = jitter(aimed, sway, roam.rng);
   const reach = Math.min(w.range, 60);
   for (let i = 0; i < n; i++) {
-    const rd = jitter(center, w.spread ?? 0, roam.rng);
+    const rd = jitter(center, spread, roam.rng);
     if (inside.layout) {
       // Walls, doors, furniture, the floor (or pool) and ceiling (interior-combat.js).
       const hit = castInterior(inside.layout, from, rd, reach);
@@ -200,7 +333,7 @@ export function shootIndoors(roam, opts = {}) {
   roam.emit('fire', { weapon: l.weapon, origin, dir: center, hits: [], t: roam.time, interior: inside.b?.id ?? true, end,
     pellets: pellets.map((h) => h.point), normals: pellets.map((h) => h.normal ?? null), materials: pellets.map((h) => h.material ?? null),
     from, cast: true });
-  roam.combatFx.shot({ weapon: l.weapon, origin, dir: center, end, hits: landed, time: roam.time, local: true, aiming: roam.aiming, indoor: true });
+  roam.combatFx.shot({ weapon: l.weapon, origin, dir: center, end, hits: landed, time: roam.time, local: true, aiming: roam.aiming, aim: roam.aimK, crouch: roam.avatar.crouch, device: roam.device, indoor: true });
   return { hits: [], origin, dir: center };
 }
 

@@ -1,6 +1,7 @@
 import { hasCalhounSite } from './calhoun-site.js';
 import { buildCalhounTower } from './calhoun-tower.js';
 import { buildHornetsTower } from './hornets-tower.js';
+import { buildCityTower } from './city-water-tower.js';
 import * as THREE from 'three';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 
@@ -12,7 +13,7 @@ function paintedSteel(tower, lighting) {
       uSun: { value: sunDirection() },
       uFog: lighting?.ambient.uFogColor ?? { value: SKY.fog },
       uOutdoorTint: lighting?.ambient.uOutdoorTint ?? { value: new THREE.Color(1, 1, 1) },
-      uFogDensity: { value: SKY.fogDensity },
+      uFogDensity: lighting?.ambient.uFogDensity ?? { value: SKY.fogDensity },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorld, vNormal;
@@ -49,7 +50,7 @@ function paintedSteel(tower, lighting) {
         vec3 col = uPaint * light * (1.0 - 0.07 * seams - 0.12 * skirt * weather);
         col += vec3(0.09, 0.087, 0.077) * specular;
         col *= uOutdoorTint;
-        float haze = aerialHaze(length(toEye), cameraPosition.y, vWorld.y, uFogDensity);
+        vec3 haze = aerialHaze(length(toEye), cameraPosition.y, vWorld.y, uFogDensity);
         gl_FragColor = vec4(mix(col, uFog, haze), 1.0);
         #include <colorspace_fragment>
       }
@@ -60,7 +61,7 @@ function paintedSteel(tower, lighting) {
 export function buildWaterTowers(world, lighting) {
   const group = new THREE.Group();
   group.name = 'water-towers';
-  if (hasCalhounSite(world.course)) group.add(buildCalhounTower(world, lighting), buildHornetsTower(world, lighting));
+  if (hasCalhounSite(world.course)) group.add(buildCalhounTower(world, lighting), buildHornetsTower(world, lighting), buildCityTower(world, lighting));
   for (const tower of world.course.waterTowers ?? []) {
     const [x, z] = tower.center;
     const profile = tower.profile.map(([radius, height]) => new THREE.Vector2(radius, height));

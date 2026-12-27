@@ -44,7 +44,7 @@ wsSurvey('Northwood Terrace', [-1191.3, 1218.69], [
   // white aluminium carport roof on two posts runs off the south end; a long
   // clipped hedge across the north half and a satellite dish on the roof.
   [71032689, [733], {
-    style: wsSiding('#eeeeea', '#87807a'),
+    style: wsSiding('#eeeeea', '#b1a7a2'),
     fit: wsBase('concrete', '#a19d94', .25),
     add: [wsShut(.088, .9, '#26282b', .95, 1.3), wsShut(.283, .9, '#26282b', .95, 1.3),
       wsDoor(.393, '#f2f2ee', .45), wsLamp(.425),
@@ -76,7 +76,7 @@ wsSurvey('Northwood Terrace', [-1191.3, 1218.69], [
   // garage door with a lamp, a natural-wood deck stoop with rails and steps
   // before the door, and brown-shuttered sash along the rest of the front.
   [79372385, [733, 734], {
-    style: wsSiding('#e6e2d3', '#8d7f74'),
+    style: wsSiding('#e6e2d3', '#aa9e96'),
     fit: { ...wsBase('concrete', '#a19d94', .25), blankFaces: ['left'] },
     add: [wsOverhead(.196, 4.9, 2.1, '#f1f0ea'), wsLamp(.38),
       wsShut(.49, .75, '#6b4a3e', .95, 1.25), wsDoor(.565, '#efefe9', .45),
@@ -117,7 +117,7 @@ wsSurvey('Westport Road', [-1245.54, 1245.5], [
   // and a recessed entry hidden behind clipped yews. The outline's front
   // notch is not in the photos, so walls follow the LiDAR roof blocks.
   [71320929, [878, 879], {
-    style: wsSiding('#e4e6e4', '#7f7b75'),
+    style: wsSiding('#d6ceb8', '#7f7b75'),
     fit: { ...wsBase('concrete', '#a4a29c', .25), outlineWalls: false, partsFromRoof: true },
     add: [{ ...wsShut(.096, 1.5, '#5b6b7e', 1.0, 1.15), panes: [2, 2] },
       { ...wsPicture(.44, 2.9, .95, 1.25), shutters: '#5b6b7e' },
@@ -186,7 +186,7 @@ wsSurvey('Hoyt Drive', [-1427.37, 1476.08], [
   // triple sash, a many-paned picture window over a low sill, a lantern, the
   // white storm door on a concrete stoop and two single sash; white trim.
   [1543642756, [645], {
-    style: wsSiding('#7b7572', '#5f6163'),
+    style: wsSiding('#7b7572', '#929292'),
     fit: wsBase('concrete', '#9a978f', .15),
     add: [wsOverhead(.096, 2.65, 2.05, '#f3f3ef', 'back', { panel: 'flush' }),
       ...wsLights('back', [.226, .269, .311], .75, .8, 1.35),
@@ -679,13 +679,14 @@ wsSurvey('Rosewood Lane', [-912.84, 2062.84], [
   // shuttered sash. The outline runs past the 2013 east corner.
   [611917255, [503], {
     style: wsSiding('#ebeae4', '#5b5e57'),
-    fit: { ...wsBase('brick', '#8a3d30', .3), blankFaces: ['left', 'right'] },
+    fit: { ...wsBase('brick', '#8a3d30', .3), blankFaces: ['left', 'right'], parts: sections(1.5522, 229.93, [-909.27, 2087.6, 22.2, 10.5, 2.7, 5.1, 'hip'], [-902.9, 2085.73, 9.6, 9.2, 2.45, 4.85, 'hip', 'd'], [-909.66, 2096.36, 10.9, 14.8, 2.7, 4.7, 'hip', 'd']), roofOutline: [[-920.46, 2082.56], [-907.77, 2082.32], [-907.79, 2081.22], [-898.19, 2081.04], [-897.97, 2092.64], [-904.27, 2092.76], [-904.07, 2103.66], [-914.97, 2103.86], [-915.17, 2092.96], [-920.27, 2093.05]] },
     add: [wsShut(.26, 1.4, '#7a2630', .85, 1.25, 'back'), { ...wsDoor(.468, '#f1f1ec', .9, 'back'), w: .9 },
       { ...wsPicture(.6, 2.4, .85, 1.25, 'back'), shutters: '#7a2630' }, wsShut(.77, .75, '#7a2630', .85, 1.25, 'back'),
-      { ...wsCladding(.1, .82, 'brick', '#8a3d30', .8), face: 'back' },
+      { ...wsCladding(.01, .4, 'brick', '#8a3d30', .8), face: 'back' }, { ...wsCladding(.42, .99, 'brick', '#8a3d30', .8), face: 'back' },
       wsPorch(.44, .5, 1.1, 'none', 0, { face: 'back', deckColour: '#b3ada2' }),
       wsDrain(.41, 'back'), wsDrain(.71, 'back')],
     planting: [{ ...wsBush(.3, .6, .4, wsGreen, .6), face: 'back' }, { ...wsBush(.8, .7, .45, wsGreen, .6), face: 'back' }],
+    outline: [[-920.05, 2083.05], [-907.36, 2082.81], [-907.38, 2081.81], [-898.68, 2081.65], [-898.48, 2092.15], [-904.58, 2092.26], [-904.38, 2103.16], [-914.58, 2103.35], [-914.78, 2092.45], [-919.88, 2092.55]],
   }],
   // Cream vinyl ranch under grey shingles, its street wall the outline's back
   // (2013): a front-gabled single garage with a white door, a picture window,
@@ -786,12 +787,13 @@ wsSurvey('Mansur Street', [-171.63, 2042.39], [
   // left, and brown plywood over the door and the front window.
   [617479695, [682], {
     style: { ...wsSiding('#dcdbd3', '#5d5850'), porch: 'full' },
-    fit: wsBase('brick', '#8a4b3b', .5),
+    fit: { ...wsBase('brick', '#8a4b3b', .5), roofOutline: [[-188.17, 2043.62], [-201.07, 2043.16], [-201.25, 2049.66], [-188.45, 2050.12]] },
     add: [{ kind: 'porch', face: 'front', roof: 'main', depth: 2.0, u0: 0, u1: 1, columns: 4, surveyedSupports: true,
         postWidth: .25, postColour: wsWhite, colour: wsWhite, deckColour: '#b9b5ab', railing: [.4, .97], solidRail: true,
         postBase: { colour: '#8a4b3b', material: 'brick', width: .42, height: .75 }, stepAt: .2 },
       { ...wsDoor(.34, '#8b6c50', 1.7), glazedPanel: undefined },
       wsCladding(.58, .74, 'wood', '#8f6d4c', 2.1, 1.0)],
+    outline: [[-190.27, 2043.53], [-201.07, 2043.16], [-201.25, 2049.66], [-190.5, 2050.05]],
   }],
   // White vinyl side-gabled house under charcoal shingles on a black-painted
   // foundation, its front-gabled wing to the street at the south end with a
@@ -943,7 +945,7 @@ wsSurvey('Hogan Street', [-203.98, 1933.16], [
   // board siding with a door and lamp, three sash and a white door behind
   // an ornamental black storm door.
   [826861578, [802, 803], {
-    style: wsSiding('#d3d1c9', '#424346'),
+    style: wsSiding('#d3d1c9', '#6c6869'),
     fit: wsBase('concrete', '#a19d94', .2),
     add: [wsCladding(0, .56, 'brick', '#8a4b3c', 3.0),
       wsSash(.105, .78, null, .9, 1.2), wsSash(.17, .78, null, .9, 1.2), wsSash(.37, .75, null, .9, 1.2), wsDrain(.02),

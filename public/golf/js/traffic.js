@@ -5,6 +5,8 @@
 
 import { trafficRecoil } from './vehicle-impact.js';
 import { CLASS, idHash, lookOf, reactionTime, startIncident, stepIncident, doorPoint, temperOf } from './traffic-drivers.js';
+import { BIKES } from './bike-designs.js';
+import { trafficBike } from './bike-places.js';
 import { carModel, modelSize } from './vehicle-variants.js';
 import { inSight, SIGHT } from './despawn-sight.js';
 import { hypot, settleShape } from './object-shape.js';
@@ -137,9 +139,12 @@ const TRUCK = { kind: 'truck', length: 8.5, width: 2.5 };
 const COUPE = { kind: 'coupe', length: 4.48, width: 1.88 };
 const RALLY = { kind: 'rally', length: 4.08, width: 1.80 };
 const SPEC_OF = new Map([...KINDS, TRUCK, COUPE, RALLY].map((k) => [k.kind, k]));
+/** The motorcycle a car number stands for, or null. */
+const bikeSpec = (id) => { const kind = trafficBike(id); return kind && { kind, length: BIKES[kind].length, width: BIKES[kind].width }; };
 
 /** A traffic car's footprint: the real size of the road model it is drawn as ('traffic:<id>'), else its kind's. */
 function footprint(spec, id) {
+  if (BIKES[spec.kind]) return spec;
   const size = modelSize(spec.kind, carModel(spec.kind, `traffic:${id}`));
   return size && !size.base ? size : spec;
 }
@@ -387,13 +392,15 @@ function smoothLine(pts) {
 
 /** Lateral offsets of a road's lanes for each direction, leftmost first (positive = right of travel). */
 function laneOffsets(road) {
+  // Surveyed lanes that do not lie evenly about the mapped line (street-lanes.js).
+  if (road.laneCentres) return [{ dir: 1, offsets: road.laneCentres.along }, { dir: -1, offsets: road.laneCentres.against }];
   const lanes = Math.max(1, road.lanes | 0);
   if (road.oneway) {
     return [{ dir: 1, offsets: Array.from({ length: lanes }, (_, k) => (k - (lanes - 1) / 2) * LANE_W) }];
   }
   const per = Math.max(1, Math.floor(lanes / 2));
   const wide = road.laneWidth ?? LANE_W; // surveyed lane widths (kerb-parking.js)
-  const base = (lanes <= 1 ? SERVICE_OFFSET : wide / 2) + (road.turnLane ? LANE_W / 2 : 0);
+  const base = (lanes <= 1 ? Math.min(SERVICE_OFFSET, Math.max(.5, (road.width ?? 9) / 2 - .95)) : wide / 2) + (road.turnLane ? LANE_W / 2 : 0);
   const offsets = Array.from({ length: per }, (_, k) => base + k * wide);
   return [{ dir: 1, offsets }, { dir: -1, offsets }];
 }
@@ -768,10 +775,11 @@ export class Traffic {
    *   their lane on the tyre model.
    *   `demand(time, x, z)` gives the share (0-1) of maxCars out at this hour round a spot (town-clock.js).
    */
-  constructor(lanes, { rng = Math.random, maxCars = 30, signals = [], stopSigns = [], performanceCars = false, roadHeight = null, streetLife = false, drivers = false, physics = null, demand = null } = {}) {
+  constructor(lanes, { rng = Math.random, maxCars = 30, signals = [], stopSigns = [], performanceCars = false, bikes = false, roadHeight = null, streetLife = false, drivers = false, physics = null, demand = null } = {}) {
     this.lanes = lanes;
     this.demand = typeof demand === 'function' ? demand : null;
     this.performanceCars = performanceCars;
+    this.bikes = bikes; // some of the cars are motorcycles (bike-places.js trafficBike)
     this.roadHeight = roadHeight;
     this.rng = rng;
     this.maxCars = maxCars;
@@ -1279,7 +1287,7 @@ export class Traffic {
    */
   snapshot() {
     return this.cars.map((c) => [
-      c.id, c.kind, c.lane, c._s, c.speed, c.color, this._ref(c._route[0]), this._ref(c._back), c._factor,
+      c.id, BIKES[c.kind] ? 'car' : c.kind, c.lane, c._s, c.speed, c.color, this._ref(c._route[0]), this._ref(c._back), c._factor,
       c._route[1] && c._route[1].lane < 0 && c._route[1].holders.has(c) ? 1 : 0, ...c._route.slice(1).map((p) => this._ref(p)),
     ]);
   }
@@ -1299,7 +1307,7 @@ export class Traffic {
     for (const e of list) {
       if (!Array.isArray(e) || e.length < 10) return false;
       const [id, kind, lane, s, speed, color, cur, back, factor, held] = e;
-      const spec = SPEC_OF.get(kind);
+      const spec = (kind === 'car' && this.bikes && bikeSpec(id)) || SPEC_OF.get(kind);
       const path = this._deref(cur);
       const prev = this._deref(back);
       if (!Number.isInteger(id) || ids.has(id) || !spec || !path || prev === undefined) return false;
@@ -1322,7 +1330,7 @@ export class Traffic {
     this._busy = new Set();
     this.cars = built.map((b) => {
       const size = footprint(b.spec, b.id);
-      const car = carRecord(b.id, b.kind, b.color, size, 0, b.factor, b.route, b.s, b.back, b.speed);
+      const car = carRecord(b.id, b.spec.kind, b.color, size, 0, b.factor, b.route, b.s, b.back, b.speed);
       driverFields(car, this.drivers);
       if (b.route[0].lane < 0) { b.route[0].holders.add(car); car._holds.add(b.route[0]); }
       if (b.held && b.route[1] && b.route[1].lane < 0) { b.route[1].holders.add(car); car._holds.add(b.route[1]); }
@@ -1606,6 +1614,7 @@ export class Traffic {
     }
     const palette = spec === TRUCK ? TRUCK_COLORS : COLORS;
     const id = this._id++;
+    if (this.bikes && spec !== TRUCK) spec = bikeSpec(id) ?? spec;
     const size = footprint(spec, id);
     const color = palette[Math.floor(rng() * palette.length)];
     const car = carRecord(id, spec.kind, color, size, lane.id, 0.85 + 0.25 * rng(), [this._paths[lane.id]], s, null, 0);
@@ -1687,6 +1696,9 @@ export class Traffic {
       return;
     }
   }
+
+  /** A player has just come from far away: fill the streets there in the next step. */
+  arrived() { this._spawnClock = SPAWN_EVERY; }
 
   /** In a populated room, refill along radiating streets instead of waiting for a car to cross the entire atlas. */
   _refillNear(players) {

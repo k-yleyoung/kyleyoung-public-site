@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { FLEET, aircraft, disposeAircraft, prepare } from './airshow-fleet.js';
 import { matTier } from './mat-pbr.js';
 import { FAMILY_PLANE, boardingCandidate, fieldLevel, groundLevel, municipalField, project, shadow, taxiStart } from './municipal-ramp.js';
-import { takeoff, fly, flightControls } from './airshow-pilot.js';
+import { takeoff, fly, flightControls, lineUp } from './airshow-pilot.js';
+import { comfortSettings, saveComfort, tuneMovement } from './player-comfort.js';
+import { FlightEye, Veil } from './flight-camera.js';
+import { FlightRuns } from './flight-runs-view.js';
 import { instruments, airSound } from './flight-instruments.js';
 import { pedestrianAnimation, pedestrianLook } from './peds.js';
 import { VEHICLES } from './vehicle.js';
@@ -11,8 +14,10 @@ import { FlightMotion } from './aircraft-motion.js';
 import { COCKPIT, SEATS } from './aircraft-cockpit.js';
 import { FlightPanel } from './flight-panel.js';
 import { FlightFx } from './airport-ground-flightfx.js';
-import { crashLoads, crashProbe, roofAt, thrownClear } from './airport-ground-crash.js';
-import { GROUND_BUMP, canLeave, classifyArrival, doorPoint, freeStart, groundRoll, isMilitary, onApron } from './airport-ground-roll.js';
+import { brushWith, crashLoads, crashProbe, roofAt, thrownClear } from './airport-ground-crash.js';
+import { arrival, isHurt, lostParts, soundAirframe, strike, wear } from './flight-damage.js';
+import { knock } from './flight-model.js';
+import { GROUND_BUMP, canLeave, classifyArrival, doorPoint, freeStart, groundRoll, isMilitary, onApron, rollWish, settled, toRunway } from './airport-ground-roll.js';
 import { AirportLife } from './airport-life.js';
 import { Parachute } from './parachute.js';
 import { drawFrame } from './linear-frame.js';
@@ -38,7 +43,7 @@ const circuit = new THREE.CatmullRomCurve3(
 circuit.arcLengthDivisions = 1600;
 export const CIRCUIT_LENGTH = circuit.getLength();
 const { clamp, damp } = THREE.MathUtils;
-const LOOK = new THREE.Quaternion(), GAZE = new THREE.Euler();
+const LOOK = new THREE.Quaternion(), GAZE = new THREE.Euler(), AT = new THREE.Vector3();
 const bearing = (x, z) => Math.atan2(x, -z);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 function station(dist, side) {
@@ -107,6 +112,8 @@ export class RiverAir {
     r.on?.('hit', (e) => this.life?.rammed(e)); // a car hit a parked or taxiing aircraft
     r.on?.('respawn', () => { if (this.active) this.end(); }); // Respawn from the pause menu mid-flight: back on the ground
   }
+  /** Things to do in the air (flight-runs-view.js); roam.js hands it every frame's intent first. */
+  get runs() { return (this._runs ??= new FlightRuns(this.r, this)); }
   /** Aircraft on the ground are solid (airport-life.js): roam.js hands its cars, police cars and walker here. */
   appendOthers(v, out) { return this.life ? this.life.appendOthers(v, out) : out; }
   appendSolids(out, near) { return this.life ? this.life.appendSolids(out, near) : out; }
@@ -204,6 +211,29 @@ export class RiverAir {
     if (this.state) this.state.assist = this._assist;
     this.r.hud.toast(this._assist ? 'Landing assist on' : 'Landing assist off');
   }
+  /** Simple flying (it holds its height, never stalls) or full control (flight-model.js): the pause menu's setting. */
+  get full() { return this.runs.full || this.r.comfort?.flight === 'full'; }
+  toggleControls() {
+    if (this.runs.full) return this.tell('Loops and rolls are flown in full control');
+    const r = this.r, comfort = (r.comfort ??= comfortSettings());
+    comfort.flight = this.full ? 'simple' : 'full';
+    saveComfort(comfort);
+    r.hud.toast(this.full ? 'Full control · it can stall, loop and roll' : 'Simple flying · let go and it levels off');
+  }
+  /** L, or the strip's button: on the ground straight to the runway, in the air straight to an approach. */
+  shortcut() {
+    const f = this.state;
+    if (f.phase === 'parked') this.state = takeoff(f.spec);
+    else if (this.atRest) {
+      const busy = (x, z) => (this.life?.traffic?.planes ?? []).some((q) => q.onGround && Math.hypot(q.x - x, q.z - z) < 90);
+      const id = toRunway(f, this.spec, busy);
+      this.hintAt = -9;
+      this.hint(`Runway ${id} · ${this.r.input?.touch ? 'Hold Up' : 'Hold W'} to take off`);
+    } else lineUp(f, this.ground);
+    this.cut = true; // the picture jumps with the aircraft instead of gliding after it
+  }
+  /** By hand on the wheels and slow enough to be put on the runway. */
+  get atRest() { const f = this.state; return !!f?.manual && (f.phase === 'ground' || f.phase === 'start') && Math.abs(f.speed) < 14; }
   start(spec = FLEET[0], manual = false, hangar = false, frame = null) {
     if (this.active || !this.available(!!frame)) return;
     const r = this.r;
@@ -216,11 +246,21 @@ export class RiverAir {
     const book = this.life?.fleet?.book;
     this.frame = frame ?? (manual && book ? book.take(book.frames.find((a) => a.spec === spec && a.home && a.state === 'parked')) : null);
     this.state.assist = this.assist;
-    this.ground = (x, z) => r.world.terrainHeightAt(x, z);
+    if (manual) this.state.hurt = frame?.hurt ?? soundAirframe(); // as it was left (flight-damage.js)
+    // what is under the wheels: the country, water at its level, or a bridge deck when they are above it
+    this.wheels = Infinity;
+    this.ground = (x, z, y = this.wheels) => {
+      const land = r.world.heightAt ? r.world.heightAt(x, z, y + 0.5) : r.world.terrainHeightAt(x, z), water = r.world.waterAt?.(x, z);
+      return water && water.level > land ? water.level : land;
+    };
     this.fx = manual ? new FlightFx(r.scene, r.game.sound, r) : null;
+    if (manual && r.scene) this.chute.person(); // ready before anybody jumps
+    this.eye = new FlightEye();
+    this.veil ??= new Veil();
     this.group = new THREE.Group();
     this.bird = aircraft(spec, false);
     prepare(spec.id, 2); prepare(spec.id, COCKPIT); // made while the engine starts
+    if (this.state.hurt) lostParts(this.state.hurt, this.bird.rig.lost);
     this.motion = new FlightMotion(this.bird); // controls, gear, wheels and the bumps on the way (aircraft-motion.js)
     if (!manual) Object.assign(this.bird.rig, { gear: 0, dirty: true });
     this.group.add(this.bird.root);
@@ -250,11 +290,12 @@ export class RiverAir {
   /** The leave button says what it does now; in the air it bails out, so touch.js makes it a long press. */
   touchButtons() {
     const f = this.state, high = !!f.manual && f.phase === 'cruise' && f.altitude > 16;
-    this.r.touch?.setMode('vehicle', !f.manual ? 'End flight' : high ? 'Jump out' : 'Get out', 'plane', null, { guard: high });
+    this.r.touch?.setMode('vehicle', !f.manual ? 'End flight' : high ? 'Jump out' : 'Get out', 'plane', null, { guard: high, fullFlight: !!f.manual && this.full }); // touch-layout.js: full control needs the stick both ways
   }
   end(reason = null) {
     if (!this.active) return;
     this.active = false;
+    this.runs.leave();
     const r = this.r;
     // the airframe: left where it stopped, lost in a crash, or (ended in the air) back where it was boarded
     const book = this.life?.fleet?.book, frame = this.frame, f = this.state;
@@ -270,6 +311,7 @@ export class RiverAir {
     this.panel?.dispose();
     this.fx?.dispose();
     this.fx = null;
+    this.veil?.set(0);
     this.field = this.shade = this.group = this.bird = this.motion = this.panel = null;
     this.audio?.stop();
     this.audio = null;
@@ -285,9 +327,10 @@ export class RiverAir {
   }
   /** Stopped on the ground: climb down beside the door and leave the aircraft where it is (airport-fleet.js). */
   exit() {
-    const r = this.r, f = this.state, spec = this.spec;
+    const r = this.r, f = this.state, spec = this.spec, frame = this.frame;
     const [x, z] = doorPoint(spec, f.x, f.z, f.heading);
     this.end('left');
+    if (frame) frame.hurt = isHurt(f.hurt) && !frame.home ? f.hurt : null; // back on its own stand it is put right
     // facing the aircraft, so the camera behind the player looks at it rather than into the fuselage
     const face = f.heading + Math.PI / 2;
     Promise.resolve(r.teleport?.(x, z, face)).then(() => { if (r.cam) { r.cam.yaw = face; r.cam.fresh = true; } }).catch(() => {});
@@ -313,6 +356,50 @@ export class RiverAir {
     this.life?.traffic.debris(spec.id, f, spec.span, e.y);
     this.crash({ kind: 'midair', point: [e.x, e.y, e.z], parts: ['collision'] }, false);
   }
+  /** Something the pilot has to know now, whatever was said a moment ago. */
+  tell(text) { if (!text) return; this.hintAt = -9; this.hint(text); }
+  /** The airframe's own troubles after a flight step: what it brushes low down, and an engine running out of oil. Returns a crash, or null. */
+  trouble(dt) {
+    const f = this.state, h = f.hurt, sound = this.r.game?.sound;
+    this.tell(wear(h, dt));
+    if (h.engine <= 0) f.engine = Math.max(0, (f.engine ?? 1) - dt * 0.8);
+    const met = brushWith(f, this.spec, this.r.world, this.ground, h.tree);
+    if (!met) return null;
+    if (met.crash) return met.crash;
+    if (met.tree < 0 && h.scrape > 0) return null;
+    h.scrape = 0.4;
+    h.tree = met.tree;
+    if (h[met.part] >= 1) return { kind: met.tree < 0 ? 'ground' : 'tree', point: met.at, parts: [met.part === 'nose' ? 'nose' : 'wing'] };
+    this.tell(strike(h, met.part, met.amount) ?? (met.tree < 0 ? 'Wingtip on the ground' : 'Clipped a tree'));
+    lostParts(h, this.bird.rig.lost);
+    this.bird.rig.dirty = true;
+    knock(f, { slow: 0.05 + 0.1 * met.amount, roll: (met.part === 'right' ? 1 : met.part === 'left' ? -1 : 0) * (0.4 + met.amount) * (met.tree < 0 ? -1 : 1) });
+    this.fx?.burst(met.at[0], met.at[1], met.at[2], Math.sin(f.heading) * f.speed, -Math.cos(f.heading) * f.speed);
+    sound?.noise?.(0.34, { type: 'bandpass', freq: 520, q: 0.7, gain: 0.5 });
+    sound?.noise?.(0.2, { type: 'lowpass', freq: 150, q: 1, gain: 0.7 });
+    return null;
+  }
+  /** The wheels meet the ground by hand: how it went, what it broke, and whether it stays down. */
+  touchdown(hit) {
+    const f = this.state, h = f.hurt, sink = Math.max(0, -f.climb), a = arrival(sink, !!hit.field), folded = h ? h.gear < 0.5 : false;
+    this.runs.touched(sink);
+    if (h && a.gear) {
+      strike(h, 'gear', a.gear);
+      lostParts(h, this.bird.rig.lost);
+      this.bird.rig.dirty = true;
+    }
+    if (this.full && a.bounce && !folded && (!h || h.gear >= 0.5) && f.speed > 15) { // full control: too hard and it is in the air again
+      f.bounceAt = f.elapsed;
+      knock(f, { up: sink * a.bounce });
+      this.tell(`${a.name} · It bounced · Hold it off`);
+      return;
+    }
+    const offset = hit.runway ? Math.abs(hit.runway.offset) : null;
+    Object.assign(f, settled(), { phase: 'ground', altitude: 0, climb: 0, y: null, air: null, touchdownAt: f.elapsed, arrived: folded ? 'Down on its belly' : a.name,
+      score: offset === null ? null : Math.max(0, Math.round(100 - 5.7 * offset)) });
+    this.tell(folded || a.gear >= 1 ? `${f.arrived} · Stay in until it stops` : `${a.name}${offset === null ? '' : ` · ${offset < 1 ? 'on the centerline' : `${Math.round(offset)} m off the centerline`}`}`);
+    this.life?.say(hit.runway ? `${this.spec.name}, welcome to Chillicothe, clear the runway when able.` : null);
+  }
   hint(text) {
     if (this.r.time - (this.hintAt ?? -9) < 3) return;
     this.hintAt = this.r.time;
@@ -324,6 +411,7 @@ export class RiverAir {
    * take it from there), and the pilot does not walk away from it.
    */
   crash(hit, blast = true) {
+    if (this.runs.crashed(hit)) return; // in a challenge it costs the attempt, nothing else
     const r = this.r, f = this.state, spec = this.spec;
     const [x, z] = thrownClear(f, hit, r.world);
     this.end('crash');
@@ -346,7 +434,10 @@ export class RiverAir {
     // button or End flight still leave it.
     if (i.pause) return r.setPaused?.(true);
     this.run = !!i.run;
+    if (r.comfort) tuneMovement(i, 'flight', r.comfort); // look speed and direction
     this.touchButtons();
+    if (this.runs.holds) return bail && f.crashed ? this.end() : this.wait(dt);
+    if (i.beams && this.runs.run) this.runs.leave(); // L: off to land instead
     if (bail) {
       if (!manual) return this.end();
       if (canLeave(f)) return this.exit();
@@ -354,18 +445,17 @@ export class RiverAir {
       if (i.interact) this.hint(f.phase === 'cruise' ? 'Land to exit · E / J to bail out' : 'Stop to get out · S brakes');
     }
     if (f.spec && i.horn) this.toggleAssist();
+    else if (manual && i.greet) this.toggleControls();
+    if (manual && i.beams && this.atRest) { this.shortcut(); i = { ...i, beams: false }; }
     if (manual && f.phase === 'start' && (i.forward > 0 || i.throttle > 0 || i.run)) {
       Object.assign(f, { phase: 'ground', engine: 1, power: 0.4 });
     }
     if (manual && f.phase === 'ground') {
       const [steer, lift] = flightControls(f, dt, i);
       const x0 = f.x, z0 = f.z;
-      f.holdW = lift > 0.25 ? (f.holdW ?? 0) + dt : 0;
-      // Holding W (the touch Up pedal) goes to full power by itself only off the apron: there it taxis, and Shift
-      // (the only way to more on the ramp) is the pilot's own choice.
       f.apron = onApron(f.x, f.z);
-      const boost = !!(i.run || (!f.apron && (f.holdW > 0.45 || f.speed > 11)));
-      groundRoll(f, this.spec, dt, { steer, lift, boost, brake: !!(i.jumpHeld || i.handbrake) }, { surfaceAt: this.surfaceAt ??= (x, z) => r.world.surfaceAt?.(x, z) });
+      const brake = !!(i.jumpHeld || i.handbrake);
+      groundRoll(f, this.spec, dt, { steer, brake, ...rollWish(f, dt, { lift, brake, run: !!i.run }) }, { surfaceAt: this.surfaceAt ??= (x, z) => r.world.surfaceAt?.(x, z) });
       const hit = f.phase === 'ground' ? this.groundHit(f) : null;
       if (hit && Math.abs(f.speed) < GROUND_BUMP) { // a taxiing aircraft is stopped by a wall, it does not blow up
         Object.assign(f, { x: x0, z: z0, speed: 0 });
@@ -374,26 +464,33 @@ export class RiverAir {
       else if (f.phase === 'ground' && r.world.surfaceAt?.(f.x, f.z) === SURFACE.WATER && Math.abs(f.speed) > 2) {
         return this.crash({ kind: 'ground', point: [f.x, this.ground(f.x, f.z) + 0.3, f.z], parts: ['gear'] });
       }
-    } else if (f.spec) fly(f, dt, i);
+    } else if (f.spec) fly(f, dt, i, { full: this.full, back: r.comfort?.pitch === 'back', groundAt: this.ground });
     else pilot(f, dt, i);
     // hand-flown: no rails after engine start or touchdown, the pilot taxis anywhere on the wheels
     if (manual && f.phase === 'taxi') Object.assign(f, { phase: 'ground', engine: 1 });
-    if (manual && f.phase === 'brake') Object.assign(f, { phase: 'ground', touchdownAt: f.elapsed, altitude: 0, climb: 0 });
+    if (manual && f.phase === 'brake') Object.assign(f, settled(), { phase: 'ground', touchdownAt: f.elapsed, altitude: 0, climb: 0 });
     if (f.spec) {
       let hit = crashProbe(f, this.spec, r.world, this.ground);
       if (manual) hit = classifyArrival(hit, f, this.spec, r.world);
+      if (f.hurt && (!hit || hit.kind === 'touchdown')) hit = this.trouble(dt) ?? hit;
       if (hit?.kind === 'touchdown' && manual) {
-        // down on the wheels by hand, on runway 14/32 or a gentle field landing: roll out under the pilot's control
-        Object.assign(f, { phase: 'ground', altitude: 0, climb: 0, pitch: 0, bank: 0, touchdownAt: f.elapsed,
-          score: hit.runway ? Math.max(0, Math.round(100 - 5.7 * Math.abs(hit.runway.offset))) : null });
-        this.life?.say(hit.runway ? `${this.spec.name}, welcome to Chillicothe, clear the runway when able.` : null);
+        this.touchdown(hit); // on runway 14/32 or a field: it rolls out under the pilot's control
       } else if (hit?.kind === 'touchdown') {
         // flown down by hand onto runway 14/32: wheels on, score the centreline, roll out ahead
-        Object.assign(f, { phase: 'brake', free: true, altitude: 0, climb: 0, score: Math.max(0, Math.round(100 - 5.7 * Math.abs(hit.runway.offset))) });
+        Object.assign(f, { phase: 'brake', free: true, altitude: 0, climb: 0, y: null, air: null, score: Math.max(0, Math.round(100 - 5.7 * Math.abs(hit.runway.offset))) });
       } else if (hit) return this.crash(hit);
     }
-    if (f.spec) this.life?.flying(f, this.spec, fieldLevel(f, this.ground) + f.altitude);
-    this.audio?.update(f);
+    if (f.spec) {
+      this.wheels = fieldLevel(f, this.ground) + f.altitude;
+      this.life?.flying(f, this.spec, this.wheels);
+    }
+    this.audio?.update(f, dt);
+    r.systems.update(dt, r.systems.authority === 'host' ? r.systemsContext() : { idle: r.vehicles.values() });
+  }
+  /** The aircraft stays where it is (flight-runs-view.js holds it) while the town goes on. */
+  wait(dt) {
+    const r = this.r, f = this.state;
+    this.audio?.update(f.crashed ? { ...f, power: 0, speed: 0, engine: 0 } : f, dt);
     r.systems.update(dt, r.systems.authority === 'host' ? r.systemsContext() : { idle: r.vehicles.values() });
   }
   /** A building in the way of the nose or a wingtip on the ground (taxiing into a hangar), as a crash hit. */
@@ -459,23 +556,31 @@ export class RiverAir {
     const bank = still ? f.bank * 0.32 : f.bank;
     const height = f.spec ? fieldLevel(f, this.ground) : 235;
     const y = height + f.altitude + spec.height;
-    const landing = f.spec && f.altitude < 42;
+    const landing = f.spec && f.altitude < 90; // its shadow comes up to meet it
     const model = this.bird,
       plane = model.root;
-    plane.visible = f.view !== 2;
-    this.motion.place(dt, f, { y: height + f.altitude, bank, still, wind: Math.hypot(r.visibleWeather?.windX ?? 2, r.visibleWeather?.windZ ?? 2) });
+    plane.visible = f.view !== 2 && !f.crashed;
+    const belly = f.hurt?.gear < 0.5 && f.altitude < 0.3 ? 0.42 * spec.height : 0; // no legs under it
+    this.motion.place(dt, f, { y: height + f.altitude - belly, bank, still, wind: Math.hypot(r.visibleWeather?.windX ?? 2, r.visibleWeather?.windZ ?? 2) });
     if (this.field) this.field.visible = f.x > 1650;
     if (this.shade) {
-      this.shade.visible = landing && f.view !== 2;
+      this.shade.visible = landing && f.view !== 2 && !f.crashed;
       if (this.shade.visible) project(this.shade, model, groundLevel(f.x, f.z, this.ground) - 0.03);
     }
     if (f.view !== 1) model.sit(false);
+    const eye = this.eye;
+    if (this.cut || this.seen !== f.view) eye.fresh = true;
+    this.cut = false;
+    this.seen = f.view;
     if (f.view === 1) {
       // the pilot's own eyes: they sit in the aircraft and lean with it
       const seat = SEATS[spec.id];
       plane.updateMatrix();
       camera.position.set(...seat.eye).applyMatrix4(plane.matrix);
-      camera.quaternion.copy(plane.quaternion).multiply(LOOK.setFromEuler(GAZE.set(seat.tilt, -THREE.MathUtils.clamp(f.orbit, -1.33, 1.33), 0, 'YXZ')));
+      camera.quaternion.copy(plane.quaternion).multiply(LOOK.setFromEuler(GAZE.set(seat.tilt + clamp(f.tilt ?? 0, -0.6, 0.8), -THREE.MathUtils.clamp(f.orbit, -1.33, 1.33), 0, 'YXZ')));
+      const tremble = eye.feel(dt, f, still);
+      if (!still) camera.position.y -= 0.012 * clamp((f.load ?? 1) - 1, -2, 5); // the pull presses the head down
+      eye.shake(camera, tremble);
       r.setRoamFov?.(camera.aspect < 1 ? Math.min(86, seat.fov + 16) : seat.fov);
       if (model.sit(true)) (this.panel ??= new FlightPanel(model)).update(dt, f, {
         places: SIGHTS, field: r.world.course?.airportMap?.runways?.[0]?.centre ?? null, night: r.visibleWeather.night || 0, slow: matTier() === 'low' });
@@ -494,13 +599,13 @@ export class RiverAir {
       camera.position.set(f.x - Math.sin(a) * 28, y + 63, f.z + Math.cos(a) * 28);
       camera.lookAt(f.x + Math.sin(a) * 31, y - 72, f.z - Math.cos(a) * 31);
     } else {
-      const a = f.heading + f.orbit,
-        d = (spec.size ?? spec.span) * (spec.id === 'dart' ? 1.99 : 1.53) * Math.max(1, 1.27 / camera.aspect);
-      const above = d * (0.241 + 0.139 * THREE.MathUtils.smoothstep(f.altitude, 0, 100));
-      camera.position.set(f.x - Math.sin(a) * d, y + above, f.z + Math.cos(a) * d);
-      camera.lookAt(f.x + Math.sin(a) * d * 0.16, y + f.pitch * d * 0.38, f.z - Math.cos(a) * d * 0.16);
-      r.setRoamFov?.(60 + Math.min(14, (f.speed / 120) * 14));
+      const d = (spec.size ?? spec.span) * (spec.id === 'dart' ? 1.99 : 1.53) * Math.max(1, 1.27 / camera.aspect);
+      eye.chase(camera, dt, f, AT.set(f.x, y, f.z), plane.quaternion, d, { still, full: this.full, floor: this.floor ??= (x, z) => this.ground(x, z) + 1.5,
+        roof: this.roof ??= (x, z) => { const under = r.world.bridgeCeilingAt?.(x, z, this.wheels + 1); return under == null ? null : under - 0.35; } });
+      r.setRoamFov?.(eye.fov);
     }
+    if (f.view > 1) eye.feel(dt, f, still);
+    this.veil?.set(eye.grey);
     r.updateWeatherView(dt, null);
     const night = r.visibleWeather.night || 0;
     this.display.update(f, spec);
@@ -511,7 +616,7 @@ export class RiverAir {
     const boost = !!(this.run || shown > 0.85);
     model.update(f.angle ?? r.time * 25, shown, night, still, r.time, boost);
     this.fx?.update(dt, f, spec, { groundAt: this.ground, paved: this.paved ??= (x, z) => { const k = r.world.surfaceAt?.(x, z); return k === SURFACE.PATH || k === SURFACE.ROAD; },
-      night, viewport: r.drawnHeight ?? 800, mains: model.rig.mains });
+      water: this.water ??= (x, z) => r.world.surfaceAt?.(x, z) === SURFACE.WATER, night, viewport: r.drawnHeight ?? 800, mains: model.rig.mains });
     r.updateHeadlights(null, 0, true);
     r.view.update(f.x, f.z, dt);
     r.contacts.begin(f.x, f.z);

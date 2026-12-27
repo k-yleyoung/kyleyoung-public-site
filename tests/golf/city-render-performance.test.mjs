@@ -34,14 +34,29 @@ test('batched water retains per-pond height and depth UVs, pool shells and separ
     atlas.texture.dispose();
   });
   const meshes = water.group.children;
-  assert.equal(meshes.length, 6);
+  assert.equal(meshes.length, 5, 'one for each material');
   const ponds = meshes.filter(m => m.material === water.material);
-  assert.equal(ponds.length, 2);
+  assert.equal(ponds.length, 1);
+  // Each body of water is a piece of its own: only those in the picture are drawn.
+  const drawnFrom = (x, z, dx, dz) => {
+    const camera = new PerspectiveCamera(60, 1.6, .1, 5000), [mesh] = ponds;
+    camera.position.set(x, 14, z); camera.lookAt(x + dx, 14, z + dz); camera.updateMatrixWorld();
+    const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    if (!mesh.intersectsFrustum(frustum)) return 0;
+    mesh.onBeforeRender(null, null, camera);
+    const { count } = mesh.geometry.drawRange;
+    mesh.onAfterRender();
+    mesh.geometry.setDrawRange(0, Infinity);
+    return count;
+  };
+  assert.equal(drawnFrom(20, 60, 0, -1), 12, 'the two near ones');
+  assert.equal(drawnFrom(1403, 60, 0, -1), 6, 'the distant one');
+  assert.equal(drawnFrom(700, 60, 0, -1), 0, 'between them none, and no draw call');
   // Floors and translucent surfaces each have two triangles per pool.
   // The four-sided wall and the deck with a hole each have eight.
   assert.deepEqual(meshes.filter(m => m.material !== water.material)
     .map(m => m.geometry.index.count).sort((a, b) => a - b), [12, 12, 48, 48]);
-  assert.equal(ponds[0].geometry.index.count, 12);
+  assert.equal(ponds[0].geometry.index.count, 18);
   for (const m of meshes) {
     assert.equal(m.renderOrder, m.material.transparent ? 2 : 0);
     const { position, uv, normal } = m.geometry.attributes;

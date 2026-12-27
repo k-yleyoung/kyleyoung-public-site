@@ -277,7 +277,9 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   let loaded = 0;
   // Decoded off the main thread, unlike an image element, which is decoded in the frame that first draws it (5 to 10 ms).
   const bitmaps = typeof createImageBitmap === 'function' && typeof fetch === 'function' && renderer?.initTexture;
-  const loader = bitmaps ? new THREE.ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none' }) : new THREE.TextureLoader();
+  // A phone draws one pixel to a point and shows no difference at two thirds of the size, 45 cm to a pixel; it holds up to 25: 1.4 MB each, not 3.1.
+  const size = world.course.phone ? { resizeWidth: 512, resizeHeight: 512, resizeQuality: 'high' } : {};
+  const loader = bitmaps ? new THREE.ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', ...size }) : new THREE.TextureLoader();
   let played = 0; // seconds of drawn frames
   function requestPhoto(t) {
     if (!t.path || t.state !== 'none' || loading >= maxLoads) return;
@@ -451,6 +453,9 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     return queue.length - nextChunk;
   }
 
+  /** How far away the next chunk is that is in range and not built. */
+  const nearest = () => (queue[nextChunk]?.needed ? queue[nextChunk].priority : Infinity);
+
   function photosPending(x, z, radius) {
     return tiles.some((t) => dist(t, x, z) <= radius && t.state === 'loading');
   }
@@ -473,7 +478,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   }
 
   return {
-    group, tiles, grid, update, lookAhead, build, photosPending, reloadPhotos, dispose, uniforms,
+    group, tiles, grid, update, lookAhead, build, nearest, photosPending, reloadPhotos, dispose, uniforms,
     sideSceneryHeight: sideScenery.heightAt,
     stats: () => ({ tilesLoaded: loaded, tilesLoading: loading }),
     tileAt: (x, z) => tiles.find((t) => x >= t.x0 && x < t.x1 && z >= t.z0 && z < t.z1) ?? null,

@@ -5,6 +5,7 @@ import { GeoBuffer, buildBuilding, MAT } from '../../public/golf/js/houses.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { fitThompsonHomes } from '../../public/golf/js/thompson-photo-homes.js';
+import { assertSameDrive } from './carried-drive.mjs';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
@@ -17,7 +18,9 @@ test('the Thompson and Arcadia photo fits keep the original lots, measured roof 
     const b = house(id);
     const before = source.buildings.find(v => v.id === id);
     assert.deepEqual(b.fit.streetReference.views, views);
-    for (const key of ['poly', 'front', 'door', 'driveway', 'entryWalk', 'roofParts'])
+    if (before.driveway) assertSameDrive(b.driveway, before.driveway, `${id} driveway`);
+    else assert.equal(b.driveway, undefined);
+    for (const key of ['poly', 'front', 'door', 'entryWalk', 'roofParts'])
       assert.deepEqual(b[key], before[key], id + ' ' + key);
     const stale = { ...before, poly: [[100, 200], ...before.poly.slice(1)] };
     const course = { buildings: [b, stale] };

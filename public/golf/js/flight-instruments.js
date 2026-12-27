@@ -1,5 +1,6 @@
 import { h } from './hud-roam.js';
-import { lineUp, takeoff } from './airshow-pilot.js';
+import { approachTo } from './airshow-pilot.js';
+import { hurtNote } from './flight-damage.js';
 import { FIELD } from './municipal-ramp.js';
 
 /**
@@ -40,36 +41,42 @@ export function instruments(trip, sights) {
     label = h('span'),
     telemetry = h('div'),
     gps = h('div'),
+    damage = h('div', { class: 'air-hint' }), // flight-damage.js
     hint = h('div', { class: 'air-hint' }),
     radio = h('div', { class: 'air-hint air-radio' }); // air traffic radio and short notes (airport-life.js)
   const camera = button('View', () => {
     trip.state.view = (trip.state.view + 1) % 4;
   });
-  const land = button('Land', () => {
-    if (trip.state.phase === 'parked') trip.state = takeoff(trip.state.spec);
-    else lineUp(trip.state);
-  });
+  const land = button('Land', (e) => { trip.shortcut(); e?.currentTarget?.blur?.(); });
   // blur after the click so Space and the flight keys keep going to the plane, not to the focused button
   const assist = button('Assist', (e) => { trip.toggleAssist?.(); e?.currentTarget?.blur?.(); });
+  const controls = button('Simple', (e) => { trip.toggleControls?.(); e?.currentTarget?.blur?.(); });
   const goals = gpsDestinations(trip.r.world?.course ?? trip.r.course);
   let goal = gpsFirstGoal(goals, trip.state?.x ?? 0, trip.state?.z ?? 0);
   const route = button('Route', (e) => { goal = (goal + 1) % goals.length; e?.currentTarget?.blur?.(); });
   route.hidden = goals.length < 2;
+  const runs = trip.runs?.buttons(), task = h('strong', { class: 'air-task' }), score = h('div', { class: 'air-score' }); // flight-runs-view.js
+  task.hidden = score.hidden = true;
   const ui = h(
     'aside',
     { class: 'air-strip' },
     label,
     banner,
+    task,
+    score,
     telemetry,
     gps,
+    damage,
     hint,
     radio,
     h(
       'div',
       { class: 'air-buttons' },
+      runs?.all ?? null,
       camera,
       land,
       assist,
+      controls,
       route,
       button('End flight', () => trip.end())
     )
@@ -77,7 +84,7 @@ export function instruments(trip, sights) {
   document.body.append(ui);
   let last = '';
   let said = -1e9;
-  radio.hidden = true;
+  radio.hidden = damage.hidden = true;
   return {
     remove() {
       ui.remove();
@@ -88,6 +95,7 @@ export function instruments(trip, sights) {
       radio.hidden = false;
       said = performance.now();
     },
+    quiet() { radio.hidden = true; },
     update(f, spec) {
       if (!radio.hidden && performance.now() - said > 6500) radio.hidden = true;
       // paused in the air (Esc): the strip sits above the HUD, so it steps aside for the menu
@@ -108,7 +116,17 @@ export function instruments(trip, sights) {
       const course = (Math.round((f.heading * 180) / Math.PI) + 360) % 360;
       const guide = gpsGuidance(f.x, f.z, f.heading, goals[goal]);
       route.textContent = 'Route to ' + goals[(goal + 1) % goals.length].name;
+      const full = !!f.manual && !!trip.full, coming = f.manual && f.phase === 'cruise' ? approachNote(f, trip.ground) : null;
+      const lever = full && f.phase === 'cruise' ? Math.round((f.lever ?? 0.75) * 20) * 5 : null;
+      const hurt = f.hurt ? hurtNote(f.hurt) : null;
       const now = [
+        trip.runs?.stamp,
+        full,
+        hurt,
+        coming,
+        lever,
+        f.stall > 0.3,
+        f.load > 1.8 ? Math.round(f.load) : 0,
         guide.text,
         spec.id,
         f.phase,
@@ -126,6 +144,11 @@ export function instruments(trip, sights) {
       ].join();
       if (last === now) return;
       last = now;
+      const words = trip.runs?.words() ?? null, on = !!words;
+      runs?.update();
+      task.hidden = score.hidden = !on;
+      banner.hidden = gps.hidden = on;
+      if (on) { task.textContent = words.head; score.textContent = words.line; }
       const wanted = Math.min(5, trip.r.heatState?.level ?? 0); // the HUD is hidden in flight: the stars ride on the strip
       label.textContent = spec.name + '  /  ' + mode + (wanted > 0 ? '  /  ' + '★'.repeat(wanted) + ' Wanted' : '');
       banner.textContent =
@@ -137,7 +160,7 @@ export function instruments(trip, sights) {
           final: 'Line up with the stripe',
           brake: 'Touchdown',
           parked: 'Parked',
-          ground: f.speed > 22 ? 'Takeoff roll' : 'Taxi · runway 14/32',
+          ground: f.speed > 22 ? (f.touchdownAt !== undefined && (f.power ?? 1) < 0.6 ? 'Landing roll' : 'Takeoff roll') : 'Taxi · runway 14/32',
         }[f.phase] || current;
       telemetry.textContent =
         Math.round(f.altitude * 3.281) +
@@ -145,19 +168,30 @@ export function instruments(trip, sights) {
         Math.round(f.speed * 2.237) +
         ' mph · ' +
         String(course).padStart(3, '0') +
-        '°';
+        '°' + (lever === null ? '' : ' · Power ' + lever + '%') + (f.load > 1.8 && f.phase === 'cruise' ? ` · ${Math.round(f.load)} g` : '');
       gps.textContent = guide.text;
-      land.hidden = !['cruise', 'parked'].includes(f.phase) || (f.manual && f.phase === 'parked');
-      land.textContent = f.phase === 'parked' ? 'Again' : 'Land';
-      assist.hidden = !f.spec || !['cruise', 'final'].includes(f.phase);
+      damage.hidden = !hurt;
+      damage.textContent = hurt ?? '';
+      land.hidden = (!['cruise', 'parked'].includes(f.phase) && !trip.atRest) || (f.manual && f.phase === 'parked');
+      if (on) land.hidden = true;
+      land.textContent = trip.atRest ? (trip.r.input?.touch ? 'Runway' : 'To the runway') : f.phase === 'parked' ? 'Again' : 'Land';
+      assist.hidden = on || !f.spec || !['cruise', 'final'].includes(f.phase);
+      controls.hidden = on || !f.manual || !!trip.r.input?.touch; // on a phone it is in the pause menu's control settings
+      controls.textContent = full ? 'Full control' : 'Simple';
       assist.textContent = f.assist ? 'Assist on' : 'Assist off';
-      const touch = !!trip.r.input?.touch; // a phone has the stick and the Up / Down pedals, not keys
+      camera.hidden = on || !!trip.r.input?.touch; // on a phone View is beside the pedals
+      const touch = !!trip.r.input?.touch; // four buttons in one row there: Assist when coming in to land, Route otherwise
+      if (touch && !coming && f.phase !== 'final') assist.hidden = true;
+      route.hidden = on || goals.length < 2 || (touch && !assist.hidden);
+      if (touch) route.textContent = 'Route';
+      // a phone has the stick and the Up / Down pedals, not keys
       let note = touch ? 'Steer with the stick · Up / Down climb' : f.spec ? 'Bank A / D · Climb W / S' : 'Guided circuit · A / D and W / S';
       if (f.phase === 'roll') note = touch ? 'Assisted takeoff · Camera for cockpit' : 'Assisted takeoff · V for cockpit';
       if (f.phase === 'start') note = 'Master on · Clear prop · Starter';
       if (f.phase === 'taxi') note = touch ? 'Assisted taxi · Up faster · Down slower' : 'Assisted taxi · W faster · S slower · V for cockpit';
+      if (f.manual && f.phase === 'start') note = touch ? 'Up starts it · Runway goes straight there' : 'W starts it · L straight to the runway';
       if (f.phase === 'ground' && f.apron) // airport-ground-roll.js onApron: W taxis here
-        note = touch ? 'Taxi to the runway · Up taxis · Steer with the stick' : 'Taxi to the runway · W taxi · Shift full power · A / D steer';
+        note = touch ? 'Runway goes straight there · Up rolls, the stick steers' : 'L straight to the runway · W taxi · Shift full power · A / D steer';
       else if (f.phase === 'ground')
         note = touch ? (f.speed > 22 ? 'Hold Up to lift off · Down brakes' : 'Hold Up for takeoff · Steer with the stick · Down brakes')
           : Math.abs(f.speed) < 1.2 ? 'Hold W or Shift to take off · A / D steer · E get out'
@@ -165,18 +199,34 @@ export function instruments(trip, sights) {
       if (f.phase === 'cruise')
         note = f.returning
           ? 'Turning back toward town'
+          : f.stall > 0.3 && f.altitude > 0.3 ? (touch ? 'Stalling · Nose down, Boost' : `Stalling · ${trip.r.comfort?.pitch === 'back' ? 'W' : 'S'} lowers the nose · Shift power`)
+          : coming ? coming
+          : full
+            ? touch ? 'Stick rolls and pulls · Up / Down too · Boost and Slow set the power' : `A / D roll · W / S ${trip.r.comfort?.pitch === 'back' ? 'down / up' : 'up / down'} · Shift / Space power · H simple`
           : touch
             ? 'Steer with the stick · Pedals change altitude'
-            : 'Bank A / D · Climb W / S · Shift boost · E / J bail out';
+            : 'Bank A / D · Climb W / S · Shift fast · Space slow · L land · R challenges · H full control';
       if (f.phase === 'final')
         note = f.assist && Math.abs(f.side) >= 1 ? 'Landing assist · ' + Math.round(Math.abs(f.side)) + ' m to the stripe' : f.assist ? 'Landing assist · Centered' :
           Math.abs(f.side) < 1
             ? 'Centered · Hold steady'
             : Math.round(Math.abs(f.side)) + ' m ' + (f.side > 0 ? 'right · Move left' : 'left · Move right');
-      if (f.score !== null && f.score !== undefined) note = 'Centerline score  ' + f.score + ' / 100';
+      if (f.phase === 'ground' && f.hurt?.engine <= 0) note = touch ? 'The engine is dead · Get out' : 'The engine is dead · E get out';
+      else if (f.score !== null && f.score !== undefined) note = (f.arrived ? f.arrived + ' · ' : '') + 'Centerline ' + f.score + ' / 100';
+      if (on && !(f.stall > 0.3)) note = (coming && !words.top && trip.runs.busy ? coming : words.hint) || '';
       hint.textContent = note;
     },
   };
+}
+
+/** Coming in to a strip by hand: which one, how far, and what to correct. Null away from an approach. */
+export function approachNote(f, groundAt) {
+  const a = f.climb < 2.5 && f.altitude < 220 && approachTo(f, groundAt);
+  if (!a || a.to > 2600 || a.to < -a.strip.frame.length * 0.5) return null;
+  const at = a.to > 60 ? ` · ${Math.round(a.to / 50) * 50} m` : '';
+  const wide = Math.max(4, a.strip.width * 0.3 + Math.max(0, a.to) * 0.012);
+  const fix = Math.abs(a.side) > wide ? `${a.side > 0 ? 'left' : 'right'} a little` : a.to > 150 && a.high > 12 + a.to * 0.02 ? 'too high' : a.to > 150 && a.high < -8 - a.to * 0.015 ? 'too low' : a.to > 150 ? 'on the path' : 'let it settle';
+  return `${a.strip.grass ? 'Grass strip' : 'Runway'} ${a.strip.id}${at} · ${fix}`;
 }
 
 /** The flight strip for a parachute descent (parachute.js): height, sink rate, course and the GPS. */
@@ -212,5 +262,25 @@ export function chuteStrip(r, c) {
   };
 }
 
-// Propeller or jet, wind and wheels, through the game's own vehicle mixer (audio.js air).
-export const airSound = (sound, spec) => sound?.air?.(spec) ?? null;
+/**
+ * Propeller or jet, wind and wheels, through the game's own vehicle mixer (audio.js air), and what the airframe says for
+ * itself: the stall horn and the shaking of the tail before the wing lets go.
+ */
+export function airSound(sound, spec) {
+  const mix = sound?.air?.(spec) ?? null;
+  if (!mix) return null;
+  let horn = 0, shudder = 0, miss = 0;
+  return {
+    ...mix,
+    update(f, dt = 1 / 60) {
+      mix.update(f);
+      const k = f.phase === 'cruise' && f.altitude > 0.3 ? f.stall ?? 0 : 0;
+      const h = f.hurt;
+      if (h && h.engine > 0 && h.engine < 0.72 && (miss -= dt) <= 0) { miss = 0.12 + Math.random() * h.engine * 0.7; sound.noise?.(0.09, { type: 'lowpass', freq: 260, q: 1.2, gain: 0.4 }); } // it misses
+      horn = k > 0.2 ? horn - dt : 0;
+      shudder = k > 0.4 ? shudder - dt : 0;
+      if (k > 0.2 && horn <= 0) { horn = spec.prop ? 0.21 : 0.3; sound.tone?.(spec.prop ? 610 + 120 * k : 940, spec.prop ? 0.25 : 0.16, { type: spec.prop ? 'sawtooth' : 'square', gain: 0.03 + 0.03 * k }); }
+      if (k > 0.4 && shudder <= 0) { shudder = 0.085 + 0.04 * Math.random(); sound.noise?.(0.13, { type: 'lowpass', freq: 130, q: 1.4, gain: 0.34 * k }); }
+    },
+  };
+}

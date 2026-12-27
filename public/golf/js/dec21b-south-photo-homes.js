@@ -8,6 +8,8 @@ import { photoPass, siding, brick, base, lights, overhead, man, vent, stack, box
 import { group, frame as wall } from './north-washington-fronts.js';
 import { roundCarport } from './landmark-business-fronts.js';
 import { sections } from './photo-kit.js';
+import { lot } from './dec21c-route11-photo-homes.js';
+import { front, inside } from './dec21c-route6-photo-homes.js';
 
 // ---------------------------------------------------------------------------
 // Shops and quonsets the house builder cannot draw (canopies, mansards, service
@@ -368,6 +370,23 @@ function greenCarport() {
   return site(826912985, [-45, 2761.4], .02, [both, near], 2.4, 2.95);
 }
 
+// 570307482 stands on a low storey: a red-brown timber deck runs along its front at floor level, wide enough at the left end to park
+// under, with a stair down beside it (1506).
+const deckHouse = lot(-563.68, 3522.38, 1.5249, 213, 211.1, 20);
+function carDeck(g, f) {
+  const wood = '#7d4132', top = 1.86, box = (u, y, w, h, d, deep, c = wood) => g.box(f, u, y, w, h, d, deep, c, 'WOOD', { back: true, bottom: true });
+  g.box(f, .2, -.4, 5.2, .42, 6.4, 6.2, '#45464a', 'ASPHALT');
+  box(0, top - .22, 5.6, .22, 5.5, 5.45); box(5.6, top - .22, 10.5, .22, 1.5, 1.45);
+  for (const [u, d] of [[0, 5.5], [2.75, 5.5], [5.46, 5.5], [0, 2.9], [5.46, 2.9], [8.6, 1.5], [11.6, 1.5], [15.96, 1.5]]) box(u, -.3, .14, top + 1.2, d, .14);
+  const rail = (u, w, d, deep) => { for (const y of [.12, .5, .88]) box(u, top + y, w, .13, d, deep); };
+  rail(0, 5.6, 5.5, .06); rail(0, .06, 5.5, 5.4); rail(5.54, .06, 5.5, 3.9); rail(6.9, 9.2, 1.5, .06); rail(16.04, .06, 1.5, 1.4);
+  for (let i = 0; i < 8; i++) box(5.66, top - .23 * (i + 1), 1.12, .06, 1.78 + i * .27, .28);
+  for (const u of [5.62, 6.76]) for (const [y, h] of [[-.3, .24], [.75, .1]]) {
+    const a = [f.p(u, top + y, 1.5), f.p(u, .06 + y, 3.75), f.p(u, .06 + y + h, 3.75), f.p(u, top + y + h, 1.5)], n = [f.n[2], 0, -f.n[0]];
+    g.face(a, wood, 'WOOD', n); g.face([...a].reverse(), wood, 'WOOD', n.map(v => -v));
+  }
+}
+
 const homes = [
   // Old filling station, white block with a slate-blue canopy and a shake mansard over the bays (2028, 2027).
   [378810876, { street: 'Curtis Street', camera: [156.91, 2760.41], views: [2028, 2027], from: 'house', kind: 'commercial', style: { ...siding('#dcdad3', '#8f9190', '#5a6164'), wall: 'block', form: 'commercial', roof: 'flat' }, extra: fillingStation() }],
@@ -386,7 +405,7 @@ const homes = [
   // Galvanised quonset behind the tractor yard (1255).
   [541864515, { street: 'Madison Street', camera: [49.93, 2441.4], views: [1255], from: 'house', kind: 'industrial', style: { ...siding('#aeb4b7', '#bcc1c3', '#d9dcdc'), wall: 'metal', form: 'commercial', roof: 'gable' }, extra: steelQuonset() }],
   // Weathered white clapboard former shop, grey shingles, a low lean-to on its east side (2057, 2058, 2050).
-  [260294624, { street: 'East Street', camera: [65.29, 2958.6], views: [2057, 2058, 2050], style: siding('#e2e1da', '#a3a19b', '#e9e8e3', { ...none, gableTrim: true }),
+  [260294624, { street: 'East Street', camera: [65.29, 2958.6], views: [2057, 2058, 2050], style: siding('#e2e1da', '#565b64', '#e9e8e3', { ...none, gableTrim: true }),
     parts: [[-4.24, .4, -3.71, 3.71, 2.75, 5.0, 'gable', 'v'], [.4, 4.24, -3.71, 3.71, 2.62, 2.62, 'flat', 'u']].map(p => frame(57.17, 2945.39, 3.1146, 232.5)(...p)),
     fit: { ...base(.18, '#8d887d', 'stone'), wallEaves: 'split' },
     add: [{ ...sash(.25, 1.0, null, 1.2, .72), panes: [2, 1] }, sash(.63, .85, null, 1.1, .95), sash(.84, .65, null, 1.4, .65),
@@ -443,10 +462,10 @@ const homes = [
     extra: { poly: [[-130.08, 3340.48], [-129.97, 3348.72], [-121.9, 3348.61], [-112.52, 3348.48], [-112.63, 3340.25], [-121.9, 3340.37]] },
     add: [door(.62, '#e4e3dd', .4), sash(.3, 1.1, null, .8, 1.2), ...lights('left', [.13], .8, 1.0, 1.25), man(.36, 'left', '#e4e3dd')] }],
   // Raised taupe house with maroon shutters behind a big red-brown wood deck (1506, 1505).
-  [570307482, { street: '5th Avenue', camera: [-543.49, 3516.5], views: [1506, 1505], style: siding('#968b81', '#9a8874', '#eeeeea', none),
-    parts: [frame(-563.68, 3522.38, 1.5249, 213)(-7.95, 7.95, -4.24, 4.24, 2.75, 4.1, 'gable', 'u')], fit: { ...base(1.2), floor: 213 }, // stands high above the river bottom: a car parks under its deck
-    add: [{ ...door(.14, '#eeeeea', .15), w: 1.6, double: true }, sash(.3, .95, '#6b2f33', .85, 1.2), sash(.5, .95, '#6b2f33', .85, 1.2), sash(.72, .95, '#6b2f33', .85, 1.2), sash(.9, .95, '#6b2f33', .85, 1.2), sash(.25, .95, '#6b2f33', .85, 1.2, 'right'), sash(.7, .95, '#6b2f33', .85, 1.2, 'right'),
-      porch(.02, .62, 3.0, 'none', 0, { railing: true, colour: '#8a4634', deckColour: '#94573f' })] }],
+  [570307482, { street: '5th Avenue', camera: [-543.49, 3516.5], views: [1506, 1505], style: siding('#968b81', '#9a8874', '#eeeeea', { ...none, porch: 'none' }),
+    parts: [deckHouse(-7.95, 7.95, -4.24, 4.24, 2.72, 4, 'gable', 'u')],
+    fit: { ...inside({ foundation: { height: 1.9, material: 'concrete', colour: '#83857d', parkingBelow: true }, floor: 213 }), streetDetails: [front(deckHouse, -8.1, 8, 4.24, carDeck)] },
+    add: [{ ...door(.13, '#eeeeea', .8), w: 1.6, double: true, coveredByPorch: true }, { ...door(.355, '#eeeeea', .7), coveredByPorch: true }, { ...sash(.535, 1.5, '#6b2f33', .85, 1.2), layout: 'double-vertical' }, sash(.73, .95, '#6b2f33', .85, 1.2), sash(.9, .95, '#6b2f33', .85, 1.2), sash(.25, .95, '#6b2f33', .85, 1.2, 'right'), sash(.7, .95, '#6b2f33', .85, 1.2, 'right')] }],
   // White lap cottage with tan trim, light grey shingles, a small wood-railed porch and an awning on the left window (1997, 2094, 2000).
   // Two-storey farmhouse in grey-blue lap: dark green-grey roof, a porch in the south-east nook on white posts (1217, 751).
   [704937732, { street: 'Page Street', camera: [-263.02, 2463.43], views: [1217, 751], storeys: 2, style: siding('#8d949b', '#4f5852', '#e3e4e0', none), fit: { ...base(.4), wallEaves: 'split' },
@@ -658,7 +677,7 @@ const light = [
     style: { wall: 'metal', wallColour: '#c3ccc4', roofColour: '#5a5c5d', form: 'mobile', trim: '#e6e7e2', garage: { type: 'none' }, porch: 'stoop', shutters: null, chimney: 'none' } }],
   // White steel mobile home, dark shutters, dark grey roof (1458).
   [908203159, { street: 'Cowgill Street', camera: [-100, 3303.72], views: [1458],
-    style: { wall: 'metal', wallColour: '#eeeeea', roofColour: '#55575a', roofMaterial: 'shingle', form: 'mobile', trim: '#f2f1ed', garage: { type: 'none' }, porch: 'stoop', shutters: '#2f3136', chimney: 'none' } }],
+    style: { wall: 'metal', wallColour: '#eeeeea', roofColour: '#717377', roofMaterial: 'shingle', form: 'mobile', trim: '#f2f1ed', garage: { type: 'none' }, porch: 'stoop', shutters: '#2f3136', chimney: 'none' } }],
   // Light grey board-siding house under a bronze steel roof with a brick chimney: charcoal eaves and dark shutters (1981, 1982, 1983).
   [783364287, { street: 'Liberia Street', camera: [467.51, 2669.05], views: [1981, 1982, 1983],
     style: { wall: 'wood', wallColour: '#b7bbbd', roofColour: '#8d8279', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#3f3f41', garage: { type: 'none' }, porch: 'stoop', shutters: '#46474a', chimney: 'brick', dormers: { count: 0 } } }],

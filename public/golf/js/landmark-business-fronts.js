@@ -3,6 +3,7 @@
 // The measured outline, front, door and venue fields stay, so collision, jobs and ownership are untouched.
 import { frame, group, windowOn, doorOn, overheadOn, fpost, site, glass, wallPoly } from './corridor-photo-fronts.js';
 import { HORNETS_TOWER } from './hornets-tower.js';
+import { CITY_TOWER, cityTowerFoot } from './city-water-tower.js';
 import { fieldSchool, thirdStreetGym, classroomBlock, dickinsonSchool } from './school-photo-fronts.js';
 import { firstBaptist, morningside, careStore, columbanDetails } from './church-care-fronts.js';
 import { axiomFront, axiomEast, archedBrick, elkhorn } from './jackson-street-fronts.js';
@@ -10,8 +11,13 @@ import { courtRow, EAST_ROW, WEST_ROW } from './third-street-court.js';
 import { ELEVATOR, LEG, elevator, mill, pumpHouse, grainLeg, office, steelStore } from './milbank-mills.js';
 import { V_PLAN, TALL_PLAN, vBillboard, century21 } from './washington-billboards.js';
 import { hospitalLink, technicalSchool, airfieldOffice, freeMethodist, youthHall, whiteShed } from './county-photo-fronts.js';
-import { SHOP_DETAILS, shopDetails, blueShed } from './shop-photo-details.js';
+import { SHOP_DETAILS, shopDetails, blueShed, washingtonStrip } from './shop-photo-details.js';
 import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
+import { PHOTO_HALLS, HALL_RETURNS } from './photo-halls.js';
+import { PHOTO_YARDS } from './photo-yards.js';
+import { GRAIN_YARDS } from './grain-yards.js';
+import { LIV_243_DRIVE, LIV_243_HOUSE, porticoHouse } from './liv-243-house.js';
+import { withCourthouseLawn } from './courthouse-lawn.js';
 
 const UP = [0, 1, 0];
 /** Lettering stretched to fill its board, as the wide block capitals on the photographed boards are. */
@@ -274,6 +280,10 @@ const BARN = [[-438.7, 1695], [-438.7, 1692], 2.6], LOW_SHED = [[-349.3, 2056.1]
 
 // Small structures the map lacks. `by` and `at` name the house whose yard they stand in.
 const ADDED = [
+  ...GRAIN_YARDS,
+  // A whole house on the way out of town, named by its only mapped neighbour.
+  { ...LIV_243_HOUSE, by: 1048582067, at: [1285, -106], paving: LIV_243_DRIVE, model: 'portico-house', build: porticoHouse,
+    ref: { street: 'Liv 243', camera: [1305.02, -239.8], views: [3794, 3796, 3798], maxDistance: 75 } },
   { id: -2112011, poly: OVEN, height: 2.3, ridge: 2.3, roof: 'flat', front: Math.PI, by: 921, at: [-626.2, 1160.6], model: 'country-lane', build: countryLane,
     ref: { street: 'Springhill Street', camera: [-601.2, 1181.1], views: [4685] } },
   // Foot of the Hornets water tower (hornets-tower.js draws the steel): a concrete ring, and something solid to walk and drive into.
@@ -378,12 +388,14 @@ add(2392287810, 'Liv 247', [2993.55, 3572.66], [942, 939, 5079], 'airfield-offic
 add(546731676, 'Jackson Street', [-467.91, 1742.43], [4754, 4670, 4671], 'free-methodist', freeMethodist, 75);
 add(105, 'Adam Drive', [168.52, -967.9], [3417], 'youth-hall', youthHall, 125);
 add(120, 'Adam Drive', [168.52, -967.9], [3417], 'white-shed', whiteShed, 150);
+add(806135876, 'Ann Street', [149.75, 2035.22], [1338], 'shop-strip', washingtonStrip, 75);
 add(823002658, 'Leeper Street', [94.89, 2575], [1370, 1373], 'steel-shed', blueShed, 45);
 add(612433118, 'Morningside Drive', [845, 267], [5162], 'steel-store', careStore, 39, 'shed');
 add(639948248, 'Brunswick Street', [808.75, 2382.57], [5190, 1905], 'feed-mill', mill, 75);
 add(874833649, 'Brunswick Street', [808.75, 2382.57], [5190], 'pump-house', pumpHouse);
 add(149892152, 'Brunswick Street', [889.73, 2548.3], [1905], 'mill-office', office, 75);
 add(383339612, 'Brunswick Street', [889.73, 2548.3], [1905], 'steel-store', steelStore, 75);
+for (const row of [...PHOTO_HALLS, ...PHOTO_YARDS]) add(...row);
 const HUTS = [
   [2201991693, 3.65, [991, 939], [2993.6, 3572.7], [[3053.3, 3585.5], [3059.6, 3585.7], [3059.4, 3594.1], [3053.05, 3593.9]]], [2261643583, 5.1, [991, 939], [2993.6, 3572.7]], [2304844490, 5.1, [991, 939], [2993.6, 3572.7]],
 ];
@@ -415,7 +427,7 @@ export function landmarkBusinessFit(b) {
 const ROOF_RETURNS = [[141.5, 3014.5, 7.6364898681640625, 3, 0], [244.5, 3614.5, 5.071533203125, 1.5, 0], [257.5, 3614.5, 5.1990814208984375, 1.5, 0]];
 
 // Returns off the old gymnasium's and the classroom block's roof edges; the photos show bare walls there (0741, 4550, 4873).
-const GYM_RETURNS = [[-795.5, 1546.5, 10.208358764648438, 2, 0], [-774.5, 1488.5, 4.7013092041015625, 1.5, 0], [-760.5, 1488.5, 3.8755340576171875, 1.5, 0], [-743.5, 1533.5, 11.367538452148438, 3, 0], [-743.5, 1527.5, 10.37353515625, 3, 0], [-729.5, 1461.5, 9.0379638671875, 4, 0],
+const GYM_RETURNS = [[-795.5, 1546.5, 10.208358764648438, 2, 0], [-774.5, 1488.5, 4.7013092041015625, 1.5, 0], [-760.5, 1488.5, 3.8755340576171875, 1.5, 0], [-743.5, 1533.5, 11.367538452148438, 3, 1], [-743.5, 1527.5, 10.37353515625, 3, 1], [-729.5, 1461.5, 9.0379638671875, 4, 0],
   [-723.5, 1511.5, 5.60992431640625, 3, 0], [-723.5, 1525.5, 6.0510101318359375, 2, 0], [-723.5, 1521.5, 5.72515869140625, 2.5, 0], [-719.5, 1492.5, 4.6101531982421875, 2.5, 0]];
 const CLASS_RETURNS = [[-652.5, 1517.5, 6.21875, 2, 0], [-629.5, 1464.5, 6.364957809448242, 1.5, 0], [-620.5, 1505.5, 5.98089599609375, 2, 0], [-610.5, 1534.5, 8.731597900390625, 2, 0], [-619.5, 1496.5, 3.9002532958984375, 1.5, 0], [-599.5, 1534.5, 8.234725952148438, 2.5, 0]];
 // Returns off First Baptist's gable end, spire and eave.
@@ -424,7 +436,7 @@ const CHURCH_RETURNS = [[-747.5, 1253.5, 12.175018310546875, 2, 0], [-743.5, 125
 const MILL_RETURNS = [[839.5, 2437.5, 4.612152099609375, 3, 0], [839.5, 2435.5, 4.553741455078125, 2, 0], [839.5, 2420.5, 4.6996612548828125, 2, 0], [840.5, 2523.5, 5.890899658203125, 2, 0],
   [872.5, 2454.5, 27.498428344726562, 3, 0], [865.5, 2456.5, 19.89599609375, 4, 0], [878.5, 2459.5, 7.045074462890625, 3, 0], [876.5, 2449.5, 6.751068115234375, 3, 0], [871.5, 2487.5, 5.511383056640625, 3.5, 0],
   [871.5, 2497.5, 4.9044952392578125, 2.5, 0], [886.5, 2427.5, 20.099700927734375, 3.5, 0], [885.5, 2454.5, 40, 5, 0], [897.5, 2458.5, 23.52520751953125, 2.5, 0], [914.5, 2466.5, 23.449081420898438, 2, 0],
-  [912.5, 2471.5, 9.118621826171875, 2, 0], [923.5, 2470.5, 32.332977294921875, 2.5, 0], [905.5, 2486.5, 5.480118274688721, 1.5, 0], [815.5, 2523.5, 8.517120361328125, 2, 0]];
+  [912.5, 2471.5, 9.118621826171875, 2, 0], [923.5, 2470.5, 32.332977294921875, 2.5, 1], [905.5, 2486.5, 5.480118274688721, 1.5, 0], [815.5, 2523.5, 8.517120361328125, 2, 0]];
 
 // Returns off the youth library's back awning and its white shed; the photo shows bare wall and pavement (0148).
 const LIBRARY_RETURNS = [[207.5, 1408.5, 6.825286865234375, 2, 0], [216.5, 1404.5, 5.455902099609375, 1.5, 0]];
@@ -439,15 +451,17 @@ function finish(course) {
   const library = course.buildings.findIndex(b => b?.id === 895386089 && b.fit?.outlineWalls && !b.fit.streetDetails);
   if (library >= 0) { const b = course.buildings[library]; course.buildings[library] = { ...b, fit: { ...b.fit, blankFaces: [...(b.fit.blankFaces ?? []), ...LIBRARY_BLANK], streetDetails: libraryRear() } };
     course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...LIBRARY_RETURNS]; }
-  course.buildings.forEach((b, i) => { if (SHOP_DETAILS.has(b?.id)) course.buildings[i] = shopDetails(b); });
+  course.buildings.forEach((b, i) => { if (SHOP_DETAILS.has(b?.id)) course.buildings[i] = shopDetails(b); else if (b?.id === CITY_TOWER.id) course.buildings[i] = cityTowerFoot(b); });
   const have = new Map(course.buildings.map(b => [b?.id, b]));
-  for (const [id, model, rows] of [[130922980, 'sonic-stalls', ROOF_RETURNS], [639948248, 'feed-mill', MILL_RETURNS], [961, 'first-baptist', CHURCH_RETURNS], [240976059, 'school-gym', GYM_RETURNS], [962449709, 'classroom-block', CLASS_RETURNS]])
+  for (const [id, model, rows] of [[130922980, 'sonic-stalls', ROOF_RETURNS], [639948248, 'feed-mill', MILL_RETURNS], ...HALL_RETURNS, [961, 'first-baptist', CHURCH_RETURNS], [240976059, 'school-gym', GYM_RETURNS], [962449709, 'classroom-block', CLASS_RETURNS]])
     if (have.get(id)?.industrialSite?.model === model && !course.photoTreeExclusions?.includes(rows[0])) course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...rows];
-  for (const { by, at, reach = 18, model, build, ref, ...row } of ADDED) {
+  for (const { by, at, reach = 18, model, build, ref, paving, ...row } of ADDED) {
     if (have.has(row.id) || !have.get(by)?.poly?.some(([x, z]) => Math.hypot(x - at[0], z - at[1]) < reach)) continue;
     if (!built.has(row.id)) built.set(row.id, { district: 'street-view', model, ...build() });
     course.buildings.push({ kind: 'shed', name: '', ...row, industrialSite: built.get(row.id), style: { source: 'seen' }, fit: { streetReference: ref } });
+    if (paving) course.features = { ...course.features, surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...paving] };
   }
+  withCourthouseLawn(course);
   const props = course.surveyedStreetProps ?? [];
   if (course.roads?.some(r => r.name === 'Southwest Drive') && !props.some(p => p?.source === PROP_SOURCE))
     course.surveyedStreetProps = [...props, ...HYDRANTS.map(({ by, ...p }) => ({ ...p, source: PROP_SOURCE }))];

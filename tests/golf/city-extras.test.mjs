@@ -134,6 +134,12 @@ test('bank cabinet contains eight pairs, jetpack has a playable solution and a s
   }
   assert.equal(run.status, 'escaped');
   assert.ok(run.collected > 10);
+  // short taps hold a height: within a metre for five seconds, looking ten times a second
+  const hover = new EscapeRun();
+  hover.shield = true;
+  let on = true, high = 0, low = 99;
+  for (let i = 0; i < 90; i++) { if (i % 6 === 0) on = hover.y + hover.v * 0.12 < 10; hover.step(1 / 60, on); if (i > 20) { high = Math.max(high, hover.y); low = Math.min(low, hover.y); } }
+  assert.ok(high - low < 1.6, `hovers within ${(high - low).toFixed(2)} m`);
   const missed = new EscapeRun();
   missed.shield = true;
   for (let i = 0; i < 128; i++) missed.step(1 / 60, true);

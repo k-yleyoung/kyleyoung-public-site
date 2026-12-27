@@ -7,21 +7,33 @@
 //   ids       OSM way ids of the street (several mapped ways can share a street name)
 //   at        optional [x, z] points inside the surveyed blocks; then only the segment of those
 //             ways nearest each point (within 12 m) is changed, otherwise every segment
-//   markings  'none' | 'centre' (double yellow) | 'rural' (double yellow and white edge lines)
+//   markings  'none' | 'centre' (double yellow) | 'rural' (double yellow and white edge lines) | 'passing' (dashed yellow
+//             and white edge lines) | 'dashed' (dashed yellow alone) | 'turn' (a lane either way and a turn lane between them)
 //   surface   'asphalt' | 'concrete' | 'chipseal' | 'gravel' | 'brick'
 //   until     [x, z] where the surveyed surface ends, counted from the road's first point; the rest keeps its own
-//   kerb      'none' | 'square' | 'roll'
+//   kerb      'none' | 'square' | 'roll' | 'low' (a worn square kerb, a few centimetres high)
 //   override  fields to set even where an earlier block survey already set the markings
 //             (those surveys are more detailed, so they keep precedence otherwise)
+//   width     metres from kerb to kerb (street-widths.js)
 //   photos    reference photos that show the finish
 import { gravelLotPavement } from './gravel-lots.js';
+import { KERB_SURVEY } from './kerb-survey.js';
+import { openKerb, outside } from './kerb-parking.js';
 import { toneRoads } from './road-tones.js';
+import { ISLANDS, medianRibbons, sideStrips, straightenPair } from './side-paving.js';
+import { surveyLanes } from './street-lanes.js';
+import { moveLines, vacatedStrips } from './street-lines.js';
+import { WIDTH_SURVEY } from './street-widths.js';
+import { postsOffStreets } from './roadside-posts.js';
+import { withStreetBridges } from './street-bridges.js';
 
 export const ROAD_SURVEY = [
   // ----- State routes: the only centre lines in the photos -----
   { street: 'MO 190', ids: [18570528], markings: 'rural', photos: [4015, 3976, 3974, 579] },
   { street: 'US 36 Business', ids: [142747266, 1528753109, 1529362718], markings: 'rural', photos: [290, 292, 335] },
   // ----- Tertiary town streets: unmarked -----
+  { street: 'US 36 Business, centre turn lane', ids: [142747266], at: [[389, 3782], [464, 3780], [513, 3778.5], [543, 3777.5], [580, 3776.5], [652.3, 3774.5], [779, 3771.5], [854.5, 3770], [896, 3769], [1018, 3763.5]], markings: 'turn', override: ['markings'], photos: [5684, 5731] },
+  { street: 'MO 190, passing allowed', ids: [18570528], at: [[-880, -1084]], markings: 'passing', override: ['markings'], photos: [6124, 6125, 6126, 6128] },
   { street: 'Jackson Street', ids: [845498159, 18570558, 199073874], markings: 'none', photos: [4229, 4259, 2780, 2783] },
   { street: 'East Jackson Street', ids: [18570390], markings: 'none', photos: [2845, 2851, 2855] },
   { street: 'West Calhoun Street', ids: [550186379, 550186380, 550186381], markings: 'none', photos: [4341, 4436, 219, 221] },
@@ -44,8 +56,10 @@ export const ROAD_SURVEY = [
   { street: 'Grandview Avenue', ids: [550186385], markings: 'none', photos: [268] },
   { street: 'East Ryan Lane', ids: [315253669], markings: 'none', photos: [1852, 1857], note: 'continues Ryan Lane' },
   { street: 'Brunswick Street', ids: [18569709, 18570634], markings: 'none', photos: [3038, 3033] },
-  { street: 'Old Highway 190 east of the bridge', ids: [18569633], at: [[-683, 711]], markings: 'none', photos: [235, 237],
-    note: 'narrow, white edge line only; the dashed centre line further west is from an earlier survey' },
+  // East of its bridge it has no line at all (street-bridges.js).
+  { street: 'East Polk Street at the bridge', ids: [550186574], at: [[1200, 1335]], until: [1091.5, 1336.9], surface: 'concrete', override: ['surface'], photos: [6226] },
+  { street: 'Old Highway 190', ids: [18569633], markings: 'dashed', photos: [6000, 6002, 6003, 6004, 6005, 6006, 6007, 6008, 6009, 6010, 6011, 5336],
+    note: 'red asphalt with a broken edge' },
   { street: 'Hickory Street', ids: [18570025], markings: 'none', photos: [1279, 1182, 1230] },
   { street: 'Hickory Street kerbs', ids: [18570025], at: [[-131, 2293], [-128, 2181]], kerb: 'square', photos: [1279, 1182] },
   // Pale jointed concrete with grass shoulders.
@@ -101,6 +115,10 @@ export const ROAD_SURVEY = [
   { street: 'Lakeview Village concrete', ids: [1177680937], surface: 'concrete', override: ['surface'], photos: [1022, 3753] },
   { street: 'Slack Street concrete', ids: [18569919], at: [[528.9, 2172.2], [530.2, 2217.9]], surface: 'concrete', override: ['surface'], photos: [726] },
   { street: 'South Brunswick Street concrete', ids: [845498158], surface: 'concrete', override: ['surface'], photos: [5190, 5429, 1896, 1905] },
+  { street: 'Liv 238 by the industrial park', ids: [18569142], at: [[1390, 2959.7], [1475, 2957.2]], surface: 'concrete', kerb: 'low', side: 's', override: ['surface', 'kerb'], photos: [6236, 6237] },
+  { street: 'Hickory Street at the railway', ids: [18570025], at: [[-107, 2618]], surface: 'concrete', kerb: 'square', override: ['surface', 'kerb'], photos: [6261] },
+  { street: 'Hickory Street north of the railway', ids: [18570025], at: [[-112, 2577]], until: [-112.6, 2573], surface: 'concrete', kerb: 'square', override: ['surface', 'kerb'], photos: [6260, 6261] },
+  { street: 'Cowgill Street at the railway', ids: [845498157], at: [[-106.5, 2634]], surface: 'concrete', kerb: 'square', override: ['surface', 'kerb'], photos: [6261] },
   { street: 'South Mitchell Avenue concrete', ids: [550185228], surface: 'concrete', override: ['surface'], photos: [5269, 5270, 5332, 5333, 5493, 5497] },
   { street: 'Trenton Road concrete', ids: [18569317], surface: 'concrete', override: ['surface'], photos: [5458, 5459] },
   { street: 'Wise Street concrete', ids: [18569173], at: [[469.5, 2063.1], [544.9, 2062.8], [629.2, 2062.4]], surface: 'concrete', override: ['surface'], photos: [668, 670, 3069] },
@@ -167,10 +185,13 @@ export const ROAD_SURVEY = [
     ['Green Street', 18569742, [-193.7, 3394.7], [1472, 1762]],
     ['Harvest Drive', 1252109992, [768.3, -1642.6], [4114, 508]],
   ].map(([street, id, point, photos]) => ({ street, ids: [id], at: [point], markings: 'none', surface: 'asphalt', kerb: 'none', photos })),
+  // ----- Kerbs of the other streets, block by block (22 December 2026) -----
+  ...KERB_SURVEY.map(record => ({ ...record, override: ['kerb'] })),
+  ...WIDTH_SURVEY.map(([street, id, width, at]) => ({ street, ids: [id], at, width, override: ['width'] })),
 ];
 
-const MARKINGS = { none: 'none', centre: 'two-lane', rural: 'rural-two-lane' };
-const KERBS = new Set(['none', 'square', 'roll']);
+const MARKINGS = { none: 'none', centre: 'two-lane', rural: 'rural-two-lane', passing: 'yellow-dashed-edges', dashed: 'yellow-dashed', turn: 'centre-turn' };
+const KERBS = new Set(['none', 'square', 'roll', 'low']);
 
 function distanceToRoad(pts, x, z) {
   let best = Infinity;
@@ -189,11 +210,19 @@ function finishOf(record, road) {
   const allowed = field => !prior || record.override?.includes(field);
   const finish = {};
   if (record.markings && allowed('markings') && MARKINGS[record.markings]) finish.markings = MARKINGS[record.markings];
+  if (finish.markings === 'centre-turn') finish.turnLane = true; // traffic keeps out of the middle
   if (record.surface && allowed('surface')) {
     finish.surface = record.surface === 'chipseal' ? 'asphalt' : record.surface;
     finish.seal = record.surface === 'chipseal' ? 'chip' : undefined;
   }
-  if (record.kerb && allowed('kerb') && KERBS.has(record.kerb)) finish.kerb = record.kerb;
+  if (record.kerb && allowed('kerb') && KERBS.has(record.kerb)) {
+    finish.kerb = record.kerb;
+    if (record.side) { // only on that side; 1 is the right of the points' direction, as in roads.js
+      const [ax, az] = road.pts[0], [bx, bz] = road.pts.at(-1), [ex, ez] = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[record.side];
+      finish.kerbSides = [(bx - ax) * ez - (bz - az) * ex > 0 ? 1 : -1];
+    }
+  }
+  if (record.width > 0 && allowed('width')) finish.width = record.width;
   return Object.keys(finish).length ? finish : null;
 }
 
@@ -248,13 +277,85 @@ export function surveyRoads(roads, survey = ROAD_SURVEY) {
   return out;
 }
 
+/**
+ * Streets drawn narrower than the map has them: the ground beside the paving becomes lawn as beside a moved street, and the
+ * two lanes share the paving there is, so cars stay on it. Changes `course.movedStreets` (street-lines.js) and the roads.
+ */
+function narrowStreets(course, before) {
+  const moved = new Map(course.movedStreets?.map((row) => [row.index, row]));
+  course.roads = course.roads.map((road, index) => {
+    const mapped = before[index].width, row = moved.get(index);
+    if (row) row.width = mapped; // as wide as the ground map has it
+    if (!(road.width < mapped - .3)) return road;
+    if (!row) moved.set(index, { index, was: before[index].pts, width: mapped });
+    return road.width < 5.5 && road.lanes === 2 && !road.oneway && !road.laneCentres ? { ...road, laneWidth: Math.max(2.1, road.width / 2 - .2) } : road;
+  });
+  if (moved.size) course.movedStreets = [...moved.values()];
+}
+
 /** World-build hook: surveyed street finishes and gravel lots. Mutates and returns the course. */
 export function withRoadSurvey(course) {
   if (!Array.isArray(course?.roads)) return course;
-  course.roads = toneRoads(surveyRoads(course.roads)); // road-tones.js: how worn each block is
+  const before = course.roads;
+  // road-tones.js: how worn each block is; street-lanes.js: Washington Street's lanes; street-lines.js: streets the map has beside their real place
+  course.roads = moveLines(course, surveyLanes(toneRoads(surveyRoads(straightenPair(before)))));
+  narrowStreets(course, before);
+  withStreetBridges(course); // over the creeks and the railway cutting
+  if (course.movedStreets) course.frontageGrass = [...(course.frontageGrass ?? []), ...vacatedStrips(course)];
   course.features = {
     ...course.features,
-    surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...gravelLotPavement()],
+    surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...gravelLotPavement(), ...(course.roads.some((road) => road.id === 1529362718) ? ISLANDS : [])],
   };
+  postsOffStreets(course, before);
+  widen(course, before);
   return course;
+}
+
+/** A wider street is a street underfoot too, and other paving gives way to it: tyres, steps and kerbs all agree. */
+function widen(course, before) {
+  const quads = [], sections = [];
+  // Turning bays and shoulders beside the main streets (side-paving.js), with the kerb of the street moved out to their edge.
+  const strips = sideStrips(course.roads);
+  if (strips.length) {
+    course.sidePaving = [...strips.map((strip) => strip.ribbon), ...medianRibbons(course.roads)];
+    const roads = course.roads.slice(), openings = new Map(); // a street can have several strips: its kerb is opened once, for all of them
+    for (const { road, index, open, facing, whole, kerb, sections: ends } of strips) {
+      sections.push(ends);
+      for (let k = 1; k < ends.length; k++) quads.push([ends[k - 1][0], ends[k][0], ends[k][1], ends[k - 1][1]]);
+      // Stop signs stand behind a shoulder that runs the whole length of the street.
+      const reach = Math.max(...ends.map(([inner, outer]) => Math.hypot(outer[0] - inner[0], outer[1] - inner[1])));
+      if (whole) roads[index] = { ...roads[index], verge: Math.max(roads[index].verge ?? 0, road.width / 2 + reach) };
+      if (!kerb) continue;
+      openings.set(index, [...(openings.get(index) ?? []), open]);
+      if (kerb !== 'none') course.surveyedCurbReturns = [...(course.surveyedCurbReturns ?? []), { path: ends.map(([, outer]) => outer), side: facing, roll: kerb === 'roll', gutter: .2 }];
+    }
+    for (const [index, runs] of openings) roads[index] = openKerb(roads[index], runs);
+    course.roads = roads;
+  }
+  const moved = new Set(course.movedStreets?.map(({ index }) => index));
+  course.roads.forEach((road, i) => {
+    if (!moved.has(i) && !(road.width > before[i].width + .2)) return;
+    const across = (half) => road.pts.map(([x, z], k) => {
+      const a = road.pts[Math.max(0, k - 1)], b = road.pts[Math.min(road.pts.length - 1, k + 1)], span = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const nx = (a[1] - b[1]) / span * half, nz = (b[0] - a[0]) / span * half;
+      return [[x + nx, z + nz], [x - nx, z - nz]];
+    });
+    sections.push(across(road.width / 2));
+    const kerb = across(road.width / 2 + .16);
+    for (let k = 1; k < kerb.length; k++) quads.push([kerb[k - 1][0], kerb[k][0], kerb[k][1], kerb[k - 1][1]]);
+  });
+  if (!quads.length) return;
+  course.surveyedRoadSurfaces = [...(course.surveyedRoadSurfaces ?? []), ...sections];
+  const box = (poly) => poly.reduce(([a, b, c, d], [x, z]) => [Math.min(a, x), Math.min(b, z), Math.max(c, x), Math.max(d, z)], [Infinity, Infinity, -Infinity, -Infinity]);
+  const boxes = quads.map(box);
+  course.features.surveyedPavement = course.features.surveyedPavement.flatMap((row) => {
+    if (row.holes || !(row.poly?.length >= 3) || /paint/.test(row.material)) return [row];
+    const [a, b, c, d] = box(row.poly);
+    let pieces = [row.poly];
+    quads.forEach((quad, i) => {
+      const [p, q, r, s] = boxes[i];
+      if (p < c && r > a && q < d && s > b) pieces = pieces.flatMap((poly) => outside(poly, quad));
+    });
+    return pieces.length === 1 && pieces[0] === row.poly ? [row] : pieces.map((poly) => ({ ...row, poly }));
+  });
 }

@@ -7,7 +7,8 @@ const white = 0xf0efea, pale = 0xd9d9d5, dark = 0x23282f, tan = 0xc9bfae, roofGr
 export const southFronts = new Map([
   [469810449, { south: 'steel', height: 6.2, tint: 0xa05a43, text: 'KCHI' }],
   [841279051, { south: 'lowbrick', height: 4.95, tint: 0x8c5344, text: null }],
-  [86373853, { south: 'stepped', height: 4.7, tint: 0x8c5344, text: null }],
+  [86373853, { south: 'stepped', height: 5.45, tint: 0x8c5344, text: null }],
+  [472827175, { south: 'insurance', height: 4.1, tint: 0xdedcd8, text: 'MEL GREGG INSURANCE' }],
   [550779756, { south: 'porch', height: 7.95, tint: 0xb55a48, text: null }],
 ]);
 
@@ -18,7 +19,37 @@ export const courtSolids = (id) => [COURT.wall, COURT.pier].map(([a, b]) => ({
 }));
 
 export function buildSouthFront(ctx, f, s, elevation) {
-  ({ steel, lowbrick, stepped, porch })[s.south](ctx, f, s, elevation);
+  ({ steel, lowbrick, stepped, insurance, porch })[s.south](ctx, f, s, elevation);
+}
+
+/** Mel Gregg Insurance and JEM Aesthetics (5847, October 2025): white board siding under a blue steel mansard. */
+const GREGG = (g, w, h) => {
+  g.fillStyle = '#f3f3f0'; g.fillRect(0, 0, w, h); g.fillStyle = '#b5352f'; g.beginPath(); g.moveTo(w * 0.2, h * 0.4); g.lineTo(w * 0.42, h * 0.1); g.lineTo(w * 0.53, h * 0.25); g.lineTo(w * 0.62, h * 0.15); g.lineTo(w * 0.82, h * 0.4); g.closePath(); g.fill();
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#23314f'; g.font = `bold ${h * 0.24}px Arial, sans-serif`; g.fillText('MEL GREGG', w / 2, h * 0.58, w * 0.86); g.font = `bold ${h * 0.17}px Arial, sans-serif`; g.fillText('INSURANCE', w / 2, h * 0.82, w * 0.8);
+};
+function insurance(ctx, f, s) {
+  const { L, box, panel, label, face, p } = f, M = ctx.mat, blue = 0x2f5fa0, deep = 0x284f86, board = 0xeae9e4;
+  panel(0, -0.35, L, 3.35, 0.03, board);
+  const slope = [p(-0.1, 2.95, 0.5), p(L + 0.1, 2.95, 0.5), p(L + 0.1, 4.95, 0.05), p(-0.1, 4.95, 0.05)]; face(slope, blue, M.METALROOF, L, 1.9);
+  face([p(-0.1, 4.95, 0.05), p(L + 0.1, 4.95, 0.05), p(L + 0.1, 4.05, -0.7), p(-0.1, 4.05, -0.7)], deep, M.METALROOF, L, 1);
+  face([p(-0.1, 2.95, -0.7), p(-0.1, 2.95, 0.5), p(-0.1, 4.95, 0.05), p(-0.1, 4.05, -0.7)], deep); face([p(L + 0.1, 4.05, -0.7), p(L + 0.1, 4.95, 0.05), p(L + 0.1, 2.95, 0.5), p(L + 0.1, 2.95, -0.7)], deep);
+  face([p(-0.1, 2.95, 0), p(L + 0.1, 2.95, 0), p(L + 0.1, 2.95, 0.5), p(-0.1, 2.95, 0.5)], 0xd9d8d2);
+  if (!ctx.near) { for (const u of [0.6, 8.35]) panel(u, 0, 1.1, 2.3, 0.05, dark); for (const u of [1.7, 6.0, 11.25]) panel(u, 0.7, 0.85, 1.9, 0.05, dark); return; }
+  panel(-0.1, 2.87, L + 0.2, 0.12, 0.505, deep);
+  for (let u = 0.4; u < L; u += 0.41) panel(u, -0.3, 0.02, 3.25, 0.036, 0xbdbdb8);
+  for (const u of [0.55, 8.35]) { panel(u, -0.05, 1.18, 2.45, 0.05, blue); f.door(u + 0.1, 0, 0.98, 2.3, 0.065, 0x3a4048); }
+  for (const u of [1.8, 6.0, 11.25]) f.window(u, 0.7, 0.84, 1.95, 0.06, white, 1, 1, 0.2);
+  box(2.75, 1.6, 1.3, 0.8, 0.09, 0.06, 0x3f8f96); label(2.8, 1.98, 1.2, 0.34, 0.1, 'JEM'); label(2.8, 1.66, 1.2, 0.26, 0.1, 'AESTHETICS');
+  box(7.95, 1.0, 0.3, 0.38, 0.2, 0.16, 0x33373c, M.METAL, true);
+  // Double-faced board on its bracket, the insurer's strip hanging below.
+  const flag = (u, y, w, h, text, draw) => { const [a, b] = [p(u, 0, 2.4 - w), p(u, 0, 2.4)]; for (const [m, n, k] of [[a, b, -1], [b, a, 1]]) { const e = p(u + k * 0.205, 0, 0), o = p(u, 0, 0), dx = e[0] - o[0], dz = e[2] - o[2]; ctx.signs.push({ text, painted: true, drawLettering: draw, ink: '#f4f5f7', corners: [[m, y], [n, y], [n, y + h], [m, y + h]].map(([q, v]) => [q[0] + dx, q[1] + v, q[2] + dz]) }); } };
+  box(8.93, 2.8, 0.4, 1.35, 2.4, 1.9, 0xf3f3f0, M.PLAIN, true); flag(9.13, 2.8, 1.9, 1.35, s.text, GREGG);
+  box(8.93, 2.1, 0.4, 0.56, 2.4, 1.5, 0x24447c, M.PLAIN, true); flag(9.13, 2.14, 1.5, 0.48, 'PROGRESSIVE', undefined);
+  box(9.08, 2.66, 0.1, 0.14, 2.2, 2.2, 0x55595e, M.METAL, true); box(9.08, 4.15, 0.06, 0.06, 2.3, 2.3, 0x55595e, M.METAL, true);
+  // Steel mast on three legs and a thin pole on the roof.
+  const bar = (a, b) => { for (const k of [0.04, -0.04]) { const q = [p(a[0] - k, a[1], a[2]), p(a[0] + k, a[1], a[2]), p(b[0] + k, b[1], b[2]), p(b[0] - k, b[1], b[2])]; face(q, 0x8f9498, M.METAL); } };
+  for (const foot of [[7.0, 4.1, -1.6], [10.5, 4.1, -1.6], [8.7, 4.1, -3.6]]) bar(foot, [8.75, 6.1, -2.2]);
+  box(8.71, 4.1, 0.08, 2.4, -2.16, 0.08, 0x8f9498, M.METAL, true); box(5.97, 4.1, 0.06, 1.7, -1, 0.06, 0x8f9498, M.METAL, true);
 }
 
 function steel(ctx, f, s, elevation) {
@@ -86,7 +117,7 @@ export function dish(ctx, elevation, x, z, r) {
   const at = (a, q) => f.p(1 + r * q * Math.cos(a), y + r * q * Math.sin(a), tilt * r * q * Math.sin(a) + 0.25 * q * q);
   for (let i = 0; i < 12; i++) {
     const a = (i * Math.PI) / 6, b = a + Math.PI / 6, tri = [at(a, 0), at(a, 1), at(b, 1)];
-    f.face(tri, 0xd7d6d0); f.face([...tri].reverse(), 0xb9b8b2);
+    f.face(tri, 0xd7d6d0); f.face([...tri].reverse().map(([x, y, z]) => [x, y - 0.03, z]), 0xb9b8b2);
   }
   f.box(0.94, ctx.top - 0.1, 0.12, 1.45, -0.1, 0.12, 0x8a8c8e, ctx.mat.METAL, true);
 }
@@ -121,15 +152,36 @@ function lowbrick(ctx, f, s, elevation) {
   }
 }
 
+// The garage (5615, October 2025): a plain brick front that climbs in two steps to a wide middle, three-light windows at both ends, a
+// small black door above two concrete steps and beside it the open drive-through, its bright far door seen through the shop.
 function stepped(ctx, f, s) {
-  const { L, box, panel, door } = f, M = ctx.mat;
-  for (const [u, v, top] of [[0, 1.4, 5.7], [1.4, 11.6, 6.7], [11.6, 13.4, 6.05], [13.4, L, 5.45]])
-    box(u, 4.4, v - u, top - 4.4, 0.03, 0.32, s.tint, M.VARIEGATED_BRICK, true);
-  panel(0, -0.5, L, 0.95, 0.04, 0xa8a096, M.CONCRETE);
+  const { L, box, panel, door, face, p } = f, M = ctx.mat, black = 0x26282b;
+  box(0, -0.6, L, 6.16, 0.085, 0.4, s.tint, M.VARIEGATED_BRICK, true);
+  for (const [u, v, top] of [[1.42, 2.71, 6.28], [2.71, 13.9, 6.97], [13.9, 15.24, 6.28]]) box(u, 5.5, v - u, top - 5.5, 0.085, 0.4, s.tint, M.VARIEGATED_BRICK, true);
+  panel(0, -0.6, L, 1.1, 0.1, 0xaaa294, M.CONCRETE);
+  panel(7.02, -0.3, 4.04, 3.27, 0.12, 0x453d36);
   if (!ctx.near) return;
-  shopWindows(f, [[0.5, 5.3, 4], [9.7, 13.6, 3]], 0.85, 1.85, M);
-  panel(6.1, 0, 2.6, 2.8, 0.05, white); door(6.4, 0, 1.0, 2.3, 0.09, 0x3f4a5a);
-  panel(7.6, 0.1, 0.95, 2.4, 0.08, 0x2b3a44, M.GLASS);
+  for (const [u, v, top] of [[0, 1.42, 5.56], [1.42, 2.71, 6.28], [2.71, 13.9, 6.97], [13.9, 15.24, 6.28], [15.24, L, 5.56]]) box(u, top, v - u, 0.05, 0.1, 0.43, 0xb9b2a6);
+  for (const [u, w] of [[0.78, 3.81], [11.89, 3.99]]) {
+    panel(u, 1.0, w, 1.99, 0.1, black);
+    for (let i = 0; i < 3; i++) panel(u + 0.08 + (i * (w - 0.1)) / 3, 1.09, (w - 0.1) / 3 - 0.06, 1.8, 0.115, 0x2b3a44, M.GLASS);
+    box(u - 0.06, 0.93, w + 0.12, 0.09, 0.14, 0.06, 0x8a5a4a, M.BRICK);
+  }
+  door(5.3, 0.59, 0.98, 2.15, 0.1, black);
+  for (const [y, d] of [[0.3, 0.55], [0, 0.95]]) box(5.1, y - 0.3, 1.35, 0.55, d, d - 0.05, 0xa9a59b, M.CONCRETE, true);
+  // Through the open bay: floor, ceiling, side walls, the lit far door and the low white wall on the right.
+  const q = (pts, c, d = 0.13) => face(pts.map(([u, y]) => p(u, y, d)), c);
+  q([[7.1, -0.02], [10.98, -0.02], [10.1, 1.42], [7.5, 1.42]], 0x99948b);
+  q([[7.5, 2.62], [10.1, 2.62], [10.98, 2.9], [7.1, 2.9]], 0x74695c);
+  q([[7.1, -0.02], [7.5, 1.42], [7.5, 2.62], [7.1, 2.9]], 0x8d7c69);
+  q([[7.5, 1.42], [10.1, 1.42], [10.1, 2.62], [7.5, 2.62]], 0x65594d);
+  q([[7.62, 1.42], [8.68, 1.42], [8.68, 2.55], [7.62, 2.55]], 0xe3e6e8, 0.14);
+  q([[9, 1.42], [9.32, 1.42], [9.32, 2.2], [9, 2.2]], 0x2f2b28, 0.14);
+  q([[10.1, 1.42], [10.98, -0.02], [10.98, 2.9], [10.1, 2.62]], 0x7a6d5f);
+  q([[10.12, 0.62], [10.98, 0.4], [10.98, 1.15], [10.12, 1.4]], 0xe9ebec, 0.14);
+  for (const u of [7.9, 8.9, 9.9]) q([[u, 2.7], [u + 0.45, 2.7], [u + 0.5, 2.78], [u - 0.02, 2.78]], 0xfff6da, 0.14);
+  for (const u of [6.94, 10.98]) box(u, -0.2, 0.12, 3.22, 0.16, 0.08, white);
+  box(6.94, 2.94, 4.16, 0.1, 0.16, 0.08, white);
 }
 
 // Porch depth taken out of the brick body along Washington; the footprint (and collision) still ends at the rail.

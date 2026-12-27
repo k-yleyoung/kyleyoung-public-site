@@ -99,7 +99,7 @@ function toolMesh(id, material) {
   return new THREE.Mesh(model.build(), material);
 }
 
-class RoadsideView {
+export class RoadsideView {
   constructor(scene) {
     this.group = new THREE.Group();
     this.group.name = 'Roadside Assist';

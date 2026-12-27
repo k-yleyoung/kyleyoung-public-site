@@ -1,9 +1,10 @@
-// Ground effects for the flyable aircraft: prop wash blowing dust back off the grass and paving while the engine runs
-// on the ground, the cough of exhaust when the engine catches after the starter, tyre smoke at touchdown, and their
+// Effects around the flyable aircraft: prop wash blowing dust back off the grass and paving while the engine runs on
+// the ground, dust off a field or spray off the river when it passes low, vapour off the wingtips in a hard pull, the cough of exhaust when the engine catches after the starter, tyre smoke at touchdown, and their
 // sounds (starter whine over the compression strokes, the catch, the tyre chirp) through the game's master gain so
 // mute and the browser's audio policy apply. What it throws up goes into the town's particles; river-air.js drives it.
 import { FX } from './effect-particles.js';
 import { ENGINE_START } from './municipal-ramp.js';
+import { AIR, axesOf } from './flight-model.js';
 
 const GROUND_PHASES = ['start', 'taxi', 'roll', 'rotate', 'brake', 'parked', 'ground']; // 'ground': hand-flown taxi (airport-ground-roll.js)
 // Linear colours of what is in the air: dust, white smoke, exhaust.
@@ -95,9 +96,69 @@ export class FlightFx {
           -s * back + c * side * 0.6, rand(0.25, 1.0) * (0.5 + strength), c * back + s * side * 0.6,
           rand(0.9, 1.7), 0.5, rand(2.2, 3.8), (paved ? 0.15 : 0.22) * (0.5 + 0.5 * strength), paved ? 0.22 : 0.08);
       }
-    } else this.carry = 0;
+    } else if (f.phase === 'cruise' && f.air) this.aloft(dt, f, spec, env, ground);
+    else this.carry = 0;
+    if (f.hurt) this.trouble(dt, f, spec, ground);
     const last2 = this.last ?? (this.last = {});
     last2.phase = f.phase; last2.startT = f.startT ?? 0; last2.engine = f.engine; last2.touchdownAt = f.touchdownAt; last2.bounceAt = f.bounceAt;
+  }
+
+  /** What a knocked engine trails, and the sparks and dirt of a slide on the belly. */
+  trouble(dt, f, spec, ground) {
+    const h = f.hurt, s = Math.sin(f.heading), c = Math.cos(f.heading), y = ground + f.altitude + spec.height * 0.95;
+    if (h.engine < 0.72 && (h.engine > 0 || f.speed > 8)) {
+      this.oil = (this.oil ?? 0) + dt * (h.engine > 0 ? 24 : 9);
+      const from = spec.prop ? spec.span * 0.24 : -spec.span * 0.34;
+      while (this.oil >= 1) {
+        this.oil -= 1;
+        const back = from - rand(0, f.speed * dt);
+        this.spawn(f.x + s * back + rand(-0.2, 0.2), y + Math.sin(f.pitch) * back, f.z - c * back + rand(-0.2, 0.2), s * f.speed * 0.25, rand(0, 0.7) + f.climb * 0.2, -c * f.speed * 0.25,
+          rand(1.1, 2), 0.35, rand(2.2, 3.8), h.engine > 0 ? 0.52 : 0.28, 0.4, h.engine > 0 ? 0.95 : 0.7);
+      }
+    }
+    if (h.gear < 0.5 && f.phase === 'ground' && f.speed > 2) {
+      this.scrape = (this.scrape ?? 0) + dt * Math.min(60, 14 + f.speed * 1.2);
+      while (this.scrape >= 1) {
+        this.scrape -= 1;
+        const along = rand(-spec.span * 0.3, spec.span * 0.2), side = rand(-0.9, 0.9);
+        this.spawn(f.x + s * along + c * side, ground + 0.1, f.z - c * along + s * side, s * f.speed * 0.4 + c * side, rand(0.6, 2.2), -c * f.speed * 0.4 + s * side, rand(0.7, 1.5), 0.4, rand(1.8, 3.6), 0.36, 0.15);
+      }
+    }
+  }
+  /** Leaves, twigs and dirt thrown up where something was hit, or a splash. */
+  burst(x, y, z, vx = 0, vz = 0, k = 1) {
+    for (let n = 0; n < 16 * k; n++) this.spawn(x + rand(-1, 1), y + rand(-0.8, 0.8), z + rand(-1, 1), vx * rand(0.1, 0.5) + rand(-3, 3), rand(-1, 3), vz * rand(0.1, 0.5) + rand(-3, 3), rand(0.7, 1.5), 0.3, rand(0.8, 2.2), 0.55, 0.05);
+  }
+
+  /** In the air: what the aircraft stirs up below it and pulls out of the air. */
+  aloft(dt, f, spec, env, ground) {
+    const s = Math.sin(f.heading), c = Math.cos(f.heading), t = AIR[spec.id] ?? AIR.sky, wide = spec.span * 0.4;
+    const low = 1 - f.altitude / (6 + spec.span * 0.35);
+    if (low > 0 && f.speed > 20) {
+      const wet = !!env.water?.(f.x, f.z), paved = !wet && (env.paved?.(f.x, f.z) ?? false), k = low * Math.min(1, f.speed / 60);
+      this.carry += dt * k * (wet ? 74 : paved ? 9 : 44);
+      while (this.carry >= 1) {
+        this.carry -= 1;
+        const along = -spec.span * rand(0.3, 1.1), side = rand(-wide, wide), out = Math.sign(side) * rand(0.6, 2.6), go = f.speed * rand(0.05, 0.2);
+        this.spawn(f.x + s * along + c * side, ground + rand(0, 0.3), f.z - c * along + s * side, s * go + c * out, wet ? rand(1.6, 4.4) * k : rand(0.4, 1.5), -c * go + s * out,
+          wet ? rand(0.7, 1.3) : rand(1.0, 2.1), wet ? 0.35 : 0.7, wet ? rand(1.8, 3.4) : rand(2.6, 4.8), (wet ? 0.42 : 0.2) * (0.5 + 0.5 * k), wet ? 0.97 : 0.08);
+      }
+    } else this.carry = 0;
+    // the pull squeezes the damp out of the air at the tips
+    const load = Math.abs(f.load ?? 1), pull = (load - Math.max(2.6, t.pull * 0.6)) / (t.pull * 0.4);
+    if (pull > 0 && f.speed > spec.speed * 0.55) {
+      this.wisp = (this.wisp ?? 0) + dt * 46 * Math.min(1, 0.35 + pull);
+      const [R, U] = axesOf(f.air.q), y = ground + f.altitude + spec.height;
+      while (this.wisp >= 1) {
+        this.wisp -= 1;
+        const back = rand(0, dt);
+        for (const e of [-1, 1]) {
+          const w = spec.span * 0.47 * e;
+          this.spawn(f.x + R[0] * w - f.air.v[0] * back, y + R[1] * w + U[1] * 0.2 - f.air.v[1] * back, f.z + R[2] * w - f.air.v[2] * back,
+            f.air.v[0] * 0.04, 0, f.air.v[2] * 0.04, rand(0.3, 0.55), 0.22, 0.95, 0.34 * Math.min(1, 0.3 + pull), 1);
+        }
+      }
+    }
   }
 
   /** Rubber smoke from one main wheel, `x` to the right of and `aft` behind the aircraft's origin: it spins up and trails. */

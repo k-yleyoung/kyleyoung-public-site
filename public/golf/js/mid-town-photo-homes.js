@@ -101,7 +101,7 @@ mtSurvey('Ann Street', [122.19, 2037.55], [
   // The walls stop at x 113.4 and 125.5 in 1334; the scanned outline also
   // holds the east porch and back porch.
   [118331346, [1334, 1333, 1338], {
-    style: mtSiding('#d6d3b2', '#86705f', '#ebe7cf'),
+    style: mtSiding('#c9c1a9', '#978274', '#ebe7cf'),
     fit: { ...mtBase(1.0, '#b9b19d', 'stone'), floor: 237.45, outlineWalls: false,
       roofOutline: [[113.3, 2006.5], [125.65, 2006.65], [125.6, 2018.05], [113.25, 2017.95]], parts: [
       { n: 1, c: [119.45, 2012.25], w: 12.1, d: 11.3, angle: -1.559, type: 'hip', ridgeDir: -1.559, eave: 4.4, ridge: 7.95,
@@ -296,7 +296,7 @@ mtSurvey('Ann Street', [337.72, 2036.69], [
   // a hipped main body behind with three sashes on the Ann Street side, and a
   // metal-clad flue on the gable ridge (2152, 2150).
   [633095290, [2152, 2150], {
-    style: mtSiding('#ecebe4', '#5f5e5c', '#f4f4f0'),
+    style: mtSiding('#ecebe4', '#817f7d', '#f4f4f0'),
     fit: { ...mtBase(.75, '#a7a49c'), floor: 241.35, outlineWalls: false,
       roofOutline: [[308.6, 2044.3], [326.0, 2044.7], [325.8, 2054.2], [308.6, 2053.8]], parts: [
         { n: 1, c: [320.75, 2047.35], w: 5.5, d: 5.1, angle: 1.5948, type: 'gable', ridgeDir: 1.5948, eave: 3.4, ridge: 4.9, datum: 240.61 },
@@ -338,13 +338,14 @@ mtSurvey('Locust Street', [238.95, 930.84], [
       mtSash(.38, .9, null, .9, 1.5), mtDoor(.72, '#dcd9cf', .5), mtSash(.955, .55, null, .95, 1.55),
       { kind: 'dormer', face: 'front', pos: [223.4, 941.9], style: 'hip', w: 2.4, wallHeight: .45, windowPanes: [2, 1] },
       mtStack([212.4, 943.2], 233.735, 7.7, '#6b3f34'),
-      mtSash(.058, .7, null, 1.75, .9, 'right'), mtSash(.254, .85, null, .9, 1.8, 'right'),
-      ...mtLights('right', [.62, .72], .55, .9, 1.6), mtSash(.9, .95, null, .9, 1.6, 'right'),
+      mtSash(.146, .85, null, .9, 1.8, 'right'),
+      ...mtLights('right', [.565, .68], .55, .9, 1.6), mtSash(.885, .95, null, .9, 1.6, 'right'),
       mtDrain(.995), mtDrain(.01, 'right'),
-      mtSash(.35, .6, null, 1.0, 1.3, 'left'), { ...mtPicture(.52, 1.8, .9, 1.45, 'left'), style: 'double-hung', panes: [3, 2] },
-      mtSash(.755, 1.6, null, .9, 1.45, 'left')],
+      mtSash(.4, .6, null, 1.0, 1.3, 'left'), { ...mtPicture(.6, 1.8, .9, 1.45, 'left'), style: 'double-hung', panes: [3, 2] },
+      mtSash(.86, 1.6, null, .9, 1.45, 'left')],
     planting: [mtBush(.2, 1.6, .8, '#4f6a30', 2.6), mtBush(.98, .9, .7, '#557236', .7)],
     entryWalk: mtWalk([[236.0, 944.6], [231.0, 942.2], [227.9, 940.2]], 1.2),
+    outline: [[205.5, 946.94], [222.8, 946.9], [222.78, 936.9], [205.48, 936.94]],
   }],
   // Cream-tan shake-sided ranch: a front gable over the north two-thirds
   // with a recessed entry (dark-brown painted back wall, cedar corner post,
@@ -672,7 +673,7 @@ mtSurvey('Olive Street', [-68.18, 3060.07], [
   // centre, a dark round vent at the west corner. A man door on the west
   // wall beside the concrete walk; the east wall is blank (1428, 1424).
   [650169326, [1428, 1424, 653], {
-    style: mtShop('#e8e9e5', '#6e605b', '#6a3f2b'),
+    style: mtShop('#e8e9e5', '#c5b9b1', '#6a3f2b'),
     fit: { floor: 229.45, ...mtBase(.1, '#8a6f58', 'wood'), blankFaces: ['back'], parts: [
       { n: 1, c: [-59.44, 3077.8], w: 13.79, d: 9.55, angle: -3.135, type: 'gable', eave: 2.62, ridge: 3.82, datum: 229.46, ridgeDir: -3.135 }] },
     add: [
@@ -744,7 +745,7 @@ mtSurvey('Vine Street', [431.02, 1781.97], [
   // brick under a white soffit, with single sashes at the front and two
   // stacked weathered wood porches with a door along its back half (210, 213).
   [703693265, [210, 213], {
-    style: mtBrick('#94503e', '#77736e', '#f4f4f0'),
+    style: mtBrick('#775446', '#77736e', '#f4f4f0'),
     fit: { ...mtBase(.3, '#8f8a80'), parts: [
       { n: 1, c: [449.1, 1763.5], w: 17.8, d: 14, angle: .02, type: 'flat', eave: 8.35, ridge: 8.35, datum: 235.732 },
       { n: 1, c: [442.45, 1763.4], w: 17.7, d: .7, angle: -.02, type: 'flat', eave: 10.0, ridge: 10.0, datum: 235.732, stepWalls: true }] },
@@ -976,7 +977,7 @@ mtSurvey('Waples Street', [32.32, 2672.63], [
   // (the scan had it flat), one white sash on its north end, between
   // brown board fences; the west one carries a gate (1382).
   [918576968, [1382], {
-    style: { wall: 'wood', wallColour: '#a8916f', roofColour: '#5b5a58', trim: '#a8916f' },
+    style: { wall: 'wood', wallColour: '#b09c8a', roofColour: '#5b5a58', trim: '#b09c8a' },
     fit: { ...mtBase(.15, '#8f8c86'), outlineWalls: false,
       parts: [{ n: 1, c: [38.8, 2697.75], w: 11.1, d: 5.6, angle: 3.104, ridgeDir: 3.104, datum: 233.864,
         eave: 2.6, ridge: 3.4, type: 'hip', heading: 'compass' }] },
@@ -1115,7 +1116,7 @@ mtSurvey('Walnut Street', [-43.52, 2121.38], [
   // (1482, 1287). Walls follow the photographed massing; the outline's
   // south-west corner holds the porch.
   [777705875, [1482, 1287], {
-    style: mtSiding('#a2a9ad', '#45484d', '#f2f2ee'),
+    style: mtSiding('#dfe7e7', '#45484d', '#f2f2ee'),
     fit: { ...mtBase(.4, '#8f8b84', 'block'), outlineWalls: false, useSimplifiedRoof: true, parts: [
       { n: 1, c: [-25.95, 2131.6], w: 11.6, d: 4.6, angle: 1.571, type: 'hip', ridgeDir: 1.571, eave: 3.45, ridge: 5.4, datum: 231.669 },
       { n: 1, c: [-25.6, 2130.6], w: 3.4, d: 2.6, angle: 1.571, type: 'gable', ridgeDir: 0, eave: 3.45, ridge: 4.95, datum: 231.669 },
@@ -1142,7 +1143,7 @@ mtSurvey('First Street', [-44.06, 2343.54], [
   // lamp toward the south-east corner; one sash in the east gable (1237).
   // The photographed east end stands about 2.4 m inside the outline.
   [151086166, [1237], {
-    style: mtSiding('#b8cbd8', '#5e6166', '#f4f4f0'),
+    style: mtSiding('#8ea6aa', '#5e6166', '#f4f4f0'),
     fit: { ...mtBase(.2, '#a5a39b'), outlineWalls: false, parts: [
       { n: 1, c: [-68.95, 2321.2], w: 10.9, d: 7.6, angle: -1.607, type: 'gable', ridgeDir: -1.607, eave: 2.75, ridge: 3.45, datum: 235.48 }] },
     add: [

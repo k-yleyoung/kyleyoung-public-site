@@ -9,7 +9,7 @@ import { SURFACE, groundCopy } from './config.js';
 // awnings. The 500 and 600 blocks follow Street View. Other shop names are illustrative.
 const shops = [
   [192479683, 1568.4, 'DOWNTOWN NUTRITION'],
-  [310358329, 1574.8, 'Title Co.'],
+  [310358329, 1574.8, 'Livingston County Title Co.'],
   [991893068, 1606.3, 'CHIROPRACTOR'],
   [68913671, 1598.4, 'WARREN', 163],
   [857651857, 1607.8, 'THE CLIPPER', 163],
@@ -35,7 +35,7 @@ const shops = [
   [469810449, 1932.4, null, 163],
   [841279051, 1951.3, null, 163],
   [86373853, 1969.5, null, 163],
-  [472827175, 1984.8, 'MARKET', 163],
+  [472827175, 1984.8, null, 163],
 ];
 const sites = new Map(shops.map(([id, z, text, x = 132], i) => [id, { x, z, text, i, kind: 'square', ...courtRow.get(id), ...southFronts.get(id) }]));
 // Desktop photo numbers. Heights added only where LiDAR dropped a parapet or an upper floor.
@@ -95,7 +95,7 @@ export const LOCUST_SURVEY = [
     paving(200.55,1617.5,217.81,1636.16,'#baaa98'),
     paving(200.55,1636.16,217.81,1642.92,'#716f6d'),
     paving(217.81,1636.16,235.54,1642.92,'#706e69'),paving(248.22,1593.9,256.04,1635),
-   ],[...lamps(236.82,1605.43,1630.75),...lamps(253.9,1599.91,1627.2),...lamps(232.93,1635.35).concat(lamps(214,1634.52)).map(lamp => ({...lamp, banner:true})),
+   ],[...lamps(236.82,1630.75),...lamps(232.93,1635.35).map(lamp => ({...lamp, banner:true})),
     ...Array.from({length:6},(_,i)=>{const x=218.63+3.127*i;return {type:'parking-paint',lift:.111,x,z:1639.04,a:[x,1636.54],b:[x,1641.52]}})
    ],18568646),
    finish:{lights:false,markings:'none',kerb:'square',gutter:.2},poles:[],
@@ -103,14 +103,14 @@ export const LOCUST_SURVEY = [
   {
    ...segment([245.1,1579.4],[245.4,1548.2],[paving(234.49,1557.8,241.72,1579.4),paving(216.38,1571.26,234.55,1579.4,'#76726a'),
     paving(248.71,1556.68,255.27,1579.4),paving(255.26,1556.68,268,1571.26),paving(268,1556.68,289.5,1568.51),paving(255.26,1576.56,290,1579.4)
-   ],[...lamps(237.51,1565.54),...lamps(252,1578.54)],18568646),
+   ],lamps(237.65,1560.92),18568646),
    finish:{lights:false,markings:'none'},poles:[],
   },
   segment([245,1593.9],[245.1,1579.4],[paving(248.57,1579.4,255.98,1593.9),paving(255.98,1579.4,289.5,1589.9),paving(234.61,1579.4,241.58,1593.9)],[],18568646),
   {
    ...segment([246.6,1741.4],[244.6,1645.2],[paving(248.18,1650.4,255.97,1727.18),
     paving(255.97,1648.59,287.23,1652.85)
-   ],[...lamps(252.24,1653.71),...lamps(253.6,1676.61,1697.17,1718.52),{type:'hydrant',x:251.86,z:1651.69,heading:0}],18568646),
+   ],[...lamps(253.62,1656.64),...lamps(253.6,1676.61,1700.44,1718.52),{type:'hydrant',x:251.86,z:1651.69,heading:0}],18568646),
    finish:{lights:false,markings:'none'},poles:[],
   },
 ];
@@ -150,11 +150,11 @@ export const WASHINGTON_SURVEY = [
     [148.7, 1643.9],
     [147.7, 1548.5],
     [paving(131, 1559, 139, 1618), paving(158, 1593, 163, 1613)],
-    lamps(137.8, 1569, 1605),
+    lamps(135.8, 1605), // behind the parking lane's kerb
   ),
-  segment([148.6, 1741.4], [148.7, 1643.9], [paving(131, 1653, 139.4, 1726)], lamps(138, 1657, 1680, 1701, 1722)),
-  segment([149, 1839.4], [148.6, 1741.4], [paving(131, 1757, 139.5, 1818)], lamps(138, 1763, 1787, 1811)),
-  segment([149.9, 2036.7], [149, 1839.4], [paving(130, 1849, 139.6, 1866), paving(159, 1923, 164, 1992)], lamps(138, 1857)),
+  segment([148.6, 1741.4], [148.7, 1643.9], [paving(131, 1653, 139.4, 1726)], [...lamps(138, 1657, 1722), ...lamps(136.2, 1680, 1698.02)]),
+  segment([149, 1839.4], [148.6, 1741.4], [paving(131, 1757, 139.5, 1818)], [...lamps(138, 1763), ...lamps(136.4, 1787), ...lamps(136.5, 1811)]),
+  segment([149.9, 2036.7], [149, 1839.4], [paving(130, 1849, 139.6, 1866), paving(161.1, 1923, 164, 1992), paving(159, 1963.2, 161.1, 1972.4)], lamps(138, 1857)),
   segment(
     [150.4, 2155.5],
     [150.1, 2080],

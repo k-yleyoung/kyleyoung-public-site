@@ -230,6 +230,25 @@ test('turbo boost emits rear exhaust sparks and puffs without colliding with eng
   P.dispose();
 });
 
+test('a fallen motorcycle strikes sparks where it slides, beside a car that does too', () => {
+  const views = new VehicleViews(VEHICLES, { max: 4 }), P = new EffectParticles(256);
+  views.effects = () => P;
+  const slide = (id, x, more) => views.add({ id, x, y: 5, z: 0, heading: 0, pitch: 0, roll: 0, speed: 14, ...more });
+  for (let f = 1; f <= 12; f++) {
+    views.begin({ x: 0, y: 7, z: 9 });
+    slide('car', -4, { kind: 'car', boosting: true });
+    slide('bike', 4, { kind: 'cruiser', fallen: 1 });
+    views.end(f / 60);
+  }
+  const at = [];
+  for (let i = P.sharpStart; i < P.nextSharp; i++) if (P.store[i * 24 + 16] === FX.SPARK) at.push([P.store[i * 24], P.store[i * 24 + 1], P.store[i * 24 + 18]]);
+  const bike = at.filter(([x]) => x > 2);
+  assert.ok(bike.length > 4 && bike.length < at.length, `${bike.length} of ${at.length}`);
+  assert.ok(at.every(([x, y, floor]) => Math.abs(Math.abs(x) - 4) < 1.2 && y > 4.9 && y < 6 && Math.abs(floor - 5) < 0.1), JSON.stringify(at.slice(0, 3)));
+  views.dispose();
+  P.dispose();
+});
+
 test('a hurt engine steams, then smokes; a wreck smoulders; a burning car leaves its smoke to the fire', () => {
   const smoke = (state, seconds = 4) => {
     const views = new VehicleViews(VEHICLES, { max: 4 }), P = new EffectParticles(512);

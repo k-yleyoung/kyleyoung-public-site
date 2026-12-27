@@ -56,7 +56,7 @@ etSurvey('McVey Street', [1022.87, 828.76], [
   // spindle rails runs from the sash to the door, its steps down the south
   // end. The scanned eave is a storey too high for the door head in 849.
   [1002417894, [1039, 849, 852], {
-    style: etHouse('#878780', '#6d665e'),
+    style: etHouse('#878780', '#8b8277'),
     fit: { ...etBase(.45, '#a19e97', 'block'), floor: 238.65, parts: [
       etPart('hip', [1041.2, 833.3], 10.8, 9.6, .03, 238.162, 2.95, 4.8)] },
     add: [etSash(.26, .85, null, .8, 1.4), etDoor(.49, etWhite, 1.6), etAPair(.73, 1.65, 1.0, 1.15),
@@ -135,7 +135,7 @@ etSurvey('McVey Street', [1021.67, 880.14], [
   // meter, then a second white door (wreath, lantern) at the south end.
   // The south gable end has one tall shuttered sash.
   [352780581, [1038, 849], {
-    style: etHouse('#bcae98', '#7b6656'),
+    style: etHouse('#bcae98', '#9c8a7d'),
     fit: { ...etBase(.35, '#a09c93'), floor: 238.2, parts: [
       etPart('gable', [1042.65, 865.45], 12.0, 11.3, 0, 237.896, 2.75, 4.4),
       etPart('hip', [1049.85, 862.35], 5.9, 3.1, 0, 237.896, 2.5, 3.3)] },
@@ -155,7 +155,7 @@ etSurvey('12th Street', [1059.87, 891.86], [
   // window, a sash, and a six-over-six sash by the south-east corner; the
   // east gable wall has a white storm door over concrete steps and a sash.
   [480736577, [768, 767, 1038], {
-    style: etMetal('#97a2bd', '#b9bcbb', '#f1f1ec', .45),
+    style: etMetal('#b7c9dd', '#b9bcbb', '#f1f1ec', .45),
     fit: { ...etBase(.3, '#a3a19a'), parts: [
       etPart('gable', [1046.2, 880.2], 12.05, 6.6, 1.54, 237.634, 2.65, 3.7),
       etPart('gable', [1043.5, 875.3], 7.2, 3.4, 1.54, 237.634, 2.5, 3.3)] },
@@ -233,7 +233,7 @@ etSurvey('Hickory Drive', [627.73, 450.98], [
   // Two small sashes on the north end wall. Clipped round yews and
   // conical arborvitae along the front.
   [475425996, [387], {
-    style: { ...etBrick('#6c3f35', '#6f675f'), form: 'ranch', storeys: 1 },
+    style: { ...etBrick('#6c3f35', '#837b74'), form: 'ranch', storeys: 1 },
     fit: { ...etBase(.3, '#6c3f35', 'brick'), floor: 239.25 },
     add: [etDrain(.01), etShut(etSash(.065, 1.05, null, .9, 1.2), '#3d4552'),
       etShut(etSash(.234, .95, null, .9, 1.2), '#3d4552'), etShut(etPicture(.458, 2.3, .8, 1.35), '#3d4552'),
@@ -264,7 +264,7 @@ etSurvey('Morningside Drive', [846.61, 493.63], [
   // window, a white paired sash, then two white garage doors at the south
   // end of the front; a white door in the brick wall. Flower bed in front.
   [360137416, [347, 350], {
-    style: etHouse('#bba78a', '#8a8580'),
+    style: etHouse('#bba78a', '#aca4a2'),
     fit: { ...etBase(.3, '#9a9488'), floor: 240.95 },
     add: [etPicture(.384, 2.4, .45, 1.65), etSash(.596, 1.9, null, .85, 1.4),
       etGarage(.75, 2.9, '#f1efe8'), etGarage(.885, 2.9, '#f1efe8'), etDrain(.96),
@@ -284,10 +284,10 @@ etSurvey('15th Terrace', [750.82, 609.15], [
   // behind shrubs below the pair.
   [407549252, [738, 737], {
     style: { ...etHouse('#e5d6ad', '#5a4b42'), form: 'raised-ranch', storeys: 2,
-      wall2: { material: 'brick', colour: '#8c4537', where: 'lower' } },
-    fit: { floor: 243.7, foundation: { height: 1.2, material: 'brick', colour: '#8c4537' } },
+      wall2: { material: 'brick', colour: '#764131', where: 'lower' } },
+    fit: { floor: 243.7, foundation: { height: 1.2, material: 'brick', colour: '#764131' } },
     add: [etShut(etSash(.221, 1.55, null, .6, 1.75), '#6e2b30'), { ...etLamp(.33), y: .95 }, etDoor(.44, '#efeee8', .45),
-      etClad(.376, .49, 'brick', '#8c4537', 2.75, -2.2), { ...etLamp(.52), y: .95 },
+      etClad(.376, .49, 'brick', '#764131', 2.75, -2.2), { ...etLamp(.52), y: .95 },
       etShut(etSash(.58, .85, null, 1.2, 1.15), '#6e2b30'), etShut(etSash(.88, .85, null, 1.2, 1.15), '#6e2b30'),
       etSash(.22, 1.5, null, -1.0, .75), etOverhead(.671, 2.55, 1.9, 'front', '#efeee8'),
       etOverhead(.877, 2.55, 1.9, 'front', '#efeee8'), etDrain(.08), etDrain(.995)],
@@ -591,7 +591,7 @@ etSurvey('Comstock Street', [1007.31, 1265.86], [
   // brown shingles with a paired and a single sash, its north gable end
   // carrying a white glazed door and a sash. Brown gutters and downspouts.
   [414096345, [2704, 2710], {
-    style: { ...etSiding('#bcc3c2', '#86684d'), form: 'split-level' },
+    style: { ...etSiding('#bcc3c2', '#b09882'), form: 'split-level' },
     fit: { ...etBase(.3, '#a29d93'), outlineWalls: false, parts: [
       { ...etPart('hip', [990.20, 1284.12], 6.37, 8.44, -0.010, 242.508, 3.9, 4.8), fasciaColour: '#6b4e38' },
       { ...etPart('gable', [990.12, 1276.15], 9.57, 8.44, -0.010, 242.508, 2.75, 4.4), fasciaColour: '#6b4e38' }] },
@@ -779,7 +779,7 @@ etSurvey('Orchard Street', [1273.49, 1802.63], [
   // south side a sash either side of a white door with a narrow light,
   // reached by unpainted timber steps with a rail (843, 844).
   [763988104, [843, 844], {
-    style: { ...etMetal('#bcc6cf', '#56493f', '#f2f2ee'), form: 'mobile' },
+    style: { ...etMetal('#bcc6cf', '#968a83', '#f2f2ee'), form: 'mobile' },
     fit: etBase(.6, '#5a4a3c', 'metal'),
     add: [etSash(.43, 1.15, null, 1.0, 1.05),
       etSash(.68, .85, null, 1.15, .82, 'left'),
@@ -812,7 +812,7 @@ etSurvey('Gale Street', [760.87, 1900.15], [
   // (The photo places the house about 1.8 m nearer Gale Street than the
   // outline; features follow the photo's proportions.)
   [37042893, [633, 634], {
-    style: etHouse('#eeeee8', '#4b4f51'),
+    style: etHouse('#eeeee8', '#7c7f80'),
     // The photographed walls stand about 2.35 m above grade under the
     // scanned 5.36 m ridge: a steep 37 degree roof (the scan's 3.56 m eave
     // is too high).
@@ -832,7 +832,7 @@ etSurvey('Gale Street', [760.87, 1900.15], [
   // gable to the east (scanned as a hip), and a lower east bay under a
   // flatter roof.
   [1047973980, [634], {
-    style: etHouse('#efefea', '#8e908c'),
+    style: etHouse('#efefea', '#aeaea9'),
     fit: { ...etBase(.2, '#a19e96'), blankFaces: ['front', 'right'], parts: [
       etPart('gable', [751.97, 1874.28], 10.2, 6.75, 1.912, 232.28, 2.62, 3.76),
       etPart('gable', [757.98, 1876.41], 2.55, 6.75, 1.912, 232.28, 2.3, 2.75)] },
@@ -988,7 +988,7 @@ etSurvey('Edgerton Street', [903.08, 2063.55], [
   // metal, a white end wall with one window and a mailbox, a blank beige
   // north side, skirting. (Scanned as a flat slab.)
   [298980887, [662], {
-    style: { ...etMetal('#e2dccb', '#b5aa92'), form: 'mobile' },
+    style: { ...etMetal('#baaea2', '#b5aa92'), form: 'mobile' },
     fit: { ...etBase(.5, '#e2e2dc', 'metal'), blankFaces: ['right'], parts: [
       etPart('gable', [884.538, 2085.47], 17.26, 3.0, -1.51, 229.88, 2.75, 3.2)] },
     add: [etSash(.57, .85, null, .95, .75)],

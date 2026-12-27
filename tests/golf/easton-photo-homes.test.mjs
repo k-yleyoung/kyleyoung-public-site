@@ -117,8 +117,10 @@ test('Easton walkways register underfoot and carry pedestrian routes outside the
   let span = 0;
   for (const r of EASTON_STREETS) {
     for (const [x,z] of r.poles ?? []) {
-      assert.ok(items.some(t=>t.type==='pole' && t.x===x && t.z===z));
-      assert.equal(world.streetSurfaceAt(x,z),SURFACE.ROUGH);
+      // Where the street is wider than on the road map its poles have stepped back on to the verge (roadside-posts.js).
+      const pole = items.find(t=>t.type==='pole' && Math.hypot(t.x-x,t.z-z)<2.1);
+      assert.ok(pole);
+      assert.equal(world.streetSurfaceAt(pole.x,pole.z),SURFACE.ROUGH);
     }
     for (const [,pts] of r.walks ?? []) for(let i=1;i<pts.length;i++) {
       const [x,z] = pts[i], [a,b] = pts[i-1];

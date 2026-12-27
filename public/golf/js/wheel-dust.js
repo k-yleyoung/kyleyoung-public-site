@@ -1,12 +1,14 @@
 // What the tyres raise from the ground they run on: the long plume behind a car on a gravel road, soil and grass torn
 // out of a field, powder off a snowy street, and the smoke of rubber that spins or slides on pavement. Every car that
 // is drawn leaves its own (vehicles-view.js); the player's slides come from tire-trails.js. It all goes into the
-// town's one particle system, with what a helicopter's rotor blows off the ground. Wet ground holds its dust; the spray off a wet road is street-weather-effects.js.
+// town's one particle system, with what a helicopter's rotor blows off the ground. Wet ground holds its dust; the spray
+// off a wet road is street-weather-effects.js.
 import { FX } from './effect-particles.js';
 import { SURFACE } from './config.js';
 import { LOOSE } from './ground-grip.js';
 import { looseGroundAt } from './vehicle.js';
 import { foam } from './water-fx.js';
+import { isPedalled } from './bike-designs.js';
 
 /** Linear colours of the dust, how much of it a wheel lifts, and how soon rain ties it down. */
 const GROUND = {
@@ -70,7 +72,8 @@ export class WheelDust {
     const at = K.rearAxle ??= rearAxle(K.wheels), sn = Math.sin(heading), cs = Math.cos(heading);
     const rx = x - at.z * sn, rz = z + at.z * cs, ground = this.under(rx, rz);
     if (!ground) return;
-    const amount = ground.amount * smooth(2.5, 15, fast) * Math.max(0, 1 - ground.wet * this.wetness);
+    const weight = !K.ridden ? 1 : isPedalled(K.kind) ? 0.2 : 0.55;
+    const amount = ground.amount * weight * smooth(2.5, 15, fast) * Math.max(0, 1 - ground.wet * this.wetness);
     if (amount < 0.03) return;
     const floor = this.world.heightAt(rx, rz, y);
     if (!(y - floor < 0.45)) return; // off the ground
@@ -112,7 +115,7 @@ export class WheelDust {
     }
   }
 
-  /** The player's tyres losing hold: `wheels` are the rear pair as [{x, z}] in the car's own frame, `strength` 0-1. */
+  /** The player's tyres losing hold: `wheels` are the rear pair (a motorcycle's one) as [{x, z}] in the car's own frame, `strength` 0-1. */
   skid(v, wheels, time, strength, wetness, snow) {
     const dt = Math.min(0.1, time - this.skidAt);
     this.skidAt = time;
@@ -125,7 +128,7 @@ export class WheelDust {
     this.credit = Math.min(4, this.credit + dt * (14 + 34 * strength) * (STEP.high / (STEP[P.tier] ?? 1)));
     while (this.credit >= 1) {
       this.credit -= 1;
-      const w = wheels[r() < 0.5 ? 0 : 1], x = v.x + w.x * cs - w.z * sn - vx * dt * r(), z = v.z + w.x * sn + w.z * cs - vz * dt * r();
+      const w = wheels[r() * wheels.length | 0], x = v.x + w.x * cs - w.z * sn - vx * dt * r(), z = v.z + w.x * sn + w.z * cs - vz * dt * r();
       const floor = this.world.heightAt(x, z, v.y);
       if (!(v.y - floor < 0.45)) return;
       const ground = this.under(x, z), out = (r() - 0.5) * 1.3;

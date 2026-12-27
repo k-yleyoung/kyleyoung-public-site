@@ -29,6 +29,8 @@ const REAR_BRAKE_USE = 0.55; // brake proportioning: the rear never uses more th
 const SLIDE_DRAG = 0.55; // a sliding tyre scrubs speed with this share of its lateral force times the slip
 const LOCKED_MU = 0.82; // a locked wheel slides at this share of peak friction
 const INNER = 4; // integration steps per 1/60 s physics step; stable down to walking pace
+const HOLD_YAW = 11; // 1/s: how fast the body's turning follows a slide the player holds
+const HOLD_SPIN = 2.8; // rad/s, the fastest it turns doing so
 const YAW_ASSIST = 18; // 1/s: stability control trims yaw beyond what the tyres could sustain in a steady turn
 
 /**
@@ -48,6 +50,13 @@ export const LAYOUT = Object.freeze({
   coupe: Object.freeze({ drive: 0, front: 0.52, stiff: [0.9, 1.1], balance: [0.99, 1.01], peak: 0.11, roll: 0.58, tc: 1.12, esc: 0.35 }),
   roadster: Object.freeze({ drive: 0, front: 0.5, stiff: [0.9, 1.1], balance: [0.99, 1.01], peak: 0.11, roll: 0.58, tc: 1.12, esc: 0.35 }),
   rally: Object.freeze({ drive: 0.5, front: 0.6, stiff: [0.86, 1.14], balance: [0.98, 1.02], peak: 0.12, roll: 0.6, tc: 1.08, esc: 0.4 }),
+  // Two wheels: round tyres that take lean, not body roll; the rider holds the line instead of stability control.
+  cruiser: Object.freeze({ drive: 0, front: 0.47, stiff: [1, 1.06], balance: [1, 1.02], peak: 0.12, roll: 0.5, tc: 1.05, esc: 0.35 }),
+  dirtbike: Object.freeze({ drive: 0, front: 0.5, stiff: [1, 1.1], balance: [1, 1.05], peak: 0.15, roll: 0.5, tc: 1, esc: 0.3 }),
+  sportbike: Object.freeze({ drive: 0, front: 0.51, stiff: [1.08, 1.14], balance: [1, 1.03], peak: 0.1, roll: 0.5, tc: 1, esc: 0.25 }),
+  standard: Object.freeze({ drive: 0, front: 0.47, stiff: [1, 1.07], balance: [1, 1.03], peak: 0.12, roll: 0.5, tc: 1.05, esc: 0.35 }),
+  mountainbike: Object.freeze({ drive: 0, front: 0.44, stiff: [1, 1.12], balance: [1, 1.05], peak: 0.14, roll: 0.5, tc: 0.95, esc: 0.25 }),
+  bicycle: Object.freeze({ drive: 0, front: 0.38, stiff: [1, 1.12], balance: [1, 1.05], peak: 0.13, roll: 0.5, tc: 0.95, esc: 0.25 }),
 });
 
 const chassisCache = new WeakMap();
@@ -74,7 +83,7 @@ export function chassisOf(s, kind) {
     L, a, b, m, drive,
     iz: 0.85 * m * a * b, // yaw inertia: dynamic index k²/(ab) of a road car
     hcg: s.cgHeight ?? 0.36 * s.height,
-    track: Math.max(0.8, s.width - 0.3),
+    track: s.bike ? 1e3 : Math.max(0.8, s.width - 0.3),
     nf: m * G * b / L, nr: m * G * a / L, // static axle loads (N)
     peakF, peakR, muF: lay.balance[0], muR: lay.balance[1], roll: lay.roll, tc: lay.tc, esc: lay.esc,
     understeer: m / L * (b / stiffF - a / stiffR),
@@ -104,8 +113,10 @@ function cornering(cap, fx, floor) {
  * load (`side`, m/s²) leaves no grip for.
  * @returns {[number, number, number, number]} front force, rear force, floor share for the friction circle, and
  *   the drive force traction control removed (N)
+ * @param {number} [tc] traction control's allowance, the layout's own unless a driver has turned it down
+ * @param {number} [carry] the least share of the drive force it leaves (a slide held on the throttle)
  */
-export function axleForces(ch, force, braking, nf, nr, capF, capR, side = 0, out = [0, 0, 0, 0]) {
+export function axleForces(ch, force, braking, nf, nr, capF, capR, side = 0, out = [0, 0, 0, 0], tc = ch.tc, carry = 0) {
   out[3] = 0;
   if (braking && force < 0) {
     const want = -force;
@@ -117,9 +128,9 @@ export function axleForces(ch, force, braking, nf, nr, capF, capR, side = 0, out
   if (force > 0) {
     const turn = ch.m * Math.abs(side);
     const needF = turn * ch.b / ch.L, needR = turn * ch.a / ch.L;
-    const leftF = ch.tc * Math.sqrt(Math.max(0, capF * capF - needF * needF));
-    const leftR = ch.tc * Math.sqrt(Math.max(0, capR * capR - needR * needR));
-    const keep = Math.min(1, front > leftF ? leftF / front : 1, rear > leftR ? leftR / rear : 1);
+    const leftF = tc * Math.sqrt(Math.max(0, capF * capF - needF * needF));
+    const leftR = tc * Math.sqrt(Math.max(0, capR * capR - needR * needR));
+    const keep = Math.max(carry, Math.min(1, front > leftF ? leftF / front : 1, rear > leftR ? leftR / rear : 1));
     out[3] = force * (1 - keep);
     front *= keep; rear *= keep;
   }
@@ -142,7 +153,10 @@ const forces = [0, 0, 0, 0];
  *   peak grip (loose ground peaks later), yawLimit the yaw rate (rad/s) beyond which stability control damps it,
  *   yawRef the yaw rate the driver's steering asks for and yawSlack how far beyond it (away from zero) the yaw may run,
  *   slideGuard the rear slip angle (rad) beyond which the body may not out-turn its path, assist 0..1 the strength of
- *   that stability control (it brakes single wheels, so it can do less on slippery ground)
+ *   that stability control (it brakes single wheels, so it can do less on slippery ground); for the player's car
+ *   (drive-character.js) also tc traction control's allowance, and a slide being held: hold 0..1 how firmly, aim the rear
+ *   slip angle (rad, signed) it settles at, holdRate how fast (1/s) carry the share of the drive it
+ *   keeps and scrub how much of its speed it costs (1 the usual)
  * @param {number} h seconds
  */
 export function tyreStep(st, ch, c, h) {
@@ -151,7 +165,7 @@ export function tyreStep(st, ch, c, h) {
   const nf = ch.nf - transfer, nr = ch.nr + transfer;
   const muF = c.mu * ch.muF * (c.muFront ?? 1), muR = c.mu * ch.muR * (c.muRear ?? 1);
   const capF = muF * nf, capR = muR * nr;
-  axleForces(ch, c.force, c.braking, nf, nr, capF, capR, st.u * st.r, forces);
+  axleForces(ch, c.force, c.braking, nf, nr, capF, capR, st.u * st.r, forces, c.tc || ch.tc, c.carry || 0);
   const latF = cornering(capF, forces[0], forces[2]);
   const latR = cornering(capR, forces[1], forces[2]);
   const lock = clamp(c.lock, 0, 1);
@@ -161,7 +175,10 @@ export function tyreStep(st, ch, c, h) {
   const ref = Number.isFinite(c.yawRef) ? c.yawRef : 0, slack = c.yawSlack >= 0 ? c.yawSlack : Infinity;
   const high = Math.min(yawLimit, Math.max(ref, 0) + slack), low = Math.max(-yawLimit, Math.min(ref, 0) - slack);
   const guard = c.slideGuard > 0 ? c.slideGuard : Infinity;
-  const settle = Math.exp(-YAW_ASSIST * clamp(c.assist ?? 1, 0, 1) * h / INNER);
+  const hold = c.hold > 0 ? Math.min(1, c.hold) : 0;
+  // While a slide is held, the driver's angle replaces what stability control would allow.
+  const settle = Math.exp(-YAW_ASSIST * clamp(c.assist ?? 1, 0, 1) * (1 - hold) * h / INNER);
+  const follow = hold ? 1 - Math.exp(-HOLD_YAW * hold * h / INNER) : 0, drag = SLIDE_DRAG * (c.scrub ?? 1);
   const dt = h / INNER;
   let { u, vy, r } = st;
   let turn = 0, ay = 0, scrub = 0;
@@ -204,8 +221,13 @@ export function tyreStep(st, ch, c, h) {
       const path = Math.abs(ay) / speed;
       if (Math.abs(r) > path) r = Math.sign(r) * (path + (Math.abs(r) - path) * settle);
     }
+    if (hold) {
+      // Turn with the path, and a little faster or slower until the rear is as far out as the driver asks.
+      const slip = Math.atan2(vy, speed), path = (ay * Math.cos(slip) - c.ax * Math.sin(slip)) / Math.hypot(speed, vy);
+      r += (clamp(path + c.holdRate * (alphaR - c.aim), -HOLD_SPIN, HOLD_SPIN) - r) * follow;
+    }
     // The steered front tyre's force has a component along the body, and a sliding tyre scrubs speed.
-    const slide = SLIDE_DRAG * (Math.abs(fy * Math.sin(alphaF)) + Math.abs(ry * Math.sin(alphaR))) / m * dt;
+    const slide = drag * (Math.abs(fy * Math.sin(alphaF)) + Math.abs(ry * Math.sin(alphaR))) / m * dt;
     const before = u;
     u -= fy * sind / m * dt;
     if (u > 0) u = Math.max(0, u - slide);

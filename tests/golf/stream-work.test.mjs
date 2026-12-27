@@ -226,6 +226,48 @@ test('signs share a sheet without touching each other, and it stays small enough
   assert.ok(plain.size[0] * plain.size[1] < 384 * 24 * 64 * .8, 'side by side takes less room than one under the other');
 });
 
+test('the trains\' picture is painted as it goes up, a little per frame, once a train is near, and again after lost graphics', async () => {
+  const { TrainView } = await import('../../public/golf/js/train-view.js');
+  const { ATLAS } = await import('../../public/golf/js/train-livery.js');
+  const before = globalThis.document, made = [];
+  globalThis.document = { createElement: () => { const c = { width: 0, height: 0 }; c.context = new Proxy({ measureText: () => ({ width: 40 }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }) }, { get: (o, k) => k in o ? o[k] : () => {}, set: () => true }); c.getContext = () => c.context; made.push(c); return c; } };
+  try {
+    let sent = [], room = 0;
+    const renderer = {
+      initTexture: texture => { assert.equal(texture.source.dataReady, false, 'only its size'); room++; },
+      copyTextureToTexture: (from, to, _, at) => sent.push({ x: at.x, y: at.y, width: from.image.width, height: from.image.height, small: to.mipmapsAutoUpdate }),
+    };
+    const feed = new UploadFeed(renderer, { bytes: 1e6 }), asked = [];
+    const trains = new TrainView(new THREE.Scene(), (texture, pieces, priority) => { asked.push(priority); feed.addPicture(texture, pieces, priority); });
+    const camera = new THREE.PerspectiveCamera();
+    const body = z => ({ count: 1, dir: 1, consist: { cars: [{ type: 'hopper', length: 16, grime: 0.5, colour: 0x808080 }] }, x: [0], y: [0], z: [z], heading: [0], pitch: [0], roll: [0],
+      th: [0, 0], tr: [0, 0], tx: [0, 0], ty: [0, 0], tz: [z, z], ts: [0, 0], couplerPivot() {} });
+    const look = z => { trains.begin(camera); trains.draw(body(z), { night: 0 }); trains.end(); };
+    look(3000);
+    assert.deepEqual(asked, [], 'no train is near: nothing is painted');
+    look(1800); look(900);
+    assert.deepEqual(asked, [1800], 'before it is in view, and once');
+    const all = () => {
+      let most = 0, frames = 0;
+      while (feed.pending) { const had = sent.length; feed.step(); frames++; most = Math.max(most, sent.slice(had).reduce((n, p) => n + p.width * p.height * 4, 0)); assert.ok(frames < 200); }
+      assert.ok(most <= 1e6 && frames > 20, `${most} bytes in a frame, ${frames} frames`);
+      const there = new Uint8Array((ATLAS / 64) ** 2);
+      for (const { x, y, width, height } of sent) for (let v = y; v < y + height; v += 64) for (let u = x; u < x + width; u += 64) there[v / 64 * ATLAS / 64 + u / 64]++;
+      assert.ok(there.every(n => n === 1), 'every part of it once');
+      assert.deepEqual(sent.map(p => p.small), sent.map((_, i) => i === sent.length - 1), 'its smaller copies are made at the end');
+    };
+    all();
+    assert.equal(room, 1);
+    assert.ok(made.length === 1 && made[0].width === 0, 'one small canvas, let go');
+    sent = [];
+    feed.lost();
+    all();
+    trains.dispose();
+    feed.lost();
+    assert.equal(feed.pending, 0);
+  } finally { globalThis.document = before; }
+});
+
 test('ground photos are fetched again after lost graphics, the closed pictures are never sent twice', async () => {
   const had = { createImageBitmap: globalThis.createImageBitmap, fetch: globalThis.fetch };
   const asked = [], sent = [], wait = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -254,6 +296,34 @@ test('ground photos are fetched again after lost graphics, the closed pictures a
     ground.dispose();
     Object.assign(globalThis, had);
   }
+});
+
+test('a phone decodes its ground photos at 512 pixels, other screens at full size', async () => {
+  const had = { createImageBitmap: globalThis.createImageBitmap, fetch: globalThis.fetch };
+  globalThis.fetch = async () => ({ ok: true, blob: async () => ({}) });
+  try {
+    for (const phone of [true, false]) {
+      const asked = [];
+      globalThis.createImageBitmap = async (_, options) => { asked.push(options); return { width: 64, height: 64, close() {} }; };
+      const renderer = { capabilities: { getMaxAnisotropy: () => 1 }, domElement: new EventTarget(), initTexture() {} };
+      const feed = new UploadFeed(renderer), world = makeWorld();
+      if (phone) world.course.phone = true;
+      const ground = createGround(world, {}, phone ? QUALITY.low : QUALITY.high, { dataUrl: 'http://127.0.0.1/size-' + phone + '/', renderer, feed });
+      for (const t of ground.tiles) t.path ??= 'tile-{col}-{row}.jpg';
+      try {
+        for (let i = 0; i < 400 && !ground.tiles.some(t => t.state === 'loaded'); i++) {
+          ground.update(0, 0, 1 / 60);
+          if (feed.pending) feed.flush();
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        assert.ok(ground.tiles.some(t => t.state === 'loaded') && asked.length);
+        for (const o of asked) {
+          assert.deepEqual([o.resizeWidth, o.resizeHeight], phone ? [512, 512] : [undefined, undefined]);
+          assert.equal(o.premultiplyAlpha, 'none');
+        }
+      } finally { ground.dispose(); }
+    }
+  } finally { Object.assign(globalThis, had); }
 });
 
 test('ground on its way to the graphics chip leaves no hole', () => {
@@ -417,6 +487,52 @@ test('crossing a town at speed: every building is there in every frame, once', a
     assert.equal(view.stats().pending, 0);
     assert.ok(far().length === old.length && far().every(mesh => !old.includes(mesh)));
     check('after lost graphics');
+
+    // Fast travel back to where the drive began: built in the dark, with no frame drawn meanwhile.
+    const { Arrival } = await import('../../public/golf/js/arrival.js');
+    const fades = [], arrival = new Arrival({ view, hud: { setFade: f => fades.push(f), setFadeText() {} } });
+    const now = performance.now;
+    let looks = 0, there = false, dark = 0;
+    performance.now = () => now.call(performance) + looks++ / 4; // a slow computer
+    try {
+      void arrival.to(-190, -190).then(() => { there = true; });
+      assert.ok(arrival.building, 'the screen is dark before the next frame');
+      assert.deepEqual(fades, [1]);
+      while (!there) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+        if (there) break;
+        if (arrival.building) continue;
+        assert.ok(arrival.dark, 'it stays dark until the city is there');
+        frame(-190, -190);
+        dark++;
+      }
+      assert.ok(dark > 2, `${dark} frames drawn in the dark`);
+      assert.equal(arrival.dark, false);
+      assert.ok(check('after fast travel') > 4);
+      frame(-190, -190);
+      assert.equal(view.stats().pending, 0, 'nothing is left to appear in the light');
+      await arrival.to(-150, -150);
+      assert.deepEqual(fades, [1], 'a short hop stays in the light');
+
+      // So much to do that it takes too long: the light comes back with what is near, and all of that is up.
+      page.dispatchEvent(new Event('webglcontextrestored'));
+      up = new WeakSet();
+      let t = now.call(performance), left = null;
+      performance.now = () => t += 1.5;
+      const settled = arrival.built;
+      arrival.built = function () { left = view.stats().pending; settled.call(this); };
+      there = false;
+      void arrival.to(185, 185).then(() => { there = true; });
+      while (!there) {
+        await new Promise(resolve => setTimeout(resolve, 1));
+        if (!there && !arrival.building) frame(185, 185);
+      }
+      assert.ok(left > 0, `${left} pieces left`);
+      const shown = check('back in the light');
+      for (let i = 0; i < 900 && view.stats().pending; i++) frame(185, 185);
+      assert.equal(view.stats().pending, 0);
+      assert.ok(shown > 4 && shown === check('later'), 'no block nearby comes after the light');
+    } finally { performance.now = now; }
   } finally {
     view?.dispose();
     THREE.TextureLoader.prototype.load = load;

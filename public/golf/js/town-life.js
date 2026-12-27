@@ -1,3 +1,6 @@
+import { isBike, isPedalled } from './bike-designs.js';
+import { DEALER_PLACE, bikeId, bikeNumber } from './bike-places.js';
+import { hashId, playerNumber } from './home-net.js';
 import { squareActivity } from './square-activities.js';
 import { openSparring } from './sparring-view.js';
 import { MoonlightRun } from './moonlight-run.js';
@@ -123,8 +126,11 @@ export class TownLife {
   get state() {
     return this.wallet.town;
   }
-  privateId(slot) {
-    return 'garage:' + (this.r.net?.me ?? 'p1') + ':' + slot;
+  /** The id a bay's car goes by outside. A bike's says which bike it is (bike-places.js). */
+  privateId(slot, seat = this.r.net?.me ?? 'p1') {
+    const car = this.state.bays[slot];
+    if (isBike(car?.kind)) return 'park:' + bikeNumber(car.kind, hashId(car.id), playerNumber(seat));
+    return 'garage:' + seat + ':' + slot;
   }
   slotFor(id) {
     return this.state.bays.findIndex(
@@ -135,7 +141,7 @@ export class TownLife {
     const seat = owner === 'me' ? 'p1' : owner;
     if (!/^p[1-9]\d?$/.test(seat)) return;
     for (const [slot, car] of this.issued) {
-      const id = 'garage:' + seat + ':' + slot;
+      const id = this.privateId(slot, seat);
       if (id === car.id || this.r.vehicles.get(car.id) !== car) continue;
       if (this.r.player.vehicleId === car.id) this.r.player.vehicleId = id;
       if (this.lastDriven === car.id) this.lastDriven = id;
@@ -723,7 +729,7 @@ export class TownLife {
         h('p', { class:'town-hint', text:spec.note }),
         row(btn('Take off', () => this.r.flight.start(spec,true), !ready, true),
           btn('Fly over Chillicothe', () => this.r.flight.start(spec), !ready)),
-        h('p', {text:ready ? 'Take off for free flight or join the guided circuit over town. Bank with A / D and climb or descend with W / S. Drag to orbit. V changes view, L starts landing and E returns to town.' : 'Finish your activity and return on foot to board.'}),
+        h('p', {text:ready ? 'Take off for free flight or join the guided circuit over town. ' + (document.body.classList.contains('touch') ? 'Bank with the stick, climb and descend with Up and Down. Drag to orbit. View, Land and End flight are buttons in flight.' : 'Bank with A / D and climb or descend with W / S. Drag to orbit. V changes view, L starts landing and E returns to town.') : 'Finish your activity and return on foot to board.'}),
         h('p', {class:'town-hint',text:'Solo flight · Fictional visitor day at Chillicothe Municipal Airport. All aircraft fly unarmed.'}));
       return this.showModel('Town guide & jobs', content, 'Municipal airport', spec.name, 3,
         spec.id==='sky'?['Ramp','Side','Overhead','Tail','Hangar']:['Ramp','Side','Overhead','Tail'], (canvas,angle) => previewAircraft(canvas,angle,spec));
@@ -1085,12 +1091,13 @@ export class TownLife {
     );
   }
   radioCar(v = this.r.myVehicle()) {
-    return !!v && !v.wrecked && v.kind !== 'cart' && v.kind !== 'heli';
+    return !!v && !v.wrecked && v.kind !== 'cart' && v.kind !== 'heli' && !isPedalled(v.kind);
   }
   driveAudio(v, audible) {
     const available = this.radioCar(v);
     if (this.hud.radioBtn.hidden === available) this.hud.radioBtn.hidden = !available;
     this.radio.sync(this.state.radio, available && audible);
+    if (available && audible) this.tapeView.nowPlaying();
   }
   input(dt, pad, edges, pressed) {
     if (pressed.has('KeyM') && this.r.player.mode !== 'golf' && !this.hud.overlayOpen && !this.r.paused) {
@@ -1101,6 +1108,8 @@ export class TownLife {
       this.tapeView.radioMenu();
       return true;
     }
+    const turn = pressed.has('BracketRight') || edges.has('right') ? 1 : pressed.has('BracketLeft') || edges.has('left') ? -1 : 0;
+    if (turn && !this.r.hud.overlayOpen && !this.r.phone?.isOpen && this.radioCar()) this.tapeView.tuneStep(turn);
     if (this.game) {
       if (!this.game.panel.isConnected) {
         this.game.dispose();
@@ -1181,12 +1190,14 @@ export class TownLife {
   prepareFloorStock() {
     const r = this.r, plan = r.dealerYard?.plan;
     if (!plan) return;
-    plan.stock.forEach((spot, i) => {
-      const id = FLOOR_STOCK_IDS[i], offer = DEALER_CATALOG[spot.kind], s = VEHICLES[offer?.kind];
+    const bikes = plan.bikes.map((spot) => ({ ...spot, id: bikeId(DEALER_PLACE, spot.kind) }));
+    [...plan.stock, ...bikes].forEach((spot, i) => {
+      const id = spot.id ?? FLOOR_STOCK_IDS[i], offer = DEALER_CATALOG[spot.kind], s = VEHICLES[offer?.kind];
       if (!id || !s || r.vehicles.has(id)) return;
       if (r.env.blocked(spot.x, spot.z, s.width / 2 + 0.2) || r.world.waterAt(spot.x, spot.z)) return;
       const clear = s.length / 2 + 0.6;
-      if ([...r.vehicles.values()].some((v) => Math.hypot(v.x - spot.x, v.z - spot.z) < clear + (VEHICLES[v.kind]?.length ?? 4) / 2)) return;
+      // Bikes stand side by side, a metre and a half apart.
+      if ([...r.vehicles.values()].some((v) => Math.hypot(v.x - spot.x, v.z - spot.z) < (s.bike && VEHICLES[v.kind]?.bike ? 1.3 : clear + (VEHICLES[v.kind]?.length ?? 4) / 2))) return;
       const heading = -Math.PI / 2;
       const v = newVehicle(offer.kind, [spot.x, spot.z], heading, { id, colour: offer.colour });
       v.y = r.world.heightAt(spot.x, spot.z);
@@ -1216,6 +1227,10 @@ export class TownLife {
       crawler: 'Tracked survey carrier · Steer at a standstill to pivot. Keep moving across grass, gravel and snow.',
       vesper: 'Special order · Two-tone body, taller gears and the quickest launch on pavement. Less grip on loose surfaces.',
       rally: 'Four-seat hatch with extra grip on loose surfaces.',
+      cruiser: 'Big V-twin with a pillion seat. Steady, heavy and happiest on an open road.',
+      sportbike: 'Light four-cylinder with clip-on bars. The quickest thing on the lot and the easiest to drop.',
+      dirtbike: 'Tall single with long suspension. Jumps, wheelies and field tracks.',
+      standard: 'Small old twin with a bench seat. Slow, friendly and cheap.',
     };
     const content = [
       row(

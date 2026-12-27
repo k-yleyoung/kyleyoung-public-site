@@ -121,6 +121,24 @@ test('a thumb sliding on Fire looks around while shooting, and aiming looks fine
   assert.equal(intentFrom({ touch: t.take() }).aim, false, 'and ends when the weapon goes away');
 });
 
+test('Block is up only while the thumb is down, and lets go when the button turns back into Aim', () => {
+  const t = make();
+  t.setCombat({ show: true, label: 'Punch', drawn: false, block: true });
+  const aim = t.buttons.aim, held = () => intentFrom({ touch: t.take() }).aim;
+  assert.ok(!aim.hidden && [aim.textContent, aim.attrs['aria-label']].includes('Block'));
+  fire(aim, 'pointerdown', { id: 4 });
+  assert.equal(held(), true);
+  assert.equal(held(), true, 'still held');
+  fire(aim, 'pointerup', { id: 4 });
+  held();
+  assert.equal(held(), false, 'down with the thumb');
+  fire(aim, 'pointerdown', { id: 5 });
+  held();
+  t.setCombat({ show: true, guns: true, label: 'Fire', drawn: true });
+  assert.equal(held(), false, 'a gun came out under the thumb');
+  assert.ok([aim.textContent, aim.attrs['aria-label']].includes('Aim'));
+});
+
 test('changing what the player does lets go of everything, and so does turning the phone', () => {
   const t = make();
   t.setMode('vehicle', 'Get out', 'pickup', false, { turbo: true });

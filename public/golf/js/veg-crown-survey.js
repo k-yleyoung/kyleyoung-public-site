@@ -9,6 +9,7 @@
 //   trees whose branches meet: 3, 4 and 6 m there reach 5, 7 and 9 m.
 // Checked against street photos of 43 of them. Coordinates are the south-west corners of the survey's 1 m cells.
 import { LEAST_REACH, residentialCrownLookup } from './residential-photo-trees.js';
+import { EVERGREENS, FALSE_RETURNS, LEAF_DROPPERS, MISSED_CROWNS } from './veg-survey-check.js';
 
 /** Power poles and corners of buildings: x, z. */
 export const SURVEYED_POLES = [
@@ -226,7 +227,7 @@ const SURVEY_IDS = 0x40000000;
  * such returns; their heights are the roof's (median 0.2 m off), and none of 53 looked up in the aerial photo was a tree.
  */
 export const WALL_RETURNS = { reach: 1.6, radius: 2.5, above: 1.5 };
-const GAP_IDS = 0x7d000000; // the infill's own
+const GAP_IDS = 0x7d000000, MISSED_IDS = 0x7c000000; // the infill's own, and the missed yard trees'
 const cell = (x, z) => Math.floor(x) * 100003 + Math.floor(z);
 const halved = r => r * 2 === Math.floor(r * 2);
 const centred = v => v - Math.floor(v) === .5;
@@ -256,9 +257,10 @@ function wallReturns(buildings, { reach, radius, above } = WALL_RETURNS) {
 }
 
 /**
- * The tree list with poles and roof edges taken out and thin crowns at their real reach. Only survey records are touched,
- * never a tree a photo module has placed, shaped or named, or one with its own laser crown profile (matched by its listed
- * radius); ids, heights and order stay. The trees of WOODS_GAPS follow at the end.
+ * The tree list with poles, roof edges and other false returns taken out, evergreens and leaf droppers told apart, and thin
+ * crowns at their real reach. Only survey records are touched, never a tree a photo module has placed or named; one with a
+ * laser crown profile (matched by its listed radius) or shaped from a photo keeps its reach. Ids, heights and order stay.
+ * The trees of WOODS_GAPS and MISSED_CROWNS follow at the end.
  */
 export function trueCrowns(course, vegetation, { outer, floor, tip, woods, cap } = CROWN_REACH) {
   const { trees, treeSourceIds } = vegetation;
@@ -269,13 +271,26 @@ export function trueCrowns(course, vegetation, { outer, floor, tip, woods, cap }
   for (let i = 0; i < ROADSIDE_UNKNOWN.length; i += 2) unknown.add(cell(ROADSIDE_UNKNOWN[i], ROADSIDE_UNKNOWN[i + 1]));
   for (let i = 0; i < MEASURED_REACH.length; i += 3) reach.set(cell(MEASURED_REACH[i], MEASURED_REACH[i + 1]), MEASURED_REACH[i + 2]);
   for (const rows of [course.treeCrownProfiles, course.treeSpecies, course.photoTrees]) for (const r of rows ?? []) theirs.add(cell(r[0], r[1]));
+  // What the newer pictures say of a survey tree: no tree (null), an evergreen's species, or no evergreen ('').
+  const named = new Set(), seen = new Map(), species = [];
+  for (const rows of [course.treeSpecies, course.photoTrees]) for (const r of rows ?? []) named.add(cell(r[0], r[1]));
+  for (const [rows, says] of [[LEAF_DROPPERS, ''], ...Object.entries(EVERGREENS).map(([id, rows]) => [rows, id]), ...Object.values(FALSE_RETURNS).map(rows => [rows, null])])
+    for (let i = 0; i < rows.length; i += 2) seen.set(cell(rows[i], rows[i + 1]), says);
   // First which records are the survey's own to correct (1) and which are no trees (2), then the crowns among the trees left.
-  const count = trees.length / 5, state = new Uint8Array(count), stand = new Map(), block = (x, z) => Math.floor(x / 12) * 100003 + Math.floor(z / 12);
+  const count = trees.length / 5, state = new Uint8Array(count), kind = new Float32Array(count), stand = new Map(), block = (x, z) => Math.floor(x / 12) * 100003 + Math.floor(z / 12);
   for (let n = 0; n < count; n++) {
-    const i = n * 5, x = trees[i], z = trees[i + 1], h = trees[i + 2], r = trees[i + 3], broad = trees[i + 4] < .5;
+    const i = n * 5, x = trees[i], z = trees[i + 1], h = trees[i + 2], r = trees[i + 3];
+    kind[n] = trees[i + 4];
+    const says = treeSourceIds[n] < SURVEY_IDS ? seen.get(cell(x, z)) : undefined;
+    if (says !== undefined && !named.has(cell(x, z))) {
+      if (says === null) { state[n] = 2; continue; }
+      kind[n] = says ? 1 : 0;
+      if (says) species.push([x, z, says]);
+    }
+    const broad = kind[n] < .5;
     // The cheapest questions first; the profile lookup, the dearest, only for a tree that would change.
     if ((r <= WALL_RETURNS.radius || broad && r < h * cap) && treeSourceIds[n] < SURVEY_IDS && centred(x) && centred(z)) {
-      const k = cell(x, z), gone = broad && poles.has(k) || wall(x, z, h, r);
+      const k = cell(x, z), gone = !says && (broad && poles.has(k) || wall(x, z, h, r));
       if ((gone || broad && (!halved(r) || h >= 9 && r < h * tip || reach.has(k))) && !theirs.has(k) && !profile?.(x, z, h, r, broad ? 0 : 1)) state[n] = gone ? 2 : 1;
     }
     if (state[n] === 2) continue;
@@ -298,7 +313,7 @@ export function trueCrowns(course, vegetation, { outer, floor, tip, woods, cap }
     }
     return false;
   };
-  const gaps = WOODS_GAPS.length / 3, out = new Float32Array(trees.length + gaps * 5), ids = new Uint32Array(count + gaps);
+  const gaps = WOODS_GAPS.length / 3, missed = MISSED_CROWNS.length / 4, more = gaps + missed, out = new Float32Array(trees.length + more * 5), ids = new Uint32Array(count + more);
   let n = 0;
   for (let q = 0; q < count; q++) {
     if (state[q] === 2) continue;
@@ -312,7 +327,7 @@ export function trueCrowns(course, vegetation, { outer, floor, tip, woods, cap }
       wide = Math.max(r, Math.min(h * cap, Math.max(sheet ? r * outer : r, h * least)));
     }
     const o = n * 5;
-    out[o] = x; out[o + 1] = z; out[o + 2] = h; out[o + 3] = wide; out[o + 4] = trees[i + 4];
+    out[o] = x; out[o + 1] = z; out[o + 2] = h; out[o + 3] = wide; out[o + 4] = kind[q];
     ids[n++] = treeSourceIds[q];
   }
   for (let i = 0; i < gaps; i++) {
@@ -320,5 +335,11 @@ export function trueCrowns(course, vegetation, { outer, floor, tip, woods, cap }
     out[o] = WOODS_GAPS[i * 3]; out[o + 1] = WOODS_GAPS[i * 3 + 1]; out[o + 2] = h; out[o + 3] = Math.round(h * woods * 10) / 10;
     ids[n++] = GAP_IDS + i;
   }
+  for (let i = 0; i < missed; i++) {
+    const o = n * 5;
+    out[o] = MISSED_CROWNS[i * 4]; out[o + 1] = MISSED_CROWNS[i * 4 + 1]; out[o + 2] = MISSED_CROWNS[i * 4 + 2]; out[o + 3] = MISSED_CROWNS[i * 4 + 3] / 10;
+    ids[n++] = MISSED_IDS + i;
+  }
+  if (species.length) course.treeSpecies = [...course.treeSpecies ?? [], ...species];
   return { ...vegetation, trees: out.slice(0, n * 5), treeSourceIds: ids.slice(0, n) };
 }

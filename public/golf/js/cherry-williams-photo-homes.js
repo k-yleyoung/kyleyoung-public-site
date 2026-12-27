@@ -33,7 +33,7 @@ cwSurvey('East Street', [-172.46, 2957.06], [
   // stone skirt, single sash, brown entry door, paired sash to the right.
   // Two sash and a gable louvre on the west gable wall.
   [180705675, [1684, 1686, 1687, 1689], {
-    style: { ...cwMetal('#b4aa90', '#a49d8e', '#8a7a66'), porch: 'full', porchPosts: '#5e4c3b' },
+    style: { ...cwMetal('#897f6a', '#a49d8e', '#8a7a66'), porch: 'full', porchPosts: '#5e4c3b' },
     fit: { ...cwBase('concrete', '#8f8a80', .2), outlineWalls: false },
     add: [{ kind: 'porch', face: 'front', roof: 'main', depth: 2.4, u0: .1, u1: 1, columns: 7, surveyedSupports: true,
         postWidth: .16, colour: '#5e4c3b', deckColour: '#7d7468' },
@@ -215,7 +215,7 @@ cwSurvey('Williams Street', [-2.53, 3201.47], [
   // with a white overhead door in black trim; wood deck and long ramp in
   // front on a red brick foundation.
   [219714188, [1730, 1726, 1729, 1731], {
-    style: cwSiding('#eeeeea', '#5f5f5f'),
+    style: cwSiding('#eeeeea', '#727678'),
     fit: { ...cwBase('brick', '#9c5a46', .45), parts: [
       { c: [20.59, 3206.91], angle: -3.071, w: 7.78, d: 12.75, eave: 3.0, ridge: 4.6, datum: 225.9, type: 'gable', ridgeDir: -1.5 },
       { c: [17.91, 3213.05], angle: -3.071, w: 5.1, d: 8.29, eave: 2.95, ridge: 3.9, datum: 225.94, type: 'gable', ridgeDir: -3.071 },
@@ -236,7 +236,7 @@ cwSurvey('Williams Street', [-2.16, 3232.01], [
   // with a lantern, black shutters, a small sash and a shuttered sash to the
   // right; a bare wood deck with rails and centre steps onto a brick walk.
   [617578922, [1732, 1727], {
-    style: cwSiding('#9aa4ab', '#5b5b5b'),
+    style: cwSiding('#9aa4ab', '#767372'),
     fit: { ...cwBase('concrete', '#8d8c86', .25), parts: [
       { c: [-21.435, 3225.483], angle: 3.117, w: 12.204, d: 9.553, eave: 2.46, ridge: 4.9, datum: 227.08, type: 'gable', ridgeDir: 3.117 },
       { c: [-17.97, 3226.68], angle: -.025, w: 3.29, d: 2.67, eave: 2.46, ridge: 3.45, datum: 227.08, type: 'gable', ridgeDir: 1.546 },
@@ -273,14 +273,14 @@ cwSurvey('Cherry Street', [47.99, 2095.26], [
   // front porch on tapered white columns over rough stone piers with white
   // picket rails, a lattice skirt and red steps; stone foundation.
   [161684716, [1320, 1316, 1317, 1314], {
-    style: { ...cwSiding('#9b8e7f', '#6c625a'), form: 'two-storey', storeys: 2 },
+    style: { ...cwSiding('#9b8e7f', '#948a7e'), form: 'two-storey', storeys: 2 },
     fit: { ...cwBase('stone', '#8b7f6e', .6), outlineWalls: false, parts: [
       { c: [30.22, 2092.18], angle: -.049, w: 10.6, d: 12.77, eave: 6.0, ridge: 8.8, datum: 233.79, type: 'hip', ridgeDir: -.049 },
     ] },
     add: [cwSash(.28, .85, '#6a2a2a', 3.4, 1.4), cwSash(.72, .85, '#6a2a2a', 3.4, 1.4),
       cwSash(.3, 1.0, null, .85, 1.55), cwDoor(.64, '#eeeee8', .5), cwSash(.84, .8, null, .9, 1.5),
       { kind: 'dormer', face: 'front', u: .5, style: 'hip', w: 2.4, wallHeight: 1.0 },
-      cwPorch(.0, 1, 2.5, 'shed', 4, { postWidth: .34, postColour: cwWhite, colour: cwWhite, roofColour: '#6c625a', roofRise: .5,
+      cwPorch(.0, 1, 2.5, 'shed', 4, { postWidth: .34, postColour: cwWhite, colour: cwWhite, roofColour: '#948a7e', roofRise: .5,
         postBase: { colour: '#8b7f6e', material: 'stone', width: .62, height: .95, toGrade: true },
         railing: true, railPattern: 'open', stepAt: .28, skirt: 'lattice', deckColour: '#9c9a93', stepMaterial: 'brick' }),
       cwSash(.1, .85, null, .85, 1.55, 'right'), cwSash(.22, .85, null, 3.4, 1.4, 'right'),
@@ -309,13 +309,13 @@ cwSurvey('Cherry Street', [50.98, 2185.6], [
   // tall sash, and a porch on round white columns before the door (214)
   // and a single sash.
   [81800330, [1292, 1293], {
-    style: { ...cwSiding('#e9e9e3', '#7c6a5c'), form: 'one-and-half' },
+    style: { ...cwSiding('#e9e9e3', '#978777'), form: 'one-and-half' },
     fit: { ...cwBase('concrete', '#9e9a90', .4), outlineWalls: false, parts: [
       { c: [30.44, 2193.82], angle: -.031, w: 10.61, d: 12.33, eave: 3.12, ridge: 6.16, datum: 233.95, type: 'gable', ridgeDir: 1.54 },
       { c: [36.81, 2190.7], angle: -.031, w: 4.77, d: 4.46, eave: 3.0, ridge: 4.3, datum: 233.95, type: 'hip', ridgeDir: -.031 },
     ] },
     add: [cwSash(.3, .75, null, .95, 1.35), cwDoor(.48, '#e6e6e0', 1.3),
-      cwPorch(.0, .54, 2.4, 'shed', 3, { postWidth: .2, postColour: cwWhite, colour: cwWhite, roofColour: '#7c6a5c', roofRise: .4,
+      cwPorch(.0, .54, 2.4, 'shed', 3, { postWidth: .2, postColour: cwWhite, colour: cwWhite, roofColour: '#978777', roofRise: .4,
         deckColour: '#9e9a90' }),
       cwSash(.8, 1.1, null, .8, 1.5), { ...cwSash(.5, .75, null, 3.2, 1.05), gable: true }, cwVent(.38, 3.7),
       cwSash(.35, .8, null, .9, 1.3, 'right'), cwSash(.7, .8, null, .9, 1.3, 'right')],
@@ -350,7 +350,7 @@ cwSurvey('Cherry Street', [52.12, 2380.19], [
   // a lantern over it; a sash and window AC unit to the left and a pair of
   // sash in a broad white surround to the right.
   [935871582, [1249, 1247, 1252], {
-    style: cwSiding('#efefea', '#55575a'),
+    style: cwSiding('#efefea', '#727475'),
     fit: { ...cwBase('concrete', '#a6a49c', .2), outlineWalls: false, parts: [
       { c: [71.34, 2373.68], angle: -3.145, w: 10.75, d: 11.16, eave: 2.75, ridge: 5.3, datum: 233.58, type: 'gable', ridgeDir: -3.145 },
       { c: [65.13, 2371.28], angle: -3.145, w: 2.26, d: 1.24, eave: 2.65, ridge: 3.95, datum: 233.58, type: 'gable', ridgeDir: -1.574 },
@@ -411,12 +411,12 @@ cwSurvey('Frederick Street', [-8.75, 3156.59], [
   // and the door behind; red shutters with white diamond cut-outs on the
   // east wall.
   [568267427, [1716, 1714, 1720], {
-    style: cwSiding('#3c57a5', '#8a7c6e'),
+    style: cwSiding('#456298', '#8a7c6e'),
     fit: { ...cwBase('concrete', '#b6b1a5', .55), outlineWalls: false, parts: [
       { c: [-19.49, 3137.54], angle: 1.504, w: 7.43, d: 11.89, eave: 3.0, ridge: 5.5, datum: 227.57, type: 'gable', ridgeDir: 3.074 },
     ] },
     add: [cwPorch(.0, 1, 2.4, 'gable', 4, { postWidth: .2, postColour: cwWhite, colour: cwWhite, roofColour: '#8a7c6e', roofRise: 1.5,
-        gableColour: '#3c57a5', gableMaterial: 'siding', gableFill: true, railing: true, railPattern: 'open', stepAt: .27, stepRails: true,
+        gableColour: '#456298', gableMaterial: 'siding', gableFill: true, railing: true, railPattern: 'open', stepAt: .27, stepRails: true,
         postBase: { colour: '#b9b3a6', material: 'block', width: .5, height: .95, toGrade: true }, deckColour: '#a9a59b' }),
       cwSash(.145, .9, null, .8, 1.45), { ...cwDoor(.425, '#3a3d44', .5), w: .85 }, cwSash(.65, .9, null, .8, 1.45),
       cwSash(.16, .9, '#9c2f2f', .85, 1.35, 'right'), cwSash(.435, .9, '#9c2f2f', .85, 1.35, 'right'), cwDrain(.995)],
