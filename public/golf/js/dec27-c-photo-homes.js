@@ -44,7 +44,7 @@ let P;
 
 P = lot(150.06, 3865.25, 1.5435, 217.43, 217.43, 40);
 {
-  const dark = '#4a423f', grey = '#8f8881', stone = '#474342', cream = '#d5cbb8', gold = '#dcb63c';
+  const dark = '#4a423f', grey = '#8f8881', stone = '#474342', cream = '#e9ddc4', gold = '#dcb63c';
   picture(5685, 'West Old Highway 36', [146.63, 3785.33], [
     // McDonald's: the grey dining-room front faces the highway under a dark sign band and a long yellow arch, a dark tower and glass entry at its left;
     // the drive-through sides are cream below a deep brown band.
@@ -54,17 +54,17 @@ P = lot(150.06, 3865.25, 1.5435, 217.43, 217.43, 40);
       style: siding(cream, '#d9d9d4', dark, { wall: 'stucco' }),
       fit: shell(217.45, [
         wallOf(P, 'right', 14.02, 9.7, -7, (g, f, x) => { g.quad(f, 0, 2.62, x(5.3), 2.75, .02, dark).box(f, x(5.3), 0, x(-7) - x(5.3), 4.7, .3, .3, grey, 'STUCCO').box(f, x(4.6), 4.7, x(-6.6) - x(4.6), .82, .28, .5, '#40474b', 'METAL', { back: true })
-          .box(f, x(4.95), 3, 8.5, .27, .85, .55, gold, 'METAL', { bottom: true }).quad(f, x(5.3), 0, x(-7) - x(5.3), .88, .33, stone, 'STONE').label(f, x(2.65), 4.74, 5.1, .74, .34, "McDonald's", '#f0f1ee');
+          .box(f, x(4.95), 3, 8.5, .27, .85, .55, gold, 'METAL', { bottom: true }).quad(f, x(5.3), 0, x(-7) - x(5.3), .88, .33, stone, 'STONE').label(f, x(3.9), 4.5, 7.6, 1.2, .34, "McDonald's", '#f0f1ee');
           // The yellow arch over the sign band, on short posts.
           const arc = Array.from({ length: 9 }, (_, i) => [x(6.5) + 13.6 * i / 8, 6.05 - 1.15 * ((i - 4.9) / 4.9) ** 2]);
           for (let i = 0; i < 8; i++) { const [a, b] = arc[i], [c, d] = arc[i + 1]; g.face([f.p(a, b - .17, .7), f.p(c, d - .17, .7), f.p(c, d, .7), f.p(a, b, .7)], gold, 'PLAIN', f.n).face([f.p(a, b, .7), f.p(c, d, .7), f.p(c, d, .1), f.p(a, b, .1)], gold, 'PLAIN', [0, 1, 0]); }
         }, both),
-        wallOf(P, 'right', 14.02, 9.7, -7, (g, f, x) => { for (const v of [3.7, .85, -2]) g.quad(f, x(v) - 1.15, .9, 2.3, 2.1, .33, '#33383a').quad(f, x(v) - 1.07, .97, 2.14, 1.95, .35, pane(.28), 'GLASS');
+        wallOf(P, 'right', 14.02, 9.7, -7, (g, f, x) => { for (const v of [3.7, .85, -2]) g.quad(f, x(v) - 1.15, .9, 2.3, 2.1, .33, '#33383a').quad(f, x(v) - 1.07, .97, 2.14, 1.95, .35, '#4d575a').quad(f, x(v) - 1.07, 2.2, 2.14, .72, .36, '#7d8786');
           for (const v of [3.7, .85, -2]) g.quad(f, x(v) - .03, .97, .06, 1.95, .37, '#33383a'); arches(g, f, x(-4.5), 3.25, 1.25, 1.1, .36);
           g.quad(f, .35, 0, 2.2, 2.45, .05, '#e4e5e1').quad(f, .5, .1, .9, 2.2, .07, pane(.3), 'GLASS').quad(f, 1.5, .1, .95, 2.2, .07, pane(.38), 'GLASS').box(f, .2, 2.45, 2.5, .16, .9, .9, '#c9cbc7', 'METAL', { bottom: true });
           for (const v of [3.2, -.6, -4.6]) g.box(f, x(v), 5.5, .07, .4, .25, .07, '#8d9092', 'METAL', { back: true }); }),
         wallOf(P, 'front', 9.72, -16.4, 14, (g, f, x) => { g.quad(f, 0, 2.95, f.L, 2.38, .02, dark).quad(f, 0, 0, f.L, .7, .02, '#8a6656', 'BRICK').box(f, x(-13), 3.75, 14, .18, 1.1, 1.1, '#c5c8c7', 'METAL', { bottom: true }); }, both),
-        wallOf(P, 'front', 9.72, -16.4, 14, (g, f, x) => { for (const u of [-9.5, -2.5]) g.quad(f, x(u) - .95, .95, 1.9, 1.5, .04, '#33383a').quad(f, x(u) - .87, 1.03, .85, 1.34, .06, pane(.3), 'GLASS').quad(f, x(u) + .02, 1.03, .85, 1.34, .06, pane(.4), 'GLASS');
+        wallOf(P, 'front', 9.72, -16.4, 14, (g, f, x) => { way(g, f, x(-1.2), '#3d4244', '#33383a', 1.1, 2.2); for (const u of [-10.5, -5.5]) g.quad(f, x(u) - .95, .95, 1.9, 1.5, .04, '#33383a').quad(f, x(u) - .87, 1.03, .85, 1.34, .06, pane(.3), 'GLASS').quad(f, x(u) + .02, 1.03, .85, 1.34, .06, pane(.4), 'GLASS');
           for (const u of [5, 8.4, 11.8]) win(g, f, x(u), 1.9, .9, 1.95, '#33383a', 'v'); }),
         wallOf(P, 'left', -16.42, -1.1, 9.7, (g, f, x) => { g.quad(f, 0, 4.4, x(5.2), .92, .02, dark).quad(f, x(5.2), 2.95, x(9.7) - x(5.2), 2.38, .02, dark).quad(f, x(5.2), 0, x(9.7) - x(5.2), .55, .02, '#8a5a4a', 'BRICK'); }, both),
         wallOf(P, 'left', -16.42, -1.1, 9.7, (g, f, x) => { arches(g, f, x(6.4), 3.65, 1.7, 1.45, .06); g.quad(f, x(8.15), .55, .5, 2, .04, '#33302e').box(f, x(6.6), 0, .4, 3, .25, .25, '#dcd8cf', 'METAL'); }),
@@ -82,7 +82,7 @@ P = lot(150.06, 3865.25, 1.5435, 217.43, 217.43, 40);
 
 P = lot(-129.82, 829.25, -1.2634, 229.3, 229.3, 30);
 {
-  const tan = '#b4937a', deep = '#5b4a42', ivy = '#4b5733';
+  const tan = '#b4937a', deep = '#5b4a42', ivy = '#555b3d';
   picture(5711, 'Windle Drive', [-189.27, 772.24], [
     // The church on the hill: a tall windowless hall in tan brick under a low hipped roof, a steep A-frame porch on open white timbers at the corner beside it,
     // two-storey flat-roofed wings to the north with ivy over the brick, and a long gabled hall behind.
@@ -97,11 +97,12 @@ P = lot(-129.82, 829.25, -1.2634, 229.3, 229.3, 30);
             rake(.03, .3, '#e4ded2'); for (const d of [-1.45, -2.9, -4.4]) { g.face([f.p(m + e * 6 / s, -.3, d), f.p(m + e * 3.3 / s, 2.4, d), f.p(m + e * (3.3 / s - .22), 2.4, d), f.p(m + e * (6 / s - .22), -.3, d)], '#e4ded2', 'PLAIN', f.n); } } }, both),
         wallOf(P, 'front', 21.75, -20.4, -13.3, (g, f) => { g.quad(f, 1.3, -.1, 4.5, 2.9, .02, '#2d2826').quad(f, 2.55, 0, .95, 2.2, .04, pane(.24), 'GLASS').quad(f, 3.6, 0, .95, 2.2, .04, pane(.3), 'GLASS'); }),
         wallOf(P, 'front', 21.75, -13.1, -11.5, (g, f) => { for (const y of [.35, 3.4]) g.quad(f, .2, y, 1.2, 1.75, .03, '#2b2726').quad(f, .28, y + .07, 1.04, 1.6, .05, pane(.24), 'GLASS'); }),
+        wallOf(P, 'back', -21.32, -11.5, -18.7, (g, f, x) => { way(g, f, x(-14.6), '#5b4a42', deep, 1.8, 2.2); }, { ...near, at: P.world(-14.6, -22) }),
         // Pale control joints divide the hall's walls.
         wallOf(P, 'front', 25.72, -11.5, 10.1, (g, f) => { for (const u of [4.6, 9.6, 14.6, 19.4]) g.quad(f, u, 0, .1, 6.5, .015, '#c9ad95'); g.quad(f, 0, 6.35, f.L, .25, .03, deep); }),
         ...[['right', 10.12, 25.7, -1.9], ['left', -11.52, 21.8, 25.7]].map(([w, at, l, r]) => wallOf(P, w, at, l, r, (g, f) => { for (let u = 4.6; u < f.L - 1; u += 5) g.quad(f, u, 0, .1, 6.5, .015, '#c9ad95'); g.quad(f, 0, 6.35, f.L, .25, .03, deep); })),
-        wallOf(P, 'front', 14.72, -31.2, -20.4, (g, f) => g.face([[.3, -.4], [10.7, -.4], [10.7, 4.7], [9.4, 5.45], [7.7, 5], [6.3, 5.5], [4.1, 4.9], [2.6, 5.3], [1.1, 3.4]].map(([a, b]) => f.p(a, b, .05)), ivy, 'PLAIN', f.n), both),
-        wallOf(P, 'right', -20.35, 21.7, 14.8, (g, f) => g.quad(f, .2, -.3, 6.3, 5.9, .05, ivy)),
+        wallOf(P, 'front', 14.72, -31.2, -20.4, (g, f) => { for (const patch of [[[.2, -.4], [3.4, -.4], [3.7, 1.8], [3, 3.1], [3.3, 4.3], [2.3, 5.2], [1.4, 4.4], [1, 2.6], [.4, 2.1]], [[3.9, -.4], [7.6, -.4], [7.2, 1.5], [7.8, 3.6], [6.9, 5.4], [5.6, 4.7], [4.7, 5.1], [4.4, 2.7]], [[8.1, -.4], [10.7, -.4], [10.7, 5.3], [9.7, 5.5], [9, 4], [8.6, 2.4]]]) g.face(patch.map(([a, b]) => f.p(a, b, .05)), ivy, 'PLAIN', f.n); }, both),
+        wallOf(P, 'right', -20.35, 21.7, 14.8, (g, f) => g.face([[3.4, -.3], [6.9, -.3], [6.9, 5.6], [5.8, 5.2], [5, 3.6], [4.1, 2.9]].map(([a, b]) => f.p(a, b, .05)), ivy, 'PLAIN', f.n)),
         wallOf(P, 'left', -31.22, -20.7, 14.7, (g, f, x) => { for (const v of [-17, -11.5, -6, -.5, 5, 10.5]) for (const y of [.8, 3.4]) win(g, f, x(v), 1.8, y, 1.4, '#4c4340', 'v'); }),
         wallOf(P, 'back', -25.32, 20.1, -10.3, (g, f, x) => { for (const u of [17, 11.5, 6, .5, -5]) win(g, f, x(u), 1.8, 3.9, 1.4, '#4c4340', 'v'); way(g, f, x(-8.5), '#5b4a42', deep); }),
         wallOf(P, 'right', 17.32, -2.2, -7.4, (g, f) => { g.quad(f, 1.2, 1.7, 2.8, 2.5, .03, '#3a3432').quad(f, 1.3, 1.75, 1.25, 2.3, .05, pane(.28), 'GLASS').quad(f, 2.65, 1.75, 1.25, 2.3, .05, pane(.34), 'GLASS'); }),
@@ -118,7 +119,7 @@ picture(1110, 'Cherry St', [47.42, 1459.71], [], [
   // Small orange-brick house behind the hill, two tan-brown gables at right angles; its east gable is tan panelling between white boards, and the west end of
   // the long wing stands open as a carport on a white post (5690).
   [613373517, {
-    parts: [P(-.5, 4.3, -6.7, 6.7, 2.65, 4.2, 'gable', 'v', { open: true }), P(-.45, 4.25, -6.7, 1.6, 2.4, 2.4, 'flat'), P(-4.3, -.5, -6.7, .5, 2.65, 4, 'gable', 'u'), P(-.6, 1.9, -5.6, -.6, 3.06, 4, 'gable', 'u')], style: brick('#b0694d', '#a98468', trim),
+    parts: [P(-.5, 4.3, -6.7, 6.7, 2.65, 4.2, 'gable', 'v', { open: true }), P(-.45, 4.25, -6.7, 1.6, 2.4, 2.4, 'flat'), P(-4.3, -.5, -6.7, .5, 2.65, 4, 'gable', 'u'), P(-.6, 1.9, -5.6, -.6, 3.06, 4, 'gable', 'u')], style: brick('#b97f59', '#a08d7b', trim),
     fit: shell(240.6, [
       wallOf(P, 'back', -6.72, 4.3, -.5, (g, f) => { g.quad(f, 0, 0, f.L, 2.65, .02, '#bd8f70', 'WOOD').face([f.p(0, 2.4, .02), f.p(f.L, 2.4, .02), f.p(f.L, 2.6, .02), f.p(f.L / 2, 4.1, .02), f.p(0, 2.6, .02)], '#bd8f70', 'WOOD', f.n); edged(g, f, 2.65, 4.2, '#f0ede4', .18); }, both),
       wallOf(P, 'front', .52, -4.3, -.5, (g, f, x) => { win(g, f, x(-2.3), 1.5, 1.2, 1.05, white, 'v'); g.quad(f, x(-3.3), .3, 1, .75, .05, '#ecebe4'); }),
@@ -197,11 +198,11 @@ P = lot(1158.67, -2796.04, 2.8156, 252.17, 252.17, 50);
     // Kelly's Fireworks: a long white steel hall with a barn-red skirt and trim, the name in blue on the wall, a pale overhead door at the left and a porch with a
     // small raised gable over the shop entrance. Mapped as a house.
     [88132174, {
-      kind: 'commercial', from: 'house', parts: [P(-15.7, 15.6, -9.5, 9.5, 3.4, 6, 'gable', 'u')], style: steel('#e8e9e7', '#d5dcde', red),
+      kind: 'commercial', from: 'house', extra: { door: [...P.world(2.1, 10.1), -.326] }, parts: [P(-15.7, 15.6, -9.5, 9.5, 3.4, 6, 'gable', 'u')], style: steel('#e8e9e7', '#d5dcde', red),
       fit: shell(252.2, [
         ...[['front', 9.52, -15.7, 15.6], ['back', -9.52, 15.6, -15.7], ['left', -15.72, -9.5, 9.5], ['right', 15.62, 9.5, -9.5]].map(([w, at, l, r]) => wallOf(P, w, at, l, r, (g, f) => { g.quad(f, 0, 0, f.L, 1, .02, red, 'METAL'); if (w === 'left' || w === 'right') edged(g, f, 3.4, 6, red, .16); else for (const u of [0, f.L - .16]) g.quad(f, u, 0, .16, 3.35, .03, red); }, both)),
-        wallOf(P, 'front', 9.52, -15.7, 15.6, (g, f, x) => { leaf(g, f, x(-13), 2.5, 2.7, '#d9d9d2', red); g.quad(f, .16, 0, .14, 3.35, .05, '#f1f1ee').label(f, x(-7.7), 1.45, 4.9, 1.05, .06, 'Fireworks', blue);
-          g.labels.push({ text: 'Kelly’s', ink: blue, corners: [[x(-10.8), 1.25], [x(-8.1), 2.05], [x(-8.4), 3.05], [x(-11.1), 2.25]].map(([u, y]) => f.p(u, y, .06)) });
+        wallOf(P, 'front', 9.52, -15.7, 15.6, (g, f, x) => { leaf(g, f, x(-13), 2.5, 2.7, '#d9d9d2', red); g.quad(f, .16, 0, .14, 3.35, .05, '#f1f1ee').label(f, x(-8.6), 1.05, 7, 1.8, .06, 'Fireworks', blue);
+          g.labels.push({ text: 'Kelly’s', ink: blue, corners: [[x(-11.2), .95], [x(-7.7), 2], [x(-8.2), 3.4], [x(-11.7), 2.35]].map(([u, y]) => f.p(u, y, .06)) });
           win(g, f, x(.75), 1.5, .95, 1.15, white, 'v'); win(g, f, x(4.95), 1.4, .95, 1.15, white, 'v'); g.quad(f, x(1.75), 0, 1.35, 2.2, .04, white).quad(f, x(1.8), .05, .62, 2.05, .06, '#2f6fae', 'DOOR').quad(f, x(2.45), .05, .6, 2.05, .06, pane(.3), 'GLASS'); g.quad(f, x(-3.4), .1, .08, 1.5, .1, '#7a7a78').quad(f, x(-2.9), .1, .08, 1.3, .1, '#7a7a78'); }),
         // The porch: flat white roof with a red fascia, posts, the raised gable over the door.
         wallOf(P, 'front', 12, -2.6, 7.7, (g, f, x) => { g.box(f, 0, 2.4, f.L, .32, 0, 2.5, '#eceeec', 'METAL', { bottom: true }).quad(f, 0, 2.4, f.L, .13, .03, red); const a = x(2), b = x(6.4), m = (a + b) / 2;
@@ -217,9 +218,9 @@ P = lot(1158.67, -2796.04, 2.8156, 252.17, 252.17, 50);
 P = lot(1002.17, -2506.53, 1.5743, 254.6, 254.6, 40);
 picture(5744, 'North Washington Street', [1037.32, -2464.36], [], [
   [84190640, {
-    parts: [P(-4.5, 4.5, -9.9, 7.4, 2.65, 3.6, 'gable', 'v'), P(-4.4, 1.5, 7.3, 9.9, 2.6, 3.2, 'gable', 'v', { open: { postWidth: .14, colour: '#d9d4c6', between: 0, beam: .15 } })], style: { ...brick('#8d5747', '#8a6656', '#cbbfae'), condition: .25 },
-    fit: shell(254.7, [wallOf(P, 'front', 7.42, -4.5, 4.5, (g, f, x) => { g.quad(f, x(-1.4), 0, 1, 2.05, .04, '#3a302c').quad(f, x(1.2), .9, 1.6, 1.15, .04, '#3a302c'); }), wallOf(P, 'left', -4.52, -9.9, 7.4, (g, f, x) => { for (const v of [-6.5, -1.5, 4.5]) g.quad(f, x(v) - .6, .9, 1.2, 1.15, .04, '#3a302c'); }), wallOf(P, 'right', 4.52, 7.4, -9.9, (g, f, x) => { for (const v of [4.5, -4]) g.quad(f, x(v) - .6, .9, 1.2, 1.15, .04, '#3a302c'); })]),
-    planting: [...[.03, .16, .29, .42, .55, .68, .8].map((u, i) => shrub(u, 4.6, 3.5 + (i % 3) * .5, 'left', ['#6a7138', '#5b6a35', '#76763c'][i % 3], 2)), shrub(.95, 2.8, 2.7, 'front', '#4d6136', 3)],
+    parts: [P(-4.5, 4.5, -9.9, 7.4, 2.65, 3.6, 'gable', 'v'), P(-4.4, 1.5, 7.3, 9.9, 2.6, 3.2, 'gable', 'v', { open: { postWidth: .14, colour: '#d9d4c6', between: 0, beam: .15 } })], style: { ...brick('#8d5747', '#6f5b51', '#cbbfae'), condition: .25 },
+    fit: shell(254.7, [wallOf(P, 'front', 7.42, -4.5, 4.5, (g, f, x) => { g.quad(f, x(-1.4), 0, 1, 2.05, .04, '#3a302c').quad(f, x(1.2), .9, 1.6, 1.15, .04, '#3a302c'); }), wallOf(P, 'left', -4.52, -9.9, 7.4, (g, f, x) => { for (const v of [-6.5, -2.8, 4.5]) g.quad(f, x(v) - .6, .9, 1.2, 1.15, .04, '#3a302c'); g.quad(f, x(.5), 0, 1, 2.05, .04, '#3a302c'); }), wallOf(P, 'right', 4.52, 7.4, -9.9, (g, f, x) => { for (const v of [4.5, -4]) g.quad(f, x(v) - .6, .9, 1.2, 1.15, .04, '#3a302c'); })]),
+    planting: [...[.03, .16, .29, .42, .55, .68, .8, .92].map((u, i) => shrub(u, 4.6, 3.5 + (i % 3) * .5, 'left', ['#6a7138', '#5b6a35', '#76763c'][i % 3], 2)), shrub(.95, 2.8, 2.7, 'front', '#4d6136', 3)],
   }],
 ]);
 
@@ -312,7 +313,7 @@ picture(4763, 'Sunset Avenue', [-1103.01, 1141.4], [], [
     parts: [P(-8.8, 8.8, -5, 5, 2.85, 5, 'hip', 'u')], style: siding('#8d3b3b', '#6f5b52', '#6b4a42'),
     fit: { ...inside(base(1, '#e6e4dc', 'concrete')), ...shop, floor: 224.1, streetDetails: [
       wallOf(P, 'front', 5.02, -8.8, 8.8, (g, f, x) => { for (const [u, w] of [[-4.6, 1.5], [-.3, 1.5], [6, 1.8]]) win(g, f, x(u), w, .8, 1.2, '#5a3230', 'v'); win(g, f, x(2.6), 1, 1.1, .9, '#5a3230'); for (const u of [-5.2, .6]) g.quad(f, x(u), -.62, .9, .42, .04, '#4b4a47').quad(f, x(u) + .06, -.56, .78, .3, .05, pane(.25), 'GLASS'); }),
-      wallOf(P, 'left', -8.82, -5, 5, (g, f, x) => { win(g, f, x(-2.4), 1.2, .8, 1.2, '#5a3230'); win(g, f, x(2.2), 1.2, .8, 1.2, '#5a3230'); }), wallOf(P, 'right', 8.82, 5, -5, (g, f, x) => { win(g, f, x(2.4), 1.2, .8, 1.2, '#5a3230'); win(g, f, x(-2.4), 1.2, .8, 1.2, '#5a3230'); }),
+      wallOf(P, 'left', -8.82, -5, 5, (g, f, x) => { way(g, f, x(0), '#d9d3c6', '#6b4a42'); win(g, f, x(-2.7), 1.2, .8, 1.2, '#5a3230'); win(g, f, x(2.7), 1.2, .8, 1.2, '#5a3230'); }), wallOf(P, 'right', 8.82, 5, -5, (g, f, x) => { win(g, f, x(2.4), 1.2, .8, 1.2, '#5a3230'); win(g, f, x(-2.4), 1.2, .8, 1.2, '#5a3230'); }),
       wallOf(P, 'back', -5.02, 8.8, -8.8, (g, f, x) => { for (const u of [6, 1.8, -5.5]) win(g, f, x(u), 1.4, .8, 1.2, '#5a3230', 'v'); way(g, f, x(-1.6), '#d9d3c6', '#6b4a42'); }),
     ] },
   }],
@@ -347,7 +348,7 @@ P = lot(-884.16, 1430.65, 1.5708, 233.7, 233.7, 60);
 picture(5638, 'residential', [-800.88, 1428.5], [], [
   // Two-storey red house behind the white cottage, seen past its porch: dark red lap walls to a low-pitched grey-brown gable, white paired windows.
   [450539264, {
-    parts: [P(-8.8, 8.8, -8, 12.2, 5.4, 8.1, 'gable', 'v'), P(-5.6, 8.8, -12.2, -7.9, 2.5, 3.1, 'shed', 'u', { eaves: [2.5, 3.1] })], style: siding('#7f3639', '#69625d', '#5b2f2f'),
+    parts: [P(-8.8, 8.8, -8, 12.2, 5.4, 8.1, 'gable', 'v'), P(-5.6, 8.8, -12.2, -7.9, 2.5, 3.1, 'shed', 'u', { eaves: [2.5, 3.1] })], style: siding('#70323a', '#69625d', '#5b2f2f'),
     fit: shell(233.9, [
       wallOf(P, 'front', 12.22, -8.8, 8.8, (g, f, x) => { for (const u of [-6.2, 0, 6.2]) win(g, f, x(u), 1.8, 3.55, 1.25, white, 'v'); for (const u of [-6.2, 6.2]) win(g, f, x(u), 1.8, .9, 1.25, white, 'v'); way(g, f, x(0), '#e9e8e2', white); }),
       wallOf(P, 'right', 8.82, 12.2, -8, (g, f, x) => { for (const v of [8.5, 2, -4.5]) for (const y of [.9, 3.55]) win(g, f, x(v), 1.2, y, 1.25); }), wallOf(P, 'left', -8.82, -8, 12.2, (g, f, x) => { for (const v of [8.5, 2, -4.5]) for (const y of [.9, 3.55]) win(g, f, x(v), 1.2, y, 1.25); }),
