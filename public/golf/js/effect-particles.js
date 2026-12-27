@@ -593,7 +593,7 @@ export class EffectParticles {
     const veil = 1 - 0.75 * Math.max(0, Math.min(1, cloud));
     L.multiplyScalar(veil);
     u.uSunHigh.value.set(1, 0.45, 0.2).multiplyScalar(0.75 * low * veil);
-    const dim = (0.35 + 0.65 * lum) * (1 - 0.84 * night);
+    const dim = (0.35 + 0.65 * lum) * (1 - 0.44 * night); // at night rubber smoke is still a little paler than the road under it
     u.uSky.value.set(0.42, 0.45, 0.5).multiplyScalar(dim);
     u.uBounce.value.set(0.17, 0.155, 0.125).multiplyScalar(dim * (0.5 + 0.5 * veil));
     u.uLight.value = 1 - 0.68 * Math.max(0, Math.min(1, night));
