@@ -105,7 +105,8 @@ test('fences and walls stop a car or a person, and leave walks and drives open',
     for (let t = 0; t <= 1; t += .125) {
       const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
       // `lot`: round a paved yard the fence stands on its paving, well back from every road, so off walks and mouths of drives.
-      if (lot) for (const [dx, dz] of [[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]]) assert.notEqual(world.streetSurfaceAt(x + dx, z + dz), SURFACE.ROAD, `${photo} ${x},${z} at the road`);
+      if (lot === 'lot') for (const [dx, dz] of [[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]]) assert.notEqual(world.streetSurfaceAt(x + dx, z + dz), SURFACE.ROAD, `${photo} ${x},${z} at the road`);
+      else if (lot === 'edge') for (const d of [-.35, 0, .35]) assert.notEqual(world.streetSurfaceAt(x + d, z), SURFACE.ROAD, `${photo} ${x},${z} in the road`);
       else assert.ok(![SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(x, z)), `${photo} ${x},${z}`);
       assert.ok(!world.buildingAt(x, z), `${photo} ${x},${z}`);
     }

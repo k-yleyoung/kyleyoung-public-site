@@ -15,7 +15,8 @@ const WALL = 0.3;
 const SIGN = { 'two-hour': { sign: 'regulatory', text: ['2 HOUR', 'PARKING'] }, 'cross-traffic': { sign: 'regulatory', text: ['CROSS', 'TRAFFIC', 'DOES NOT', 'STOP'] } };
 
 const at = (x, z) => `${x.toFixed(2)},${z.toFixed(2)}`;
-const TALL = { '1103.35,1343.67': 12.4 }; // its wire crosses the bank of West Polk Street's railway bridge (street-bridges.js)
+// Metres of poles whose wires cross the banks of West Polk Street's railway bridge (street-bridges.js).
+const TALL = { '1104.15,1344.27': 12.4, '1036.08,1344.47': 12.6, '1003.38,1355.82': 12.2 };
 // A steady 0..1 for a spot: pole heights, tones and leans.
 function chance(x, z, k) {
   const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453;
