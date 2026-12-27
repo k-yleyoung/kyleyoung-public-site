@@ -22,7 +22,9 @@ export class EscapeRun {
       const d = Math.min(left, 1 / 120);
       this.elapsed += d;
       this.x += 7.7 * d;
-      this.v = Math.max(-7, Math.min(7, this.v + (boost ? 16 : -12) * d));
+      // quick to stop, gentle to start: short taps hold a height, a long press throws it up
+      const a = boost ? (this.v < 0 ? 34 : 15) : this.v > 0 ? -24 : -9;
+      this.v = Math.max(-6, Math.min(7.5, this.v + a * d));
       this.y += this.v * d;
       if (this.y < 1.2 || this.y > 20) {
         this.y = Math.max(1.2, Math.min(20, this.y));

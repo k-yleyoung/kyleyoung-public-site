@@ -139,7 +139,7 @@ const gardens = new Map([
       ...flank('left',[...row([.298,.452,.606],2.07,1.48,'#483735'),
         {kind:'hedge',u:.793,w:4.17,h:1.52,out:1.04,colour:'#354629'}])],
     lawn:[-588,-614.63,-534,-568],
-    trees:[[-572.83,-601.19,2.62,.89,.94,.78,72,1.18,'#789142']],
+    trees:[[-572.83,-601.19,2.62,.89,.94,.78,72,1.18,'#789142']], fit: { wallEaves: 'split', parts: sections(-2.4426, 232.73, [-563.95, -577.31, 12.8, 10.45, 5.6, 8.9, 'hip'], [-561.26, -581.72, 9.4, 12, 2.4, 6.9, 'gable', 'd'], [-570.32, -571.56, 5.8, 9.7, 2.6, 7.7], [-572.68, -570.19, 7.75, 9.35, 2.5, 6.4, 'gable', 'd'], [-568.73, -577.02, 4.4, 5.3, 5.6, 7.1, 'hip', 'd']) },
   }],
 ]);
 
@@ -179,7 +179,7 @@ export function fitBrokenArrowHomes(course) {
     if (camera) fitted = applyStreetFit(b,{...spec,streetReference:{street,camera,views}});
     else {
       if (b.fit?.match !== 'assessor-photos-and-open-aerial' || b.fit.gardenViews) return b;
-      fitted = {...b,fit:{...b.fit,outlineWalls:true,gardenViews:views,planting:spec.planting}};
+      fitted = {...b,fit:{...b.fit,outlineWalls:true,gardenViews:views,planting:spec.planting,...spec.fit}};
     }
     if (fitted === b) return b;
     lawns.push({bounds:spec.lawn,spacing:1.29});

@@ -29,6 +29,7 @@ import { hasCafe, WEBSTER_BAYS } from './webster-square.js';
 import { parkStreets } from './parked-streets.js';
 import { trafficLevel } from './town-clock.js';
 import { RiverAir } from './river-air.js';
+import { heliLean, heliLook } from './flight-camera.js';
 import { LakeTrip } from './lake-trip.js';
 import { TownLife } from './town-life.js';
 import { HomeLife } from './home-life.js';
@@ -668,6 +669,7 @@ export class Roam {
     intent = this.carTheft?.step(dt, intent) ?? intent; // car-theft-play.js: walk to the door, break in, hotwire, carjack
     intent = this.trains?.intercept(dt, intent) ?? intent; // train-roam.js: the locomotive's controls while in the cab
     this.roadSnow = snowCover(this.roadSnow, this.sky === 'snow' && this.player.mode !== 'golf', dt);
+    intent = this.flight?.runs?.step(dt, intent) ?? intent; // flight-runs-view.js: things to do in an aircraft, the helicopter or under a parachute
     if (this.flight?.active) return this.flight.step(dt, intent);
     if (this.flight?.chute?.active) return this.flight.chute.step(dt, intent);
     if (this.boat?.active) return this.boat.step(dt, intent);
@@ -2797,7 +2799,7 @@ export class Roam {
     }
     const w = this.loadout?.weapon;
     const aimZoom = aim && w ? (w === 'sniper' || w === 'hunting' ? -14 : w === 'rifle' || w === 'compact' || w === 'rimfire' || w === 'smg' ? -10 : -7) : seatAim ? -5 : 0;
-    const wide = (road?.wide ?? 0) + (kind === 'vehicle' && mine?.boosting ? 4 : 0) + (reduced ? 0 : onFoot?.wide ?? 0);
+    const wide = (road?.wide ?? 0) + (kind === 'vehicle' && mine?.boosting ? 4 : 0) + (reduced ? 0 : kind === 'heli' ? Math.min(11, Math.abs(mine.speed) * 0.17) : onFoot?.wide ?? 0);
     this.setRoamFov(lerp(this.camera.fov, this.baseFov + wide + aimZoom, 1 - Math.exp(-(aim || seatAim ? 9 : 5) * dt)));
     let want = onFoot ? onFoot.want : seatAim ? Math.min(this.zoom[kind], 3.0) : this.zoom[kind];
     let orbitPitch = c.pitch;
@@ -2808,7 +2810,8 @@ export class Roam {
       c.chaseTilt = lerp(c.chaseTilt ?? tilt, tilt, blend);
       want = c.chaseDistance + road.extension;
       orbitPitch = core.clampPitch(c.pitch + c.chaseTilt + road.tilt, -0.4, 1.35);
-    } else if (kind === 'interior') {
+    } else if (kind === 'heli') orbitPitch = core.clampPitch(c.pitch + heliLook(mine, c, dt), -0.4, 1.35); // flight-camera.js: down at the landing spot
+    else if (kind === 'interior') {
       const clear = interiorSightPitch(this.inside.layout, focus, c.yaw, c.pitch, want);
       // Clear the view immediately, then ease back to the player's selected angle.
       c.indoorPitch = c.fresh ? clear : Math.max(clear, (c.indoorPitch ?? clear) - 1.4*dt);
@@ -2851,6 +2854,7 @@ export class Roam {
       z += dz * clear / Math.abs(lead);
     }
     this.camera.lookAt(x, y, z);
+    if (kind === 'heli') heliLean(this.camera, mine, c, dt, reduced);
   }
 
   setRoamFov(fov) {

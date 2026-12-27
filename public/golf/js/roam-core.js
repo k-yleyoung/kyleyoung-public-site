@@ -375,6 +375,7 @@ export function heliControl(i) {
     pitch: clamp(i.forward, -1, 1),
     roll: clamp(i.roll, -1, 1),
     yaw: clamp(i.strafe, -1, 1),
+    assist: true, // vehicle.js ASSIST: it hovers when let go and sets down softly
   };
 }
 

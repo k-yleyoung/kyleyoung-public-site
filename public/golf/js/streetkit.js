@@ -530,7 +530,7 @@ export function planStreets(world, keyOf) {
           if (paving === SURFACE.ROAD || surveyed || paving === SURFACE.WATER || world.buildingAt?.(x, z)
             || (near && near.d < near.road.width / 2 + 0.25)) continue;
           nextLight = along + 35;
-          add({ type: 'light', x, z, heading: heading + Math.PI / 2, style: r.lightStyle });
+          if (!course.noLamps?.(x, z)) add({ type: 'light', x, z, heading: heading + Math.PI / 2, style: r.lightStyle });
         }
       }
     }

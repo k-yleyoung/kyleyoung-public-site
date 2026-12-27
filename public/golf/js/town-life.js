@@ -1091,6 +1091,7 @@ export class TownLife {
     const available = this.radioCar(v);
     if (this.hud.radioBtn.hidden === available) this.hud.radioBtn.hidden = !available;
     this.radio.sync(this.state.radio, available && audible);
+    if (available && audible) this.tapeView.nowPlaying();
   }
   input(dt, pad, edges, pressed) {
     if (pressed.has('KeyM') && this.r.player.mode !== 'golf' && !this.hud.overlayOpen && !this.r.paused) {
@@ -1101,6 +1102,8 @@ export class TownLife {
       this.tapeView.radioMenu();
       return true;
     }
+    const turn = pressed.has('BracketRight') || edges.has('right') ? 1 : pressed.has('BracketLeft') || edges.has('left') ? -1 : 0;
+    if (turn && !this.r.hud.overlayOpen && !this.r.phone?.isOpen && this.radioCar()) this.tapeView.tuneStep(turn);
     if (this.game) {
       if (!this.game.panel.isConnected) {
         this.game.dispose();

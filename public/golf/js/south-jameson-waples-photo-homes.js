@@ -146,8 +146,9 @@ sjwSurvey('1st Street', [-11.24, 2340.48], [
       sjwSash(.46, .85, null, .85, 1.25, 'back'), sjwSash(.81, .85, null, .85, 1.25, 'back'),
       { kind: 'gable-vent', face: 'right', u: .5, y: 3.85, w: .45, h: .3, colour: sjwWhite },
       sjwDrain(.02, 'back'), sjwStack([-24.0, 2320.5], 235.71, 6.1, .55, '#9a3b2c'),
-      sjwFence([[-32.21, 2331.63], [-26.98, 2331.49]], 1.15, '#b6b9b5', 'woven-wire'),
-      sjwFence([[-25.51, 2331.44], [-20.28, 2331.3], [-19.6, 2322.5]], 1.15, '#b6b9b5', 'woven-wire')],
+      // Round the corner from Walnut Street to the gate, and on to the drive (1238, 1240).
+      sjwFence([[-34.9, 2304], [-33.9, 2330.4], [-26.98, 2330.7]], 1.2, '#b6b9b5', 'woven-wire'),
+      sjwFence([[-25.51, 2330.7], [-18.8, 2330.5]], 1.2, '#b6b9b5', 'woven-wire')],
     entryWalk: sjwPave([[-26.34, 2327.87], [-26.24, 2331.47]], 1.0),
     planting: [sjwBush(.75, .9, .7, '#4c6633', 2.6)],
   }],

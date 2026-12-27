@@ -10,8 +10,9 @@ import { collisionBuildings } from '../../public/golf/js/simpson-pavilions.js';
 import { PHOTO_SOURCE } from '../../public/golf/js/street-photo-fixtures.js';
 import * as rows from '../../public/golf/js/street-photo-rows.js';
 import { PHOTO_BEDS, PHOTO_FLAGPOLES, PHOTO_SHEDS } from '../../public/golf/js/street-photo-sheds.js';
+import { isStreetYard, streetYardSolid } from '../../public/golf/js/street-photo-yard.js';
 import { buildStreetItems, planStreets, roadIndex } from '../../public/golf/js/streetkit.js';
-import { poleSpans, surveySamples } from '../../public/golf/js/utility-lines.js';
+import { poleAttachments, poleSpans, surveySamples } from '../../public/golf/js/utility-lines.js';
 import { CLEAR_VIEWS, UTILITY_SURVEY } from '../../public/golf/js/utility-survey.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
@@ -26,10 +27,13 @@ const where = i => `${i.type} ${i.photo} ${i.x},${i.z}`;
 const rowPoles = rows.PHOTO_POLES.flatMap(([, , , list]) => list);
 
 test('each row names a photo and stands on its own spot', () => {
-  const spots = [...rowPoles, ...rows.PHOTO_STOPS, ...rows.PHOTO_HYDRANTS, ...rows.PHOTO_MAILBOXES, ...rows.PHOTO_SIGNS, ...rows.PHOTO_HOOPS, ...rows.PHOTO_LAMPS];
+  const onPole = rows.PHOTO_SIGNS.filter(r => r[6] === 'pole');
+  const spots = [...rowPoles, ...rows.PHOTO_STOPS, ...rows.PHOTO_HYDRANTS, ...rows.PHOTO_MAILBOXES, ...rows.PHOTO_SIGNS.filter(r => r[6] !== 'pole'), ...rows.PHOTO_HOOPS, ...rows.PHOTO_LAMPS];
   assert.ok(rowPoles.length > 150);
   assert.equal(new Set(spots.map(([x, z]) => `${x},${z}`)).size, spots.length);
   for (const [x, z, photo] of spots) assert.ok(Number.isFinite(x) && Number.isFinite(z) && Number.isInteger(photo), `${x},${z}`);
+  // A sign bolted to a pole shares the pole's place.
+  for (const [x, z, photo] of onPole) assert.ok(items.some(i => (i.type === 'pole' || i.type === 'steel-pole') && Math.hypot(i.x - x, i.z - z) < .1), `sign ${photo} hangs on a pole`);
   // Most poles are seen; the rest fill gaps between them.
   assert.ok(rowPoles.filter(r => r[2] > 0).length > rowPoles.length * .6);
   assert.equal(poles.length, rowPoles.length);
@@ -38,16 +42,22 @@ test('each row names a photo and stands on its own spot', () => {
 test('poles, signs, hydrants and boxes stand on open verge, clear of road, walk, drive, wall and trunk', () => {
   for (const i of [...poles, ...small]) {
     if (i.type === 'light' && i.mount === 'pole') continue;
-    // Downtown the walk runs from the kerb to the walls: a lamp, stop sign or hydrant may stand on it, a pole not.
-    const walk = i.type !== 'pole' && i.x > 140 && i.x < 350 && i.z > 1620 && i.z < 1770;
-    assert.ok(world.streetSurfaceAt(i.x, i.z) === SURFACE.ROUGH || (walk && world.streetSurfaceAt(i.x, i.z) === SURFACE.PATH), where(i));
+    // A parking-lot lamp stands on the lot itself, everything else but a downtown lamp on grass.
+    // Downtown the street lamps stand on the walk, at its kerb, with room to pass between them and the wall.
+    const surface = world.streetSurfaceAt(i.x, i.z), ring = (r) => Array.from({ length: 16 }, (_, k) => [i.x + r * Math.cos(k * Math.PI / 8), i.z + r * Math.sin(k * Math.PI / 8)]);
+    if (i.type === 'light' && i.form !== 'lot' && surface === SURFACE.PATH) {
+      assert.ok(ring(2).some(p => world.streetSurfaceAt(...p) === SURFACE.ROAD), `${where(i)}: away from the kerb`);
+      assert.ok(ring(.35).every(p => world.streetSurfaceAt(...p) !== SURFACE.ROAD) && ring(1.1).every(p => !world.buildingAt(...p)), where(i));
+    } else if (['stop-fixture', 'hydrant'].includes(i.type) && i.x > 140 && i.x < 350 && i.z > 1620 && i.z < 1770) {
+      assert.ok([SURFACE.ROUGH, SURFACE.PATH].includes(surface), where(i)); // there the walk runs from the kerb to the walls
+    } else assert.equal(surface, i.form === 'lot' && surface === SURFACE.PATH ? SURFACE.PATH : SURFACE.ROUGH, where(i));
     assert.ok(!world.buildingAt(i.x, i.z), where(i));
     assert.equal(world.treesNear(i.x, i.z, i.type === 'pole' ? .9 : .5).length, 0, where(i));
     const hit = nearest(i.x, i.z, 16);
     assert.ok(!hit || hit.d >= hit.road.width / 2 + (i.type === 'pole' ? .9 : .3), where(i));
   }
   const things = items.filter(i => ['pole', 'steel-pole', 'light', 'hydrant', 'mailbox', 'stop', 'stop-fixture', 'road-sign', 'street-name', 'signal'].includes(i.type) && i.mount !== 'pole' && i.post !== 'pole');
-  for (const i of [...poles, ...small.filter(s => s.mount !== 'pole')]) {
+  for (const i of [...poles, ...small.filter(s => s.mount !== 'pole' && s.post !== 'pole')]) {
     for (const o of things) if (o !== i && Math.abs(o.x - i.x) < .8 && Math.hypot(o.x - i.x, o.z - i.z) < .8) assert.fail(`${where(i)} touches ${where(o)}`);
   }
 });
@@ -84,12 +94,14 @@ test('fences and walls stop a car or a person, and leave walks and drives open',
   const byId = new Map(world.course.buildings.map(b => [b.id, b]));
   const panels = items.filter(i => i.type === 'surveyed-yard' && i.feature.source === PHOTO_SOURCE);
   assert.ok(panels.length >= rows.PHOTO_FENCES.length);
-  for (const p of panels) assert.equal(fixtureType(p), 'fence');
-  for (const [list, open] of [[rows.PHOTO_FENCES, .6], [rows.PHOTO_WALLS, .6]]) for (const [id, photo, , , height, x0, z0, x1, z1] of list) {
+  for (const p of panels) assert.equal(fixtureType(p), p.feature.kind === 'board-fence' ? 'fence' : null);
+  for (const [list, open] of [[rows.PHOTO_FENCES, .6], [rows.PHOTO_WALLS, .6]]) for (const [id, photo, , , height, x0, z0, x1, z1, lot] of list) {
     assert.ok(byId.get(id)?.fit?.features?.some(f => f.photo === photo), `${photo} on ${id}`);
     for (let t = 0; t <= 1; t += .125) {
       const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
-      assert.ok(![SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(x, z)), `${photo} ${x},${z}`);
+      // `lot`: round a paved yard the fence stands on its paving, well back from every road, so off walks and mouths of drives.
+      if (lot) for (const [dx, dz] of [[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]]) assert.notEqual(world.streetSurfaceAt(x + dx, z + dz), SURFACE.ROAD, `${photo} ${x},${z} at the road`);
+      else assert.ok(![SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(x, z)), `${photo} ${x},${z}`);
       assert.ok(!world.buildingAt(x, z), `${photo} ${x},${z}`);
     }
     if (list === rows.PHOTO_WALLS && height < .35) continue;
@@ -102,7 +114,7 @@ test('fences and walls stop a car or a person, and leave walks and drives open',
 test('no planned pole is left where a photo shows a street without one', () => {
   const roads = drawnRoads(world.course), none = new Set(UTILITY_SURVEY.filter(r => r[4] === 'A' || r[4] === '0').map(r => r[0]));
   const planned = items.filter(i => i.type === 'pole' && i.source === 'utility-lines' && i.survey !== PHOTO_SOURCE);
-  assert.ok(planned.length > 600 && none.size > 200);
+  assert.ok(planned.length > 400 && none.size > 200); // fewer with each street whose poles are read from its photos
   const left = [];
   for (const s of surveySamples(roads, nearest)) if (none.has(s.photo) && s.road) {
     for (const p of planned) if (p.road === s.road.id && Math.hypot(p.x - s.x, p.z - s.z) < 24) left.push(`${s.photo} ${p.street} ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
@@ -127,6 +139,40 @@ test('poles of earlier runs stand where the nearer photo shows them, and not whe
     assert.ok(Math.hypot(tx - x, tz - z) < 25, `${photo} moves a pole along its own verge`);
     // (1.3 m: a pole steps back where the street's real width or line reaches it, roadside-posts.js)
     assert.ok(standing(tx, tz, 1.3).length > 0, `${photo} pole at ${tx},${tz}`);
+  }
+});
+
+test('no lamp is left where a photo shows none, and the photographed ones stand there instead', () => {
+  assert.ok(rows.PHOTO_NO_LAMPS.length > 40);
+  for (const [x, z, photo] of rows.PHOTO_NO_LAMPS) assert.ok(photo > 0 && !items.some(i => i.type === 'light' && Math.hypot(i.x - x, i.z - z) < .1), `${photo} ${x},${z}`);
+  // Around the courthouse square: globes on both sides of Washington, Locust and Webster Streets.
+  const globes = items.filter(i => i.type === 'light' && i.style === 'globe' && i.x > 120 && i.x < 270 && i.z > 1560 && i.z < 1830);
+  assert.ok(globes.length >= 16, `${globes.length} globe lamps`);
+});
+
+test('a corrected older pole has no second one read beside it', () => {
+  for (const [, , x, z, photo] of rows.PHOTO_MOVED) for (const p of poles) {
+    const dx = Math.abs(p.x - x), dz = Math.abs(p.z - z), along = Math.max(dx, dz), across = Math.min(dx, dz);
+    assert.ok(along >= 16 || across >= 4.5 || p.photo === photo, `${where(p)} beside the pole of ${photo} at ${x},${z}`);
+  }
+});
+
+test('transformers, tanks, benches, bins and flagpoles stand in the yard, block the way as they look, and leave walks and doors free', () => {
+  const solids = collisionBuildings(world.course.buildings), byId = new Map(world.course.buildings.map(b => [b.id, b]));
+  const kinds = new Set(rows.PHOTO_YARD.map(r => r[2]));
+  for (const kind of ['transformer', 'pedestal', 'tank', 'bench', 'planter', 'flagpole', 'cart']) assert.ok(kinds.has(kind), kind);
+  for (const [id, photo, kind, x, z, side, w, d, h] of rows.PHOTO_YARD) {
+    const at = `${kind} ${photo} ${x},${z}`, feature = byId.get(id)?.fit?.features?.find(f => f.photo === photo && f.c?.[0] === x && f.c[1] === z);
+    assert.ok(photo > 0 && feature, at);
+    assert.ok(items.some(i => kind === 'trampoline' ? i.type === 'fairview-yard-fixture' && i.kind === kind && i.x === x && i.z === z : i.type === 'surveyed-yard' && i.feature === feature), `${at} is drawn`);
+    assert.equal(world.streetSurfaceAt(x, z), SURFACE.ROUGH, at);
+    assert.ok(!world.buildingAt(x, z), at);
+    if (!isStreetYard(feature)) continue;
+    const outline = streetYardSolid(feature);
+    for (const [px, pz] of outline) assert.ok(![SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(px, pz)) && !world.buildingAt(px, pz), at);
+    assert.ok('NESW'.includes(side) && w < 9 && d <= 4 && h < 13, at);
+    const solid = solids.some(s => s.id === id && s.poly.length === outline.length && s.poly.every(([a, b], i) => Math.hypot(a - outline[i][0], b - outline[i][1]) < .01));
+    assert.equal(solid, h >= .35, `${at} solid`); // a car drives over a lower ring of stones
   }
 });
 
@@ -166,6 +212,24 @@ test('wires to and from the photographed poles hang clear of the ground and pass
     }
   }
   assert.deepEqual(low, []);
+});
+
+test('each photographed pole wears the top its photo shows: a crossarm, one wire on a pin, or a low pole', () => {
+  const at = new Map(poles.map(p => [`${p.x},${p.z}`, p])), n = { arm: 0, pin: 0, low: 0 };
+  for (const [street, , , list] of rows.PHOTO_POLES) for (const [x, z, photo, marks = ''] of list) {
+    const pole = at.get(`${x},${z}`);
+    assert.ok(pole, `${street} ${x},${z}`);
+    assert.match(marks, /^[pb]?t?l?$/, `${photo} ${x},${z}`);
+    if (marks.includes('b')) assert.ok(pole.profile === 'low' && pole.height >= 8 && pole.height <= 8.6, `${photo} ${x},${z}`);
+    else assert.ok(pole.height > 10 && (!marks.includes('p') || pole.profile === 'pin'), `${photo} ${x},${z}`);
+    assert.equal(!!pole.transformer, marks.includes('t'), `${photo} ${x},${z}`);
+    n[pole.profile]++;
+  }
+  assert.ok(n.low > 60 && n.pin > 300 && n.arm > 500, JSON.stringify(n));
+  // A low pole has its secondary and telephone line close under the top, and no neutral of its own.
+  const low = poles.find(p => p.profile === 'low'), a = poleAttachments(low, ground), y = ground(low.x, low.z);
+  assert.deepEqual(Object.keys(a).sort(), ['c', 'p0', 's']);
+  assert.ok(a.p0[1] > a.s[1] && a.s[1] > a.c[1] && a.c[1] - y > 5.8);
 });
 
 test('measured name posts replace the planner\'s corner', () => {

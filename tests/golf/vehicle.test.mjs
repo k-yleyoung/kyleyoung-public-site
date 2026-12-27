@@ -894,6 +894,33 @@ test('heli: building sides and tree crowns are solid; destroyed at zero health i
   assert.ok(Math.abs(dead.y - world.heightAt(dead.x, dead.z)) < 0.05, `fell to ${dead.y}`);
 });
 
+test('heli with the pilot assist: hovers where it is let go, turns in a bank, stops and sets down by itself', () => {
+  const world = flatOf(SURFACE.ROAD), ground = world.heightAt(0, 0), up = () => { const h = newHeli([0, 0], 0); h.y = ground + 60; h.rotor = 1; h.landed = false; return h; };
+  const fly = (h, seconds, input, each) => heliIn(world, Math.round(seconds * 60), { assist: true, ...input }, h, (r, t) => { if (h.z < -150) h.z += 250; if (h.x > 150) h.x -= 250; return each?.(r, t); });
+  const off = newHeli([0, 0], 0);
+  fly(off, 2.6, { lift: 1 });
+  assert.ok(off.y > ground + 1, `off the ground within 2.6 s: ${(off.y - ground).toFixed(1)}`);
+  const h = up();
+  fly(h, 2, { lift: 1 });
+  const y = h.y;
+  fly(h, 5, {});
+  assert.ok(h.y - y < 5 && Math.abs(h.vy) < 0.05, `keeps its height: ${(h.y - y).toFixed(1)} m further up`);
+  fly(h, 16, { pitch: 1 });
+  assert.ok(h.speed > 45, `fast after 16 s: ${h.speed}`);
+  fly(h, 1.2, { pitch: 1, yaw: 1 });
+  assert.ok(h.roll > 0.3, `leans into the turn: ${h.roll}`);
+  fly(h, 1.5, { pitch: 1 });
+  const course = Math.atan2(h.vx, -h.vz);
+  assert.ok(Math.abs(Math.atan2(Math.sin(course - h.heading), Math.cos(course - h.heading))) < 0.12, 'and goes where its nose points');
+  let t = 0;
+  fly(h, 14, {}, (r, s) => { t = s; return h.speed > 1; });
+  assert.ok(t < 9, `stands still after ${t.toFixed(1)} s`);
+  fly(h, 3, {});
+  assert.ok(h.speed < 0.1);
+  fly(h, 40, { lift: -1 }, () => !h.landed);
+  assert.ok(h.landed && h.health === VEHICLES.heli.health, `down held all the way is a soft landing: ${h.health}`);
+});
+
 test('heli: 6,000 random steps stay out of buildings, crowns, the ground and the void', () => {
   const { world, trees } = townWorld();
   const rng = seeded(4);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { SURFACE } from '../../public/golf/js/config.js';
+import { PAVED } from '../../public/golf/js/airport-ground-paved.js';
 import {
   APRONS, ARP, FAMILY_HANGAR, FAMILY_PLANE, FENCE, HOLDS, RUNWAY, STANDS, TERMINAL_CARS, TURF, runwayFrame, runwayLevel,
 } from '../../public/golf/js/airport-ground-layout.js';
@@ -281,4 +282,17 @@ test('fence, worn edges and fixtures are one draw each, cut to the part near the
   assert.ok(drawn(parts[2]) > 0, 'worn edge at the runway');
   look(px, pz, 900);
   for (const o of parts) assert.equal(drawn(o), 0, `${o.name} from 900 m up`);
+});
+
+test('the access road runs into the grey lot without a strip of grass between them', () => {
+  // The road's surveyed line (way 116656759) from where its gravel is drawn to the lot.
+  const lot = PAVED.find((p) => p.id === 'lot-grey').poly, inside = (x, z) => {
+    let c = false;
+    for (let i = 0, j = lot.length - 1; i < lot.length; j = i++) {
+      const [a, b] = lot[i], [u, v] = lot[j];
+      if ((b > z) !== (v > z) && x < ((u - a) * (z - b)) / (v - b) + a) c = !c;
+    }
+    return c;
+  };
+  for (let x = 5216; x <= 5230; x += 1) assert.ok(inside(x, 3562.3 - ((x - 5162.8) * 18) / 68), `paved at ${x}`);
 });

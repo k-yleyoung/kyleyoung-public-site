@@ -92,8 +92,8 @@ const DRAW_CELL = 512;
 // The entire road network shares its shader, not its visibility. Keep continuous world
 // coordinates, distances and paint across the culling cells; only the index batches change.
 // Farther than this from the camera a chunk draws its second index list: the same vertices, without the cross-sections
-// and columns that a straight line replaces to within FAR_BEND across and FAR_DIP up and down (a pixel is 30 cm there).
-const FAR_ROADS = 250;
+// and columns that a straight line replaces to within FAR_BEND across and FAR_DIP up and down (a pixel is 15 to 25 cm there).
+const FAR_ROADS = 160;
 const FAR_BEND = 0.1;
 const FAR_DIP = 0.07; // the height the road lies above the ground
 

@@ -38,9 +38,11 @@ export function fieldMove(f, d) {
 }
 /**
  * Height that a flight's altitude is added to: the ground under the wheels (groundAt, else the runway profile) while
- * rolling, easing to the FIELD datum by the time the plane is 78 m up.
+ * rolling, easing to the FIELD datum by the time the plane is 78 m up. A hand-flown aircraft in the air knows its own
+ * height above sea level (flight-model.js f.y).
  */
 export function fieldLevel(f, groundAt) {
+  if (f.y != null) return f.y - f.altitude;
   const ground = groundLevel(f.x, f.z, groundAt);
   return ground + (FIELD.y - ground) * smoothstep(f.altitude, 0, 78);
 }
