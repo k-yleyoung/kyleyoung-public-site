@@ -131,6 +131,31 @@ vec3 grade(vec3 colour, vec2 uv) {${GRADE_BODY
 export const GRAIN = Object.freeze({ day: .01, night: .022 });
 
 /**
+ * The look panel's settings (look-panel.js) ride on the weather as `look`: a number per effect, 1 as designed, 0 off.
+ * None, or an effect left out, changes nothing. This is the share of an effect to take away, for those that have no
+ * more than all of themselves (contact shading, sun shadow, shafts, wet reflections).
+ */
+export function lookCut(look, name) {
+  const value = look?.[name];
+  return value >= 0 && value < 1 ? 1 - value : value < 0 ? 1 : 0;
+}
+
+/** The camera settings with the panel's look applied (changes and returns `p`). */
+function lookTuned(p, look) {
+  const k = name => { const value = look[name]; return value >= 0 ? value : value < 0 ? 0 : 1; };
+  const exposure = k('exposure');
+  // The meter aims at (key / average)^.42, so the key takes the same factor as the exposure it aims for.
+  p.key *= Math.pow(exposure, 1 / .42); p.exposureMin *= exposure; p.exposureMax *= exposure; p.exposure *= exposure;
+  p.grade[0] *= k('saturation'); p.grade[1] *= k('contrast'); p.grade[2] *= k('vignette');
+  p.bloom[0] *= k('bloom');
+  p.lens[0] *= k('focus'); p.lens[1] *= k('motionBlur'); p.lens[3] *= look.taa === 0 ? 0 : k('sharpen');
+  p.tone[3] *= k('grain');
+  // Contact shading to take away, for the WebGL final pass (the WebGPU lighting pass has its own: city-lighting.js).
+  p.shadowTint[3] = lookCut(look, 'ao');
+  return p;
+}
+
+/**
  * Camera settings for the weather and the camera speed (m/s). `sunLight` is the sun's
  * colour relative to noon (uGfxSunLight), used for light shafts. `weather.grain` (0 to 1) and
  * `weather.grainSeed` (a frame count) ask for film grain; `focus.near` keeps the blur to what is nearer.
@@ -168,7 +193,7 @@ export function postParameters(weather = {}, settings = {}, speed = 0, sunLight 
   const s = sunLight ?? { x: 1, y: 1, z: 1 };
   const m = Math.max(s.x, s.y, s.z, 1e-3);
   const bias = DAY_GRADE.exposure;
-  return {
+  const p = {
     // Partial eye adaptation: night opens up a little, snow and glare close down. The
     // meter's goal is (key / average)^.42 within [min, max]; the day exposure scales all three.
     key: .165 * (1 - .3 * dark) * Math.pow(bias, 1 / .42),
@@ -189,6 +214,7 @@ export function postParameters(weather = {}, settings = {}, speed = 0, sunLight 
     taaBlend: .09,
     sunTint: { x: s.x / m, y: .79 * s.y / m, z: .53 * s.z / m },
   };
+  return weather.look ? lookTuned(p, weather.look) : p;
 }
 
 const toSrgb = c => (c <= .0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - .055);

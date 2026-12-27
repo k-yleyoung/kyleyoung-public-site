@@ -13,8 +13,7 @@ export const SPOTS = Object.freeze([
   { id: 'smith', name: 'Smith Street hill', at: [-96, 3260], clue: 'South side, a block below Frederick Street. The rise is gentle, so bring speed.' },
   { id: 'leeper', name: 'Leeper Street hill', at: [207, 2562], clue: 'South of downtown, a rise you only notice when you are late.' },
   { id: 'first-west', name: '1st Street rise', at: [141, 2338], clue: '1st Street looks flat all the way. It is not.' },
-  { id: 'clay', name: 'Clay Street hill', at: [-1288, 1863], clue: 'The far west end of Clay Street climbs twenty feet and falls away again.' },
-  { id: 'east-polk', name: 'East Polk Street brow', at: [1318, 1333], clue: 'East of the tracks, where Missouri Avenue meets East Polk Street.' },
+  { id: 'clay', name: 'Clay Street hill', at: [-1284, 1864], clue: 'The far west end of Clay Street climbs twenty feet and falls away again.' },
   { id: 'trenton', name: 'Trenton Road brow', at: [1716, 723], clue: 'The old road to Trenton goes over a brow just outside town.' },
   { id: 'expressway', name: 'Expressway crest', at: [2051, 3821], clue: 'Even the four-lane highway south-east of town has one, for the very fast.' },
 ]);

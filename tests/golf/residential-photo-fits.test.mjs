@@ -58,7 +58,7 @@ test('the new approaches stream concrete and gravel surfaces over the playable t
     const material = gravelIds.has(id) ? MAT.GRAVEL : MAT.DRIVE_SLAB;
     assert.ok(mesh.mat.length && mesh.mat.every(value => value === material), String(id));
   }
-  const kerbsAcrossGate = items.filter(item => item.type === 'kerb' && Math.abs(item.a[0] + 404.5) < 0.15
+  const kerbsAcrossGate = items.filter(item => item.type === 'kerb' && Math.abs(item.a[0] + 404.5) < 1.6
     && Math.min(item.a[1], item.b[1]) < 1482.4 && Math.max(item.a[1], item.b[1]) > 1482.4);
   assert.deepEqual(kerbsAcrossGate.map(item => item.sides), [[-1]]);
 });
@@ -68,7 +68,7 @@ test('Walnut separates the enclosed hip from the open porches and keeps its grav
   assert.equal(world.buildingAt(-73, 1393), house);
   assert.equal(world.buildingAt(-66, 1393), null);
   assert.equal(world.buildingAt(-83, 1393), null);
-  assert.equal(world.streetSurfaceAt(-50, 1401.3), SURFACE.ROAD);
+  assert.equal(world.streetSurfaceAt(-49, 1401.3), SURFACE.ROAD);
   // The driveway, frontage sidewalk and private walk join without a turf seam.
   const approach = [[-50.5, 1401.3], [-55.7, 1401.3], [-55.69, 1392.4], [-61.17, 1392.45]];
   for (let i = 1; i < approach.length; i++) {
@@ -134,7 +134,7 @@ test('Forest Drive puts the upper windows beneath the measured split-level roof 
     assert.deepEqual(report.warnings, []);
     assert.ok(report.bounds[4] > 234);
   }
-  assert.equal(world.streetSurfaceAt(-231, 870.7), SURFACE.ROAD);
+  assert.equal(world.streetSurfaceAt(-232, 870.7), SURFACE.ROAD);
   for (const x of [-226, -220, -216]) assert.equal(world.streetSurfaceAt(x, 870.7), SURFACE.PATH);
   assert.equal(house.driveway.material, 'asphalt');
 });

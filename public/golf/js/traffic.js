@@ -392,13 +392,15 @@ function smoothLine(pts) {
 
 /** Lateral offsets of a road's lanes for each direction, leftmost first (positive = right of travel). */
 function laneOffsets(road) {
+  // Surveyed lanes that do not lie evenly about the mapped line (street-lanes.js).
+  if (road.laneCentres) return [{ dir: 1, offsets: road.laneCentres.along }, { dir: -1, offsets: road.laneCentres.against }];
   const lanes = Math.max(1, road.lanes | 0);
   if (road.oneway) {
     return [{ dir: 1, offsets: Array.from({ length: lanes }, (_, k) => (k - (lanes - 1) / 2) * LANE_W) }];
   }
   const per = Math.max(1, Math.floor(lanes / 2));
   const wide = road.laneWidth ?? LANE_W; // surveyed lane widths (kerb-parking.js)
-  const base = (lanes <= 1 ? SERVICE_OFFSET : wide / 2) + (road.turnLane ? LANE_W / 2 : 0);
+  const base = (lanes <= 1 ? Math.min(SERVICE_OFFSET, Math.max(.5, (road.width ?? 9) / 2 - .95)) : wide / 2) + (road.turnLane ? LANE_W / 2 : 0);
   const offsets = Array.from({ length: per }, (_, k) => base + k * wide);
   return [{ dir: 1, offsets }, { dir: -1, offsets }];
 }
@@ -1694,6 +1696,9 @@ export class Traffic {
       return;
     }
   }
+
+  /** A player has just come from far away: fill the streets there in the next step. */
+  arrived() { this._spawnClock = SPAWN_EVERY; }
 
   /** In a populated room, refill along radiating streets instead of waiting for a car to cross the entire atlas. */
   _refillNear(players) {

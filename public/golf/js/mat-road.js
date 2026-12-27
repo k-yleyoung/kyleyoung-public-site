@@ -298,7 +298,7 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
     float cellM = floor(v / 47.0);
     vec2 mh = vec2(matHash(vec2(cellM, 21.0 + floor(hw * 4.0))), matHash(vec2(cellM, 22.0)));
     if (mh.x < 0.55) {
-      float mx = hw < 5.2 ? (mh.y - 0.5) * 0.9 : (mh.y < 0.5 ? -1.0 : 1.0) * laneC;
+      float mx = hw < 5.2 ? (mh.y - 0.5) * 0.9 : (mh.y < 0.5 ? -1.0 : 1.0) * (fract(mh.y * 8.0) < 0.5 ? 1.75 : 5.25); // one lane of a wide street, not all of them
       matManhole(col, vec2(x - mx, v - (cellM + 0.3 + 0.4 * mh.y) * 47.0), fw, cellM);
     }
     float cellG = floor(v / 63.0);

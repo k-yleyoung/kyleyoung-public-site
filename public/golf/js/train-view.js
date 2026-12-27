@@ -7,7 +7,7 @@ import {
   cabInteriorGeometry,
 } from './train-geometry.js';
 import { CAR } from './train-consist.js';
-import { liveryAtlas, wearOf, markSpot, locoPlate, ATLAS, SKIN_W, SKIN_H, SKIN_COLS, MARK_W, MARK_H, MARK_COLS, MARK_TOP } from './train-livery.js';
+import { liveryAtlas, liveryPieces, wearOf, markSpot, locoPlate, ATLAS, SKIN_W, SKIN_H, SKIN_COLS, MARK_W, MARK_H, MARK_COLS, MARK_TOP } from './train-livery.js';
 
 const NEAR = 160; // full detail: trucks, wheels, couplers
 const FAR = 1700; // beyond this nothing is drawn
@@ -313,14 +313,14 @@ const variantOf = (car) => car.type === 'gondola' && car.load ? `gondola-${car.l
 const FAR_CAP = { loco: 12, hopper: 130, boxcar: 110, tank: 100, well: 50, autorack: 50, gondola: 60, 'gondola-scrap': 50, 'gondola-coil': 50 };
 
 export class TrainView {
-  constructor(scene) {
+  /** `addPicture` (worldview.js) takes the liveries' picture up; cars are plain without it. */
+  constructor(scene, addPicture = null) {
     this.scene = scene;
+    this.addPicture = addPicture;
     this.material = trainMaterial();
-    let atlas = null;
-    try { atlas = liveryAtlas(); } catch (err) { console.warn('Train liveries are plain:', err); }
-    this.atlas = atlas;
-    this.skinned = atlas ? skinMaterial(atlas) : this.material;
-    const shared = (cap, geometry, opts) => new Batch(scene, geometry, opts?.skin && atlas ? this.skinned : this.material, cap, opts);
+    this.atlas = liveryAtlas();
+    this.skinned = skinMaterial(this.atlas);
+    const shared = (cap, geometry, opts) => new Batch(scene, geometry, opts?.skin ? this.skinned : this.material, cap, opts);
     this.bodies = new Map();
     for (const v of VARIANTS) {
       this.bodies.set(v, [
@@ -384,6 +384,10 @@ export class TrainView {
       const x = body.x[i], y = body.y[i], z = body.z[i];
       const d = Math.hypot(x - cam.x, y - cam.y, z - cam.z);
       this.stats.cars++;
+      if (this.addPicture && d < FAR + 150) { // the liveries, before the first train is in view
+        this.addPicture(this.atlas, liveryPieces(), d);
+        this.addPicture = null;
+      }
       if (d > FAR + car.length) continue;
       this.sphere.center.set(x, y + 2.4, z);
       this.sphere.radius = car.length / 2 + 2;
@@ -542,6 +546,6 @@ export class TrainView {
     for (const b of this.beams) b.dispose();
     this.material.dispose();
     if (this.skinned !== this.material) this.skinned.dispose();
-    this.atlas?.dispose();
+    this.atlas.dispose();
   }
 }

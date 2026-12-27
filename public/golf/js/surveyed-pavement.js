@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { MAT } from './houses.js';
 import { finish } from './stream-work.js';
 import { broadPavingSteps } from './paving-mesh.js';
+import { pointInPolygon } from './world.js';
+import { LINE_GROUND, paintedLine, stripeOf } from './painted-lines.js';
 
 const SURFACES = {
   asphalt: { tint: '#717277', mat: MAT.ASPHALT, lift: 0.064, paving: true },
@@ -21,13 +23,21 @@ const INSIDE = [[1 / 3, 1 / 3, 1 / 3], [2 / 3, 1 / 6, 1 / 6], [1 / 6, 2 / 3, 1 /
 export function planSurveyedPavement(course, add) {
   const validRing = ring => Array.isArray(ring) && ring.length >= 3
     && ring.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
-  for (const row of course.features?.surveyedPavement ?? []) {
+  const rows = course.features?.surveyedPavement ?? [];
+  // What a stall line is painted on: the surveyed slab around it, or the lot as the ground draws it.
+  const slabs = rows.filter(row => (row.material === 'asphalt' || row.material === 'concrete') && validRing(row.poly));
+  const boxes = slabs.map(({ poly }) => [Math.min(...poly.map(p => p[0])), Math.min(...poly.map(p => p[1])), Math.max(...poly.map(p => p[0])), Math.max(...poly.map(p => p[1]))]);
+  const groundUnder = (x, z) => {
+    const i = slabs.findIndex((slab, k) => x > boxes[k][0] && z > boxes[k][1] && x < boxes[k][2] && z < boxes[k][3] && pointInPolygon(x, z, slab.poly));
+    return i < 0 ? LINE_GROUND.lot : LINE_GROUND[slabs[i].material];
+  };
+  for (const row of rows) {
     const style = SURFACES[row.material];
     if (!style || !validRing(row.poly) || (row.holes && (!Array.isArray(row.holes) || !row.holes.every(validRing)))) continue;
     const count = row.poly.length;
     const x = row.poly.reduce((sum, p) => sum + p[0], 0) / count;
     const z = row.poly.reduce((sum, p) => sum + p[1], 0) / count;
-    add({ ...row, type: 'surveyed-pavement', x, z, paving: style.paving });
+    add({ ...row, type: 'surveyed-pavement', x, z, paving: style.paving, ...(row.material === 'stall-paint' ? { ground: groundUnder(x, z) } : {}) });
   }
 }
 
@@ -41,6 +51,11 @@ export function* pavementSteps(buf, world, item) {
   const style = SURFACES[item.material];
   const lift = item.lift ?? style.lift;
   const colour = new THREE.Color(item.colour ?? style.tint).toArray();
+  const stripe = item.material === 'stall-paint' && !item.holes?.length && stripeOf(item.poly);
+  if (stripe) {
+    paintedLine(buf, (x, z) => world.heightAt(x, z), stripe.a, stripe.b, stripe.half, lift, colour, style.mat, item.ground ?? LINE_GROUND.lot);
+    return;
+  }
   if (item.venueLot && item.driveable || item.broad) {
     const edge = colour.map(c => c * 0.8);
     yield* broadPavingSteps((points, uvs, down) => buf.face(points, down ? edge : colour, style.mat, uvs), world, item.poly, item.holes ?? [], lift);
@@ -89,7 +104,7 @@ export function* pavementSteps(buf, world, item) {
       }
       if (++pieces % 250 === 0) yield;
       if (!splitAB && !splitBC && !splitCA) {
-        buf.face([at(a), at(c), at(b)], colour, style.mat, [a, c, b]);
+        buf.face([at(a), at(c), at(b)], colour, style.mat, style.mat === MAT.PARKING_PAINT ? undefined : [a, c, b]);
         continue;
       }
       if (splitBC > splitAB && splitBC >= splitCA) [a, b, c] = [b, c, a];

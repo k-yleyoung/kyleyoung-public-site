@@ -4,6 +4,7 @@ import { MAT } from './houses.js';
 import { SURFACE } from './config.js';
 import { PARAPET_WIDTH } from './bridge.js';
 import { corporateTrackBed } from './outer-roadside-survey.js';
+import { drawRail } from './bridge-rails.js';
 import { railBed } from './train-corridor.js'; // trains agent: one rail bed for the drawing and the trains
 
 const colour = (hex) => new Color(hex).toArray();
@@ -78,7 +79,8 @@ export function planRailDistrict(world, add) {
   }
   for (const bridge of world.course.drivableBridges ?? []) {
     const height = (x, z) => world.roadHeightAt(x, z, bridge.road);
-    const length = runs([bridge.a, bridge.b], (buf, a, b) => drawOverpass(buf, a, b, bridge.half, height));
+    const length = Math.hypot(bridge.b[0] - bridge.a[0], bridge.b[1] - bridge.a[1]);
+    runs([bridge.a, bridge.b], (buf, a, b) => drawOverpass(buf, a, b, bridge, length, height));
     for (const t of bridge.piers ?? [.14, .86]) {
       const [a, b] = [bridge.a, bridge.b];
       const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
@@ -141,10 +143,13 @@ function drawTrack(buf, world, a, b, height, bridge, bed) {
   }
 }
 
-function drawOverpass(buf, a, b, half, height) {
+function drawOverpass(buf, a, b, bridge, length, height) {
+  const { half, rail = 'parapet', fence } = bridge;
   const deck = ribbon(buf, a, b, -half, half, height, -.035, CONCRETE, MAT.CONCRETE);
   sides(buf, deck, .82, FASCIA, MAT.CONCRETE, true);
   for (const edge of [-1, 1]) {
+    if (rail !== 'parapet' || fence === edge) drawRail(buf, a, b, bridge, edge, length, height); // bridge-rails.js
+    if (rail !== 'parapet') continue;
     const left = edge < 0 ? -half : half - PARAPET_WIDTH;
     const top = ribbon(buf, a, b, left, left + PARAPET_WIDTH, height, .91, CONCRETE, MAT.CONCRETE);
     sides(buf, top, .98, FASCIA, MAT.CONCRETE);

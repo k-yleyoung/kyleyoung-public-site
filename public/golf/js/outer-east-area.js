@@ -5,6 +5,7 @@ import { withOuterEastPhotoFits } from './outer-east-photo-fits.js';
 import { withCorporateDrivePhotoFits } from './corporate-drive-photo-fits.js';
 import { withOuterRoadsideSurvey, withOuterRoadsideTrees } from './outer-roadside-survey.js';
 import { withHighviewMilwaukee, withHighviewMilwaukeeSurface } from './highview-milwaukee.js';
+import { copyRaised, lowestSample } from './height-grid.js';
 
 export { OUTER_EAST } from './map-files.js';
 
@@ -41,8 +42,7 @@ export function mergeOuterEastArea(course, heights, surface, trees, source, elev
   }
 
   const { min, scale } = course.height;
-  let lowest = Infinity;
-  for (const sample of elevation) lowest = Math.min(lowest, sample);
+  const lowest = lowestSample(elevation);
   const shift = Math.max(0, Math.ceil((min - localHeight.min - localHeight.scale * lowest) / scale));
   const datum = min - shift * scale;
   const heightGrid = { ...oldHeight, w: oldHeight.w + heightColumns };
@@ -51,16 +51,13 @@ export function mergeOuterEastArea(course, heights, surface, trees, source, elev
     if (value < 0 || value > 65535) throw new Error('Outer eastern elevation exceeds the atlas height range');
     nextHeights[i] = value;
   };
-  for (let i = 0; i < heightGrid.offset; i++) writeHeight(i, heights[i] + shift);
+  const raised = (start, count, at) => copyRaised(heights, start, count, shift, nextHeights, at, 'Outer eastern elevation exceeds the atlas height range');
+  raised(0, heightGrid.offset, 0);
   for (let row = 0; row < heightGrid.h; row++) {
     const from = oldHeight.offset + row * oldHeight.w;
     const to = heightGrid.offset + row * heightGrid.w;
     const rowEnd = to + oldHeight.w;
-    if (shift) {
-      for (let col = 0; col < oldHeight.w; col++) writeHeight(to + col, heights[from + col] + shift);
-    } else {
-      nextHeights.set(heights.subarray(from, from + oldHeight.w), to);
-    }
+    raised(from, oldHeight.w, to);
     const localRow = row - firstHeight;
     const edgeSample = heights[from + oldHeight.w - 1];
     if (localRow < 0 || localRow >= localHeight.h) {

@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { crownColour, readCrown, treeRandom } from './tree-foliage.js';
 import { crownStart, grownTree, residentialCrownLookup } from './residential-photo-trees.js';
+import { treeHome } from './tree-steps.js';
 import { SPECIES, BARK_STYLES, placeGrid, speciesFor, speciesHints, hintKey } from './veg-species.js';
 import { speciesTemplates, trunkGeometry, makeLeafDetailTexture, makeBarkTexture, shadowLeafData, ATLAS_SIZE } from './veg-tree-models.js';
 import { impostorGeometry, paintAtlases } from './veg-tree-impostors.js';
@@ -59,14 +60,14 @@ export function crownFoot(species, h, fit = null, vary = 1) {
 /** Species, crown and trunk for one record. Shared with the canopy shade bake and tests. */
 export function treeResolver(world) {
   const lookup = residentialCrownLookup(world.course);
-  const hints = speciesHints(world.course);
+  const hints = speciesHints(world.course), home = treeHome(world.course);
   const place = placeGrid(world.course, world.bounds);
   const sourceId = (i) => world.treeSourceIds?.[i] ?? i;
   const resolve = (i) => {
     const t = world.trees;
     const x = t[i * 5], z = t[i * 5 + 1], h = t[i * 5 + 2], cr = t[i * 5 + 3], kind = t[i * 5 + 4];
     const fit = lookup?.(x, z, h, cr, kind) ?? null;
-    const species = speciesFor(sourceId(i), h, cr, kind > 0.5, place(x, z), fit, hints.get(hintKey(x, z)));
+    const species = speciesFor(sourceId(i), h, cr, kind > 0.5, place(x, z), fit, hints.get(hintKey(...home(x, z))));
     return { x, z, h, cr, kind, fit, species };
   };
   resolve.place = place;
