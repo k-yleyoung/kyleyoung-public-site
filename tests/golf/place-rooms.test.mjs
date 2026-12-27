@@ -83,6 +83,33 @@ test('a motel has a desk, keys, breakfast and guest rooms that can all be walked
   }
 });
 
+/** Where somebody of the player's size gets to from the front door. */
+function walked(l) {
+  const env = interiorEnv(l), step = 0.2, seen = new Set(), queue = [[0, 0]], at = (i, j) => [l.entry[0] + i * step, l.entry[1] + j * step];
+  while (queue.length) { const [i, j] = queue.pop(), k = i * 1000 + j; if (seen.has(k) || Math.abs(i) > 240 || Math.abs(j) > 240 || env.blocked(...at(i, j), 0.3)) continue; seen.add(k); queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); }
+  return [...seen].map((k) => { const i = Math.round(k / 1000); return at(i, k - i * 1000); });
+}
+/** Doors with one side nobody gets to, rooms nobody gets into and beds nobody gets to. */
+function shutOff(l) {
+  const spots = walked(l), near = (x, z, a, b = a) => spots.some(([u, v]) => Math.abs(u - x) < a && Math.abs(v - z) < b), out = [];
+  for (const d of l.doors) if (!d.exit) for (const s of [-0.55, 0.55]) if (!near(d.x + Math.sin(d.heading) * s, d.z - Math.cos(d.heading) * s, 0.3)) out.push(`a door at ${d.x.toFixed(1)}, ${d.z.toFixed(1)}`);
+  for (const r of l.rooms) if (!near(r.x, r.z, r.w / 2 - 0.55, r.d / 2 - 0.55)) out.push(`the ${r.use ?? r.name}, ${r.w.toFixed(1)} x ${r.d.toFixed(1)} m`);
+  for (const p of l.props) if (p.kind === 'bed' && !near(p.x, p.z, p.w / 2 + 0.75, p.d / 2 + 0.75)) out.push(`a bed at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+  return out;
+}
+
+test('every room of every inn, hotel and care home can be walked into from the corridor', () => {
+  const stays = rooms.filter(({ l }) => ['motel', 'hotel', 'care'].includes(l.place.key));
+  assert.ok(stays.length >= 6, `${stays.length} places to stay`);
+  for (const { b, l } of stays) assert.deepEqual(shutOff(l), [], `${b.venueName ?? b.name ?? b.id}`);
+  // And of any other size and shape one could have, with the door anywhere along the front.
+  for (const placeKind of ['motel', 'care']) for (let w = 16; w <= 32; w += 1.7) for (let d = 12; d <= 32; d += 2.3) {
+    const u = 0.15 + ((w * 7 + d * 3) % 7) * 0.115, b = { id: Math.round(w * 100 + d), kind: 'commercial', placeKind, height: 5, poly: [[0, 0], [w, 0], [w, d], [0, d]], door: [w * u, d + 0.8, 0] }, l = layoutFor(b, b.id);
+    assert.equal(l.place.key, placeKind);
+    assert.deepEqual(shutOff(l), [], `${placeKind} of ${w.toFixed(1)} x ${d.toFixed(1)} m, door at ${u.toFixed(2)}`);
+  }
+});
+
 test('the steakhouse has its bar under the elk, clear of the kitchen door', () => {
   const { l } = rooms.find(({ b }) => b.id === 6309284), looks = l.props.map((p) => p.look);
   for (const look of ['elk-bar', 'pub-bar', 'half-wall', 'booth', 'four-top']) assert.ok(looks.includes(look), look);
