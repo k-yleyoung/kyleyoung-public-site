@@ -14,11 +14,14 @@ import city
 CAM, REACH, GREEN = 2.5, 24, .05            # camera height, how far a photo is believed, excess green of a blade of grass
 LANE, LOOK = .3, .8                         # share of green points from which a lane is verge, and any other piece is worth a look
 HOMES = ('house', 'garage', 'carport', 'shed')
+# The photos' positions lie .8 m too far west and .6 m too far north of the aerial: 503 walks seen clearly in both, the same in
+# every part of town, for old and new pictures alike (quartiles .2 m either way). Paving follows the aerial, so the cameras move.
+FRAME = (.8, .6)
 def photos(index):
     out = []
     for n, p in json.load(open(index)).items():
         if p.get('x') is None or p.get('heading') is None or abs(p.get('pitch') or 0) > 12: continue
-        out.append(dict(n=n, x=p['x'], z=p['z'], h=math.radians(p['heading']), fov=p.get('fov') or 60, pitch=p.get('pitch') or 0, vw=p.get('vw') or 2960, vh=p.get('vh') or 1418, path=p['path'], crop=p.get('crop')))
+        out.append(dict(n=n, x=p['x'] + FRAME[0], z=p['z'] + FRAME[1], h=math.radians(p['heading']), fov=p.get('fov') or 60, pitch=p.get('pitch') or 0, vw=p.get('vw') or 2960, vh=p.get('vh') or 1418, path=p['path'], crop=p.get('crop')))
     return out
 _high = None
 def ground(q):

@@ -1,6 +1,6 @@
 // Drives and walks for the houses whose own no picture shows: where the ground leaves room, on the best evidence there is,
 // until as many houses have one as in the street photos.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { M, W, median, resample, TOWN, leafOff, tileAt } from './base.mjs';
 import { inside, nearestBuilding, buildingAt, P, L, S } from './geo.mjs';
 import { strip } from './strip.mjs';
@@ -32,7 +32,7 @@ export function likely(out, { clearStrip, per, tick, shadeC, taken, walked }) {
   const roads = M.roads.filter(r => !r.bridge && (TOWN.has(r.kind) || r.kind === 'service')); const R = new Map(); roads.forEach(r => { for (const p of resample(r.pts, 2)) { const k = K(p.x, p.z); if (!R.has(k)) R.set(k, []); R.get(k).push([p, r]); } });
   const street = (x, z, main) => { let best = null, bd = 48; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) for (const [p, r] of R.get(K(x + i * 12, z + j * 12)) ?? []) { if (main && r.kind === 'service') continue; const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = [p, r]; } } return best; };
   const houses = M.buildings.filter(b => b.kind === 'house' && !/apartment/i.test(b.name ?? '')), wants = []; let have = 0;
-  const add = (b, c, ev) => { out.drives.push({ ...c, id: b.id, mat: 'concrete', shade: 1, likely: ev < SHOWN, ev: +ev.toFixed(2) }); put(strip(c.path, c.widths)); taken.set(b.id, 1); have++; };
+  const add = (b, c, ev, some) => { out.drives.push({ ...c, ...(some ? { some } : {}), id: b.id, mat: 'concrete', shade: 1, likely: ev < SHOWN, ev: +ev.toFixed(2) }); put(strip(c.path, c.widths)); taken.set(b.id, 1); have++; };
   for (const b of houses) { if (b.drives || taken.has(b.id)) { have++; continue; }
     const y = yards.get(b.id); if (y?.apron) { const c = line({ ...y.garage, width: y.apron.width }, y.apron.end); if (per(c.path) > 3 && c.widths[0] <= 13) { const s = share(c.path); if (s.have > .5) { have++; tick('apron already paved'); continue; } add(b, c, s.ev); tick('garage apron'); continue; } }
     if (y?.lane) { have++; tick('side garage lane, drawn with the house'); continue; }
@@ -51,7 +51,12 @@ export function likely(out, { clearStrip, per, tick, shadeC, taken, walked }) {
     if (paved) { have++; tick('paved beside already'); continue; } if (best) options.push(best); else tick('no room for a drive'); }
   // the clearest first; a sunny open lawn in the leaf-off picture is not a drive
   const target = Math.round(houses.length * DRIVE_SHARE); options.sort((a, b) => b.score - a.score); let n = 0;
-  for (const o of options) { if (o.m.ev < SHOWN) continue; if (share(o.c.path).have > .3) continue; add(o.b, o.c, o.m.ev); n++; tick('drive on some evidence'); }
+  const settled = existsSync(`${W}/settled.json`) ? JSON.parse(readFileSync(`${W}/settled.json`)) : {}; // settle.py: where the photos and the picture have it
+  for (const o of options) { if (o.m.ev < SHOWN) continue; const s = settled[o.b.id]; let c = o.c;
+    if (s?.what === 'none') { taken.set(o.b.id, 1); tick('no drive where one seemed to be'); continue; }
+    if (s) c = clearStrip(s.path, [s.width, s.width], s.what === 'walk' ? .8 : 2.1); if (!c || share(c.path).have > .3) continue;
+    if (s?.what === 'walk') { taken.set(o.b.id, 1); if (!o.b.walks && !walked.has(o.b.id)) { walked.add(o.b.id); out.walks.push({ ...c, id: o.b.id }); put(strip(c.path, c.widths)); tick('seeming drive is a front walk'); } continue; }
+    add(o.b, c, o.m.ev, true); n++; tick(s ? 'drive settled by photo or picture' : 'drive on some evidence'); }
   const rest = options.filter(o => !taken.has(o.b.id) && !o.b.seen && !o.b.fit && // a photo of the house that shows no drive settles it
     !(o.off && o.m.ev < .12 && o.m.dim < .25)); rest.sort((a, b) => hash(a.b.id) - hash(b.b.id));
   for (const o of rest) { if (have >= target) break; if (share(o.c.path).have > .3) continue; add(o.b, o.c, o.m.ev); tick('likely drive'); }

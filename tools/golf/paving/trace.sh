@@ -6,6 +6,8 @@
 # 3. strips.mjs, lots.mjs    parking lanes, walks and drives along the streets; lots and yards everywhere else
 # 4. pick.mjs, pack.mjs      drops what the aerial does not bear out, adds the hand rows (hand.mjs), trims every piece clear
 #                            of roads, walls and trees, and gives the houses no photo shows a likely drive (likely.mjs)
+#    drivewidth.py             the drives as wide as the picture shows them
+#    settle.py                 the drives laid on some evidence: where photos and picture have them, or out (needs PHOTO_INDEX)
 #    sidewalk.py, lanewalk.py  pale lines along the streets that no row has yet
 #    kerbside.py, refine.py    each sidewalk where the aerial shows it, as wide as it is, none where there is none (hand-walks.json)
 #    parts.py                  proposes walks that show only in stretches, to be looked at (hand-walks.json, "seen")
@@ -26,8 +28,8 @@ printf "export const PAVING_TREES = '';\nexport const PAVING_ROWS = '';\n" > "$P
 rm -f "$PAVING_DIR"/before/s*.bin "$PAVING_DIR"/after/s*.bin
 for step in export yards; do TOWN="$PAVING_DIR/town" world $step.mjs "$PAVING_DIR/before"; done
 if [ "$1" = classify ]; then (cd "$HERE" && python3 classify.py && python3 classify2.py && python3 apply2.py && python3 lum.py); fi
-node "$HERE/strips.mjs"; node "$HERE/lots.mjs"; node "$HERE/pick.mjs"
-cp "$PAVING_DIR/before/keep.json" "$PAVING_DIR/before/tidy.json"; node "$HERE/pack.mjs"
+node "$HERE/strips.mjs"; (cd "$HERE" && python3 drivewidth.py); node "$HERE/lots.mjs"; node "$HERE/pick.mjs"
+cp "$PAVING_DIR/before/keep.json" "$PAVING_DIR/before/tidy.json"; rm -f "$PAVING_DIR/before/settled.json"; node "$HERE/pack.mjs"; (cd "$HERE" && python3 settle.py)
 (cd "$HERE" && for step in sidewalk lanewalk kerbside refine join tidy; do python3 $step.py; done); node "$HERE/pack.mjs"; (cd "$HERE" && python3 shade.py && python3 photocheck.py)
 world encode.mjs
 world audit.mjs; world export.mjs "$PAVING_DIR/after"; python3 "$HERE/share.py"
