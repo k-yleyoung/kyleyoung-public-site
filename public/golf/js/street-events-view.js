@@ -139,9 +139,9 @@ class Stage {
 
   /** The nearest street's middle there, which way it runs and how far its right edge is. */
   street(x, z) {
-    const at = cityStreets(this.r.world).snap([x, z]);
+    const at = cityStreets(this.r.world.course).snap([x, z]);
     if (!at) return null;
-    const { segment, t } = at, nav = cityStreets(this.r.world), a = nav.nodes[segment.a], b = nav.nodes[segment.b];
+    const { segment, t } = at, nav = cityStreets(this.r.world.course), a = nav.nodes[segment.a], b = nav.nodes[segment.b];
     const k = segment.oneWay || this.rng() < 0.5 ? 1 : -1, tx = (b[0] - a[0]) / segment.len * k, tz = (b[1] - a[1]) / segment.len * k;
     let edge = 0;
     while (edge < 9 && this.r.world.streetSurfaceAt(at.pos[0] - tz * (edge + 0.25), at.pos[1] + tx * (edge + 0.25)) === SURFACE.ROAD) edge += 0.25;
@@ -204,7 +204,7 @@ class Stage {
 
   /** Where a passenger wants to go: {name, pos, y, x, z, distance}. */
   destination(kind, from) {
-    const { r } = this, nav = cityStreets(r.world);
+    const { r } = this, nav = cityStreets(r.world.course);
     const there = (name, [x, z], min, max) => {
       const way = nav.between(from.stop, [x, z]);
       return way && way.streetDistance > min && way.streetDistance < max ? { name, pos: [x, z], x, z, y: r.world.heightAt(x, z), distance: way.streetDistance } : null;
@@ -301,7 +301,7 @@ class Stage {
 
   /** A line along the streets for a car to follow, laid a little each step: `back` metres of way before (x, z), then `on` metres ahead. */
   line(x, z, heading, back, on, turn) {
-    const { r, rng } = this, nav = cityStreets(r.world), opts = { turn, rng, against: back > 0 };
+    const { r, rng } = this, nav = cityStreets(r.world.course), opts = { turn, rng, against: back > 0 };
     const ahead = nav.ahead(x, z, heading, on, opts), behind = back && ahead ? nav.ahead(x, z, heading + Math.PI, back, opts) : null;
     if (!ahead || ahead.length < on * 0.6 || (back && (!behind || behind.length < back * 0.7))) return null;
     if (back && ahead.pts.concat(behind.pts).some(([px, pz]) => areaAt(px, pz) === 'school')) return null; // no chase goes past a school

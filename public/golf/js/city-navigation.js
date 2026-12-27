@@ -1,7 +1,7 @@
 // Shortest paths follow the mapped road geometry, with one-way restrictions for driving.
-const metres = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 import { drivableStreets } from './drivable-streets.js';
 
+const metres = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const distanceText = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m');
 const REUSE_DISTANCE = 18;
 const STREET_CORRIDOR = 9;
@@ -268,8 +268,8 @@ export class CityNavigation {
 
 const streets = new WeakMap();
 /** The city's drivable streets, worked out once for everything that finds a way along them. */
-export function cityStreets(world) {
-  let nav = streets.get(world);
-  if (!nav) streets.set(world, nav = new CityNavigation(drivableStreets(world.course.roads)));
+export function cityStreets(course) {
+  let nav = streets.get(course);
+  if (!nav) streets.set(course, nav = new CityNavigation(drivableStreets(course.roads)));
   return nav;
 }

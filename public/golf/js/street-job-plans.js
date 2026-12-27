@@ -132,7 +132,7 @@ export function visitPlan(world, plan, visit) {
 export function streetJobPlans(world, env) {
   const { course } = world;
   if (course.origin?.e !== 452450 || course.origin?.n !== 4406715) return [];
-  const nav = cityStreets(world);
+  const nav = cityStreets(world.course);
   const stops = Object.fromEntries(Object.entries(STOPS).map(([id, stop]) => {
     const clear = clearStop(world, env, stop);
     return [id, clear && { ...clear, id }];

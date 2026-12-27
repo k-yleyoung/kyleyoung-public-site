@@ -182,7 +182,7 @@ export class CityAtlas {
     return this.places.find((p) => p.id === id);
   }
   directions(x, z, pos, driving = false) {
-    this.navigation ??= cityStreets(this.town.r.world);
+    this.navigation ??= cityStreets(this.town.r.course);
     return this.navigation.directions(x, z, pos, driving);
   }
   routeFor(player, pos) {
