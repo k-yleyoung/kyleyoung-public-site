@@ -234,7 +234,14 @@ function dedupe(pts) {
 
 function cumulative(pts) {
   const cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  if (pts.length < 2) return cum;
+  let [x, z] = pts[0], along = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i];
+    cum.push(along += hypot(p[0] - x, p[1] - z));
+    x = p[0];
+    z = p[1];
+  }
   return cum;
 }
 
@@ -366,27 +373,41 @@ function roundCorners(pts) {
 /** Resample to about 1 m and relax the small kinks left by short segments; the ends stay put. */
 function smoothLine(pts) {
   if (pts.length < 3) return pts;
-  const line = [pts[0]];
-  for (let i = 1; i < pts.length; i++) {
+  let n = 1;
+  for (let i = 1; i < pts.length; i++) n += Math.max(1, Math.ceil(hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])));
+  const xs = new Float64Array(n), zs = new Float64Array(n);
+  xs[0] = pts[0][0];
+  zs[0] = pts[0][1];
+  for (let i = 1, at = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1];
     const [bx, bz] = pts[i];
-    const n = Math.max(1, Math.ceil(hypot(bx - ax, bz - az)));
-    for (let k = 1; k <= n; k++) line.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+    const steps = Math.max(1, Math.ceil(hypot(bx - ax, bz - az)));
+    for (let k = 1; k <= steps; k++, at++) {
+      xs[at] = ax + ((bx - ax) * k) / steps;
+      zs[at] = az + ((bz - az) * k) / steps;
+    }
   }
   // Save each point before smoothing it. The next point still needs
   // its left neighbour's position at the start of this pass.
   for (let it = 0; it < 6; it++) {
-    let x = line[0][0], z = line[0][1];
-    for (let i = 1; i + 1 < line.length; i++) {
-      const p = line[i], next = line[i + 1];
-      const px = p[0], pz = p[1];
-      p[0] = 0.25 * x + 0.5 * px + 0.25 * next[0];
-      p[1] = 0.25 * z + 0.5 * pz + 0.25 * next[1];
+    let x = xs[0], z = zs[0];
+    for (let i = 1; i + 1 < n; i++) {
+      const px = xs[i], pz = zs[i];
+      xs[i] = 0.25 * x + 0.5 * px + 0.25 * xs[i + 1];
+      zs[i] = 0.25 * z + 0.5 * pz + 0.25 * zs[i + 1];
       x = px;
       z = pz;
     }
   }
-  return dedupe(line.map(([x, z]) => [Math.round(x * 1000) / 1000, Math.round(z * 1000) / 1000]));
+  // Whole millimetres, without points that fall together.
+  const out = [];
+  let x = Infinity, z = Infinity;
+  for (let i = 0; i < n; i++) {
+    const nx = Math.round(xs[i] * 1000) / 1000, nz = Math.round(zs[i] * 1000) / 1000;
+    if (i && !(hypot(nx - x, nz - z) > 0.05)) continue;
+    out.push([x = nx, z = nz]);
+  }
+  return out;
 }
 
 // ---------- lanes ----------
