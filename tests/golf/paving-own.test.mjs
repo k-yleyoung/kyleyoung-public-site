@@ -14,7 +14,8 @@ test('a walk beside the traced one takes its line from the street and still ends
   assert.deepEqual(spec.path[0], [0, 0]);
   assert.deepEqual(spec.path.at(-1), [1.5, 8.2]);
   assert.deepEqual([spec.widths[0], spec.widths.at(-1)], [1.6, 1.1]);
-  assert.ok(spec.path.slice(0, -1).every(([x]) => x === 0) && spec.path.at(-2)[1] > 5, 'only the last metres turn to the door');
+  assert.ok(spec.path.slice(0, -2).every(([x]) => x === 0) && spec.path.at(-3)[1] > 5, 'only the last metres turn to the door');
+  assert.ok(Math.abs(spec.path.at(-2)[0] - 1.5) < 1e-9 && spec.path.at(-2)[1] < 7.4, 'and the walk ends square to it');
 });
 
 test('a drive goes on along its own line where the traced one ends, and keeps what else it knows', () => {

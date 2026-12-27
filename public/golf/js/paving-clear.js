@@ -337,15 +337,17 @@ export function clearPaving(world, rows, strips, mine) {
       || item.poly.some(([x, z]) => holds(wall.box, x, z) && inside(x, z, deep ??= grow(b.poly, -.35)))) item.walls.push(wall);
   }
   // Garden and retaining walls, and the fences a photo shows, stand where they are: paving ends at them. A fence round a paved
-  // yard (`lot`) stands on its paving. The ground also stays open under the small things of front yards: transformers, tanks, bins.
-  for (const b of course.buildings) for (const f of b.fit?.features ?? []) {
+  // yard (`lot`) stands on its paving. The ground also stays open under the small things of front yards: transformers, tanks, bins,
+  // and under the garden beds of the photos.
+  const beds = b => (b.fit?.gardenBeds ?? []).filter(bed => bed.photo).map(bed => ({ kind: 'site-wall', poly: bed.poly }));
+  for (const b of course.buildings) for (const f of [...b.fit?.features ?? [], ...beds(b)]) {
     const ring = f.lot ? null : f.kind === 'site-wall' ? f.poly : !f.photo ? null : f.path?.length === 2 && /fence/.test(f.kind) ? stripPolygon(f.path, [.2, .2])
       : isStreetYard(f) ? streetYardSolid(f) : /^yard-(bin|playset)$/.test(f.kind) && f.c?.length === 2 ? square(...f.c, .4) : null;
     if (!(ring?.length >= 3)) continue;
     let line;
     for (const item of all.meeting(boxOf(ring, .3))) {
       const own = grow(ring, item.spec ? .3 : .06); // a strip is felt for every half metre
-      if (item.spec || (line ??= rim(ring, .5)).some(([x, z]) => onPiece(x, z, item))) item.walls.push({ ring: own, box: boxOf(own), yard: true });
+      if (item.spec || (line ??= [...ring, ...rim(ring, .5)]).some(([x, z]) => onPiece(x, z, item))) item.walls.push({ ring: own, box: boxOf(own), yard: true });
     }
   }
   for (const road of course.roads ?? []) {

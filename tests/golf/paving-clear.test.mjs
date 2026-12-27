@@ -144,6 +144,11 @@ test('paving ends at a garden wall and at a fence a photo shows, and nothing els
   const pad = { kind: 'street-yard', variant: 'transformer', c: [30, 20], heading: 0, size: [1.2, 1, 1], photo: 5862 };
   const { rows: [round] } = clear(town({ buildings: yard([pad]) }), [lot()]);
   assert.ok(!on(30, 20, round) && !on(30.55, 20.4, round) && on(31, 20, round) && on(30, 20.8, round), 'ground stays open under a pad transformer');
+  const { rows: [touched] } = clear(town({ buildings: yard([{ ...pad, c: [40.58, 20] }]) }), [lot()]);
+  assert.ok(!on(39.99, 20, touched), 'and where only its edge reaches on to the paving');
+  const garden = { kind: 'house', id: 5, poly: square(80, 40, 4), fit: { gardenBeds: [{ cover: 'stone', poly: square(10, 10, 3), photo: 4673 }] } };
+  const { rows: [bedded] } = clear(town({ buildings: [garden] }), [lot()]);
+  assert.ok(!on(11.5, 11.5, bedded) && on(14, 11.5, bedded), 'a photographed garden bed stays a bed');
   const kept = lot();
   assert.equal(clear(town({ buildings: yard([{ ...fence, lot: true }]) }), [kept]).rows[0], kept, "a yard's own fence stands on its paving");
   // a walk ends before the wall across it; a drive the aerial shows passes beside the wall's end

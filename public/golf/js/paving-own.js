@@ -81,10 +81,11 @@ export function onTracedLine(use, traced, own) {
   return { spec: { ...own, path: out, widths: wide }, turned };
 }
 
-const own = (b, use) => (use === 'drive' ? b.driveways ?? [b.driveway] : [...(b.entryWalks ?? []), b.entryWalk]).filter(s => s?.path?.length > 1 && Array.isArray(s.widths) && s.streetEntrance !== false && !s.branches?.length);
+const alike = (s, t) => s.path.length === t.path.length && s.path.every(([x, z], i) => x === t.path[i][0] && z === t.path[i][1]);
+const own = (b, use) => (use === 'drive' ? b.driveways ?? [b.driveway] : [...(b.entryWalks ?? []), b.entryWalk]).filter((s, i, all) => all.findIndex(t => t?.path && s?.path && alike(s, t)) === i && s?.path?.length > 1 && Array.isArray(s.widths) && s.streetEntrance !== false && !s.branches?.length);
 /** The building with one of its own drives or walks put in another's place, or taken out. */
 export function withPiece(b, use, old, spec) {
-  const [one, many] = use === 'drive' ? ['driveway', 'driveways'] : ['entryWalk', 'entryWalks'], same = s => s === old || (s?.path?.length === old.path.length && s.path.every(([x, z], i) => x === old.path[i][0] && z === old.path[i][1]));
+  const [one, many] = use === 'drive' ? ['driveway', 'driveways'] : ['entryWalk', 'entryWalks'], same = s => !!s?.path && alike(s, old);
   const next = { ...b };
   if (b[many]) next[many] = b[many].flatMap(s => (same(s) ? spec ? [spec] : [] : [s]));
   if (b[one] && same(b[one])) { if (spec) next[one] = spec; else delete next[one]; }
