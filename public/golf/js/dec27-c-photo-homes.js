@@ -219,7 +219,7 @@ P = lot(1158.67, -2796.04, 2.8156, 252.17, 252.17, 50);
 P = lot(1002.17, -2506.53, 1.5743, 254.6, 254.6, 40);
 picture(6511, 'North Washington Street', [1050.58, -2484.64], [], [
   [84190640, {
-    parts: [P(-4.5, 4.5, -9.9, 9.6, 2.65, 3.6, 'gable', 'v'), P(-7, -5.1, 9.6, 14.3, 2.6, 3.7, 'gable', 'u', { open: { postWidth: .16, colour: '#d9d4c6', between: 0, beam: .15 } })], outline: [[-4.5, -9.9], [4.5, -9.9], [4.5, 9.6], [1.7, 9.6], [1.7, 14.3], [-7, 14.3], [-7, 9.6], [-4.5, 9.6]].map(p => P.world(...p)), style: { ...brick('#8d5747', '#8a6148', '#cbbfae'), condition: .25 },
+    parts: [P(-4.5, 4.5, -9.9, 9.6, 2.65, 3.6, 'gable', 'v'), P(-6.5, -5.1, 9.6, 14.3, 2.6, 3.7, 'gable', 'u', { open: { postWidth: .16, colour: '#d9d4c6', between: 0, beam: .15 } })], outline: [[-4.5, -9.9], [4.5, -9.9], [4.5, 9.6], [1.7, 9.6], [1.7, 14.3], [-6.5, 14.3], [-6.5, 9.6], [-4.5, 9.6]].map(p => P.world(...p)), style: { ...brick('#8d5747', '#8a6148', '#cbbfae'), condition: .25 },
     fit: shell(254.7, [
       wallOf(P, 'front', 9.62, -4.5, 4.5, (g, f, x) => { way(g, f, x(-3.2), '#3f6f9c', '#cbbfae'); g.face([[x(-2), 0], [x(-1.2), 0], [x(-1.75), 1.95], [x(-2.1), 1.95]].map(([a, b]) => f.p(a, b, .35)), '#e4e4de', 'PLAIN', f.n).quad(f, x(.9), .9, 1.6, 1.15, .04, '#3a302c'); }),
       // The porch frame without its roof: beam, posts with braces, rafters up to the ridge, creeper over the middle.
@@ -230,7 +230,7 @@ picture(6511, 'North Washington Street', [1050.58, -2484.64], [], [
         for (const [a, b] of [[.7, 2.3], [2, 3.6], [3.4, 4.9]]) g.face([f.p(a, 2.7, .06), f.p(b, 2.62, .06), f.p(b - .2, 3.35, -1.4), f.p(a + .3, 3.6, -1.9)], '#7d4a35', 'PLAIN', [0, 1, 0]);
       }, both),
       wallOf(P, 'left', -4.52, -9.9, 9.6, (g, f, x) => { for (const v of [-6.5, -2.8, 4.5]) g.quad(f, x(v) - .6, .9, 1.2, 1.15, .04, '#3a302c'); }), wallOf(P, 'right', 4.52, 9.6, -9.9, (g, f, x) => { for (const v of [4.5, -4]) g.quad(f, x(v) - .6, .9, 1.2, 1.15, .04, '#3a302c'); })]),
-    planting: [...[.03, .16, .29, .42, .55, .68, .8, .92].map((u, i) => shrub(u, 4.6, 3.5 + (i % 3) * .5, 'left', ['#6a7138', '#5b6a35', '#76763c'][i % 3], 2)), shrub(.8, 4, 3.4, 'front', '#6a7138', 3)],
+    planting: [...[.03, .16, .29, .42, .55, .68, .8, .92].map((u, i) => shrub(u, 4.6, 3.5 + (i % 3) * .5, 'left', ['#6a7138', '#5b6a35', '#76763c'][i % 3], 2)), shrub(.68, 4.2, 3.3, 'front', '#6a7138', 3)],
   }, 5744],
 ]);
 
