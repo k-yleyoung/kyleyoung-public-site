@@ -23,7 +23,7 @@ function mesh(id, lod = 'near') {
   assert.ok(buf.pos.every(Number.isFinite), 'finite ' + id);
   return { b, buf, ...r, words: r.signs.map(s => s.text) };
 }
-const ADDED = [-2112011, -2112012, -2112013, -2112014, -2112015, -2112016, -2112017, -2112018, -2112019, -2112020, -2112021, ...GRAIN_YARDS.map(r => r.id)];
+const ADDED = [-2112011, -2112012, -2112013, -2112014, -2112015, -2112016, -2112017, -2112018, -2112019, -2112020, -2112021, -2112513, -2112514, -2112515, -2112516, -2112517, -2112518, -2112519, -2112520, ...GRAIN_YARDS.map(r => r.id)];
 // Whole campuses drawn as one building: the brief allows a big one 2,500 triangles.
 const CAMPUS = new Set([50202561]);
 

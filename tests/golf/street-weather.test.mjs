@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Systems } from '../../public/golf/js/roam.js';
 import { packEnt, unpackEnt } from '../../public/golf/js/roam-net.js';
-import { automaticHeadlights, blendStreetWeather, DAY_CYCLE, streetWeatherAt, WEATHER_CYCLE } from '../../public/golf/js/street-weather.js';
+import { automaticHeadlights, blendStreetWeather, DAY_CYCLE, SHOWER_EVERY, streetWeatherAt, WEATHER_CYCLE } from '../../public/golf/js/street-weather.js';
 import { applyWeatherLight, weatherUniforms } from '../../public/golf/js/weather-light.js';
 import { SKY } from '../../public/golf/js/terrain.js';
 import { AERIAL_EXTINCTION } from '../../public/golf/js/gfx-post.js';
@@ -38,12 +38,15 @@ test('a joining guest and the next host use the shared traffic timestamp for rai
     traffic: { time: 0, applySnapshot(rows, time) { this.time = time; } },
   });
   const bounds = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 };
-  const packet = unpackEnt(packEnt({ time: 229.675, cars: [], peds: [] }), bounds);
+  // The town's forecast is fine in four weather cycles of five (town-weather.test.mjs): this is the same moment of the
+  // shower in the first cycle that has one.
+  const SHOWER = (SHOWER_EVERY - 1) * WEATHER_CYCLE + 229.675;
+  const packet = unpackEnt(packEnt({ time: SHOWER, cars: [], peds: [] }), bounds);
   system.applySnapshot({ time: packet.t, cars: packet.tr });
   system.setAuthority('host');
   assert.equal(system.authority, 'host');
   assert.equal(system.pending, null);
-  assert.deepEqual(system.weather, streetWeatherAt(229.675));
+  assert.deepEqual(system.weather, streetWeatherAt(SHOWER));
   const view = streetWeatherAt(0);
   blendStreetWeather(view, system.weather, 1 / 60);
   assert.ok(view.rain > 0 && view.rain < system.weather.rain * 0.1);

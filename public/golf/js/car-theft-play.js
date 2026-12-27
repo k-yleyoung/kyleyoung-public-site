@@ -939,7 +939,10 @@ export class CarTheft {
   /** People.add wrapper: people in a fight (combat-foes.js), a remote thief's pose at the door. */
   decorate(s) {
     const id = s?.id;
-    if (typeof id === 'number') return this.roam.foes?.decorate(s) ?? s;
+    if (typeof id === 'number') {
+      this.roam.streetEvents?.decorate(s); // street-events-view.js: two people fighting
+      return this.roam.foes?.decorate(s) ?? s;
+    }
     if (typeof id === 'string' && id.startsWith('remote:') && this.net.jobs.size) {
       const pose = this.remotePose(id.slice(7), s);
       if (pose) Object.assign(s, pose);

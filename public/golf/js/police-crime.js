@@ -63,6 +63,7 @@ export const CALL_NATURES = Object.freeze({
   disturbance: Object.freeze({ label: 'a disturbance', urgent: false, words: ['disturbance', 'noise', 'noise complaint', 'domestic', 'loud music', 'yelling'] }),
   welfare: Object.freeze({ label: 'a welfare check', urgent: false, words: ['welfare', 'welfare check', 'check on someone'] }),
   crash: Object.freeze({ label: 'a crash', urgent: true, words: ['crash', 'accident', 'collision', 'car crash', 'wreck'] }),
+  holdup: Object.freeze({ label: 'a robbery in progress', urgent: true, words: ['robbery', 'holdup', 'hold-up', 'store robbery', 'stickup'] }),
   check: Object.freeze({ label: 'a request for an officer', urgent: false, words: ['police', 'officer', 'help', 'check', 'call', 'emergency'] }),
 });
 

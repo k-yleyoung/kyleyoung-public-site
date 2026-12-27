@@ -12,15 +12,15 @@
   <meta name="golf-data" content="/golf/r/df5d9001f1/data2/">
   <script>document.documentElement.classList.remove('no-js');</script>
   <title>CTA · Chillicothe · Kyle Young</title>
-  <link rel="stylesheet" href="/golf/r/7c206260ca/golf.css">
-  <link rel="stylesheet" href="/golf/r/7c206260ca/js/gta-ui.css">
+  <link rel="stylesheet" href="/golf/r/e84f43279c/golf.css">
+  <link rel="stylesheet" href="/golf/r/e84f43279c/js/gta-ui.css">
   <script type="importmap">{ "imports": { "three": "/golf/r/9f7b3f3cd0/vendor/three.module.js", "three/addons/": "/golf/r/9f7b3f3cd0/vendor/" } }</script>
   <!-- Only the small room handshake is needed before admission. -->
-  <link rel="modulepreload" href="/golf/r/7c206260ca/js/main.js">
-  <link rel="modulepreload" href="/golf/r/7c206260ca/js/net.js">
-  <link rel="modulepreload" href="/golf/r/7c206260ca/js/city-link.js">
-  <link rel="modulepreload" href="/golf/r/7c206260ca/js/golf-presence.js">
-  <link rel="modulepreload" href="/golf/r/7c206260ca/js/roam-sync.js">
+  <link rel="modulepreload" href="/golf/r/e84f43279c/js/main.js">
+  <link rel="modulepreload" href="/golf/r/e84f43279c/js/net.js">
+  <link rel="modulepreload" href="/golf/r/e84f43279c/js/city-link.js">
+  <link rel="modulepreload" href="/golf/r/e84f43279c/js/golf-presence.js">
+  <link rel="modulepreload" href="/golf/r/e84f43279c/js/roam-sync.js">
   <meta name="golf-exotics" content="/golf/exotics/">
   <meta name="golf-save" content="/golf/api">
 </head>
@@ -52,15 +52,35 @@
       </footer>
     </div>
   </section>
-  <script type="module" id="cta-boot" src="/golf/r/7c206260ca/js/main.js"></script>
+  <script type="module" id="cta-boot" src="/golf/r/e84f43279c/js/main.js"></script>
   <script>
-    document.getElementById('cta-boot').addEventListener('error', () => {
-      document.getElementById('loading').dataset.phase = 'connection';
-      document.getElementById('loading-text').textContent = 'The game files couldn’t load. Check your connection and try again.';
-      const retry = document.getElementById('loading-retry');
-      retry.hidden = false;
-      retry.onclick = () => location.reload();
-    });
+    // The first script or one it imports did not come: once it can be had, the page starts over by itself, twice at most (steady-load.js counts on).
+    (() => {
+      const boot = document.getElementById('cta-boot'), text = document.getElementById('loading-text');
+      const failed = () => {
+        document.getElementById('loading').dataset.phase = 'connection';
+        text.textContent = 'The game files couldn’t load. Check your connection and try again.';
+        const retry = document.getElementById('loading-retry');
+        retry.hidden = false;
+        retry.onclick = () => { try { sessionStorage.removeItem('golf.startover'); } catch {} location.reload(); };
+      };
+      const lost = async () => {
+        clearTimeout(late);
+        try {
+          const times = Number(sessionStorage.getItem('golf.startover')) || 0;
+          if (times >= 2) return failed();
+          text.textContent = 'Part of the game did not arrive. Asking for it again…';
+          await new Promise(go => setTimeout(go, 1500 * (times + 1)));
+          const { ok } = await fetch(boot.src, { cache: 'reload', signal: AbortSignal.timeout?.(20000) });
+          if (!ok) return failed();
+          sessionStorage.setItem('golf.startover', times + 1);
+          location.reload();
+        } catch { failed(); }
+      };
+      const late = setTimeout(lost, 40000);
+      boot.addEventListener('load', () => clearTimeout(late));
+      boot.addEventListener('error', lost);
+    })();
   </script>
 </body>
 </html>

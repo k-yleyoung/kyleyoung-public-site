@@ -9,6 +9,7 @@ import { createTerrainApron, groundUniforms, groundMaterial, groundNormals, SCEN
 import { photoTiles, tileGrid } from './tile-layout.js';
 import { outerWaterBed } from './land-water.js';
 import { createFarLand } from './far-land.js';
+import { steadyPicture } from './steady-load.js';
 
 export { tileGrid };
 
@@ -287,7 +288,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     t.state = 'loading';
     loading++;
     const url = dataUrl + t.path.replace('{col}', t.col).replace('{row}', t.row);
-    loader.load(url, (image) => {
+    steadyPicture(url, address => loader.loadAsync(address)).then((image) => {
       loading--;
       const texture = bitmaps ? new THREE.Texture(image) : image;
       if (t.state !== 'loading' || t.ticket !== ticket) { freePhoto(texture); return; }
@@ -307,7 +308,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
         t.fade = 0;
         loaded++;
       });
-    }, undefined, () => { loading--; if (t.ticket === ticket) t.state = 'failed'; });
+    }, () => { loading--; if (t.ticket === ticket) t.state = 'failed'; });
   }
   function freePhoto(texture) {
     texture.dispose();

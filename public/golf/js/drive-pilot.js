@@ -11,6 +11,12 @@ import { chassisOf, TYRE_MU } from './drive-tyres.js';
  */
 export const PILOT = Object.freeze({ margin: 0.8, brakeUse: 0.8, wet: 0.27, lookMin: 5, lookTime: 0.55, lookMax: 22 });
 
+/**
+ * On two wheels. look: the same, not capped; upright: lean (rad) at which the brake is nearly let go; fast: m/s above which a
+ * bend is taken with only `dare` of the speed the tyres would still allow; early: share of the brakes counted on beforehand.
+ */
+const RIDER = Object.freeze({ lookMin: 4, lookTime: 0.55, upright: 1.2, fast: 24, dare: 0.25, early: 0.7 });
+
 const specOf = (kind) => VEHICLES[kind] ?? VEHICLES.car;
 
 /** Sideways grip (m/s²) a vehicle class has on pavement, less on a wet road. */
@@ -83,15 +89,18 @@ const P = [0, 0, 0], Q = [0, 0, 0], R = [0, 0, 0];
 /**
  * Controls to follow a path at a safe speed.
  * @param {object} v a vehicle.js vehicle ({kind, x, z, heading, speed})
- * @param {{pts:Array<[number, number]>, cum?:number[]}} path the line to drive, in order
- * @param {{s?:number, speed?:number, wetness?:number, margin?:number, stop?:boolean, out?:object}} [opts]
+ * @param {{pts:Array<[number, number]>, cum?:number[], step?:number, bends?:ArrayLike<number>, hold?:ArrayLike<number>}} path
+ *   the line to drive, in order. A line driven by many cars can bring its bends worked out beforehand (race-rivals.js):
+ *   every `step` metres how sharply it turns (1/m) and what share of the pavement's grip the ground there has
+ * @param {{s?:number, speed?:number, wetness?:number, margin?:number, brakeUse?:number, side?:number, stop?:boolean, out?:object}} [opts]
  *   s: progress along the path from the last call (the search starts there, so loops and crossings are followed in
- *   order); speed: a cap (m/s); margin: share of grip used in bends; stop: come to rest at the end (default true);
- *   out: an object to reuse
+ *   order); speed: a cap (m/s); margin: share of grip used in bends; brakeUse: share of the brakes used; side: metres to
+ *   the right of the line to drive; stop: come to rest at the end (default true); out: an object to reuse
  * @returns {{throttle:number, brake:number, steer:number, handbrake:boolean, s:number, target:number, left:number}}
  *   inputs for vehicleStep, with the progress `s` to pass back next time, the target speed and the distance left
  */
-export function pilot(v, path, { s = 0, speed = Infinity, wetness = 0, margin = PILOT.margin, stop = true, out = {} } = {}) {
+export function pilot(v, path, { s = 0, speed = Infinity, wetness = 0, margin = PILOT.margin,
+  brakeUse = PILOT.brakeUse, side = 0, stop = true, out = {} } = {}) {
   const pts = path.pts;
   const cum = cumOf(path);
   const total = cum[cum.length - 1];
@@ -102,21 +111,34 @@ export function pilot(v, path, { s = 0, speed = Infinity, wetness = 0, margin = 
   const progress = Math.max(here, Math.min(s, here + 2));
 
   // Steering: pure pursuit to a point ahead, with the wheel angle the tyres need at this speed (understeer).
-  const ld = Math.min(PILOT.lookMax, PILOT.lookMin + PILOT.lookTime * vel);
+  // A motorcycle has to lean before it turns: its rider looks further ahead, and asks for the turn itself.
+  const bike = !!spec.bike, ld = bike ? RIDER.lookMin + RIDER.lookTime * vel : Math.min(PILOT.lookMax, PILOT.lookMin + PILOT.lookTime * vel);
   along(pts, cum, progress + ld, P);
+  if (side) { P[0] += Math.cos(P[2]) * side; P[1] += Math.sin(P[2]) * side; }
   const dx = P[0] - v.x, dz = P[1] - v.z;
   const dist = Math.max(1, Math.hypot(dx, dz));
   const alpha = wrap(Math.atan2(dx, -dz) - v.heading);
   const kappa = (2 * Math.sin(alpha)) / dist;
-  const wheel = Math.atan(kappa * (ch.L + (ch.understeer / (spec.grip * TYRE_MU)) * vel * vel));
+  const wheel = Math.atan(kappa * (bike ? ch.L : ch.L + (ch.understeer / (spec.grip * TYRE_MU)) * vel * vel));
   const steer = Math.max(-1, Math.min(1, wheel / steerLimit(spec, vel, 1, ch)));
 
   // Speed: what the bends ahead allow, braked for in good time, and a stop at the end.
+  const { step, bends, hold } = path;
   const grip = margin * gripOf(v.kind, wetness);
-  const brake = PILOT.brakeUse * spec.brake * (1 - PILOT.wet * clamp01(wetness));
+  const brake = brakeUse * spec.brake * (1 - PILOT.wet * clamp01(wetness)) * (hold ? hold[Math.min(hold.length - 1, Math.round(progress / step))] : 1);
+  const ease = bike ? brake * RIDER.early : brake;
   let target = Math.min(speed, spec.topSpeed ?? Infinity);
-  const horizon = (vel * vel) / (2 * brake) + 25;
-  for (let d = 0; d <= horizon && progress + d < total; d += 4) {
+  const horizon = (vel * vel) / (2 * ease) + 25;
+  if (bends) {
+    let most = target * target;
+    for (let i = Math.ceil(progress / step), d = i * step - progress; d <= horizon && i < bends.length; i++, d += step) {
+      if (bends[i] < (bike ? 2e-4 : 1e-3)) continue;
+      let v2 = grip * (hold ? hold[i] : 1) / bends[i];
+      if (bike && v2 > RIDER.fast ** 2) v2 = (RIDER.fast + (Math.sqrt(v2) - RIDER.fast) * RIDER.dare) ** 2; // it answers too slowly there for the last of its grip
+      most = Math.min(most, v2 + 2 * ease * d);
+    }
+    target = Math.sqrt(most);
+  } else for (let d = 0; d <= horizon && progress + d < total; d += 4) {
     along(pts, cum, progress + d - 5, Q);
     along(pts, cum, progress + d + 5, R);
     const k = Math.abs(wrap(R[2] - Q[2])) / 10;
@@ -129,6 +151,8 @@ export function pilot(v, path, { s = 0, speed = Infinity, wetness = 0, margin = 
   const err = target - vel;
   out.throttle = err > 0.2 ? Math.min(1, err / 3 + 0.15) : 0;
   out.brake = err < -0.4 ? Math.min(1, -err / 4) : target < 0.3 && vel < 1 ? 1 : 0;
+  // `brake` is a switch (vehicle.js), the pedal pushed the other way is not: a rider squeezes, and less while leant over.
+  if (bike && out.brake > 0 && vel > 1) { out.throttle = -out.brake * clamp01(1.4 - Math.abs(v.lean || 0) / RIDER.upright); out.brake = 0; }
   out.steer = steer;
   out.handbrake = false;
   out.s = progress;

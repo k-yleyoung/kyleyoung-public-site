@@ -3,7 +3,8 @@ piece is drawn to its own outline, and a patch beside it shows on the lawn. A ha
   - a drawn piece of paving touches it but does not cover it, or
   - it lies within 4 m of one, uncovered, and is no paved gap between two pieces, or
   - it is part of a small island joined to no paving, road or building, or
-  - it lies on its own with neither the survey nor the aerial to back it,
+  - it lies on its own with neither the survey nor the aerial to back it, or
+  - it is the verge of a street whose sidewalk only the road map claimed, or lies in a box of LAWN,
 unless it lies amid open paving that has not been drawn yet.
 Run it again after outlines change:  node --import ./tests/golf/three-register.mjs tools/golf/paving/cells.mjs /tmp/cells.bin
                                      python3 tools/golf/paving/turf.py /tmp/cells.bin [write]
@@ -15,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); D = os.environ.get('MAPS', HE
 X0, Z0, X1, Z1 = -2752, -2924, 5696, 4756; W, H = (X1 - X0) // 2, (Z1 - Z0) // 2
 MAPS = [('ground-finish.webp', -960, -1900, 560, 1240), ('west-chillicothe/ground-finish.webp', -1472, -1900, -960, 2708), ('green-hills/ground-finish.webp', 560, -1900, 1440, 1240),
         ('downtown/ground-finish.webp', -960, 1240, 1440, 4304), ('outer-west/ground-finish.webp', -2752, 916, -1472, 2196), ('outer-east/ground-finish.webp', 1440, 404, 3392, 4244), ('airport/ground-finish.webp', 3392, 404, 5696, 4244)]
+LAWN = [(-620, 1198, -604, 1222)]   # x0, z0, x1, z1: mown grass in photo 4684
 def grow(m):
     g = m.copy(); g[1:] |= m[:-1]; g[:-1] |= m[1:]; r = g.copy(); r[:, 1:] |= g[:, :-1]; r[:, :-1] |= g[:, 1:]; return r
 cells = np.fromfile(sys.argv[1], np.uint8).reshape(H, W); touched, covered, road = cells & 1 > 0, cells & 2 > 0, cells & 4 > 0
@@ -35,11 +37,13 @@ def reach(m, axis, way):
 firm = covered | road; gap = paved & ((reach(firm, 0, 1) & reach(firm, 0, -1)) | (reach(firm, 1, 1) & reach(firm, 1, -1)))
 rim = touched & ~covered & ~road & ~gap; beside = near & ~touched & ~covered & ~gap & ~yard
 alone = (F > 96) & ~grow(known) & ~near & ~paved & ~yard; alone = grow(alone) & ~known & ~near
-clear = (rim | beside | alone) & (F > 24)
+verge = (cells & 8 > 0) & ~covered & ~road & ~gap; lawn = np.zeros((H, W), bool)
+for x0, z0, x1, z1 in LAWN: lawn[(z0 - Z0) // 2:(z1 - Z0) // 2, (x0 - X0) // 2:(x1 - X0) // 2] = True
+lawn &= ~covered & ~road; clear = (rim | beside | alone | verge | lawn) & (F > 24)
 # An island of paving in a lawn, up to 200 m2 and joined to nothing, is a parked trailer, a pool or bare soil.
 lab, n = ndimage.label((F > 96) & ~clear & ~covered, np.ones((3, 3))); size = np.bincount(lab.ravel(), minlength=n + 1); joined = np.zeros(n + 1, bool); joined[np.unique(lab[grow(covered | road | known)])] = True
 island = (~joined & (size <= 50))[lab] & (lab > 0); clear |= grow(island) & ~covered & ~known & (F > 24)
-for name, m in (('rim', rim), ('beside', beside), ('alone', alone), ('island', island)): print(name, int((m & (F > 127)).sum()) * 4, 'm2 of grey')
+for name, m in (('rim', rim), ('beside', beside), ('alone', alone), ('island', island), ('verge', verge), ('lawn', lawn)): print(name, int((m & (F > 127)).sum()) * 4, 'm2 of grey')
 if len(sys.argv) > 2:
     for f, x0, z0, x1, z1 in MAPS:
         a = images[f]; w, h = (x1 - x0) // 2, (z1 - z0) // 2; m = clear[(z0 - Z0) // 2:(z0 - Z0) // 2 + h, (x0 - X0) // 2:(x0 - X0) // 2 + w]

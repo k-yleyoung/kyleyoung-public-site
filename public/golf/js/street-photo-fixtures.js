@@ -5,7 +5,7 @@
 // from its finish(), after the earlier fits it must leave alone.
 import { PHOTO_BEDS, withPhotoSheds } from './street-photo-sheds.js';
 import { PHOTO_CLEAR, PHOTO_FENCES, PHOTO_HOOPS, PHOTO_HYDRANTS, PHOTO_LAMPS, PHOTO_MAILBOXES, PHOTO_MOVED,
-  PHOTO_NAME_POSTS, PHOTO_NO_LAMPS, PHOTO_POLES, PHOTO_SIGNS, PHOTO_SPANS, PHOTO_STOPS, PHOTO_WALLS, PHOTO_YARD, NO_KERB_MAILBOX } from './street-photo-rows.js';
+  PHOTO_NAME_POSTS, PHOTO_NO_LAMPS, PHOTO_POLES, PHOTO_SIGNS, PHOTO_SPANS, PHOTO_STOPS, PHOTO_TOWERS, PHOTO_WALLS, PHOTO_YARD, NO_KERB_MAILBOX } from './street-photo-rows.js';
 
 export const PHOTO_SOURCE = 'street-photos';
 const SIDE = { N: 0, E: Math.PI / 2, S: Math.PI, W: -Math.PI / 2 };
@@ -15,7 +15,8 @@ const WALL = 0.3;
 const SIGN = { 'two-hour': { sign: 'regulatory', text: ['2 HOUR', 'PARKING'] }, 'cross-traffic': { sign: 'regulatory', text: ['CROSS', 'TRAFFIC', 'DOES NOT', 'STOP'] } };
 
 const at = (x, z) => `${x.toFixed(2)},${z.toFixed(2)}`;
-const TALL = { '1103.35,1343.67': 12.4 }; // its wire crosses the bank of West Polk Street's railway bridge (street-bridges.js)
+// Metres of poles whose wires cross the banks of West Polk Street's railway bridge (street-bridges.js).
+const TALL = { '1104.15,1344.27': 12.4, '1036.08,1344.47': 12.6, '1003.38,1355.82': 12.2 };
 // A steady 0..1 for a spot: pole heights, tones and leans.
 function chance(x, z, k) {
   const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453;
@@ -28,14 +29,14 @@ function chance(x, z, k) {
  */
 export function photoPoles(standing = [], runs = []) {
   const poles = [], lights = [], byPlace = new Map(), links = [];
-  for (const [street, side, road, rows] of PHOTO_POLES) {
+  for (const [street, side, road, rows, line = {}] of PHOTO_POLES) {
     let last = null;
     for (const [x, z, photo, marks = '', px, pz] of rows) {
       const lean = chance(x, z, 3) * Math.PI * 2, tilt = 0.012 * chance(x, z, 4);
       const [ox, oz] = AWAY[side];
       const pole = { type: 'pole', source: 'utility-lines', survey: PHOTO_SOURCE, id: `sp:pole:${at(x, z)}`, photo, street, road, x, z,
-        heading: ox ? 0 : Math.PI / 2, prev: null, profile: 'arm', comm: true, height: TALL[at(x, z)] ?? 10.6 + chance(x, z, 1),
-        tone: chance(x, z, 2), lean: [Math.cos(lean) * tilt, Math.sin(lean) * tilt], toRoad: [-ox, -oz] };
+        heading: ox ? 0 : Math.PI / 2, prev: null, profile: 'arm', comm: line.comm ?? true, height: TALL[at(x, z)] ?? (line.height ?? 10.6) + chance(x, z, 1),
+        tone: chance(x, z, 2), lean: [Math.cos(lean) * tilt, Math.sin(lean) * tilt], toRoad: [-ox, -oz], ...(line.maxSpan && { maxSpan: line.maxSpan }) };
       if (marks.includes('t')) pole.transformer = true;
       if (marks.includes('p')) pole.profile = 'pin';
       if (marks.includes('b')) Object.assign(pole, { profile: 'low', height: 8 + 0.6 * chance(x, z, 1) });
@@ -83,6 +84,19 @@ export function photoPoles(standing = [], runs = []) {
   return { poles, lights };
 }
 
+/** The transmission line of PHOTO_TOWERS: three pairs of arms on dark poles, each hung on the one before. */
+export function photoTowers() {
+  const towers = PHOTO_TOWERS.map(([x, z, photo]) => ({ type: 'steel-pole', source: PHOTO_SOURCE, id: `sp:tower:${at(x, z)}`, photo, x, z,
+    kind: 'double-davit', height: 18.6 + chance(x, z, 1), colour: '#4a4642', prev: null }));
+  towers.forEach((tower, i) => {
+    const a = towers[i - 1] ?? tower, b = towers[i + 1] ?? tower;
+    tower.prev = towers[i - 1] ?? null;
+    tower.heading = Math.atan2(b.x - a.x, a.z - b.z);
+    tower.arm = tower.heading + Math.PI / 2;
+  });
+  return towers;
+}
+
 /** Lamps, signs, hydrants, mailboxes and hoops, one item each. */
 export function photoFixtures() {
   const out = [];
@@ -101,17 +115,17 @@ export function photoFixtures() {
 export function photoYards() {
   const yards = new Map();
   const add = (id, feature) => { if (!yards.has(id)) yards.set(id, []); yards.get(id).push(feature); };
-  for (const [id, photo, finish, colour, height, x0, z0, x1, z1] of PHOTO_FENCES) {
+  for (const [id, photo, finish, colour, height, x0, z0, x1, z1, lot] of PHOTO_FENCES) {
     add(id, { kind: 'board-fence', path: [[x0, z0], [x1, z1]], height, colour, photo, source: PHOTO_SOURCE,
-      ...(FINISH[finish] && { finish: FINISH[finish] }) });
+      ...(FINISH[finish] && { finish: FINISH[finish] }), ...(lot && { lot: true }) }); // lot: paving-clear.js leaves the yard's paving under it
   }
-  for (const [id, photo, material, colour, height, x0, z0, x1, z1] of PHOTO_WALLS) {
+  for (const [id, photo, material, colour, height, x0, z0, x1, z1, lot] of PHOTO_WALLS) {
     // In lengths of about 3 m, so the top steps down a slope with the ground.
     const l = Math.hypot(x1 - x0, z1 - z0), nx = (z0 - z1) / l * WALL / 2, nz = (x1 - x0) / l * WALL / 2, n = Math.ceil(l / 3.2);
     const on = (t, s) => [x0 + (x1 - x0) * t + nx * s, z0 + (z1 - z0) * t + nz * s];
     for (let i = 0; i < n; i++) {
       add(id, { kind: 'site-wall', poly: [on(i / n, 1), on((i + 1) / n, 1), on((i + 1) / n, -1), on(i / n, -1)],
-        height, material, colour, photo, nearOnly: true, source: PHOTO_SOURCE });
+        height, material, colour, photo, nearOnly: true, source: PHOTO_SOURCE, ...(lot && { lot: true }) });
     }
   }
   for (const [id, photo, kind, x, z, side, w, d, h, colour, material] of PHOTO_YARD) {
@@ -142,7 +156,7 @@ export function applyStreetPhotos(course) {
   props = props.filter(p => p?.type !== 'light' || !course.noLamps(p.x, p.z, .1));
   const standing = props.filter(p => p?.type === 'pole');
   const { poles, lights } = photoPoles(standing, (course.roads ?? []).map(r => r.utilityPoles).filter(Boolean));
-  course.surveyedStreetProps = [...props, ...poles, ...lights, ...photoFixtures()];
+  course.surveyedStreetProps = [...props, ...poles, ...lights, ...photoTowers(), ...photoFixtures()];
   for (const [x, z, , junction] of PHOTO_NAME_POSTS) {
     const road = course.roads.find(r => r.name && (r.a === junction || r.b === junction));
     if (!road) continue;

@@ -159,8 +159,17 @@ const rectOn = (g, a0, b0, a1, b1) => [g(a0, b0), g(a1, b0), g(a1, b1), g(a0, b1
 // a black picket fence round the patio and its red picnic tables. The pole
 // sign (Pizza Hut over WingStreet) stands by the Washington Street drive.
 // Ground at the walls is ~1.15 m above the 2067 camera.
+/** White brush lettering with a black edge, stretched to its board; `swoosh` draws the stroke under it. */
+const brush = (swoosh = false, edge = '#17181a') => ({ drawLettering(c, W, H) {
+  const h = swoosh ? H * .74 : H; c.font = `italic 900 ${h * .92}px "Trebuchet MS", Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  c.save(); c.translate(W / 2, h * .52); c.scale(W * .92 / Math.max(1, c.measureText(this.text).width), 1); if (edge) { c.strokeStyle = edge; c.lineWidth = h * .3; c.strokeText(this.text, 0, 0); } c.fillStyle = '#ffffff'; c.fillText(this.text, 0, 0); c.restore();
+  if (!swoosh) return;
+  const line = () => { c.beginPath(); c.moveTo(W * .1, H * .93); c.quadraticCurveTo(W * .35, H * .74, W * .82, H * .8); c.quadraticCurveTo(W * .4, H * .86, W * .1, H * .93); c.closePath(); };
+  line(); c.strokeStyle = edge; c.lineWidth = H * .13; c.stroke(); line(); c.fillStyle = '#ffffff'; c.fill();
+} });
+
 function pizzaHut() {
-  const brick = '#8e3f31', tan = '#c9b48e', eifs = '#e3cf9c', bronze = '#6f6152', roof = '#8a7d6e';
+  const brick = '#955443', tan = '#c9bba4', eifs = '#e3cf9c', bronze = '#6f6152', roof = '#98928b';
   const fascia = '#4a3f35', stone = '#8b7763', door = '#7c8285', black = '#232426';
   const g = grid([172.665, 2954.585], -0.0281);
   const eave = 3.0, band = 2.25, hutBase = 5.0, hutTop = 7.2;
@@ -226,16 +235,19 @@ function pizzaHut() {
     near.quad(dine, u - 0.48, 1.0, 0.96, 1.15, 0.06, glass(0.22), 'GLASS');
   }
   for (const u of [2.0, 4.25, 6.55]) near.box(dine, u - 0.08, 1.55, 0.16, 0.42, 0.14, 0.12, '#3b3631', 'PLAIN');
-  near.quad(dine, 0, band - 0.02, 8.5, 0.38, 0.03, '#4a2a22');
-  near.label(dine, 0.4, band + 0.01, 6.2, 0.34, 0.035, 'PIZZA  PASTA  WINGS', '#ee7a2c');
+  near.quad(dine, 0, band - 0.02, 8.5, 0.4, 0.03, '#cd9a5e').quad(dine, 0.9, band + .36, 6.6, .03, .05, '#d0553a');
+  for (const [u, w, text] of [[1.25, 1.3, 'PIZZA'], [3.2, 1.35, 'PASTA'], [4.95, 1.75, 'WINGS']]) near.label(dine, u, band + .02, w, .33, .045, text, '#cf7a35', { drawLettering(c, W, H) {
+    c.font = `900 ${H * .98}px Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.save(); c.translate(W / 2, H * .53); c.scale(W * .95 / Math.max(1, c.measureText(text).width), 1);
+    c.strokeStyle = '#4b3420'; c.lineWidth = H * .2; c.strokeText(text, 0, 0); c.fillStyle = '#cf7a35'; c.fillText(text, 0, 0); c.restore();
+  } });
   // Rooftop unit and vent on the hut top; the Pizza Hut mark on the south slope.
   near.prism(rectOn(g, -2.6, -1.4, 0.3, 0.4), hutTop, hutTop + 0.9, '#a9aba6', 'METAL');
   near.post(...g(-3.5, -0.5), 0.12, hutTop, hutTop + 1.8, '#d9d9d4');
   const slope = (hutBase - hutTop) / (2.8 - 2.1);
   const onHut = (a, y) => { const b = 2.8 + (y - hutBase) / slope + 0.06; return P(g(a, b), y); };
   const markY0 = 5.85, markY1 = 7.05;
-  near.labels.push({ text: 'Pizza Hut', ink: '#ffffff', halo: '#1f1a18',
-    corners: [onHut(1.55, markY0 + 0.1), onHut(6.75, markY0 + 0.1), onHut(6.75, markY1 - 0.08), onHut(1.55, markY1 - 0.08)].map(([x, y, z]) => [x, y + 0.01, z]) });
+  near.labels.push({ text: 'Pizza Hut', ink: '#ffffff', ...brush(true),
+    corners: [onHut(1.75, markY0 - 0.2), onHut(6.55, markY0 - 0.2), onHut(6.55, markY1 - 0.02), onHut(1.75, markY1 - 0.02)].map(([x, y, z]) => [x, y + 0.01, z]) });
   // Patio: concrete pad, black picket fence on three sides, picnic tables.
   const patio = near;
   const pad = rectOn(g, 2.25, 6.2, 14.6, 13.2);
@@ -253,8 +265,9 @@ function pizzaHut() {
   for (const [a, b] of [[4.8, 8.4], [8.6, 8.4], [12.2, 8.6], [6.4, 11.2], [10.6, 11.3]]) {
     const top = rectOn(g, a - 0.95, b - 0.38, a + 0.95, b + 0.38), seatA = rectOn(g, a - 0.95, b - 0.78, a + 0.95, b - 0.55);
     const seatB = rectOn(g, a - 0.95, b + 0.55, a + 0.95, b + 0.78);
-    patio.prism(top, 0.7, 0.76, '#b23a3a', 'PLAIN');
-    patio.prism(seatA, 0.42, 0.47, '#b23a3a', 'PLAIN').prism(seatB, 0.42, 0.47, '#b23a3a', 'PLAIN');
+    const worn = { topColour: '#d3bcb5' }; // red rims, tops bleached by the sun
+    patio.prism(top, 0.7, 0.76, '#b23a3a', 'PLAIN', worn);
+    patio.prism(seatA, 0.42, 0.47, '#b23a3a', 'PLAIN', worn).prism(seatB, 0.42, 0.47, '#b23a3a', 'PLAIN', worn);
     for (const s of [-0.7, 0.7]) patio.prism(rectOn(g, a + s - 0.03, b - 0.75, a + s + 0.03, b + 0.75), 0, 0.42, black, 'METAL', { top: false });
   }
   // Lot light inside the patio fence: square bronze pole, shoebox head.
@@ -263,15 +276,17 @@ function pizzaHut() {
   near.prism(rectOn(g, 5.1, 10.42, 6.1, 10.78), 7.0, 7.22, '#5a5047', 'METAL', { bottom: true });
   // Pole sign, double-faced cabinet facing about south.
   const pole = group({ near: true, at: [190.4, 2954.0] });
-  pole.post(190.4, 2954.0, 0.5, -0.3, 10.2, '#2a2c2e', 'METAL');
+  const foot = 9.95; // 2067: 4.2 m of board, the yellow foot arched under the name
+  pole.post(190.4, 2954.0, 0.5, -0.3, foot, '#2a2c2e', 'METAL');
   const face = frame([188.7, 2953.55], [192.1, 2954.45]), back = frame([192.1, 2954.45], [188.7, 2953.55]);
-  pole.box(face, 0, 10.2, face.L, 5.0, 0.3, 0.6, '#1d1f22', 'PLAIN', { bottom: true });
+  pole.box(face, 0, foot, face.L, 4.2, 0.3, 0.6, '#1d1f22', 'PLAIN', { bottom: true, back: true });
   for (const f of [face, back]) {
-    const d = f === face ? 0.31 : 0.31;
-    pole.quad(f, 0.12, 10.35, f.L - 0.24, 1.75, d, '#f2c15a');
-    pole.label(f, 0.2, 10.45, f.L - 0.4, 1.0, d + 0.01, 'WingStreet', '#2b1d14');
-    pole.label(f, 0.15, 12.15, f.L - 0.3, 1.75, d + 0.01, 'Pizza Hut', '#ffffff');
-    pole.quad(f, 1.0, 14.0, f.L - 2.0, 0.6, d, '#c8302c');
+    const d = 0.31, m = f.L / 2, at = (u, y) => f.p(m + u, foot + y, d), w = m - .14;
+    pole.face([at(-w, .13), at(w, .13), at(w, 1.5), at(w * .5, 1.78), at(0, 1.88), at(-w * .5, 1.78), at(-w, 1.5)], '#f2c15a', 'PLAIN', f.n);
+    pole.label(f, m - 1.18, foot + .48, 2.36, .56, d + 0.01, 'WingStreet', '#33261a', { drawLettering(c, W, H) { c.font = `600 ${H * .86}px "Trebuchet MS", Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#33261a'; c.save(); c.translate(W / 2, H * .5); c.scale(W * .97 / Math.max(1, c.measureText(this.text).width), 1); c.fillText(this.text, 0, 0); c.restore(); } });
+    for (const s of [-1, 1]) pole.face([f.p(m + s * .04, foot + 1.12, d + .012), f.p(m + s * .3, foot + 1.68, d + .012), f.p(m + s * .13, foot + 1.72, d + .012), f.p(m, foot + 1.35, d + .012)], '#b8352c', 'PLAIN', f.n);
+    pole.label(f, m - 1.05, foot + 2.62, 2.25, .72, d + 0.01, 'Pizza', '#ffffff', brush(false, null)).label(f, m - .7, foot + 2.02, 1.5, .68, d + 0.01, 'Hut', '#ffffff', brush(false, null));
+    pole.face([at(-1.12, 3.22), at(-.2, 3.36), at(1.12, 3.26), at(.62, 3.5), at(.42, 3.88), at(-.24, 3.86), at(-.44, 3.52)], '#c33a35', 'PLAIN', f.n);
   }
   return { floorAt: [180.4, 2961.3], step: 0.1, groups: [shell.data(), far.data(), near.data(), pole.data()] };
 }
@@ -1758,8 +1773,11 @@ function applebees() {
   // Windows under the six awnings.
   for (const [u0, u1] of [[2.23, 3.43], [3.67, 4.89], [5.08, 6.29], [12.14, 13.31], [13.61, 14.77], [15.07, 16.23]]) {
     windowOn(near, n, u0, 0.9, u1 - u0, 1.55, '#3a2f29', 0.28);
-    near.quad(n, u0 + 0.12, 2.06, u1 - u0 - 0.24, 0.36, 0.07, u0 === 15.07 || u0 === 5.08 ? '#a8323a' : '#f1efea');
-    const yb = 2.5, yt = 4.67, out = 0.5;
+    // The awning's front hem is an apple, white on two and red on the third of each group (1802).
+    const ripe = u0 === 15.07 || u0 === 5.08, um = (u0 + u1) / 2, apple = (k, d, c) => near.face([[-.6, 0], [.6, 0], [.6, .28], [.44, .46], [.16, .5], [0, .42], [-.16, .5], [-.44, .46], [-.6, .28]].map(([a, b]) => n.p(um + a * k, 2.27 + b * k, d)), c, 'PLAIN', n.n);
+    apple(1, .53, '#f1efea'); if (ripe) apple(.88, .54, '#a8323a'); else for (const s of [-1, 1]) near.face([[.1, .4], [.4, .37], [.5, .2], [.44, .2], [.36, .31], [.1, .34]].map(([a, b]) => n.p(um + a * s, 2.27 + b, .54)), '#5a6386', 'PLAIN', n.n);
+    near.face([[.02, .48], [.24, .52], [.46, .86], [.16, .76]].map(([a, b]) => n.p(um + a, 2.27 + b, .53)), ripe ? '#7fae45' : '#dfe2ea', 'PLAIN', n.n);
+    const yb = 2.5, yt = 4.73, out = 0.5;
     near.face([n.p(u0, yb, out), n.p(u1, yb, out), n.p(u1, yt, 0.06), n.p(u0, yt, 0.06)], navy, 'PLAIN', [n.n[0], 0.25, n.n[2]]);
     near.face([n.p(u0, yb, 0.06), n.p(u0, yb, out), n.p(u0, yt, 0.06)], navy, 'PLAIN', neg(n.t));
     near.face([n.p(u1, yb, out), n.p(u1, yb, 0.06), n.p(u1, yt, 0.06)], navy, 'PLAIN', n.t);
@@ -1771,13 +1789,17 @@ function applebees() {
     const u0 = 6.57, u1 = 12.12, um = (u0 + u1) / 2, ye = 6.5, yr = 7.16, d0 = 0.75, d1 = -0.4;
     const top = (u) => ye + (yr - ye) * (1 - Math.abs(u - um) / (um - u0));
     for (const [a, b] of [[u0, um], [um, u1]]) {
-      near.face([n.p(a, top(a), d0), n.p(b, top(b), d0), n.p(b, top(b), d1), n.p(a, top(a), d1)], '#8f3424', 'PLAIN', UP);
-      near.face([n.p(a, top(a) - 0.25, d0), n.p(b, top(b) - 0.25, d0), n.p(b, top(b), d0), n.p(a, top(a), d0)], '#7a2c20', 'PLAIN', n.n);
+      near.face([n.p(a, top(a), d0), n.p(b, top(b), d0), n.p(b, top(b), d1), n.p(a, top(a), d1)], '#655a4e', 'PLAIN', UP);
+      near.face([n.p(a, top(a) - 0.12, d0), n.p(b, top(b) - 0.12, d0), n.p(b, top(b), d0), n.p(a, top(a), d0)], '#5c5348', 'PLAIN', n.n);
+      near.face([n.p(a, top(a) - 0.4, d0 - .04), n.p(b, top(b) - 0.4, d0 - .04), n.p(b, top(b) - .12, d0 - .04), n.p(a, top(a) - .12, d0 - .04)], '#a23c2a', 'PLAIN', n.n);
     }
   }
-  disk(near, n, 9.35, 5.1, 0.32, '#9c1d2d', 0.36);
-  near.box(n, 9.32, 5.4, 0.06, 0.16, 0.37, 0.02, '#4e7a2a');
-  near.label(n, 7.75, 4.15, 3.2, 0.62, 0.37, "Applebee's", '#f6f3ee');
+  disk(near, n, 8.66, 5.06, 0.4, '#d9d5dc', 0.355); disk(near, n, 8.66, 5.06, 0.34, '#8c2440', 0.36);
+  near.face([[8.62, 5.42], [8.8, 5.44], [9, 5.68], [8.74, 5.62]].map(([u, y]) => n.p(u, y, .36)), '#e9e8ea', 'PLAIN', n.n);
+  near.label(n, 7.78, 4.18, 3.14, 0.86, 0.37, "Applebee's", '#f3f2f4', { drawLettering(c, W, H) {
+    c.font = `700 ${H * .86}px Georgia, 'Times New Roman', serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.save(); c.translate(W / 2, H * .48); c.scale(W * .97 / Math.max(1, c.measureText(this.text).width), 1);
+    c.strokeStyle = '#4c3a52'; c.lineWidth = H * .1; c.lineJoin = 'round'; c.strokeText(this.text, 0, 0); c.fillStyle = '#f3f2f4'; c.fillText(this.text, 0, 0); c.restore();
+  } });
   // Entry: canopy on red piers with lanterns and stone bases, glass doors.
   near.box(n, 7.01, 3.0, 4.67, 0.18, 1.25, 1.3, '#4a4744', 'PLAIN', { bottom: true });
   for (const u of [7.46, 10.5]) {

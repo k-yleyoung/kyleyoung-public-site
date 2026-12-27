@@ -31,16 +31,19 @@ function traverse(visit) {
 }
 
 test('Lakeview threads the mapped streets well clear of schools, with every gate on the pavement', () => {
-  assert.equal(circuits.length, 3);
+  assert.equal(circuits.length, 8);
   assert.ok(plan.distance > 2500 && plan.distance < 2550);
-  assert.ok(circuits.every(c => c === plan || c.distance < plan.distance / 3));
+  assert.ok(circuits.slice(0, 3).every(c => c === plan || c.distance < plan.distance / 3));
   assert.equal(plan.gates.length, 15);
-  for (const gate of plan.gates) assert.equal(world.streetSurfaceAt(...gate.pos), SURFACE.ROAD);
+  for (const c of circuits) for (const gate of c.gates) assert.equal(world.streetSurfaceAt(...gate.pos), SURFACE.ROAD, c.id);
   const schools = world.course.buildings.filter(b => b.kind === 'school').map(({ poly }) => {
     const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);
     return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   });
   assert.ok(schools.length > 0);
+  const fromSchool = (x, z) => Math.min(...schools.map(([west, east, north, south]) => Math.hypot(Math.max(0, west - x, x - east), Math.max(0, north - z, z - south))));
+  for (const c of circuits) for (const gate of [c.gates[0], c.gates.at(-1)]) // people gather at the start and the finish
+    assert.ok(fromSchool(...gate.pos) > 150, c.id + ' ' + fromSchool(...gate.pos).toFixed(0) + ' m from a school');
   traverse(({ x, z }) => {
     assert.ok([SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(x, z)));
     for (const [west, east, north, south] of schools)

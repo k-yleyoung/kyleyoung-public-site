@@ -220,7 +220,7 @@ function planSidewalks(world, road, mode, add, surveyed = []) {
     const t = ((x - ax) * dx + (z - az) * dz) / span;
     return t >= 0 && t <= 1 && Math.hypot(x - ax - t * dx, z - az - t * dz) < width / 2;
   });
-  const sides = mode === 'both' ? ['left', 'right'] : [mode];
+  const sides = (mode === 'both' ? ['left', 'right'] : [mode]).filter(side => !road.bareSides?.includes(side)); // paving-survey.js: the aerial shows no walk there
   const offset = (p, d) => [p.x + p.nx * d, p.z + p.nz * d];
   const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   for (const side of sides) {
@@ -347,7 +347,7 @@ function planUtilityRun(world, points, add) {
       continue;
     }
     const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
-    const pole = { type: 'pole', x, z, heading: Math.atan2(b[0] - a[0], a[1] - b[1]), prev: previous, detail };
+    const pole = { type: 'pole', x, z, heading: Math.atan2(b[0] - a[0], a[1] - b[1]), prev: previous, detail, maxSpan: 80 };
     if (detail === 'transformer') pole.transformer = 1;
     add(pole);
     previous = pole;
