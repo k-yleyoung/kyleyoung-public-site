@@ -105,6 +105,7 @@ export const WORLD_MODULES = [
   './kerb-parking.js',
   './neighbour-style.js',
   './surface-tiles.js',
+  './breathe.js',
   './mat-pbr.js',
   'three',
   './local-gate.js',

@@ -38,6 +38,13 @@ function linearFrame(renderer, lighting) {
   return f;
 }
 
+/** A target of one pixel in the format the city is drawn in, for the first pipelines (program-guard.js start). */
+export function samplePixel(lighting) {
+  return new THREE.WebGLRenderTarget(1, 1, {
+    samples: samplesOf(lighting), colorSpace: THREE.SRGBColorSpace, type: THREE.UnsignedByteType, depthTexture: new THREE.DepthTexture(1, 1),
+  });
+}
+
 /** True once the copy pass has linked; the first call hands its program to the driver. */
 export function linearFrameReady(renderer, lighting) {
   const f = linearFrame(renderer, lighting);

@@ -337,12 +337,15 @@ export class UploadFeed {
 
   /**
    * Everything that is left counts as done; it goes up when it is first in view, as three.js does by itself. Textures
-   * go up here: `done` may close their picture (tiles.js), and a closed one would be black.
+   * go up here: `done` may close their picture (tiles.js), and a closed one would be black. With `pictures` false they
+   * stay in line instead, a share for each of the frames to come (city.js draws some behind the loading screen).
    */
-  flush() {
+  flush(pictures = true) {
     this.waiting = this.stalled = 0;
     this.mesh.geometry.attributes = {};
-    for (const entry of [...this.primed.splice(0), ...this.queue.splice(0)]) {
+    const entries = [...this.primed.splice(0), ...this.queue.splice(0)];
+    for (const entry of entries) {
+      if (!pictures && (entry.portions || entry.texture)) { this.queue.push(entry); continue; }
       if (entry.portions) for (const portion of entry.portions) portion.send();
       else if (entry.texture) this.renderer?.initTexture(entry.texture);
       entry.portions = entry.texture = null;

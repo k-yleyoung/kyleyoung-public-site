@@ -102,6 +102,7 @@ import { likelyStyles } from './neighbour-style.js';
 import { readMapFiles, sampleGrid, WorldLoadError } from './map-files.js';
 import { SurfaceTiles } from './surface-tiles.js';
 export { WorldLoadError, loadScenicHeight } from './map-files.js';
+import { breather } from './breathe.js';
 
 /** Load the entire shared city using the map release named by the game page. */
 export async function loadCityWorld(dataUrl, onProgress, fetchImpl) {
@@ -635,7 +636,18 @@ const mergers = {
   outerWest: mergeOuterWestArea, outerSouth: mergeOuterSouthArea, outerEast: mergeOuterEastArea, airport: mergeAirportArea,
 };
 
-export function assembleWorld({ data, inner, expansions, areas }) {
+/** Put the map together in one go (tests, tools), or with pauses for the page (main.js). */
+export function assembleWorld(files) {
+  const steps = assembleSteps(files);
+  for (;;) { const { done, value } = steps.next(); if (done) return value; }
+}
+
+export async function assembleWithPauses(files, pause = breather()) {
+  const steps = assembleSteps(files);
+  for (;;) { const { done, value } = steps.next(); if (done) return value; await pause(); }
+}
+
+function* assembleSteps({ data, inner, expansions, areas }) {
   const downloaded = data;
   for (const [index, [key, manifest]] of expansions.entries()) {
     const merge = mergers[key];
@@ -654,6 +666,7 @@ export function assembleWorld({ data, inner, expansions, areas }) {
         if (data[part].buffer !== joined[part].buffer && data[part] !== downloaded[part]) discard(data[part]);
       }
       data = joined;
+      yield;
     } catch (err) {
       if (merge === mergeAirportArea) { console.warn(new WorldLoadError(manifest, err)); continue; }
       throw new WorldLoadError(manifest, err);
@@ -663,6 +676,7 @@ export function assembleWorld({ data, inner, expansions, areas }) {
     data.course.parked = [...(data.course.parked ?? []), ...data.course.eastParked];
   }
   if (data.course.outerSouthAtlas) southWorkshops(data.course, data.surface, pointInPolygon);
+  yield;
   if (data.surface !== downloaded.surface) ownGround(data.surface);
   return new World(data.course, data.heights, data.surface, data.trees, inner);
 }

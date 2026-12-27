@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { roadCamera } from './drive-motion.js';
 import { ChassisLean, DriftChain, surfaceGrip, gearLabel } from './drive-dynamics.js';
 import { hasCafe, WEBSTER_BAYS } from './webster-square.js';
-import { parkStreets } from './parked-streets.js';
+import { parkSteps } from './parked-streets.js';
 import { trafficLevel } from './town-clock.js';
 import { RiverAir } from './river-air.js';
 import { LakeTrip } from './lake-trip.js';
@@ -251,7 +251,14 @@ export class Roam {
    * @param {object} deps world, scene, camera, renderer, view (createWorldView), input (Input), hud (RoamHud),
    *   touch (TouchControls|null), game (Game, embedded), quality, tier, name
    */
-  constructor({ world, scene, camera, renderer, view, input, hud, touch, game, quality, tier, name }) {
+  constructor(deps) {
+    const steps = this.setUp(deps);
+    if (deps.inSteps) this.steps = steps; // city.js runs them, with pauses for the loading screen
+    else for (const _ of steps);
+  }
+
+  /** The set-up in steps of at most about a tenth of a second; nothing else may use the object before the last. */
+  *setUp({ world, scene, camera, renderer, view, input, hud, touch, game, quality, tier, name }) {
     Object.assign(this, { world, scene, camera, renderer, view, input, hud, touch, game, quality, tier });
     this.course = world.course;
     this.rng = core.seededRng((Date.now() ^ 0x5bd1e995) >>> 0);
@@ -290,14 +297,17 @@ export class Roam {
     this.highBeams = false;
     this.nextHornAt = 0;
 
+    yield;
     this.systems = new Systems({ world, quality, tier, rng: this.rng });
+    yield;
     this.sky = 'auto';
     this.visibleWeather = streetWeatherAt(0);
     this.weatherFrame = { camera, cars: this.systems.traffic.cars, graphicsRung: 0 };
     this.weatherEffects = null;
     this.headlightTraffic = [];
     this.vehicles = new Map();
-    this.buildVehicles();
+    yield* this.vehicleSteps();
+    yield;
     this.doors = this.course.buildings.flatMap((b) => {
       if ((b.closed === true && !b.roomDoor) || roofOnly(b)) return [];
       const exit = exteriorAccess(b, this.env);
@@ -324,11 +334,13 @@ export class Roam {
     this.circuitResultUntil = 0;
 
     // Views.
+    yield;
     const shadows = view?.textures?.canopyShadows;
     const weather = view?.textures?.weatherUniforms;
     this.people = new People(Math.max(64, WORLD_PLAYER_LIMIT + this.systems.peds.max), shadows, weather);
     this.vviews = new VehicleViews(VEHICLES, { max: 128, shadows, weather });
     this.inView = new InView();
+    yield;
     this.circuitView = this.circuit ? new CircuitView(scene, world, this.vviews) : null;
     this.contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight, weather);
     this.people.contacts = this.vviews.contacts = this.contacts;
@@ -380,19 +392,23 @@ export class Roam {
     this.bindUi();
     this.initCombat();
     this.initEconomy();
+    yield;
     this.town = new TownLife(this);
     try { this.homes = new HomeLife(this); } catch (err) { console.error('Homes are off:', err); } // home-life.js
+    yield;
     this.postcards = new PostcardTrail(this, makeHudElement);
     this.boat = new LakeTrip(this);
     this.flight = new RiverAir(this);
     this.streetJobs = new StreetJobs(this);
     this.roadside = new RoadsideAssist(this);
+    yield;
     try { this.destruct = new DestructionView(this); } catch (err) { console.error('Destruction is off:', err); } // destruct-view.js
     if (this.destruct) this.systems.traffic.setBreakables((v) => this.destruct.near(v)); // traffic and police cars too
     try { this.blaze = new FireSystem(this); } catch (err) { console.error('Fire is off:', err); } // fire-system.js
     try { this.arms = new CombatArms(this); } catch (err) { console.error('Weapon wheel is off:', err); } // combat-arms.js
     try { this.carTheft = new CarTheft(this); } catch (err) { console.error('Car theft is off:', err); } // car-theft-play.js
     try { this.phone = new PhoneSystem(this); } catch (err) { console.error('Phone is off:', err); } // phone-system.js
+    yield;
     try { this.trains = new TrainRoam(this); } catch (err) { console.error('Trains are off:', err); } // train-roam.js
     try { this.ambientLife = new AmbientLife(this); } catch (err) { console.error('Ambient life is off:', err); } // birds, fireflies, yards (ambient-life.js)
   }
@@ -414,7 +430,9 @@ export class Roam {
 
   // ---------- setup ----------
 
-  buildVehicles() {
+  buildVehicles() { for (const _ of Roam.prototype.vehicleSteps.call(this)); }
+
+  *vehicleSteps() {
     const w = this.world;
     (this.course.parked ?? []).forEach(([x, z, heading, k, colour], i) => {
       // Use existing bays for the performance cars and an undriven patrol cruiser.
@@ -442,7 +460,7 @@ export class Roam {
     ]) {
       this.addVehicle(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour, variant }));
     }
-    this.parkedFleet = parkStreets(this); // drive, lot and kerb cars, dormant until near (parked-streets.js)
+    this.parkedFleet = yield* parkSteps(this); // drive, lot and kerb cars, dormant until near (parked-streets.js)
     this.systems?.traffic.setKerbCars(this.parkedFleet?.inLane);
     // Local test cars in a row beside the spawn point.
     const sp = this.course.spawn ?? { pos: [160, 215], heading: 0 };

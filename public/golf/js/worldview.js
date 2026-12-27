@@ -1,3 +1,4 @@
+import { breather } from './breathe.js';
 import { addBatch, batchSteps, streetOrder } from './city-batches.js';
 import { Lead, StreamJob, UploadFeed, finish as atOnce } from './stream-work.js';
 import { asBuilt, forgetGroup, releaseGeometry, releaseGroup, releasePicture, releaseTexture, restoreGraphics } from './gpu-release.js';
@@ -335,6 +336,7 @@ export function mergeFit(base, over) {
  * @param {{world, scene: THREE.Scene, renderer: THREE.WebGLRenderer, camera?: THREE.Camera, quality: object|string, dataUrl: string, onProgress?: (f: number) => void}} options
  */
 export async function createWorldView({ world, scene, renderer, camera = null, quality, dataUrl, onProgress }) {
+  const pause = breather();
   const q = typeof quality === 'string' ? QUALITY[quality] ?? QUALITY.medium : quality ?? QUALITY.medium;
   speciesKit((q.terrainDetail ?? 1) < 1); // main.js has asked for the trees' pictures already, unless its import failed
   const files = [['aerial', 'aerial.jpg', { srgb: true }], ['shade', 'shade.jpg', {}], ['m0', 'masks0.png', {}], ['m1', 'masks1.png', {}], ['m2', 'masks2.png', {}]];
@@ -352,6 +354,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const lawnPromise = loadTexture(materialUrl, lawnFile).catch(() => null);
   const courseMaterials = world.course.golfMaterials;
   const golfData = golfSurfaceData(world, courseMaterials, { holeCuts: true });
+  await pause();
   const golfPromise = !golfData && courseMaterials ? loadTexture(dataUrl, courseMaterials.file) : null;
   // This photo is for distant scenery. The city aerial and surveyed tiles keep their native size.
   const scenicSize = Math.min(q.aerialSize ?? 4096, renderer?.capabilities?.maxTextureSize ?? 4096);
@@ -371,11 +374,13 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   // Build the two normal maps and the paving tile while the browser fetches the imagery.
   const makeNormals = (world) => groundNormals(world, !!phone); // again after a lost graphics context, with the same arguments
   const normals = makeNormals(world);
+  await pause();
   const anisotropy = renderer?.capabilities?.getMaxAnisotropy?.() ?? 1;
   const paving = pavingTexture((q.terrainDetail ?? 1) < 0.8 ? 256 : 512, anisotropy);
   const loaded = await loading;
   const textures = loaded.slice(0, files.length);
   textures[1] = redTexture(textures[1]); // shade.jpg
+  await pause();
   const [cover, scenicAssets, finish, lawn, edgeMap, legacyGolf] = loaded.slice(files.length);
   let golf = legacyGolf;
   if (golfData) {
@@ -407,8 +412,10 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const lowEnd = td < 0.8;
   tex.weather = createOutdoorWeather(world.course);
   tex.samplePhoto = worldPhotoSampler(world, tex.aerial?.image, q !== QUALITY.high);
+  await pause();
   tex.canopyShadows = buildCanopyShadows(world, sunDirection(), td, renderer?.capabilities?.maxTextureSize, tex.weather.cover);
   if (tex.canopyShadows) textures.push(tex.canopyShadows.texture);
+  await pause();
 
   const course = world.course;
   const grid = tileGrid(course);
@@ -423,21 +430,26 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     return `${c},${r}`;
   };
   const streetItems = planStreets(world, tileKey);
+  await pause();
   const streetLights = new StreetLights(world, streetItems, { ...q, maxTextureSize: renderer?.capabilities?.maxTextureSize });
   const trafficSignals = new TrafficSignals(world, streetItems, q);
   const headlights = new VehicleHeadlights();
   tex.weatherUniforms = { ...weatherUniforms(), ...streetLights.uniforms, ...headlights.uniforms };
   const farLamps = new FarLamps(streetLights, tex.weatherUniforms);
+  await pause();
 
   // Ground, roads, sky, water, course furniture.
   // Everything that streams in goes up to the graphics chip in portions (stream-work.js).
   const feed = new UploadFeed(renderer, { bytes: lowEnd ? 5e5 : 1e6 });
   const terrain = createGround(world, tex, q, { dataUrl, renderer, normals, feed });
   terrain.group.add(feed.mesh);
+  await pause();
   // The compact copy of the lawn atlas (grass.js atlasPixels) sorts the lawns the same as the full one.
   const grass = q.grass ? createLawnBlades(world, tex, { compactAtlas: true, tier: q === QUALITY.high ? 'high' : 'medium' }) : null;
   if (grass) terrain.group.add(grass.mesh);
+  await pause();
   const roads = buildRoads(world, tex);
+  await pause();
   const built = asBuilt(world);
   releaseGroup(roads.group, () => {
     const again = buildRoads(built, tex);
@@ -447,8 +459,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const groundLight = weatherSurfaceLight(terrain.uniforms);
   const roadLight = weatherSurfaceLight(roads.material.uniforms);
   const base = buildScenery(world, tex, q, { trees: false, buildings: false });
+  await pause();
   const trees = buildTrees(world, q, tex.canopyShadows, tex.weatherUniforms, tex.samplePhoto);
+  await pause();
   const civic = buildCivicSurfaces(world);
+  await pause();
   // 180 MB of pixels that only the GPU reads.
   const normalsAgain = () => makeNormals(built);
   releaseTexture(normals.outer, normalsAgain, (n) => n.outer.image.data);
@@ -470,6 +485,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     for (const name in material?.uniforms) if (tex.weatherUniforms[name]) material.uniforms[name] = tex.weatherUniforms[name];
   });
   base.group.add(trees.group, civic, waterTowers);
+  await pause();
   onProgress?.(1);
 
   const ground = (x, z) => world.heightAt(x, z);
@@ -960,7 +976,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     airfield.update(camera ?? probe, time);
   }
 
-  function ready(x, z, radius = 250, { farLimit = Infinity } = {}) {
+  // `pictures` false: the frames that follow send the ground's pictures up (`uploading`), instead of all of them at once now.
+  function ready(x, z, radius = 250, { farLimit = Infinity, pictures = true } = {}) {
     return new Promise((resolve) => {
       surfaces.update(x, z);
       const groundRadius = Math.min(radius, 300);
@@ -982,7 +999,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
         const now = performance.now(), drawing = now - updatedAt < 250;
         if (drawing && feed.waits(radius) && now - builtAt < 1500) { setTimeout(step, 4); return; }
         // Behind the loading screen nothing is drawn yet.
-        if (!drawing) { feed.flush(); trees.refill(x, z); }
+        if (!drawing) { feed.flush(pictures); trees.refill(x, z); }
         terrain.update(x, z, 0, groundRadius);
         resolve();
       };
@@ -1090,6 +1107,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   return {
     terrain, roads, scenery, streetLights, trafficSignals, headlights, textures: tex, update, setWeather, ready, stats, dispose,
     // Extras for tools and the dev page.
+    /** Is anything within `radius` still on its way to the graphics chip? */
+    uploading: (radius) => feed.waits(radius),
     busy: () => nextJob < jobs.length || groundPending > 0 || feed.pending > 0 || terrain.photosPending(probe.position.x, probe.position.z, 300),
     setBuilding, clearBuilding, buildingInfo, buildings: byId, replaceBuilding, streetItems,
     buildingOptions: (id, lod = 'near') => {
