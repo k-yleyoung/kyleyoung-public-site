@@ -202,8 +202,9 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
       const girth = (0.07 + h * 0.018) * (TRUNK_GIRTH[species.id] ?? 1);
       const trunkTop = h - crownH + crownH * (conifer ? .3 : species.leaders > 1 ? .04 : .18) + .3;
       const trunk = new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.3, z), rotation, new THREE.Vector3(girth, trunkTop, girth));
-      // The far picture has the species' usual clear trunk; sink its foot so that its crown starts where this one does.
-      const farH = conifer ? h : Math.max(h * .7, crownH / (1 - THREE.MathUtils.clamp(species.base, .06, .4)));
+      // The far picture has the species' usual clear trunk; sink its foot so that its crown starts where this one does. Never
+      // lift it: a crown that starts higher than usual keeps its foot on the ground.
+      const farH = conifer ? h : Math.max(h, crownH / (1 - THREE.MathUtils.clamp(species.base, .06, .4)));
       const far = new THREE.Matrix4().compose(new THREE.Vector3(x, y + h - farH, z), crownRotation, new THREE.Vector3(rx, farH, rz));
       // Summer colour: the species, nudged toward the registered aerial photo and the survey.
       col.set(species.summer);

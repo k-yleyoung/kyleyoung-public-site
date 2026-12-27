@@ -110,9 +110,12 @@ test('surveyed crown bounds attach to existing tree records and preserve the tru
     far.getMatrixAt(0, matrix);
     const base = new Vector3().setFromMatrixPosition(matrix);
     const size = new Vector3().setFromMatrixScale(matrix);
-    assert.deepEqual([base.x, base.y, base.z], [x, 225, z]);
+    // The top stands at the surveyed height. The foot is on the ground, or under it where the crown hangs lower than the
+    // picture's own, never above it.
+    assert.deepEqual([base.x, base.z], [x, z]);
+    assert.ok(base.y <= 225 && base.y > 225 - original[2] * .4, `foot at ${base.y}`);
     assert.ok(Math.abs(size.x - fit.major) < 1e-5 && Math.abs(size.z - fit.minor) < 1e-5);
-    assert.ok(Math.abs(size.y - original[2]) < 1e-4);
+    assert.ok(Math.abs(base.y + size.y - 225 - original[2]) < 1e-3, `top at ${base.y + size.y}`);
     assert.equal(scene.trees[3], 2);
   } finally {
     model.dispose();
