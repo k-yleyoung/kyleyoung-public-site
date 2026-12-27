@@ -1,4 +1,5 @@
-// Targets were timed with the stock sedan on the existing gate routes.
+// Targets were timed with the stock sedan on the existing gate routes. For the newer courses gold is 1.5 to 1.6 times
+// what a driver at the car's limit takes (tools/golf/race-bench.mjs --alone); for the first three it is 1.6 to 1.8 times.
 // The wallet records the highest paid medal per course, so replays and other tabs
 // cannot award the same milestones twice.
 const medals = (times) => Object.freeze([
@@ -11,6 +12,11 @@ const TARGETS = Object.freeze({
   'park-lane-circuit': medals([125_000, 100_000, 79_000]),
   'lakeview-grand-prix': medals([275_000, 198_000, 156_000]),
   'polk-street-loop': medals([94_000, 74_000, 59_000]),
+  'square-after-dark': medals([181_000, 145_000, 114_000]),
+  'harvester-loop': medals([280_000, 222_000, 175_000]),
+  'thirty-six-loop': medals([390_000, 310_000, 245_000]),
+  'north-county-gravel': medals([495_000, 395_000, 312_000]),
+  'river-bottom-run': medals([185_000, 148_000, 117_000]),
 });
 const validTime = (ms) => Number.isSafeInteger(ms) && ms >= 1_000 && ms <= 3_600_000;
 
