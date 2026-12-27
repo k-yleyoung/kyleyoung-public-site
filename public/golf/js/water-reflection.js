@@ -42,13 +42,13 @@ vec3 waterBlock(vec3 start, vec3 ray, vec3 sky, float dist) {
       float spray = vnoise((p.xz + p.y * vec2(.74, -.31)) * 1.7);
       if (site.a < 228.) {
         // The bank itself: grass and reeds down to the water's edge, ragged at the top.
-        cover *= 1. - smoothstep(top - .7, top + .1, h + .7 * spray - .35);
+        cover *= 1. - smoothstep(top - .3, top + .7, h + .7 * spray - .35);
         thing = mix(vec3(.05, .062, .028), vec3(.13, .155, .06), spray) * light;
       } else {
         // Shade gathers over the metres of crown overhead: dark in a wood, faint and soft-edged below one tree.
         under = min(1., under + cover * step(h, 0.) * pace / 16.);
         // Leaf clusters, thinner towards the rim, top and foot of the crown: ripples blur a silhouette.
-        cover *= smoothstep(-.1, soft, h) * (1. - smoothstep(top - soft, top + .15, h)) * smoothstep(.18, .5, spray + site.b / 420.);
+        cover *= smoothstep(-1.1, soft, h) * (1. - smoothstep(top - soft, top + .15, h)) * smoothstep(.18, .5, spray + site.b / 420.);
         thing = mix(vec3(.022, .036, .02), vec3(.15, .2, .085), spray * smoothstep(-.2, 1., h / max(top, .5))) * light;
       }
     } else {
@@ -62,7 +62,7 @@ vec3 waterBlock(vec3 start, vec3 ray, vec3 sky, float dist) {
     t += pace;
   }
   // Rays that found nothing: low ones meet the far bank, ones that pass below crowns its trunks and undergrowth.
-  float bank = max(.8 * under * (1. - smoothstep(.1, .28, ray.y)), 1. - smoothstep(.015, .075, ray.y)) * .85;
+  float bank = max(.8 * under * (1. - smoothstep(.1, .28, ray.y)), 1. - smoothstep(.05, .14, ray.y)) * .85;
   seen += left * mix(sky, vec3(.075, .088, .042) * light, bank);
   return mix(sky, seen, strength);
 }
