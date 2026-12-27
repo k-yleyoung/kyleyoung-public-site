@@ -1529,9 +1529,9 @@ export class Roam {
     else if (name === 'punch' || name === 'swing' || name === 'landing' || name === 'vault' || name === 'climb') s.handle?.(name, HANDS[name] * g); // hand-audio.js
     else if (name === 'empty') s.tone(1900, 0.025, { type: 'square', gain: 0.06 });
     else if (name === 'reload') { s.tone(700, 0.03, { type: 'square', gain: 0.06 }); setTimeout(() => s.tone(520, 0.04, { type: 'square', gain: 0.07 }), 90); }
-    else if (name === 'pickup') [660, 880].forEach((f, k) => s.tone(f, 0.08, { type: 'triangle', gain: 0.18, when: k * 0.07, bus: s.alert }));
+    else if (name === 'pickup') s.handle?.('pickup', 0.16 * g, { bus: s.alert }); // chime-audio.js, through hand-audio.js
     else if (name === 'siren') { s.tone(740, 0.4, { type: 'triangle', gain: 0.05 }); setTimeout(() => s.tone(560, 0.4, { type: 'triangle', gain: 0.05 }), 450); }
-    else if (name === 'busted') s.tone(330, 0.5, { type: 'sawtooth', gain: 0.1, slide: -160 });
+    else if (name === 'busted') s.handle?.('busted', 0.3, { bus: s.alert });
     else if (name === 'impact') s.crash?.(g, this.player?.mode === 'interior' ? { ...contact, inside: true } : { ...contact }); // crash-audio.js
     else if (name === 'person') s.struck?.(contact?.speed ?? 0);
     else if (name === 'door') s.door?.(g);

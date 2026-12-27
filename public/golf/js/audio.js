@@ -252,13 +252,10 @@ export class Sound {
   play(name, strength = 1) {
     const s = Math.min(1, Math.max(0.15, strength));
     if (GOLF[name]) { this.handle(name, GOLF[name] * (name === 'cup' || name === 'splash' ? 1 : s)); if (name === 'drive' || name === 'iron') this.handle('swing', 0.16 * s, { when: 0.03 }); }
-    else if (name === 'cheer') [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.22, { type: 'triangle', gain: 0.22, when: i * 0.09 }));
-    else if (name === 'city-complete') {
-      this.duck(0.5);
-      [[440, 0.13, 0.15], [587, 0.16, 0.14], [784, 0.24, 0.13]].forEach(([f, d, gain], i) => this.tone(f, d, { type: 'triangle', gain, when: i * 0.08, bus: this.alert }));
-    }
+    else if (name === 'cheer') this.handle('cheer', 0.22);
+    else if (name === 'city-complete') { this.duck(0.5); this.handle('complete', 0.17, { bus: this.alert }); }
     else if (name === 'tick') this.tone(880, 0.03, { type: 'square', gain: 0.07 });
-    else if (name === 'bad') this.tone(220, 0.3, { type: 'sawtooth', gain: 0.12, slide: -110 });
+    else if (name === 'bad') this.handle('bad', 0.12);
   }
 
   /** The golf cart in a round; call every frame with its speed (0 silences it). In the city carts use drive(). */

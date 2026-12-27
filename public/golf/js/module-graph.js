@@ -656,6 +656,7 @@ export const CITY_MODULES = [
   './street-rhythm.js',
   './crash-damage.js',
   './strike-synth.js',
+  './chime-audio.js',
   './radio-live.js',
   './street-voices.js',
   './drive-gears.js',

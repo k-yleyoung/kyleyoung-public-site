@@ -153,7 +153,7 @@ test('sequences are laid out on the audio clock, not on page timers', (t) => {
   const { sound, ctx } = ready();
   ctx.currentTime = 5;
   sound.play('cheer');
-  assert.deepEqual(ctx.made.filter((n) => n.kind === 'osc').map((n) => +(n.started - 5).toFixed(3)), [0, 0.09, 0.18, 0.27]);
+  assert.deepEqual(ctx.made.filter((n) => n.started !== undefined && n.started >= 5).map((n) => n.started), [5], 'one prepared sound, at once'); // its notes: hand-audio.test.mjs
   const before = ctx.made.length;
   sound.after(1, () => sound.after(0.5, () => sound.tone(400, 0.1)));
   assert.equal(ctx.made.slice(before).find((n) => n.kind === 'osc').started, 6.5);

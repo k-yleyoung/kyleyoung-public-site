@@ -1,5 +1,6 @@
 // Doors, the starter, fists, walls, landings and the golf ball (hand-audio.js), and the calls that lead to them.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Sound } from '../../public/golf/js/audio.js';
 import { TheftSound } from '../../public/golf/js/car-theft-audio.js';
@@ -54,10 +55,42 @@ test('a window broken to get in is heard once, not again at the first crash', ()
 
 test('fists, walls and landings reach the new sounds, golf shots too', () => {
   const heard = [], sfx = (...args) => Roam.prototype.sfx.call({ game: { sound: { noise() {}, tone() {}, handle: (name, gain) => heard.push([name, gain]) } } }, ...args);
-  for (const name of ['punch', 'swing', 'landing', 'vault', 'climb']) sfx(name, 0.5);
-  assert.deepEqual(heard.map((h) => h[0]), ['punch', 'swing', 'landing', 'vault', 'climb']);
+  const names = ['punch', 'swing', 'landing', 'vault', 'climb', 'pickup', 'busted'];
+  for (const name of names) sfx(name, 0.5);
+  assert.deepEqual(heard.map((h) => h[0]), names);
   assert.ok(heard.every((h) => h[1] > 0.05 && h[1] < 0.6));
   const { ctx, sound } = ready();
   for (const name of ['drive', 'iron', 'putt', 'bounce', 'tree', 'wall', 'cup', 'splash']) { ctx.played.length = 0; sound.play(name, 0.8); assert.equal(ctx.played[0]?.length, length(name), name); }
   sound.enabled = false; ctx.played.length = 0; sound.play('putt'); sound.handle('punch', 1); assert.equal(ctx.played.length, 0);
+});
+
+test('a chime keeps its notes: played at its true pitch every time', () => {
+  const { ctx, sound } = ready();
+  for (const [name, made] of [['cheer', 'cheer'], ['city-complete', 'complete'], ['bad', 'bad']]) for (let i = 0; i < 6; i++) {
+    ctx.played.length = 0; sound.play(name);
+    assert.equal(ctx.played.length, 1); assert.equal(ctx.played[0].length, length(made)); assert.equal(ctx.played[0].node.playbackRate.value, 1);
+  }
+});
+
+test('the ball courts and the ring ask for sounds that exist', () => {
+  for (const file of ['town-game-view.js', 'sparring-view.js', 'roam.js', 'audio.js', 'car-theft-audio.js']) {
+    const source = readFileSync(new URL(`../../public/golf/js/${file}`, import.meta.url), 'utf8');
+    const asked = [...source.matchAll(/\.handle\??\.?\('([\w-]+)'/g)].map((m) => m[1]);
+    assert.ok(asked.length, file);
+    for (const name of asked) assert.ok(HANDLED[name], `${file}: ${name}`);
+  }
+});
+
+test('the notes of a chime come one after another, each at its moment', () => {
+  const rate = 48000, power = (s, hz, at) => { // how much of a pitch there is in the 40 ms from `at`
+    let re = 0, im = 0; const n = Math.round(0.04 * rate), from = Math.round(at * rate);
+    for (let i = 0; i < n; i++) { const w = 2 * Math.PI * hz * i / rate, v = s[from + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / n)); re += v * Math.cos(w); im += v * Math.sin(w); }
+    return Math.hypot(re, im) / n;
+  };
+  const cases = { pickup: [[0, 659.3], [0.07, 880]], complete: [[0, 440], [0.09, 587.3], [0.18, 784]], cheer: [[0, 523.3], [0.09, 659.3], [0.18, 784], [0.27, 1046.5]], bad: [[0, 233.1], [0.13, 174.6]] };
+  for (const [name, notes] of Object.entries(cases)) {
+    const s = handledSamples(name, rate);
+    for (const [at, hz] of notes.slice(1)) assert.ok(power(s, hz, at + 0.004) > 4 * power(s, hz, at - 0.045), `${name} ${hz} at ${at}`);
+    assert.ok(power(s, notes[0][1], 0.004) > 0.05, name);
+  }
 });

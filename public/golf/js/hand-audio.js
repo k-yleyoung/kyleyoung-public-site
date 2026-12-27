@@ -1,6 +1,7 @@
 // Things handled and struck close by, each made once per audio context: car doors and the starter, blows with the fist,
 // getting over a wall, a hard landing, and the golf ball off the club, on the ground and in the hole. Nothing is
 // downloaded. audio.js handle() plays them.
+import { CHIMES } from './chime-audio.js';
 import { dice, strike, weight } from './strike-synth.js';
 
 const TAU = Math.PI * 2;
@@ -171,6 +172,7 @@ export const HANDLED = Object.freeze({
   iron: [(r) => club(r, [[2250, 0.007, 0.6], [3900, 0.005, 0.4]], 0.9, 357), 1.4],
   putt: [(r) => club(r, [[1720, 0.009, 0.7], [2980, 0.005, 0.35]], 0, 359), 1.1],
   bounce: [bounce, 1.3], cup: [cup, 1.1], tree: [leaves, 1.2], wall: [knock, 1.2], splash: [plop, 1.2],
+  ...CHIMES,
 });
 const VARIED = { punch: ['punch', 'punch-2', 'punch-3'] };
 
@@ -215,7 +217,7 @@ export class HandAudio {
     if (list) name = list[this.turn = (this.turn + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length];
     const source = ctx.createBufferSource(), level = ctx.createGain();
     source.buffer = this.#buffer(name);
-    source.playbackRate.value = rate * (0.96 + 0.08 * Math.random());
+    source.playbackRate.value = CHIMES[name] ? rate : rate * (0.96 + 0.08 * Math.random());
     level.gain.value = gain;
     source.connect(level).connect(output);
     source.onended = () => { source.disconnect(); level.disconnect(); };

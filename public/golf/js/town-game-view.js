@@ -412,9 +412,9 @@ export class TownGameView {
     for (let left = Math.min(Math.max(dt, 0), 0.15); left > 0; left -= 1 / 60)
       g.step(Math.min(left, 1 / 60), dir);
     if (this.key === 'hoops' && !document.hidden) {
-      if (!previousResult && g.result && g.made) this.sound?.noise(.16, {freq:2600, q:.65, gain:.32, attack:.024});
-      if (!previousResult && g.result === 'Off the rim.') this.sound?.tone(510,.12,{type:'triangle',gain:.17,slide:-95});
-      if (wasAirborne && g.elapsed >= g.landTime) this.sound?.tone(140,.09,{gain:.33,slide:-72});
+      if (!previousResult && g.result && g.made) this.sound?.handle?.('net', .16);
+      if (!previousResult && g.result === 'Off the rim.') this.sound?.handle?.('rim', .28);
+      if (wasAirborne && g.elapsed >= g.landTime) this.sound?.handle?.('dribble', .34);
     }
     this.draw();
   }
