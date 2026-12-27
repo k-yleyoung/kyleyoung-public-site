@@ -12,7 +12,7 @@ const sites = [
   ['station','The firehouse','Frame the lettering over the canopy.',244.2,2307.5,-.94,.095],
   ['green','Green Street','Find the pale training tower beside the red shed.',-395.04,3404.42,.35,.072],
   ['palace','Palace of Fashion','Put the mural and the iron staircase in one frame.',252.2,1621.5,-1.65,.16],
-  ['coffee','Coffee on the corner','Look for the bank peak next to the coffee shop.',242,1651.5,-.52,.16],
+  ['coffee','Coffee on the corner','Look for the bank peak next to the coffee shop.',240,1652.5,-.52,.16],
   ['twins','The Elm twins','Line up both porches with the flag above the steps.',333.7,985.16,-1.71,.09],
   ['spire','South Elm','Find the little tower above the wraparound porch.',345.9,1978.62,-1.07,.12]
 ];
