@@ -101,7 +101,7 @@ export function poleSpans(pole, ground) {
   const prev = pole.prev;
   if (!prev) return [];
   const span = Math.hypot(pole.x - prev.x, pole.z - prev.z);
-  if (span > 70 || span < 2) return [];
+  if (span > (pole.maxSpan ?? 70) || span < 2) return [];
   const from = poleAttachments(prev, ground), to = poleAttachments(pole, ground);
   const rise = WIRE_CHECKS.map(t => [t, ground(prev.x + (pole.x - prev.x) * t, prev.z + (pole.z - prev.z) * t)]);
   const out = [];
@@ -166,6 +166,23 @@ function serviceDrop(buf, from, [x, y, z, nx = 0, nz = 0, head = y + 0.24]) {
   const at = (along, up, out) => [x - nz * along + nx * out, y + up, z + nx * along + nz * out];
   const loop = [end, at(0.05, -0.17, 0.21), at(0.06, -0.24, 0.17), at(0.03, -0.12, 0.13), at(0, head - y - 0.08, 0.115)];
   for (let i = 1; i < loop.length; i++) wire(buf, loop[i - 1], loop[i], 0, 0.017, colour, MAT.PLAIN, { segments: 1 });
+}
+
+/** Whether a house's wire from pole `p` to `end` keeps over the other roofs, beside the trunks and 5 m over the streets. */
+function dropClear(world, ground, house, p, end) {
+  const from = poleAttachments(p, ground).s, dx = end[0] - from[0], dz = end[2] - from[2], span = Math.hypot(dx, dz) || 1, n = Math.ceil(span * 2);
+  const sag = Math.max(0.12, span * WIRES.d.sag), at = t => from[1] + (end[1] - from[1]) * t - 4 * sag * t * (1 - t);
+  for (let i = 1; i < n; i++) {
+    const t = i / n, x = from[0] + dx * t, z = from[2] + dz * t, y = at(t), over = world.buildingAt?.(x, z);
+    if (over && over !== house && y < Math.min(...over.poly.map(q => ground(q[0], q[1]))) + Math.max(over.height ?? 3, over.ridge ?? 0) + 0.3) return false;
+    if (y < ground(x, z) + 5.05 && world.streetSurfaceAt?.(x, z) === SURFACE.ROAD) return false;
+  }
+  for (const k of world.treesNear?.((from[0] + end[0]) / 2, (from[2] + end[2]) / 2, span / 2 + 0.6) ?? []) {
+    const [x, z, tall] = [0, 1, 2].map(j => world.trees[k * 5 + j]), t = ((x - from[0]) * dx + (z - from[2]) * dz) / (span * span);
+    if (t < 0 || t > 1 || Math.abs((x - from[0]) * dz - (z - from[2]) * dx) / span > 0.12 + 0.016 * tall) continue; // trunk radius as in avatar.js
+    if (at(t) - ground(x, z) < 0.6 * tall) return false;
+  }
+  return true;
 }
 
 /**
@@ -617,21 +634,27 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
     const cx = b.poly.reduce((v, p) => v + p[0], 0) / b.poly.length, cz = b.poly.reduce((v, p) => v + p[1], 0) / b.poly.length;
     if (!linePoles.near(cx, cz, 45, scratch).length) continue;
     const street = nearest(cx, cz, 45);
-    let best = null;
-    // The street's own line first; without one there, the nearest pole round the corner or behind the lot.
+    // The street's own line first; without one there, the nearest pole round the corner or behind the lot. A pole whose
+    // wire would cut a roof or a trunk, or hang low over a street, leaves the house to the next one.
+    const reach = [];
     for (const grid of [street && polesOf.get(street.road.id), linePoles]) {
+      const at = [];
       for (const p of grid?.near(cx, cz, 45, scratch) ?? []) {
-        if ((p.drops?.length ?? 0) >= 4) continue;
+        if ((p.drops?.length ?? 0) >= 4 || reach.some(r => r.p === p)) continue;
         const q = nearestOnRing(b.poly, p.x, p.z);
         const d = Math.hypot(q[0] - p.x, q[1] - p.z);
-        if (d >= 4 && d <= 36 && (!best || d < best.d)) best = { p, d };
+        if (d >= 4 && d <= 36) at.push({ p, d });
       }
-      if (best) break;
+      reach.push(...at.sort((m, n) => m.d - n.d));
     }
-    if (!best) continue;
-    const { p } = best;
-    const entry = setServiceEntry(b, planServiceEntry(b, p.x, p.z,
-      { front: frontOf(b), ground, buildingAt: world.buildingAt && ((x, z) => world.buildingAt(x, z)) }));
+    let p = null, entry = null;
+    for (const next of reach.slice(0, 4)) {
+      p = next.p;
+      entry = planServiceEntry(b, p.x, p.z, { front: frontOf(b), ground, buildingAt: world.buildingAt && ((x, z) => world.buildingAt(x, z)),
+        wireClear: (x, z, nx, nz, y) => dropClear(world, ground, b, p, [x + nx * 0.17, y, z + nz * 0.17]) });
+      if (entry) break;
+    }
+    setServiceEntry(b, entry);
     if (entry) (p.drops ??= []).push([entry.x, entry.wire, entry.z, entry.nx, entry.nz, entry.head]);
   }
 
