@@ -852,10 +852,9 @@ export class DestructionView {
     const cam = this.roam.camera?.position;
     if (!cam || !point) return;
     const d = hypot3(point[0] - cam.x, (point[1] ?? cam.y) - cam.y, point[2] - cam.z);
-    const gain = strength * clamp(1 - d / 120, 0, 1);
-    if (gain < 0.05 || this.time - (this.soundAt ?? -1) < 0.12) return;
+    if (strength * clamp(1 - d / 120, 0, 1) < 0.05 || this.time - (this.soundAt ?? -1) < 0.12) return;
     this.soundAt = this.time;
-    try { this.roam.sfx?.('impact', gain, { material }); } catch { /* sound is optional */ }
+    try { this.roam.sfx?.('impact', strength, { material, distance: d, car: false }); } catch { /* sound is optional */ }
   }
 
   // ---------- small debris and effects (destruct-effects.js) ----------

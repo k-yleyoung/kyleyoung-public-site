@@ -7,6 +7,7 @@ import { TownAmbience } from './ambient-audio.js';
 import { MIX, admit, createDesk } from './audio-mix.js';
 import { doorClose, doorOpen, starter } from './car-theft-audio.js';
 import { SURFACE } from './config.js';
+import { CrashAudio } from './crash-audio.js';
 import { whiteNoise } from './engine-voice.js';
 import { airOf } from './flight-model.js';
 import { IndoorAudio, sceneOf } from './indoor-audio.js';
@@ -480,9 +481,25 @@ export class Sound {
     this.drive(craft, push, SURFACE.WATER);
   }
 
+  #crashes() { return this.crashSound ??= new CrashAudio(this.ctx, this.master, this.desk); }
+
+  /** A blow of `force` 0 to 1: a car into something, or something coming down (crash-audio.js crashLayers). */
+  crash(force, what = {}) { if (this.ctx && this.enabled) this.#crashes().hit(force, what); }
+
+  /** A person run into at `speed` m/s. */
+  struck(speed, place) { if (this.ctx && this.enabled) this.#crashes().person(speed, place); }
+
+  /** Someone gets into or out of a car. */
+  door(gain = 0.8) {
+    if (!this.ctx || !this.enabled) return;
+    doorOpen(this, gain);
+    this.after(0.45, () => doorClose(this, gain));
+  }
+
   /** Getting in: the door, and the starter unless the engine is already running. */
   board(vehicle, running = false) {
     if (!this.ctx || !this.enabled || !vehicle) return;
+    this.#crashes().warm();
     // Car theft has just played its own door, wires and starter for this seat.
     if (this.ctx.currentTime - (this.theftAt ?? -Infinity) < 4) return;
     const open = vehicle.kind === 'cart' || vehicle.kind === 'boat' || isPedalled(vehicle.kind);

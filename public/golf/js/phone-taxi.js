@@ -346,7 +346,7 @@ export class CabRide {
       this.t = 0;
       this.hintIn = 0;
       this.ph.text(CAB.name, 'Your cab is outside. It’s the yellow car at the kerb.', null, { silent: !this.ph.isOpen });
-      r.sfx?.('horn', 0.5);
+      r.sfx?.('horn', 0.5, v);
     } else if (this.state === 'riding' && ((left < 2.5 && stopped) || (this.stopping && stopped && this.t > 1))) this.arrive();
   }
 

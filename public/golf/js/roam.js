@@ -939,6 +939,7 @@ export class Roam {
         // Thrown: up and along the car's path, the harder the hit the further.
         if (q) (this.flung ??= new Map()).set(q.id, { t: this.time, up: 2.5 + h.speed * .3,
           vx: (h.dir?.[0] ?? 0) * h.speed * .85, vz: (h.dir?.[1] ?? 0) * h.speed * .85, at: this.time });
+        this.sfx('person', 1, h);
         this.reportHeat(h.speed >= 12 ? 'kill' : 'hitPed');
         // Contract fields (kind, damage, weapon, point, from) plus the collision details.
         this.emit('hit', { by: 'me', target: 'ped', id: h.id, speed: h.speed, vehicleId: v.id,
@@ -953,7 +954,7 @@ export class Roam {
     if (impact > 0 && this.time >= this.impactAt + 0.23) {
       this.impactAt = this.time;
       const strength = Math.min(1, impact / 14);
-      this.sfx('impact', strength, strongest);
+      this.sfx('impact', strength, { ...strongest, vehicle: v, mass: VEHICLES[v.kind].mass, side: ((strongest.x - v.x) * Math.cos(this.cam.yaw) + (strongest.z - v.z) * Math.sin(this.cam.yaw)) / 2 });
       this.crashEffects.hit(v, strongest, this.time, this.systems.weather.wetness);
       if (strength > .35 && this.systems.authority === 'host') this.systems.peds.witnessCrash(v.x, v.z); // onlookers (peds.js)
       this.crashKick = { strength, side: (strongest.nx ?? 0) * Math.cos(this.cam.yaw) + (strongest.nz ?? 0) * Math.sin(this.cam.yaw) };
@@ -1519,14 +1520,10 @@ export class Roam {
     else if (name === 'pickup') [660, 880].forEach((f, k) => s.tone(f, 0.08, { type: 'triangle', gain: 0.18, when: k * 0.07, bus: s.alert }));
     else if (name === 'siren') { s.tone(740, 0.4, { type: 'triangle', gain: 0.05 }); setTimeout(() => s.tone(560, 0.4, { type: 'triangle', gain: 0.05 }), 450); }
     else if (name === 'busted') s.tone(330, 0.5, { type: 'sawtooth', gain: 0.1, slide: -160 });
-    else if (name === 'impact') {
-      const wood = contact?.material === 'timber' || contact?.material === 'bark';
-      s.noise(.22, { type: 'lowpass', freq: 690, gain: .58 * g });
-      s.tone(104, .17, { type: 'triangle', gain: .19 * g, slide: -70 });
-      s.noise(.13 + g * .23, { freq: wood ? 1120 : 1950, q: .74, gain: .42 * g, attack: .025 });
-      if (g > .36) s.noise(.4, { type: 'highpass', freq: wood ? 2100 : 4100, gain: .31 * g, attack: .09 });
-      if (contact?.scrape > 5) s.noise(.45, { freq: wood ? 560 : 2730, q: 3, gain: .26 * g, attack: .045 });
-    }
+    else if (name === 'impact') s.crash?.(g, this.player?.mode === 'interior' ? { ...contact, inside: true } : { ...contact }); // crash-audio.js
+    else if (name === 'person') s.struck?.(contact?.speed ?? 0);
+    else if (name === 'door') s.door?.(g);
+    else if (name === 'horn') contact && s.listener && s.horn?.(contact, s.listener);
   }
 
   /** Crates, tracers and muzzle flashes. */
