@@ -196,6 +196,7 @@ export const WORLD_MODULES = [
   './paving-clear.js',
   './sidewalk-survey.js',
   './paving-own.js',
+  './paving-lawn.js',
   './drive-tracks.js',
   './washington-crossings.js',
   './neighborhood-photo-fits.js',

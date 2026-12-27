@@ -7,6 +7,7 @@ import { inside } from './kerb-parking.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
 import { SURFACE } from './config.js';
 import { onTracedLine, ownPieces, reversed, withPiece } from './paving-own.js';
+import { withoutLawn } from './paving-lawn.js';
 import { tracksOf, withTracks } from './drive-tracks.js';
 import { wheelTracks } from './pavement.js';
 import { washingtonCrosswalks } from './washington-crossings.js';
@@ -102,7 +103,7 @@ export function applyPavingSurvey(world, rows = pavingSurvey()) {
   const course = world.course;
   if (!course.outerEastAtlas) return; // the full town only
   clearRoofEdges(world);
-  course.buildings = course.buildings.map(b => carryDrives(b, world));
+  course.buildings = course.buildings.map(b => withoutLawn(carryDrives(b, world)));
   clearKerbsideWalks(world);
   const pavement = [], owned = new Map(), strips = [];
   for (const row of rows) {

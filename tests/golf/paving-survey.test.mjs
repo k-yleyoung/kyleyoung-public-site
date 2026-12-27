@@ -12,6 +12,7 @@ import { planStreets } from '../../public/golf/js/streetkit.js';
 import { buildDrivewaySurface } from '../../public/golf/js/driveways.js';
 import { buildingPavements, pavementStations } from '../../public/golf/js/pavement.js';
 import { DRIVE_TRACKS } from '../../public/golf/js/drive-tracks.js';
+import { LAWN, TO_SIDEWALK } from '../../public/golf/js/paving-lawn.js';
 import { PHOTO_FRONTS } from '../../tools/golf/paving/photo-fronts.mjs';
 import { GeoBuffer } from '../../public/golf/js/houses.js';
 
@@ -277,4 +278,13 @@ test('front walks and drives read off the street photos are there to walk and dr
     assert.ok(width >= .9 && width <= 6 && l > 1 && l < 30, `${use} ${photo}`);
   }
   assert.ok(missing.length <= PHOTO_FRONTS.length * .03, missing.join('; ')); // a post or a trunk may leave no room
+});
+
+test('where a photo shows lawn under a front walk there is lawn, and walks that end at the sidewalk reach it', async () => {
+  const w = await world(), byId = new Map(w.course.buildings.map(b => [b.id, b])), laid = [], open = [];
+  // Some other paving may cross the point: a drive, a lot, or the walk's true line read off the photo.
+  for (const [photo, id, x, z] of LAWN) { assert.ok(byId.has(id), `house ${id}`); if (w.streetSurfaceAt(x, z) === SURFACE.PATH) laid.push(`${photo} ${x},${z}`); }
+  for (const [photo, id, x, z] of TO_SIDEWALK) { assert.ok(byId.has(id), `house ${id}`); if (w.streetSurfaceAt(x, z) !== SURFACE.PATH) open.push(`${photo} ${x},${z}`); }
+  assert.ok(laid.length <= LAWN.length * .1, `${laid.length} still paved: ${laid.join('; ')}`);
+  assert.ok(open.length <= TO_SIDEWALK.length * .1, `${open.length} without a walk: ${open.join('; ')}`);
 });

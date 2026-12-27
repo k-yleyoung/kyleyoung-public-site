@@ -82,7 +82,8 @@ export function onTracedLine(use, traced, own) {
 }
 
 const alike = (s, t) => s.path.length === t.path.length && s.path.every(([x, z], i) => x === t.path[i][0] && z === t.path[i][1]);
-const own = (b, use) => (use === 'drive' ? b.driveways ?? [b.driveway] : [...(b.entryWalks ?? []), b.entryWalk]).filter((s, i, all) => all.findIndex(t => t?.path && s?.path && alike(s, t)) === i && s?.path?.length > 1 && Array.isArray(s.widths) && s.streetEntrance !== false && !s.branches?.length);
+/** The drives or front walks a house has of its own. */
+export const ownOf = (b, use) => (use === 'drive' ? b.driveways ?? [b.driveway] : [...(b.entryWalks ?? []), b.entryWalk]).filter((s, i, all) => all.findIndex(t => t?.path && s?.path && alike(s, t)) === i && s?.path?.length > 1 && Array.isArray(s.widths) && s.streetEntrance !== false && !s.branches?.length);
 /** The building with one of its own drives or walks put in another's place, or taken out. */
 export function withPiece(b, use, old, spec) {
   const [one, many] = use === 'drive' ? ['driveway', 'driveways'] : ['entryWalk', 'entryWalks'], same = s => !!s?.path && alike(s, old);
@@ -104,7 +105,7 @@ const inLine = (a, b) => b.path.every(([x, z]) => { const [p, q] = [a.path[0], a
 export function ownPieces(buildings, strips) {
   const box = path => [Math.min(...path.map(p => p[0])), Math.min(...path.map(p => p[1])), Math.max(...path.map(p => p[0])), Math.max(...path.map(p => p[1]))];
   const pieces = { drive: [], walk: [] }, pairs = [];
-  buildings.forEach((b, index) => { for (const use of ['drive', 'walk']) for (const spec of own(b, use)) pieces[use].push({ index, spec, box: box(spec.path) }); });
+  buildings.forEach((b, index) => { for (const use of ['drive', 'walk']) for (const spec of ownOf(b, use)) pieces[use].push({ index, spec, box: box(spec.path) }); });
   strips.forEach((strip, i) => {
     if (strip.house !== undefined) return;
     const [a, b, c, d] = box(strip.spec.path);

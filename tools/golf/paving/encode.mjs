@@ -41,7 +41,9 @@ D.walks = D.walks.filter(r => !LAWN.walks.some(p => off(p, r.path) < .7));
 // photo-fronts.mjs: read off the street photos. The number of the house stays off a piece beside its own older one: they are joined in the game.
 for (const [use, , id, width, ...path] of PHOTO_FRONTS) {
   const k = `${use}s`, near = use === 'walk' ? 2.2 : 3.2, b = M.buildings.find(b => +b.id === id); if (!b) throw Error(`no house ${id}`);
-  const n = D[k].length; D[k] = D[k].filter(r => r.photo || !((r.id === id && !b[k] && r.likely) || off(r.path[r.path.length >> 1], path) < near && off(path[1], r.path) < near * 2)); beside += n - D[k].length;
+  const n = D[k].length; D[k] = D[k].filter(r => r.photo || !((r.id === id && !b[k] && r.likely) || off(r.path[r.path.length >> 1], path) < near && off(path[1], r.path) < near * 2 || r.path.every(p => off(p, path) < 1.2))); beside += n - D[k].length;
+  // Seen from the sidewalk on: a drive goes on to the street's edge.
+  if (use === 'drive' && toStreet(path[0]) > .05) { const [p, q] = path, l = Math.hypot(p[0] - q[0], p[1] - q[1]); for (let e = .1; e <= 9; e += .1) { const at = [p[0] + (p[0] - q[0]) / l * (e + .05), p[1] + (p[1] - q[1]) / l * (e + .05)]; if (toStreet(at) <= 0) { path[0] = at; break; } } }
   D[k].push({ path, widths: path.map(() => width), mat: 'concrete', shade: 1, photo: true, ...(b[k] || D[k].some(r => r.id === id) ? {} : { id }) });
 }
 console.log('from the photos', PHOTO_FRONTS.length, 'in place of', beside, 'traced ones');

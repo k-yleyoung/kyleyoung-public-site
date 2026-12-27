@@ -2,7 +2,8 @@
 street, the street at the bottom), beside what the game has there. Finds front walks and drives that a photo shows and the
 game lacks, and pieces of the game that lie on lawn in the photo.
 usage: PHOTO_INDEX=<photo-index.json> PAVING_DIR=<folder> python3 fronts.py <pieces.json> <out> <x> <z> <r0> <r1>
-writes <out>.json { house, use, path from the street, wide, photo, score, ... } and <out>.npz with the patches"""
+writes <out>-lawn.json: every piece of the game a photo sees, [cells, share seen, share green] of its part between street and
+sidewalk (verge) and of the rest (yard); <out>.json { house, use, path from the street, wide, photo, score, ... } and <out>.npz with the patches"""
 import json, os, sys, warnings, numpy as np, cv2
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
@@ -37,7 +38,7 @@ def runs(mask):
     e = np.flatnonzero(np.diff(np.r_[0, mask.astype(int), 0])); return list(zip(e[::2], e[1::2]))
 def main():
     pieces, out, X0, Z0, r0, r1 = sys.argv[1], sys.argv[2], *map(float, sys.argv[3:7]); photos = pc.photos(os.environ['PHOTO_INDEX']); XY = np.array([[p['x'], p['z']] for p in photos])
-    rings = [np.array(r['poly'], float) for r in W['rows']] + [pc.strip(p['path'], p['widths']) for p in json.load(open(pieces)) if len(p['path']) > 1]; mid = np.array([r.mean(0) for r in rings]); size = np.array([np.hypot(*(r - m).T).max() for r, m in zip(rings, mid)])
+    own = [p for p in json.load(open(pieces)) if len(p['path']) > 1]; rings = [np.array(r['poly'], float) for r in W['rows']] + [pc.strip(p['path'], p['widths']) for p in own]; first = len(W['rows']); wrong = {}; mid = np.array([r.mean(0) for r in rings]); size = np.array([np.hypot(*(r - m).T).max() for r, m in zip(rings, mid)])
     jobs = {}; F = []
     for b in W['buildings']:
         if b['kind'] != 'house': continue
@@ -78,6 +79,22 @@ def main():
     for i, a, ok in laid:
         b, f = F[i]; x, y, _ = cells(f); near = np.hypot(*(mid - f['o']).T) < size + f['w'] + f['d']; have = drawn(f, x, y, [r for r, k in zip(rings, near) if k]) > 0
         c = a.astype(np.float32); green = (2 * c[..., 1] - c[..., 0] - c[..., 2]) / (c.sum(-1) + 1) > .05; dark = c.sum(-1) < 150; G = np.where(ok & ~dark, green, np.nan); patch[str(i)] = (a, have)
+        lum = c.sum(-1); grass = np.median(lum[ok & green]) if (ok & green).any() else 0; laid_rows = drawn(f, x, y, [rings[k] for k in np.flatnonzero(near[:first])]) > 0
+        for k in np.flatnonzero(near[first:]):                                    # what the game has: is it lawn in the photo?
+            m = drawn(f, x, y, [rings[first + k]]) > 0; m[y > f['d'] - .3] = False; cols = np.flatnonzero(m.any(0))
+            if m.sum() < 60: continue
+            c0, c1 = cols[0], cols[-1] + 1; beside_ = [laid_rows[:, max(0, c0 - 14):max(0, c0 - 5)], laid_rows[:, c1 + 5:c1 + 14]]; at_side = []
+            for side in beside_:                                                    # the sidewalk to the left and to the right of it
+                w_ = [(s0, e0) for s0, e0 in runs((side.mean(1) > .5) & (y < 10)) if .7 <= (e0 - s0) * S <= 3.2 and s0 * S > .3] if side.shape[1] > 3 else []; at_side.append(w_[0] if w_ else None)
+            q = at_side[0] or at_side[1]
+            part = lambda c: (int(c.sum()), round(float((c & np.isfinite(G)).sum() / max(1, c.sum())), 2), round(float(np.nanmean(np.where(c, G, np.nan))), 2) if (c & np.isfinite(G)).any() else -1)
+            free = m & ~laid_rows; row = np.arange(len(y))[:, None]
+            entry = dict(i=i, photo=photos[max(best[i])[1]]['n'], u=round(float(cols.mean() * S - f['w']), 2), verge=part(free & (row < q[0])) if q else None, yard=part(free & (row >= (q[1] if q else 0))))
+            entry['sides'] = [None if v is None else [round(v[0] * S, 1), round(v[1] * S, 1)] for v in at_side]; entry['through'] = round(float(laid_rows[q[0]:q[1], c0:c1].mean()), 2) if q else None
+            if q: c = f['o'] + f['u'] * (np.flatnonzero(m[(q[0] + q[1]) // 2]).mean() * S - f['w'] if m[(q[0] + q[1]) // 2].any() else entry['u']) + f['n'] * (q[0] + q[1]) / 2 * S; entry['at'] = [round(float(v), 1) for v in c]
+            under = lum[free & ok]
+            entry['light'] = [round(float(np.percentile(under, q_) / max(1, grass)), 2) for q_ in (10, 50)] if len(under) else None; entry['whole'] = round(float((free & ok).sum() / max(1, free.sum())), 2)
+            wrong.setdefault(int(k), []).append(entry)
         lo_y = min(4.5, f['d'] * .45); zone = (y > lo_y) & (y < f['d'] - .4); Y = y[zone]; g = G[zone]; H = have[zone]; best_u = []
         if len(Y) < 12: continue
         for slant in np.arange(-.3, .31, .1):                                     # metres aside for each metre towards the house
@@ -101,7 +118,12 @@ def main():
             with np.errstate(all='ignore'): t = (w0[:, 0] * e[:, 1] - w0[:, 1] * e[:, 0]) / den; k = (w0[:, 0] * d0[1] - w0[:, 1] * d0[0]) / den
             hit = t[(k >= 0) & (k <= 1) & (t > 1)]; end = float(hit.min()) if len(hit) else f['d'] + 8
             found.append(dict(i=i, house=b['id'], use='walk' if wide < 2.1 else 'drive', score=round(v, 2), u=round(float(m), 2), wide=round(wide, 1), slant=round(slant, 1), deep=round(f['d'], 1), kerb=kerb, wall=bool(len(hit)), path=[[round(float(c), 2) for c in at(q_)] for q_ in (start, end)], photo=photos[max(best[i])[1]]['n'], had=round(had, 2), far=round(float(np.hypot(f['o'][0] - X0, f['o'][1] - Z0)))))
-    found.sort(key=lambda o: o['far']); json.dump(found, open(out + '.json', 'w')); keep = {str(o['i']) for o in found}
+    lawn = []
+    for k, l in wrong.items():                                                    # by the photo that sees most of it
+        e = max(l, key=lambda e: e['yard'][0] * e['yard'][1] + (e['verge'][0] * e['verge'][1] if e['verge'] else 0)); p = own[k]
+        lawn.append(dict(e, house=p['house'], use=p['use'], source=p['source'], wide=p['widths'][0], path=p['path'], far=round(float(np.hypot(p['path'][0][0] - X0, p['path'][0][1] - Z0)))))
+    lawn.sort(key=lambda o: o['far']); json.dump(lawn, open(out + '-lawn.json', 'w')); print(len(lawn), 'pieces of the game seen')
+    found.sort(key=lambda o: o['far']); json.dump(found, open(out + '.json', 'w')); keep = {str(o['i']) for o in found + [o for o in lawn if o['yard'][2] > .5 or o['verge'] and o['verge'][2] > .5]}
     np.savez_compressed(out + '.npz', **{f'{k}{q}': v for k, two in patch.items() if k in keep for q, v in zip('ab', two)})
     print(len(F), 'fronts', len(laid), 'seen;', {u: sum(o['use'] == u for o in found) for u in ('walk', 'drive')}, 'missing in the game')
 if __name__ == '__main__': main()
