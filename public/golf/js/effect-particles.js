@@ -16,8 +16,11 @@ import { HEADLIGHT_GLSL } from './headlight-shader.js';
 
 /** Particle kinds (the shader switches on these). PUFF and TONGUE come from the atlas; the rest are drawn sharp. */
 export const FX = Object.freeze({ PUFF: 0, SPARK: 1, CHIP: 2, STAR: 3, FLAME: 4, TRACER: 5, GLINT: 6, DROP: 7, TONGUE: 8, EMBER: 9 });
-/** How a particle travels: thrown (drag, gravity, wind) or up a tall column that levels off far above. */
-export const PATH = Object.freeze({ THROWN: 0, COLUMN: 1 });
+/**
+ * How a particle travels: thrown (drag, gravity, wind) or up a tall column that levels off far above. A SPURT is a
+ * thrown puff of white water: drawn out along its flight and torn, where smoke stays round.
+ */
+export const PATH = Object.freeze({ THROWN: 0, COLUMN: 1, SPURT: 2 });
 export const NO_FLOOR = -1e5;
 
 const TEXELS = 6, PER_ROW = 32, STRIDE = TEXELS * 4;
@@ -57,6 +60,7 @@ varying vec4 vCells;
 varying vec3 vSunAt, vUpAt, vFireAt;
 varying vec3 vSunCol, vSkyCol, vLowCol, vFireCol, vFog;
 varying vec4 vSoft;
+varying vec2 vThin;
 vec3 travel(vec3 from, vec3 v, float g, float k, float wind, float floorY, float age) {
   float s = k > 0.001 ? (1.0 - exp(-k * age)) / k : age;
   vec3 p = from + v * s + uWind * wind * (k > 0.001 ? age - s : age);
@@ -106,10 +110,11 @@ void main() {
   vSunAt = vUpAt = vFireAt = vec3(0.0);
   vSunCol = vSkyCol = vLowCol = vFireCol = vFog = vec3(0.0);
   vSoft = vec4(0.0);
+  vThin = vec2(0.0);
   if (age < 0.0 || t >= 1.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
   float grow = 1.0 - (1.0 - t) * (1.0 - t);
   float size = mix(aSize.x, aSize.y, grow);
-  bool puff = kind < 0.5, tongue = kind > 7.5 && kind < 8.5;
+  bool puff = kind < 0.5, tongue = kind > 7.5 && kind < 8.5, spurt = puff && aMore.w > 1.5;
   vec3 p;
   vec4 mv;
   vec2 spin = vec2(1.0, 0.0);
@@ -135,7 +140,7 @@ void main() {
     if (size < least) { vColor.a *= kind > 8.5 ? 1.0 : max(0.25, size / least); size = least; }
     mv = streak(q, p, size);
   } else {
-    if (aMore.w > 0.5) {
+    if (aMore.w > 0.5 && !spurt) {
       // Up a column: hot smoke climbs until it meets warmer air (higher for a bigger fire), then spreads downwind.
       float rise = aVel.y * ${COLUMN_TAU}.0 * (1.0 - exp(-age / ${COLUMN_TAU}.0)) + 0.35 * age;
       float top = 40.0 + aVel.y * 16.0, over = max(0.0, rise - top), spread = smoothstep(top * 0.55, top * 1.1, rise);
@@ -148,13 +153,23 @@ void main() {
     } else {
       p = puff || tongue ? travel(aStart.xyz, aVel.xyz, aSize.z, aSize.w, aMore.z, aMisc.z, age)
         : thrown(aStart.xyz, aVel.xyz, aSize.z, aSize.w, aMore.z, aMisc.z, age, aMore.x, aMore.y);
-      if (puff) p += vec3(sin(seed * 40.0 + age * 1.1), 0.4 * sin(seed * 23.0 + age * 0.9), cos(seed * 57.0 + age * 0.8)) * size * 0.10 * min(age, 3.0);
+      if (puff && !spurt) p += vec3(sin(seed * 40.0 + age * 1.1), 0.4 * sin(seed * 23.0 + age * 0.9), cos(seed * 57.0 + age * 0.8)) * size * 0.10 * min(age, 3.0);
     }
     mv = modelViewMatrix * vec4(p, 1.0);
     float turn = puff ? (seed - 0.5) * 2.2 + age * (fract(seed * 7.7) - 0.5) * 0.35 / (0.35 + size * 0.3)
       : tongue ? 0.0 : seed * 6.2831 + min(age, aMore.x + 0.25) * (seed - 0.5) * 14.0;
     spin = vec2(cos(turn), sin(turn));
     vec2 o = position.xy * vec2(kind > 1.5 && kind < 2.5 ? aMisc.w : 1.0, 1.0);
+    if (spurt) {
+      // Along its flight, whichever way up; upright where it turns over at the top.
+      float slowed = exp(-aSize.w * age);
+      vec3 v = aVel.xyz * slowed;
+      v.y -= aSize.w > 0.001 ? aSize.z * (1.0 - slowed) / aSize.w : aSize.z * age;
+      vec2 way = (mat3(modelViewMatrix) * v).xy, line = normalize(vec2(way.x * clamp(way.y, -1.0, 1.0), abs(way.y) + 0.6));
+      float pull = 1.0 + min(length(way) * 0.17, 1.3);
+      spin = vec2(line.y, -line.x);
+      o *= vec2(1.0 / sqrt(pull), pull);
+    }
     if (tongue) {
       // Taller than wide, standing on its root, bent over by the wind and by the way it was thrown.
       size *= 0.55 + 0.55 * sin(3.14159 * clamp(t * 1.25 + 0.12, 0.0, 1.0));
@@ -204,6 +219,8 @@ void main() {
     // Heat falls as the puff mixes with cold air; aMore.x is how hot it was born, aMore.y how fast it cools.
     vSunAt = normalize(vSunAt + 1e-5);
     vSoft = vec4(size * (tongue ? 0.45 : 0.65), -mv.z, aMore.x * exp(-aMore.y * age), 1.0);
+    // A thin cloud has no skin: its edge is lost in the air and light goes right through it.
+    vThin = vec2(puff ? (spurt ? 0.75 : 1.0 - smoothstep(0.30, 0.85, aColor.a)) : 0.0, spurt ? 1.0 : 0.0);
     // Right in front of the eye a puff would be a grey sheet over the screen: thin it out.
     vColor.a *= smoothstep(0.25, 0.55 + size * 0.55, -mv.z);
     #ifndef SOFT_DEPTH
@@ -239,6 +256,7 @@ varying vec4 vCells;
 varying vec3 vSunAt, vUpAt, vFireAt;
 varying vec3 vSunCol, vSkyCol, vLowCol, vFireCol, vFog;
 varying vec4 vSoft;
+varying vec2 vThin;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 /** What a glowing gas gives off, from a dull red to a yellow white; the ramp runs from 0 to 1.3. */
 vec3 glowing(float h) {
@@ -285,7 +303,11 @@ void main() {
     vec4 B = mix(texture2D(tB, vCells.xy), texture2D(tB, vCells.zw), vInfo.w);
     // Ageing smoke tears open from its thin parts instead of fading all over.
     float gone = smoothstep(0.45, 1.0, t);
-    float cover = smoothstep(gone * 0.55, 1.0, A.a) * touch;
+    float cover = smoothstep(max(gone * 0.55, vThin.y * (0.25 + 0.6 * t)), 1.0, A.a) * touch;
+    cover *= mix(1.0, 1.0 - smoothstep(0.02, 0.85, dot(vUv, vUv)), vThin.x);
+    cover *= mix(1.0, smoothstep(0.16, 0.62, A.r + 0.35 * B.g), vThin.y); // torn along its own folds
+    A.rgb = mix(A.rgb, vec3(0.5), 0.5 * vThin.x);
+    B.rgb = mix(B.rgb, vec3(0.5), 0.5 * vThin.x);
     float density = clamp(a * smoothstep(0.0, 0.05, t) * (1.0 - gone * gone), 0.0, 1.0);
     a = 1.0 - pow(1.0 - min(cover, 0.985), density * 1.6 + 0.0001);
     a *= min(1.0, density * 1.6);
@@ -584,7 +606,7 @@ export class EffectParticles {
   /** Where particle `i` is at `time`, into `out` (the vertex shader's own arithmetic). */
   place(i, time, out = _v) {
     const s = this.store, k = i * STRIDE, age = time - s[k + 3], wind = this.uniforms.uWind.value;
-    if (s[k + 23] > 0.5) {
+    if (s[k + 23] === PATH.COLUMN) {
       const rise = s[k + 5] * COLUMN_TAU * (1 - Math.exp(-age / COLUMN_TAU)) + 0.35 * age;
       const top = 40 + s[k + 5] * 16, over = Math.max(0, rise - top), spread = smooth(top * 0.55, top * 1.1, rise), high = Math.min(rise, top) + over * 0.18;
       const drift = age * (0.55 + 0.5 * smooth(0, 60, high) + 0.6 * spread), a = s[k + 17] * 6.283;

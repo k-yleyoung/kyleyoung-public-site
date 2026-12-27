@@ -4,7 +4,7 @@
 //
 // Water falls as fast as anything else, so nothing here floats: strands and drops fly on arcs and are gone where they
 // land, the white of a big splash is a few torn puffs that fall with them, and only a thin mist stays for a second.
-import { FX } from './effect-particles.js';
+import { FX, PATH } from './effect-particles.js';
 
 const TAU = Math.PI * 2, G = 9.8;
 const SHARE = { low: 0.45, medium: 0.75, high: 1 };
@@ -19,8 +19,8 @@ function drop(P, rnd, x, y, z, vx, vy, vz, time, life, floorY) {
 }
 /** White water: a torn sheet that falls (`weight` 1) or a mist that hangs (0). */
 export function foam(P, rnd, x, y, z, vx, vy, vz, time, life, s0, s1, floorY, a, weight = 1, wind = 0.2) {
-  const v = 0.80 + rnd() * 0.12;
-  P.emit(FX.PUFF, x, y, z, vx, vy, vz, time, life, s0, s1, G * weight + 0.25, weight > 0.5 ? 0.8 : 1.8, v, v * 1.02, v * 1.035, a, rnd(), floorY, 1, 0, 1, wind);
+  const falls = weight > 0.5, v = (falls ? 0.70 : 0.78) + rnd() * 0.12;
+  P.emit(FX.PUFF, x, y, z, vx, vy, vz, time, life, s0, s1, G * weight + 0.25, falls ? 0.8 : 1.8, v, v * 1.03, v * 1.055, a, rnd(), floorY, 1, 0, 1, wind, falls ? PATH.SPURT : PATH.THROWN);
 }
 
 /**

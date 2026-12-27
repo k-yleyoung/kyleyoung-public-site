@@ -60,7 +60,7 @@ test('a frame allocates nothing and uploads only the rows that were written', ()
   P.dispose();
 });
 
-test('smoke rises and leans with the wind, dust falls back, a column levels off', () => {
+test('smoke rises and leans with the wind, dust and water fall back, a column levels off', () => {
   const P = new EffectParticles(8);
   P.surroundings({ windX: 4, windZ: 0 });
   const smoke = P.emit(FX.PUFF, 0, 0, 0, 0, 2, 0, 0, 20, 1, 3, -1, 1, 1, 1, 1, 1, 0.5, -1e5, 1, 0, 1, 1);
@@ -69,6 +69,8 @@ test('smoke rises and leans with the wind, dust falls back, a column levels off'
   const clod = P.emit(FX.PUFF, 0, 0, 0, 0, 6, 0, 0, 20, 1, 3, 9.8, 0.4, 1, 1, 1, 1, 0.5, 0);
   assert.ok(P.place(clod, 0.4).y > 1);
   assert.equal(P.place(clod, 5).y, 0, 'on its floor');
+  const spurt = P.emit(FX.PUFF, 0, 0, 0, 0, 6, 0, 0, 20, 1, 3, 9.8, 0.4, 1, 1, 1, 1, 0.5, 0, 1, 0, 1, 0, PATH.SPURT);
+  for (const t of [0.2, 0.7, 1.1, 5]) assert.equal(P.place(spurt, t).y, P.place(clod, t).y, 'thrown water falls like anything thrown');
   const column = P.emit(FX.PUFF, 0, 0, 0, 0, 4, 0, 0, 200, 1, 3, 0, 0, 1, 1, 1, 1, 0.5, -1e5, 1, 0, 1, 1, PATH.COLUMN);
   assert.ok(P.place(column, 100).y - P.place(column, 80).y < P.place(column, 21).y - P.place(column, 1).y);
   P.dispose();

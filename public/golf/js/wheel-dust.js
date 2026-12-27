@@ -82,10 +82,10 @@ export class WheelDust {
       const side = (spin.side = -(spin.side ?? 1)), back = r() * way * Math.sign(speed), out = side * (0.35 + r() * 1.1), v = 0.88 + r() * 0.2;
       const px = rx + side * at.x * cs - sn * back, pz = rz + side * at.x * sn + cs * back;
       P.emit(FX.PUFF, px, floor + 0.10, pz, vx * 0.20 + cs * out, 0.35 + amount * (0.4 + r() * 1.0), vz * 0.20 + sn * out, this.time - r() * dt, 2.6 + amount * (2.5 + r() * 6),
-        0.16 + 0.16 * r(), (0.8 + r() * 1.5) * (0.5 + 0.85 * amount) * coarse, 0.015, 0.95, c[0] * v, c[1] * v, c[2] * v, 0.10 + 0.36 * amount, r(), floor, 1, 0, 1, 0.8);
+        0.34 + 0.40 * r() * amount, (1.3 + r() * 1.7) * (0.5 + 0.85 * amount) * coarse, 0.015, 0.95, c[0] * v, c[1] * v, c[2] * v, 0.10 + 0.34 * amount, r(), floor, 1, 0, 1, 0.8);
       if (far > NEAR) continue;
       // The boil right behind the tyre, and now and then a stone.
-      P.emit(FX.PUFF, px, floor + 0.05, pz, vx * 0.45, 0.4 + r() * 0.6, vz * 0.45, this.time, 0.35 + r() * 0.35, 0.10, 0.34 + 0.3 * amount, 0, 2.5, c[0] * v, c[1] * v, c[2] * v, 0.16 + 0.4 * amount, r(), floor, 0.8, 0, 1, 0.3);
+      P.emit(FX.PUFF, px, floor + 0.05, pz, vx * 0.45, 0.4 + r() * 0.6, vz * 0.45, this.time, 0.4 + r() * 0.4, 0.22, 0.5 + 0.55 * amount, 0, 2.5, c[0] * v, c[1] * v, c[2] * v, 0.16 + 0.4 * amount, r(), floor, 0.8, 0, 1, 0.3);
       if (fast > 7 && r() < 0.35 * amount) this.#stone(P, ground, px, floor, pz, vx * 0.35, vz * 0.35, 1.5);
     }
   }
