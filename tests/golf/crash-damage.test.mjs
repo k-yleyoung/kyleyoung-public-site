@@ -64,6 +64,8 @@ test('a car without a wheel still drives: slowly, and pulling to that side', () 
   assert.ok(Math.abs(held.heading) < .3, 'and can be held straight');
   assert.ok(held.speed > 25 * MPH && held.speed < 60 * MPH, `${held.speed / MPH} mph`);
   assert.ok(held.rimScrape > 5);
+  vehicleStep(held, { throttle: 1 }, makeWorld({ paint: () => SURFACE.ROUGH }), 1 / 60, { assist: true });
+  assert.equal(held.rimScrape, 0, 'no sparks off grass');
 });
 
 test('a bent front end pulls to its side and gives less lock, a hurt engine pulls less, a sound car has no wear', () => {

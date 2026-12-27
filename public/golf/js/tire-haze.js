@@ -50,7 +50,7 @@ export class TireHaze {
           float d=dot(p,p) + .064*sin(12.3*p.x+seed*9.)*sin(9.7*p.y-3.*seed);
           float coverage=1.-smoothstep(.008,.94,d);
           float haze=density*coverage*(.90+.10*sin(6.7*p.y+seed*31.));
-          gl_FragColor=vec4(.70,.74,.76,.42*haze*smoothstep(-.07,.34,above));
+          gl_FragColor=vec4(.70,.74,.76,.68*haze*smoothstep(-.07,.30,above));
           #include <colorspace_fragment>
         }`,
     }));

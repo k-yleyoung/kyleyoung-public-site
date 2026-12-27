@@ -1263,6 +1263,7 @@ function substep(v, s, input, world, h, ctx, hits) {
   const half = s.wheelbase / 2;
   const grade = (world.heightAt(v.x + fx * half, v.z + fz * half, ctx.level) - world.heightAt(v.x - fx * half, v.z - fz * half, ctx.level)) / s.wheelbase;
   const flat = s.cart ? null : flats(v, h);
+  if (flat && v.rimScrape && (v.air > 0 || traction.dig > 0.3)) v.rimScrape = 0; // sparks take a hard road under the rim
   // Off its wheels (flying, or on a side or the roof): no drive, steering or tyre forces (vehicle-tumble.js).
   const tumble = tumbles(s);
   const loose = tumble && looseBody(v, s);

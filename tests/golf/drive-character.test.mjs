@@ -168,7 +168,7 @@ function corner(name, slide, entry, turnAt) {
 
 test('a slide is for show: the best one through a street corner is slower than the best line on grip', () => {
   for (const name of ['sedan', 'coupe', 'muscle']) {
-    const best = [false, true].map((slide) => { let b = Infinity; for (let mph = 18; mph <= 42; mph += 4) for (let at = 0; at <= 24; at += 3) b = Math.min(b, corner(name, slide, mph * MPH, at)); return b; });
+    const best = [false, true].map((slide) => { let b = Infinity; for (let mph = 20; mph <= 42; mph += 2) for (let at = -2; at <= 24; at += 2) b = Math.min(b, corner(name, slide, mph * MPH, at)); return b; });
     assert.ok(Number.isFinite(best[1]) && best[1] > best[0] + .15, `${name}: ${best.map((b) => b.toFixed(2))}`);
   }
 });
