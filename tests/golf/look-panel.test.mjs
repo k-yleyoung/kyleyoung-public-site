@@ -341,6 +341,15 @@ test('the panel shows frames a second, draw calls and triangles while it is open
   assert.equal(panel.open, false);
 });
 
+test('with WebGPU the panel gives the size of the picture, not of the wider canvas that hands it over', () => {
+  const p = page(), { r } = gameFor('webgpu');
+  r.renderer.domElement.width = 3840;
+  r.lighting.canvas = { width: 1920, height: 1080 };
+  openLookPanel(r, { document: p.document, clock: p.clock });
+  for (let i = 0; i < 90; i++) { r.feel.frames++; p.step(1000 / 60); }
+  assert.match(p.body.find(n => n.attributes['data-role'] === 'stats')[0].textContent, / 1920 × 1080/);
+});
+
 test('opening the panel frees the mouse without the game taking that for Esc and pausing', () => {
   // roam.js pauses when a pointer lock it wanted is lost; behind the pause menu no effect could be seen.
   const p = page(), { r } = gameFor('webgpu');
