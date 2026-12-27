@@ -11,7 +11,7 @@ const course = (a, b) => Math.atan2(b[0] - a[0], a[1] - b[1]);
 
 /** What there is to do. `craft`: who can fly it; `better`: which way the best value goes. */
 export const RUNS = Object.freeze([
-  { id: 'river', name: 'River run', craft: ['plane', 'heli'], unit: 'points', better: 'more', brief: 'Follow the old river channel. Lower pays more: ×1 under 100 ft, ×2 under 50, ×3 under 25' },
+  { id: 'river', name: 'River run', craft: ['plane', 'heli'], unit: 'points', better: 'more', brief: 'Along the old river channel. Lower pays more, up to ×3 under 25 ft' },
   { id: 'highway', name: 'Highway run', craft: ['plane', 'heli'], unit: 'points', better: 'more', brief: 'West along US 36. Lower pays more, and a small one gets 1,500 for going under US 65' },
   { id: 'bridges', name: 'Under the bridges', craft: ['plane', 'heli'], unit: 'time', better: 'less', brief: 'Under North Washington Street, then under US 65, against the clock' },
   { id: 'show', name: 'Loops and rolls', craft: ['plane'], unit: 'points', better: 'more', brief: '60 seconds. Mix the tricks, and fly them low for more' },
@@ -161,7 +161,7 @@ class LowRun extends Run {
       this.said = 'Under the bridge · +1,500';
     }
     this.look(s);
-    this.line = `${Math.round(this.points).toLocaleString('en-US')} points · ${off >= 45 ? 'Back to the line' : pays ? `×${pays}` : 'Lower'} · ${Math.round((this.along / this.track.length) * 100)}%`;
+    this.line = `${Math.round(this.points).toLocaleString('en-US')} points · ${this.along <= 0 && this.time < 8 ? 'Straight ahead' : off >= 45 ? 'Back to the line' : pays ? `×${pays}` : 'Lower'} · ${Math.round((this.along / this.track.length) * 100)}%`;
     if (this.along >= this.track.length - 12) return this.end(this.points, this.bridge ? (this.under ? 'Under the bridge as well' : 'Over the bridge: under it pays 1,500') : this.def.id === 'river' ? 'The whole channel' : 'As far as town');
     if (this.lost > 6) return this.end(null, 'Too far from the line');
     if (this.time > this.limit) return this.end(null, 'Out of time');

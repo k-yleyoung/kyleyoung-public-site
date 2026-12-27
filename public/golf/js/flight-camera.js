@@ -37,11 +37,13 @@ export class FlightEye {
     // about four g for a second and a half before the sides go, back in half a second
     const pull = air ? smooth(Math.abs(f.load ?? 1), 4.3, 8.5) : 0;
     this.grey += (pull - this.grey) * (1 - Math.exp(-dt * (pull > this.grey ? 0.9 : 3)));
-    this.rush = air ? smooth(f.altitude, 70, 6) * smooth(f.speed, 34, 130) : 0; // the ground going by
+    // the ground going by: by the speed itself, and by what is fast for this type, so the light ones get it too
+    const quick = air ? smooth(f.speed, top * 0.3, top) : 0;
+    this.rush = air ? smooth(f.altitude, 70, 6) * Math.max(smooth(f.speed, 34, 130), 0.8 * quick) : 0;
     this.last = { speed: f.speed, climb: f.climb ?? 0, touch: f.touchdownAt };
     if (still) return 0;
     const stall = air ? (f.stall ?? 0) : 0, burn = air && f.power > 0.92 && top > 180 ? 1 : 0;
-    return 0.012 * stall * stall + 0.0024 * this.rush + 0.0012 * burn + 0.02 * this.thump * this.thump + 0.03 * (f.hurt?.jolt ?? 0) ** 2;
+    return 0.012 * stall * stall + 0.0054 * this.rush * this.rush * (0.4 + 0.6 * quick) + 0.0007 * quick * quick + 0.0012 * burn + 0.02 * this.thump * this.thump + 0.03 * (f.hurt?.jolt ?? 0) ** 2;
   }
 
   /** Tremble: three waves too quick and too uneven to follow. */
@@ -54,7 +56,7 @@ export class FlightEye {
 
   /** View angle (degrees): wider with speed and close to the ground. */
   view(dt, f, still) {
-    const want = still ? 64 : 58 + 20 * Math.pow(clamp(f.speed / 200, 0, 1), 0.75) + 6 * (this.rush ?? 0) + 2.5 * Math.max(0, this.push ?? 0);
+    const want = still ? 64 : 58 + 20 * Math.pow(clamp(f.speed / 200, 0, 1), 0.75) + 9 * (this.rush ?? 0) + 2.5 * Math.max(0, this.push ?? 0);
     this.fov += (want - this.fov) * (this.fresh ? 1 : 1 - Math.exp(-dt * 2.2));
     return this.fov;
   }

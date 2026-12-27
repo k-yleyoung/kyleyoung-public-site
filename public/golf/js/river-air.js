@@ -17,7 +17,7 @@ import { FlightFx } from './airport-ground-flightfx.js';
 import { brushWith, crashLoads, crashProbe, roofAt, thrownClear } from './airport-ground-crash.js';
 import { arrival, isHurt, lostParts, soundAirframe, strike, wear } from './flight-damage.js';
 import { knock } from './flight-model.js';
-import { GROUND_BUMP, canLeave, classifyArrival, doorPoint, freeStart, groundRoll, isMilitary, onApron, toRunway } from './airport-ground-roll.js';
+import { GROUND_BUMP, canLeave, classifyArrival, doorPoint, freeStart, groundRoll, isMilitary, onApron, rollWish, settled, toRunway } from './airport-ground-roll.js';
 import { AirportLife } from './airport-life.js';
 import { Parachute } from './parachute.js';
 import { drawFrame } from './linear-frame.js';
@@ -395,7 +395,7 @@ export class RiverAir {
       return;
     }
     const offset = hit.runway ? Math.abs(hit.runway.offset) : null;
-    Object.assign(f, { phase: 'ground', altitude: 0, climb: 0, y: null, air: null, touchdownAt: f.elapsed, arrived: folded ? 'Down on its belly' : a.name,
+    Object.assign(f, settled(), { phase: 'ground', altitude: 0, climb: 0, y: null, air: null, touchdownAt: f.elapsed, arrived: folded ? 'Down on its belly' : a.name,
       score: offset === null ? null : Math.max(0, Math.round(100 - 5.7 * offset)) });
     this.tell(folded || a.gear >= 1 ? `${f.arrived} · Stay in until it stops` : `${a.name}${offset === null ? '' : ` · ${offset < 1 ? 'on the centerline' : `${Math.round(offset)} m off the centerline`}`}`);
     this.life?.say(hit.runway ? `${this.spec.name}, welcome to Chillicothe, clear the runway when able.` : null);
@@ -453,12 +453,9 @@ export class RiverAir {
     if (manual && f.phase === 'ground') {
       const [steer, lift] = flightControls(f, dt, i);
       const x0 = f.x, z0 = f.z;
-      f.holdW = lift > 0.25 ? (f.holdW ?? 0) + dt : 0;
-      // Holding W (the touch Up pedal) goes to full power by itself only off the apron: there it taxis, and Shift
-      // (the only way to more on the ramp) is the pilot's own choice.
       f.apron = onApron(f.x, f.z);
-      const boost = !!(i.run || (!f.apron && (f.holdW > 0.45 || f.speed > 11)));
-      groundRoll(f, this.spec, dt, { steer, lift, boost, brake: !!(i.jumpHeld || i.handbrake) }, { surfaceAt: this.surfaceAt ??= (x, z) => r.world.surfaceAt?.(x, z) });
+      const brake = !!(i.jumpHeld || i.handbrake);
+      groundRoll(f, this.spec, dt, { steer, brake, ...rollWish(f, dt, { lift, brake, run: !!i.run }) }, { surfaceAt: this.surfaceAt ??= (x, z) => r.world.surfaceAt?.(x, z) });
       const hit = f.phase === 'ground' ? this.groundHit(f) : null;
       if (hit && Math.abs(f.speed) < GROUND_BUMP) { // a taxiing aircraft is stopped by a wall, it does not blow up
         Object.assign(f, { x: x0, z: z0, speed: 0 });
@@ -471,7 +468,7 @@ export class RiverAir {
     else pilot(f, dt, i);
     // hand-flown: no rails after engine start or touchdown, the pilot taxis anywhere on the wheels
     if (manual && f.phase === 'taxi') Object.assign(f, { phase: 'ground', engine: 1 });
-    if (manual && f.phase === 'brake') Object.assign(f, { phase: 'ground', touchdownAt: f.elapsed, altitude: 0, climb: 0 });
+    if (manual && f.phase === 'brake') Object.assign(f, settled(), { phase: 'ground', touchdownAt: f.elapsed, altitude: 0, climb: 0 });
     if (f.spec) {
       let hit = crashProbe(f, this.spec, r.world, this.ground);
       if (manual) hit = classifyArrival(hit, f, this.spec, r.world);

@@ -96,6 +96,23 @@ export const GROUND_BUMP = 12;
 /** True when the pilot can climb down: on the wheels, (nearly) stopped. */
 export const canLeave = (f) => !!f && (f.phase === 'ground' || f.phase === 'start' || f.phase === 'parked') && Math.abs(f.speed ?? 0) < 1.2;
 
+/** Just down: whatever was asked for in the air is over. */
+export const settled = () => ({ going: false, flare: true, holdW: 0 });
+
+/**
+ * What the pilot wants on the wheels: {lift, boost}. W held (off the apron, where it taxis) or Shift goes to takeoff power,
+ * and that stays on without a key until S or the brakes. After a landing it rolls out by itself: W or Shift
+ * still held from the air counts only once it has been let go.
+ */
+export function rollWish(f, dt, { lift = 0, run = false, brake = false } = {}) {
+  if (f.flare && lift <= 0.25 && !run) f.flare = false;
+  const up = f.flare ? Math.min(0, lift) : lift;
+  f.holdW = up > 0.25 ? (f.holdW ?? 0) + dt : 0;
+  if ((run && !f.flare) || (!f.apron && f.holdW > 0.45)) f.going = true;
+  else if (lift < -0.05 || brake || f.apron || !(f.speed > 11)) f.going = false;
+  return { lift: up, boost: !!f.going };
+}
+
 /**
  * One step on the wheels. input: {steer, lift, boost, brake} (lift: W +, S -; boost: Shift; brake: Space or handbrake).
  * env: {surfaceAt(x, z)}. Returns 'liftoff' on the step the wheels leave the ground, else null.

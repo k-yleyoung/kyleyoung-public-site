@@ -95,6 +95,7 @@ export function instruments(trip, sights) {
       radio.hidden = false;
       said = performance.now();
     },
+    quiet() { radio.hidden = true; },
     update(f, spec) {
       if (!radio.hidden && performance.now() - said > 6500) radio.hidden = true;
       // paused in the air (Esc): the strip sits above the HUD, so it steps aside for the menu
@@ -159,7 +160,7 @@ export function instruments(trip, sights) {
           final: 'Line up with the stripe',
           brake: 'Touchdown',
           parked: 'Parked',
-          ground: f.speed > 22 ? 'Takeoff roll' : 'Taxi · runway 14/32',
+          ground: f.speed > 22 ? (f.touchdownAt !== undefined && (f.power ?? 1) < 0.6 ? 'Landing roll' : 'Takeoff roll') : 'Taxi · runway 14/32',
         }[f.phase] || current;
       telemetry.textContent =
         Math.round(f.altitude * 3.281) +
@@ -173,21 +174,24 @@ export function instruments(trip, sights) {
       damage.textContent = hurt ?? '';
       land.hidden = (!['cruise', 'parked'].includes(f.phase) && !trip.atRest) || (f.manual && f.phase === 'parked');
       if (on) land.hidden = true;
-      land.textContent = trip.atRest ? 'To the runway' : f.phase === 'parked' ? 'Again' : 'Land';
+      land.textContent = trip.atRest ? (trip.r.input?.touch ? 'Runway' : 'To the runway') : f.phase === 'parked' ? 'Again' : 'Land';
       assist.hidden = on || !f.spec || !['cruise', 'final'].includes(f.phase);
       controls.hidden = on || !f.manual || !!trip.r.input?.touch; // on a phone it is in the pause menu's control settings
       controls.textContent = full ? 'Full control' : 'Simple';
       assist.textContent = f.assist ? 'Assist on' : 'Assist off';
       camera.hidden = on || !!trip.r.input?.touch; // on a phone View is beside the pedals
-      route.hidden = on || goals.length < 2;
-      const touch = !!trip.r.input?.touch; // a phone has the stick and the Up / Down pedals, not keys
+      const touch = !!trip.r.input?.touch; // four buttons in one row there: Assist when coming in to land, Route otherwise
+      if (touch && !coming && f.phase !== 'final') assist.hidden = true;
+      route.hidden = on || goals.length < 2 || (touch && !assist.hidden);
+      if (touch) route.textContent = 'Route';
+      // a phone has the stick and the Up / Down pedals, not keys
       let note = touch ? 'Steer with the stick · Up / Down climb' : f.spec ? 'Bank A / D · Climb W / S' : 'Guided circuit · A / D and W / S';
       if (f.phase === 'roll') note = touch ? 'Assisted takeoff · Camera for cockpit' : 'Assisted takeoff · V for cockpit';
       if (f.phase === 'start') note = 'Master on · Clear prop · Starter';
       if (f.phase === 'taxi') note = touch ? 'Assisted taxi · Up faster · Down slower' : 'Assisted taxi · W faster · S slower · V for cockpit';
-      if (f.manual && f.phase === 'start') note = touch ? 'Up starts it · To the runway' : 'W starts it · L straight to the runway';
+      if (f.manual && f.phase === 'start') note = touch ? 'Up starts it · Runway goes straight there' : 'W starts it · L straight to the runway';
       if (f.phase === 'ground' && f.apron) // airport-ground-roll.js onApron: W taxis here
-        note = touch ? 'To the runway, or taxi: Up rolls, the stick steers' : 'L straight to the runway · W taxi · Shift full power · A / D steer';
+        note = touch ? 'Runway goes straight there · Up rolls, the stick steers' : 'L straight to the runway · W taxi · Shift full power · A / D steer';
       else if (f.phase === 'ground')
         note = touch ? (f.speed > 22 ? 'Hold Up to lift off · Down brakes' : 'Hold Up for takeoff · Steer with the stick · Down brakes')
           : Math.abs(f.speed) < 1.2 ? 'Hold W or Shift to take off · A / D steer · E get out'

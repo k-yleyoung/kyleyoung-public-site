@@ -22,7 +22,8 @@ export class FlightRuns {
   /** What the player is flying now: {kind, id, speed, height, span}, or null. After a jump it is still the parachute until they walk away. */
   get craft() {
     const { r, air } = this;
-    if (air.active) return air.state?.manual ? (this._plane?.id === air.spec.id ? this._plane : (this._plane = { kind: 'plane', id: air.spec.id, speed: air.spec.speed, height: air.spec.height, span: air.spec.span })) : null;
+    // boarded on foot, or started from the menu and off the ground (the first challenge makes it an ordinary flight by hand)
+    if (air.active) return air.state?.manual || (air.state?.phase === 'cruise' && !air.state.tour) ? (this._plane?.id === air.spec.id ? this._plane : (this._plane = { kind: 'plane', id: air.spec.id, speed: air.spec.speed, height: air.spec.height, span: air.spec.span })) : null;
     if (air.chute.active) return CHUTE;
     const v = r.player.mode === 'vehicle' ? r.myVehicle?.() : null;
     if (v?.kind === 'heli' && !v.wrecked) return HELI;
@@ -112,6 +113,7 @@ export class FlightRuns {
       const go = () => { if (token === this.turn) this.loading = false; };
       Promise.race([Promise.resolve(r.view.ready(x, z)), new Promise((ok) => setTimeout(ok, 6000))]).then(go, go);
     }
+    this.air.display?.quiet?.(); // nothing left on screen from the run before
     r.input?.keys?.clear?.();
     r.touch?.release?.();
     return true;
@@ -127,7 +129,7 @@ export class FlightRuns {
         const y = r.world.terrainHeightAt(a.x, a.z) + a.height;
         Object.assign(f, { phase: 'cruise', x: a.x, z: a.z, y, altitude: a.height, heading: a.heading, bank: 0, pitch: 0.02, climb: 0, speed: a.speed, side: 0, lateral: 0, orbit: 0, orbitHold: 0, returning: false, air: null, score: null });
       }
-      Object.assign(f, { engine: 1, power: 0.75, lever: 0.75, stall: 0, load: 1, crashed: false, touchdownAt: undefined, arrived: null, tilt: 0 });
+      Object.assign(f, { manual: true, engine: 1, power: 0.75, lever: 0.75, stall: 0, load: 1, crashed: false, touchdownAt: undefined, arrived: null, tilt: 0 });
       f.hurt = soundAirframe();
       if (run.dead) { stopEngine(f.hurt); f.engine = 0; f.power = f.lever = 0; }
       const rig = air.bird?.rig;
@@ -139,10 +141,11 @@ export class FlightRuns {
     }
     const y = r.world.heightAt(a.x, a.z) + a.height;
     if (c.kind === 'heli') {
-      const v = r.myVehicle();
+      const v = r.myVehicle(), jump = Math.hypot(v.x - a.x, v.z - a.z) > 5;
       Object.assign(v, { x: a.x, z: a.z, y, heading: a.heading, vx: 0, vy: 0, vz: 0, speed: 0, pitch: 0, roll: 0, yawRate: 0, rotor: 1, landed: a.height === 0, health: VEHICLES.heli.health });
       Object.assign(r.player, { x: v.x, z: v.z });
       Object.assign(r.cam, { yaw: a.heading, fresh: true });
+      if (jump) r.net?.vehicleMoved?.();
     } else {
       if (!air.chute.active) air.chute.landed = null;
       air.chute.start(a.x, y, a.z, a.heading, a.speed);
@@ -239,6 +242,7 @@ export class FlightRuns {
     return { all: [list, again, next, stop], update: () => {
       const on = !!this.run;
       list.hidden = on || this.wanted;
+      if (this.touch && list.textContent !== 'Challenge') list.textContent = 'Challenge';
       again.hidden = !on;
       next.hidden = !this.result;
       stop.hidden = !on || this.run.craft === CHUTE;

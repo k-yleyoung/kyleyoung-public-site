@@ -93,3 +93,13 @@ test('low over water it throws spray, over a field dust, high up nothing; a hard
   assert.ok(count({ altitude: 300, load: 7.5 }, false) > 10);
   assert.ok(Math.max(water, field) <= 192);
 });
+
+test('close to the ground every type rushes, shakes and widens more with speed; high up it stays calm', () => {
+  const feel = (id, speed, altitude) => { const eye = new FlightEye(), f = { spec: { id }, phase: 'cruise', speed, altitude, climb: 0, load: 1, power: 0.7, stall: 0, bank: 0 }; eye.feel(DT, f, false); const shake = eye.feel(DT, f, false); eye.fresh = true; return { shake, rush: eye.rush, view: eye.view(DT, f, false) }; };
+  for (const [id, top] of [['sky', 70], ['jumbo', 112], ['cargo', 96], ['falcon', 190], ['dart', 250]]) {
+    const slow = feel(id, top * 0.55, 8), fast = feel(id, top * 0.95, 8), high = feel(id, top * 0.95, 200);
+    assert.ok(fast.shake > slow.shake * 1.6 && fast.shake < 0.008, `${id} shake ${slow.shake} ${fast.shake}`);
+    assert.ok(fast.view > slow.view + 4 && fast.view > high.view + 5, `${id} view ${slow.view} ${fast.view} ${high.view}`);
+    assert.ok(high.shake < 0.001, `${id} high ${high.shake}`);
+  }
+});

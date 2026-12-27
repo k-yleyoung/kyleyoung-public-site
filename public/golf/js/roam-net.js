@@ -872,6 +872,17 @@ export class RoamNet {
     this.session.sendPosNow(p);
   }
 
+  /**
+   * My vehicle was put somewhere else in one step (the start of a flying challenge). The relay lets nobody move one that
+   * far and would take the seat away, but a player on foot may be anywhere and get in there (street-race.js goes to its
+   * line the same way): so once as a seated walker at the new place, then in the vehicle.
+   */
+  vehicleMoved() {
+    if (!this.online || this.roam.player.mode !== 'vehicle') return;
+    this.session.sendPosNow(Object.assign(this.myWire().slice(0, 10), { 4: 0, 5: ANIMS.indexOf('sit'), 6: null, 7: -1 }));
+    this.syncPosition();
+  }
+
   publishGolfPose(now) {
     const golfer = this.roam.player.mode === 'golf' ? this.roam.game?.me : null;
     const stage = golfer ? golfStage(golfer.mode) : null;
