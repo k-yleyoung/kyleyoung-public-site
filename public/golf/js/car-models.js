@@ -36,6 +36,12 @@ export const ROAD_CARS = Object.freeze({
   'park:18': car('Subaru', 'WRX STI Type RA', 2024, 'Rally sedan'),
   vesper: car('Aston Martin', 'DB12', 2025, 'Grand tourer'),
   crawler: car('Ripsaw', 'EV3-F4', 2024, 'Tracked expedition vehicle'),
+  cruiser: car('Harley-Davidson', 'Road King', 2024, 'Cruiser motorcycle'),
+  dirtbike: car('Honda', 'CRF450RL', 2024, 'Dirt bike'),
+  sportbike: car('Suzuki', 'GSX-R750', 2024, 'Sport bike'),
+  standard: car('Honda', 'CB350', 1971, 'Motorcycle'),
+  mountainbike: car('Trek', 'Marlin', 2023, 'Mountain bike'),
+  bicycle: car('Schwinn', 'Typhoon', 1965, 'Bicycle'),
 });
 
 /** The showroom models in the Dale Drive parking tower (exotics.js), by id. */

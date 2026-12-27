@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { VEHICLES } from '../../public/golf/js/vehicle.js';
+import { BIKES, BIKE_KINDS } from '../../public/golf/js/bike-designs.js';
 import { VehicleHeadlights } from '../../public/golf/js/vehicle-headlights.js';
 import { vehicleGeometry, vehicleHeadlightMounts } from '../../public/golf/js/vehicles-view.js';
 
@@ -10,7 +11,12 @@ const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} should equal ${b
 const vector = row => new THREE.Vector3(row.x, row.y, row.z);
 
 test('both road headlights mount at the rendered nose and scale to the fleet geometry', () => {
-  for (const kind of Object.keys(VEHICLES).filter(kind => kind !== 'heli')) {
+  for (const kind of BIKE_KINDS) { // one lamp, in the middle, at the drawn lens
+    const [x, y, z] = BIKES[kind].lamps.head, lens = [[Math.abs(x), y, z], [Math.abs(x), y, z]];
+    assert.deepEqual(vehicleHeadlightMounts(kind, VEHICLES).map(p => [Math.abs(p[0]), p[1], p[2]]), lens);
+    assert.ok(x === 0 && y > 0.7 && y < 1.1 && z < -VEHICLES[kind].wheelbase * .3, kind);
+  }
+  for (const kind of Object.keys(VEHICLES).filter(kind => kind !== 'heli' && !BIKE_KINDS.includes(kind))) {
     const [left, right] = vehicleHeadlightMounts(kind, VEHICLES);
     const size = VEHICLES[kind];
     assert.equal(left[0], -right[0]);

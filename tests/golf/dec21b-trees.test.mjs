@@ -47,7 +47,7 @@ const planted = [...due.filter(c => c.to), ...MISSED_TREES.map(([, to, species])
 // Crown shapes measured by the laser come with the east atlas; they are no module's claim on a tree.
 const laser = JSON.parse(await readFile(new URL('outer-east/area.json', data))).treeCrownProfiles.map(r => spot(...r));
 
-const PHOTOS = 5637; // the last number in the photo library, 22 December
+const PHOTOS = 6261; // the last number in the photo library, 22 December, 04:40
 
 test('the lists name their photos and hold each tree once', () => {
   const keys = TREE_CORRECTIONS.map(c => spot(...c.from));
@@ -170,7 +170,7 @@ test('a crown whose base or colour a photo shows belongs to a listed tree and re
     assert.equal(rows.filter(r => r === row.join()).length, 1, String(row));
   }
   const maples = PHOTO_CROWNS.filter(r => purpleLeaf(new Color(r[8])));
-  assert.equal(maples.length, 4, 'the purple maples of Cooper Street and 10th Street');
+  assert.equal(maples.length, 11, 'the purple maples of Cooper Street, 10th Street, Spring Hill Road and by the white fence, three plums and two red Japanese maples');
   const greens = after.course.treeCrownProfiles.filter(r => r[8] != null && !purpleLeaf(new Color(r[8]))).length;
   assert.ok(greens > 150, 'green crowns keep the blend with their species: ' + greens);
 });

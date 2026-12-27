@@ -28,7 +28,8 @@ test('the online catalogue is read from vehicle.js: every road car, none of the 
   assert.ok(list.some((m) => m.model === 'vesper') && list.some((m) => m.model === 'crawler'));
   for (let i = 1; i < list.length; i++) assert.ok(list[i].price >= list[i - 1].price, 'sorted by price');
   for (const m of list) {
-    assert.ok(m.price >= 100 && m.price <= 600, m.model + ' priced on the 1 game $ = US$100 scale');
+    const [least, most] = VEHICLES[m.kind].pedals ? [2, 20] : VEHICLES[m.kind].bike ? [25, 250] : [100, 600];
+    assert.ok(m.price >= least && m.price <= most, m.model + ' priced on the 1 game $ = US$100 scale');
     assert.equal(m.curbDelivery, m.price <= CURB_DELIVERY_MAX);
     assert.equal(m.colours[0].name, 'Factory');
     assert.equal(new Set(m.colours.map((c) => c.value)).size, m.colours.length);

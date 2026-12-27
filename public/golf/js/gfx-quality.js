@@ -18,12 +18,13 @@ export const HALTON = Object.freeze(Array.from({ length: 8 }, (_, i) => Object.f
 export const GFX_TIERS = Object.freeze({
   // Direct WebGL with the canvas's own MSAA; the physical sky with fewer steps.
   low: Object.freeze({ sky: 6, webgpu: null, webgl: null }),
-  // WebGL post: MSAA scene, half-resolution contact occlusion, bloom, exposure and grade.
+  // WebGL post: MSAA scene, half-resolution contact occlusion, bloom, exposure and grade; light shafts and motion
+  // blur until the device steps down a rung (gfx-webgl-post.js ease).
   // WebGPU only with ?renderer=webgpu.
   medium: Object.freeze({
     sky: 10,
     webgpu: Object.freeze({ taa: true, motionBlur: false, farShadowEvery: 2 }),
-    webgl: Object.freeze({ samples: 4, bloomLevels: 4, ao: true }),
+    webgl: Object.freeze({ samples: 4, bloomLevels: 4, ao: true, shafts: true, motionBlur: true }),
   }),
   // WebGPU: cascaded shadows, AO, aerial perspective, TAA, auto-exposure, bloom, motion blur.
   high: Object.freeze({
@@ -33,7 +34,7 @@ export const GFX_TIERS = Object.freeze({
     // that has stepped down gets it: its canvas is at .875 by then (display-quality.js), and .875 * .915 = .8.
     webgpu: Object.freeze({ taa: true, scale: 1, easedScale: .915, motionBlur: true, farShadowEvery: 3 }),
     // The WebGL fallback: FXAA in the final pass instead of 4x MSAA.
-    webgl: Object.freeze({ samples: 0, bloomLevels: 5, ao: true }),
+    webgl: Object.freeze({ samples: 0, bloomLevels: 5, ao: true, shafts: true, motionBlur: true }),
   }),
 });
 

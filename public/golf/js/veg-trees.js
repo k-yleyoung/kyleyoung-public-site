@@ -9,7 +9,7 @@
 // near crowns and trunks only.
 import * as THREE from 'three';
 import { crownColour, readCrown, treeRandom } from './tree-foliage.js';
-import { crownStart, residentialCrownLookup } from './residential-photo-trees.js';
+import { crownStart, grownTree, residentialCrownLookup } from './residential-photo-trees.js';
 import { treeHome } from './tree-steps.js';
 import { SPECIES, BARK_STYLES, placeGrid, speciesFor, speciesHints, hintKey } from './veg-species.js';
 import { speciesTemplates, trunkGeometry, makeLeafDetailTexture, makeBarkTexture, shadowLeafData, ATLAS_SIZE } from './veg-tree-models.js';
@@ -46,6 +46,16 @@ export function leafAlbedo(colour, conifer = false) {
   return colour;
 }
 const TRUNK_GIRTH = { 'bur-oak': 1.2, cottonwood: 1.25, sycamore: 1.18, 'silver-maple': 1.1, redbud: .72, crabapple: .75, 'red-cedar': .9, spruce: .85, pine: .9 };
+
+/**
+ * Height of the lowest leaves of a broadleaf crown. A species that keeps its low limbs (pin oak) starts lower than one that
+ * sheds them (elm, walnut). A laser crown profile's own base is the leafless one: it only tells a tree limbed up high.
+ */
+export function crownFoot(species, h, fit = null, vary = 1) {
+  if (fit?.colour) return fit.base; // read off a photo
+  const start = Math.min(h * species.base, crownStart(h) * Math.max(.75, species.base / .27)) * vary;
+  return fit ? Math.min(fit.base, start + .2 * Math.max(0, fit.base - start)) : start;
+}
 
 /** Species, crown and trunk for one record. Shared with the canopy shade bake and tests. */
 export function treeResolver(world) {
@@ -172,18 +182,18 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
   }
   // Everything the instances need for one tree record, in world space.
   function makeRecord(i) {
-      const [x, z, h, cr] = t.subarray(i * 5, i * 5 + 5);
+      const [x, z, scannedH, scannedR] = t.subarray(i * 5, i * 5 + 5);
       const s = kinds[i];
       const species = SPECIES[s];
       const r = treeRandom(sourceId(i) * 7 + 3);
       const y = world.heightAt(x, z);
       const conifer = !!species.conifer;
-      const fit = fitted.get(i);
-      const baseFraction = species.base * (.82 + .36 * r());
-      const wild = !fit && !conifer && inWoods(x, z);
-      const start = wild ? h * .04 : Math.min(h * baseFraction, crownStart(h) * baseFraction / species.base);
-      const crownH = fit ? h - fit.base
-        : conifer ? h * (1 - baseFraction) : THREE.MathUtils.clamp(h - start, Math.min(2.2, h * .8), h - (wild ? .3 : .9));
+      const { h, r: cr, fit } = grownTree(sourceId(i), scannedH, scannedR, conifer ? 1 : 0, fitted.get(i));
+      const vary = .82 + .36 * r();
+      const wild = !conifer && !fit?.colour && inWoods(x, z);
+      const start = wild ? h * .04 : crownFoot(species, h, fit, vary);
+      const crownH = conifer ? h * (1 - species.base * vary) : fit?.colour ? h - start
+        : THREE.MathUtils.clamp(h - start, Math.min(2.2, h * .8), h - (wild ? .3 : .9));
       const radius = conifer ? Math.min(cr, h * (species.envelope === 'column' ? .2 : .3)) : cr;
       const rotation = new THREE.Quaternion().setFromAxisAngle(up, r() * 6.283);
       const crownRotation = fit ? new THREE.Quaternion().setFromAxisAngle(up, fit.angle) : rotation;
@@ -193,8 +203,9 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
       const girth = (0.07 + h * 0.018) * (TRUNK_GIRTH[species.id] ?? 1);
       const trunkTop = h - crownH + crownH * (conifer ? .3 : species.leaders > 1 ? .04 : .18) + .3;
       const trunk = new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.3, z), rotation, new THREE.Vector3(girth, trunkTop, girth));
-      // The far picture has the species' usual clear trunk; sink its foot so that its crown starts where this one does.
-      const farH = conifer || fit ? h : Math.max(h * .7, crownH / (1 - THREE.MathUtils.clamp(species.base, .06, .4)));
+      // The far picture has the species' usual clear trunk; sink its foot so that its crown starts where this one does. Never
+      // lift it: a crown that starts higher than usual keeps its foot on the ground.
+      const farH = conifer ? h : Math.max(h, crownH / (1 - THREE.MathUtils.clamp(species.base, .06, .4)));
       const far = new THREE.Matrix4().compose(new THREE.Vector3(x, y + h - farH, z), crownRotation, new THREE.Vector3(rx, farH, rz));
       // Summer colour: the species, nudged toward the registered aerial photo and the survey.
       col.set(species.summer);

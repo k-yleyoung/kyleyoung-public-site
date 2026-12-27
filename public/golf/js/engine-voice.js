@@ -39,6 +39,15 @@ export const VOICES = Object.freeze({
   rally: { idle: 800, red: 6800, fires: 4, pulses: [[0, 1], [152, 0.78], [360, 1], [512, 0.78]], edge: 9, open: 3700, shut: 600, pipe: [[230, 6, 1.1], [1100, 5, 1.3]], rasp: 0.6, breath: 1600, whine: [2600, 8200, 0.035], level: 0.86 },
   // Flat-plane V8: even, twice a four's rate, bright to the red line.
   exotic: { idle: 1000, red: 8700, fires: 8, pulses: even(8).map((a, i) => [a, i % 2 ? 0.95 : 1]), edge: 15, open: 6800, shut: 950, pipe: [[620, 6, 1.2], [2300, 7, 1.5]], rasp: 0.38, breath: 2700, level: 0.78 },
+  // Big air-cooled V-twin, both rods on one crankpin: fires, waits 315 degrees, fires, waits 405. The uneven gallop
+  // needs its cycle order far more than its firing order, so the pulses are sharp and the pipes barely quiet them.
+  cruiser: { idle: 820, red: 5500, fires: 2, pulses: [[0, 1], [315, 0.92]], edge: 30, open: 3000, shut: 780, pipe: [[88, 7, 1.1], [430, 5, 1.1]], rasp: 0.62, breath: 900, level: 1.05 },
+  // One big cylinder and a short pipe: a hard bark on every second turn.
+  dirtbike: { idle: 1500, red: 9200, fires: 1, pulses: [[0, 1]], edge: 34, open: 4600, shut: 900, pipe: [[165, 6, 1.1], [980, 6, 1.3]], rasp: 0.7, breath: 1700, level: 0.95 },
+  // A small four that sings to its red line: even pulses, short pipes, all top.
+  sportbike: { idle: 1200, red: 13200, fires: 4, pulses: even(4).map((a, i) => [a, [1, 0.94, 0.98, 0.92][i]]), edge: 13, open: 6400, shut: 900, pipe: [[470, 6, 1.3], [2100, 7, 1.5]], rasp: 0.45, breath: 2600, level: 0.76 },
+  // Old parallel twin, both cylinders a half cycle apart: a steady, mellow putter.
+  standard: { idle: 1150, red: 9000, fires: 2, pulses: [[0, 1], [360, 0.95]], edge: 20, open: 3400, shut: 760, pipe: [[140, 6, 1.1], [760, 5, 1.2]], rasp: 0.55, breath: 1300, level: 0.92 },
   // Light aircraft: a big slow flat four turning a two-blade propeller, so blades and exhaust beat together.
   plane: { idle: 760, red: 2650, fires: 4, pulses: [[0, 1], [184, 0.9], [360, 0.97], [536, 0.88]], edge: 20, open: 2100, shut: 750, pipe: [[110, 6, 1], [560, 5, 1.1]], rasp: 0.6, breath: 780, level: 1.0 },
   // Outboard: a four that breathes out under water, so the top is gone and it gurgles.

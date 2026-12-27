@@ -18,7 +18,7 @@
 import { BEATS } from './car-theft-rules.js';
 
 export const NET = Object.freeze({ kind: 'ct', version: 1, period: 0.3, refresh: 12, jobEvery: 1, maxBytes: 1000, rows: 16 });
-export const PLANS = Object.freeze(['locked', 'unlocked', 'keys', 'lockedIn', 'unlockedIn', 'jack', 'gunpoint']);
+export const PLANS = Object.freeze(['locked', 'unlocked', 'keys', 'lockedIn', 'unlockedIn', 'jack', 'gunpoint', 'bike', 'bikeKeys', 'bikeJack', 'bikeGunpoint']);
 export const REQUESTS = Object.freeze(['startle', 'alarm', 'jack', 'gun', 'bail']);
 const FLAG = Object.freeze({ hotwired: 1, broken: 2, gone: 4, sprayed: 8 });
 

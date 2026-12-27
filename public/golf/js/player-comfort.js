@@ -41,3 +41,7 @@ export function tuneMovement(intent, mode, settings) {
     intent.run = !intent.run;
   }
 }
+
+// Picture options (camera-feel.js). Unset means on, so they have no default and settings saved before stay valid.
+COMFORT_OPTIONS.grain = ['Film grain', { on:'On', off:'Off' }];
+COMFORT_OPTIONS.blur = ['Focus blur (aiming, selfies)', { on:'On', off:'Off' }];

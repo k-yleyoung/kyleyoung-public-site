@@ -1,6 +1,7 @@
 // Car theft rules (pure: no DOM, no three.js, no clock; randomness only through a passed rng).
 // What a parked car's owner left it like (locked, unlocked, keys in it), whether it has an alarm, who rides in a
 // traffic car, how a victim reacts, which cars can be jacked, where the thief stands, and the beats of each theft.
+import { isBike, isPedalled } from './bike-designs.js';
 
 /** Tuning, seconds and metres. */
 export const THEFT = Object.freeze({
@@ -32,6 +33,12 @@ export const BEATS = Object.freeze({
   unlockedIn: Object.freeze([['handle', .26], ['open', .32], ['getin', .56], ['close', .28], ['hotwire', THEFT.hotwire], ['started', .25]]),
   // Pull the driver out of a car stopped in traffic.
   jack: Object.freeze([['open', .24], ['grab', .22], ['yank', .26], ['getin', .56], ['close', .28]]),
+  // A parked bike has no doors: kneel at the ignition, or just turn the key. A leg over it comes after (vehicle-boarding.js).
+  bike: Object.freeze([['crouch', .25], ['hotwire', THEFT.hotwire], ['rise', .25]]),
+  bikeKeys: Object.freeze([['handle', .32]]),
+  // One with a rider on it: hauled off by the jacket, or off it with their hands up.
+  bikeJack: Object.freeze([['grab', .3], ['yank', .3]]),
+  bikeGunpoint: Object.freeze([['standoff', .55], ['surrender', 1.1], ['walkin', 0]]),
   // A gun drawn: they get out themselves with their hands up.
   gunpoint: Object.freeze([['standoff', .55], ['surrender', 1.1], ['walkin', 0], ['getin', .56], ['close', .28]]),
 });
@@ -40,7 +47,7 @@ export const BEATS = Object.freeze({
  * The last beat a movement key can still call off; after it the thief is committed. A carjacking is committed once
  * the thief reaches the car (the traffic car has stopped for them): only the walk up can be called off.
  */
-export const COMMIT = Object.freeze({ locked: 'rise', unlocked: 'rise', lockedIn: 'open', unlockedIn: 'open', keys: 'open', jack: null, gunpoint: null });
+export const COMMIT = Object.freeze({ locked: 'rise', unlocked: 'rise', lockedIn: 'open', unlockedIn: 'open', keys: 'open', bike: 'rise', bikeKeys: 'handle', jack: null, gunpoint: null, bikeJack: null, bikeGunpoint: null });
 
 const TAU = Math.PI * 2;
 const wrap = (a) => a - TAU * Math.floor((a + Math.PI) / TAU);
@@ -68,6 +75,8 @@ export function unit(id, salt = '') { return hash32(`${id}|${salt}`) / 429496729
 export function parkedLock(id, { kind = 'car', driveway = false, rural = false } = {}) {
   if (kind === 'police') return 'locked';
   if (kind === 'cart') return 'keys';
+  if (isPedalled(kind)) return 'keys'; // leant against a wall, no lock on it
+  if (isBike(kind)) return unit(id, 'lock') < (rural ? .3 : .1) ? 'keys' : 'locked';
   const u = unit(id, 'lock');
   const keys = rural ? .2 : driveway ? .07 : .035;
   const open = rural ? .3 : driveway ? .16 : .11;
@@ -78,7 +87,7 @@ export function parkedLock(id, { kind = 'car', driveway = false, rural = false }
 
 /** Whether a car has an alarm: newer and sportier cars mostly do, old work trucks rarely. */
 export function hasAlarm(id, kind = 'car') {
-  const share = { police: 1, coupe: .9, roadster: .85, rally: .75, suv: .62, car: .55, pickup: .38, truck: .25, cart: 0, heli: 0 }[kind] ?? .5;
+  const share = { police: 1, coupe: .9, roadster: .85, rally: .75, suv: .62, car: .55, pickup: .38, truck: .25, cart: 0, heli: 0 }[kind] ?? (isPedalled(kind) ? 0 : isBike(kind) ? .3 : .5);
   return unit(id, 'alarm') < share;
 }
 
@@ -130,6 +139,7 @@ export function canJack(speed) { return Math.abs(finite(speed) ? speed : 0) <= T
 export function theftKind({ id, kind, traffic = false, lock = 'locked', broken = false, armed = false }) {
   if (kind === 'heli' || kind === 'cart') return null;
   if (traffic) return armed ? 'gunpoint' : 'jack';
+  if (isBike(kind)) return lock === 'keys' ? 'keys' : 'unlocked';
   if (broken) return 'unlocked'; // a window already gone: the door opens from inside
   return lock === 'keys' ? 'keys' : lock === 'unlocked' ? 'unlocked' : 'locked';
 }
@@ -218,8 +228,9 @@ export function beatStart(beats, phase) {
   return -1;
 }
 
-/** The beats for a kind of theft on a body that can (`doors`) or cannot swing its doors open. */
-export function plan(kind, doors = true) {
+/** The beats for a kind of theft on a body that can (`doors`) or cannot swing its doors open, or on a bike. */
+export function plan(kind, doors = true, bike = false) {
+  if (bike) return { keys: 'bikeKeys', jack: 'bikeJack', gunpoint: 'bikeGunpoint' }[kind] ?? 'bike';
   return !doors && (kind === 'locked' || kind === 'unlocked') ? kind + 'In' : kind;
 }
 
