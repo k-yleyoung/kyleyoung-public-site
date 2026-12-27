@@ -139,6 +139,16 @@ const STYLE = {
 };
 
 /**
+ * Give the mouse to the panel. The game pauses when a pointer lock it wanted is lost (roam.js takes that for Esc), and
+ * behind its pause menu no effect could be seen: so the game stops wanting the lock first. A click into the game
+ * captures the mouse again as always.
+ */
+function freeMouse(r, doc) {
+  if (r.wantLock) r.wantLock = false;
+  doc.exitPointerLock?.();
+}
+
+/**
  * Put the panel on the page. `clock` is the page's animation clock (tests hand in their own); `state` carries the
  * settings over from the panel that was open before.
  */
@@ -154,7 +164,9 @@ export function openLookPanel(r, { document: doc = globalThis.document, clock, s
       value.textContent = !state.on(c.key) ? 'off' : c.switchOnly ? 'on' : state.value(c.key).toFixed(2);
     }
   };
-  const changed = e => { apply(); show(); if (e?.type === 'change') e.target?.blur?.(); };
+  const changed = () => { apply(); show(); };
+  // Let go by the mouse, a control hands the keys back to the game; moved by the keyboard, it keeps them.
+  const release = e => e.target?.blur?.();
 
   const list = element(doc, 'div');
   for (const c of LOOK_CONTROLS) {
@@ -162,13 +174,12 @@ export function openLookPanel(r, { document: doc = globalThis.document, clock, s
     const name = c.note ? `${c.label} (${c.note})` : c.label;
     const box = c.sliderOnly ? null : element(doc, 'input', {
       type: 'checkbox', checked: true, disabled, 'data-key': c.key, 'aria-label': name,
-      onchange: e => { state.turn(c.key, !!e.target.checked); changed(e); },
+      onchange: e => { state.turn(c.key, !!e.target.checked); changed(); }, onpointerup: release,
     });
     const slider = c.switchOnly ? null : element(doc, 'input', {
       type: 'range', min: String(c.min ?? 0), max: String(c.max), step: '0.05', value: '1', disabled, 'data-key': c.key, 'aria-label': name + ' strength',
       style: 'width:100%;margin:0',
-      oninput: e => { state.set(c.key, e.target.value); changed(e); },
-      onchange: changed,
+      oninput: e => { state.set(c.key, e.target.value); changed(); }, onpointerup: release,
     });
     const value = element(doc, 'span', { style: STYLE.value });
     const label = element(doc, 'span', { style: disabled ? 'opacity:.45' : '' }, c.label);
@@ -196,8 +207,8 @@ export function openLookPanel(r, { document: doc = globalThis.document, clock, s
       element(doc, 'div', { style: STYLE.row.replace('18px 1fr 96px 38px', '18px 1fr 140px') }, element(doc, 'span'), element(doc, 'span', { text: 'Sky' }), sky),
       element(doc, 'div', {
         style: STYLE.foot,
-        text: path === 'webgpu' ? 'Nothing here is saved. F8 closes.'
-          : path === 'webgl' ? 'Greyed controls need High on a browser with WebGPU. Nothing here is saved. F8 closes.'
+        text: path === 'webgpu' ? 'Click the game to play on, F8 to come back here. Nothing is saved.'
+          : path === 'webgl' ? 'Greyed controls need High on a browser with WebGPU. Click the game to play on, F8 to come back here. Nothing is saved.'
             : 'Low draws straight to the screen, so there are no effects to switch: choose Medium or High in the pause menu.',
       })),
     close() {
@@ -227,7 +238,7 @@ export function openLookPanel(r, { document: doc = globalThis.document, clock, s
     frame = clock.raf(loop);
   };
 
-  doc.exitPointerLock?.(); // the mouse may be steering the camera; the sliders need it
+  freeMouse(r, doc); // the mouse may be steering the camera; the sliders need it
   doc.body.append(panel.element);
   apply();
   show();
@@ -237,8 +248,15 @@ export function openLookPanel(r, { document: doc = globalThis.document, clock, s
 
 let current = null;
 
-/** F8: open the panel, or close it. The settings stay as they are either way, until Reset or a reload. */
+/**
+ * F8: open the panel; with the panel open and the mouse captured by the game, give the mouse back to the panel; with
+ * the mouse free, close it. The settings stay as they are, until Reset or a reload.
+ */
 export function toggleLookPanel(r, options = {}) {
-  if (current?.open) { current.close(); return current; }
+  const doc = options.document ?? globalThis.document;
+  if (current?.open) {
+    if (doc.pointerLockElement) freeMouse(r, doc); else current.close();
+    return current;
+  }
   return current = openLookPanel(r, { ...options, state: current?.state });
 }

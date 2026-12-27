@@ -8,7 +8,7 @@ import { webglPost } from '../../public/golf/js/gfx-webgl-post.js';
 import { GFX_TIERS } from '../../public/golf/js/gfx-quality.js';
 import { lookCut, postParameters } from '../../public/golf/js/gfx-post.js';
 import { CameraFeel } from '../../public/golf/js/camera-feel.js';
-import { FrameMeter, LOOK_CONTROLS, LookState, lookPath, openLookPanel } from '../../public/golf/js/look-panel.js';
+import { FrameMeter, LOOK_CONTROLS, LookState, lookPath, openLookPanel, toggleLookPanel } from '../../public/golf/js/look-panel.js';
 
 const source = name => readFileSync(new URL('../../public/golf/js/' + name, import.meta.url), 'utf8');
 const night = { night: .6, twilight: .2, rain: .3, grain: 1, grainSeed: 7 };
@@ -259,7 +259,7 @@ function page() {
   let exited = 0;
   return {
     body, queue,
-    document: { body, createElement: make, exitPointerLock() { exited++; }, get exited() { return exited; } },
+    document: { body, createElement: make, pointerLockElement: null, onExit: null, exitPointerLock() { exited++; this.onExit?.(); this.pointerLockElement = null; }, get exited() { return exited; } },
     clock: { now: 0, raf(fn) { queue.push(fn); return queue.length; }, cancel() { queue.length = 0; } },
     step(ms) { this.clock.now += ms; const fns = queue.splice(0); for (const fn of fns) fn(this.clock.now); },
   };
@@ -339,6 +339,54 @@ test('the panel shows frames a second, draw calls and triangles while it is open
   p.step(16);
   assert.equal(p.queue.length, 0, 'no loop left running');
   assert.equal(panel.open, false);
+});
+
+test('opening the panel frees the mouse without the game taking that for Esc and pausing', () => {
+  // roam.js pauses when a pointer lock it wanted is lost; behind the pause menu no effect could be seen.
+  const p = page(), { r } = gameFor('webgpu');
+  r.wantLock = true;
+  p.document.pointerLockElement = {};
+  let wanted = null;
+  p.document.onExit = () => { wanted = r.wantLock; };
+  const panel = openLookPanel(r, { document: p.document, clock: p.clock });
+  assert.equal(wanted, false, 'the game no longer wants the lock when it goes');
+  assert.equal(p.document.pointerLockElement, null);
+  panel.close();
+});
+
+test('F8 opens the panel, gives it the mouse back after a click into the game, and closes it when it has the mouse', () => {
+  const p = page(), { r } = gameFor('webgpu'), options = { document: p.document, clock: p.clock };
+  const panel = toggleLookPanel(r, options);
+  assert.equal(panel.open, true);
+  // The player clicks into the game to look around: the mouse is captured again, the panel stays.
+  p.document.pointerLockElement = {}; r.wantLock = true;
+  assert.equal(toggleLookPanel(r, options), panel);
+  assert.equal(panel.open, true, 'F8 with the mouse captured does not close the panel');
+  assert.equal(p.document.pointerLockElement, null, 'it frees the mouse for it');
+  assert.equal(r.wantLock, false);
+  toggleLookPanel(r, options);
+  assert.equal(panel.open, false, 'F8 with the mouse free closes it');
+  const again = toggleLookPanel(r, options);
+  assert.equal(again.open, true);
+  assert.equal(again.state, panel.state, 'with the settings it had');
+  again.close();
+});
+
+test('a slider moved with the arrow keys keeps the keyboard; one let go by the mouse hands the keys back to the game', () => {
+  const p = page(), { r } = gameFor('webgpu');
+  const panel = openLookPanel(r, { document: p.document, clock: p.clock });
+  const bloom = p.body.find(n => n.type === 'range' && n.attributes['data-key'] === 'bloom')[0];
+  let blurred = 0;
+  bloom.blur = () => { blurred++; };
+  bloom.value = '1.05'; bloom.fire('input', { type: 'input' }); bloom.fire('change', { type: 'change' });
+  assert.equal(blurred, 0, 'the next arrow key still reaches the slider');
+  bloom.fire('pointerup', { type: 'pointerup' });
+  assert.equal(blurred, 1);
+  const box = p.body.find(n => n.type === 'checkbox' && n.attributes['data-key'] === 'bloom')[0];
+  box.blur = () => { blurred++; };
+  box.fire('pointerup', { type: 'pointerup' });
+  assert.equal(blurred, 2);
+  panel.close();
 });
 
 test('the sky list is the game\'s own setting', () => {
