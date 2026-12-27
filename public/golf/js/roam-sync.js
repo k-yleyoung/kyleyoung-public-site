@@ -2,6 +2,8 @@
 // snapshot, strict validation of anything another player sends, smoothing of remote motion,
 // re-checking of hit claims, and who simulates ambient life. Pure: no sockets, no clock, no output.
 
+import { modelOf, wireKind } from './bike-places.js';
+
 /** Player modes on the wire: index = code. */
 export const MODES = ['foot', 'vehicle', 'swim', 'interior', 'golf', 'down'];
 /** Player animations on the wire: index = code. */
@@ -108,7 +110,7 @@ export function unpackPlayer(a, bounds, withVehicle = false, into = {}) {
  * @returns {Array} wire array
  */
 export function packVehicle(v) {
-  return [v.id, code(VEHICLE_KINDS, v.kind), cm(v.x), cm(v.y), cm(v.z), mrad(wrap(v.heading)), mrad(v.pitch), mrad(v.roll),
+  return [v.id, code(VEHICLE_KINDS, wireKind(v.kind)), cm(v.x), cm(v.y), cm(v.z), mrad(wrap(v.heading)), mrad(v.pitch), mrad(v.roll),
     cm(v.speed), mrad(v.steer), Math.round(v.health), ...(int(v.colour, 0, 0xffffff) ? ['#' + v.colour.toString(16).padStart(6, '0')] : [])];
 }
 
@@ -127,7 +129,7 @@ export function unpackVehicle(a, bounds, into = {}) {
   if (!num(pitch) || Math.abs(pitch) > Math.PI || !num(roll) || Math.abs(roll) > Math.PI) return null;
   if (!num(speed) || Math.abs(speed) > MAX_SPEED || !num(steer) || Math.abs(steer) > MAX_STEER || !health(hp)) return null;
   into.id = id;
-  into.kind = VEHICLE_KINDS[kind];
+  into.kind = modelOf(id, VEHICLE_KINDS[kind]);
   into.x = x;
   into.y = y;
   into.z = z;
@@ -144,13 +146,13 @@ export function unpackVehicle(a, bounds, into = {}) {
 
 const ENTRY = {
   cars: {
-    pack: (c) => [c.id, code(VEHICLE_KINDS, c.kind), cm(c.x), cm(c.z), mrad(wrap(c.heading)), cm(c.speed), c.colour | 0],
+    pack: (c) => [c.id, code(VEHICLE_KINDS, wireKind(c.kind)), cm(c.x), cm(c.z), mrad(wrap(c.heading)), cm(c.speed), c.colour | 0],
     unpack(a, b) {
       if (!Array.isArray(a) || a.length !== 7) return null;
       const [id, kind, x, z, h, speed, colour] = a;
       if (!validId(id) || !int(kind, 0, VEHICLE_KINDS.length - 1) || !inX(x, b) || !inZ(z, b) || !heading(h)) return null;
       if (!num(speed) || Math.abs(speed) > MAX_SPEED || !int(colour, 0, 0xffffff)) return null;
-      return { id, kind: VEHICLE_KINDS[kind], x, z, heading: wrap(h), speed, colour };
+      return { id, kind: modelOf(`traffic:${id}`, VEHICLE_KINDS[kind]), x, z, heading: wrap(h), speed, colour };
     },
   },
   peds: {

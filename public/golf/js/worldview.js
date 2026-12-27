@@ -836,6 +836,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const farRange = lowEnd ? 950 : td > 1.2 ? 1550 : 1250;
   const kitRange = lowEnd ? 280 : 380;
   const kitRelease = kitRange + 200;
+  const FAR_BEHIND = 300; // a tile's simple buildings come after the detailed ones this much further on
   const jobs = [];
   let nextJob = 0;
   let groundPending = 0;
@@ -866,7 +867,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       if (bt.ids.length) {
         const range = Math.min(farRange, farLimit);
         bt.inFar = d < farRange;
-        if (soon < range && (!bt.farBuilt || bt.farDirty) && !bt.farNext) plan(bt.farJob, d + 300, d < range);
+        if (soon < range && (!bt.farBuilt || bt.farDirty) && !bt.farNext) plan(bt.farJob, d + FAR_BEHIND, d < range);
         if (soon >= farRange && (bt.farNext || bt.farJob.begun)) dropFar(bt);
         if (bt.far) bt.far.visible = bt.inFar;
         if (soon > farRange + 400 && bt.farBuilt) { bt.far = release(group, bt.far); bt.farBuilt = false; }
@@ -889,6 +890,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     // What is in range now comes before what soon will be.
     jobs.sort((a, b) => b.needed - a.needed || a.priority - b.priority);
   }
+
+  const nearestStructure = () => (jobs[nextJob]?.needed ? jobs[nextJob].priority : Infinity);
 
   function buildStructures(deadline, spare) {
     for (; nextJob < jobs.length; nextJob++) {
@@ -1003,7 +1006,12 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     airfield.update(camera ?? probe, time);
   }
 
-  function ready(x, z, radius = 250, { farLimit = Infinity } = {}) {
+  /** A big picture for something outside the city's own blocks (train-livery.js), painted as it goes up. */
+  const addPicture = (texture, pieces, priority) => feed.addPicture(texture, pieces, priority);
+
+  // `cover` (arrival.js): the screen may go dark for this, and all of the computer's time go into building.
+  function ready(x, z, radius = 250, { farLimit = Infinity, cover = null } = {}) {
+    const hop = updatedAt > -Infinity ? Math.hypot(probe.position.x - x, probe.position.z - z) : 0;
     return new Promise((resolve) => {
       surfaces.update(x, z);
       const groundRadius = Math.min(radius, 300);
@@ -1012,18 +1020,28 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       last = null;
       arrivedAt = performance.now();
       let builtAt = 0;
+      const later = () => { cover?.begin(hop); setTimeout(step, 0); };
       const step = () => {
         if (!builtAt) {
-          if (trees.prepare?.(x, z, performance.now() + 12, 0) === false) { setTimeout(step, 0); return; }
+          const slice = cover?.building ? 40 : 12;
+          if (trees.prepare?.(x, z, performance.now() + slice, 0) === false) { later(); return; }
           terrain.update(x, z, 0, groundRadius);
           roads.update?.(x, z, terrain.ranges?.farRange);
           planStructures(x, z, farLimit);
-          if (buildGeometry(12) > 0) { setTimeout(step, 0); return; }
+          if (buildGeometry(slice) > 0 && !cover?.enough(terrain.nearest() > radius && nearestStructure() > radius + FAR_BEHIND)) { later(); return; }
           builtAt = performance.now();
+          if (cover?.dark) {
+            grass?.arrive(x, z, 2);
+            trees.refill(x, z);
+            arrivedAt = builtAt;
+            cover.built();
+          }
         }
-        // While frames are drawn the graphics chip takes the blocks around the point up, and the trees fill in.
-        const now = performance.now(), drawing = now - updatedAt < 250;
-        if (drawing && feed.waits(radius) && now - builtAt < 1500) { setTimeout(step, 4); return; }
+        // While frames are drawn the graphics chip takes the blocks around the point up, and the trees fill in. In the
+        // dark some are drawn in any case: they also put cars and people on the streets.
+        const now = performance.now(), dark = !!cover?.dark, drawing = dark || now - updatedAt < 250;
+        // (The dark is for all buildings within `radius`, the simple ones as well.)
+        if (drawing && (feed.waits(dark ? radius + FAR_BEHIND : radius) || (dark && now - builtAt < 200)) && now - builtAt < 1500) { setTimeout(step, 4); return; }
         // Behind the loading screen nothing is drawn yet.
         if (!drawing) { feed.flush(); trees.refill(x, z); }
         terrain.update(x, z, 0, groundRadius);
@@ -1131,7 +1149,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
 
   await trees.painted;
   return {
-    terrain, roads, scenery, streetLights, trafficSignals, headlights, textures: tex, update, setWeather, ready, stats, dispose,
+    terrain, roads, scenery, streetLights, trafficSignals, headlights, textures: tex, update, setWeather, ready, addPicture, stats, dispose,
     // Extras for tools and the dev page.
     busy: () => nextJob < jobs.length || groundPending > 0 || feed.pending > 0 || terrain.photosPending(probe.position.x, probe.position.z, 300),
     setBuilding, clearBuilding, buildingInfo, buildings: byId, replaceBuilding, streetItems,

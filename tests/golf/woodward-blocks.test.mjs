@@ -20,6 +20,7 @@ import { kennedyPhotoIds } from '../../public/golf/js/kennedy-photo-homes.js';
 import { CORRIDOR_TREES } from '../../public/golf/js/train-corridor.js';
 import { TOWER, TOWER_CLEARING } from '../../public/golf/js/local-tower.js';
 import { DRIVE_RETURNS } from '../../public/golf/js/dec21b-trees.js';
+import { EVERGREENS, FALSE_RETURNS } from '../../public/golf/js/veg-survey-check.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(data.href, null, async url => new Response(await readFile(new URL(url))));
@@ -187,6 +188,20 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   const fits = ([,,h,r],t) => Boolean(t) && !(t[4]>.5) && Math.abs(t[2]-h)<.05 && Math.abs(t[3]-r)<.05;
   const lists = new Map(course.photoTreeExclusions.map(r=>[Math.fround(r[0])+','+Math.fround(r[1]),r]));
   const listed = [...rows].filter(([k,row])=>fits(row,lists.get(k))).map(([k])=>k);
+  // veg-survey-check.js lists, place by place, the returns that were never a tree or whose tree is gone, and the trees that
+  // are evergreens. The first must be gone; the others must stand where they stood, as tall and as wide, but as conifers.
+  const spots = lists => new Set(Object.values(lists).flatMap(l=>l.flatMap((x,i)=>i%2?[]:[x+','+l[i+1]])));
+  const condemned = spots(FALSE_RETURNS), evergreen = spots(EVERGREENS);
+  let cleared = 0, green = 0;
+  for (const [k,[x,z,h,r]] of [...rows]) {
+    if (lists.has(k)) continue; // a photo module has settled this one, below
+    const spot = Math.floor(x)+','+Math.floor(z), t = standing.get(k);
+    if (condemned.has(spot)) { assert.equal(t,undefined,k+' is on the list and still stands'); cleared++; }
+    else if (evergreen.has(spot) && t?.[4]>.5) { assert.ok(Math.abs(t[2]-h)<.05 && Math.abs(t[3]-r)<.05,k+' changed its size'); green++; }
+    else continue;
+    rows.delete(k);
+  }
+  assert.ok(cleared>0 && green>0,`${cleared} cleared, ${green} evergreen`);
   // A return on a surveyed drive or walk, or just past its end: a tall tree stands beside it instead, the same tree with
   // its measured crown, and a low one on the paving was a parked vehicle (dec21b-trees.js).
   let shifted = 0, low = 0;

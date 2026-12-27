@@ -1,6 +1,7 @@
 // Still-life preview for the garage and dealer. Use the driving meshes and the same
 // trim IDs, baking their per-instance finish flags into ordinary vertex colours.
 import * as THREE from 'three';
+import { BIKES } from './bike-designs.js';
 import { VEHICLES, vehicleTrim } from './vehicle.js';
 import { CrawlerTracks } from './vehicle-crawler.js';
 import { Mesher, closeWheel, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.js';
@@ -81,9 +82,9 @@ export function showroomCar(car) {
     mesh.add(...gear.meshes);
     return mesh;
   }
-  const wheel = closeWheel(car.kind);
-  for (const { x, y, z, w, r } of vehicleWheelMounts(trim?.model ?? car.kind, VEHICLES)) {
-    const tire = new THREE.Mesh(wheel, rubber);
+  const styles = VEHICLES[car.kind].bike ? BIKES[car.kind].wheels : null, wheel = styles ? null : closeWheel(car.kind); // a bike's two differ
+  for (const [n, { x, y, z, w, r }] of vehicleWheelMounts(trim?.model ?? car.kind, VEHICLES).entries()) {
+    const tire = new THREE.Mesh(wheel ?? closeWheel(styles[n]), rubber);
     tire.position.set(x, y, z);
     if (x < 0) tire.rotation.y = Math.PI;
     tire.scale.set(w, r, r);

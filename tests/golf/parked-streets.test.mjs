@@ -16,15 +16,18 @@ const LANE_W = 3.5; // traffic.js
 import { streetJobPlans } from '../../public/golf/js/street-job-plans.js';
 import { EMS, cumulative, drive, kerbOffset, offsetPath, pointAt, project, skirtKerb } from '../../public/golf/js/ems-core.js';
 import { CAB } from '../../public/golf/js/phone-taxi.js';
-import { VEHICLES, newVehicle, vehicleStep } from '../../public/golf/js/vehicle.js';
+import { CRAWLER_DEMO_ID, VEHICLES, newVehicle, vehicleStep } from '../../public/golf/js/vehicle.js';
+import { DEMO_ID } from '../../public/golf/js/town-progress.js';
+import { DEALER_PLACE, bikeId, modelOf, ownedBike, parkedBikes, wireKind } from '../../public/golf/js/bike-places.js';
 import { parkedLock } from '../../public/golf/js/car-theft-rules.js';
 import { Roam } from '../../public/golf/js/roam.js';
 import { HomeLife } from '../../public/golf/js/home-life.js';
 import { HOME_ID, buckets, carHouse } from '../../public/golf/js/driveway-parking.js';
 import {
   ParkedFleet, sidewalkStrip, PLAIN, WAKE, WAKE_NOW, WAKE_BATCH, SLEEP, DRAW, LOT_ID, MARKED_ID, EDGE_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
-  bodyDistance, bodiesOverlap, lotParking, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
+  bodyDistance, bodiesOverlap, lotParking, SALES_ID, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
 } from '../../public/golf/js/parked-streets.js';
+import { DEALER_ROWS } from '../../public/golf/js/dealer-rows.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const load = () => loadCityWorld(root.href, null, async (url) => new Response(readFileSync(new URL(url))));
@@ -51,7 +54,7 @@ const idNumber = (v) => Number(v.id.slice(5));
 /** As many frames at one place as the fleet needs to wake everything near. */
 const settle = (f, x, z) => { do f.update(x, z); while (f.waiting); };
 const isHome = (v) => carHouse(course, idNumber(v)) !== null; // on a drive, an apron, under a carport or beside a house
-const isLot = (v) => idNumber(v) >= MARKED_ID && idNumber(v) < HOME_ID || idNumber(v) >= EDGE_ID && idNumber(v) < 1000000;
+const isLot = (v) => idNumber(v) >= SALES_ID && idNumber(v) < HOME_ID || idNumber(v) >= EDGE_ID && idNumber(v) < 1000000;
 const isKerb = (v) => idNumber(v) >= KERB_ID && idNumber(v) < HOME_KERB_ID;
 const isHomeKerb = (v) => idNumber(v) >= HOME_KERB_ID && idNumber(v) < MARKED_ID;
 
@@ -89,6 +92,31 @@ test('drive and lot cars come at the captures\' densities, with stable unique id
     cars.map((v) => [v.id, v.kind, v.x, v.z, v.heading, v.colour]));
   assert.deepEqual(lotParking(world, env, []).map((v) => v.id), lotParking(world, env, []).map((v) => v.id));
   for (const v of cars) assert.ok(VEHICLES[v.kind] && !['heli', 'cart', 'police', 'ambulance', 'firetruck'].includes(v.kind), v.id);
+});
+
+test('no two parked vehicles in town share a number, whoever parks them', () => {
+  // A second vehicle with a number simply replaces the first, so watch every one being entered.
+  const set = Map.prototype.set, twice = [];
+  Map.prototype.set = function (key, v) {
+    if (typeof key === 'string' && v?.kind && v.id === key && this.has(key) && this.get(key) !== v) twice.push(`${key}: ${this.get(key)?.kind}, then ${v.kind}`);
+    return set.call(this, key, v);
+  };
+  let town;
+  try { town = spawn(); } finally { Map.prototype.set = set; }
+  assert.deepEqual(twice, []);
+  // Standing from the start, asleep until the player comes near, and put on the dealer's lot later (town-life.js).
+  const ids = [...town.vehicles.keys(), ...town.parkedFleet.all().map((v) => v.id), DEMO_ID, CRAWLER_DEMO_ID, ...['cruiser', 'standard', 'sportbike'].map((kind) => bikeId(DEALER_PLACE, kind)), 'park:7996', 'park:7997', 'park:7998'];
+  const seen = new Set(), again = ids.filter((id) => seen.has(id) || !seen.add(id));
+  assert.deepEqual(again, []);
+  assert.ok(ids.length > 1000, `${ids.length} vehicles`);
+  for (const [id, x, z, , kind] of parkedBikes()) {
+    const v = town.vehicles.get(id);
+    assert.ok(v && v.kind === kind && v.x === x && v.z === z, `${id} is the ${kind}`);
+    assert.equal(modelOf(id, wireKind(kind)), kind);
+  }
+  // Nor may a bike somebody brings along meet a parked car, or a house's drive that is empty today.
+  for (const id of ids) assert.ok(!ownedBike(Number(id.split(':')[1])), id);
+  for (const b of course.buildings) assert.ok(!ownedBike(1000000 + b.id), `the driveway of building ${b.id}`);
 });
 
 test('no parked car stands in a traffic lane, on a road or sidewalk, or on another car', () => {
@@ -243,6 +271,22 @@ test('nobody parks across the painted lines of a lot', () => {
     if (Math.abs(s.x - v.x) > 8 || Math.abs(s.z - v.z) > 8) continue;
     assert.ok(!bodiesOverlap({ x: s.x, z: s.z, heading: s.heading, kind: 'car' }, v, -.35), `${v.id} across a stall`);
   }
+});
+
+test('the dealers\' cars stand in the rows of the aerial, and nowhere else on their lots', () => {
+  assert.equal(new Set(cars.map((v) => v.id)).size, cars.length, 'every parked car has a number of its own');
+  assert.ok(cars.filter((v) => idNumber(v) >= SALES_ID && idNumber(v) < MARKED_ID).every((v) => idNumber(v) < SALES_ID + DEALER_ROWS.length * 200), 'only dealers use their numbers');
+  DEALER_ROWS.forEach(([building, rows], k) => {
+    assert.ok(course.buildings.some((b) => b.id === building), String(building));
+    const wanted = rows.reduce((n, r) => n + r[4], 0), first = SALES_ID + k * 200;
+    assert.ok(wanted < 200, `${building}: ids for ${wanted}`);
+    const own = cars.filter((v) => idNumber(v) >= first && idNumber(v) < first + 200);
+    // Rows on ground the game has not paved yet stay empty; every place on paving is taken.
+    const paved = rows.flatMap(([x0, z0, x1, z1, count]) => Array.from({ length: count }, (_, i) => [x0 + (x1 - x0) * i / Math.max(1, count - 1), z0 + (z1 - z0) * i / Math.max(1, count - 1)]))
+      .filter(([x, z]) => [SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(x, z)));
+    assert.ok(own.length >= paved.length * .7 && own.length >= 12, `${building}: ${own.length} of ${paved.length} paved places, ${wanted} in the aerial`);
+    for (const v of own) assert.ok(rows.some(([x0, z0, x1, z1]) => v.x > Math.min(x0, x1) - .1 && v.x < Math.max(x0, x1) + .1 && v.z > Math.min(z0, z1) - .1 && v.z < Math.max(z0, z1) + .1), v.id);
+  });
 });
 
 test('no lot car stands on the sidewalk between the downtown shops and their street', () => {

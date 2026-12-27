@@ -50,6 +50,13 @@ export const LAYOUT = Object.freeze({
   coupe: Object.freeze({ drive: 0, front: 0.52, stiff: [0.9, 1.1], balance: [0.99, 1.01], peak: 0.11, roll: 0.58, tc: 1.12, esc: 0.35 }),
   roadster: Object.freeze({ drive: 0, front: 0.5, stiff: [0.9, 1.1], balance: [0.99, 1.01], peak: 0.11, roll: 0.58, tc: 1.12, esc: 0.35 }),
   rally: Object.freeze({ drive: 0.5, front: 0.6, stiff: [0.86, 1.14], balance: [0.98, 1.02], peak: 0.12, roll: 0.6, tc: 1.08, esc: 0.4 }),
+  // Two wheels: round tyres that take lean, not body roll; the rider holds the line instead of stability control.
+  cruiser: Object.freeze({ drive: 0, front: 0.47, stiff: [1, 1.06], balance: [1, 1.02], peak: 0.12, roll: 0.5, tc: 1.05, esc: 0.35 }),
+  dirtbike: Object.freeze({ drive: 0, front: 0.5, stiff: [1, 1.1], balance: [1, 1.05], peak: 0.15, roll: 0.5, tc: 1, esc: 0.3 }),
+  sportbike: Object.freeze({ drive: 0, front: 0.51, stiff: [1.08, 1.14], balance: [1, 1.03], peak: 0.1, roll: 0.5, tc: 1, esc: 0.25 }),
+  standard: Object.freeze({ drive: 0, front: 0.47, stiff: [1, 1.07], balance: [1, 1.03], peak: 0.12, roll: 0.5, tc: 1.05, esc: 0.35 }),
+  mountainbike: Object.freeze({ drive: 0, front: 0.44, stiff: [1, 1.12], balance: [1, 1.05], peak: 0.14, roll: 0.5, tc: 0.95, esc: 0.25 }),
+  bicycle: Object.freeze({ drive: 0, front: 0.38, stiff: [1, 1.12], balance: [1, 1.05], peak: 0.13, roll: 0.5, tc: 0.95, esc: 0.25 }),
 });
 
 const chassisCache = new WeakMap();
@@ -76,7 +83,7 @@ export function chassisOf(s, kind) {
     L, a, b, m, drive,
     iz: 0.85 * m * a * b, // yaw inertia: dynamic index k²/(ab) of a road car
     hcg: s.cgHeight ?? 0.36 * s.height,
-    track: Math.max(0.8, s.width - 0.3),
+    track: s.bike ? 1e3 : Math.max(0.8, s.width - 0.3),
     nf: m * G * b / L, nr: m * G * a / L, // static axle loads (N)
     peakF, peakR, muF: lay.balance[0], muR: lay.balance[1], roll: lay.roll, tc: lay.tc, esc: lay.esc,
     understeer: m / L * (b / stiffF - a / stiffR),

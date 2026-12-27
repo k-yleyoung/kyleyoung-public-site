@@ -12,7 +12,10 @@ test('every road model and showroom car has a real make, model and year', () => 
   const models = new Set(Object.values(CAR_MODELS).flatMap((list) => list.map(([name]) => name)));
   for (const name of [...models, 'box', 'semi', 'coupe', 'roadster', 'rally', 'vesper', 'crawler', 'park:8', 'park:11', 'park:18']) assert.ok(ROAD_CARS[name], name);
   assert.deepEqual(Object.keys(SHOWROOM_CARS).sort(), [...EXOTICS].sort());
-  for (const car of [...Object.values(ROAD_CARS), ...Object.values(SHOWROOM_CARS)]) assert.ok(car.make && car.model && car.year > 1980 && car.name === car.make + ' ' + car.model);
+  for (const car of [...Object.values(ROAD_CARS), ...Object.values(SHOWROOM_CARS)]) {
+    const oldest = /cycle/i.test(car.category) ? 1960 : 1980; // the older bikes are a 1965 Schwinn and a 1971 Honda
+    assert.ok(car.make && car.model && car.year > oldest && car.name === car.make + ' ' + car.model, car.name);
+  }
   for (const name of EXOTICS) { assert.equal(EXOTIC_NAMES[name], realCarName(name)); assert.equal(exoticName('exotic:' + name), realCarName(name)); }
 });
 

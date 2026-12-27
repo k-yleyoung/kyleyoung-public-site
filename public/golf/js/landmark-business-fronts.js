@@ -3,6 +3,7 @@
 // The measured outline, front, door and venue fields stay, so collision, jobs and ownership are untouched.
 import { frame, group, windowOn, doorOn, overheadOn, fpost, site, glass, wallPoly } from './corridor-photo-fronts.js';
 import { HORNETS_TOWER } from './hornets-tower.js';
+import { CITY_TOWER, cityTowerFoot } from './city-water-tower.js';
 import { fieldSchool, thirdStreetGym, classroomBlock, dickinsonSchool } from './school-photo-fronts.js';
 import { firstBaptist, morningside, careStore, columbanDetails } from './church-care-fronts.js';
 import { axiomFront, axiomEast, archedBrick, elkhorn } from './jackson-street-fronts.js';
@@ -16,6 +17,8 @@ import { PHOTO_HALLS, HALL_RETURNS } from './photo-halls.js';
 import { PHOTO_YARDS } from './photo-yards.js';
 import { PHOTO_SHOPS, LOCUST_SHED, locustShed } from './photo-shops.js';
 import { GRAIN_YARDS } from './grain-yards.js';
+import { LIV_243_DRIVE, LIV_243_HOUSE, porticoHouse } from './liv-243-house.js';
+import { withCourthouseLawn } from './courthouse-lawn.js';
 
 const UP = [0, 1, 0];
 /** Lettering stretched to fill its board, as the wide block capitals on the photographed boards are. */
@@ -291,6 +294,9 @@ const ADDED = [
   // The gabled shed in the yard behind the Locust Street row (4856).
   { id: -2112514, poly: LOCUST_SHED, height: 3.4, ridge: 5.6, roof: 'gable', front: Math.PI / 2, by: 825423262, at: [271.8, 2024], model: 'locust-shed', build: locustShed,
     ref: { street: 'Ann Street', camera: [309.14, 2036.72], views: [4856] } },
+  // A whole house on the way out of town, named by its only mapped neighbour.
+  { ...LIV_243_HOUSE, by: 1048582067, at: [1285, -106], paving: LIV_243_DRIVE, model: 'portico-house', build: porticoHouse,
+    ref: { street: 'Liv 243', camera: [1305.02, -239.8], views: [3794, 3796, 3798], maxDistance: 75 } },
   { id: -2112011, poly: OVEN, height: 2.3, ridge: 2.3, roof: 'flat', front: Math.PI, by: 921, at: [-626.2, 1160.6], model: 'country-lane', build: countryLane,
     ref: { street: 'Springhill Street', camera: [-601.2, 1181.1], views: [4685] } },
   // Foot of the Hornets water tower (hornets-tower.js draws the steel): a concrete ring, and something solid to walk and drive into.
@@ -461,15 +467,17 @@ function finish(course) {
   const library = course.buildings.findIndex(b => b?.id === 895386089 && b.fit?.outlineWalls && !b.fit.streetDetails);
   if (library >= 0) { const b = course.buildings[library]; course.buildings[library] = { ...b, fit: { ...b.fit, blankFaces: [...(b.fit.blankFaces ?? []), ...LIBRARY_BLANK], streetDetails: libraryRear() } };
     course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...LIBRARY_RETURNS]; }
-  course.buildings.forEach((b, i) => { if (SHOP_DETAILS.has(b?.id)) course.buildings[i] = shopDetails(b); });
+  course.buildings.forEach((b, i) => { if (SHOP_DETAILS.has(b?.id)) course.buildings[i] = shopDetails(b); else if (b?.id === CITY_TOWER.id) course.buildings[i] = cityTowerFoot(b); });
   const have = new Map(course.buildings.map(b => [b?.id, b]));
   for (const [id, model, rows] of [[130922980, 'sonic-stalls', ROOF_RETURNS], [639948248, 'feed-mill', MILL_RETURNS], ...HALL_RETURNS, [961, 'first-baptist', CHURCH_RETURNS], [240976059, 'school-gym', GYM_RETURNS], [962449709, 'classroom-block', CLASS_RETURNS]])
     if (have.get(id)?.industrialSite?.model === model && !course.photoTreeExclusions?.includes(rows[0])) course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...rows];
-  for (const { by, at, reach = 18, model, build, ref, ...row } of ADDED) {
+  for (const { by, at, reach = 18, model, build, ref, paving, ...row } of ADDED) {
     if (have.has(row.id) || !have.get(by)?.poly?.some(([x, z]) => Math.hypot(x - at[0], z - at[1]) < reach)) continue;
     if (!built.has(row.id)) built.set(row.id, { district: 'street-view', model, ...build() });
     course.buildings.push({ kind: 'shed', name: '', ...row, industrialSite: built.get(row.id), style: { source: 'seen' }, fit: { streetReference: ref } });
+    if (paving) course.features = { ...course.features, surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...paving] };
   }
+  withCourthouseLawn(course);
   const props = course.surveyedStreetProps ?? [];
   if (course.roads?.some(r => r.name === 'Southwest Drive') && !props.some(p => p?.source === PROP_SOURCE))
     course.surveyedStreetProps = [...props, ...HYDRANTS.map(({ by, ...p }) => ({ ...p, source: PROP_SOURCE }))];

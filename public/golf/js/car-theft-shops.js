@@ -38,7 +38,7 @@ export const TRADE = Object.freeze({
   sightRange: 60, // an officer this close with a clear line sees you pull in
 });
 
-const LIST_KINDS = Object.freeze([['car', 3], ['suv', 3], ['pickup', 3], ['coupe', 1], ['rally', 1], ['roadster', 1], ['truck', 1]]);
+const LIST_KINDS = Object.freeze([['car', 3], ['suv', 3], ['pickup', 3], ['coupe', 1], ['rally', 1], ['roadster', 1], ['truck', 1], ['cruiser', 1], ['sportbike', 1]]);
 
 function hash32(s) {
   let h = 2166136261;
@@ -124,7 +124,7 @@ export function chopOffer(v, { day, sold = [], hot = false, glassBroken = false,
   if (v.wrecked) return { ok: false, reason: 'wrecked' };
   const c = condition(v, { glassBroken });
   const wanted = dailyList(day).includes(v.kind) && !sold.includes(v.kind);
-  const price = Math.max(TRADE.minimum, round5(model.price * TRADE.share * (0.25 + 0.75 * c) * (wanted ? TRADE.wanted : 1) * (hot ? TRADE.hot : 1)));
+  const price = Math.max(Math.min(TRADE.minimum, model.price), round5(model.price * TRADE.share * (0.25 + 0.75 * c) * (wanted ? TRADE.wanted : 1) * (hot ? TRADE.hot : 1)));
   return { ok: true, price, wanted, condition: c, name: model.name };
 }
 

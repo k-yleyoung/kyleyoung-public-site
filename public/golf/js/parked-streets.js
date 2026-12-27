@@ -18,6 +18,7 @@
 // vehicle (stealable, destructible, saved by id); an untouched one goes dormant again beyond SLEEP.
 // Dormant cars within DRAW are drawn by four instanced batches (a fifth where a truck stands), listed again only when the player has moved
 // CELL/2 or a car changed state, and filled each frame with those that can be in the picture (view-cull.js). Looking a car up by id (network claims, saves) wakes it.
+import { DEALER_ROWS } from './dealer-rows.js';
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
 import { bodiesOverlap, bodyFree, buckets, carHouse, drivewayParking, openAlong, SERVICE_LANES, streetClearance } from './driveway-parking.js';
@@ -54,6 +55,8 @@ const MOST_SHARE = Math.max(...Object.values(LOT_SHARE));
 /** First save id of lot cars: below the driveway range (park:1000000 + house id) that car-theft-play.js reads as a drive. */
 export const LOT_ID = 700000;
 const LOT_SLOTS = 60;
+/** First save id of the cars for sale in the dealers' rows (dealer-rows.js): 200 places a dealer, between the kerb cars and the marked stalls. */
+export const SALES_ID = 680000;
 /** First save id of the downtown kerb stalls (100 per kerb of kerb-parking.js) and of cars at a house's kerb. */
 export const KERB_ID = 600000;
 export const HOME_KERB_ID = 610000;
@@ -160,8 +163,8 @@ function keepClear(course) {
 
 const FOOTPRINT = [[0, 0], [-1, -1], [1, 1], [-1, 1], [1, -1], [0, -1], [0, 1], [-1, 0], [1, 0]];
 
-/** Whether a car of `kind` at x, z with `heading` stands on clear, level lot paving. */
-function lotFits(world, env, clear, room, kind, x, z, heading) {
+/** Whether a car of `kind` at x, z with `heading` stands on clear, level lot paving; `rim`: its edges may hang over the lot's rim. */
+function lotFits(world, env, clear, room, kind, x, z, heading, rim = false) {
   const spec = VEHICLES[kind];
   const c = Math.cos(heading), s = Math.sin(heading);
   // The cheap questions of every point first: most stalls of the grid fail one of them.
@@ -178,7 +181,7 @@ function lotFits(world, env, clear, room, kind, x, z, heading) {
       }
       if (room(px, pz) < 0 || !clear(px, pz)) return false;
       const surface = world.streetSurfaceAt(px, pz);
-      if (surface !== SURFACE.ROAD && surface !== SURFACE.PATH) return false;
+      if (surface !== SURFACE.ROAD && surface !== SURFACE.PATH && !(rim && (side || end) && surface <= SURFACE.FAIRWAY)) return false;
     }
   }
   return true;
@@ -251,7 +254,7 @@ const LOT_AREA = 45;
 const LOT_REACH = 32;
 
 /**
- * Cars in the marked and painted stalls, then in the lots round destination buildings, taken by the building kind's share:
+ * Cars in the dealers' rows and in the marked and painted stalls, then in the lots round destination buildings, taken by the building kind's share:
  * stalls 2.8 m wide in double rows 5.5 m deep with 7 m aisles, laid out square to the building's longest wall in front of,
  * behind and beside it, then along the lots' aisles, and nose to the edge of the paved lots near it, kept where the paving, the streets and the doors allow.
  * `taken`: vehicles already placed ({x, z, heading, kind}), whose bodies stay 0.8 m away.
@@ -280,6 +283,23 @@ export function lotParking(world, env, taken = []) {
     }
     return null;
   };
+  // Dealers first: their rows are known, and the stalls guessed round other buildings keep clear of them.
+  const dealers = new Set();
+  const crowded = (car) => placed.some(car.x, car.z, 8, u => Math.abs(u.x - car.x) < 13 && Math.abs(u.z - car.z) < 13 && bodiesOverlap(u, car, u.lot ? 0.3 : 0.8)); // cars for sale stand close
+  DEALER_ROWS.forEach(([building, rows], k) => {
+    if (!course.buildings?.some(b => b.id === building)) return;
+    dealers.add(building);
+    let n = 0;
+    for (const [x0, z0, x1, z1, count, degrees] of rows) for (let i = 0; i < count; i++) {
+      const id = SALES_ID + k * 200 + n++, seed = hash(id), t = count > 1 ? i / (count - 1) : 0;
+      const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, first = pick(LOT_KINDS, seed);
+      const { kind, variant } = first.kind === 'truck' ? { kind: 'pickup', variant: null } : first; // no box trucks for sale
+      const heading = degrees * Math.PI / 180 + (seed & 0x100000 ? Math.PI : 0), car = { x, z, heading, kind, lot: true };
+      if (crowded(car) || !lotFits(world, env, clear, room, kind, x, z, heading, true)) continue;
+      out.push(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: PAINTS[(seed >>> 4) % PAINTS.length], variant: variant ?? localModel(kind, x, z, id) }));
+      placed.add(x, z, x, z, car);
+    }
+  });
   const stalls = markedStalls(course);
   for (const stall of stalls) {
     const id = MARKED_ID + stall.lot * 400 + stall.n;
@@ -289,6 +309,7 @@ export function lotParking(world, env, taken = []) {
   // An empty stall stays empty: nobody parks across its lines.
   for (const { x, z, heading } of stalls) if (!meets(placed, { x, z, heading, kind: 'car' }, 0)) placed.add(x, z, x, z, { x, z, heading, kind: 'car', lot: true });
   lotDestinations(course).forEach((b, index) => {
+    if (dealers.has(b.id)) return;
     const share = LOT_SHARE[b.kind], kinds = b.kind === 'industrial' ? PLANT_KINDS : LOT_KINDS;
     // The longest wall sets the lot's grid.
     let ux = 1, uz = 0, best = 0;
@@ -331,12 +352,12 @@ export function lotParking(world, env, taken = []) {
       }
     }
   });
-  edgeParking(course, world, env, { paved, strip, park, ways, blocked: (car) => meets(placed, car, 0) });
+  edgeParking(course, world, env, { paved, strip, park, ways, dealers, blocked: (car) => meets(placed, car, 0) });
   return out;
 }
 
 /** Cars nose to the edge of the paved lots near destination buildings, each with an open way behind it. */
-function edgeParking(course, world, env, { paved, strip, park, ways, blocked }) {
+function edgeParking(course, world, env, { paved, strip, park, ways, dealers, blocked }) {
   const owners = buckets(40);
   for (const b of course.buildings ?? []) {
     if (!LOT_SHARE[b.kind] && b.kind !== 'house' || !(b.poly?.length >= 3)) continue;
@@ -349,7 +370,7 @@ function edgeParking(course, world, env, { paved, strip, park, ways, blocked }) 
       const d = Math.hypot(Math.max(o.box[0] - x, 0, x - o.box[2]), Math.max(o.box[1] - z, 0, z - o.box[3]));
       if (d < near) { near = d; best = o.b; }
     }
-    return best;
+    return best && dealers.has(best.id) ? null : best; // a dealer's cars all stand in the dealer's rows
   };
   const lots = (course.features?.surveyedPavement ?? []).slice(0, EDGE_LOTS).map((p, i) => [i, /^(asphalt|concrete|gravel)$/.test(p.material) ? p.poly : null]);
   (course.features?.parking ?? []).slice(0, 60).forEach((poly, i) => lots.push([EDGE_LOTS + i, poly]));

@@ -1,4 +1,4 @@
-// Weathering, graffiti and reporting marks for the rolling stock, painted once into one 2048 x 2048 atlas.
+// Weathering, graffiti and reporting marks for the rolling stock, in one 2048 x 2048 atlas.
 // - 48 side "skins" (512 x 128, a whole car side from the side sill to the roof line): road dust and grime, rust
 //   streaks running down from seams and the roof edge, chalky faded panels, patched-out old marks, and on about a third
 //   of them graffiti: abstract bubble pieces, throw-ups and scrawled tags drawn from shapes, never letters or words.
@@ -69,12 +69,6 @@ export function markSpot(car) {
 }
 
 // ---------- painting ----------
-
-function canvas(w, h) {
-  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
-  if (typeof document !== 'undefined') { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-  return null;
-}
 
 const SPRAY = ['#e8453c', '#f2a81d', '#f5e04b', '#3fb6e8', '#2e5fd6', '#8a3fd1', '#e85fb0', '#4cd07d', '#1f9e6e', '#ffffff', '#c7c9cc', '#f06a1f'];
 
@@ -280,18 +274,11 @@ function numberPlate(ctx, k, x0, y0) {
   ctx.restore();
 }
 
-/** The atlas as a texture (null without a 2D canvas, e.g. under node tests). */
+/** The atlas, still empty: it is painted a tile at a time as it goes up (liveryPieces, stream-work.js addPicture), so the
+ * 17 MB picture is never held whole, and is only made once a train comes near. */
 export function liveryAtlas() {
-  const c = canvas(ATLAS, ATLAS);
-  const ctx = c?.getContext?.('2d');
-  if (!ctx) return null;
-  ctx.clearRect(0, 0, ATLAS, ATLAS);
-  for (let k = 0; k < SKINS; k++) skin(ctx, k, (k % SKIN_COLS) * SKIN_W, Math.floor(k / SKIN_COLS) * SKIN_H);
-  for (let k = 0; k < MARKS; k++) {
-    const x = (k % MARK_COLS) * MARK_W, y = MARK_TOP + Math.floor(k / MARK_COLS) * MARK_H;
-    if (k >= MARKS - 8) numberPlate(ctx, k, x, y); else markPlate(ctx, k, x, y);
-  }
-  const texture = new THREE.CanvasTexture(c);
+  const texture = new THREE.Texture({ width: ATLAS, height: ATLAS });
+  texture.source.dataReady = false;
   texture.flipY = false;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
@@ -300,6 +287,20 @@ export function liveryAtlas() {
   texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;
+}
+
+/** Its pieces: a side skin each, then four mark plates each. */
+export function liveryPieces() {
+  const pieces = [];
+  for (let k = 0; k < SKINS; k++) {
+    pieces.push({ x: (k % SKIN_COLS) * SKIN_W, y: Math.floor(k / SKIN_COLS) * SKIN_H, width: SKIN_W, height: SKIN_H, paint: ctx => skin(ctx, k, 0, 0) });
+  }
+  for (let k = 0; k < MARKS; k += 4) {
+    pieces.push({ x: (k % MARK_COLS) * MARK_W, y: MARK_TOP + Math.floor(k / MARK_COLS) * MARK_H, width: 4 * MARK_W, height: MARK_H, paint: ctx => {
+      for (let i = 0; i < 4; i++) (k + i >= MARKS - 8 ? numberPlate : markPlate)(ctx, k + i, i * MARK_W, 0);
+    } });
+  }
+  return pieces;
 }
 
 /** Mark plate index for a locomotive's road number (the digits-only plates). */

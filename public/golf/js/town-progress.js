@@ -10,6 +10,7 @@ import { readStreetJobs, recordStreetJob } from './street-jobs.js';
 import { readCircuitAwards, recordCircuitAward } from './circuit-awards.js';
 import { readStunts, recordStunt } from './stunt-jumps.js';
 import { readRoadsideProgress, recordRoadsideAssist } from './roadside-assist.js';
+import { BIKE_KINDS } from './bike-designs.js';
 import { SERVICE_VENUES, venueFood } from './service-venues.js';
 import { giftOpen, purseShare, rememberLeft, riderFor } from './street-riders.js';
 import { CHAPTERS, DIAL, EDITION_END, RIDER_CHAPTERS, TAPE_CHAPTERS, canTuneRadio, chapterStep, freshTape, hasChapter, hasCut, matchesTake, readTape } from './town-tape.js';
@@ -17,17 +18,21 @@ import { emptyGoals, goalAction, readGoals } from './city-goals.js';
 import { bump, emptyToday, golfPurse, readTally, readToday, todayAction } from './town-tally.js';
 
 export const MAX_CASH = 999_999;
-export const ROAD_CARS = ['car', 'suv', 'pickup', 'truck', 'coupe', 'rally', 'roadster'];
+export const ROAD_CARS = ['car', 'suv', 'pickup', 'truck', 'coupe', 'rally', 'roadster', ...BIKE_KINDS];
 export const DEALER_STOCK = {
   roadster: { kind: 'roadster', price: 240, colour: 0x439991, condition: 100 },
   coupe: { kind: 'coupe', price: 285, colour: 0xbc5133, condition: 100 },
   rally: { kind: 'rally', price: 215, colour: 0x456e9b, condition: 100 },
 };
-// Three cars on the floor, plus special orders at the sales desk.
+// Three cars on the floor, plus special orders and the motorcycles at the sales desk.
 export const DEALER_CATALOG = {
   ...DEALER_STOCK,
   crawler: { kind: PIONEER.kind, id: 'dealer:crawler-display', colour: PIONEER.colour, price: 345, condition: 100 },
   vesper: { kind: VESPER.kind, id: 'dealer:vesper-display', colour: VESPER.colour, price: 425, condition: 100 },
+  cruiser: { kind: 'cruiser', price: 120, colour: 0x7a1220, condition: 100 },
+  sportbike: { kind: 'sportbike', price: 85, colour: 0x2350a8, condition: 100 },
+  dirtbike: { kind: 'dirtbike', price: 55, colour: 0xc8201c, condition: 100 },
+  standard: { kind: 'standard', price: 30, colour: 0x2f6b4a, condition: 100 },
 };
 export const DEMO_ID = 'park:8000';
 export const PAINTS = {
