@@ -65,6 +65,35 @@ const PAVING_MATERIALS = new Set(['concrete', 'asphalt', 'gravel', 'paved']);
 const DETAIL_SPACING = 0.95;
 const TERRAIN_CROSS_SPACING = 1.15;
 
+const tracked = new WeakMap();
+/**
+ * A drive of two wheel tracks with lawn between them, as many older houses have. `tracks: { from, gap, width }`: a whole slab
+ * for the first `from` metres from the street, then two strips `width` wide whose middles lie `gap` to either side.
+ */
+export function wheelTracks(spec) {
+  if (tracked.has(spec)) return tracked.get(spec);
+  const { path, widths, tracks: { from = 0, gap = .75, width = .6 } } = spec, slab = { path: [], widths: [] }, rest = [];
+  let along = 0;
+  path.forEach(([x, z], i) => {
+    const [a, b] = path[i - 1] ?? [x, z], l = Math.hypot(x - a, z - b), t = (from - along) / (l || 1);
+    if (i && along < from && along + l >= from) {
+      const p = [a + (x - a) * t, b + (z - b) * t];
+      slab.path.push(p); slab.widths.push(widths[i - 1] + (widths[i] - widths[i - 1]) * t); rest.push(p);
+    }
+    along += l;
+    if (along < from || (!i && from > 0)) { slab.path.push([x, z]); slab.widths.push(widths[i]); } else if (!rest.length || Math.hypot(x - rest.at(-1)[0], z - rest.at(-1)[1]) > .2) rest.push([x, z]);
+  });
+  const beside = side => rest.map(([x, z], i) => {
+    const a = rest[Math.max(0, i - 1)], b = rest[Math.min(rest.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [x - side * gap * (b[1] - a[1]) / l, z + side * gap * (b[0] - a[0]) / l];
+  });
+  const { tracks, ...plain } = spec, parts = [];
+  if (slab.path.length > 1) parts.push({ ...plain, ...slab });
+  if (rest.length > 1) for (const side of [-1, 1]) parts.push({ ...plain, path: beside(side), widths: rest.map(() => width), ...(parts.length ? { streetEntrance: false } : {}) });
+  tracked.set(spec, parts);
+  return parts;
+}
+
 /** Mapped vehicle approaches and pedestrian walks, shared by the surface map and renderer. */
 export function buildingPavements(building) {
   const strips = [];
@@ -75,7 +104,7 @@ export function buildingPavements(building) {
       w.path?.every(([x, z], i) => x === building.entryWalk.path[i][0] && z === building.entryWalk.path[i][1]))) {
     walks.unshift(building.entryWalk);
   }
-  for (const spec of driveways) if (spec) strips.push(['driveway', spec, 1.6]);
+  for (const spec of driveways) if (spec) strips.push(...(spec.tracks ? wheelTracks(spec).map(part => ['driveway', part, .4]) : [['driveway', spec, 1.6]]));
   for (const spec of walks) if (spec) strips.push(['entry-walk', spec, 0.65]);
   return strips;
 }
@@ -85,10 +114,10 @@ export function pavementStations(spec, minWidth) {
   const { path, widths } = spec;
   if (!Array.isArray(path) || path.length < 2 || path.length > 12 || !Array.isArray(widths) || widths.length !== path.length) return [];
   if (path.some(p => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite))) return [];
-  // A shared garage apron can span two full-width bays.
-  if (widths.some(width => !Number.isFinite(width) || width < minWidth || width > 14)) return [];
+  // A shared garage apron can span two full-width bays, and the forecourt of a farm shop or a warehouse 23 m; the longest drive traced is 70 m.
+  if (widths.some(width => !Number.isFinite(width) || width < minWidth || width > 24)) return [];
   const segments = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1]));
-  if (segments.some(length => length < 0.18) || segments.reduce((sum, length) => sum + length, 0) > 64) return [];
+  if (segments.some(length => length < 0.18) || segments.reduce((sum, length) => sum + length, 0) > 80) return [];
 
   const stations = [];
   let along = 0;

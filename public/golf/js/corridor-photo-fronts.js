@@ -1774,9 +1774,9 @@ function applebees() {
   for (const [u0, u1] of [[2.23, 3.43], [3.67, 4.89], [5.08, 6.29], [12.14, 13.31], [13.61, 14.77], [15.07, 16.23]]) {
     windowOn(near, n, u0, 0.9, u1 - u0, 1.55, '#3a2f29', 0.28);
     // The awning's front hem is an apple, white on two and red on the third of each group (1802).
-    const ripe = u0 === 15.07 || u0 === 5.08, um = (u0 + u1) / 2, apple = (k, d, c) => near.face([[-.6, 0], [.6, 0], [.6, .28], [.44, .46], [.16, .5], [0, .42], [-.16, .5], [-.44, .46], [-.6, .28]].map(([a, b]) => n.p(um + a * k, 2.27 + b * k, d)), c, 'FABRIC', n.n);
+    const ripe = u0 === 15.07 || u0 === 5.08, um = (u0 + u1) / 2, apple = (k, d, c) => near.face([[-.6, 0], [.6, 0], [.6, .28], [.44, .46], [.16, .5], [0, .42], [-.16, .5], [-.44, .46], [-.6, .28]].map(([a, b]) => n.p(um + a * k, 2.27 + b * k, d)), c, 'PLAIN', n.n);
     apple(1, .53, '#f1efea'); if (ripe) apple(.88, .54, '#a8323a'); else for (const s of [-1, 1]) near.face([[.1, .4], [.4, .37], [.5, .2], [.44, .2], [.36, .31], [.1, .34]].map(([a, b]) => n.p(um + a * s, 2.27 + b, .54)), '#5a6386', 'PLAIN', n.n);
-    near.face([[.02, .48], [.24, .52], [.46, .86], [.16, .76]].map(([a, b]) => n.p(um + a, 2.27 + b, .53)), ripe ? '#7fae45' : '#dfe2ea', 'FABRIC', n.n);
+    near.face([[.02, .48], [.24, .52], [.46, .86], [.16, .76]].map(([a, b]) => n.p(um + a, 2.27 + b, .53)), ripe ? '#7fae45' : '#dfe2ea', 'PLAIN', n.n);
     const yb = 2.5, yt = 4.73, out = 0.5;
     near.face([n.p(u0, yb, out), n.p(u1, yb, out), n.p(u1, yt, 0.06), n.p(u0, yt, 0.06)], navy, 'PLAIN', [n.n[0], 0.25, n.n[2]]);
     near.face([n.p(u0, yb, 0.06), n.p(u0, yb, out), n.p(u0, yt, 0.06)], navy, 'PLAIN', neg(n.t));
