@@ -133,6 +133,21 @@ test('a lot and a sidewalk end at a kerb-side bay and at the shoulder of a stree
   assert.ok(across.path[0][1] < 0 && across.path.at(-1)[1] > 11.9);
 });
 
+test('paving ends at a garden wall and at a fence a photo shows, and nothing else changes', () => {
+  const yard = features => [{ poly: square(60, 60, 5), kind: 'house', fit: { features } }];
+  const wall = { kind: 'site-wall', poly: [[10, 5], [14, 5], [14, 5.24], [10, 5.24]], height: .6 };
+  const fence = { kind: 'board-fence', path: [[20, 10], [20, 16]], height: 1.2, photo: 5026 };
+  const { rows: [row], specs } = clear(town({ buildings: yard([wall, fence]) }), [lot()], [walk([[45, 0], [45, 12]])]);
+  assert.ok(!on(12, 5.12, row) && !on(20, 13, row));
+  assert.ok(on(12, 4.8, row) && on(12, 5.5, row) && on(19.6, 13, row) && on(20.4, 13, row) && on(9.7, 5.12, row));
+  assert.deepEqual(specs[0].path, [[45, 0], [45, 12]]);
+  // a walk ends before the wall across it; a drive the aerial shows passes beside the wall's end
+  const across = { kind: 'site-wall', poly: [[40, 8], [45.4, 8], [45.4, 8.24], [40, 8.24]], height: .6 };
+  const cut = clear(town({ buildings: yard([across]) }), [], [walk([[45, 0], [45, 12]]), drive([[46.5, -.4], [46.5, 12]])]).specs;
+  assert.ok(cut[0] === null || cut[0].path.at(-1)[1] < 8);
+  assert.ok(cut[1].path.at(-1)[1] > 11 && cut[1].path[0][0] - cut[1].widths[0] / 2 > 45.4);
+});
+
 test('a drive reaches its road, stops short of walls and narrows past a trunk', () => {
   const at = (w, strip) => clear(w, [], [strip]).specs[0];
   // Two metres of verge between the traced mouth and the road.

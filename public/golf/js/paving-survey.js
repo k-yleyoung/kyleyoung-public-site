@@ -200,11 +200,18 @@ function carryDrives(b, world) {
 
 /** Scanned "trees" that are the edges of commercial roofs over paved ground: photos 4554 to 4559 show bare walls there. */
 function clearRoofEdges(world) {
-  const false_ = new Set(decodeLine(PAVING_TREES).map(([x, z]) => `${Math.round(x * 10)},${Math.round(z * 10)}`));
-  const { trees, treeSourceIds } = world;
+  const { trees, treeSourceIds } = world, key = (x, z) => `${Math.round(x * 10)},${Math.round(z * 10)}`;
+  const false_ = new Set(decodeLine(PAVING_TREES).map(([x, z]) => key(x, z))), missing = new Set(false_);
+  for (let i = 0; i < trees.length; i += 5) missing.delete(key(trees[i], trees[i + 1]));
+  // The list is read off the finished town, where a crown over a drive has been set back to its trunk (clearSurveyedDrives).
+  for (const [x, z] of [...missing].map(k => k.split(',').map(v => v / 10))) {
+    let near = 1.5, found = null;
+    for (let i = 0; i < trees.length; i += 5) { const d = Math.hypot(trees[i] - x, trees[i + 1] - z); if (d < near) { near = d; found = key(trees[i], trees[i + 1]); } }
+    if (found) false_.add(found);
+  }
   let to = 0;
   for (let i = 0; i < trees.length; i += 5) {
-    if (false_.has(`${Math.round(trees[i] * 10)},${Math.round(trees[i + 1] * 10)}`)) continue;
+    if (false_.has(key(trees[i], trees[i + 1]))) continue;
     if (to !== i) { trees.copyWithin(to, i, i + 5); if (treeSourceIds) treeSourceIds[to / 5] = treeSourceIds[i / 5]; }
     to += 5;
   }

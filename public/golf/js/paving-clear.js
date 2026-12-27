@@ -331,6 +331,16 @@ export function clearPaving(world, rows, strips, mine) {
     for (const item of found) if (item.spec || (walls ??= rim(b.poly, 1.2, .35)).some(([x, z]) => onPiece(x, z, item))
       || item.poly.some(([x, z]) => holds(wall.box, x, z) && inside(x, z, deep ??= grow(b.poly, -.35)))) item.walls.push(wall);
   }
+  // Garden and retaining walls, and the fences a photo shows, stand where they are: paving ends at them.
+  for (const b of course.buildings) for (const f of b.fit?.features ?? []) {
+    const ring = f.kind === 'site-wall' ? f.poly : f.photo && f.path?.length === 2 && /fence/.test(f.kind) ? stripPolygon(f.path, [.2, .2]) : null;
+    if (!(ring?.length >= 3)) continue;
+    let line;
+    for (const item of all.meeting(boxOf(ring, .3))) {
+      const own = grow(ring, item.spec ? .3 : .06); // a strip is felt for every half metre
+      if (item.spec || (line ??= rim(ring, .5)).some(([x, z]) => onPiece(x, z, item))) item.walls.push({ ring: own, box: boxOf(own) });
+    }
+  }
   for (const road of course.roads ?? []) {
     if (NOT_STREETS.has(road.kind) || !(road.pts?.length > 1)) continue;
     for (let i = 0; i + 1 < road.pts.length; i++) for (const { poly, roads } of all.meeting(boxOf([road.pts[i], road.pts[i + 1]], road.width / 2))) {
