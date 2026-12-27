@@ -110,6 +110,7 @@ export const WORLD_MODULES = [
   './surface-tiles.js',
   './breathe.js',
   './street-surfaces.js',
+  './packed-faces.js',
   './mat-pbr.js',
   'three',
   './local-gate.js',
