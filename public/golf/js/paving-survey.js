@@ -6,6 +6,7 @@ import { clearPaving, roadAhead, stripPolygon } from './paving-clear.js';
 import { inside } from './kerb-parking.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
 import { SURFACE } from './config.js';
+import { onTracedLine, ownPieces, reversed, withPiece } from './paving-own.js';
 import { washingtonCrosswalks } from './washington-crossings.js';
 
 export { stripPolygon };
@@ -122,14 +123,26 @@ export function applyPavingSurvey(world, rows = pavingSurvey()) {
       if (spec && !(use === 'drive' ? hasDrive(b) : hasWalk(b)) && (!spec.likely || plain)) strips.push({ use, spec, house: b.id, poly: stripPolygon(spec.path, spec.widths) });
     }
   }
+  // A house's own drive or walk beside a traced one is the same: one piece on the traced line, to the house's own door.
+  const joins = [];
+  for (const { i, index, spec: old, rest } of ownPieces(course.buildings, strips)) {
+    const strip = strips[i], { spec, turned } = onTracedLine(strip.use, strip.spec, old) ?? {};
+    if (!spec || spec.path.slice(1, -1).some(([x, z]) => world.buildingAt(x, z))) continue;
+    joins.push({ strip, index, old, rest, turned, house: course.buildings[index] });
+    Object.assign(strip, { spec, poly: stripPolygon(spec.path, spec.widths), joined: true });
+  }
+  const swap = (b, { strip, old, rest }, spec) => rest.reduce((house, piece) => withPiece(house, strip.use, piece, null), withPiece(b, strip.use, old, spec));
+  for (const join of joins) course.buildings[join.index] = swap(course.buildings[join.index], join, null); // out of the way while the ground is cleared
   const cleared = clearPaving(world, pavement, strips, SOURCE), laid = new Map();
-  strips.forEach(({ use, row, house }, i) => {
+  strips.forEach(({ use, row, house, joined }, i) => {
     const spec = cleared.specs[i];
-    if (!spec) return;
+    if (!spec || joined) return;
     if (house !== undefined) laid.set(house, { ...laid.get(house), [use === 'drive' ? 'driveway' : 'entryWalk']: spec });
     else cleared.rows.push({ poly: stripPolygon(spec.path, spec.widths), path: spec.path, widths: spec.widths, material: row.material, colour: row.colour, source: SOURCE, broad: true,
       ...(use === 'drive' ? { lift: 0.052, driveable: true } : { lift: 0.05, traction: 'path' }) });
   });
+  for (const { index, house } of joins) course.buildings[index] = house;
+  for (const join of joins) { const spec = cleared.specs[strips.indexOf(join.strip)]; if (spec) course.buildings[join.index] = swap(course.buildings[join.index], join, join.turned ? reversed(spec) : spec); }
   course.buildings = course.buildings.map(b => (laid.has(b.id) && b.kind === 'house' ? { ...b, ...laid.get(b.id) } : b));
   // Older rows that draw paving without saying so: feet, tyres and lawns read them as paving too. The edging of a
   // planted bed (chips laid over it) stays a bed.

@@ -5,6 +5,7 @@ import { W } from './base.mjs';
 import { DROP, LAWN } from './hand.mjs';
 import { fewer } from './trim.mjs';
 import { addWalks } from './walks.mjs';
+import { runThrough } from './through.mjs';
 const WT = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '');
 const { encodeLine, encodeInts } = await import(`${WT}/public/golf/js/paving-survey.js`);
 const D = JSON.parse(readFileSync(`${W}/packed.json`)), L = { asphalt: 'a', concrete: 'c', gravel: 'g', brick: 'b' }, rows = [];
@@ -29,6 +30,7 @@ console.log('drives run on to the street', run);
 const w10 = w => encodeInts(w.map(v => Math.round(v * 10)));
 for (const r of D.rows) rows.push(`l${L[r.mat]}${r.shade}${[r.poly, ...(r.holes ?? [])].map(encodeLine).join(' ')}`);
 for (const r of D.lanes) rows.push(`k${L[r.mat]}${r.shade}${encodeLine(r.inner)} ${encodeLine(r.outer)} ${r.side < 0 ? '-' : '+'}`);
+D.sidewalks = D.sidewalks.map(r => (r.path ? r : { path: r })); console.log('sidewalks run through', JSON.stringify(runThrough(D.sidewalks, M)));
 for (const r of D.sidewalks) { const p = r.path ?? r; if (p.slice(1).reduce((l, q, i) => l + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0) < 1) throw Error(`sidewalk without length at ${p[0]}`); }
 for (const r of D.sidewalks) rows.push(`sc1${encodeLine(r.path ?? r)}${r.width ? ' ' + w10([r.width]) : ''}`);
 for (const k of ['drives', 'walks']) D[k] = D[k].filter(r => !r.path.some(([x, z]) => DROP.some(([a, b]) => Math.hypot(x - a, z - b) < 1.5)));
