@@ -390,17 +390,17 @@ const homes = [
     [{ ...grid(sash(.085, 1.75, null, 1.25, 1.1), [3, 1]), shutters: '#47695c' }, sash(.3, .85, '#47695c', 1.1, 1.3), man(.55, 'front', W), steps(.51, .59, 1.4), lamp(.59), sash(.68, 1.0, '#47695c', 1.1, 1.3), sash(.88, 1.0, '#47695c', 1.1, 1.3),
       sash(.34, .85, '#47695c', 1.1, 1.3, LEFT), sash(.74, .85, '#47695c', 1.1, 1.3, LEFT)], { planting: [bush(.12, 1.7, .9)] })],
   // Tall white two-storey in the maples: dark hip, one-over-one sash, a side door between two lanterns to the south (4349).
-  [467414290, full(eastonTall, 'Calhoun Street', [654.31, 1546.58], [4349, 4408], { ...siding('#e9eae4', '#666b6a', '#dfe5d8'), form: 'two-storey', storeys: 2 },
+  [467414290, full(eastonTall, 'Calhoun Street', [654.31, 1546.58], [4349, 4408], { ...siding('#e9eae4', '#575c5b', '#dfe5d8'), form: 'two-storey', storeys: 2 },
     on([eastonTall(-7.2, 7.2, -4.6, 4.6, 6.7, 10.6, 'hip', 'u')], .5, '#8f8b82', 'stone'),
     [sash(.8, .85, null, 4.1, 1.75, RIGHT), sash(.3, .85, null, 4.1, 1.75, RIGHT), man(.8, RIGHT, W), lamp(.7, RIGHT), lamp(.9, RIGHT), steps(.72, .88, 1.1, { face: RIGHT, railing: true, colour: '#4d4f50' }),
       ...[.1, .36, .64, .9].flatMap(u => [sash(u, .85, null, 4.1, 1.75, BACK), sash(u, .85, null, .8, 1.85, BACK)]), ...[.12, .37, .63, .88].map(u => sash(u, .85, null, 4.1, 1.75)), sash(.12, .85, null, .8, 1.85), door(.37, W, .5), sash(.63, .85, null, .8, 1.85), sash(.88, .85, null, .8, 1.85),
       porch(.02, .55, 2.0, 'shed', 3, { colour: '#e9e8e2', roofColour: '#666b6a', railing: true, hipped: true }), sash(.3, .85, null, 4.1, 1.75, LEFT), sash(.7, .85, null, 4.1, 1.75, LEFT), sash(.5, .85, null, .8, 1.85, LEFT)], { storeys: 2 })],
   // Cream-trimmed pale garage behind the board fence: broad blank north gable, wide door to Clinefelter (2449, 2450); mapped as a house.
-  [409591853, full(mechanicCreamGarage, 'Mechanic Street', [629.12, 1458.48], [2449, 2450], siding('#d6cfb4', '#8a8f98', '#eef0ee'),
+  [409591853, full(mechanicCreamGarage, 'Mechanic Street', [629.12, 1458.48], [2449, 2450], siding('#e2dec6', '#8a8f98', '#eef0ee'),
     { ...on([mechanicCreamGarage(-3.7, 3.7, -4.3, 4.3, 2.6, 4.6, 'gable', 'u')], .1), blankFaces: [RIGHT] },
     [overhead(.5, 5.0, 2.05, 'front', '#d9d1b6'), boards(RIGHT, 0, 1, -.1, 2.3, '#bcc9cd'), man(.3, LEFT, W)], { extra: { front: Math.PI / 2 } })],
   // Tan clapboard farmhouse grown in three steps: red-brown shingles, shed dormer and lean-to on the east, tall hipped middle, flue and brick stack (2453, 2454, 2450).
-  [1035616204, { street: 'Clinefelter Lane', camera: [653.73, 1458.75], views: [2453, 2454, 2450], style: { ...siding('#c3b698', '#97664a', '#eeeeea'), form: 'one-and-half' },
+  [1035616204, { street: 'Clinefelter Lane', camera: [653.73, 1458.75], views: [2453, 2454, 2450], style: { ...siding('#c3b698', '#86695a', '#eeeeea'), form: 'one-and-half' },
     parts: sections(-1.5583, 237.6, [653.46, 1495.55, 6.4, 11.2, 3.2, 6.1, 'gable', 'd', { continuous: true }], [654.91, 1497.94, 4.2, 6.6, 3.2, 6], [647.76, 1497.95, 7.1, 6.8, 5.9, 8, 'hip', 'w', { stepWalls: true }], [641.36, 1497.97, 6.1, 6.6, 2.9, 4.6], [648.48, 1492.51, 3.4, 4.3, 2.6, 4, 'shed', 'd', { eaves: [4.0, 2.6] }]), fit: { wallEaves: 'split' },
     add: [{ ...sash(.18, .85, null, 3.45, 1.25), gable: true }, sash(.12, .8, null, .8, 1.2), sash(.25, .8, null, .8, 1.2), sash(.44, .8, null, .8, 1.2), sash(.75, 1.1, null, .9, 1.2), door(.86, '#eeeeea', .5), { ...sash(.3, .8, null, 3.6, 1.3, LEFT), gable: true }, sash(.3, .8, null, .9, 1.2, LEFT), sash(.68, .7, null, .6, .9, LEFT), sash(.78, .7, null, .6, .9, LEFT),
       { kind: 'dormer', face: LEFT, pos: [655.28, 1492.84], style: 'shed', w: 1.4, wallHeight: 1.1, rise: .3 }, stack([650.6, 1496.2], 237.6, 8.0, '#8a4a3c', .6, .5)],
@@ -425,7 +425,7 @@ const homes = [
     { ...outline(jeffersonHip, [-3, -3.65], [-3, 3.65], [3, 3.65], [3, -3.65]) })],
   // Steel carport with brown edges, and the ribbed cream shed that stands against its street side; the map had only the carport (2457, 2464).
   [845083490, full(mapleCarport, 'Maple Street', [696.77, 1413.25], [2457, 2464], steelRoof({ wall: 'metal', wallColour: '#d8d0bc', roofColour: '#e9e8e4', trim: '#7d5b49' }),
-    { ...base(.06), parts: [mapleCarport(-3.24, 3.24, -5.05, 1.02, 2.35, 3.25, 'gable', 'u', { open: { postWidth: .1, colour: '#a9a69e', between: 1 } }), mapleCarport(-3.1, .55, 1, 5.05, 2.5, 3.2, 'gable', 'v')] },
+    { ...base(.06), parts: [mapleCarport(-3.24, 3.24, -5.05, 1.02, 2.35, 3.25, 'gable', 'u', { fasciaColour: '#e9e8e4', open: { postWidth: .1, colour: '#a9a69e', between: 1 } }), mapleCarport(-3.1, .55, 1, 5.05, 2.5, 3.2, 'gable', 'v')] },
     [...[.2, .47, .8].map(u => glass(LEFT, u, .8, 1.75, .5, '#7d5b49', [2, 1])), man(.3, 'front', '#d8d0bc')],
     { kind: 'shed', from: 'garage', ...outline(mapleCarport, [-3.24, -5.05], [3.24, -5.05], [3.24, 1], [.55, 1], [.55, 5.05], [-3.1, 5.05], [-3.1, 1], [-3.24, 1]) })],
   // White two-storey under the maples: low porch across the front on black iron lattice posts, a small gablet over its right bay (4243, 4237).
@@ -486,15 +486,15 @@ const light = [
 
   // ---- Drawn in full from the photo, every opening listed; the camera stood more than 39 m off, past the reach of a home row
   // Tall brick coach house behind the Webster flats: brown hip roof, two low white-framed windows in its north wall (4432).
-  [589451188, full(websterCoach, 'Calhoun Street', [507.56, 1547.71], [4432], { ...brick('#7d4d3f', '#7a5a42', '#5d4a3c'), form: 'commercial' },
+  [589451188, full(websterCoach, 'Calhoun Street', [507.56, 1547.71], [4432], { ...brick('#84584a', '#6b5748', '#5d4a3c'), form: 'commercial' },
     on([websterCoach(-5.45, 5.45, -3.15, 3.15, 4.1, 6.4, 'hip', 'u')], .15),
     [sash(.21, .85, null, .3, 1.35, BACK), sash(.67, .85, null, .3, 1.35, BACK), overhead(.3, 2.6, 2.3, 'front', '#d9d6cc'), man(.62, 'front', '#d9d6cc'), sash(.85, .85, null, .9, 1.35)])],
   // Cream garage under a red hip at the lane: white board doors to the west, blank lap wall to the north (4191, 4123).
-  [902552564, full(jacksonRedHip, 'Jackson Street', [494.41, 1739.08], [4191, 4123], siding('#e2dabd', '#7d3a34', '#efeee4'),
+  [902552564, full(jacksonRedHip, 'Jackson Street', [494.41, 1739.08], [4191, 4123], siding('#e2dabd', '#704540', '#efeee4'),
     on([jacksonRedHip(-3.8, 3.8, -3.4, 3.4, 2.7, 4.65, 'hip', 'u')], .1),
     [...[.14, .35].map(u => ({ ...man(u, 'front', '#efeee8', 1.35), h: 2.3 })), boards(RIGHT, 0, 1, -.05, 2.55, '#d8d6cb', 'block')], { extra: { front: WEST } })],
   // Tan vinyl garage, brown side gable toward Jackson with the white door left of a lap panel (4201).
-  [1045198226, full(jacksonTanGarage, 'Jackson Street', [534.64, 1738.85], [4201], siding('#bfb294', '#a07a5a', '#d8d0bc'),
+  [1045198226, full(jacksonTanGarage, 'Jackson Street', [534.64, 1738.85], [4201], siding('#bfb294', '#957d69', '#d8d0bc'),
     on([jacksonTanGarage(-2.75, 2.75, -3.75, 3.75, 2.2, 4.3, 'gable', 'u')], .08),
     [overhead(.4, 3.3, 2, 'front', '#eceae2'), man(.75, LEFT, '#e4e0d4')])],
   // White lap garage, charcoal hip, its long blank back to Mechanic; mapped as a house (4413).
@@ -502,7 +502,7 @@ const light = [
     on([mechanicWhiteGarage(-4.6, 4.6, -3.45, 3.45, 3.1, 4.9, 'hip', 'u')], .12),
     [overhead(.27, 2.6, 2.1, 'front', '#f0f0ee'), overhead(.73, 2.6, 2.1, 'front', '#f0f0ee'), drain(.985, BACK)], { kind: 'garage', from: 'house', extra: { front: SOUTH } })],
   // Three-storey red brick flats: stone lintels, stepped parapet piers, a shallow bay on the east, white stair tower behind; mapped as a house (2624, 2627).
-  [821291365, full(polkFlats, 'Polk Street', [497.43, 1340.79], [2624, 2627], { ...brick('#97493a', '#c9c8c2', '#e6e4dc'), form: 'commercial', roof: 'flat', roofMaterial: 'membrane' },
+  [821291365, full(polkFlats, 'Polk Street', [497.43, 1340.79], [2624, 2627], { ...brick('#9c5443', '#c9c8c2', '#e6e4dc'), form: 'commercial', roof: 'flat', roofMaterial: 'membrane' },
     on([polkFlats(-6.9, 6.9, -6.3, 9.1, 11.7, 11.7, 'flat'), polkFlats(4.2, 6.9, 7.3, 10.05, 12.3, 12.3, 'flat'), polkFlats(-6.9, -4.2, 7.3, 10.05, 12.3, 12.3, 'flat'),
       polkFlats(-3.9, 4.9, -10.05, -6.25, 10.9, 10.9, 'flat'), whole(polkFlats(6.5, 7.55, -1.45, 2.4, 10.5, 11.3, 'gable', 'u', { roofColour: '#e3e3de' }))], .3, '#97493a', 'brick'),
     [...[2.3, 5.25, 8.2].flatMap((y, i) => [sash(.04, .8, null, y, 1.7, RIGHT), pair(.156, 1.95, y, 1.7, RIGHT), pair(.325, 1.85, y, 1.7, RIGHT), sash(.46, .8, null, y, 1.7, RIGHT), sash(.543, 1.1, null, y, 1.7, RIGHT), sash(.606, .45, null, y, 1.7, RIGHT), sash(.688, .95, null, y, 1.7, RIGHT),
@@ -513,9 +513,9 @@ const light = [
       boards(BACK, .2, .783, -.1, 10.8, '#e2e6e8'), boards(BACK, .145, .2, .2, 10.4, '#2f2c2a', 'wood'), boards(RIGHT, .812, 1, -.1, 10.8, '#e2e6e8'), boards(RIGHT, .895, .94, .2, 10.3, '#2f2c2a', 'wood', { projection: .04 }), boards(LEFT, 0, .188, -.1, 10.8, '#e2e6e8')],
     { kind: 'apartments', from: 'house', storeys: 3, extra: { front: Math.PI }, ...outline(polkFlats, [-6.9, 10.05], [6.9, 10.05], [6.9, 2.4], [7.55, 2.4], [7.55, -1.45], [6.9, -1.45], [6.9, -6.3], [4.9, -6.3], [4.9, -10.05], [-3.9, -10.05], [-3.9, -6.3], [-6.9, -6.3]) })],
   // Navy garage in white trim under a grey hip, a dark red-brown panel door toward Polk; mapped as a shed (2621, 2625).
-  [14848831, full(trentonNavy, 'Polk Street', [505.77, 1342.09], [2621, 2625], siding('#36456a', '#7d7f82', '#f1f1ee'),
+  [14848831, full(trentonNavy, 'Polk Street', [505.77, 1342.09], [2621, 2625], siding('#36456a', '#6c6e72', '#f1f1ee'),
     on([trentonNavy(-2.2, 2.2, -3.45, 3.45, 2.6, 4, 'hip', 'v')], .08),
-    [overhead(.33, 1.95, 2.05, 'front', '#5b3230', { windows: 4 }), overhead(.79, 1.35, 2.05, 'front', '#e9e9e6'), sash(.55, .8, null, 1.05, 1, RIGHT)], { kind: 'garage', from: 'shed', extra: { front: NORTH } })],
+    [overhead(.33, 1.95, 2.05, 'front', '#5b3230', { windows: 4 }), sash(.55, .8, null, 1.05, 1, RIGHT)], { kind: 'garage', from: 'shed', extra: { front: NORTH } })],
   // Cream two-storey L under blue-grey steel: shuttered pairs in the Webster gable, chimney on the east gable, dark porch in the angle (4368, 4386).
   [271726882, full(websterCream, 'Webster Street', [625.09, 1639.28], [4368, 4386], { ...steelRoof(siding('#efece0', '#6b7586')), form: 'two-storey', storeys: 2 },
     on([websterCream(-1.95, 3.3, -6.1, 6.15, 5.2, 7.9, 'gable', 'v'), websterCream(-5.93, 1.5, -2.1, 3.3, 5.2, 7.9, 'gable', 'u')], .5, '#9b958a', 'stone'),
@@ -526,7 +526,7 @@ const light = [
   [43904798, full(jacksonSteel, 'Jackson Street', [687.17, 1738.41], [4221], steelRoof({ wall: 'metal', wallColour: '#c3c7cc', roofColour: '#d5d6d4', trim: '#6f757b' }),
     on([jacksonSteel(-4.25, 4.25, -3.75, 3.75, 2.75, 4.25, 'gable', 'v')], .08), [overhead(.41, 4.9, 2.35, 'front', '#f1f2f0'), man(.85, RIGHT, '#e4e6e6')], { kind: 'garage', from: 'house' })],
   // Old white garage under a pointed grey hip: sliding board doors to Calhoun, the middle standing open (4333).
-  [390875417, full(calhounSliding, 'Calhoun Street', [708.11, 1546.56], [4333], siding('#dfe1e3', '#8b8c8e', '#d6d8d8'),
+  [390875417, full(calhounSliding, 'Calhoun Street', [708.11, 1546.56], [4333], siding('#dfe1e3', '#747678', '#d6d8d8'),
     on([calhounSliding(-2.97, 2.97, -3.85, 3.85, 2.55, 4.5, 'hip', 'v')], .08),
     [overhead(.41, 2.1, 2.1, 'front', '#1f2021', { panels: [1, 1] }), overhead(.74, 1.8, 2.15, 'front', '#eceae4', { panels: [3, 1] })], { extra: { front: SOUTH } })],
   // Whitewashed garage with a sage hip roof and a stove pipe, behind the spruce (4228, 4239).
@@ -553,7 +553,7 @@ const light = [
   [611358205, full(broadwayWhite, 'Broadway Street', [861.63, 1338.5], [2500, 2716, 2569], steelRoof(siding('#e9edf0', '#eceeec')),
     on([broadwayWhite(-2.45, 2.45, -3.85, 3.85, 2.1, 3.55, 'gable', 'v')], .08), [man(.62, 'front', '#4a4d50', .8), man(.88, RIGHT, '#d6dadd', .85)])],
   // Long corrugated grey barn under a rusty roof beside the tracks, a paler sheet let into its blank south wall; mapped as a house (2785).
-  [262758950, full(jacksonBarn, 'Jackson Street', [1046.06, 1741.1], [2785], steelRoof({ wall: 'metal', wallColour: '#98a3ad', roofColour: '#8d6e62', trim: '#8a949c', form: 'commercial', roof: 'gable' }),
+  [262758950, full(jacksonBarn, 'Jackson Street', [1046.06, 1741.1], [2785], steelRoof({ wall: 'metal', wallColour: '#a6b0b8', roofColour: '#866e65', trim: '#8a949c', form: 'commercial', roof: 'gable' }),
     { ...on([jacksonBarn(-14.06, 14.06, -4.25, 4.25, 3.6, 5.1, 'gable', 'u')], .08), blankFaces: ['front', BACK, RIGHT] },
     [boards('front', .42, .54, .9, 2.9, '#aab4bc', 'metal'), boards('front', 0, .008, 0, 3.4, '#8d6e62', 'metal', { projection: .03 }), overhead(.3, 3, 2.9, LEFT, '#a9b2b9', { panels: [6, 1] })], { kind: 'industrial', from: 'house' })],
   // Long machine shed sloping away from the yard, white fascia over three open truck bays, a boarded room and one more bay; twice as long as its outline to the north; mapped as a house (2913).
@@ -567,7 +567,7 @@ const light = [
     [sash(.14, .95, null, .95, 1.25), sash(.27, .8, null, 1.1, 1.1), man(.36, 'front', '#4b4f54'), sash(.47, 1.1, null, .95, 1.25), man(.57, 'front', '#4b4f54'), porch(.31, .41, 1.2, 'shed', 2, { colour: '#e9ebea', roofColour: '#8e9499' }), porch(.52, .62, 1.2, 'shed', 2, { colour: '#e9ebea', roofColour: '#8e9499' }),
       sash(.7, .8, null, 1.1, 1.1), overhead(.88, 2.6, 2.1, 'front', '#eff0f0'), sash(.48, .9, null, .95, 1.25, LEFT)])],
   // Timber pavilion under a red-brown steel roof, a low white lap room against its west side (2498).
-  [275611997, { street: 'Polk Street', camera: [861.63, 1338.5], views: [2498], style: siding('#e9ecec', '#8d9091'), parts: sections(1.5522, 244.26, [824.17, 1302.23, 4.7, 7.6, 2.5, 3.75, 'gable', 'd', { open: { postWidth: .2, colour: '#4a3025' }, roofColour: '#80595a' }], [819.55, 1303.82, 4.8, 4.4, 2.2, 3.3]),
+  [275611997, { street: 'Polk Street', camera: [861.63, 1338.5], views: [2498], style: siding('#e9ecec', '#8d9091'), parts: sections(1.5522, 244.26, [824.17, 1302.23, 4.7, 7.6, 2.5, 3.75, 'gable', 'd', { open: { postWidth: .2, colour: '#4a3025' }, roofColour: '#745a5b' }], [819.55, 1303.82, 4.8, 4.4, 2.2, 3.3]),
     add: [boards('left', 0, 1, -.1, .6, '#e9ecec')],
     outline: [[817.11, 1301.66], [821.81, 1301.57], [821.75, 1298.47], [826.45, 1298.39], [826.59, 1305.99], [821.89, 1306.07], [821.89, 1305.97], [817.19, 1306.06]] }],
 ];
