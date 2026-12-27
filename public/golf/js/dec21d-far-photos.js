@@ -37,19 +37,23 @@ const RANGE = { ...inside({}), streetDetails: [front(lot(543.45, 2394.58, 0, 233
 export const farPhotos = new Map([
   // The post office. The two lines on its wall are blurred in the pictures (2064, 2066): their word lengths and the blue boxes by the
   // door say what they read. The north side is from 6239: plain brick, a square bay, two doors.
-  [926423663, { view: 2064, street: 'Liv 238', camera: [143.9, 2975.0], distance: 119, seen: 'long orange-red brick front, stone bands, a flat white canopy over the windows and the glazed entrance, two lines of white letters', kind: 'civic',
+  [926423663, { view: 2064, street: 'Liv 238', camera: [143.9, 2975.0], distance: 119, seen: 'long orange-red brick front, stone bands, a flat white canopy on blue posts between two brick piers (6294), two lines of white letters', kind: 'civic',
     style: brick('#a85c47', '#dfddd7', STONE, { roofMaterial: 'membrane' }),
     fit: { ...inside({}), ...shop, noSign: true, streetDetails: [
       front(post, -24.78, 24.78, .02, (g, f) => {
         g.box(f, 0, 5.9, f.L, .22, 0, .3, PIER, 'BRICK', { back: true }).box(f, 0, 6.12, f.L, .33, .05, .4, STONE, 'CONCRETE', { back: true }).quad(f, 3.3, 4.42, f.L - 7.5, .26, .03, STONE, 'CONCRETE')
-          .box(f, 5.3, 3.5, 37.1, .62, 2.4, 2.4, '#e2ded2', 'PLAIN', { bottom: true });
-        for (const [u, w] of [[5.6, 7.5], [14, 8.3]]) g.quad(f, u, 4.12, w, .28, .035, '#3c4040');
-        for (const u of [6.9, 8.8, 10.75]) g.quad(f, u - .06, 1.14, .97, 1.92, .03, FRAME).quad(f, u, 1.2, .85, 1.8, .05, '#4a5559', 'GLASS');
-        for (const [u, w] of [[14.6, 9], [36.4, 5.1]]) {
-          g.quad(f, u, .1, w, 3.1, .04, '#4a5559', 'GLASS').quad(f, u, 2.2, w, .08, .06, FRAME).quad(f, u, .1, w, .1, .06, FRAME);
-          for (let k = 0, n = Math.round(w / 1.5); k <= n; k++) g.quad(f, u + (w - .08) * k / n, .1, .08, 3.1, .065, FRAME);
+          .box(f, .1, 3.2, 47, .6, 2.4, 2.4, '#d8d4c9', 'PLAIN', { bottom: true });
+        // 6294 (Jun 2026), from across the street: the canopy runs nearly the whole front on blue steel posts and a brick pier at its south end.
+        for (const [u, w] of [[8, 8.5], [18, 11], [33, 9]]) g.quad(f, u, 4, w, .36, .035, '#3c4040');
+        for (const [u, w, y] of [[5.2, 3.2, .8], [10.6, 6.6, .8], [19, 5.2, .1], [25.2, 8, 1]]) {
+          g.quad(f, u, y, w, 3.1 - y, .04, '#4a5559', 'GLASS').quad(f, u, 2.3, w, .07, .06, FRAME).quad(f, u, y, w, .1, .06, FRAME);
+          for (let k = 0, n = Math.round(w / 1.6); k <= n; k++) g.quad(f, u + (w - .08) * k / n, y, .08, 3.1 - y, .065, FRAME);
         }
-        for (const u of [13.1, 13.85]) g.box(f, u, .12, .58, 1.2, 1.3, .55, '#2c4c8c', 'PLAIN', { back: true });
+        g.quad(f, 25.2, .1, 8, .9, .05, '#8f9aa6').quad(f, 38.6, 1.3, .9, 1.2, .05, '#dfe2e0');
+        for (const u of [12.6, 22, 28.2, 36.6]) g.box(f, u, -.2, .4, 3.4, 2.2, .4, '#2c4c9c', 'METAL', { back: true });
+        for (const u of [2.7, 44.3]) g.box(f, u, -.4, 2, 3.6, 2.35, 2.3, PIER, 'BRICK');
+        g.box(f, 38, -.2, 6, 1.7, 2.1, .9, '#4d6238', 'LEAF', { back: true });
+        for (const u of [31.2, 34]) { for (const y of [.55, .95]) g.box(f, u, y, 2.4, .08, 2.9, .06, '#cfa86a'); for (const k of [0, 1.15, 2.3]) g.box(f, u + k, -.2, .09, 1.2, 2.9, .08, '#cfa86a'); }
         g.label(f, 15.6, 5.58, 5.3, .26, .05, 'UNITED STATES POST OFFICE', '#efece2').label(f, 15.5, 5.24, 5.5, .26, .05, 'CHILLICOTHE, MISSOURI 64601', '#efece2');
       }),
       side(post, 'left', -24.8, -48.4, 0, (g, f) => {

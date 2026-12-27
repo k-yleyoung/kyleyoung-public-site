@@ -60,7 +60,8 @@ test('the published gallery uses the photographed north Locust entry and origina
   buildStreetItems(frontMesh,world,storefront);
   assert.ok(frontMesh.triangles>160);
   const meshY=frontMesh.pos.filter((_,i)=>i%3===1);
-  assert.ok(Math.max(...meshY)>245.76 && Math.max(...meshY)<245.80);
+  // The parapet's surveyed top, with the string of bulbs standing 7 cm over its coping (6202, June 2026).
+  assert.ok(Math.max(...meshY)>245.76 && Math.max(...meshY)<245.86);
   glazing.pos.push(...frontMesh.pos);
   glazing.mat.push(...frontMesh.mat);
   const frontage = glazing.mat.map((mat,i)=> mat===MAT.GLASS && glazing.pos[i*3]>237 ? glazing.pos[i*3+2] : null)
