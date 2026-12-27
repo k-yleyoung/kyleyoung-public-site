@@ -108,7 +108,7 @@ cmSurvey('Polk Street', [562.8, 1342.3], [
   // bases with the steps at the east end, brick chimney on the ridge.
   // Four sashes along the east wall; a shallow bay on the west side.
   [168723810, [2614, 2616, 2620, 2615], {
-    style: { ...cmHouse('#ebe2cc', '#9a5444'), roofColour: '#a3705c' },
+    style: { ...cmHouse('#ebe2cc', '#9a5444'), roofColour: '#947e6f' },
     fit: { ...cmBase('stone', '#8f877a', .6, 240.7),
       parts: sections(1.5582, 240.7, [548.51, 1319.92, 8.8, 10, 3.2, 6.15, 'gable', 'd'], [548.43, 1313.72, 8.4, 2.8, 2.3, 3]) },
     add: [{ ...cmGableLight(.5, 1.4, 3.05, 1.0), panes: [2, 2] },
@@ -478,11 +478,11 @@ cmSurvey('Missouri Avenue', [1315.0, 1536.2], [
   // bump-out), a storm door, then a paired sash and a single sash with white
   // shutters; positions follow 283 as well, since 284 is foreshortened.
   [577651107, [284, 283], {
-    style: cmHouse('#a9a393', '#8a7d70', cmWhite, { form: 'ranch', storeys: 1 }),
+    style: cmHouse('#a9a393', '#6d6661', cmWhite, { form: 'ranch', storeys: 1 }),
     fit: cmBase('concrete', '#a7a398', .3),
     add: [cmGarage(.11, 2.6, cmWhite), cmDoor(.53, cmWhite, .45),
       cmPorch(.415, .635, 1.4, 'gable', 3, { railing: [0, .7], postWidth: .16, roofRise: 1.0, colour: cmWhite,
-        postColour: cmWhite, roofColour: '#8a7d70', deckColour: '#a9a59c', stepAt: .85, gableColour: '#a9a393', gableFill: true }),
+        postColour: cmWhite, roofColour: '#6d6661', deckColour: '#a9a59c', stepAt: .85, gableColour: '#a9a393', gableFill: true }),
       { ...cmSash(.72, 1.35, '#f2f2ee', .9, 1.15), panes: [2, 2] }, cmSash(.85, .85, '#f2f2ee', .9, 1.15),
       cmSash(.3, .85, '#f2f2ee', .9, 1.15),
       cmDrain(.165), cmDrain(.998), ...cmLights('right', [.4, .7], .8, .9, 1.15)],

@@ -6,6 +6,7 @@
 // shader moves it from then on, so the CPU cost is the spawn count, not the particle count. Every pool has
 // a fixed budget for the session.
 import * as THREE from 'three';
+import { EXTINCTION_GLSL } from './gfx-post.js';
 
 const NOISE = /* glsl */ `
   float fhash(vec2 p) {
@@ -25,8 +26,7 @@ const FOG = /* glsl */ `
   uniform vec3 uFogColor;
   uniform float uFogDensity;
   vec3 fogged(vec3 c, float dist, float k) {
-    float f = 1. - exp(-uFogDensity * uFogDensity * k * dist * dist);
-    return mix(c, uFogColor, clamp(f, 0., 1.));
+    return mix(c, uFogColor, 1. - exp(-dist * k * (${EXTINCTION_GLSL} + uFogDensity * uFogDensity * dist)));
   }
 `;
 

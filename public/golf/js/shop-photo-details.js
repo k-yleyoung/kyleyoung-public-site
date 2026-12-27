@@ -3,12 +3,12 @@
 import { frame, group } from './corridor-photo-fronts.js';
 
 /** Text stretched to fill its board. */
-const stretched = (font, ink) => ({ drawLettering(g, w, h) {
+const stretched = (font, ink, fill = 1) => ({ drawLettering(g, w, h) {
   g.font = font(h); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = ink;
-  const k = w / Math.max(1, g.measureText(this.text).width); g.save(); g.translate(w / 2, h * .53); g.scale(k, 1); g.fillText(this.text, 0, 0); g.restore();
+  const k = w * fill / Math.max(1, g.measureText(this.text).width); g.save(); g.translate(w / 2, h * .53); g.scale(k, 1); g.fillText(this.text, 0, 0); g.restore();
 } });
 const block = (weight = 900) => h => `${weight} ${h * .98}px Arial, Helvetica, sans-serif`, serif = h => `700 ${h * .98}px Georgia, 'Times New Roman', serif`;
-const word = (g, f, u, y, w, h, d, text, ink, font = block()) => g.label(f, u, y, w, h, d, text, ink, stretched(font, ink));
+const word = (g, f, u, y, w, h, d, text, ink, font = block(), fill = 1) => g.label(f, u, y, w, h, d, text, ink, stretched(font, ink, fill));
 const pane = (g, f, u, y, w, h, frameColour = '#e9eae7', back = 0) => g.quad(f, u, y, w, h, .035 - back, frameColour).quad(f, u + .07, y + .07, w - .14, h - .14, .05 - back, [0, 0, .15], 'GLASS').quad(f, u, y + h / 2 - .025, w, .05, .06 - back, frameColour);
 
 // Urgent care clinic, Curtis Street (2024, May 2026): lit cream board, black pipe rail along the walk, open corner porch.
@@ -43,9 +43,16 @@ function brickWorks(g) {
   for (const u of [.85, 6.55, 11.95]) grid(low, u, 2.2, 1.55, .9); for (const u of [.1, 3.2, 6.3, 9.3, 12.4, 15.5, 18.5]) grid(up, u, 4.75, 1.4, 1.15);
   g.box(low, 0, 4.1, 16.4, .16, .08, .2, '#d9dad4', 'PLAIN').quad(low, 16.45, 0, 3.85, 3.3, .05, '#ecece6', 'SECTIONAL_GARAGE');
 }
+// Tyre shop, Leeper Street (1366, May 2026): navy board on the east gable with a cream panel and a red tread mark at its right.
+function tireBoard(g) {
+  const f = frame([133.89, 2554.27], [133.62, 2533.46]), italic = h => `italic 900 ${h * .98}px Arial, Helvetica, sans-serif`;
+  g.box(f, 4.85, 3.72, 4.1, .98, .12, .08, '#c9cbc6', 'PLAIN', { bottom: true }).quad(f, 4.92, 3.78, 3.16, .86, .13, '#17233f').quad(f, 8.1, 3.78, .78, .86, .13, '#e6e2d2');
+  word(g, f, 5.2, 4.2, 2.8, .38, .14, 'HERCULES', '#f2f0ea', italic, .9); word(g, f, 5.75, 3.83, 1.7, .34, .14, 'TIRES', '#f2f0ea', italic, .88);
+  for (const u of [8.22, 8.52]) g.quad(f, u, 3.88, .25, .66, .14, '#c8412f'); for (let i = 0; i < 4; i++) g.quad(f, 8.16, 4.09 + i * .065, .66, .03, .15, '#2a2a2c');
+}
 export const SHOP_DETAILS = new Map([
   [783359249, [clinic, { condition: 'excellent' }]], [86595394, [carrShoppe, { condition: 'good' }]], [261980550, [cfm, { condition: 'good' }]],
-  [1002702879, [fourBay, { condition: 'excellent' }]], [833098940, [brickWorks, {}]],
+  [1002702879, [fourBay, { condition: 'excellent' }]], [833098940, [brickWorks, {}]], [753507150, [tireBoard, {}]],
 ]);
 export function shopDetails(b) {
   const row = SHOP_DETAILS.get(b?.id); if (!row || b.industrialSite || b.fit?.streetDetails) return b;
@@ -63,4 +70,36 @@ export function blueShed() {
   near.quad(e, 0, -.8, 2.7, eave + .8, 0, wall, 'METAL').quad(e, 8.1, -.8, e.L - 8.1, eave + .8, 0, wall, 'METAL').quad(e, 2.7, 4.5, 5.4, .4, 0, wall, 'METAL').quad(e, 2.7, -.1, 5.4, 4.6, -5, '#4a433d', 'WOOD').quad(frame(e.p(2.7, 0, 0).filter((_, i) => i !== 1), e.p(2.7, 0, -5).filter((_, i) => i !== 1)), 0, -.1, 5, 4.6, 0, '#5b524a', 'WOOD').quad(frame(e.p(8.1, 0, -5).filter((_, i) => i !== 1), e.p(8.1, 0, 0).filter((_, i) => i !== 1)), 0, -.1, 5, 4.6, 0, '#5b524a', 'WOOD').slab([[x1 - 5, z0 + 4], [x1, z0 + 4], [x1, z1 - 2.7], [x1 - 5, z1 - 2.7]], .02, '#b7b2a7', 'CONCRETE');
   near.box(e, 2.4, 4.5, 9.4, .14, .09, .09, '#7b8184', 'METAL').quad(e, 8.15, .05, 3.9, 4.45, .06, '#dfe2e1', 'METAL');
   return { floorAt: [87, 2622], step: 0, groups: [both, near, far].map(g => g.data()) };
+}
+
+/** Row of brick shops on South Washington (1338, July 2023): ribbed dark-grey band over the walk, broken by a tan-brick
+    gabled entrance whose white steel roof runs back over the building. The white lettering at the north end is not legible. */
+export function washingtonStrip() {
+  const both = group(), near = group({ near: true }), far = group({ far: true });
+  const ring = [[113.6, 1994.8], [113.6, 1973.06], [111.85, 1973.06], [111.85, 1968.7], [113.67, 1968.7], [113.67, 1945.68], [99.74, 1945.67], [99.73, 1994.8]];
+  const f = frame([113.6, 1994.8], [113.67, 1945.68]), brick = '#8d6a5a', tan = '#b7a48c', grey = '#5c5c5f', dark = '#2a2826', white = '#e4e4df';
+  both.walls(ring, -1, 4.3, brick, 'BRICK').slab(ring, 4.3, '#b1b7b7', 'MEMBRANE');
+  // The band stands .8 m out on both wings and turns the north corner.
+  for (const [u, v] of [[-.1, 21.74], [26.1, f.L + .1]]) both.box(f, u, 3.25, v - u, 1.4, .8, 1.1, grey, 'METAL', { bottom: true });
+  for (const [u, v] of [[-.1, 21.74], [26.1, f.L + .1]]) near.quad(f, u, 4.58, v - u, .1, .82, '#4a4a4d', 'METAL');
+  // Entrance: two brick piers, a lintel, dark glass between them and in the gable, and the long white roof.
+  const a = 21.74, b = 26.1, m = (a + b) / 2, d = -.7, eave = 5.45, top = 6.75, back = -13.9;
+  both.face([f.p(a, eave, d), f.p(b, eave, d), f.p(m, top, d)], tan, 'BRICK', f.n).quad(f, a, 4.25, b - a, eave - 4.25, d, tan, 'BRICK');
+  for (const u of [a, b - .45]) both.box(f, u, -.2, .45, 4.45, d, .9, tan, 'BRICK', { top: false });
+  both.quad(f, a + .45, 2.3, b - a - .9, .35, d, '#cbbfa9', 'BRICK').quad(f, a + .45, 0, b - a - .9, 4.25, d - .3, dark);
+  for (const [u, n] of [[a, -1], [b, 1]]) both.face([f.p(u, 4.2, d), f.p(u, 4.2, back), f.p(u, eave, back), f.p(u, eave, d)], white, 'METAL', f.t.map(v => v * n));
+  for (const [u, n] of [[a - .2, -1], [b + .2, 1]]) both.face([f.p(u, eave - .1, d + .25), f.p(u, eave - .1, back), f.p(m, top + .05, back), f.p(m, top + .05, d + .25)], '#e9e9e5', 'METALROOF', [f.t[0] * n * .5, 1, f.t[2] * n * .5]);
+  both.face([f.p(a, eave, back), f.p(b, eave, back), f.p(m, top, back)], white, 'METAL', f.n.map(v => -v));
+  near.face([f.p(a + .5, eave - .35, d + .02), f.p(b - .5, eave - .35, d + .02), f.p(b - .5, eave - .05, d + .02), f.p(m, top - .45, d + .02), f.p(a + .5, eave - .05, d + .02)], [0, 0, .12], 'GLASS', f.n);
+  for (const [u, v] of [[a + .5, a + 1.55], [a + 1.6, b - 1.6], [b - 1.55, b - .5]]) near.quad(f, u, .1, v - u, 2.1, d - .25, [0, 0, .15], 'GLASS').quad(f, u, 2.7, v - u, 1.5, d - .25, [0, 0, .12], 'GLASS');
+  for (const [u, y, w, h, n = 1] of [[2.6, 1.3, .5, .95], [4.2, 1.3, 1, .95], [6.2, 1.3, .7, .95], [8.6, 1.3, .7, .95], [10.3, .6, 3.4, 1.65, 2], [16.1, .5, 3.4, 1.75, 2], [26.3, .5, 2.7, 1.75, 2], [32, .5, 3.3, 1.75, 2],
+    [39, .75, .6, 1.5], [40.4, .75, 1.2, 1.5], [42.2, .75, .6, 1.5], [44.5, .95, .6, 1.3]]) {
+    near.quad(f, u, y, w, h, .03, '#2b2725'); for (let i = 0; i < n; i++) near.quad(f, u + .07 + i * (w - .07) / n, y + .07, (w - .07) / n - .07, h - .14, .045, [0, 0, .2], 'GLASS');
+    if (n > 1) far.quad(f, u, y, w, h, .04, '#3a3b3c');
+  }
+  for (const [u, w] of [[14.4, 1], [30.3, 1], [36.4, .8]]) near.quad(f, u, 0, w, 2.25, .04, '#241f1d', 'DOOR').quad(f, u + .16, .25, w - .32, 1.75, .05, [0, 0, .2], 'GLASS');
+  near.box(f, 10.7, 2.5, 3, .62, .08, .06, '#ecd27a'); near.label(f, 10.95, 2.6, .55, .38, .09, 'E', '#5a7a3c', stretched(serif, '#5a7a3c')).label(f, 11.7, 2.55, 1.85, .5, .09, 'Nails', '#d8642a', stretched(serif, '#d8642a'));
+  for (const u of [37.6, 43.1]) near.quad(f, u, 2.02, 1.15, .22, .05, '#d8d2c2');
+  for (const u of [21.5, 26.2]) near.box(f, u, 0, .1, 3.3, .1, .09, '#4c3a33', 'METAL', { top: false });
+  return { floorAt: [114.6, 1970], step: 0, groups: [both, near, far].map(g => g.data()) };
 }

@@ -144,7 +144,7 @@ export function applyStreetPhotos(course) {
     if (features) {
       next.fit.features = [...(b.fit.features ?? []), ...features];
       const walls = features.filter(f => f.kind === 'site-wall' && f.height >= .35);
-      if (walls.length) next.venueSolids = [...(b.venueSolids ?? []), ...walls.map(f => ({ id: b.id, poly: f.poly }))];
+      if (walls.length) next.venueSolids = [...(b.venueSolids ?? []), ...walls.map(f => ({ id: b.id, poly: f.poly, top: f.height }))];
     }
     return next;
   });

@@ -160,7 +160,7 @@ export class NightSession {
       },{signal:keys.signal});
       readout.textContent='Best '+score()+' / '+MAX_DANCE;
       panel.append(line,node('h2','','Own the floor'),
-        node('p','','Tap left or right as each arrow hits the ring. Use A / D, arrow keys or the D-pad.'),
+        node('p','','Tap left or right as each arrow hits the ring.' + (document.body.classList.contains('touch') ? '' : ' Use A / D, arrow keys or the D-pad.')),
         node('p','nc-status','16 beats · Reach 650, 1,000 and 1,400 points to earn up to $60 per club.'),
         row(button('Start dancing',start,'nc-main'),leave));
       show();return;

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { SURFACE } from '../../public/golf/js/config.js';
-import { CombatFx, CombatParticles, FX, GUN_FEEL, IMPACT_MATERIALS, impactSurface } from '../../public/golf/js/combat-fx.js';
+import { CombatFx, CombatParticles, FX, IMPACT_MATERIALS, impactSurface } from '../../public/golf/js/combat-fx.js';
+import { HANDLING } from '../../public/golf/js/combat-handling.js';
 import { interiorRay, recordHit, hitFor } from '../../public/golf/js/combat-play.js';
 import { hitFlinch } from '../../public/golf/js/impact-motion.js';
 import { combatWorld } from './combat-helpers.mjs';
@@ -64,7 +65,7 @@ test('a shot flashes at the muzzle, marks the wall, ejects a casing that settles
   const c = fx.casings[0];
   assert.equal(c.rest, true, 'the casing comes to rest');
   assert.ok(Math.abs(c.y - (GROUND + c.kind.r)) < 1e-6, 'on the ground');
-  assert.ok(cam.pitch < 0.2 && cam.pitch > 0.2 - GUN_FEEL.pistol.kick, 'the kick leaves a little climb');
+  assert.ok(cam.pitch < 0.2 && cam.pitch > 0.2 - HANDLING.pistol.kick, 'the kick leaves a little climb');
   assert.ok(fx.spread() < 1e-3, 'the bloom settles');
   // A shotgun's casing waits for the pump.
   fx.shot({ weapon: 'shotgun', origin, dir: [1, 0, 0], time: 5, local: true, hits: [] });

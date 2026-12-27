@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAR_MODELS, carModel, modelSize } from '../../public/golf/js/vehicle-variants.js';
+import { CAR_MODELS, carModel, LOCAL_AREA, LOCAL_MODELS, localModel, modelSize } from '../../public/golf/js/vehicle-variants.js';
 import { VEHICLES, newVehicle, vehicleSpec, variantSpec, vehicleStep, overlaps, PARKED_TRIMS } from '../../public/golf/js/vehicle.js';
 import { buildCarBody, carVariant, CAR_VARIANTS } from '../../public/golf/js/car-body.js';
 import { Mesher } from '../../public/golf/js/vehicles-view.js';
@@ -22,6 +22,29 @@ test('variants: the same models, shares and choice per id as car-body.js', () =>
     assert.equal(carModel(kind, 'park:3', null, true), carVariant(kind, 'park:3', null, true));
   }
   assert.equal(carModel('coupe', 'traffic:1'), null);
+});
+
+test('variants: a part of town has a few models, the town all of them at their shares', () => {
+  for (const kind of ['car', 'suv', 'pickup']) {
+    const town = {}, names = CAR_MODELS[kind].map(([n]) => n);
+    for (let i = 0; i < 14; i++) for (let j = 0; j < 14; j++) {
+      const here = new Set();
+      for (let k = 0; k < 120; k++) {
+        const model = localModel(kind, (i + .1 + k / 200) * LOCAL_AREA, (j + .5) * LOCAL_AREA, 700000 + i * 5000 + j * 200 + k);
+        here.add(model);
+        town[model] = (town[model] ?? 0) + 1;
+      }
+      assert.ok(here.size >= 2 && here.size <= LOCAL_MODELS[kind], `${here.size} ${kind} models`);
+      assert.ok([...here].every((n) => names.includes(n)));
+      if (kind === 'car') assert.ok(here.has('sedan2000'));
+    }
+    for (const [name, share] of CAR_MODELS[kind]) {
+      const got = (town[name] ?? 0) / (14 * 14 * 120);
+      assert.ok(got > share * .5 && got < share * 1.9, `${name}: ${got.toFixed(2)} of the town, ${share} as a road model`);
+    }
+  }
+  assert.equal(localModel('car', 10, 10, 5), localModel('car', 10, 10, 5));
+  assert.equal(localModel('truck', 10, 10, 5), null);
 });
 
 test('variants: lengths, widths, heights and wheelbases are the drawn bodies\' own', () => {

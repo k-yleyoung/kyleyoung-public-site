@@ -29,7 +29,9 @@ const unfitted = id => {
 };
 const raw = new Map(dec21NorthSceneIds.map(id => [id, unfitted(id)]));
 const fitted = new Map(dec21NorthSceneIds.map(id => [id, dec21NorthPhotoFit(raw.get(id))]));
-const fit = id => fitted.get(id);
+// Two of its houses, on Asher and Calhoun Street, are in route 18's module now: they are read from the town itself.
+const MOVED = [553206425, 247699902];
+const fit = id => MOVED.includes(id) ? live.get(id) : fitted.get(id);
 const kinds = (id, kind) => (fit(id).fit.features ?? []).filter(f => f.kind === kind);
 
 test('the round-three north pass fits only its scene ids', () => {
@@ -134,9 +136,9 @@ test('round-three north photo details: signs, carports, re-kinds, fences and por
   for (const id of [1063114347, 247699902, 979693070]) {
     assert.ok(kinds(id, 'porch').some(p => p.postBase?.material === 'brick'), String(id));
   }
-  // The Asher Street T-plan cottage: white siding, four roof sections and its street porch.
+  // The Asher Street cottage (now in route 18's module): white siding, its long roof and two lower rooms behind (5924), its street porch.
   assert.equal(fit(553206425).style.wallColour, '#eeeeea');
-  assert.equal(fit(553206425).fit.parts.length, 4);
+  assert.equal(fit(553206425).fit.parts.length, 3);
   assert.equal(kinds(553206425, 'porch').length, 1);
   // Shrubs go in planting, never in the features.
   for (const id of dec21NorthSceneIds) assert.ok(!kinds(id, 'shrub').length, String(id));

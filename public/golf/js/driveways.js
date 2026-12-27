@@ -88,21 +88,27 @@ function curbSlices(item, near) {
   return cut ? pieces : [item];
 }
 
-function mailboxBesideApron(item, entrances, world) {
+// What stands on the verge on a post of its own; a mailbox that moves keeps clear of it.
+const POSTS = new Set(['pole', 'steel-pole', 'light', 'hydrant', 'mailbox', 'stop', 'stop-fixture', 'road-sign', 'street-name', 'signal']);
+const POST_GAP = 0.9;
+
+function mailboxBesideApron(item, entrances, world, posts) {
   const onApron = (x, z) => entrances.some(m => {
     const dx = x - m.x;
     const dz = z - m.z;
     const along = dx * m.dx + dz * m.dz;
-    return along >= -0.3 && along <= 2 && Math.abs(dz * m.dx - dx * m.dz) < m.radius + 0.45;
+    return along >= -1.5 && along <= 2 && // the strip between the mouth and the road is the way in as well
+      Math.abs(dz * m.dx - dx * m.dz) < m.radius + 0.45;
   });
   if (!onApron(item.x, item.z)) return item;
   const dx = Math.cos(item.heading);
   const dz = Math.sin(item.heading);
+  const near = posts.filter(p => p !== item && Math.abs(p.x - item.x) < 9 && Math.abs(p.z - item.z) < 9);
   for (let distance = 0.5; distance <= 8; distance += 0.5) {
     for (const side of [-1, 1]) {
       const x = item.x + dx * distance * side;
       const z = item.z + dz * distance * side;
-      if (!onApron(x, z) && clearVerge(world, x, z) && !world.treesNear?.(x, z, .55).length) {
+      if (!onApron(x, z) && clearVerge(world, x, z) && !world.treesNear?.(x, z, .55).length && !near.some(p => Math.hypot(p.x - x, p.z - z) < POST_GAP)) {
         return { ...item, x, z };
       }
     }
@@ -280,14 +286,17 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
   }
   if (!surfaces.length && !curbCuts.length) return;
   const openings = entrancesNear(entrances.concat(curbCuts)), mouths = entrancesNear(entrances);
-  const relocated = [];
+  const relocated = [], posts = [...streetItems.values()].flat().filter(item => POSTS.has(item.type));
   for (const [key, items] of streetItems) {
     streetItems.set(key, items.flatMap(item => {
       if (item.type === 'kerb') return curbSlices(item, openings);
       if (item.type !== 'mailbox') return [item];
-      const mailbox = mailboxBesideApron(item, mouths(item.x, item.z, 16), world);
+      const mailbox = mailboxBesideApron(item, mouths(item.x, item.z, 16), world, posts);
       if (mailbox === item) return [item];
-      if (mailbox) relocated.push([keyOf(mailbox.x, mailbox.z), mailbox]);
+      if (mailbox) {
+        relocated.push([keyOf(mailbox.x, mailbox.z), mailbox]);
+        posts.push(mailbox);
+      }
       return [];
     }));
   }

@@ -8,6 +8,7 @@ import { fittedParts, PERFORMANCE_PARTS } from './vehicle-parts.js';
 import { GAME_NAMES } from './town-games.js';
 import { readStreetJobs, recordStreetJob } from './street-jobs.js';
 import { readCircuitAwards, recordCircuitAward } from './circuit-awards.js';
+import { readStunts, recordStunt } from './stunt-jumps.js';
 import { readRoadsideProgress, recordRoadsideAssist } from './roadside-assist.js';
 import { SERVICE_VENUES, venueFood } from './service-venues.js';
 import { giftOpen, purseShare, rememberLeft, riderFor } from './street-riders.js';
@@ -299,7 +300,7 @@ export class LapSwim {
 }
 export function emptyTown() {
   return { dance:Object.fromEntries(Object.keys(CLUBS).map(key=>[key,0])), moonlight:0, skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
-    streetJobs: readStreetJobs(), circuits: {}, roadside: {}, goals: emptyGoals(),
+    streetJobs: readStreetJobs(), circuits: {}, stunts: {}, roadside: {}, goals: emptyGoals(),
     tally: readTally(), today: emptyToday() };
 }
 const num = (v, max) => (Number.isSafeInteger(v) && v >= 0 ? Math.min(v, max) : 0);
@@ -333,6 +334,7 @@ export function readTown(data) {
   t.tape = readTape(data.tape);
   t.streetJobs = readStreetJobs(data.streetJobs);
   t.circuits = readCircuitAwards(data.circuits);
+  t.stunts = readStunts(data.stunts);
   t.roadside = readRoadsideProgress(data.roadside);
   t.goals = readGoals(data.goals);
   t.tally = readTally(data.tally);
@@ -401,11 +403,17 @@ export function townAction(t, cash, action) {
     if (award.medal) bump(t.tally, 'laps');
     return award;
   }
+  if (type === 'stunt') return recordStunt(t.stunts, action, MAX_CASH - cash);
   if (type === 'rider-left') return result(rememberLeft(t.streetJobs.riders, riderFor(id), action.reason) ? 'logged' : 'unavailable');
   if (type === 'golf-purse') return golfPurse(t.tally, action.holes, MAX_CASH - cash, purseShare(t));
   if (type === 'flight-log' || type === 'police-shaken') {
     bump(t.tally, type === 'flight-log' ? 'flights' : 'escapes');
     return result('logged');
+  }
+  if (type === 'sprinted') { // stamina.js, hundreds of metres
+    const n = Number.isInteger(action.n) ? Math.max(0, Math.min(20, action.n)) : 0;
+    bump(t.tally, 'sprints', n);
+    return result(n ? 'logged' : 'unavailable');
   }
   if (type === 'day-open' || type === 'day-claim') return todayAction(t, action, MAX_CASH - cash);
   if (type === 'roadside-assist') return recordRoadsideAssist(t.roadside, id, MAX_CASH - cash);

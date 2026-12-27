@@ -1,31 +1,31 @@
 // Desktop Locust 2174–2180, 2182. The left end, right end and a check
 // point on each public wall refer to the original OSM ring. Original widths
-// and party walls stay intact. Heights to parapets are visual estimates.
+// and party walls stay intact. Most parapet heights follow the laser scan.
 const sites = new Map([
-  [547011969, ['ivory', 0, 1, 218.0, 1632.6, 8.12, 0xdecfb8, 2174]],
-  [396332311, ['national', 0, 3, 222.1, 1632.6, 9.73, 0x758091, 2174]],
-  [1036534371, ['coffee', 0, 4, 227.8, 1632.6, 8.54, 0xa45245, 2177]],
-  [180556277, ['white', 0, 4, 234.7, 1614.3, 8.57, 0xeae8e4, 2177]],
-  [332030351, ['stripe', 3, 2, 234.7, 1608.9, 9.27, 0x56515a, 2177]],
+  [547011969, ['ivory', 0, 1, 218.0, 1632.6, 9, 0xd6d1c4, 5822]],
+  [396332311, ['national', 0, 3, 222.1, 1632.6, 10.5, 0x8299b8, 2174]],
+  [1036534371, ['coffee', 0, 4, 227.8, 1632.6, 8.9, 0xa45245, 2174]],
+  [180556277, ['white', 0, 4, 234.7, 1614.3, 9.95, 0xeae8e4, 2177]],
+  [332030351, ['stripe', 3, 2, 234.7, 1608.9, 10.05, 0x74767b, 2177]],
   [695738044, ['chucks', 0, 1, 234.6, 1571.3, 4.53, 0x8b4836, 2179]],
   [813781062, ['service', 1, 0, 255.2, 1571.1, 4.24, 0xece9e4, 2178]],
-  [691970257, ['cornice', 0, 4, 255.6, 1589.8, 6.9, 0x8f5a4a, 2180]],
+  [691970257, ['cornice', 0, 4, 255.6, 1589.8, 6.4, 0x8f5a4a, 2180]],
   [964922944, ['salmon', 0, 1, 255.7, 1596.1, 8.6, 0x6a6763, 2180]],
   [243711446, ['salmon2', 0, 1, 255.7, 1602.3, 8.6, 0xba6a53, 5392]],
   [776226163, ['salmon3', 0, 1, 255.8, 1609.4, 8.6, 0xba6a53, 5392]],
   [424088805, ['jewelry', 0, 1, 255.9, 1617.1, 9.3, 0xb5794d, 5392]],
-  [5138079, ['portico', 0, 1, 255.9, 1623.5, 10.9, 0xd9caae, 2174]],
-  [782667166, ['oriels', 1, 0, 256.2, 1652.7, 13.74, 0x904b37, 2175]],
-  [430161160, ['sealed', 1, 0, 256.1, 1669.7, 12.86, 0xa75242, 2175]],
+  [5138079, ['portico', 0, 1, 255.9, 1623.5, 10.25, 0xd9caae, 5606]],
+  [782667166, ['oriels', 1, 0, 256.2, 1652.7, 14.6, 0x8c4a3d, 2175]],
+  [430161160, ['sealed', 1, 0, 256.1, 1669.7, 13.55, 0xa24d3a, 5820]],
   [11333234, ['striped', 1, 0, 256, 1677.8, 8.7, 0xf3eee0, 5616]],
   [934141412, ['rose', 1, 0, 255.9, 1683.5, 9.35, 0x984f3f, 5616]],
   [701122951, ['parapet', 1, 0, 255.8, 1689.9, 8.7, 0xa14f3f, 5616]],
   [517044497, ['cool', 1, 0, 255.7, 1701.2, 10.6, 0x9a6250, 5617]],
   [130558571, ['red', 1, 0, 255.7, 1708.1, 8.85, 0x8a4636, 5617]],
-  // West Webster pair beside the art court: two-storey red brick commercial
-  // fronts on the z 1632.6 line (west end first), side return on x 195.7.
-  [617705753, ['websterEast', 4, 0, 188.76, 1632.59, 8.62, 0x9a4a38, 2174]],
-  [984417914, ['websterWest', 8, 0, 179.9, 1632.6, 8.18, 0xa55b43, 2174]],
+  // West Webster pair beside the art court: one painted Victorian front over
+  // two plots on the z 1632.6 line (west end first), side return on x 195.7.
+  [617705753, ['websterEast', 4, 0, 188.76, 1632.59, 11, 0x9a5547, 5823]],
+  [984417914, ['websterWest', 8, 0, 179.9, 1632.6, 11, 0x8e3c2f, 5074]],
 ]);
 
 export function locustFit(b) {
@@ -51,7 +51,7 @@ export function locustFit(b) {
     kind: 'commercial',
     frontage: 'locust-row',
     height,
-    ridge: key === 'national' ? 11.85 : height,
+    ridge: key === 'national' ? 12.57 : height,
     roof,
     storeys: height > 11 ? 3 : height > 7 ? 2 : 1,
     locustRow: { i, j, key, height, tint, ref, kind: 'locustRow' },
