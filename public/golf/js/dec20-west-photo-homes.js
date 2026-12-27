@@ -252,12 +252,15 @@ dwSurvey('State Street', [-800.6, 1459.2], [
   // south gable, a wide deck with a white two-rail railing and lattice
   // skirt, sashes on the lower west part, and on the State Street side a
   // pair, a triple and the entry under a small gabled hood (743, 744).
-  [563395331, [744, 743], {
+  [563395331, [744, 743, 5638], {
     style: dwSiding('#f2f2ee', '#846a61'),
-    fit: { ...dwBase('concrete', '#b5b0a5', .4), parts: sections(1.5422, 233.63, [-824.15, 1422.74, 11, 10.9, 3, 6.6, 'gable', 'd', { continuous: true }], [-826.68, 1428.72, 5.6, 4.7, 3.2, 5.1, 'gable', 'd'], [-821.41, 1429.32, 5.9, 3.2, 2.9, 4.1, 'shed', 'w', { eaves: [4.1, 2.9] }], [-820.6, 1422.89, 4.9, 3.8, 3.3, 5.6, 'gable', 'w', { continuous: true }]), roofOutline: [[-829.81, 1417.45], [-818.81, 1417.14], [-818.42, 1430.83], [-829.42, 1431.15]] },
-    add: [kitPorch(.545, 1, 2.6, 'main', 3, { surveyedSupports: true, eave: 2.7, datum: 233.63, railing: true, railPattern: 'open', skirt: 'lattice', skirtColour: '#e9e8e2', colour: '#f2f2ee', deckColour: '#9c9a92', stepAt: .9 }), three(.33, 2.8, .85, 1.35), kitDoor(.66, '#6b3a33', .5), pair(.83, 1.9, .85, 1.35), pair(.3, 1.8, .85, 1.35, 'right'), kitDoor(.52, '#4b3b33', .5, 'right'), kitPorch(.455, .59, 1.2, 'gable', 2, { face: 'right', colour: '#f2f2ee', roofRise: .7, gableSiding: true }), kitSash(.6, .7, null, .95, 1.2, 'right'), { ...kitSash(.6, .7, null, 3.3, .85, 'right'), gable: true }, pair(.85, 1.6, .85, 1.3, 'right'), stack([-825.36, 1425.93], 234.5, 6.5, '#87493a', .7, .6), ...lights('left', [.2, .85]), ...lights('back', [.25, .7])],
+    fit: { ...dwBase('concrete', '#b5b0a5', .4), parts: sections(1.5422, 233.63, [-824.15, 1422.74, 11, 10.9, 3, 6.6, 'gable', 'd', { continuous: true }], [-826.68, 1428.72, 5.6, 4.7, 3.2, 5.1, 'gable', 'd'], [-821.41, 1429.32, 5.9, 3.2, 2.9, 4.1, 'shed', 'd', { eaves: [4.1, 2.9] }], [-820.6, 1422.89, 4.9, 3.8, 3.3, 5.6, 'gable', 'w', { continuous: true }]), roofOutline: [[-829.81, 1417.45], [-818.81, 1417.14], [-818.42, 1430.83], [-829.42, 1431.15]] },
+    add: [// The deck is open to the sky and wraps the glazed corner room (5638); it never stood under a porch roof.
+      kitPorch(.42, 1, 2.9, 'none', 0, { railing: true, railPattern: 'open', skirt: 'lattice', skirtColour: '#e9e8e2', colour: '#f2f2ee', deckColour: '#9c9a92', stepAt: .5 }),
+      three(.24, 2.4, .85, 1.35), { kind: 'window', u: .635, w: 2.3, y: .3, h: 1.95, style: 'picture', panes: [3, 2], frame: '#f2f2ee' }, { kind: 'window', u: .885, w: 1.9, y: .3, h: 1.95, style: 'picture', panes: [3, 2], frame: '#f2f2ee' },
+      { kind: 'window', face: 'right', u: .115, w: 2.1, y: .55, h: 1.75, style: 'picture', panes: [5, 5], frame: '#f2f2ee' }, { ...three(.36, 2.5, .85, 1.35, 'right'), shutters: '#5d2426' }, kitDoor(.565, '#5a2c24', .5, 'right'), kitPorch(.5, .66, 1.3, 'gable', 2, { face: 'right', colour: '#f2f2ee', roofRise: .75, gableSiding: true, postWidth: .12, stepAt: .4, stepRails: true }), kitPorch(0, .23, 1.7, 'none', 0, { face: 'right', railing: true, railPattern: 'open', skirt: 'lattice', skirtColour: '#e9e8e2', colour: '#f2f2ee', deckColour: '#9c9a92' }), kitSash(.625, .55, null, .95, 1.2, 'right'), { ...kitSash(.585, .6, null, 3.6, .7, 'right'), gable: true }, { ...pair(.8, 1.4, .85, 1.3, 'right'), shutters: '#5d2426' }, stack([-825.36, 1425.93], 234.5, 6.5, '#87493a', .7, .6), ...lights('left', [.2, .85]), ...lights('back', [.25, .7])],
     planting: [dwShrub(.92, 2.4, 1.4, '#557a33', 1.2, 'right')],
-    outline: [[-829.7, 1417.65], [-818.91, 1417.34], [-818.6, 1428.14], [-823.9, 1428.29], [-823.82, 1430.89], [-829.32, 1431.05]],
+    outline: [[-829.7, 1417.65], [-818.91, 1417.34], [-818.52, 1430.73], [-829.32, 1431.05]],
   }],
 ]);
 
