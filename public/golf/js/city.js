@@ -340,7 +340,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // loading screen, then put to first use a slice at a time between frames. A room opened before they have linked
     // keeps the street's last picture up meanwhile (interior-warmup.js show), and program-guard.js stays behind that.
     // The rooms themselves download then too (rooms.js); a door opened earlier fetches them itself.
-    setTimeout(() => Promise.all([import('./interior-warmup.js'), loadRooms()]).then(([{ warmInteriors }]) => {
+    setTimeout(() => loadRooms().then(() => import('./interior-warmup.js')).then(({ warmInteriors }) => {
       roam.interiorWarmup ??= warmInteriors(renderer, roam.interiorScene, camera, roam.interiorPeople, roam.combatFx?.root);
       return roam.interiorWarmup?.ready;
     }).then(() => programs.useInSlices(), () => {}), ROOMS_AFTER_MS);
