@@ -1766,7 +1766,7 @@ export class Traffic {
     if (!this._entries.length) return this._spawnAlong();
     if (this._taken.length) {
       const lane = pick(this.rng, this._entries, (l) => (ARRIVALS[l.kind] ?? 0)
-        * (this._taken.some((t) => hypot(t.x - l.pts[0][0], t.z - l.pts[0][1]) < TAKEN_CLEAR) ? 0 : 1));
+        * (this._taken.some((t) => hypot(t.x - lineOf(l).x(0), t.z - lineOf(l).z(0)) < TAKEN_CLEAR) ? 0 : 1));
       return lane ? this._enterAt(lane) : null;
     }
     const lane = pick(this.rng, this._entries, (l) => ARRIVALS[l.kind] ?? 0);

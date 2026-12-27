@@ -435,6 +435,7 @@ export class Roam {
     yield;
     try { this.trains = new TrainRoam(this); } catch (err) { console.error('Trains are off:', err); } // train-roam.js
     try { this.ambientLife = new AmbientLife(this); } catch (err) { console.error('Ambient life is off:', err); } // birds, fireflies, yards (ambient-life.js)
+    if (this.course.phone) this.systems.traffic.packLanes(); // after everything that looks at every lane
   }
 
   // ---------- events (seams for networking, weapons and police) ----------
@@ -487,7 +488,6 @@ export class Roam {
     }
     this.parkedFleet = yield* parkSteps(this); // drive, lot and kerb cars, dormant until near (parked-streets.js)
     this.systems?.traffic.setKerbCars(this.parkedFleet?.inLane);
-    if (this.course.phone) this.systems?.traffic.packLanes();
     // Local test cars in a row beside the spawn point.
     const sp = this.course.spawn ?? { pos: [160, 215], heading: 0 };
     // The downloaded cars live in the parking tower by the Dale Drive house.
