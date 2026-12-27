@@ -311,6 +311,7 @@ export const WORLD_MODULES = [
   './calhoun-photo-homes.js',
   './harvester-yards.js',
   './yard-trailer.js',
+  './street-photo-yard.js',
   './airport-ground-paved.js',
   './five-hundred-fronts.js',
   './walnut-row.js',
