@@ -29,7 +29,8 @@ import { placeMaterials } from './place-view.js';
 import { ROLLER_ID } from './roller-interior.js';
 import { StreamJob } from './stream-work.js';
 
-const NEAR = 75; // m from a door at which its room's set is begun: two seconds in a fast car
+const NEAR = 75; // m from a door at which its room's set is begun
+const PASSING = 9; // m/s (20 mph): a car faster than this is driving past, and is spared the set's 26 programs
 const SLICE_MS = 1.5; // a street frame's share of that work (one program at least)
 const TASK_MS = 6; // the same between frames, for the common set
 const PARTS = 4; // of RoomPrograms.shared
@@ -278,12 +279,12 @@ export class RoomPrograms {
     }
   }
 
-  /** Every street frame: a room with a set of its own is begun when its door is near. `doors` are Roam's. */
-  near(x, z, doors) {
+  /** Every street frame: a room with a set of its own is begun when its door is near and the player isn't just driving past. `doors` are Roam's. */
+  near(x, z, doors, speed = 0) {
     this.room = this.hold = null;
     if (this.door) return void this.opening();
     if (this.making) { if (this.make(this.making) && this.done(this.sets[this.making].waiting)) this.making = null; return; }
-    if (this.look++ % 15) return;
+    if (this.look++ % 15 || Math.abs(speed) > PASSING) return;
     if (!this.made('common')) return; // nearly every door needs that one
     this.special ??= doors.map((d) => ({ x: d.x, z: d.z, set: roomSet(d.b) })).filter((d) => d.set !== 'common');
     this.making = this.special.find((d) => !this.sets[d.set] && Math.hypot(d.x - x, d.z - z) < NEAR)?.set ?? null;

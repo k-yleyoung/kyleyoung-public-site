@@ -116,8 +116,8 @@ export const drawWorldMap = (course, world, makeCanvas = defaultCanvas) => new M
   relief: world && (() => relief(course.bounds, world, makeCanvas)),
 });
 
-/** Paint the part of the map inside `area` (map pixels); `g` already carries the square's scale and position. */
-function paintMap(g, sheet, area) {
+/** Paint the part of the map inside `area` (map pixels); `g` already carries the square's scale and position. Pauses at every `yield` (map-sheet.js). */
+function* paintMap(g, sheet, area) {
   const { course, boxes, trees: t } = sheet, b = course.bounds;
   if (sheet.relief) {
     g.imageSmoothingEnabled = true;
@@ -175,29 +175,48 @@ function paintMap(g, sheet, area) {
   g.lineJoin = 'round';
   if (civic) {
     g.globalAlpha = .72;
-    for (const kind of LAYERS) fill(CIVIC_MAP.areas.filter((a) => a[1] === kind).map((a) => a[2]), LAND[kind]);
+    for (const kind of LAYERS) {
+      fill(CIVIC_MAP.areas.filter((a) => a[1] === kind).map((a) => a[2]), LAND[kind]);
+      yield;
+    }
     g.globalAlpha = 1;
   }
   fill([course.boundary].filter(Boolean), '#426a4d', '#4c7657');
+  yield;
   fill(f.golfArea, LAND.golf, '#4c7657');
+  yield;
   fill(f.park, LAND.park, '#54836c');
+  yield;
   fill(f.wood, LAND.wood);
+  yield;
   fill(f.pitch, LAND.pitch, '#9aac8b');
+  yield;
   fill(f.fairway, '#648d57');
+  yield;
   fill(f.fringe, '#75a067');
+  yield;
   fill(f.tee, '#8aa971');
+  yield;
   fill(f.green, '#9ab97b');
+  yield;
   fill(f.bunker, '#d2be91');
+  yield;
   fill(f.rangePad, '#a9a59a');
+  yield;
   fill(f.paved, '#72756a');
+  yield;
   fill(f.forecourt, '#72756a');
+  yield;
   fill(f.parking, '#64685e');
+  yield;
   fill(f.tennis, '#67836d', '#9aac8b');
+  yield;
 
   // Actual tree crowns add local wayfinding context without burying the roads.
   if (t) {
     g.beginPath();
     for (let i = 0; i < t.length; i += 5) {
+      if (i % 10000 === 0) yield;
       if (t[i] < west || t[i] > east || t[i + 1] < north || t[i + 1] > south) continue;
       const [x, z] = point([t[i], t[i + 1]]);
       const r = clamp(t[i + 3] * MAP_PX * .67, .55, 3.8);
@@ -237,9 +256,9 @@ function paintMap(g, sheet, area) {
   for (const pts of f.footpath ?? []) stroke(pts, '#bfd1a6', 2.4);
   if (civic) {
     for (const [w, pts] of CIVIC_MAP.gardenWalks) stroke(pts, '#bfd1a6', Math.max(w, 2.1));
-    for (const building of course.buildings ?? []) {
-      for (const walk of museumCampusWalks(building)) stroke(walk.path, '#d2cfb7', 1.55);
-    }
+    sheet.walks ??= (course.buildings ?? []).flatMap(museumCampusWalks); // one building has any: not looked for again in each square
+    for (const walk of sheet.walks) stroke(walk.path, '#d2cfb7', 1.55);
+    yield;
   }
 
   if (course.water?.length) {
@@ -266,17 +285,20 @@ function paintMap(g, sheet, area) {
 
   const roads = Array.from({ length: STREETS.length }, () => []);
   for (const r of course.roads ?? []) roads[mapRoadRank(r.kind)].push(r);
-  roads.forEach((rows, rank) => {
+  yield;
+  let n = 0;
+  for (const [rank, rows] of roads.entries()) {
     const [edge, fill, k] = STREETS[rank];
-    for (const r of rows) stroke(r.pts, edge, (r.width ?? 5) * k + 1.9);
-    for (const r of rows) stroke(r.pts, fill, (r.width ?? 5) * k);
-  });
+    for (const r of rows) { stroke(r.pts, edge, (r.width ?? 5) * k + 1.9); if (++n % 200 === 0) yield; }
+    for (const r of rows) { stroke(r.pts, fill, (r.width ?? 5) * k); if (++n % 200 === 0) yield; }
+  }
   for (const bd of course.buildings ?? []) {
     let color = '#9b9f90';
     if (bd.kind === 'clubhouse' || bd.venue === 'museum' || bd.venue === 'youth library') color = '#ead7aa';
     else if (bd.kind === 'house') color = '#a9aba0';
     else if (!['garage', 'shed'].includes(bd.kind)) color = '#c2b9a4';
     fill([bd.poly], color, '#59665b');
+    if (++n % 200 === 0) yield;
   }
   if (air) fill(air.buildings.map((b) => b.poly), '#c2b9a4', '#59665b');
 }
@@ -397,6 +419,13 @@ export function greyMap(g, width, height) {
   g.restore();
 }
 
+const AHEAD_S = 3; // seconds before a tile runs out that the next one's ground is painted
+/** Pixels a metre of a tile: the coarsest step (each 0.7 of the one before) that is still at least as fine as the screen. */
+function scaleFor(want) {
+  let scale = MAP_PX;
+  while (scale * Math.SQRT1_2 >= want) scale *= Math.SQRT1_2;
+  return scale;
+}
 const SPREAD = Math.SQRT2 * 1.3; // how far a tile reaches past the radar's corners, in radar half-diagonals
 const LABEL_FONT = '600 11.5px "Avenir Next Condensed","Roboto Condensed", "Arial Narrow", system-ui, sans-serif';
 const FRAME_FONT = '700 10px "Avenir Next Condensed","Roboto Condensed", "Arial Narrow", sans-serif';
@@ -406,8 +435,9 @@ const FRAME_FONT = '700 10px "Avenir Next Condensed","Roboto Condensed", "Arial 
  * frame, the names and the markers. A tick then only copies pictures and strokes the route.
  */
 export class Radar {
-  constructor(base, bounds, { makeCanvas = defaultCanvas, makePath = () => new Path2D() } = {}) {
-    Object.assign(this, { base, bounds, makeCanvas, makePath });
+  constructor(base, bounds, { makeCanvas = defaultCanvas, makePath = () => new Path2D(), now = () => performance.now() } = {}) {
+    Object.assign(this, { base, bounds, makeCanvas, makePath, now });
+    this.was = null; // {x, z, k, at}: the last tick, for where the next tile will be
     this.tile = null; // {canvas, side, scale: pixels per metre, x, z: its centre, half: metres to its edge}
     this.sprites = new Map();
     this.routes = new WeakMap();
@@ -415,15 +445,30 @@ export class Radar {
     this.drawn = { tiles: 0, sprites: 0 };
   }
 
+  serves(t, x, z, want, need, side) {
+    return !!t && t.side === side && Math.max(Math.abs(x - t.x), Math.abs(z - t.z)) + need <= t.half
+      && (t.scale === MAP_PX || t.scale >= want * .95) && t.scale <= Math.max(want * 2.1, MAP_PX / 8);
+  }
+
+  /** Will this tile still do in a few seconds, at this speed? If not, the map paints the ground of the next one now, bit by bit. */
+  ahead(x, z, k, reach, ratio, side) {
+    const { was } = this, at = this.now(), dt = was ? (at - was.at) / 1000 : 0;
+    this.was = { x, z, k, at };
+    if (!(dt > 0 && dt < 1) || Math.hypot(x - was.x, z - was.z) > 30) return;
+    const s = AHEAD_S / dt, ax = x + (x - was.x) * s, az = z + (z - was.z) * s, ak = Math.max(k * .6, Math.min(k * 1.6, k + (k - was.k) * s));
+    if (this.serves(this.tile, ax, az, ak * ratio, reach / ak, side)) return;
+    const scale = scaleFor(ak * ratio), half = side / 2 / scale, b = this.bounds;
+    this.base.prepare?.((Math.min(x, ax) - half - b.minX) * MAP_PX, (Math.min(z, az) - half - b.minZ) * MAP_PX,
+      (Math.max(x, ax) + half - b.minX) * MAP_PX, (Math.max(z, az) + half - b.minZ) * MAP_PX, scale / MAP_PX);
+  }
+
   /** The ground around (x, z). `reach` is CSS pixels from the radar's centre to its corner, `k` CSS pixels a metre. */
   ground(x, z, k, reach, ratio) {
     const side = Math.ceil(2 * reach * ratio * SPREAD), want = k * ratio, need = reach / k;
     const t = this.tile;
-    if (t && t.side === side && Math.max(Math.abs(x - t.x), Math.abs(z - t.z)) + need <= t.half
-      && (t.scale === MAP_PX || t.scale >= want * .95) && t.scale <= Math.max(want * 2.1, MAP_PX / 8)) return t;
-    // The coarsest step (each 0.7 of the one before) that is still at least as fine as the screen.
-    let scale = MAP_PX;
-    while (scale * Math.SQRT1_2 >= want) scale *= Math.SQRT1_2;
+    this.ahead(x, z, k, reach, ratio, side);
+    if (this.serves(t, x, z, want, need, side)) return t;
+    const scale = scaleFor(want);
     const canvas = t?.canvas ?? this.makeCanvas(side, side);
     if (canvas.width !== side) canvas.width = canvas.height = side;
     const g = canvas.getContext('2d', { alpha: false });

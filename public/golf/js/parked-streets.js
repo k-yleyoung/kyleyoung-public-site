@@ -694,6 +694,7 @@ export class ParkedFleet {
     this.drawnAt = null;
     this.dirty = true;
     this.waiting = false; // cars within WAKE still to be woken
+    this.placed = new Map(); // id -> what #list made of a dormant car: it doesn't move while it sleeps
     this.near = []; // the dormant cars within DRAW, each with its batch, matrix and colour
     this.shown = null; // which of them the batches hold
     this.drawn = 0;
@@ -737,6 +738,7 @@ export class ParkedFleet {
         this.spot.set(id, [v.x, v.z, v.heading]);
       }
       this.awake.add(id);
+      this.placed.delete(id);
       this.roam.addVehicle(v);
       this.#hide(id);
     }
@@ -800,15 +802,20 @@ export class ParkedFleet {
     if (!this.roam.scene) return;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler();
     const lift = this.roam.vviews?.streetLift;
+    if (this.lift !== lift) { this.lift = lift; this.placed.clear(); }
     for (const v of this.grid.near(x, z, DRAW)) {
       const d = Math.hypot(v.x - x, v.z - z);
       if (this.awake.has(v.id) || !this.cars.has(v.id) || d > DRAW || this.#cleared(v)) continue;
-      const shape = d > PLAIN ? 'plain' : SHAPE_OF(v), a = vehicleSpec(v), b = VEHICLES[shape] ?? ONE;
+      const shape = d > PLAIN ? 'plain' : SHAPE_OF(v), kept = this.placed.get(v.id);
+      if (kept?.shape === shape) { this.near.push(kept); continue; }
+      const a = vehicleSpec(v), b = VEHICLES[shape] ?? ONE;
       p.set(v.x, this.roam.world.heightAt(v.x, v.z) + (lift?.(v.x, v.z) ?? 0), v.z);
       q.setFromEuler(e.set(0, -v.heading, 0, 'YXZ'));
       s.set(a.width / b.width, a.height / b.height, a.length / b.length);
-      this.near.push({ id: v.id, shape, x: v.x, y: p.y + a.height / 2, z: v.z, r: .6 * a.length, h: a.height + 1,
-        matrix: m.compose(p, q, s).toArray(), colour: new THREE.Color().setHex(Number.isFinite(v.colour) ? v.colour : 0xb0b4b8) });
+      const entry = { id: v.id, shape, x: v.x, y: p.y + a.height / 2, z: v.z, r: .6 * a.length, h: a.height + 1,
+        matrix: m.compose(p, q, s).toArray(), colour: new THREE.Color().setHex(Number.isFinite(v.colour) ? v.colour : 0xb0b4b8) };
+      this.placed.set(v.id, entry);
+      this.near.push(entry);
     }
     this.show();
   }
