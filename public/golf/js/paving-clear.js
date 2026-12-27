@@ -5,6 +5,7 @@ import { SURFACE } from './config.js';
 import { NOT_STREETS, streetEdge } from './drive-direction.js';
 import { inside } from './kerb-parking.js';
 import { buildingPavements } from './pavement.js';
+import { isStreetYard, streetYardSolid } from './street-photo-yard.js';
 
 const CELL = 24;
 const POSTS = new Set(['pole', 'steel-pole', 'light', 'hydrant', 'stop-fixture', 'mailbox', 'road-sign']);
@@ -336,9 +337,10 @@ export function clearPaving(world, rows, strips, mine) {
       || item.poly.some(([x, z]) => holds(wall.box, x, z) && inside(x, z, deep ??= grow(b.poly, -.35)))) item.walls.push(wall);
   }
   // Garden and retaining walls, and the fences a photo shows, stand where they are: paving ends at them. A fence round a paved
-  // yard (`lot`) stands on its paving.
+  // yard (`lot`) stands on its paving. The ground also stays open under the small things of front yards: transformers, tanks, bins.
   for (const b of course.buildings) for (const f of b.fit?.features ?? []) {
-    const ring = f.lot ? null : f.kind === 'site-wall' ? f.poly : f.photo && f.path?.length === 2 && /fence/.test(f.kind) ? stripPolygon(f.path, [.2, .2]) : null;
+    const ring = f.lot ? null : f.kind === 'site-wall' ? f.poly : !f.photo ? null : f.path?.length === 2 && /fence/.test(f.kind) ? stripPolygon(f.path, [.2, .2])
+      : isStreetYard(f) ? streetYardSolid(f) : /^yard-(bin|playset)$/.test(f.kind) && f.c?.length === 2 ? square(...f.c, .4) : null;
     if (!(ring?.length >= 3)) continue;
     let line;
     for (const item of all.meeting(boxOf(ring, .3))) {

@@ -212,7 +212,8 @@ test('no drive stops on the verge in front of its road', async () => {
     else if (road) met++;
   }
   assert.deepEqual(short, []);
-  assert.ok(met > 2400, `${met} drives meet a road`);
+  // 2,373 since the photos and the aerial's own width were asked: 65 "drives" were lawn there and about 35 were front walks.
+  assert.ok(met > 2300, `${met} drives meet a road`);
 });
 
 test('seven drives lie where the aerial and their photo show them', async () => {
