@@ -309,7 +309,7 @@ export class RoamHud {
       this.driftSub = h('span', { style: 'opacity:.78;margin-left:.5em;font-size:.86em' });
       this.driftBar = h('i', { style: 'position:absolute;left:0;bottom:0;height:2px;width:100%;transform-origin:left;background:currentColor;opacity:.7' });
       this.drift = h('div', { class: 'rh-drift',
-        style: 'position:relative;display:inline-block;margin-top:4px;padding:2px 8px 4px;border-radius:6px;background:rgba(10,14,20,.55);'
+        style: 'position:relative;display:inline-block;width:max-content;min-width:100%;box-sizing:border-box;margin-top:4px;padding:2px 8px 4px;border-radius:6px;background:rgba(10,14,20,.55);'
           + 'font:600 13px/1.3 system-ui,sans-serif;pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums' },
         this.driftText, this.driftSub, this.driftBar);
       this.speed.after(this.drift);
