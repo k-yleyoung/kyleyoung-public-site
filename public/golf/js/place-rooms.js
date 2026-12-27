@@ -372,11 +372,12 @@ class Fit {
       this.props.push(half); this.loose.add(half);
     }
   }
-  /** Takes back what stands free on the floor and shuts something in, until everything can be walked up to. */
-  tidy(from = 0) {
+  /** Takes back what stands free on the floor and shuts a door or a piece in, until everything can be walked up to. */
+  tidy(from, doors) {
     const { room, props, loose } = this, gone = (p) => { loose.delete(p); props.splice(props.indexOf(p), 1); };
     for (let round = 0; round < 12; round++) {
       const here = props.slice(from), reach = reachOf(room, { x: this.exitX, z: this.z0 + 0.6 }, here, { step: 0.2, body: 0.34 }), shut = here.filter((p) => !reach?.beside(p, 0.6));
+      for (const d of doors) if (!reach?.beside({ x: d.x, z: d.z, w: 0.6, d: 0.6 }, 0.6)) shut.push({ x: d.x, z: d.z, w: d.h ? 1 : 0.2, d: d.h ? 0.2 : 1 });
       const out = new Set(shut.map((p) => loose.has(p) ? p : here.filter((q) => loose.has(q)).sort((a, b) => apart(p, a) - apart(p, b)).find((q) => apart(p, q) < 0.9)).filter(Boolean));
       if (!out.size) return;
       out.forEach(gone);
@@ -848,7 +849,7 @@ export function placeFurniture(place, rooms, doors) {
       ROOMS[place.key](f, place);
       if (!TIDY.has(place.key) || place.photo) return;
       for (const p of props.slice(from)) if (SPARE.has(p.look)) f.loose.add(p); // not worth shutting anything in for
-      f.tidy(from);
+      f.tidy(from, doors.filter((d) => Math.abs(d.x - room.x) < room.w / 2 + 0.05 && Math.abs(d.z - room.z) < room.d / 2 + 0.05));
       return;
     }
     const back = BACK_OF.find(([re]) => re.test(room.use));

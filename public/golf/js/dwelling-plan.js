@@ -18,13 +18,13 @@ const WALLS = [[true, 1], [false, -1], [false, 1], [true, -1]];
 
 /** A sofa and a television that face each other across a living room; null when no two walls suit. */
 export function facingPair(room, free, sofa, tv) {
-  for (const [flat, side] of WALLS) {
+  for (const [set, off] of [[tv, 0.9], [tv, 1.5], [[tv[0], 0.95, tv[2], tv[3]], 1.5]]) for (const [flat, side] of WALLS) {
     const across = (flat ? room.d : room.w) - 2 * GAP;
     if (across - sofa[2] - tv[2] < 1.5 || across > 6.8) continue;
     for (const along of outward((flat ? room.w : room.d) / 2 - GAP - sofa[1] / 2)) {
       const seat = against(room, sofa, flat, side, along);
       if (!free(seat)) continue;
-      for (const o of outward(0.9)) { const set = against(room, tv, flat, -side, along + o); if (free(set)) return [seat, set]; }
+      for (const o of outward(off)) { const p = against(room, set, flat, -side, along + o); if (within(p, room) && free(p)) return [seat, p]; }
     }
   }
   return null;
@@ -44,7 +44,7 @@ function withinReach(room, doors, props) {
 
 /** What people have around the main pieces: tables, lamps, chairs, a dresser, a plant. Added to `props`. */
 export function homeExtras(rooms, doors, props, rng) {
-  const keep = doors.map((d) => ({ x: d.x, z: d.z, w: d.h ? 2.1 : 2.3, d: d.h ? 2.3 : 2.1 })), exit = doors.find((d) => d.exit);
+  const keep = doors.map((d) => ({ x: d.x, z: d.z, w: d.h ? 2.24 : 2.3, d: d.h ? 2.3 : 2.24 })), exit = doors.find((d) => d.exit);
   if (exit) keep.push({ x: exit.x, z: exit.z + 1.5, w: 1.1, d: 2.4 });
   const roomOf = (p) => rooms.find((r) => Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.z - r.z) < r.d / 2);
   const reach = new Map(rooms.map((r) => [r, withinReach(r, doors, props)]));

@@ -79,6 +79,8 @@ export const PROP_KINDS = Object.freeze([
   'dining-set',
   // Furniture of the plain public rooms (place-rooms.js); `look` on the prop says which piece it is.
   'back-bar', 'bench-press', 'car', 'case', 'flag', 'forklift', 'machine', 'plant', 'service counter', 'stair', 'treadmill',
+  // What people have around the main pieces at home (dwelling-plan.js).
+  'armchair', 'coffee-table', 'dining-chair', 'dresser', 'floor-lamp', 'hamper', 'hutch', 'lamp-table', 'trash',
   'pawn-guitars', 'pawn-records', 'armory-feature-wall', 'armory-wall-display', 'armory-showcase', 'armory-stock-shelf',
 ]);
 
@@ -1010,47 +1012,44 @@ export function interiorEnv(layout) {
 
 const WALK_NEIGHBORS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-/** Rooms and exit all reachable on a 0.25 m grid from the entry with the avatar's radius? */
-function reachable(layout) {
-  const env = interiorEnv(layout);
-  const [W, D] = layout.size;
-  const step = 0.25;
-  const nx = Math.ceil(W / step) + 2;
-  const nz = Math.ceil(D / step) + 2;
-  const [ex, ez] = layout.entry;
-  const si = Math.ceil((ex + W / 2) / step);
-  const sj = Math.ceil((ez + D / 2) / step);
-  const x0 = ex - si * step;
-  const z0 = ez - sj * step;
-  const seen = new Uint8Array(nx * nz);
-  if (env.blocked(ex, ez, INTERIOR.avatarRadius)) return false;
-  const roomsLeft = new Set(layout.rooms.map((_, i) => i));
-  const exit = layout.doors.find((d) => d.exit);
-  let exitOk = false;
-  const queue = [sj * nx + si];
-  seen[queue[0]] = 1;
-  while (queue.length) {
-    const k = queue.pop();
-    const i = k % nx;
-    const j = (k - i) / nx;
-    const x = x0 + i * step;
-    const z = z0 + j * step;
-    if (!exitOk && (x - exit.x) ** 2 + (z - exit.z) ** 2 < 1) exitOk = true;
-    for (const r of roomsLeft) {
-      const room = layout.rooms[r];
-      if (Math.abs(x - room.x) < room.w / 2 && Math.abs(z - room.z) < room.d / 2) roomsLeft.delete(r);
+/**
+ * Asks whether somebody of the avatar's size gets from the entry to every room and the exit, on a 0.25 m grid. The walls
+ * are looked at once per point however often the furniture is changed in between.
+ * @returns {() => boolean} for the furniture `layout.props` holds at the moment
+ */
+function walkable(layout) {
+  const env = interiorEnv({ ...layout, props: [] }), [W, D] = layout.size, [ex, ez] = layout.entry, radius = INTERIOR.avatarRadius;
+  // Every other point is one to stand on, those between are the half steps.
+  const half = 0.125, nx = 2 * Math.ceil(W / 0.25) + 5, nz = 2 * Math.ceil(D / 0.25) + 5, si = 2 * Math.ceil((ex + W / 2) / 0.25), sj = 2 * Math.ceil((ez + D / 2) / 0.25), x0 = ex - si * half, z0 = ez - sj * half;
+  const walls = new Uint8Array(nx * nz), taken = new Uint8Array(nx * nz), seen = new Uint8Array(nx * nz), exit = layout.doors.find((d) => d.exit); // walls: 0 not asked yet, 1 free, 2 shut
+  const shut = (i, j) => { const k = i + j * nx; return taken[k] === 1 || (walls[k] ||= env.blocked(x0 + i * half, z0 + j * half, radius) ? 2 : 1) === 2; };
+  return () => {
+    taken.fill(0); seen.fill(0);
+    for (const p of layout.props) {
+      const i1 = Math.min(nx - 1, Math.floor((p.x + p.w / 2 + radius - x0) / half)), j1 = Math.min(nz - 1, Math.floor((p.z + p.d / 2 + radius - z0) / half));
+      for (let j = Math.max(0, Math.ceil((p.z - p.d / 2 - radius - z0) / half)); j <= j1; j++) {
+        const dz = Math.max(0, Math.abs(z0 + j * half - p.z) - p.d / 2);
+        for (let i = Math.max(0, Math.ceil((p.x - p.w / 2 - radius - x0) / half)); i <= i1; i++) { const dx = Math.max(0, Math.abs(x0 + i * half - p.x) - p.w / 2); if (dx * dx + dz * dz < radius * radius) taken[i + j * nx] = 1; }
+      }
     }
-    if (exitOk && roomsLeft.size === 0) return true;
-    for (const [di, dj] of WALK_NEIGHBORS) {
-      const a = i + di;
-      const b = j + dj;
-      if (a < 0 || b < 0 || a >= nx || b >= nz || seen[b * nx + a]) continue;
-      if (env.blocked(x + di * step / 2, z + dj * step / 2, INTERIOR.avatarRadius)) continue;
-      seen[b * nx + a] = 1;
-      if (!env.blocked(x0 + a * step, z0 + b * step, INTERIOR.avatarRadius)) queue.push(b * nx + a);
+    if (shut(si, sj)) return false;
+    const left = new Set(layout.rooms), queue = [si + sj * nx];
+    let out = false;
+    seen[queue[0]] = 1;
+    while (queue.length) {
+      const k = queue.pop(), i = k % nx, j = (k - i) / nx, x = x0 + i * half, z = z0 + j * half;
+      if (!out && (x - exit.x) ** 2 + (z - exit.z) ** 2 < 1) out = true;
+      for (const room of left) if (Math.abs(x - room.x) < room.w / 2 && Math.abs(z - room.z) < room.d / 2) left.delete(room);
+      if (out && !left.size) return true;
+      for (const [di, dj] of WALK_NEIGHBORS) {
+        const a = i + 2 * di, b = j + 2 * dj;
+        if (a < 0 || b < 0 || a >= nx || b >= nz || seen[a + b * nx] || shut(i + di, j + dj)) continue;
+        seen[a + b * nx] = 1;
+        if (!shut(a, b)) queue.push(a + b * nx);
+      }
     }
-  }
-  return false;
+    return false;
+  };
 }
 
 function interiorKind(building) {
@@ -1184,14 +1183,15 @@ export function layoutFor(building, seed, floor = 0) {
     layout.pool = { x: poolRoom.x, z: poolRoom.z, alongX, length, width, level: -0.075 };
   }
   // Keep every room and the exit reachable. Reinsert individual furnishings when a path is blocked.
-  if (!reachable(layout)) {
+  const open = walkable(layout);
+  if (!open()) {
     // (in halves: a run of furniture that leaves every path open goes back in one step)
     const all = layout.props;
     layout.props = [];
     const restore = (list) => {
       const before = layout.props;
       layout.props = [...before, ...list];
-      if (reachable(layout)) return;
+      if (open()) return;
       layout.props = before;
       if (list.length < 2) return;
       restore(list.slice(0, list.length >> 1));
