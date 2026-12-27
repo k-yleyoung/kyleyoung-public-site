@@ -268,6 +268,9 @@ const LATER = Symbol('set up in steps');
 /** Whether a townsperson's body (npc-wardrobe.js) is a woman's: their voice follows (street-voices.js). */
 const isWoman = (id) => physique(streetSeed(id)).female;
 
+/** How loud hand-audio.js's sounds of the body are. */
+const HANDS = Object.freeze({ punch: 0.55, swing: 0.14, landing: 0.5, vault: 0.26, climb: 0.22 });
+
 export class Roam {
   /**
    * @param {object} deps world, scene, camera, renderer, view (createWorldView), input (Input), hud (RoamHud),
@@ -847,6 +850,9 @@ export class Roam {
       if (floor !== this.inside.layout.floor) this.changeInteriorFloor(floor);
     }
     const dmg = core.landingDamage(a);
+    if (a.impact > 3) this.sfx('landing', a.impact / 10);
+    if (a.climb && a.climb !== this.climbing) this.sfx(a.climb.kind === 'vault' ? 'vault' : 'climb');
+    this.climbing = a.climb;
     this.syncFromAvatar();
     if (dmg > 0) this.damage(dmg, 'fall');
     const p = this.player;
@@ -1517,12 +1523,7 @@ export class Roam {
     if (name === 'pistol') { s.noise(0.14, { type: 'lowpass', freq: 2200, gain: 0.8 * g }); s.tone(160, 0.08, { type: 'square', gain: 0.12 * g, slide: -90 }); }
     else if (name === 'shotgun') { s.noise(0.3, { type: 'lowpass', freq: 1200, gain: 1 * g }); s.tone(90, 0.16, { type: 'square', gain: 0.16 * g, slide: -50 }); }
     else if (name === 'rifle') { s.noise(0.09, { type: 'bandpass', freq: 2600, q: 0.6, gain: 0.7 * g }); s.tone(220, 0.05, { type: 'square', gain: 0.1 * g, slide: -120 }); }
-    else if (name === 'punch') {
-      s.noise(.095, { type: 'lowpass', freq: 920, gain: .62 * g });
-      s.tone(122, .09, { gain: .15 * g, slide: -60 });
-      s.noise(.053, { freq: 2350, q: .66, gain: .18 * g });
-    }
-    else if (name === 'swing') s.noise(0.08, { type: 'highpass', freq: 1800, gain: 0.15 * g, attack: 0.03 });
+    else if (name === 'punch' || name === 'swing' || name === 'landing' || name === 'vault' || name === 'climb') s.handle?.(name, HANDS[name] * g); // hand-audio.js
     else if (name === 'empty') s.tone(1900, 0.025, { type: 'square', gain: 0.06 });
     else if (name === 'reload') { s.tone(700, 0.03, { type: 'square', gain: 0.06 }); setTimeout(() => s.tone(520, 0.04, { type: 'square', gain: 0.07 }), 90); }
     else if (name === 'pickup') [660, 880].forEach((f, k) => s.tone(f, 0.08, { type: 'triangle', gain: 0.18, when: k * 0.07, bus: s.alert }));
