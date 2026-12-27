@@ -207,7 +207,8 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
       [[crown.major,major],[crown.minor,minor],[crown.angle,angle*Math.PI/180],[crown.base,base]].forEach(([a,b])=>assert.ok(Math.abs(a-b)<1e-6,k));
       shifted++;
     } else {
-      assert.ok(h<DRIVE_RETURNS.low && world.streetSurfaceAt(x,z)===SURFACE.PATH,`${k}: a tree of ${h} m is gone`);
+      // (beside the strip where the drive has been carried on to the street's real edge)
+      assert.ok(h<DRIVE_RETURNS.low && [[0,0],[.4,0],[-.4,0],[0,.4],[0,-.4]].some(([a,b])=>world.streetSurfaceAt(x+a,z+b)===SURFACE.PATH),`${k}: a tree of ${h} m is gone`);
       low++;
     }
     rows.delete(k);

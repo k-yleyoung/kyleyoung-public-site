@@ -34,7 +34,10 @@ test('each row names a photo and stands on its own spot', () => {
   assert.equal(new Set(spots.map(([x, z]) => `${x},${z}`)).size, spots.length);
   for (const [x, z, photo] of spots) assert.ok(Number.isFinite(x) && Number.isFinite(z) && Number.isInteger(photo), `${x},${z}`);
   // A sign bolted to a pole shares the pole's place.
-  for (const [x, z, photo] of onPole) assert.ok(items.some(i => (i.type === 'pole' || i.type === 'steel-pole') && Math.hypot(i.x - x, i.z - z) < .1), `sign ${photo} hangs on a pole`);
+  for (const [x, z, photo] of onPole) {
+    const sign = items.find(i => i.type === 'road-sign' && i.photo === photo && Math.hypot(i.x - x, i.z - z) < 2.7);
+    assert.ok(sign && items.some(i => (i.type === 'pole' || i.type === 'steel-pole') && Math.hypot(i.x - sign.x, i.z - sign.z) < .1), `sign ${photo} hangs on a pole`);
+  }
   // Most poles are seen; the rest fill gaps between them.
   assert.ok(rowPoles.filter(r => r[2] > 0).length > rowPoles.length * .6);
   assert.equal(poles.length, rowPoles.length);
@@ -216,9 +219,9 @@ test('wires to and from the photographed poles hang clear of the ground and pass
 });
 
 test('each photographed pole wears the top its photo shows: a crossarm, one wire on a pin, or a low pole', () => {
-  const at = new Map(poles.map(p => [`${p.x},${p.z}`, p])), n = { arm: 0, pin: 0, low: 0 };
+  const at = new Map(poles.map(p => [p.id, p])), n = { arm: 0, pin: 0, low: 0 };
   for (const [street, , , list] of rows.PHOTO_POLES) for (const [x, z, photo, marks = ''] of list) {
-    const pole = at.get(`${x},${z}`);
+    const pole = at.get(`sp:pole:${x.toFixed(2)},${z.toFixed(2)}`); // it may have stepped aside from a street that is wider than on the road map
     assert.ok(pole, `${street} ${x},${z}`);
     assert.match(marks, /^[pb]?t?l?$/, `${photo} ${x},${z}`);
     if (marks.includes('b')) assert.ok(pole.profile === 'low' && pole.height >= 8 && pole.height <= 8.6, `${photo} ${x},${z}`);

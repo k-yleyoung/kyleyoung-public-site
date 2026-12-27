@@ -18,7 +18,8 @@ test('the Thompson and Arcadia photo fits keep the original lots, measured roof 
     const b = house(id);
     const before = source.buildings.find(v => v.id === id);
     assert.deepEqual(b.fit.streetReference.views, views);
-    assertSameDrive(b.driveway, before.driveway, `${id} driveway`);
+    if (before.driveway) assertSameDrive(b.driveway, before.driveway, `${id} driveway`);
+    else assert.equal(b.driveway, undefined);
     for (const key of ['poly', 'front', 'door', 'entryWalk', 'roofParts'])
       assert.deepEqual(b[key], before[key], id + ' ' + key);
     const stale = { ...before, poly: [[100, 200], ...before.poly.slice(1)] };

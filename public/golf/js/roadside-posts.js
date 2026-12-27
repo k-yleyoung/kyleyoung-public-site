@@ -21,7 +21,9 @@ export function movePosts(props, to) {
     if (known) return known;
     const next = { ...item };
     copies.set(item, next);
-    const at = Number.isFinite(item.x) && to(item.x, item.z, wired ? standing.get(`${item.x},${item.z}`) ?? { type: 'pole', ...item } : item);
+    // A lamp or a sign on a pole, and the far end of a wire, go wherever that pole goes.
+    const pole = (wired || onPole(item)) && (standing.get(`${item.x},${item.z}`) ?? { type: 'pole', ...item });
+    const at = Number.isFinite(item.x) && to(item.x, item.z, pole || item);
     if (at) [next.x, next.z] = at;
     if (item.prev) next.prev = copy(item.prev, true); // the pole its wire comes from
     return next;
@@ -64,7 +66,7 @@ export function postsOffStreets(course, before) {
   course.changedStreets = changed.map(({ road }) => road);
   streetsBefore.set(course.changedStreets, changed.map(({ old, mapped }) => ({ old, mapped })));
   if (!changed.length) return;
-  // On the other streets only poles step aside: those the photos put within a metre of the paving, or in an alley.
+  // On the other streets only the poles read from photos step aside, those within .9 m of the paving or in an alley.
   course.roads.forEach((road) => {
     if (SMALL.has(road.kind) || !(road.pts?.length > 1) || course.changedStreets.includes(road)) return;
     const xs = road.pts.map(([x]) => x), zs = road.pts.map(([, z]) => z), room = road.width / 2 + 1;
@@ -74,9 +76,9 @@ export function postsOffStreets(course, before) {
   const to = (x, z, item) => {
     const pole = onPole(item);
     for (const { road, moved, still, old, mapped, box: [a, b, c, d] } of changed) {
-      if (x < a || x > c || z < b || z > d || (still && item.type !== 'pole')) continue;
+      if (x < a || x > c || z < b || z > d || (still && item.survey !== 'street-photos')) continue;
       const now = beside(road.pts, x, z), half = road.width / 2, near = road.kind === 'service' ? ALLEY : pole ? POLE : NEAR;
-      if (!now.on || now.d >= half + (still && near === ALLEY ? 0 : pole ? near : .35)) continue;
+      if (!now.on || now.d >= half + (still ? (near === ALLEY ? 0 : .9) : pole ? near : .35)) continue;
       const own = moved ? beside(old, x, z).d - mapped : 0; // it keeps its distance from the edge of a street that moved
       const gaps = [Math.max(near, Math.min(USUAL, own)), ...(near < POLE ? [POLE, .7, .5] : []), near, 2, 2.6];
       for (const [gap, room] of [...gaps.map((gap) => [gap, near - .05]), ...gaps.map((gap) => [gap, .1]), [.15, .1]]) {
