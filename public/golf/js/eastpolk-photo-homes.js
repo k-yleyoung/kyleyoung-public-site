@@ -105,15 +105,16 @@ epSurvey('Polk Street', [786.12, 1340.14], [
   // chimney up the west wall, shed porch across the forward block.
   [397134267, [2482, 2484, 2483], {
     style: epSiding('#efefea', '#7a7c72'),
-    fit: { foundation: epFound(.5) },
-    add: [epPorch(.02, .6, 2.2, 'shed', 3, { postWidth: .15, roofRise: .35, colour: epWhite, postColour: epWhite,
+    fit: { foundation: epFound(.5), parts: sections(1.5522, 244.0, [807.34, 1310.62, 9.4, 14.2, 6.1, 8.6, 'gable', 'd'], [814.17, 1309.5, 4.7, 12.2, 2.8, 3.85, 'shed', 'd', { eaves: [3.85, 2.8] }]), roofOutline: [[802.41, 1303.51], [816.51, 1303.25], [816.74, 1315.65], [812.24, 1315.73], [812.28, 1317.73], [802.68, 1317.91]] },
+    add: [epPorch(0, .66, 2.8, 'shed', 4, { postWidth: .15, roofRise: .35, colour: epWhite, postColour: epWhite,
         roofColour: '#7a7c72', deckColour: '#8c887f' }),
-      epDoor(.3, epWhite, .5), epLamp(.36), epSash(.12, .85, null, .95, 1.25), epSash(.5, .85, null, .95, 1.25),
-      epSash(.82, .85, null, .95, 1.25), epTop(.3, .8, 3.3, 1.1), epVent(.3, 5.8),
-      epStack([801.3, 1309.0], 243.67, 9.7, .7),
-      epDrain(.01), epDrain(.62), epDrain(.99),
-      ...epLights('left', [.4, .75]), ...epLights('right', [.3, .7])],
+      epDoor(.36, epWhite, .5), epLamp(.43), epSash(.13, .85, null, .95, 1.4), epSash(.54, .85, null, .95, 1.4),
+      epSash(.84, .85, null, .95, 1.25), epSash(.15, .85, null, 3.9, 1.35), epSash(.51, .85, null, 3.9, 1.35), epVent(.33, 7.2),
+      epStack([803.58, 1312.69], 243.67, 9.2, .8),
+      epDrain(.01), epDrain(.655), epDrain(.99),
+      ...epLights('left', [.4, .75]), ...epLights('left', [.3, .7], .85, 3.9, 1.35), ...epLights('right', [.3, .7])],
     planting: [epBush(.7, 1.6, 1.1, '#4a6731', 1.0)],
+    outline: [[802.92, 1303.9], [815.91, 1303.66], [816.13, 1315.16], [811.73, 1315.24], [811.77, 1317.24], [803.17, 1317.4]],
   }],
 ]);
 
@@ -176,11 +177,11 @@ epSurvey('Polk Street', [850.65, 1339.37], [
   // the west, forward gable with a shuttered light, timber porch with
   // railing and lattice skirt across the east half.
   [1064554256, [2495, 2497, 2500], {
-    style: epMetal('#cac3ae', '#843e47'),
+    style: epMetal('#cac3ae', '#b08e8d'),
     fit: { foundation: epFound(.4), parts: sections(1.5452, 244.74, [855.74, 1318.91, 14.5, 7.5, 2.8, 4.7], [859.63, 1316.36, 6, 4.8, 4.5, 6.7], [859.81, 1311.7, 6.2, 5.7, 2.5, 4.2, 'gable', 'd'], [856.31, 1319.74, 4.8, 6, 3.1, 5.3, 'gable', 'd', { stepWalls: true }]) },
     add: [epGarage(.2, 3.0, epWhite),
       epPorch(.4, .86, 2.2, 'shed', 3, { railing: true, roofRise: .3, postWidth: .13, colour: '#7a4f38',
-        postColour: epWhite, deckColour: '#7a4f38', roofColour: '#843e47', skirtColour: '#e4e2dc' }),
+        postColour: epWhite, deckColour: '#7a4f38', roofColour: '#b08e8d', skirtColour: '#e4e2dc' }),
       epDoor(.44, '#6a2f35', .5), epLamp(.5), epSash(.6, .9, null, .95, 1.2), epSash(.9, .9, null, .95, 1.2),
       epDrain(.01), epDrain(.99),
       ...epLights('left', [.4, .75]), ...epLights('right', [.3, .7]),
@@ -194,11 +195,11 @@ epSurvey('Polk Street', [861.63, 1338.5], [
   // White cottage under a bright blue standing-seam roof, red brick
   // chimney, timber deck with railed steps and a blue shed hood at the door.
   [56276924, [2500, 2495, 2497], {
-    style: epMetal('#f2f2ee', '#3e6cc0'),
+    style: epMetal('#f2f2ee', '#6d8bb8'),
     fit: { foundation: epFound(.42) },
     add: [epPorch(.46, .98, 2.4, 'none', 0, { railing: true, stepRails: true, colour: '#7a5a3e',
         deckColour: '#7a5a3e', postColour: '#7a5a3e' }),
-      epPorch(.63, .81, 1.0, 'shed', 0, { roofOnly: true, roofRise: .25, colour: epWhite, roofColour: '#3e6cc0' }),
+      epPorch(.63, .81, 1.0, 'shed', 0, { roofOnly: true, roofRise: .25, colour: epWhite, roofColour: '#6d8bb8' }),
       epDoor(.72, epWhite, .5), epSash(.55, .9, null, .95, 1.25), epSash(.88, .8, null, 1.0, 1.15),
       epSash(.14, .8, null, 1.0, 1.15), epStack([872.8, 1316.4], 244.58, 6.1),
       epDrain(.01), epDrain(.99), ...epLights('left', [.3, .7]), ...epLights('right', [.35, .7])],
@@ -229,7 +230,7 @@ epSurvey('Woodward Street', [847.36, 1361.39], [
   // Green metal-clad workshop house under a red standing-seam gable with
   // red-orange trim. Overhead door and side door in the north gable to Polk.
   [281050553, [2502, 2499, 2501], {
-    style: epMetal('#5c7867', '#b4473d', '#c2532f'),
+    style: epMetal('#657574', '#ac7870', '#c2532f'),
     fit: { foundation: epFound(.15) },
     add: [epSash(.88, .9, null, 2.1, .7), epDrain(.01), epDrain(.99),
       epGarage(.56, 2.8, epWhite, 'left'), epDoor(.14, '#b0452f', .9, 'left'),

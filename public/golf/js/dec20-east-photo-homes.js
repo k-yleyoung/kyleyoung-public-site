@@ -49,7 +49,7 @@ e20Survey('Broadway Street', [918.17, 1239.63], [
   // white overhead doors and a lantern either side; the Broadway wall has two
   // black-shuttered windows and a lantern between them (137, 2576, 134).
   [587881334, [137, 2576, 134], {
-    style: { ...e20Steel('#eeeeea', '#3e4246', '#f2f2ee'), form: 'ranch' },
+    style: { ...e20Steel('#eeeeea', '#64666d', '#f2f2ee'), form: 'ranch' },
     fit: e20Base(.12, '#a8a59d'),
     add: [...['front', 'left', 'right', 'back'].map(face => e20Clad(face, 0, 1, 'metal', '#9a3a30', 1.05)),
       e20Overhead(.27, 2.7, 2.4, 'front', '#f1f1ee'), e20Overhead(.71, 2.7, 2.4, 'front', '#f1f1ee'),
@@ -203,10 +203,10 @@ e20Survey('Jackson Street', [897.2, 1739.2], [
   // wood deck with the storm-doored entry and a sash; four sashes along the
   // east wall; concrete drive on the west side (4262, 4258, 4259).
   [111637062, [4262, 4258, 4259], {
-    style: e20Siding('#b4bdc6', '#6b6c6e', '#f2f3f2'),
+    style: e20Siding('#b4bdc6', '#868687', '#f2f3f2'),
     fit: e20Base(.45, '#a4a097'),
     add: [e20Sash(.18, 1.5, null, .9, 1.3), e20Porch(.42, .96, 2.0, 'gable', 2, { roofRise: 1.1, gableSiding: true, colour: '#f2f3f2',
-        postColour: '#5a4636', postWidth: .16, deckColour: '#6d5240', stepAt: .45, roofColour: '#6b6c6e' }),
+        postColour: '#5a4636', postWidth: .16, deckColour: '#6d5240', stepAt: .45, roofColour: '#868687' }),
       e20Door(.6, '#eef0ee', .5), e20Lamp(.69), e20Sash(.84, .85, null, .9, 1.3), e20Vent(.5, 3.6, 'front', .3, .3),
       ...e20Lights('left', [.2, .4, .6, .8], .7, 1.0, 1.1), ...e20Lights('right', [.25, .5, .75], .75, 1.0, 1.1),
       e20Drain(.01), e20Drain(.99)],
@@ -257,7 +257,7 @@ e20Survey('Jackson Street', [930.2, 1735.2], [
   // sash on the Jackson end; an inset porch at the north-east corner under
   // the main roof on white posts with steps and a rail (2775, 2768, 2776).
   [1012434056, [2775, 2768, 2776], {
-    style: e20Siding('#a59d8d', '#5f6061', '#f2f2ee'),
+    style: e20Siding('#9f9e9f', '#5f6061', '#f2f2ee'),
     fit: { ...e20Base(.5, '#9e9a91'), outlineWalls: false, parts: [
       { n: 1, c: [953.3, 1761.75], w: 12.5, d: 5.9, angle: 3.118, type: 'gable', ridgeDir: 3.118, eave: 3.1, ridge: 5.6, datum: 234.939 },
       { n: 1, c: [957.85, 1762.5], w: 11.0, d: 3.3, angle: 3.118, type: 'hip', ridgeDir: 3.118, eave: 2.6, ridge: 4.0, datum: 234.939 }] },
@@ -301,11 +301,11 @@ e20Survey('Webster Street', [898.63, 1640.83], [
   // shed porch roof across the front over a stained-wood deck with rails and
   // steps at the west end; sashes in white trim, one in each gable (4282, 4279).
   [1023012249, [4282, 4279, 2758], {
-    style: { ...e20Siding('#cfc6ae', '#3f6a50', '#f2f2ee'), roofMaterial: 'metal', metalPanelWidth: .42 },
+    style: { ...e20Siding('#cfc6ae', '#929e91', '#f2f2ee'), roofMaterial: 'metal', metalPanelWidth: .42 },
     fit: { ...e20Base(.5, '#a19c92'), parts: [
       { n: 1, c: [893.755, 1623.34], w: 9.5, d: 7.4, angle: -1.537, type: 'gable', ridgeDir: -1.537, eave: 2.75, ridge: 4.57, datum: 238.99 }] },
     add: [e20Porch(.01, .99, 2.2, 'shed', 4, { roofRise: .25, colour: '#7a4f3a', postColour: '#efefea', postWidth: .14,
-        roofColour: '#3f6a50', railing: true, railPattern: 'open', stepAt: .1, deckColour: '#7a4f3a', stepRailColour: '#7a4f3a' }),
+        roofColour: '#929e91', railing: true, railPattern: 'open', stepAt: .1, deckColour: '#7a4f3a', stepRailColour: '#7a4f3a' }),
       e20Sash(.24, .85, null, .9, 1.3), e20Door(.42, '#eef0ee', .5), e20Sash(.62, .85, null, .9, 1.3), e20Sash(.82, .85, null, .9, 1.3),
       e20Sash(.5, .8, null, .9, 1.2, 'left'), e20Sash(.45, .8, null, .9, 1.2, 'right'), e20Drain(.01), e20Drain(.99)],
   }],
@@ -442,7 +442,7 @@ e20Survey('Reynard Street', [973.47, 1952.23], [
   // shed roof over the porch at the south end with white rails and a lattice
   // privacy screen, a big sash, a small bathroom light and the entry (3126).
   [533443682, [3126, 3124], {
-    style: { wall: 'wood', wallColour: '#8a3c31', roofColour: '#c8b48c', trim: '#f2f2ee', roofMaterial: 'metal', metalPanelWidth: .45 },
+    style: { wall: 'wood', wallColour: '#7c554c', roofColour: '#c8b48c', trim: '#f2f2ee', roofMaterial: 'metal', metalPanelWidth: .45 },
     fit: { ...e20Base(.4, '#8f8a80', 'block'), outlineWalls: false, parts: [
       { n: 1, c: [961.3, 1943.9], w: 18.3, d: 5.8, angle: .025, type: 'gable', ridgeDir: .025, eave: 3.0, ridge: 4.0, datum: 232.927 },
       { n: 1, c: [956.1, 1949.2], w: 7.4, d: 4.4, angle: .025, type: 'gable', ridgeDir: 1.596, eave: 2.9, ridge: 3.9, datum: 232.927 },
@@ -473,7 +473,7 @@ e20Survey('Reynard Street', [973.47, 1952.23], [
   // door and concrete steps, a sash beside it, a sash on the north wall; now
   // patched with plywood (3124, 3125, 3127).
   [411212312, [3124, 3125, 3127], {
-    style: e20Siding('#d3cab3', '#55565a', '#f0eee6'),
+    style: e20Siding('#d3cab3', '#767370', '#f0eee6'),
     fit: { ...e20Base(.5, '#a19c92'), parts: [
       { n: 1, c: [988.0, 1942.0], w: 7.8, d: 3.7, angle: 1.602, type: 'gable', ridgeDir: 1.602, eave: 2.9, ridge: 4.5, datum: 233.914 }] },
     add: [e20Door(.3, '#f2f0e8', .5), e20Sash(.7, .9, null, .95, 1.1), e20Clad('front', .5, .99, 'siding', '#e4e2da', .9),

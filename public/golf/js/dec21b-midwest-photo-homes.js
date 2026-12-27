@@ -116,15 +116,15 @@ const homes = [
   // White lap cottage under red-brown shingles: gabled blocks to First Street and to Walnut Street with a porch tucked in the corner
   // between them, a long side wing and an open lean-to carport at its west end (1236, 1234, 1266).
   [722192093, { street: 'First Street', camera: [-44.06, 2343.54], views: [1236, 1234, 1266], storeys: 1,
-    style: siding('#e3e2dc', '#806052', '#eeeeea'),
+    style: siding('#e3e2dc', '#6a5d55', '#eeeeea'),
     fit: { ...base(.35, '#a3a097'), outlineWalls: false, parts: [
       box([-63.1, 2353.8], [-58, 2363.8], 234.689, 2.9, 4.5, 'gable', 'ns'),
       box([-58, 2360.3], [-55.75, 2363.8], 234.689, 2.9, 4.2, 'gable', 'ew', { continuous: true }),
       box([-71.5, 2354.1], [-63.1, 2360.9], 234.689, 2.75, 4.3, 'gable', 'ew')] },
     add: [grid(sash(.25, 1.5, null, .75, 1.5), [2, 1]), vent(.25, 3.2, 'front', .35, .4), sash(.5, .85, null, .85, 1.3), sash(.7, .95, null, .85, 1.35),
       grid(sash(.17, 1.3, null, .8, 1.45, 'left'), [2, 1]), door(.45, '#e9e8e2', .45, 'left'), sash(.72, .85, null, .8, 1.4, 'left'),
-      porch(.36, .985, 2.1, 'shed', 2, { face: 'left', roofRise: .4, postWidth: .13, colour: '#e3e2dc', roofColour: '#806052', deckColour: '#a5a197' }),
-      porch(.06, .69, 3.2, 'shed', 2, { face: 'right', roofRise: .15, postWidth: .1, colour: '#a59d8d', roofColour: '#806052', deckColour: '#b3aea2' })] }],
+      porch(.36, .985, 2.1, 'shed', 2, { face: 'left', roofRise: .4, postWidth: .13, colour: '#e3e2dc', roofColour: '#6a5d55', deckColour: '#a5a197' }),
+      porch(.06, .69, 3.2, 'shed', 2, { face: 'right', roofRise: .15, postWidth: .1, colour: '#a59d8d', roofColour: '#6a5d55', deckColour: '#b3aea2' })] }],
   // White lap house with a silver steel roof edged in dark blue, slate window frames, dark green skirting, a steep gable end to the
   // north, a lower back wing and a dark latticed deck out front (1248).
   [35145713, { street: 'Cherry Street', camera: [52.14, 2360.38], views: [1248], storeys: 1,
@@ -280,7 +280,7 @@ const light = [
   [2067447, { street: 'Second Street', camera: [-14, 2244.73], views: [1312, 1295, 1296],
     parts: [box([22.4, 2258.2], [31.8, 2274.4], 235.383, 3.2, 5.4, 'gable', 'ns'), box([31.8, 2255.8], [36, 2262], 235.383, 2.4, 2.8, 'shed', 'ns')],
     extra: { height: 3.2, ridge: 5.4, poly: [[22.4, 2258.2], [31.8, 2258.2], [31.8, 2255.8], [36, 2255.8], [36, 2262], [31.8, 2262], [31.8, 2274.4], [22.4, 2274.4]] },
-    style: seen('#b9ae96', '#4c7a66', '#4a4138', { chimney: 'brick', ...metal }) }],
+    style: seen('#b9ae96', '#7b9c8f', '#4a4138', { chimney: 'brick', ...metal }) }],
   // Charcoal ribbed steel building with a stepped parapet toward Washington Street (1347).
   [272299831, { street: 'Second Street', camera: [179.26, 2242.35], views: [1347], from: 'house', kind: 'commercial', storeys: 1,
     parts: [box([184.9, 2281.2], [189.2, 2304.2], 237.752, 4.9, 4.9, 'flat', 'ns'), box([189.2, 2281.2], [197.5, 2304.2], 237.752, 3.8, 3.8, 'flat', 'ns')],

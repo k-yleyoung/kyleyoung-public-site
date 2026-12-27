@@ -201,7 +201,8 @@ export class World {
       if (b.id === 924 && b.kind === 'school' && !b.campusExterior &&
           b.name === 'Bishop Hogan Memorial School' && b.poly?.length === 14 &&
           Math.hypot(b.poly[0][0]-403.4, b.poly[0][1]-1181.8) < .05)
-        return { ...b, campusExterior:'bishop hogan' };
+        // The scan's 5.8 m cuts the gym short: two June 2026 pictures from different spots (5626, 2345) put its coping at 7.2 m.
+        return { ...b, height: 7.2, ridge: 7.2, roofParts: b.roofParts?.map(p => p.eave === 5.8 ? { ...p, eave: 7.2, ridge: 7.2 } : p), campusExterior:'bishop hogan' };
       return nightBuilding(clubBuilding(b));
     });
     nightApproaches(this.course);

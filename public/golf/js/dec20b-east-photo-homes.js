@@ -339,12 +339,14 @@ ebSurvey('Broadway Street', [926.62, 1682.81], [
   // sash, a shuttered sash to its left (2762).
   [859298706, [2762], {
     style: ebSiding('#a59d8e', '#4d5054', '#f2f2ee'),
-    fit: ebBase(.5, '#9c988f'),
-    add: [ebPorch(.3, .9, 2.0, 'gable', 3, { roofRise: 1.0, colour: '#f2f2ee', postWidth: .16, roofColour: '#4d5054',
-        railing: true, railPattern: 'open', deckColour: '#8d8a84', stepAt: .7, stepWidth: 1.2 }),
-      ebSash(.14, .75, '#5b2c2a', .9, 1.35), ebSash(.45, .8, null, .9, 1.35), ebDoor(.7, '#efeee8', .5),
+    fit: { ...ebBase(.5, '#9c988f'), parts: sections(3.1342, 235.26, [967.14, 1694.91, 8.8, 10.6, 2.95, 4.6, 'gable', 'd'], [975.25, 1695.95, 6.6, 6.2, 2.85, 3.6, 'gable', 'd'], [960.7, 1695.76, 7.2, 3.1, 3, 3.75, 'gable', 'd']), roofOutline: [[978.42, 1692.53], [978.47, 1699.33], [959.07, 1699.47], [959.02, 1692.07], [961.62, 1692.05], [961.61, 1690.45], [972.51, 1690.37], [972.52, 1692.57]] },
+    add: [ebPorch(.16, 1, 2.6, 'main', 3, { surveyedSupports: true, eave: 2.85, datum: 235.26, colour: '#f2f2ee', postWidth: .24, postColour: '#f2f2ee', roofColour: '#4d5054',
+        railing: true, railPattern: 'open', deckColour: '#8d8a84', stepAt: .56, stepWidth: 1.2 }),
+      ebSash(.085, .7, '#5b2c2a', .9, 1.35), ebSash(.3, .9, null, .9, 1.35), ebDoor(.47, '#efeee8', .5), ebSash(.72, .9, '#5b2c2a', .9, 1.35),
+      { kind: 'gable-vent', face: 'front', u: .5, y: 3.8, w: .5, h: .4 },
       ...ebLights('left', [.2, .45, .7], .75, .9, 1.3), ...ebLights('right', [.2, .45, .7], .75, .9, 1.3),
       ebDrain(.01), ebDrain(.99)],
+    outline: [[977.93, 1692.93], [977.97, 1698.83], [962.17, 1698.95], [962.11, 1690.95], [972.01, 1690.87], [972.03, 1692.97]],
   }],
 ]);
 

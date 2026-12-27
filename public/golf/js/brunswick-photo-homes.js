@@ -176,7 +176,7 @@ survey(971743020, [745.81,2236.41], [3042,3039,3046], {
 // a louvre directly above the central window group. The front faces Second.
 survey(141086217, [716.1,2236.95], [3045,3046], {
   front: Math.PI,
-  style: { wall:'wood', wallColour:olive, roofMaterial:'metal', roofColour:'#985c52',
+  style: { wall:'wood', wallColour:olive, roofMaterial:'metal', roofColour:'#936e6b',
     metalPanelWidth:.39, trim:'#5c4b3a', roof:'hip' },
   fit:base(.41,232.65),
   add:[drain(.022), drain(.981), { ...picture(.466,2.12,.67,1.39), frame:cream },
