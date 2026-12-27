@@ -81,7 +81,7 @@ scwSurvey('Cowgill Street', [-102.19, 2999.8], [
 // a shuttered double window; two sashes on the north wall.
 scwSurvey('Cowgill Street', [-102.09, 3070.41], [
   [629830434, [1434, 1436, 1438], {
-    style: scwHouse('#a9b5c3', '#77797b'),
+    style: scwHouse('#a9b5c3', '#969592'),
     fit: { ...scwBase('block', '#e3e3dd', .45), parts: sections(-0.0098, 231.36, [-125.98, 3100.11, 10.1, 10.6, 2.9, 5.1], [-126.11, 3092.46, 5.4, 8.7, 2.7, 4.6], [-132.98, 3100.18, 10.1, 4, 2.5, 3.4, 'shed', 'w', { eaves: [2.5, 3.3] }]) },
     add: [scwSash(.15, .7, scwWhite, .85, 1.25), scwDoor(.33, scwWhite, .9),
       scwPorch(.265, .395, 1.15, 'none', 0, { stepRails: true, stepRailColour: '#2a2a2a', concreteColour: '#a8a69f' }),
@@ -102,7 +102,7 @@ scwSurvey('Cowgill Street', [-102.09, 3070.41], [
 // on the south wall, gravel two-track to the carport.
 scwSurvey('Cowgill Street', [-100.98, 3131.14], [
   [41145241, [1438, 1436], {
-    style: scwHouse('#c9cdca', '#6f6d6a'),
+    style: scwHouse('#c9cdca', '#868481'),
     fit: { ...scwBase('block', '#a7a59d', .4), parts: [
       scwRoof({ c: [-125.8, 3115], w: 13, d: 11.3, angle: 1.59, eave: 2.8, ridge: 5, type: 'gable', ridgeDir: 1.59, datum: 231.075 }),
       scwRoof({ c: [-118.3, 3117.1], w: 7.6, d: 2.5, angle: .019, eave: 2.45, ridge: 3.35, type: 'hip', ridgeDir: .019, datum: 231.075 }),
@@ -149,15 +149,15 @@ scwSurvey('Cowgill Street', [-100.67, 3171.64], [
 // sashes along the north wall.
 scwSurvey('Cowgill Street', [-100.74, 3201.97], [
   [254914622, [1449, 1447, 1452], {
-    style: scwHouse('#efe5c3', '#8a6a52'),
+    style: scwHouse('#efe5c3', '#9b8170'),
     fit: { ...scwBase('block', '#e8e4d6', .6),
       parts: [scwRoof({ n: 397, c: [-82.4, 3211], w: 15.3, d: 13, angle: 1.569, eave: 3.4, ridge: 6.4, type: 'hip', ridgeDir: 1.569, datum: 229.532 }),
         scwGable({ c: [-86.9, 3211], w: 6.3, d: 13, angle: 1.569, eave: 3.4, ridge: 6.4, datum: 229.532 })] },
     add: [scwPorch(.02, .7, 2.3, 'shed', 4, { postWidth: .26, roofRise: .55, colour: scwWhite, postColour: scwWhite,
-        roofColour: '#8a6a52', deckColour: '#b9b4a8', railing: true, solidRail: true, skirt: 'lattice',
+        roofColour: '#9b8170', deckColour: '#b9b4a8', railing: true, solidRail: true, skirt: 'lattice',
         skirtColour: scwWhite, stepAt: .58, stepRails: true, stepRailColour: '#2a2a2a' }),
       scwPorch(.715, .985, 3.6, 'shed', 2, { postWidth: .26, roofRise: .9, colour: scwWhite, postColour: scwWhite,
-        roofColour: '#8a6a52', deckColour: '#b9b4a8', railing: true, solidRail: true, skirt: 'lattice', skirtColour: scwWhite }),
+        roofColour: '#9b8170', deckColour: '#b9b4a8', railing: true, solidRail: true, skirt: 'lattice', skirtColour: scwWhite }),
       scwSash(.18, .9, null, .95, 1.3), scwDoor(.45, scwWhite, .5), scwSash(.62, 1.1, null, .95, 1.3),
       scwSash(.9, .8, null, .95, 1.25), scwVent(.45, 4.1, 'front', .45, .6), scwDrain(.01), scwDrain(.99),
       ...scwLights('left', [.18, .34, .5, .7], .6, .95, 1.35)],
@@ -258,7 +258,7 @@ scwSurvey('Samuel Street', [-202.27, 3338.66], [
 // over a lattice skirt. Red metal carport in front is a separate structure.
 scwSurvey('Samuel Street', [-202.21, 3308.45], [
   [278285937, [1554, 1558, 376], {
-    style: { ...scwHouse('#8c6a4f', '#6f5646', '#c8b08f'), wall: 'wood' },
+    style: { ...scwHouse('#8c6a4f', '#a08373', '#c8b08f'), wall: 'wood' },
     fit: { ...scwBase('block', '#7d6a58', .25), parts: [
       scwRoof({ c: [-226.15, 3286.4], w: 15.2, d: 13.9, angle: -.028, type: 'gable', ridgeDir: -.028, eave: 2.9, ridge: 5.3, datum: 224.56 }),
       scwRoof({ c: [-219.6, 3283.45], w: 4.6, d: 10.3, angle: 1.543, type: 'gable', ridgeDir: 1.543, eave: 2.5, ridge: 4.1, datum: 224.56 })] },
@@ -352,7 +352,7 @@ scwSurvey('Samuel Street', [-202.37, 3135.33], [
 // rails and skirt under a grey shed roof, sashes and the door behind.
 scwSurvey('Samuel Street', [-202.37, 3135.33], [
   [558215682, [1589, 1590], {
-    style: scwHouse('#c4c7c6', '#6a6a6a'),
+    style: scwHouse('#aca59b', '#6a6a6a'),
     fit: scwBase('block', '#a8a69f', .55),
     add: [scwPorch(.01, .99, 2.4, 'shed', 5, { railing: true, colour: '#6b3f2a', postColour: '#6b3f2a', deckColour: '#6b3f2a',
         skirtColour: '#6b3f2a', roofColour: '#6a6a6a', roofRise: .45, stepAt: .55 }),
@@ -379,7 +379,7 @@ scwSurvey('Samuel Street', [-200.53, 3105.26], [
 // with timber steps and rails.
 scwSurvey('Samuel Street', [-201.25, 3074.33], [
   [26833866, [1593, 1594], {
-    style: scwHouse('#c9ccce', '#7b7d7f'),
+    style: scwHouse('#aba79c', '#7b7d7f'),
     fit: scwBase('block', '#8f8d88', .6),
     add: [scwDoor(.51, scwWhite, .9), scwSash(.75, .9, null, .95, 1.15),
       scwPorch(.42, .6, 1.6, 'gable', 2, { roofRise: 1.0, gableMaterial: 'wood', gableColour: '#b8916a', gableFill: true, colour: '#6b4a33',
@@ -434,7 +434,7 @@ scwSurvey('2nd Street', [-264.7, 2252.47], [
 // a window air conditioner in the south gable wall, white corner trim.
 scwSurvey('2nd Street', [-131.85, 2248.14], [
   [1042705260, [1190], {
-    style: { ...scwMetalRoof('#d8c59c', '#ecedea'), roof: 'gable' },
+    style: { ...scwMetalRoof('#d8c59c', '#cdc1a6'), roof: 'gable' },
     fit: { ...scwBase('concrete', '#b7b2a6', .2),
       parts: [scwGable({ c: [-118.57, 2212.78], w: 14.251, d: 8.251, angle: .012, eave: 2.49, ridge: 3.68, datum: 229.86 })] },
     add: [scwDoor(.58, '#f1f1ec', .3), scwSash(.77, .55, null, .95, 1.05), scwDrain(.99),

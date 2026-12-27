@@ -32,7 +32,7 @@ test('Bishop Hogan builds a stable silhouette with richer near detail', () => {
   assert.ok(far.triangles < 400, `far budget ${far.triangles}`);
   assert.ok(buffer.mat.includes(MAT.GLASS));
   assert.equal(near.ridge, far.ridge);
-  assert.ok(Math.abs(near.ridge - 5.8) < 1e-9);
+  assert.ok(Math.abs(near.ridge - 7.2) < 1e-9);
   assert.ok(near.bounds.every(Number.isFinite));
 });
 

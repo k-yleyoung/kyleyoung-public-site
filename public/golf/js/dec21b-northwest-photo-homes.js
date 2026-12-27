@@ -167,8 +167,6 @@ const light = [
   [920, seen('Edgewood Dr', [-716.31, 1195.55], [672, 675], { ...siding('#ecece7', '#8f867c'), ...bare, frontGable: true })],
 
   // ---- Spring Hill Road
-  // Small tan building with a white door.
-  [760, seen('Spring Hill Rd', [-483.86, 910.2], [422], { ...siding('#d9c5a0', '#8b7f70'), garage: { type: 'none', colour: '#f0efe9' } })],
   // Grey-green steel shed with dark green trim, pale overhead door and one small window toward the road.
   [73558151, seen('Spring Hill Rd', [-483.86, 910.2], [421, 422], { wall: 'metal', wallColour: '#9aa49d', roofColour: '#58625c', trim: '#3d4642', roofMaterial: 'metal',
     garage: { type: 'none', colour: '#b4bdb2' } }, { kind: 'garage', from: 'shed', extra: { front: .716, fit: { features: [overhead(.3, 2.4, 2.05, 'front', '#b4bdb2'), { ...sash(.76, .7, null, 1, .7), panes: [2, 1] }] } } })],

@@ -410,6 +410,11 @@ export function townAction(t, cash, action) {
     bump(t.tally, type === 'flight-log' ? 'flights' : 'escapes');
     return result('logged');
   }
+  if (type === 'sprinted') { // stamina.js, hundreds of metres
+    const n = Number.isInteger(action.n) ? Math.max(0, Math.min(20, action.n)) : 0;
+    bump(t.tally, 'sprints', n);
+    return result(n ? 'logged' : 'unavailable');
+  }
   if (type === 'day-open' || type === 'day-claim') return todayAction(t, action, MAX_CASH - cash);
   if (type === 'roadside-assist') return recordRoadsideAssist(t.roadside, id, MAX_CASH - cash);
   if (type === 'goal-reward' || type === 'landmark-found' || type === 'goal-track') return goalAction(t.goals, action, MAX_CASH - cash);
