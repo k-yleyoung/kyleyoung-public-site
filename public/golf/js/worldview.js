@@ -337,7 +337,11 @@ export function mergeFit(base, over) {
  * @param {{world, scene: THREE.Scene, renderer: THREE.WebGLRenderer, camera?: THREE.Camera, quality: object|string, dataUrl: string, onProgress?: (f: number) => void}} options
  */
 export async function createWorldView({ world, scene, renderer, camera = null, quality, dataUrl, onProgress }) {
-  const pause = breather();
+  const rest = breather();
+  let done = 0, stepsDone = 0, layerCount = 1;
+  // Half of the bar is the pictures, half the building, which goes on for seconds on a phone after the last picture.
+  const report = () => onProgress?.(.5 * done / layerCount + .5 * (1 - .85 ** stepsDone));
+  const pause = () => { stepsDone++; report(); return rest(); };
   const q = typeof quality === 'string' ? QUALITY[quality] ?? QUALITY.medium : quality ?? QUALITY.medium;
   speciesKit((q.terrainDetail ?? 1) < 1); // main.js has asked for the trees' pictures already, unless its import failed
   const files = [['aerial', 'aerial.jpg', { srgb: true }], ['shade', 'shade.jpg', {}], ['m0', 'masks0.png', {}], ['m1', 'masks1.png', {}], ['m2', 'masks2.png', {}]];
@@ -366,10 +370,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     ...files.map(([, file, opts]) => loadAtlasTexture(dataUrl, world, file, opts)),
     coverPromise, scenicPromise, finishPromise, lawnPromise, edgePromise, golfPromise,
   ];
-  let done = 0;
+  layerCount = layers.length;
   const loading = Promise.all(layers.map(async layer => {
     const texture = await layer;
-    onProgress?.(++done / (layers.length + 2));
+    done++;
+    report();
     return texture;
   }));
   // Build the two normal maps and the paving tile while the browser fetches the imagery.
