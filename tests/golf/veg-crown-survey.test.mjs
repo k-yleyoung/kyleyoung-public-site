@@ -6,6 +6,7 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { crownStart, residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
 import { CROWN_REACH, MEASURED_REACH, ROADSIDE_UNKNOWN, SURVEYED_POLES, WALL_RETURNS, WOODS_GAPS, trueCrowns } from '../../public/golf/js/veg-crown-survey.js';
+import { treeHome } from '../../public/golf/js/tree-steps.js';
 
 const { leafAlbedo, woodsGrid } = await import('../../public/golf/js/veg-trees.js');
 const { Color } = await import('three');
@@ -16,7 +17,8 @@ CROWN_REACH.floor = 0;
 const before = await city();
 CROWN_REACH.floor = floor;
 const after = await city();
-const list = w => Array.from({ length: w.trees.length / 5 }, (_, i) => ({ id: w.treeSourceIds[i], row: [...w.trees.subarray(i * 5, i * 5 + 5)] }));
+// A trunk that a street's real line runs over steps back on to the verge (roadside-posts.js); it counts here where the survey has it.
+const list = w => { const home = treeHome(w.course); return Array.from({ length: w.trees.length / 5 }, (_, i) => { const [x, z, ...rest] = w.trees.subarray(i * 5, i * 5 + 5); return { id: w.treeSourceIds[i], row: [...home(x, z), ...rest] }; }); };
 const old = list(before), now = list(after), at = (rows, step) => new Set(Array.from({ length: rows.length / step }, (_, i) => rows[i * step] + ',' + rows[i * step + 1]));
 const spot = ({ row: [x, z] }) => Math.floor(x) + ',' + Math.floor(z);
 const poles = at(SURVEYED_POLES, 2), profile = residentialCrownLookup(after.course);

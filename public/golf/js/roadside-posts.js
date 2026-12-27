@@ -121,15 +121,9 @@ export function treesOffStreets(world) {
   world.course.steppedTrees = stepped;
 }
 
-/** The drive with its street end at x, z, `by` of its first piece further out; between its old points it keeps its shape. */
-function longer(drive, x, z, by) {
-  const [first, second] = drive.widths ?? [], more = Math.max(-.6, Math.min(.6, (first - second) * by));
-  return { ...drive, path: [[x, z], ...drive.path.slice(1)], ...(Number.isFinite(more) ? { widths: [first + more, ...drive.widths.slice(1)] } : {}) };
-}
-
 /**
- * Drives, and front walks that ran to the street itself, were measured to its old edge: they go on to the new one, or stop
- * at it. Along the streets that stayed, a drive that ends a step short of the paving is taken up to it as well.
+ * Drives, and front walks that ran to the street itself, were measured to its old edge: they go on to the new one. Along
+ * the streets that stayed, a drive that ends a step short of the paving is taken up to it as well.
  */
 export function drivesToStreets(course) {
   const streets = streetsNear(course);
@@ -144,13 +138,13 @@ export function drivesToStreets(course) {
       if (x < x0 || x > x1 || z < z0 || z > z1) continue;
       if (walk && !(before && Math.abs(beside(before.old, x, z).d - before.mapped) < .6)) continue; // it ends at the public walk
       const now = beside(pts, x, z), gap = now.d - half, towards = -(u * now.nx + v * now.nz);
-      if (!now.on || Math.abs(gap) < .1 || gap > 1.8 || gap < -2.5 || towards < .6) continue;
-      const step = (gap + .05) / towards; // (a drive's first piece keeps half a metre)
-      if (length + step > .5) return longer(drive, x + u * step, z + v * step, step / length);
+      if (!now.on || gap < .1 || gap > 1.8 || towards < .6) continue;
+      const step = (gap + .05) / towards;
+      return { ...drive, path: [[x + u * step, z + v * step], ...drive.path.slice(1)] };
     }
     const short = walk ? 0 : edge([x, z]);
     if (short > .3 && short < 1.8) for (let step = short; step < short / .6; step += .05) {
-      if (edge([x + u * step, z + v * step]) <= 0) return longer(drive, x + u * (step + .05), z + v * (step + .05), (step + .05) / length);
+      if (edge([x + u * step, z + v * step]) <= 0) return { ...drive, path: [[x + u * (step + .05), z + v * (step + .05)], ...drive.path.slice(1)] };
     }
     return drive;
   };

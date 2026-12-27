@@ -220,7 +220,7 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   for (const k of listed) rows.delete(k);
   for (let i=0;i<world.trees.length;i+=5) {
     const t = world.trees.subarray(i,i+5);
-    if (!rows.delete(t[0]+','+t[1])) continue;
+    if (!rows.delete(at(i))) continue;
     const crown = lookup(...t);
     assert.ok(crown && crown.major>=crown.minor && crown.minor>0 && crown.base<t[2]);
     assert.equal(lookup(t[0],t[1],t[2]+1,t[3],t[4]),null);

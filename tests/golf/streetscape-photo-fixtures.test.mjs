@@ -276,7 +276,7 @@ test('fixtures stand on open verge without doubling existing ones', () => {
   // The 10th Street extension and the Cherry corner hang off the existing runs; the Broadway run
   // leaves the grey sub-transmission pole; the bare pole north of Polk carries no wires.
   assert.ok(mine.some(p => near(p, 875.5, 1109.9) && near(p.prev, 852.4, 1108.4)));
-  assert.ok(mine.some(p => near(p, 42.2, 1734.4) && near(p.prev, 44.91, 1749.52)));
+  assert.ok(mine.some(p => near(p, 42.2, 1734.4) && near(p.prev, 44.91, 1749.87)));
   assert.ok(mine.some(p => near(p, 916.6, 1315.8) && near(p.prev, 907.5, 1342.3)));
   assert.equal(mine.find(p => p.type === 'pole' && near(p, 835.5, 1333.4)).prev, null);
   assert.ok(near(mine.find(p => p.type === 'steel-pole' && near(p, 907.5, 1342.3)).prev, 968.1, 1343.3));

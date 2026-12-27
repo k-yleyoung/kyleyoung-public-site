@@ -38,7 +38,9 @@ test('each row names a photo and stands on its own spot', () => {
 test('poles, signs, hydrants and boxes stand on open verge, clear of road, walk, drive, wall and trunk', () => {
   for (const i of [...poles, ...small]) {
     if (i.type === 'light' && i.mount === 'pole') continue;
-    assert.equal(world.streetSurfaceAt(i.x, i.z), SURFACE.ROUGH, where(i));
+    // Downtown the walk runs from the kerb to the walls: a lamp, stop sign or hydrant may stand on it, a pole not.
+    const walk = i.type !== 'pole' && i.x > 140 && i.x < 350 && i.z > 1620 && i.z < 1770;
+    assert.ok(world.streetSurfaceAt(i.x, i.z) === SURFACE.ROUGH || (walk && world.streetSurfaceAt(i.x, i.z) === SURFACE.PATH), where(i));
     assert.ok(!world.buildingAt(i.x, i.z), where(i));
     assert.equal(world.treesNear(i.x, i.z, i.type === 'pole' ? .9 : .5).length, 0, where(i));
     const hit = nearest(i.x, i.z, 16);
