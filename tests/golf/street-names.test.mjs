@@ -85,3 +85,10 @@ test('busy downtown tiles retain every label past 32 faces while sharing ink', (
     mesh.material.dispose();
   }
 });
+
+test('no pole, lamp, hydrant or sign stands on a carriageway', () => {
+  const posts = new Set(['pole', 'steel-pole', 'light', 'hydrant', 'road-sign', 'stop-fixture', 'mailbox', 'stop']);
+  const inRoad = items.filter(i => posts.has(i.type) && i.form !== 'lot' && world.streetSurfaceAt(i.x, i.z) === SURFACE.ROAD);
+  assert.ok(items.filter(i => i.type === 'stop').length > 150);
+  assert.deepEqual(inRoad.map(i => [i.type, i.x, i.z]), []);
+});

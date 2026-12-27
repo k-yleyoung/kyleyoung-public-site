@@ -66,7 +66,7 @@ export function postsOffStreets(course, before) {
   course.changedStreets = changed.map(({ road }) => road);
   streetsBefore.set(course.changedStreets, changed.map(({ old, mapped }) => ({ old, mapped })));
   if (!changed.length) return;
-  // On the other streets only the poles read from photos step aside, those within .9 m of the paving or in an alley.
+  // On the other streets only what stands in the roadway steps aside, and poles read from photos within .9 m of the paving.
   course.roads.forEach((road) => {
     if (SMALL.has(road.kind) || !(road.pts?.length > 1) || course.changedStreets.includes(road)) return;
     const xs = road.pts.map(([x]) => x), zs = road.pts.map(([, z]) => z), room = road.width / 2 + 1;
@@ -76,9 +76,9 @@ export function postsOffStreets(course, before) {
   const to = (x, z, item) => {
     const pole = onPole(item);
     for (const { road, moved, still, old, mapped, box: [a, b, c, d] } of changed) {
-      if (x < a || x > c || z < b || z > d || (still && item.survey !== 'street-photos')) continue;
+      if (x < a || x > c || z < b || z > d ) continue;
       const now = beside(road.pts, x, z), half = road.width / 2, near = road.kind === 'service' ? ALLEY : pole ? POLE : NEAR;
-      if (!now.on || now.d >= half + (still ? (near === ALLEY ? 0 : .9) : pole ? near : .35)) continue;
+      if (!now.on || now.d >= half + (still ? (near === ALLEY || item.survey !== 'street-photos' ? 0 : .9) : pole ? near : .35)) continue;
       const own = moved ? beside(old, x, z).d - mapped : 0; // it keeps its distance from the edge of a street that moved
       const gaps = [Math.max(near, Math.min(USUAL, own)), ...(near < POLE ? [POLE, .7, .5] : []), near, 2, 2.6];
       for (const [gap, room] of [...gaps.map((gap) => [gap, near - .05]), ...gaps.map((gap) => [gap, .1]), [.15, .1]]) {

@@ -141,6 +141,36 @@ function endpointArms(roads) {
   return arms;
 }
 
+/**
+ * Where a stop sign stands: at [x, z], or if a street that bends or joins there runs over that place, further back along
+ * the verge of its own street, up to 12 m, and at most 2 m further out.
+ */
+function offCarriageways([x, z], road, end, back, verge, arms) {
+  const free = (px, pz) => arms.every(({ road: { pts, width } }) => {
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1], dx = pts[i][0] - ax, dz = pts[i][1] - az;
+      const u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(px - ax - dx * u, pz - az - dz * u) < width / 2 + .3) return false;
+    }
+    return true;
+  });
+  if (free(x, z)) return { x, z };
+  const pts = end ? [...road.pts].reverse() : road.pts;
+  for (const out of [verge, verge + 1, verge + 2, -verge]) for (let more = 0; more <= 12; more += 1) { // on the left only where a ramp has no room
+    let left = back + more, i = 1, length = 0;
+    for (; i < pts.length; i++) {
+      length = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      if (left <= length) break;
+      left -= length;
+    }
+    if (i === pts.length) break;
+    const dx = (pts[i][0] - pts[i - 1][0]) / length, dz = (pts[i][1] - pts[i - 1][1]) / length;
+    const px = pts[i - 1][0] + dx * left + dz * out, pz = pts[i - 1][1] + dz * left - dx * out;
+    if (free(px, pz)) return { x: px, z: pz };
+  }
+  return { x, z };
+}
+
 /** The same roadside stops feed both the street mesh and the approaching drivers. */
 export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(course))) {
   const signalSet = new Set(course.signals ?? []);
@@ -152,7 +182,7 @@ export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(cou
     const priority = Math.max(...arms.map(({ road }) => RANK[road.kind] ?? 1));
     const back = Math.max(...arms.map(({ road }) => Math.max(road.width / 2, road.verge ?? 0))) + 2.5; // `verge`: a turning lane beside the street
     for (const { road, end, length, dir: [dx, dz] } of arms) {
-      if ((RANK[road.kind] ?? 1) >= priority || length < back + 2) continue;
+      if ((RANK[road.kind] ?? 1) >= priority || length < back + 2 || (road.oneway && !end)) continue; // nobody arrives on a one-way street that starts here
       // An on-ramp slides into the highway beside it: drivers merge there, nobody stops (traffic.js _buildMerges).
       if (road.oneway && /_link$/.test(road.kind) && arms.some(({ road: r, dir: [ex, ez] }) => r !== road
         && (RANK[r.kind] ?? 1) >= priority && ex * dx + ez * dz > 0.93)) continue;
@@ -160,7 +190,7 @@ export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(cou
       // The driver arrives along [-dx, -dz]; the sign stands on the driver's right-hand verge
       // (MUTCD 2A.16), as in the photos (10th & Broadway 2665/2676, Samuel & South 1600).
       signs.push({ segment: segmentOf.get(road), dir: end ? 1 : -1, junction,
-        x: jx + dx * back + dz * verge, z: jz + dz * back - dx * verge, heading: Math.atan2(dx, -dz) });
+        ...offCarriageways([jx + dx * back + dz * verge, jz + dz * back - dx * verge], road, end, back, verge, [...arms, ...(byJunction.get(end ? road.a : road.b) ?? [])]), heading: Math.atan2(dx, -dz) });
     }
   }
   return signs;
