@@ -132,6 +132,18 @@ export function blastHits(kind, at, world, targets) {
   return [...best.values()];
 }
 
+/**
+ * Is there a no-combat zone (school grounds) at a point or within `reach` metres of it? Nothing goes off there: a
+ * grenade that lands so is a dud, and no gas is thrown or let out where it would drift in.
+ */
+export function zoneWithin(world, x, z, reach = 0) {
+  if (noCombatZoneAt(world, x, z)) return true;
+  for (let r = reach; r > 0.5; r -= 3) {
+    for (let k = 0; k < 12; k++) if (noCombatZoneAt(world, x + Math.sin(k * Math.PI / 6) * r, z - Math.cos(k * Math.PI / 6) * r)) return true;
+  }
+  return false;
+}
+
 /** A tear-gas cloud released at a point: it grows over GRENADE.gasRise seconds, lasts `lasts`, then thins. */
 export function newCloud(at, kind = 'gas', id = 0) {
   const w = WEAPONS[kind];

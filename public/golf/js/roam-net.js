@@ -11,6 +11,9 @@ import { canFight, noCombatZoneAt, WEAPONS } from './combat.js';
 import { poseClass, carrySlot, carriedBy, crouchedBy, lowSlot } from './roam-combat.js';
 import { easeCrouch } from './foot-moves.js';
 import { PUNCH_SECONDS } from './street-encounters.js';
+import { guardOf, heavyFrom, relayDamage } from './combat-duel.js';
+import { FIST_BLOWS, punchPhase } from './combat-melee.js';
+import { bodyHeight } from './avatar.js';
 import { roundLength } from './rules.js';
 import { cleanGolfPose } from './clubs.js';
 import { courseId, golfCourse, teeSet, COUNTRY_CLUB, GREEN_HILLS_COURSE } from './golf-courses.js';
@@ -31,6 +34,7 @@ export const NET = Object.freeze({
   drawMetres: 450, // nobody makes out a person further away than this
 });
 
+const LOW_HEIGHT = bodyHeight({ crouch: 1 });
 const MARGIN = 50;
 const TAU = Math.PI * 2;
 const CART_COLOUR = 0xf1f0ea;
@@ -756,6 +760,8 @@ export class RoamNet {
       else this.roam.hud?.toast?.('The pedestrian got away');
     } else if (msg.k === 'fire') {
       this.receiveFire(msg, r);
+    } else if (msg.k === 'blow' || msg.k === 'guard' || msg.k === 'parry') {
+      this.roam.duel?.receive(msg, r); // a heavy blow coming, a guard going up, a blow turned aside (combat-duel.js)
     } else if (msg.k === 'in-fire' || msg.k === 'in-blow' || msg.k === 'in-pos') {
       this.roam.emit?.('remote-interior', { msg, remote: r }); // a player inside a building: shots, blows, where they stand (interior-fray.js checks it)
     } else if (msg.k === 'pz') {
@@ -808,8 +814,9 @@ export class RoamNet {
       || !canFight(roam.world, [shooter.x, shooter.z]) || !canFight(roam.world, [msg.origin[0], msg.origin[2]])) return;
     if (!roam.receiveShot?.(msg)) return;
     remote.weapon = msg.weapon;
-    if (WEAPONS[msg.weapon]?.melee && msg.weapon !== 'fist') remote.swingAt = roam.time; // a bat, knife or bar swing to draw
-    if (msg.weapon === 'fist') {
+    const heavy = !!WEAPONS[msg.weapon]?.melee && heavyFrom(remote, roam.time); // the blow announced before: its arm is already moving
+    if (WEAPONS[msg.weapon]?.melee && msg.weapon !== 'fist' && !heavy) remote.swingAt = roam.time; // a bat, knife or bar swing to draw
+    if (msg.weapon === 'fist' && !heavy) {
       if (roam.time - (remote.punchAt ?? -Infinity) > 1.25) remote.guardAt = roam.time;
       remote.leftHand = roam.time - (remote.punchAt ?? -Infinity) < 0.88 && !remote.leftHand;
       remote.punchAt = roam.time;
@@ -817,10 +824,10 @@ export class RoamNet {
     for (const row of msg.hits) {
       if (!Array.isArray(row) || row.length !== 5) continue;
       const [kind, id, damage, pellets, point] = row;
-      const hit = { kind, id, damage, pellets, point, shooter, weapon: msg.weapon, from: msg.origin };
+      const hit = { kind, id, damage, pellets, point, shooter, weapon: msg.weapon, from: msg.origin, heavy };
       if (kind === 'player' && id === this.me) roam.receiveHit?.(hit);
       if (kind === 'vehicle' && roam.player.mode === 'vehicle' && roam.player.vehicleId === id) roam.receiveVehicleHit?.(hit);
-      else if (kind !== 'player' && this.isHost) roam.applyHit?.(hit);
+      else if (kind !== 'player' && this.isHost) roam.applyHit?.(hit, remote.id);
     }
   }
 
@@ -892,7 +899,7 @@ export class RoamNet {
   onFire(e) {
     if (!this.online || e.interior != null) return; // shots inside an interior stay in that interior
     this.syncPosition();
-    const rows = e.hits.map((h) => [h.kind, h.id, Math.floor(h.damage * 1000) / 1000, h.pellets, h.point.map(mrad)]);
+    const rows = e.hits.map((h) => [h.kind, h.id, Math.floor(relayDamage(h, this.remote.get(h.id)) * 1000) / 1000, h.pellets, h.point.map(mrad)]);
     this.sendLiveEv({ k: 'fire', weapon: e.weapon, origin: e.origin.map(mrad), dir: e.dir.map((v) => Math.round(v * 1e5) / 1e5), hits: rows });
   }
 
@@ -1026,7 +1033,7 @@ export class RoamNet {
           bodies.push(body);
         }
         const t = place(r.target ??= { id: r.id, kind: 'player', r: 0.36 }, d.x, d.y, d.z, d.heading);
-        t.h = m === 2 ? 0.8 : 1.8;
+        t.h = m === 2 ? 0.8 : r.low ? LOW_HEIGHT : 1.8;
         t.protected = protectedPlayer;
         targets.push(t);
       }
@@ -1254,10 +1261,12 @@ export class RoamNet {
           who.crouch = easeCrouch(r, r.low && standing, t);
           who.lowSeat = undefined;
           who.t = t + r.seat * 0.41;
-          who.guard = standing && !weapon && r.punchAt != null ? clamp((t - (r.guardAt ?? t)) / .12, 0, 1)
-            * clamp((1.35 - (t - r.punchAt)) / .45, 0, 1) : 0;
+          who.guard = standing && !weapon ? Math.max(r.carry ? 0 : guardOf(r, t), r.punchAt != null ? clamp((t - (r.guardAt ?? t)) / .12, 0, 1)
+            * clamp((1.35 - (t - r.punchAt)) / .45, 0, 1) : 0) : 0;
           who.leftHand = r.leftHand;
-          who.punch = standing ? (t - (r.punchAt ?? -Infinity)) / PUNCH_SECONDS : 1;
+          const big = r.blowAt != null && r.blowAt === r.punchAt; // the heavy blow, from its wind-up
+          who.punch = !standing ? 1 : big ? punchPhase('haymaker', (t - r.punchAt) / FIST_BLOWS.haymaker.length) : (t - (r.punchAt ?? -Infinity)) / PUNCH_SECONDS;
+          who.blow = big ? 'haymaker' : undefined;
           who.weapon = weapon ?? (standing ? r.carry ?? null : null);
           who.reloadProgress = reloadProgress;
           who.ringPose = !weapon && standing && r.carry ? roam.arms?.remotePose?.(r) : undefined;
