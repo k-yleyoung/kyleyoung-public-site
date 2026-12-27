@@ -520,7 +520,7 @@ const WHY_PAUSE = 1;
 const WHY_KERB = 2;
 const WHY_CROSS = 3;
 const WHY_GETUP = 4;
-const WHY_STAGGER = 5; // existing three-bit stand reason, including on the wire
+export const WHY_STAGGER = 5; // existing three-bit stand reason, including on the wire
 const WHY_CHAT = 6;
 const WHY_BROWSE = 7;
 export const STAGGER_SECONDS = 0.57;
@@ -538,6 +538,10 @@ const REACT_COWER = 1;
 const REACT_CALL = 2;
 const REACT_GAWK = 3;
 const REACT_DODGE = 3;
+/** `leads` entry of people with a part in a street event: they do as their cue says (place). */
+const ON_CUE = { move: (peds, p, h) => peds._follow(p, h) };
+/** Standing and staring at something that happened, not at an armed or hostile player: their back is open. */
+export const staring = (p) => p.state === STAND && p._react === REACT_GAWK && !p._wary && !p._confront;
 const COWER_RANGE = 12; // gunfire this close makes some people drop and cover instead of running
 const NOTICE_RANGE = 16; // someone on foot with a gun out is noticed this close
 const BACK_AWAY = 9; // ...and walkers this close turn and hurry the other way
@@ -765,6 +769,7 @@ export class Peds {
    *   randomness (required: share a seeded one to make the crowd repeatable)
    */
   constructor(walkways, world, { rng, max = 30, streetLife = false } = {}) {
+    this.leads = new Map(); // people somebody else walks: id -> {move(peds, person, seconds)} (combat-foes.js, ON_CUE)
     if (typeof rng !== 'function') throw new TypeError('Peds needs an rng function');
     this.world = world;
     this.rng = rng;
@@ -1446,6 +1451,7 @@ export class Peds {
     p._asIs = !!look;
     p.robbed = true; // not somebody to hold up as well
     p._cue = { do: 'stand', x, z, pace: 0, anim: null, there: false };
+    this.leads.set(p.id, ON_CUE);
     this.peds.push(p);
     return p;
   }
@@ -1454,6 +1460,7 @@ export class Peds {
   letGo(p, from = null) {
     if (!p?._cue) return;
     p._cue = null;
+    this.leads.delete(p.id);
     p.robbed = false;
     p._reported = true; // nobody phones the police about a part they played
     if (p.state === DOWN || p.state === GONE) return;
@@ -1792,12 +1799,18 @@ export class Peds {
       this._slide(p, h);
       p._timer -= h;
       if (p._timer <= 0) {
-        if (p._src) this._startFlee(p, p._fx, p._fz);
+        if (this.leads.has(p.id)) this.stand(p);
+        else if (p._src) this._startFlee(p, p._fx, p._fz);
         else this._rejoin(p, false);
       }
       return;
     }
-    if (p._cue) { this._follow(p, h); return; }
+    const lead = this.leads.get(p.id);
+    if (lead) {
+      if (p.state === STAND && p._why === WHY_GETUP && (p._timer -= h) > 0) return;
+      lead.move(this, p, h);
+      return;
+    }
 
     if (p.memorySeconds > 0) {
       p.memorySeconds = Math.max(0, p.memorySeconds - h);
@@ -2262,14 +2275,18 @@ export class Peds {
   }
 
   _updateDown(p, h) {
+    if (!p._body) {
+      // Knocked down without being thrown: the body goes the way of the blow. Without one, they were lying there already.
+      const lying = !(p._vx || p._vz);
+      this._launch(p, p._vx, 0, p._vz);
+      if (lying) p._body.knockT = 9;
+    }
     const b = p._body;
-    if (b) {
-      this._fly(p, b, h);
-      // Nobody starts getting up while still airborne or sliding.
-      if (!b.onGround || b.vx || b.vz) p.downFor = Math.max(p.downFor, GET_UP + 0.6);
-    } else this._slide(p, h);
+    this._fly(p, b, h);
+    // Nobody starts getting up while still airborne or sliding.
+    if (!p._hard && (!b.onGround || b.vx || b.vz)) p.downFor = Math.max(p.downFor, GET_UP + 0.6);
     p.downFor = Math.max(0, p.downFor - h);
-    if (b && !p._hard) b.rise = clamp(1 - p.downFor / GET_UP, 0, 1);
+    if (!p._hard) b.rise = clamp(1 - p.downFor / GET_UP, 0, 1);
     if (p.downFor > 0) return;
     if (p._hard && (p._overtime ?? 0) < BODY_OVERTIME && inSight(this._ctx.players, p.x, p.z, BODY_SEEN)) {
       p._overtime = (p._overtime ?? 0) + 1;
@@ -2285,6 +2302,7 @@ export class Peds {
 
   /** A thrown body: gravity, a scrub and a bounce at each hard contact, then a slide to rest. Walls stop it. */
   _fly(p, b, h) {
+    b.knockT += h;
     for (let left = h; left > 1e-6;) {
       const k = Math.min(BODY_STEP, left);
       left -= k;
@@ -2323,7 +2341,7 @@ export class Peds {
   _launch(p, vx, vy, vz) {
     const b = p._body ??= {
       knocked: true, x: p.x, y: finite(p.y) ? p.y : this.world?.heightAt(p.x, p.z) ?? 0, z: p.z, vx: 0, vy: 0, vz: 0,
-      onGround: true, air: 0, impact: 0, rise: 0, recover: 0, recoverFor: 0, rolling: false, swimming: false,
+      onGround: true, air: 0, impact: 0, rise: 0, knockT: 0, sweep: 1, recover: 0, recoverFor: 0, rolling: false, swimming: false,
       heading: p.heading, knockFront: false, knockSpeed: 0,
     };
     const hs = hypot(vx, vz);
@@ -2331,6 +2349,8 @@ export class Peds {
     b.vy = vy;
     b.vz = vz;
     b.onGround = !(vy > 0);
+    b.sweep = vy > 0 ? 1 : -0.9; // struck by something, the feet go first; otherwise the knees give way (tumble.js)
+    b.knockT = 0;
     b.air = 0;
     b.rise = 0;
     b.knockSpeed = hypot(hs, Math.max(0, vy));
@@ -2354,7 +2374,7 @@ export class Peds {
    */
   hit(id, { from, force, stagger = false, vehicle = null } = {}) {
     const p = this.peds.find((o) => o.id === id);
-    if (!p || p.state === GONE) return false;
+    if (!p || p.child || p.state === GONE) return false; // whatever struck: never a child
     const f = finite(force) ? Math.max(0, force) : 0.5;
     const hard = f >= 1;
     let dx = -Math.sin(p.heading);
@@ -2408,6 +2428,46 @@ export class Peds {
     p.downFor = hard ? HARD_DOWN : 6 + 6 * this.rng();
     p.speed = 0;
     if (hard) this._clearBodies(p);
+    return true;
+  }
+
+  /** Someone `leads` walks runs at (x, z), round what is in the way. */
+  runTo(p, x, z, h) {
+    if (p.state !== FLEE) this._startFlee(p, p.x, p.z);
+    p._react = 0;
+    p._fleeT = 0;
+    p._src = false;
+    const run = FLEE_SPEED * (1 - (p._limp || 0)), moved = this._steer(p, x, z, run, FLEE_TURN, h, p.heading);
+    p.speed = moved / h;
+    p._stuck = moved < 0.2 * run * h ? p._stuck + h : 0;
+    if (p._stuck > 0.6) { p._stuck = 0; p._bias = -p._bias; }
+  }
+
+  /** ...or stands, with their hands up or not. */
+  stand(p, hands = false) {
+    p.state = STAND;
+    p._why = WHY_PAUSE;
+    p._react = hands ? REACT_HANDS : 0;
+    p._timer = 1;
+    p.speed = 0;
+    p._watchHeading = null;
+    p._friend = 0;
+  }
+
+  /** Someone held from behind (combat-brawl.js): they stand where the arms put them, and run if let go. */
+  restrain(id, x, z, heading) {
+    const p = this.peds.find((o) => o.id === id);
+    if (!p || p.child || p.state === DOWN || p.state === GONE || this._blocked(x, z)) return false;
+    p.x = x; p.z = z;
+    if (this.world) p.y = this.world.heightAt(x, z);
+    p.heading = wrap(heading);
+    p.state = STAND;
+    p._why = WHY_STAGGER;
+    p._timer = STAGGER_SECONDS * 0.6;
+    p._vx = p._vz = p.speed = p._react = 0;
+    p._fx = x - Math.sin(heading);
+    p._fz = z + Math.cos(heading);
+    p._src = true;
     return true;
   }
 

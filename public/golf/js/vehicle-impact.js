@@ -1,6 +1,8 @@
 // Horizontal rigid-body contact in the game's X/Z plane. The normal points
 // into A, the moving vehicle. Positive angular velocity turns north to east.
 // Material coefficients are gameplay tuning, not material strength data.
+import { crashParts } from './crash-damage.js';
+
 const FINISH = {
   masonry: { bounce: .11, friction: .29, damage: 1 },
   timber:  { bounce: .07, friction: .35, damage: .68 },
@@ -130,6 +132,7 @@ function damage(b, absorbed, scale, normalForward, normalRight) {
   last.z = along;
   last.side = Math.abs(normalForward) >= Math.abs(normalRight) ? (along >= 0 ? 'front' : 'rear') : (across >= 0 ? 'right' : 'left');
   last.energy = 0.5 * spec.mass * absorbed * absorbed;
+  crashParts(target, spec, along, across, absorbed, Math.abs(normalForward));
   // Remember which clip and lens gave way on this end. A later glancing
   // scrape must neither move the damage nor take out the remaining lamp.
   if (!cart && Math.abs(along) > spec.length * .36 && zones[end] >= SMASHED && absorbed > 7 && (prior < SMASHED || dent > .24)) {

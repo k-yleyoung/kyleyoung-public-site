@@ -45,7 +45,8 @@ test('each bay model fits all three camera angles and releases shared wheels onc
     camera.updateMatrixWorld();
     const body = scene.children[0];
     let releases = 0;
-    assert.equal(body.children.length, 4);
+    const bike = !!VEHICLES[kind].bike;
+    assert.equal(body.children.length, bike ? 2 : 4, kind); // four wheels, or a bike's front and back wheel
     body.children[0].geometry.addEventListener('dispose', () => releases++);
     body.traverse(mesh => {
       const points = mesh.geometry.getAttribute('position');

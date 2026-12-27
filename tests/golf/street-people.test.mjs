@@ -170,7 +170,7 @@ test('a passerby returns a greeting after a delay, without interrupting walking 
     cam: { yaw: 0 },
   };
   const g = new NeighborGreeting();
-  assert.ok(intentFrom({ pad: {}, padPressed: new Set(['l3']) }).greet);
+  assert.ok(intentFrom({ pad: {}, padPressed: new Set(['left']) }).greet, 'D-pad left; the left stick press crouches');
   g.update(r, intentFrom({ pressed: new Set(['KeyH']) }));
   assert.equal(replies.length, 0);
   r.time += 0.39;

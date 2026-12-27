@@ -7,6 +7,7 @@
 // draws glass, dents and windows for itself (as destruction is local); fires are lit only by the
 // thrower's client (the fire system shares them); each client knocks down its own player.
 import { blastPlan, listenerBlast, CHARGE } from './combat-blast.js';
+import { canDamage } from './combat.js';
 import { blastClear } from './combat-grenades.js';
 import { knockAvatar } from './avatar.js';
 import { puncture, VEHICLES } from './vehicle.js';
@@ -44,14 +45,14 @@ export class Shockwave {
     const people = [];
     if (host) {
       for (const q of r.systems?.peds?.peds ?? []) {
-        if (q.state === 'gone' || Math.abs(q.x - x) > PEOPLE_REACH || Math.abs(q.z - z) > PEOPLE_REACH) continue;
+        if (q.child || q.state === 'gone' || !canDamage(world, { x: q.x, z: q.z }) || Math.abs(q.x - x) > PEOPLE_REACH || Math.abs(q.z - z) > PEOPLE_REACH) continue;
         const qy = Number.isFinite(q.y) ? q.y : world.heightAt(q.x, q.z);
         if (!blastClear(world, from, [q.x, qy + 1, q.z])) continue;
         people.push({ id: q.id, x: q.x, y: qy, z: q.z });
       }
     }
     const p = r.player, a = r.avatar;
-    if (a && p?.mode === 'foot' && !a.swimming && Math.hypot(a.x - x, a.z - z) < PEOPLE_REACH && blastClear(world, from, [a.x, a.y + 1, a.z])) {
+    if (a && p?.mode === 'foot' && !a.swimming && canDamage(world, { x: a.x, z: a.z }) && Math.hypot(a.x - x, a.z - z) < PEOPLE_REACH && blastClear(world, from, [a.x, a.y + 1, a.z])) {
       people.push({ id: 'me', x: a.x, y: a.y, z: a.z });
     }
     const cars = [];

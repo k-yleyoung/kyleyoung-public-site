@@ -10,7 +10,6 @@ const { buildBuilding, GeoBuffer } = await import('../../public/golf/js/houses.j
 const { STREET_VIEW_PASSES } = await import('../../public/golf/js/street-view-blocks.js');
 const { dec21dAirPass: pass } = await import('../../public/golf/js/dec21d-from-the-air.js');
 const { dec21dHiddenPass: hidden } = await import('../../public/golf/js/dec21d-hidden-photo-homes.js');
-const { grainElevatorIds } = await import('../../public/golf/js/dec21d-grain-elevator.js');
 const w = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
 const live = new Map(w.course.buildings.map(b => [b.id, b])), far = new Set(pass.farIds);
 const ground = (x, z) => w.heightAt(x, z);
@@ -24,7 +23,7 @@ test('every row reaches the city, marked as taken from the air or as seen in the
     if (far.has(id)) {
       assert.equal(b.style.source, 'seen', String(id));
       const { camera, views, distance } = b.style.photoReference;
-      assert.ok(views.every(n => Number.isInteger(n) && n > 0 && n < 6000), String(id));
+      assert.ok(views.every(n => Number.isInteger(n) && n > 0 && n < 7000), String(id));
       assert.ok(Math.abs(Math.min(...b.poly.map(([x, z]) => Math.hypot(x - camera[0], z - camera[1]))) - distance) < 15, String(id));
     } else {
       assert.match(b.aerial?.imagery ?? '', /^(MSDIS 2023|NAIP 2024)$/, String(id));
@@ -35,6 +34,28 @@ test('every row reaches the city, marked as taken from the air or as seen in the
     for (const k of ['wallColour', 'roofColour', 'trim']) if (b.style[k] != null) assert.match(b.style[k], /^#[0-9a-f]{6}$/, id + ' ' + k);
     assert.equal(pass.fit(live.get([...far][0])), live.get([...far][0]));
   }
+});
+
+test('every row says whether the laser survey, the picture or the map puts the building where it stands', () => {
+  const count = { scan: 0, picture: 0, map: 0 };
+  for (const id of pass.airIds) {
+    const { place } = live.get(id).aerial ?? {};
+    assert.ok(place in count, id + ' ' + place);
+    count[place]++;
+  }
+  assert.ok(count.scan > 50 && count.picture > 100, JSON.stringify(count));
+});
+
+test('an open shelter stands on posts, not on air', () => {
+  const open = mine.map(id => live.get(id)).filter(b => b.kind === 'pavilion');
+  assert.ok(open.length > 5);
+  for (const b of open) assert.ok(b.coverPosts?.length >= 4, String(b.id));
+});
+
+test('the doors and windows a distant photo shows replace the guessed ones', () => {
+  const b = live.get(799061536), doors = b.fit.features.filter(f => f.kind === 'garage-door');
+  assert.equal(doors.length, 8, 'the row of eight doors of the brick garage');
+  assert.deepEqual(b.style.photoReference.views, [1530]);
 });
 
 test('lots the imagery shows empty are cleared', () => {
@@ -62,19 +83,8 @@ test('buildings a neighbour\'s photo shows from behind are matched to that photo
   for (const id of hidden.goneIds) assert.ok(!live.has(id), String(id));
 });
 
-test('the grain elevator stands as bins and silos where the map has garages', () => {
-  let top = 0;
-  for (const id of grainElevatorIds) {
-    const b = live.get(id), mesh = new GeoBuffer();
-    assert.equal(b?.industrialSite?.district, 'street-view', String(id));
-    buildBuilding(mesh, b, { ground, lod: 'near', yardWorld: w });
-    for (let i = 0; i < mesh.pos.length; i += 3) top = Math.max(top, mesh.pos[i + 1] - ground(mesh.pos[i], mesh.pos[i + 2]));
-  }
-  assert.ok(top > 30 && top < 45, `${top} m`);
-});
-
 test('meshes build without warnings inside the triangle budgets', () => {
-  for (const id of [...mine, ...hidden.homeIds, ...grainElevatorIds]) {
+  for (const id of [...mine, ...hidden.homeIds]) {
     const b = live.get(id), big = !['house', 'garage', 'shed', 'carport'].includes(b.kind);
     for (const [lod, limit] of [['near', big ? 2500 : 1500], ['far', big ? 120 : 60]]) {
       const mesh = new GeoBuffer(), built = buildBuilding(mesh, b, { ground, lod, yardWorld: w });

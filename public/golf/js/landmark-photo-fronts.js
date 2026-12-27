@@ -31,6 +31,9 @@
 // shops). 653911667 MAG and 1041371776 O'Reilly are only typed as stores by
 // south-workshops, so their seen service sides are fitted here.
 import { frontage as lmFrontage, applyStreetFit as lmApplyStreetFit } from './neighborhood-photo-fits.js';
+import { group as lmGroup, frame as lmWall } from './north-washington-fronts.js';
+import { lot as lmFrame, steel as lmSteel, shop as lmShop, inside as lmInside, glass as lmGlass } from './dec21c-route6-photo-homes.js';
+import { line as lmLine, block as lmBlock, pane as lmPane } from './dec21c-route15-photo-homes.js';
 
 const { white: lmWhite, sash: lmSash, door: lmDoor, lamp: lmLamp, drain: lmDrain,
   porch: lmPorch, cladding: lmCladding, bush: lmBush } = lmFrontage;
@@ -188,38 +191,80 @@ lmSurvey('John F Kennedy Avenue', [499.8, 1227.2], [
   }],
 ]);
 
-// Snow Street warehouse (2 storey-high metal shed north of the rail spur), 1008 from the street.
+// Snow Street metal hall north of the rail spur: 1008 from the street, 5978 from the south, 6085 from the west.
+const lmBoth = { at: null, near: false }, SNOW = lmFrame(193.5, 760.4, 6.274, 230.56);
 lmSurvey('Snow Street', [191.0, 743.4], [
-  // Weathered beige corrugated-metal wall under a low roof: four small
-  // windows low on the wall, two square louvres above, downspouts with teal
-  // shoes at the bay lines. No sign on this side.
-  [672, 'commercial', [1008], {
-    style: { wall: 'metal', wallColour: '#cbc2a8', roofColour: '#a9a79f', roofMaterial: 'metal', trim: '#bdb59d' },
-    fit: { noSign: true },
+  // Beige ribbed steel under a low roof falling to the street. North wall: four small sliding windows low on the wall, two louvres and a rusty
+  // flue between them, downspouts at the bay lines. South wall: three white overhead doors and a small one. The lower west wing has a brown
+  // gable roof, a dark foot, and white windows. No sign on the walls.
+  [672, 'commercial', [1008, 5978, 6085], {
+    style: lmSteel('#c8bfa9', '#a9a79f', '#d6cfbc'),
+    fit: { ...lmInside({}), ...lmShop, noSign: true, parts: [SNOW(-29, 15.45, -9.5, 9.3, 4.35, 5.15, 'gable', 'u'), SNOW(15.3, 29.05, -4.8, 4.4, 3.85, 4.9, 'gable', 'u', { roofColour: '#665c5e' })], streetDetails: [
+      ...[[SNOW.world(15.5, 4.42), SNOW.world(29.05, 4.42)], [SNOW.world(29.07, 4.4), SNOW.world(29.07, -4.8)], [SNOW.world(29.05, -4.82), SNOW.world(15.5, -4.82)]].map(([a, b]) =>
+        lmLine(a, b, (g, f) => g.quad(f, 0, -.6, f.L, .75, .02, '#5a534d', 'METAL'))),
+      lmLine(SNOW.world(-29, 9.32), SNOW.world(15.45, 9.32), (g, f) => { const x = u => u + 29; for (const u of [-6.08, 9.91]) g.box(f, x(u) - .1, -1, .2, 5.3, .1, .1, '#cfc7b2', 'METAL').quad(f, x(u) - .1, -1, .2, .5, .12, '#7fb3b0');
+        g.box(f, x(-3.62), 2.25, .2, 3.1, .32, .2, '#8b7364', 'METAL').box(f, x(-3.85), 5.35, .66, .1, .55, .66, '#6b6560', 'METAL').quad(f, x(-4.75), 3.4, .2, .42, .03, '#e4e3dc'); }),
+      lmLine(SNOW.world(15.45, -9.52), SNOW.world(-29, -9.52), (g, f) => { const x = u => 15.45 - u; for (const u of [11.4, 1, -14.4, -23]) g.box(f, x(u) - .08, -.9, .16, 5.2, .1, .1, '#d3cab4', 'METAL'); }),
+      // The KLINE board on two dark posts by the road.
+      ...[0, 1].map(i => { const a = [159.45, 728], b = [157.8, 728]; return lmLine(...(i ? [b, a] : [a, b]), (g, f) => { g.quad(f, .18, 2.63, f.L - .36, .7, i ? .1 : -.06, '#dfe3e2').quad(f, .18, 1.45, f.L - .36, .62, i ? .1 : -.06, '#e8ebea').label(f, .42, 1.6, .95, .34, i ? .12 : -.04, 'KLINE', '#24406e'); if (!i) for (const u of [0, f.L - .2]) g.box(f, u, -.4, .2, 4.05, 0, .2, '#2f3a40', 'WOOD', { back: true }); }, { ...lmBoth, at: [158.6, 728] }); }),
+    ] },
     add: [
-      ...[.314, .42, .523, .642].map(u => ({ ...lmSash(u, .95, null, .25, 1.25), panes: [1, 2], frame: '#c8c0a8' })),
-      lmVent(.505, 1.95, .55, .5, 'front', '#8a8476'), lmVent(.642, 1.98, .55, .5, 'front', '#8a8476'),
-      lmDrain(.398), lmDrain(.669), lmDrain(.16),
+      ...[-10.95, -4.66, 1.36, 8.3].map(u => lmGlass('front', (u + 29) / 58.1, .98, .14, 1.38, '#d8d0ba', [2, 1])),
+      ...[-.02, 8.25].map(u => ({ ...lmVent((u + 29) / 58.1, 1.85, .62, .56, 'front', '#8a8476'), shape: 'rect' })),
+      ...[23.3, 25.8, 28.4].map(u => ({ ...lmGlass('front', (u + 29) / 58.1, .85, .2, 1.3, '#eeeeea', [1, 2]), wallAt: SNOW.world(u, 4.4) })),
+      { kind: 'garage-door', face: 'back', u: (29.1 - 6.1) / 58.1, w: 4.1, h: 3.45, colour: '#eeeeea', style: 'panel' }, { kind: 'garage-door', face: 'back', u: (29.1 - .05) / 58.1, w: 4.1, h: 3.45, colour: '#eeeeea', style: 'panel' },
+      { kind: 'garage-door', face: 'back', u: (29.1 + 17.4) / 58.1, w: 4.1, h: 3.5, colour: '#eeeeea', style: 'panel' }, lmDoor((29.1 + 25.1) / 58.1, '#eeeeea', .05, 'back'),
+      { ...lmDoor(.521, '#eeeeea', .05, 'right'), wallAt: SNOW.world(29.05, -.5) }, { ...lmGlass('right', .298, .85, .4, 1.3, '#eeeeea', [1, 2]), wallAt: SNOW.world(29.05, 3.7) }, { ...lmGlass('right', .7, .85, .4, 1.3, '#eeeeea', [1, 2]), wallAt: SNOW.world(29.05, -3.9) },
     ],
   }],
 ]);
 
-// Grand River Historical Society Museum, Irving Avenue (1047 from the east).
+// Grand River Historical Society Museum: 1047 from Irving Avenue, 6038 from Forest Drive, 6046 from the south.
+const MUSEUM = lmFrame(-215.75, 957.75, 3.139, 231.44), lmPoint = (u, v, y) => { const [x, z] = MUSEUM.world(u, v); return [x, y, z]; };
+// A white arcade along v or u: square posts at the listed distances, shallow arches between them, a fascia over all.
+const lmArcade = (a, b, posts) => lmLine(MUSEUM.world(...a), MUSEUM.world(...b), (g, f) => {
+  const c = '#eff0ec', arch = t => 1.84 + .44 * Math.sin(Math.PI * t);
+  for (const u of posts) g.box(f, Math.min(Math.max(u - .11, 0), f.L - .22), -.06, .22, 2.5, .02, .22, c, 'PLAIN', { top: false, back: true });
+  posts.slice(1).forEach((end, i) => { const u = t => posts[i] + t * (end - posts[i]); for (let k = 0; k < 6; k++) g.face([f.p(u(k / 6), arch(k / 6), 0), f.p(u((k + 1) / 6), arch((k + 1) / 6), 0), f.p(u((k + 1) / 6), 2.46, 0), f.p(u(k / 6), 2.46, 0)], c, 'PLAIN', f.n); });
+});
 lmSurvey('Irving Avenue', [-179.0, 974.9], [
-  // White vertical-rib metal hall with a white metal roof falling to the
-  // long blank east wall; the south gable end sits on a brown brick front
-  // with a window and a white door under a small hood at its east end. The
-  // roof is a low gable here; it keeps the measured eave with an estimated
-  // 1.4 m rise to the north-south ridge.
-  [788, 'commercial', [1047], {
-    style: { wall: 'metal', wallColour: '#eef0ee', roofColour: '#e9ebe8', roofMaterial: 'metal', metalPanelWidth: .9, trim: '#f2f3f1' },
-    fit: { noSign: true, blankFaces: ['right', 'back'] },
-    retype: p => ({ ...p, type: 'gable', ridgeDir: 0, ridge: p.eave + 1.4 }),
-    add: [
-      lmCladding(.78, 1, 'brick', '#7f4a3a', 2.75),
-      lmSash(.86, .8, null, .9, 1.35), { ...lmDoor(.95, '#f1f1ec', .5), w: .9 },
-      lmDrain(.7, 'right'),
-    ],
+  // A long hall in white ribbed steel under a white steel roof, its south wall brown brick below a ribbed gable with an oval louvre: white-cased
+  // windows, every other one arched, the rest under small metal awnings. West of it a brick block behind an open arcade on white posts, under a
+  // steep shingled hip with small dormers; the entry porch is a white boarded gable at the end of the walk, with a railed cupola behind it.
+  [788, 'commercial', [1047, 6038, 6046], {
+    style: lmSteel('#e2e6e4', '#eceeec', '#f0f1ee'), entry: [...MUSEUM.world(-21.75, -.6), 1.568],
+    fit: { ...lmInside({ floor: 231.44 }), ...lmShop, noSign: true, parts: [MUSEUM(-3, 20.8, -13.8, 11.5, 3.9, 7.05, 'gable', 'v'), MUSEUM(-18.5, -2.95, -13.6, 11.5, 2.6, 2.6, 'flat', 'u')], streetDetails: [
+      ...[[[-3, 11.52], [20.8, 11.52], 4], [[-18.52, -13.6], [-18.52, 11.5], 3.1], [[-18.5, 11.52], [-3, 11.52], 3.1], [[-3, -13.62], [-18.5, -13.62], 3.1]].map(([a, b, h]) =>
+        lmLine(MUSEUM.world(...a), MUSEUM.world(...b), (g, f) => g.quad(f, 0, -.5, f.L, h, .05, '#7d4f3c', 'BRICK'), lmBoth)),
+      lmLine(MUSEUM.world(-3, 11.58), MUSEUM.world(20.8, 11.58), (g, f) => { const x = u => u + 3, c = '#e9ece7';
+        g.quad(f, 0, 3.45, f.L, .16, .04, '#f0f1ee').quad(f, x(8.9) - .28, 4.95, .56, 1.1, .05, c).quad(f, x(8.9) - .2, 5.05, .4, .9, .06, '#a9aca8');
+        for (const u of [3.2, 15]) g.quad(f, x(u) - .85, .67, 1.7, 1.9, .03, c).quad(f, x(u) - .5, 1.1, 1, 1.4, .05, lmPane(.26), 'GLASS').quad(f, x(u) - .03, 1.1, .06, 1.4, .06, c).quad(f, x(u) - .5, 1.78, 1, .05, .06, c)
+          .face([f.p(x(u) - 1, 2.55, .62), f.p(x(u) + 1, 2.55, .62), f.p(x(u) + 1, 3.05, .05), f.p(x(u) - 1, 3.05, .05)], '#f2f3f0', 'METAL', [f.n[0], .8, f.n[2]]).quad(f, x(u) - 1, 2.35, 2, .2, .62, '#e4e6e1');
+        for (const u of [8.9]) { g.quad(f, x(u) - .75, .64, 1.5, 2.46, .03, c).quad(f, x(u) - .4, 1.15, .8, 1.5, .05, lmPane(.28), 'GLASS'); g.face([0, 1, 2, 3, 4, 5, 6].map(i => f.p(x(u) + .4 * Math.cos(i * Math.PI / 6), 2.65 + .36 * Math.sin(i * Math.PI / 6), .05)), lmPane(.28), 'GLASS', f.n); g.quad(f, x(u) - .03, 1.15, .06, 1.84, .06, c); } }),
+      // Porch floor, roof with its hipped ends, gutter line and ceiling.
+      lmBlock(MUSEUM, -20.75, -18.5, -13.75, 13.85, -.9, -.05, '#b0aba1', 'CONCRETE', lmBoth), lmBlock(MUSEUM, -18.5, -3.1, 11.5, 13.85, -.9, -.05, '#b0aba1', 'CONCRETE', lmBoth),
+      (() => { const g = lmGroup({ ...lmBoth }), low = [[-20.95, 14.05], [-2.6, 14.05], [-2.6, -14.05], [-20.95, -14.05]], high = [[-19.3, 12.4], [-4.25, 12.4], [-4.25, -12.4], [-19.3, -12.4]], o = MUSEUM.world(0, 0);
+        low.forEach((a, i) => { const j = (i + 1) % 4, n = MUSEUM.world(...[[0, 1], [1, 0], [0, -1], [-1, 0]][i]); g.face([lmPoint(...a, 2.62), lmPoint(...low[j], 2.62), lmPoint(...high[j], 4.62), lmPoint(...high[i], 4.62)], '#7a7068', 'SHINGLE', [n[0] - o[0], .8, n[1] - o[1]]); });
+        g.slab(high.map(p => MUSEUM.world(...p)), 4.62, '#8d8983', 'MEMBRANE'); return g.data(); })(),
+      ...[[[-20.95, -14.05], [-20.95, 14.05]], [[-20.95, 14.05], [-2.6, 14.05]], [[-2.6, 14.05], [-2.6, 11.5]], [[-2.6, -14.05], [-20.95, -14.05]]].map(([a, b]) => lmLine(MUSEUM.world(...a), MUSEUM.world(...b), (g, f) => g.quad(f, 0, 2.44, f.L, .2, 0, '#eff0ec'), lmBoth)),
+      (() => { const g = lmGroup({ at: null }); for (const [u0, u1, v0, v1] of [[-20.95, -18.5, -14.05, 14.05], [-18.5, -2.6, 11.5, 14.05]]) g.slab([[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(p => MUSEUM.world(...p)), 2.45, '#d9dad5', 'PLAIN', [0, -1, 0]); return g.data(); })(),
+      lmArcade([-20.6, -13.65], [-20.6, -3.5], [0, 3.45, 7.05, 10.15]), lmArcade([-20.6, 2.3], [-20.6, 13.7], [0, 3.8, 7.6, 11.4]), lmArcade([-20.6, 13.7], [-3.2, 13.7], [0, 1.75, 5.5, 9.45, 12.9, 17.4]),
+      // The entry porch: boarded gable and beam on posts, its roof running back into the hip.
+      lmLine(MUSEUM.world(-21.3, -3.4), MUSEUM.world(-21.3, 2.2), (g, f) => { const m = f.L / 2, c = '#f1f2ef'; g.face([f.p(-.1, 2.5, 0), f.p(f.L + .1, 2.5, 0), f.p(m, 4.68, 0)], c, 'SIDING', f.n).box(f, -.1, 2, f.L + .2, .52, .02, .2, c, 'SIDING', { bottom: true });
+        for (const s of [-1, 1]) { const e = m + s * (m + .3); g.face([f.p(e, 2.48, .2), f.p(m, 4.84, .2), f.p(m, 4.84, -2.4), f.p(e, 2.48, -.5)], '#7a7068', 'SHINGLE', [0, 1, 0]).face([f.p(e, 2.3, .21), f.p(m, 4.66, .21), f.p(m, 4.86, .21), f.p(e, 2.5, .21)], c, 'PLAIN', f.n); } }, lmBoth),
+      lmLine(MUSEUM.world(-21.3, -3.4), MUSEUM.world(-21.3, 2.2), (g, f) => { for (const u of [1.1, f.L - 1.3]) g.box(f, u, -.06, .22, 2.1, 0, .22, '#f1f2ef', 'PLAIN', { top: false, back: true }); }), lmBlock(MUSEUM, -21.45, -20.6, -3.5, 2.3, -.9, -.05, '#b0aba1', 'CONCRETE', lmBoth),
+      // Cupola: a boarded white base with a rail round it, a small lantern and a dark pointed roof.
+      lmBlock(MUSEUM, -20.6, -18.5, -1.35, .75, 4, 5.15, '#f1f2ef', 'SIDING', lmBoth), lmBlock(MUSEUM, -20.1, -19, -.85, .25, 5.1, 6.05, '#eef0ee', 'PLAIN', lmBoth),
+      (() => { const g = lmGroup({ ...lmBoth }), k = [[-20.3, .45], [-18.8, .45], [-18.8, -1.05], [-20.3, -1.05]], o = MUSEUM.world(0, 0); k.forEach((a, i) => { const n = MUSEUM.world(...[[0, 1], [1, 0], [0, -1], [-1, 0]][i]); g.face([lmPoint(...a, 6.05), lmPoint(...k[(i + 1) % 4], 6.05), lmPoint(-19.55, -.3, 6.75)], '#4a4c50', 'SHINGLE', [n[0] - o[0], .8, n[1] - o[1]]); }); return g.data(); })(),
+      ...[[[-20.6, -1.35], [-20.6, .75]], [[-20.6, .75], [-18.5, .75]], [[-18.5, .75], [-18.5, -1.35]], [[-18.5, -1.35], [-20.6, -1.35]]].map(([a, b]) => lmLine(MUSEUM.world(...a), MUSEUM.world(...b), (g, f) => { g.quad(f, 0, 5.52, f.L, .07, 0, '#f4f5f2'); for (let i = 0; i <= 6; i++) g.quad(f, i * (f.L - .07) / 6, 5.15, .07, .38, 0, '#f4f5f2'); })),
+      // Dormers on the west slope, and what stands behind the porch: cased windows, the glazed entry, and a red door on the south side.
+      ...[-6.2, 5].map(v => lmLine(MUSEUM.world(-20.35, v - .48), MUSEUM.world(-20.35, v + .48), (g, f) => { g.box(f, 0, 3.2, f.L, .65, 0, .7, '#eff0ec').face([f.p(-.1, 3.85, .02), f.p(f.L + .1, 3.85, .02), f.p(f.L / 2, 4.25, .02)], '#eff0ec', 'PLAIN', f.n).quad(f, .25, 3.3, .46, .52, .02, lmPane(.2), 'GLASS');
+        for (const s of [0, 1]) g.face([f.p(s ? f.L + .12 : -.12, 3.82, .1), f.p(f.L / 2, 4.3, .1), f.p(f.L / 2, 4.3, -1.1), f.p(s ? f.L + .12 : -.12, 3.82, -.75)], '#7a7068', 'SHINGLE', [0, 1, 0]); })),
+      lmLine(MUSEUM.world(-18.58, -13.6), MUSEUM.world(-18.58, 11.5), (g, f) => { const x = v => v + 13.6, c = '#e9ebe6'; for (const [v, w] of [[-10.6, 1.5], [-4.1, 2], [-.75, 2], [3.6, 1.5], [8.6, 1.5]]) g.quad(f, x(v) - w / 2, .05, w, 2.3, .03, c).quad(f, x(v) - .47, .95, .94, 1.3, .05, lmPane(.4), 'GLASS').quad(f, x(v) - .55, .86, 1.1, .08, .06, '#8a5a45');
+        g.quad(f, x(-2.45) - .52, -.05, 1.04, 2.25, .03, c).quad(f, x(-2.45) - .43, 0, .86, 2.1, .05, '#3a3f42', 'DOOR').quad(f, x(-2.45) - .3, .5, .6, 1.45, .06, lmPane(.22), 'GLASS'); }),
+      lmLine(MUSEUM.world(-18.5, 11.58), MUSEUM.world(-3, 11.58), (g, f) => g.quad(f, 5.45, -.05, 1.3, 2.15, .03, '#8a5247').quad(f, 5.55, -.05, 1.1, 2.05, .05, '#a8382e', 'DOOR')),
+    ] },
+    add: [lmDrain(.985, 'right'), lmDrain(.02, 'right')],
   }],
 ]);
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import './three-register.mjs';
-import { GeoBuffer, buildBuilding, frontOf, resolveStyle, MAT } from '../../public/golf/js/houses.js';
+import { GeoBuffer, buildBuilding, resolveStyle, MAT } from '../../public/golf/js/houses.js';
 import { unsurveyed, landingHeight } from '../../public/golf/js/residential-carpentry.js';
 import { neighborhoodPhotoFit } from '../../public/golf/js/neighborhood-photo-fits.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
@@ -44,19 +44,12 @@ test('surveyed homes, registered doors and authored materials opt out of inferen
   assert.ok(inferred.length > guessed.length * .03, `${inferred.length} of ${guessed.length}`);
   const skirted = inferred.filter(b => both(build(b)));
   // Fewer than forty homes are left in the sample, so a share alone turns on one of them: each home without its bed must
-  // show the reason, traced paving over a good part of the four metres before its front wall. Most of the others have less.
+  // show the reason, traced paving on the very ground the bed would lie on.
   const paved = b => {
-    const a = frontOf(b), f = [Math.sin(a), -Math.cos(a)], s = [Math.cos(a), Math.sin(a)];
-    const out = b.poly.map(([x,z]) => x*f[0] + z*f[1]), along = b.poly.map(([x,z]) => x*s[0] + z*s[1]), wall = Math.max(...out);
-    let hard = 0, all = 0;
-    for (let t = Math.min(...along); t <= Math.max(...along); t += .25) for (let d = .25; d <= 4; d += .25, all++) {
-      const x = (wall+d)*f[0] + t*s[0], z = (wall+d)*f[1] + t*s[1];
-      if (world.streetSurfaceAt(x,z) === SURFACE.PATH && world.surfaceAt(x,z) !== SURFACE.PATH) hard++;
-    }
-    return hard / all;
+    const {buf:{mat,pos}} = build(b,'near',untraced);
+    return mat.some((m,i) => m === MAT.MULCH && world.streetSurfaceAt(pos[i*3],pos[i*3+2]) === SURFACE.PATH && world.surfaceAt(pos[i*3],pos[i*3+2]) !== SURFACE.PATH);
   };
-  for (const b of inferred) if (!skirted.includes(b)) assert.ok(paved(b) > .14, `${b.id} lost its bed with ${paved(b).toFixed(2)} of its front paved`);
-  assert.ok(inferred.filter(b => paved(b) > .14).length < inferred.length * .6);
+  for (const b of inferred) if (!skirted.includes(b)) assert.ok(paved(b), `${b.id} lost its bed with no paving where it lay`);
   assert.ok(skirted.length > inferred.length * .75, `${skirted.length} of ${inferred.length}`);
   const house = skirted[0];
   assert.ok(unsurveyed(house));

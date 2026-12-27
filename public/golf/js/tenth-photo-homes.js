@@ -5,7 +5,7 @@
 // mapped "front" faces do not face 10th Street; the visible street face is
 // called out per home and the stored front bearing is left untouched.
 import { frontage as tenthKit, applyStreetFit as applyTenthFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, lights } from './photo-kit.js';
 const { white, sash, picture, door, lamp, drain, garage, porch, cladding, bed, bush, row, siding, brick } = tenthKit;
 
 const concrete = '#b9b4a8';
@@ -35,20 +35,22 @@ const homes = new Map([
       views: [2408, 2358],
       street: 'Easton Street',
       style: { ...brick('#9b4434', '#4f5c60', white), storeys: 2, roofMaterial: 'shingle' },
-      fit: { foundation: { height: 0.62, material: 'stone', colour: '#b8ab94' } },
+      fit: { foundation: { height: 0.62, material: 'stone', colour: '#b8ab94' }, parts: sections(3.1332, 244.41, [623.06, 1084.65, 10.9, 14.3, 6.7, 11.2, 'hip', 'd'], [624.66, 1078.34, 2.3, 9, 3.4, 4.3, 'shed', 'd', { eaves: [3.4, 4.3] }]) },
       add: [
-        sash(0.27, 0.95, null, 0.95, 1.45),
+        sash(0.3, 0.95, null, 0.95, 1.6),
         door(0.6, white, 0.6),
         lamp(0.66),
-        sash(0.85, 0.95, null, 0.95, 1.45),
-        ...[0.27, 0.6, 0.85].map((u) => sash(u, 0.95, null, 3.75, 1.45)),
-        { ...sash(0.27, 0.8, null, 0.02, 0.4), panes: [2, 1] },
+        sash(0.82, 1.05, null, 0.95, 1.7),
+        ...[0.3, 0.6, 0.82].map((u) => sash(u, 1, null, 4.2, 1.6)), cladding(.17, .97, 'wood', '#dcd6c4', 6.7, 6.25),
+        ...[.12, .4, .75].flatMap(u => [sash(u, 1, null, .95, 1.6, 'right'), sash(u, 1, null, 4.2, 1.6, 'right')]), sash(.8, 1, null, 4.2, 1.6, 'left'),
+        { ...sash(0.3, 0.8, null, 0.02, 0.4), panes: [2, 1] },
         porch(0.52, 0.68, 1.4, 'none', 0, { colour: white, deckColour: concrete, railing: true, stepRailColour: white }),
         drain(0.015),
         drain(0.985),
       ],
       entryWalk: walk([[612.6, 1084.7], [607.5, 1084.7], [603.2, 1084.7]]),
       planting: [bush(0.08, 0.9, 0.8, shrub, 0.9)],
+      outline: [[630.15, 1077.55], [629.15, 1077.35], [620.15, 1077.23], [620.17, 1079.53], [616.06, 1079.36], [615.85, 1089.77], [629.85, 1090.05]],
     },
   ],
   // Pale sided ranch west of the white ranch (2360, 2363). South front with
@@ -142,24 +144,12 @@ const homes = new Map([
       views: [2362, 2390],
       street: '10th Street',
       style: { ...siding('#c4c6c4', '#8c877b'), shutters: maroon, roofMaterial: 'shingle' },
-      fit: { floor: 243.61, foundation: { height: 0.82, material: 'block', colour: '#e6e4dc' } },
-      add: [
-        sash(0.32, 0.8, maroon, 1.0, 1.4),
-        sash(0.62, 0.8, maroon, 1.0, 1.4),
-        sash(0.86, 0.8, maroon, 1.0, 1.4),
-        drain(0.99),
-        ...on('right', [
-          sash(0.24, 0.85, maroon, 1.0, 1.4),
-          door(0.45, white, 0.6),
-          sash(0.64, 0.85, maroon, 1.0, 1.4),
-          porch(.035, .77, 2.13, 'gable', 4, { colour:white, concreteColour:'#cfcbc0', railing:true,
-            skirt:'lattice', stepRails:true, stepRailColour:white, stepAt:.61, roofRise:.74, postWidth:.18 }),
-          drain(0.005),
-        ]),
-        chimney([719.8, 1094.5], 243.17, 6.4),
-      ],
+      fit: { floor: 243.61, foundation: { height: 0.82, material: 'block', colour: '#e6e4dc' }, parts: sections(3.1362, 243.61, [717.81, 1097.25, 8.9, 9.8, 3.6, 5.8, 'hip'], [717.78, 1092.5, 9.4, 9.8, 3.55, 5.25, 'hip']), roofOutline: [[722.66, 1087.78], [722.73, 1101.68], [712.93, 1101.73], [712.86, 1087.83]] },
+      add: [sash(.22, .8, maroon, .9, 1.25), sash(.57, .8, maroon, .9, 1.75), sash(.83, .8, maroon, .9, 1.75), drain(.99), ...lights('left', [.25, .85], .8, 1.1, 1), ...on('right', [sash(.12, .85, maroon, 1, 1.4), door(.42, white, .6), sash(.74, .85, maroon, 1, 1.4), porch(0, 1, 2.2, 'gable', 4, { roofRise: .6, colour: white, concreteColour: '#cfcbc0', railing: true, skirt: 'lattice', stepRails: true, stepRailColour: white, stepAt: .65, postWidth: .18, postBase: { colour: '#e6e4dc', material: 'block', width: .5, height: 1.1, toGrade: true } })]), { kind: 'awning', roofColour: '#a9a59b', trim: '#ecece6', poly: [[728.36, 1088.45], [728.41, 1097.35], [722.11, 1097.38], [722.06, 1088.48]],
+        plane: { origin: [725.23, 1092.91], elevation: 246.16, gradient: [-0.206, 0.001] }, supports: [[728.16, 1088.65], [728.18, 1092.95], [728.21, 1097.15]] }, chimney([719.8, 1094.5], 243.17, 6.4)],
       entryWalk: walk([[720.5, 1105.2], [720.6, 1108], [720.6, 1109.55]]),
       planting: [],
+      outline: [[722.16, 1088.38], [722.23, 1101.08], [713.43, 1101.13], [713.36, 1088.43]],
     },
   ],
   // Two storey grey-beige fourplex (2365, 2366). South front: stacked
@@ -322,17 +312,13 @@ const homes = new Map([
       views: [2369, 2372],
       street: 'Oak Street',
       style: { ...siding('#e6e4dc', '#829395'), roofMaterial: 'shingle' },
-      fit: { foundation: { height: 0.45, material: 'block', colour: '#b7b2a6' } },
-      add: [
-        sash(0.2, 0.85, null, 0.95, 1.25),
-        door(0.62, white, 0.6),
-        porch(0.42, 0.88, 1.6, 'gable', 2, { colour: white, deckColour: concrete, railing: false, roofRise: 0.6 }),
-        vent('front', 0.5, 5.2, 0.45, 0.4),
-        drain(0.01),
-        drain(0.99),
-      ],
+      fit: { foundation: { height: 0.45, material: 'block', colour: '#b7b2a6' }, parts: sections(3.1292, 244.25, [831.15, 1141.62, 8.9, 8.7, 3.6, 6.3]), roofOutline: [[835.45, 1137.12], [835.56, 1146.02], [826.81, 1146.13], [826.7, 1137.23]] },
+      add: [door(.17, white, 0.6), sash(.5, .85, null, .95, 1.25), sash(.8, .85, null, .95, 1.25),
+        porch(0, .34, 1.75, 'gable', 2, { colour: white, deckColour: concrete, railing: false, roofRise: 1 }),
+        { ...sash(.5, .7, null, 4.15, 1.0, 'left'), gable: true }, sash(.25, .85, null, .95, 1.25, 'left'), sash(.72, .85, null, .95, 1.25, 'left')],
       entryWalk: walk([[812.4,1143.2], [820.5,1142.7], [824.4,1142.7]]),
       planting: [...row([0.3, 0.9], 0.9, 0.8, shrub, 0.9)],
+      outline: [[835.16, 1146.32], [826.86, 1146.03], [826.75, 1136.98], [835.45, 1137.27]],
     },
   ],
 ]);

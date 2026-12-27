@@ -33,6 +33,8 @@ import { pedDamage, PED_HEALTH, witnessed } from './roam-combat.js';
 import { VEHICLES } from './vehicle.js';
 import { frontOf } from './houses.js';
 import { wallClass, fixturesNear, damageFixture } from './destruct-state.js';
+/** No petrol in it: a golf cart or a bicycle. */
+const dry = (v) => v.kind === 'cart' || !!VEHICLES[v.kind]?.pedals;
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const frac = (x) => x - Math.floor(x);
@@ -388,7 +390,7 @@ export class FireSystem {
     let c = this.cars.get(v.id);
     if (!c && create) {
       const spec = VEHICLES[v.kind] ?? {};
-      if (v.kind === 'cart' || v.burnt) return null; // a burnt-out shell has nothing left to burn
+      if (dry(v) || v.burnt) return null; // a burnt-out shell has nothing left to burn
       c = { id: v.id, v, p: newPoint('car', v.x, (v.y ?? 0) + 0.9, v.z, { fuel: 1, r: Math.max(1.6, (spec.length ?? 4.5) / 2), power: 8, ti: 0.5 }),
         t: 0, owner: null, scorch: v.scorch ?? 0, explodeAt: Math.random() < SPREAD.carExplode ? 18 + Math.random() * 22 : Infinity, exploded: false, doused: 0, length: spec.length ?? 4.5 };
       this.cars.set(v.id, c);
@@ -526,7 +528,7 @@ export class FireSystem {
   }
 
   setPersonAlight(q, owner = null) {
-    if (q.state === 'gone') return;
+    if (q.child || q.state === 'gone') return;
     const f = this.people.get(q.id);
     if (f) { f.until = Math.max(f.until, this.time + SPREAD.personAlight); return; }
     this.people.set(q.id, { t: this.time, until: this.time + SPREAD.personAlight, owner });
@@ -577,7 +579,7 @@ export class FireSystem {
   onHit(e) {
     if (e?.kind !== 'vehicle' || !Array.isArray(e.point)) return;
     const v = this.vehicleById(e.id);
-    if (!v || v.kind === 'cart') return;
+    if (!v || dry(v)) return;
     const spec = VEHICLES[v.kind] ?? {};
     const len = spec.length ?? 4.5;
     const fx = Math.sin(v.heading ?? 0), fz = -Math.cos(v.heading ?? 0);
@@ -812,7 +814,7 @@ export class FireSystem {
     const hp = Number.isFinite(v.health) ? v.health : max;
     const last = this.lastHealth.get(v.id);
     this.lastHealth.set(v.id, hp);
-    if (last == null || v.kind === 'cart' || v.burnt) return;
+    if (last == null || dry(v) || v.burnt) return;
     const c = this.cars.get(v.id);
     if (c && c.p.flame > 0) return;
     const drop = last - hp;
@@ -1310,7 +1312,7 @@ export class FireSystem {
     // Fragments into fuel tanks: a hole, a leak and sometimes a fire, likelier close in or on a wreck.
     for (const v of this.vehicles()) {
       const d = Math.hypot(v.x - x, v.z - z);
-      if (d > radius * 0.6 || v.kind === 'cart') continue;
+      if (d > radius * 0.6 || dry(v)) continue;
       const c = this.carFire(v);
       if (!c || c.p.flame > 0) continue;
       const k = 1 - d / (radius * 0.6);
@@ -1374,7 +1376,7 @@ export class FireSystem {
     }
     const host = this.roam.systems?.authority === 'host';
     for (const q of this.roam.systems?.peds?.peds ?? []) {
-      if (q.state === 'gone') continue;
+      if (q.child || q.state === 'gone') continue;
       const d = Math.hypot(q.x - x, q.z - z);
       if (d > radius || !canDamage(world, { x: q.x, z: q.z })) continue;
       if (d < radius * 0.5) this.setPersonAlight(q, owner);

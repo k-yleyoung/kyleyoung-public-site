@@ -77,10 +77,10 @@ test('the greeting, the tip card and the dash have their own room', () => {
 
 test('only the buttons that matter now are up', () => {
   const up = (scheme, more = {}) => TOUCH_BUTTONS.filter((name) => buttonShown(name, { scheme, ...more }));
-  assert.deepEqual(up('foot', { fire: true }), ['jump', 'run', 'fire'], 'a new player with empty hands');
-  assert.deepEqual(up('foot', { fire: true, guns: true }), ['jump', 'run', 'fire', 'weapon'], 'guns put away');
-  assert.deepEqual(up('foot', { fire: true, guns: true, drawn: true }), ['jump', 'run', 'fire', 'aim', 'weapon'], 'a full clip needs no reload');
-  assert.deepEqual(up('foot', { fire: true, guns: true, drawn: true, canReload: true }), ['jump', 'run', 'fire', 'aim', 'reload', 'weapon']);
+  assert.deepEqual(up('foot', { fire: true }), ['jump', 'run', 'crouch', 'fire'], 'a new player with empty hands');
+  assert.deepEqual(up('foot', { fire: true, guns: true }), ['jump', 'run', 'crouch', 'fire', 'weapon'], 'guns put away');
+  assert.deepEqual(up('foot', { fire: true, guns: true, drawn: true }), ['jump', 'run', 'crouch', 'fire', 'aim', 'weapon'], 'a full clip needs no reload');
+  assert.deepEqual(up('foot', { fire: true, guns: true, drawn: true, canReload: true }), ['jump', 'run', 'crouch', 'fire', 'aim', 'reload', 'weapon']);
   assert.deepEqual(up('chute', { prompt: 'Open canopy', fire: true, guns: true }), ['interact'], 'nothing to shoot or board on the way down');
   assert.deepEqual(up('chute'), []);
   assert.deepEqual(up('boat', { prompt: 'Ashore' }), ['interact', 'gas', 'brake', 'camera'], 'a boat has no horn or handbrake');
@@ -92,7 +92,7 @@ test('only the buttons that matter now are up', () => {
 
 test('Emote is up on foot when somebody is near and no weapon is out, clear of everything else', () => {
   const up = (more, scheme = 'foot') => TOUCH_BUTTONS.filter((name) => buttonShown(name, { scheme, ...more }));
-  assert.deepEqual(up({ fire: true, guns: true, emotes: true }), ['jump', 'run', 'fire', 'weapon', 'emote']);
+  assert.deepEqual(up({ fire: true, guns: true, emotes: true }), ['jump', 'run', 'crouch', 'fire', 'weapon', 'emote']);
   assert.ok(!up({ fire: true, guns: true, drawn: true, emotes: true }).includes('emote'));
   assert.ok(!up({ emotes: true }, 'interior').includes('emote') && !up({ emotes: true }, 'drive').includes('emote'));
   for (const [width, height, safe] of SCREENS) for (const lefty of [false, true]) {

@@ -27,7 +27,7 @@ const homes = new Map([
       ...flank('left',[bed(.84,2.42,1,4,'#bf6452'),bush(.766,1.45,.81)])],
     drive:strip([[-281.66,-608.56],[-282.1,-611.67],[-283.86,-617.58],[-283.88,-620.92]],[7.13,6.65,6.76,6.86]),
     walk:strip([[-280.82,-619.38],[-278.4,-619.57],[-277.26,-620.34]],[1.48,1.38,1.24]),
-    lawn:[-300,-636,-265,-608.9], fit: { parts: sections(1.5642, 227.86, [-278.27, -627.43, 20.4, 10.1, 2.6, 4.45, 'hip'], [-283.41, -625.55, 10.1, 9.8, 2.6, 4.3, 'hip', 'd'], [-278.75, -632.63, 6.9, 10.3, 2.6, 4.1, 'gable', 'd']) }, outline: [[-282.03, -637.36], [-282.0, -632.06], [-288.2, -632.12], [-288.13, -621.12], [-278.73, -621.18], [-278.74, -622.78], [-268.44, -622.85], [-268.4, -632.75], [-275.6, -632.6], [-275.64, -637.5]],
+    lawn:[-300,-636,-265,-608.9], fit: { parts: sections(1.5642, 227.86, [-278.27, -627.43, 20.4, 10.1, 2.6, 4.45, 'hip'], [-283.41, -625.55, 10.1, 9.8, 2.6, 4.3, 'hip', 'd'], [-278.75, -632.63, 6.9, 10.3, 2.6, 4.1, 'gable', 'd']) }, outline: [[-282, -637.4], [-282, -632.1], [-288.2, -632.1], [-288.1, -621.1], [-278.73, -621.15], [-278.74, -622.78], [-268.4, -622.83], [-268.4, -632.7], [-275.6, -632.6], [-275.6, -637.5]],
   }],
   // Upper siding projects over the white basement. Two pairs of sashes
   // on the return are visible past the line pole in the westward view.
@@ -139,7 +139,7 @@ const gardens = new Map([
       ...flank('left',[...row([.298,.452,.606],2.07,1.48,'#483735'),
         {kind:'hedge',u:.793,w:4.17,h:1.52,out:1.04,colour:'#354629'}])],
     lawn:[-588,-614.63,-534,-568],
-    trees:[[-572.83,-601.19,2.62,.89,.94,.78,72,1.18,'#789142']],
+    trees:[[-572.83,-601.19,2.62,.89,.94,.78,72,1.18,'#789142']], fit: { wallEaves: 'split', parts: sections(-2.4426, 232.73, [-563.95, -577.31, 12.8, 10.45, 5.6, 8.9, 'hip'], [-561.26, -581.72, 9.4, 12, 2.4, 6.9, 'gable', 'd'], [-570.32, -571.56, 5.8, 9.7, 2.6, 7.7], [-572.68, -570.19, 7.75, 9.35, 2.5, 6.4, 'gable', 'd'], [-568.73, -577.02, 4.4, 5.3, 5.6, 7.1, 'hip', 'd']) },
   }],
 ]);
 
@@ -179,7 +179,7 @@ export function fitBrokenArrowHomes(course) {
     if (camera) fitted = applyStreetFit(b,{...spec,streetReference:{street,camera,views}});
     else {
       if (b.fit?.match !== 'assessor-photos-and-open-aerial' || b.fit.gardenViews) return b;
-      fitted = {...b,fit:{...b.fit,outlineWalls:true,gardenViews:views,planting:spec.planting}};
+      fitted = {...b,fit:{...b.fit,outlineWalls:true,gardenViews:views,planting:spec.planting,...spec.fit}};
     }
     if (fitted === b) return b;
     lawns.push({bounds:spec.lawn,spacing:1.29});

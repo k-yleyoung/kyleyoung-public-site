@@ -12,9 +12,10 @@ import { SHADOW_STRENGTH, SHADOW_TINT, sunlightPass, sunShader } from './sunligh
 import { preferGPU } from './gallery-renderer.js';
 import { gfxPath, gfxSettings, GFX_TIERS, HALTON, JITTER } from './gfx-quality.js';
 import { movers, MOVER_FLOATS, MOVERS_WGSL } from './gfx-movers.js';
-import { ACES_WGSL, GRADE_WGSL, postParameters } from './gfx-post.js';
+import { ACES_WGSL, AERIAL_EXTINCTION, GRADE_WGSL, postParameters } from './gfx-post.js';
+import { FAR_LAND } from './terrain.js';
 import { webglPost } from './gfx-webgl-post.js';
-import { installSky, scatterTable, skyTemporal } from './gfx-sky.js';
+import { installSky, ringMean, scatterTable, skyTemporal } from './gfx-sky.js';
 import { GFX_MAX_LAMPS, LAMPS_WGSL, lampList } from './gfx-lights.js';
 import { CASCADE_REACH, CASCADE_REACH_M } from './canopy-shadows.js';
 
@@ -38,8 +39,8 @@ export const lighting = /* wgsl */ `
 // Bindings 5 to 8 (sun, sunlight, pcf, farlight) are declared in sunlight.js.
 struct Air {
   fog: vec4f,          // material fog colour (linear), density
-  eye: vec4f,          // golden-hour grade, aerial strength, wetness, debug view
-  haze: vec4f,         // extra aerial extinction per metre (rgb)
+  eye: vec4f,          // golden-hour grade, height above the far land, wetness, debug view
+  haze: vec4f,         // extinction of clear air per metre (rgb)
   sunAxis: vec4f,      // sky sun azimuth (x, z) in world space, frame phase, temporal AO phase
   toWorld: mat4x4f,    // view to world rotation
   ring: array<vec4f, 6>, // fog colour ratio from the sun side (0) to the opposite side (5)
@@ -277,16 +278,22 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
       light += wetReflection(pos.xy, limit, size, centre, normal) * wet * smoothstep(.85, .97, level) * (1. - smoothstep(50., 90., z));
     }
   }
-  if (!sky) {
-    // Aerial perspective: re-tint the materials' flat fog toward the scattered horizon in
-    // this direction, then add the slow Rayleigh bluing the squared material fog leaves out.
-    let world = (air.toWorld * vec4f(centre, 0.)).xyz;
-    let reach = length(centre) * mix(1., .43, smoothstep(32., 205., -world.y));
-    let fogged = 1. - exp(-pow(reach * air.fog.w, 2.));
-    let tint = hazeColour(world);
-    light = max(light + fogged * (tint - air.fog.rgb), vec3f(0.));
-    let through = exp(-air.haze.rgb * reach);
-    light = light * through + tint * (1. - through) * air.eye.y;
+  let world = (air.toWorld * vec4f(centre, 0.)).xyz;
+  var reach = length(centre);
+  if (!sky || world.y < .02 * reach) {
+    // Aerial perspective: the materials fade into one flat colour (terrain.js aerialHaze); turn that
+    // into the scattered horizon of this direction. The same for the land that the sky dome shows
+    // (farView) and the lowest degree of its sky, where that colour fades out (gfx-sky.js main).
+    var above = -world.y;
+    var share = 1.;
+    if (sky) {
+      share = 1. - smoothstep(-.03, .02, world.y / reach);
+      above = air.eye.y;
+      reach = above / max(-world.y / reach, 1e-4);
+    }
+    let fog = reach * air.fog.w * mix(1., .43, smoothstep(32., 205., above));
+    let fogged = share * (1. - exp(-reach * air.haze.rgb - fog * fog));
+    light = max(light + fogged * (hazeColour(world) - air.fog.rgb), vec3f(0.));
   }
   light += scatteredLight(pos.xy, size, z);
   // Debug views (localhost): 1 shadow, 2 occlusion, 3 normals.
@@ -506,7 +513,8 @@ struct Frame { reproject: mat4x4f, lens: vec4f, info: vec4f };
 @group(0) @binding(4) var<uniform> frame: Frame;
 @group(0) @binding(5) var<uniform> look: Look;
 ${FULLSCREEN}
-fn blur(z: f32) -> f32 { return clamp(look.lens.x * abs(1. - look.lens.z / max(z, .01)), 0., 1.) * 14. * frame.lens.w; }
+// A negative focus distance blurs only what is nearer than the focus (an aim, camera-feel.js).
+fn blur(z: f32) -> f32 { let d = 1. - abs(look.lens.z) / max(z, .01); return clamp(look.lens.x * select(abs(d), max(-d, 0.), look.lens.z < 0.), 0., 1.) * 14. * frame.lens.w; }
 @fragment fn present(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let p = vec2i(pos.xy);
   let limit = vec2i(textureDimensions(resolved)) - 1;
@@ -562,9 +570,13 @@ fn blur(z: f32) -> f32 { return clamp(look.lens.x * abs(1. - look.lens.z / max(z
   var hdr = acesInverse(c) * exposure[0];
   hdr += textureSampleLevel(glow, linear, pos.xy / size, 0.).rgb * look.bloom.x;
   let out = grade(aces(hdr), pos.xy / size);
+  // Film grain last of all (gfx-post.js: this frame's seed in look.tint.w, the strength in look.tone.w), less in the highlights.
+  var film = fract((pos.xyx + look.tint.w * vec3f(571.3, 829.7, 571.3)) * .1031);
+  film += dot(film, film.yzx + 33.33);
+  let grain = (fract((film.x + film.y) * film.z) - .5) * look.tone.w * (2. - 1.4 * dot(out, vec3f(.2126, .7152, .0722)));
   // Dither hides 8-bit banding in the sky and fog.
   let dither = fract(52.982 * fract(dot(pos.xy, vec2f(.06711, .00584)))) - .5;
-  return vec4f(out + dither / 255., 1.);
+  return vec4f(out + grain + dither / 255., 1.);
 }`;
 
 function transferPass(samples) {
@@ -759,11 +771,10 @@ async function startLighting(renderer, settings) {
       toWorld.extractRotation(camera.matrixWorld).toArray(airData, 16);
       // Directional fog as a ratio of the material fog, faded out under cloud and at night.
       const ring = sky?.uGfxFogRing?.value, clear = sky?.uGfxClear?.value ?? 0;
-      let mr = 0, mg = 0, mb = 0;
-      if (ring) for (const r of ring) { mr += r.x / RING; mg += r.y / RING; mb += r.z / RING; }
+      const mr = ring ? ringMean(ring, 'x') : 0, mg = ring ? ringMean(ring, 'y') : 0, mb = ring ? ringMean(ring, 'z') : 0;
       for (let i = 0; i < RING; i++) {
         const r = ring?.[i];
-        const ratio = (value, mean) => Math.min(2, Math.max(.5, 1 + clear * (mean > 1e-6 ? value / mean - 1 : 0)));
+        const ratio = (value, mean) => Math.min(3, Math.max(.5, 1 + clear * (mean > 1e-6 ? value / mean - 1 : 0)));
         airData[32 + 4 * i] = ratio(r?.x ?? 0, mr);
         airData[33 + 4 * i] = ratio(r?.y ?? 0, mg);
         airData[34 + 4 * i] = ratio(r?.z ?? 0, mb);
@@ -827,10 +838,10 @@ async function startLighting(renderer, settings) {
         writeAir(scene, camera);
         const look = postParameters(weather, settings, speed, sky?.uGfxSunLight?.value, focus);
         airData[4] = look.golden;
-        airData[5] = look.aerial;
+        airData[5] = Math.max(2, camera.matrixWorld.elements[13] - FAR_LAND.height);
         airData[6] = weather?.wetness ?? 0;
         airData[7] = globalThis.__gfxDebugView ?? 0;
-        airData.set(look.haze, 8);
+        airData.set(AERIAL_EXTINCTION, 8);
         device.queue.writeBuffer(airBuffer, 0, airData);
         nightLights.write(scene, camera, weather?.night ?? 0, lampData);
         device.queue.writeBuffer(lampBuffer, 0, lampData);
@@ -912,9 +923,10 @@ async function startLighting(renderer, settings) {
     return {
       render, hide, dispose, canvas: output, settings, device, readExposure,
       /** Depth of field for cutscenes and the phone camera: focus distance in metres, strength 0 (off) to 1. */
-      setFocus(distance = 0, strength = 1) {
+      setFocus(distance = 0, strength = 1, near = false) {
         focus.distance = Number.isFinite(distance) && distance > 0 ? distance : 0;
         focus.strength = focus.distance ? Math.max(0, Math.min(1, strength ?? 0)) : 0;
+        focus.near = !!near; // only what is nearer than the focus (an aim)
       },
       stats: () => ({ ...sunlight.stats(), frames, drawn: { ...drawn } }),
       /** Share of the picture's width and height the scene is drawn at. Changing it makes no shader program. */

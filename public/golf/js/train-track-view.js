@@ -1,5 +1,5 @@
 // The track details rail-district.js leaves out, on the same rail bed (train-corridor.js):
-// - built once, in ~90 m chunks: ballast shoulders, fill embankments where the bed stands above the ground, ballast-
+// - built once, in a few meshes of ~50 m pieces, with a simpler shape for the distance: ballast shoulders, fill embankments where the bed stands above the ground, ballast-
 //   deck girder spans with piers over deep hollows (culverts, creeks), piers and abutments under the drawn rail
 //   bridges, the rail base flange, the polished running band on the rail heads, and concrete crossing panels with
 //   rubber flangeway fillers at the gated and flashing crossings;
@@ -8,6 +8,8 @@
 // same textures, weather and shade as the track they sit beside.
 import * as THREE from 'three';
 import { GeoBuffer, MAT } from './houses.js';
+import { addBatch, batchSteps } from './city-batches.js';
+import { forgetGroup, releaseGeometry, releaseGroup } from './gpu-release.js';
 import { SURFACE } from './config.js';
 import { railLines } from './train-track.js';
 import { railBed } from './train-corridor.js';
@@ -19,7 +21,12 @@ const RAIL_TOP = 0.207, PANEL_TOP = 0.093, TIE_TOP = 0.145;
 const JOINT = 11.887; // 39 ft rails, joints staggered half a rail between the two sides
 const NEAR = 62; // plates and joint bars are drawn within this distance
 const CELL = 24;
-const CHUNK = 120; // stations per static chunk
+const PIECE = 16; // stations drawn or left out together
+const VERTICES = 24000; // about as many to a mesh
+// How far the parts of the bed are drawn (m). A strip can be left out where it covers less than a tenth of a pixel.
+const FLANGE = 420; // the rail base, 4 cm a side
+const PLAIN = 500; // from here every fourth station will do
+const POLISH = 1100; // the running band, 5 cm
 
 const lin = (hex) => new THREE.Color(hex).toArray();
 const BALLAST_SHOULDER = lin(0x7d7468), FILL = lin(0x6c6650), CONCRETE = lin(0xa9a397), CONCRETE_DARK = lin(0x8d887d);
@@ -168,9 +175,11 @@ export class TrackView {
     scene.add(this.group);
     this.seats = new Points(4); // x, y (tie top), z, heading
     this.joints = new Points(5); // x, y (bed), z, heading, side
-    this.buffers = []; // static chunks waiting for the street material
-    this.shine = [];
-    this.stats = { chunks: 0, seats: 0, joints: 0, triangles: 0 };
+    this.fixed = new THREE.Group(); // the static meshes
+    this.group.add(this.fixed);
+    this.open = null;
+    this.ready = []; // collected, waiting for the street material
+    this.stats = { pieces: 0, seats: 0, joints: 0, triangles: 0 };
     const terrain = (x, z) => world.terrainHeightAt?.(x, z) ?? world.heightAt(x, z);
     this.terrain = terrain;
     // Planned a few lines per frame (work()), so building it never stalls a frame.
@@ -222,50 +231,64 @@ export class TrackView {
         i = j;
       }
     }
-    let buf = null, shine = null, count = 0;
-    const flush = () => {
-      if (buf?.idx.length) this.buffers.push(buf);
-      if (shine?.length) this.shine.push(shine);
-      buf = new GeoBuffer();
-      shine = [];
-      count = 0;
-    };
-    flush();
-    for (let i = 1; i < st.length; i++) {
-      const a = st[i - 1], b = st[i], road = onRoad[i - 1];
+    // Ballast shoulders and the fill down to the ground, from station a to station b.
+    const shoulders = (buf, a, b) => {
       const ya = yAt(a), yb = yAt(b);
-      const top = road ? PANEL_TOP : RAIL_TOP;
-      // Running band and rail base.
+      for (const side of [-1, 1]) {
+        const w0 = side * 2.0, w1 = side * 2.85;
+        const ea = ya - 0.02, eb = yb - 0.02, ta = ya - 0.32, tb = yb - 0.32;
+        strip(buf, a, b, w0, w1, (w) => w === w0 ? ea : ta, (w) => w === w0 ? eb : tb, BALLAST_SHOULDER, MAT.GRAVEL);
+        const ga = terrain(a.x + a.nx * w1, a.z + a.nz * w1), gb = terrain(b.x + b.nx * w1, b.z + b.nz * w1);
+        if (ta - ga > 0.08 || tb - gb > 0.08) {
+          const reach = (t, g) => w1 + side * Math.max(0.2, (t - g) * 1.6);
+          const ra = reach(ta, ga), rb = reach(tb, gb);
+          const toeA = terrain(a.x + a.nx * ra, a.z + a.nz * ra) - 0.06, toeB = terrain(b.x + b.nx * rb, b.z + b.nz * rb) - 0.06;
+          const p = (s, w, y) => [s.x + s.nx * w, y, s.z + s.nz * w];
+          const quad = [p(a, w1, ta), p(a, ra, Math.min(toeA, ta)), p(b, rb, Math.min(toeB, tb)), p(b, w1, tb)];
+          buf.face(side > 0 ? quad : quad.reverse(), FILL, MAT.GRAVEL, (side > 0 ? quad : quad).map(([x, , z]) => [x, z]));
+        }
+      }
+    };
+    const flanges = (buf, a, b) => {
+      const ya = yAt(a), yb = yAt(b);
+      for (const edge of [-RAIL, RAIL]) for (const side of [-1, 1]) {
+        strip(buf, a, b, edge + side * 0.038, edge + side * 0.077, () => ya + TIE_TOP + 0.03, () => yb + TIE_TOP + 0.03, BASE, MAT.METAL);
+      }
+    };
+    const polish = (out, a, b, road) => {
+      const top = (road ? PANEL_TOP : RAIL_TOP) + 0.0012, w = 0.027, ya = yAt(a) + top, yb = yAt(b) + top, { pos, idx } = out;
       for (const edge of [-RAIL, RAIL]) {
-        shine.push([a.x + a.nx * edge, ya + top + 0.0012, a.z + a.nz * edge, b.x + b.nx * edge, yb + top + 0.0012, b.z + b.nz * edge, a.nx, a.nz, b.nx, b.nz]);
-        if (!road) {
-          for (const side of [-1, 1]) {
-            strip(buf, a, b, edge + side * 0.038, edge + side * 0.077, () => ya + TIE_TOP + 0.03, () => yb + TIE_TOP + 0.03, BASE, MAT.METAL);
-          }
-        }
+        const k = pos.length / 3;
+        for (const [s, y, e] of [[a, ya, edge - w], [a, ya, edge + w], [b, yb, edge + w], [b, yb, edge - w]]) pos.push(s.x + s.nx * e, y, s.z + s.nz * e);
+        const [ax, , az, bx, , bz, cx, , cz] = pos.slice(3 * k), up = (bx - ax) * (cz - az) - (bz - az) * (cx - ax) < 0;
+        idx.push(...(up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((i) => k + i));
       }
-      if (!road && !line.bridge && !span[i - 1] && !span[i]) {
-        // Ballast shoulders, then the fill down to the ground.
-        for (const side of [-1, 1]) {
-          const w0 = side * 2.0, w1 = side * 2.85;
-          const ea = ya - 0.02, eb = yb - 0.02, ta = ya - 0.32, tb = yb - 0.32;
-          strip(buf, a, b, w0, w1, (w) => w === w0 ? ea : ta, (w) => w === w0 ? eb : tb, BALLAST_SHOULDER, MAT.GRAVEL);
-          const ga = terrain(a.x + a.nx * w1, a.z + a.nz * w1), gb = terrain(b.x + b.nx * w1, b.z + b.nz * w1);
-          if (ta - ga > 0.08 || tb - gb > 0.08) {
-            const reach = (t, g) => w1 + side * Math.max(0.2, (t - g) * 1.6);
-            const ra = reach(ta, ga), rb = reach(tb, gb);
-            const toeA = terrain(a.x + a.nx * ra, a.z + a.nz * ra) - 0.06, toeB = terrain(b.x + b.nx * rb, b.z + b.nz * rb) - 0.06;
-            const p = (s, w, y) => [s.x + s.nx * w, y, s.z + s.nz * w];
-            const quad = [p(a, w1, ta), p(a, ra, Math.min(toeA, ta)), p(b, rb, Math.min(toeB, tb)), p(b, w1, tb)];
-            buf.face(side > 0 ? quad : quad.reverse(), FILL, MAT.GRAVEL, (side > 0 ? quad : quad).map(([x, , z]) => [x, z]));
-          }
-        }
+    };
+    const banked = (i) => !line.bridge && !onRoad[i - 1] && !span[i - 1] && !span[i]; // the stretch that ends at station i
+    for (let from = 1; from < st.length; from += PIECE) {
+      const { bed, rails } = this.collecting(), to = Math.min(from + PIECE, st.length);
+      for (let i = from; i < to; i++) {
+        if (span[i - 1] && span[i]) this.girderSpan(bed.near, st[i - 1], st[i], yAt(st[i - 1]), yAt(st[i]));
       }
-      if (span[i - 1] && span[i]) this.girderSpan(buf, a, b, ya, yb);
-      count++;
-      if (count >= CHUNK) flush();
-      if (i % 12 === 0) yield;
+      addBatch(bed.parts, bed.near.idx.length);
+      for (let i = from; i < to; i++) if (banked(i)) shoulders(bed.near, st[i - 1], st[i]);
+      addBatch(bed.parts, bed.near.idx.length, 0, 0, PLAIN);
+      for (let i = from; i < to; i++) if (!onRoad[i - 1]) flanges(bed.near, st[i - 1], st[i]);
+      addBatch(bed.parts, bed.near.idx.length, 0, 0, FLANGE);
+      for (let i = from; i < to; i++) polish(rails.near, st[i - 1], st[i], onRoad[i - 1]);
+      addBatch(rails.parts, rails.near.idx.length, 0, 0, PLAIN);
+      yield;
+      // For the distance: up to four stretches in one, never across the end of a road, a span or the piece.
+      for (let i = from, j; i < to; i = j) {
+        for (j = i + 1; j < to && j < i + 4 && banked(j) === banked(i) && onRoad[j - 1] === onRoad[i - 1];) j++;
+        if (banked(i)) shoulders(bed.far, st[i - 1], st[j - 1]);
+        polish(rails.far, st[i - 1], st[j - 1], onRoad[i - 1]);
+      }
+      addBatch(bed.farParts, bed.far.idx.length, 0, PLAIN);
+      addBatch(rails.farParts, rails.far.idx.length, 0, PLAIN, POLISH);
+      yield;
     }
+    const buf = this.collecting().bed.near, { parts } = this.collecting().bed;
     // Piers under the drawn rail bridges and under the girder spans, abutments at their ends.
     const piers = (from, to, deck) => {
       const s0 = st[from], s1 = st[to];
@@ -290,7 +313,7 @@ export class TrackView {
       piers(i, j, 1.95);
       i = j + 1;
     }
-    flush();
+    addBatch(parts, buf.idx.length);
     // Sleeper seats and rail joints (rail-district.js puts a sleeper every 0.68 m from the line's first point).
     for (let i = 1; i < st.length; i++) {
       if (i % 40 === 0) yield;
@@ -312,6 +335,20 @@ export class TrackView {
     }
   }
 
+  /** The mesh that is being collected: the bed in the street material and the polished rails. A full one waits in `ready`. */
+  collecting() {
+    if (this.open?.bed.near.pos.length > VERTICES * 3) this.finishCollecting();
+    return this.open ??= {
+      bed: { near: new GeoBuffer(), far: new GeoBuffer(), parts: [], farParts: [] },
+      rails: { near: { pos: [], idx: [] }, far: { pos: [], idx: [] }, parts: [], farParts: [] },
+    };
+  }
+
+  finishCollecting() {
+    if (this.open) this.ready.push(this.open);
+    this.open = null;
+  }
+
   /** A ballast-deck plate-girder span: concrete trough under the ballast, two girders below. */
   girderSpan(buf, a, b, ya, yb) {
     const p = (s, w, y) => [s.x + s.nx * w, y, s.z + s.nz * w];
@@ -330,7 +367,7 @@ export class TrackView {
   /** Concrete crossing panels with rubber flangeway fillers, 8 ft sections, at a gated or flashing crossing. */
   planCrossing(c) {
     if (!c.panels) return;
-    const buf = new GeoBuffer();
+    const { bed } = this.collecting(), buf = bed.near;
     const fx = Math.sin(c.heading), fz = -Math.cos(c.heading), rx = Math.cos(c.heading), rz = Math.sin(c.heading);
     const reach = Math.min(16, (c.width / Math.max(0.35, Math.sin(c.skew || Math.PI / 2))) / 2 + 0.8);
     const sections = Math.max(2, Math.round(reach * 2 / 2.44));
@@ -351,7 +388,7 @@ export class TrackView {
         }
       }
     }
-    this.buffers.push(buf);
+    addBatch(bed.parts, buf.idx.length);
   }
 
   /** Static meshes once the street material exists (the kit tiles share it), for at most `budget` ms. */
@@ -359,39 +396,37 @@ export class TrackView {
     const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const t0 = now();
     this.material = material;
-    while (this.buffers.length && now() - t0 < budget) {
-      const buf = this.buffers.shift();
-      const mesh = new THREE.Mesh(buf.toGeometry(), material);
-      mesh.receiveShadow = true;
-      mesh.castShadow = false;
+    this.building ??= this.buildSteps();
+    while (now() - t0 < budget) if (this.building.next().done) return true;
+    return false;
+  }
+
+  * buildSteps() {
+    const add = function* (geometry, parts, farParts, material, name) {
+      const last = parts.at(-1)?.end ?? 0;
+      for (const { start, end, mask, from, to, box } of farParts) parts.push({ start: last + start, end: last + end, mask, from, to, box });
+      const mesh = new THREE.Mesh(geometry, material);
+      yield* batchSteps(mesh, parts);
+      releaseGeometry(geometry);
+      mesh.receiveShadow = name === 'train-track-bed';
       mesh.matrixAutoUpdate = false;
-      mesh.name = 'train-track-bed';
-      this.group.add(mesh);
-      this.stats.triangles += buf.idx.length / 3;
-      this.stats.chunks++;
-    }
-    while (this.shine.length && now() - t0 < budget) {
-      const list = this.shine.shift();
-      const pos = new Float32Array(list.length * 18), nrm = new Float32Array(list.length * 18);
-      let o = 0;
-      for (const [ax, ay, az, bx, by, bz, anx, anz, bnx, bnz] of list) {
-        const w = 0.027;
-        const v = [[ax - anx * w, ay, az - anz * w], [ax + anx * w, ay, az + anz * w], [bx + bnx * w, by, bz + bnz * w],
-          [ax - anx * w, ay, az - anz * w], [bx + bnx * w, by, bz + bnz * w], [bx - bnx * w, by, bz - bnz * w]];
-        // Wind upward.
-        const cross = (v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) - (v[1][2] - v[0][2]) * (v[2][0] - v[0][0]);
-        const order = cross < 0 ? [0, 1, 2, 3, 4, 5] : [0, 2, 1, 3, 5, 4];
-        for (const k of order) { pos[o] = v[k][0]; pos[o + 1] = v[k][1]; pos[o + 2] = v[k][2]; nrm[o + 1] = 1; o += 3; }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-      g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, this.shineMaterial);
-      mesh.matrixAutoUpdate = false;
-      mesh.name = 'train-rail-shine';
-      this.group.add(mesh);
-      this.stats.triangles += list.length * 2;
+      mesh.name = name;
+      this.fixed.add(mesh);
+      this.stats.triangles += geometry.index.count / 3;
+      this.stats.pieces += parts.length;
+      yield;
+    }.bind(this);
+    while (this.ready.length) {
+      const { bed, rails } = this.ready.shift();
+      if (bed.near.idx.length) yield* add(yield* GeoBuffer.geometrySteps([bed.near, bed.far]), bed.parts, bed.farParts, this.material, 'train-track-bed');
+      const near = rails.near.pos.length / 3, count = near + rails.far.pos.length / 3, g = new THREE.BufferGeometry(), up = new Int8Array(count * 4);
+      if (!count) continue;
+      for (let i = 1; i < up.length; i += 4) up[i] = 127;
+      g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(rails.near.pos.concat(rails.far.pos)), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(up, 4, true));
+      g.setIndex(new THREE.BufferAttribute(new (count > 65535 ? Uint32Array : Uint16Array)(rails.near.idx.concat(rails.far.idx.map((i) => near + i))), 1));
+      yield;
+      yield* add(g, rails.parts, rails.farParts, this.shineMaterial, 'train-rail-shine');
     }
   }
 
@@ -411,6 +446,7 @@ export class TrackView {
     if (this.queue.length || this.job) return false;
     if (!this.planned) {
       for (const c of this.crossings) this.planCrossing(c);
+      this.finishCollecting();
       this.seats.freeze();
       this.joints.freeze();
       this.stats.seats = this.seats.data.length / 4;
@@ -424,8 +460,15 @@ export class TrackView {
       if (!mesh) return false;
       this.material = mesh.material;
     }
-    if (this.buffers.length || this.shine.length) this.build(this.material, Math.max(0.5, budget - (now() - t0)));
-    return !this.buffers.length && !this.shine.length;
+    if (!this.build(this.material, Math.max(0.5, budget - (now() - t0)))) return false;
+    // After lost graphics the arrays let go after their upload are made again.
+    releaseGroup(this.fixed, () => {
+      const again = new TrackView(new THREE.Scene(), this.world, { crossings: this.crossings });
+      again.material = this.material;
+      while (!again.work(Infinity));
+      return again.fixed;
+    });
+    return true;
   }
 
   /** Each frame: build a little more if needed, then refill the near plates and joint bars. */
@@ -485,9 +528,8 @@ export class TrackView {
 
   dispose() {
     this.group.removeFromParent();
-    for (const m of this.group.children) {
-      m.geometry?.dispose();
-    }
+    forgetGroup(this.fixed);
+    this.group.traverse((m) => m.geometry?.dispose());
     this.detailMaterial.dispose();
     this.shineMaterial.dispose();
   }

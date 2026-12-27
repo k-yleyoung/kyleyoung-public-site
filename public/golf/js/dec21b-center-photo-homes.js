@@ -2,7 +2,7 @@
 // Kennedy south to Clay, between Vine and Montgomery. Photo numbers are in the comments; u runs from the viewer's
 // left while facing each wall. A row's extra.front turns a building toward the street its photos show it facing.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, wainscot, sash, door, lamp, drain,
-  porch, bush, frame, at, boards, pair } from './photo-kit.js';
+  porch, bush, frame, at, boards, pair, glass } from './photo-kit.js';
 import { sections } from './photo-kit.js';
 
 const seen = (street, camera, views, style, rest) => ({ street, camera, views, style, ...rest });
@@ -197,10 +197,10 @@ const homes = [
       grid(sash(.24, 1.0, null, 1.3, .95, RIGHT), [2, 1]), grid(sash(.5, 1.05, null, 1.3, .95, RIGHT), [2, 1]), steps(.7, .84, 1.4, { railing: true, colour: '#7b6b5c' }), porch(.56, .94, 3.0, 'shed', 3, { face: LEFT, colour: '#6d5b4a', roofColour: '#b9b8b4', roofRise: .25 }),
       stack(calhounRanch.at(1.5, -4.2), 236.838, 4.6, '#6a4438', .3, .3)])],
   // Yellow lap house: big dark hip, a street gable over shuttered sash, white columns on the porch to its north (4355, 4359).
-  [137978134, full(eastonYellow, 'Easton Street', [593.46, 1557.21], [4355, 4359], { ...siding('#e6d590', '#55565c'), form: 'one-and-half' },
+  [137978134, full(eastonYellow, 'Easton Street', [593.46, 1557.21], [4355, 4359], { ...siding('#e6d590', '#777778'), form: 'one-and-half' },
     on([whole(eastonYellow(-6.08, 8.8, -5.7, 4.6, 3.75, 7.7, 'hip', 'u')), eastonYellow(-5.5, -.6, -1, 5.64, 3.75, 6.7, 'gable', 'v')], .5, '#8d8478', 'stone'),
     [sash(.33, 1.15, '#23242a', 1.15, 1.85), gableLight(.31, .7, 4.7, 1.1), sash(.49, .7, null, 1.15, 1.85), sash(.56, .7, null, 1.15, 1.85),
-      sash(.75, .7, null, 1.15, 1.8), sash(.82, .7, null, 1.15, 1.8), man(.66, LEFT, '#26262a'), porch(.55, .9, 2.6, 'shed', 3, { face: LEFT, colour: W, roofColour: '#55565c', postWidth: .3 }), sash(.3, .85, null, 1.3, 1.35, RIGHT)])],
+      sash(.75, .7, null, 1.15, 1.8), sash(.82, .7, null, 1.15, 1.8), man(.66, LEFT, '#26262a'), porch(.55, .9, 2.6, 'shed', 3, { face: LEFT, colour: W, roofColour: '#777778', postWidth: .3 }), sash(.3, .85, null, 1.3, 1.35, RIGHT)])],
   // Condemned-looking grey-white two-storey in wide shingle siding: tall white-framed sash, plank porch (4294, 0495, July 2023).
   [97479942, full(calhounGrey, 'Calhoun Street', [769.95, 1546.08], [4294, 495], { ...siding('#c6c8c6', '#5f6164', '#e8e8e4'), form: 'two-storey', storeys: 2 },
     { ...base(.6, '#a59a90', 'brick'), parts: [calhounGrey(1.5, 6.17, -4.22, 4.22, 5.7, 7.5, 'gable', 'v'), calhounGrey(-6.17, 1.5, -4.22, 2.9, 5.2, 6.9, 'gable', 'u')] },
@@ -232,17 +232,19 @@ const homes = [
       { kind: 'dormer', face: RIGHT, pos: calhounVictorian.at(2.6, 2.2), style: 'gable', w: 2.4, wallHeight: .5 },
       stack(calhounVictorian.at(0, -3.2), 241.031, 10.6, '#7d4538')])],
   // Tan ribbed-steel shop in dark trim: a tall open bay at its left, a banner over the office window; mapped as a house (2733).
-  [295551719, full(calhounShop, 'Calhoun Street', [1016.47, 1550.95], [2733], steelRoof({ wall: 'metal', wallColour: '#b3a28a', roofColour: '#a7a196', trim: '#4c4540', form: 'commercial', roof: 'gable' }),
+  [295551719, full(calhounShop, 'Calhoun Street', [1016.47, 1550.95], [2733, 5929], steelRoof({ wall: 'metal', wallColour: '#b3a28a', roofColour: '#a7a196', trim: '#4c4540', form: 'commercial', roof: 'gable' }),
     { ...on([calhounShop(-11, 4.9, -12.44, 12.44, 3.95, 4.5, 'gable', 'v'), lean(calhounShop(4.9, 11, -12.44, 12.44, 3.3, 3.9, 'shed', 'v'), 3.9, 3.3)], .1),
       signText: ['AARON’S'], signAt: { face: 'front', u0: .845, u1: .945, y0: 2.0, y1: 3.1, board: '#2f5a52', ink: '#eef0ea' } },
     [overhead(.262, 3.4, 3.3, 'front', '#33302d'), sash(.395, .95, null, 1.55, .6), sash(.767, .95, null, 1.5, .65), sash(.894, 1.4, null, 1.0, .85),
-      wainscot('front', .95, .998, 1.08, '#8a4c3c'), wainscot(RIGHT, .002, .045, 1.08, '#8a4c3c'), ...lights(RIGHT, [.09, .22, .46, .64], .8, 1.1, .75)], { kind: 'commercial', from: 'house', storeys: 1 })],
+      wainscot('front', .95, .998, 1.08, '#8a4c3c'), wainscot(RIGHT, .002, .045, 1.08, '#8a4c3c'), ...lights(RIGHT, [.09, .22, .46, .64], .8, 1.1, .75),
+      // The back (5929): an open bay, two plain doors, white boards over a closed window, a maroon band at the left.
+      overhead(.741, 4.2, 3.3, 'back', '#33302d'), man(.486, 'back', '#b9a88c'), man(.218, 'back', '#b9a88c'), { kind: 'cladding', face: 'back', u0: .286, u1: .391, y0: 1.85, y1: 2.85, colour: '#e6e4dd', material: 'siding' }, wainscot('back', .002, .185, 1.05, '#6e3d38')], { kind: 'commercial', from: 'house', storeys: 1 })],
 
   // ---- Webster, Woodward
   // Greige lap house at the Webster corner: cross gables with attic sash, a hooded door in the angle, a low addition (4363, 4360).
   [108254123, full(eastonGreige, 'Easton Street', [593.97, 1607.88], [4360, 4363], { ...siding('#cfc9bb', '#8e8d89'), form: 'one-and-half' },
     on([eastonGreige(-6.06, 6.06, -4.6, .2, 3.6, 6.2, 'gable', 'u'), eastonGreige(-4.0, 1.3, -4.6, 4.6, 3.6, 6.6, 'gable', 'v'),
-      eastonGreige(1.3, 6.06, .2, 4.55, 3.4, 4.6, 'gable', 'v')], .35),
+      { ...eastonGreige(1.3, 6.06, .2, 4.55, 3.4, 4.6, 'shed', 'v'), eaves: [4.7, 3.75], continuous: true }], .35),
     [sash(.22, .75, null, .7, 1.95), sash(.36, .75, null, .7, 1.95), sash(.51, .75, null, .7, 1.95), gableLight(.39, .8, 4.6, 1.15), sash(.8, 1.0, null, .55, 2.2),
       grid(sash(.22, 1.5, null, .65, 1.85, LEFT), [2, 2]), vent(.26, 5.0, LEFT, .4, .45), man(.62, LEFT, W), grid(sash(.85, 1.45, null, .65, 1.85, LEFT), [2, 2]),
       porch(.53, .72, 1.1, 'shed', 0, { face: LEFT, roofColour: '#8e8d89', deckColour: '#8f5a48' }), sash(.22, .75, null, 1.0, 1.65, RIGHT), drain(.62), drain(.985)])],
@@ -320,10 +322,10 @@ const homes = [
       { ...stack(jacksonStack.at(2.55, 11.62), 234.537, 6.6, '#6f4436', 1.05, .6), base: 234.3 }, sash(.72, .85, null, .95, 1.25, LEFT), sash(.9, 1.2, null, .95, 1.25, LEFT)])],
   // White lap L with black shutters: picture window over a balustraded deck, brick planter, grey-brown roofs (4245, 4251).
   [811147870, full(jacksonDeck, 'Jackson Street', [778.27, 1737.95], [4245, 4251], { ...siding('#e9ebeb', '#8a847e'), form: 'ranch' },
-    on([whole(jacksonDeck(-5.6, 4.4, -5.6, 3.7, 3.6, 6.0, 'gable', 'u')), whole(jacksonDeck(1.4, 6.13, 1.5, 6.96, 3.2, 4.8, 'gable', 'v')),
-      lean(jacksonDeck(-4.89, 1.4, 3.7, 6.96, 2.45, 3.4, 'shed', 'u'), 3.4, 2.45)], .35),
-    [grid(sash(.285, 1.75, null, .85, 1.35), [3, 1]), man(.485, 'front', '#26292e'), wainscot('front', .6, .97, 1.1, '#5a3a32'), sash(.78, 1.0, '#26282b', 1.2, 1.25),
-      porch(.11, .56, 1.6, 'none', 0, { railing: true, colour: '#8b8477', deckColour: '#8f887c', stepAt: .82 }), sash(.3, .85, '#26282b', 1.05, 1.3, LEFT), sash(.56, .85, '#26282b', 1.05, 1.3, LEFT)])],
+    { ...on([], .35), outlineWalls: true, roofOutline: [[788.88, 1773.95], [781.88, 1773.95], [781.88, 1770.95], [779.88, 1770.95], [779.88, 1766.55], [777.78, 1766.55], [777.78, 1759.95], [788.88, 1759.95]], parts: sections(-1.5708, 235.86, [784.38, 1768.55, 9, 10.8, 2.7, 6, 'gable', 'w', { eaves: [2.7, 4.0], ridgeAt: [784.78, 1766.75] }], [780.58, 1763.25, 5.6, 6.6, 3.7, 5.2, 'gable', 'd'], [784.48, 1770.6, 4.8, 6.9, 3.2, 5, 'gable', 'd'], [785.98, 1761.65, 5.8, 3.4, 2.8, 4.05, 'shed', 'w', { eaves: [4.05, 2.8] }]) },
+    [grid(sash(.28, 1.75, null, .85, 1.35), [3, 1]), man(.485, 'front', '#26292e'), wainscot('front', .545, .99, 1.1, '#5a3a32'), sash(.775, 1.0, '#26282b', 1.2, 1.25),
+      porch(.02, .54, 1.6, 'none', 0, { railing: true, colour: '#8b8477', deckColour: '#8f887c', stepAt: .82 }), sash(.32, .85, '#26282b', 1.05, 1.3, LEFT), sash(.68, .85, '#26282b', 1.05, 1.3, LEFT), glass('left', .92, .8, 1.5, .45)],
+    { outline: [[788.48, 1773.55], [782.28, 1773.55], [782.28, 1770.55], [780.28, 1770.55], [780.28, 1766.15], [778.18, 1766.15], [778.18, 1760.45], [788.48, 1760.45]] })],
   // White lap garage behind it, gabled to Jackson with a white overhead door; mapped as a house (4245).
   [874273121, full(jacksonGarage, 'Jackson Street', [778.27, 1737.95], [4245], siding('#eceeee', '#b9bcbc'),
     on([jacksonGarage(-4.4, 1.6, -1.3, 4.35, 2.45, 3.75, 'gable', 'v'), jacksonGarage(1.6, 5.96, -4.35, 4.0, 2.2, 3.2, 'gable', 'v')], .08),
@@ -436,7 +438,7 @@ const light = [
   // Beige vinyl building with two white overhead doors between its gabled ends, grey shingles (4459).
   [100674113, seen('Vine Street', [433.36, 1654.42], [4459],
     { ...siding('#c9bfab', '#8f8c86', '#efeee8'), chimney: 'none', shutters: null, form: 'ranch', porch: 'none', windows: 'small', frontWindows: 1,
-      garage: { type: 'attached', doors: 2, wide: false, side: 'left', colour: '#f2f2ef' } })],
+      garage: { type: 'none' } }, { parts: sections(-2.5247, 236.15, [450.49, 1715.57, 8.6, 15.3, 2.95, 4.6, 'gable', 'd'], [452.99, 1710.48, 10, 8.1, 3, 4.65]), add: [{ ...overhead(.116, 2.5, 2.1, 'front', '#f2f2ef'), wallAt: [451.72, 1706.14] }, { ...overhead(.32, 2.5, 2.1, 'front', '#f2f2ef'), wallAt: [450.1, 1708.43] }, sash(.54, .8, null, 1, 1.1, 'left')], outline: [[458.43, 1708.95], [454.85, 1714.0], [458.44, 1716.55], [454.04, 1722.75], [442.54, 1714.59], [446.94, 1708.39], [449.06, 1709.9], [452.64, 1704.84]], fit: { roofOutline: [[459.19, 1708.75], [455.54, 1713.88], [459.22, 1716.49], [454.24, 1723.5], [441.76, 1714.65], [446.74, 1707.64], [448.94, 1709.2], [452.58, 1704.06]] } })],
   // White house with a sea-green steel roof up the bank from Easton (4483).
   [593233345, seen('Easton Street', [595.02, 1710.93], [4483], { ...siding('#e6e8e6', '#7db5a0'), roofMaterial: 'metal', garage: { type: 'none' }, shutters: null })],
 
@@ -480,7 +482,7 @@ const light = [
   // ---- Big buildings seen only from past the 39 m limit for a full fit
   // Three-storey dark red brick flats with stone sills and paired white sash, a white stair tower at the back; mapped as a house (2627, 2624).
   [821291365, seen('Polk Street', [497.43, 1340.79], [2624, 2627],
-    { ...brick('#83402f', '#8f8d88', '#e4e2da'), ...plain, roof: 'flat', roofMaterial: 'membrane', porch: 'stoop' }, { kind: 'apartments', from: 'house', storeys: 3 })],
+    { ...brick('#a85844', '#8f8d88', '#e4e2da'), ...plain, roof: 'flat', roofMaterial: 'membrane', porch: 'stoop' }, { kind: 'apartments', from: 'house', storeys: 3 })],
   // Long corrugated grey barn under a rusty roof by the tracks; mapped as a house (2785).
   [262758950, seen('Jackson Street', [1046.06, 1741.1], [2785],
     { wall: 'metal', wallColour: '#98a3ad', roofColour: '#8d6e62', trim: '#8a949c', roof: 'gable', roofMaterial: 'metal', ...plain, form: 'commercial', porch: 'none' },

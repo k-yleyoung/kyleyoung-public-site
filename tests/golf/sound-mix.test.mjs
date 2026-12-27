@@ -239,6 +239,14 @@ test('a held horn is one long note, not a string of beeps', () => {
   assert.equal(ctx.count('osc'), 2 * notes, 'and a new press starts a new one');
 });
 
+test('a bicycle rings a bell, a motorcycle has a horn', () => {
+  const ctx = context(), street = new StreetAudio(ctx, ctx.destination), tones = () => ctx.made.filter((n) => n.kind === 'osc');
+  street.horn({ kind: 'bicycle' }, null, false);
+  assert.ok(tones().length === 3 && tones().every((n) => n.type === 'sine' && n.stopped < 1), 'it rings out by itself');
+  street.horn({ kind: 'cruiser' }, null, false);
+  assert.ok(tones().slice(3).length === 2 && tones().slice(3).every((n) => n.type === 'sawtooth'));
+});
+
 test('the train horn carries across town, softer and duller with distance', () => {
   let last = Infinity;
   for (const d of [10, 25, 100, 400, 1000, 2500]) { assert.ok(hornReach(d) <= last); last = hornReach(d); }
@@ -335,7 +343,7 @@ test('getting in starts the engine unless it is running or has just been hot-wir
 
 test('every kind of vehicle can be driven, left and entered again without a bad number', () => {
   const { sound, ctx } = ready();
-  for (const kind of ['car', 'suv', 'pickup', 'truck', 'police', 'coupe', 'roadster', 'rally', 'cart', 'heli', 'boat', 'plane', 'jet']) {
+  for (const kind of ['car', 'suv', 'pickup', 'truck', 'police', 'coupe', 'roadster', 'rally', 'cart', 'heli', 'boat', 'plane', 'jet', 'cruiser', 'dirtbike', 'sportbike', 'standard', 'mountainbike', 'bicycle']) {
     const v = { id: kind, kind, speed: 12, lat: 1, rotor: 1, x: 0, z: 0 };
     for (let i = 0; i < 4; i++) { ctx.currentTime += 0.1; sound.drive(v, i / 3, SURFACE.ROAD, i === 3, i === 1, 0.5); }
     sound.leave(v); // Param throws on NaN: leaving a helicopter once did

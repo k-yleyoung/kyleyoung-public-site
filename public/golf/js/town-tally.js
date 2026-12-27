@@ -1,10 +1,10 @@
 // What the town remembers you did, and the three things on today's list. Counts that no other record
-// keeps (golf holes, flights, chases shaken, three-star fares) live in the wallet's town save as `tally`;
+// keeps (golf holes, flights, chases shaken, three-star fares, hundreds of metres sprinted) live in the wallet's town save as `tally`;
 // the daily list compares them, and the counts other modules already save, with where they stood when the
 // day began. Pure rules: town-progress.js runs them inside the wallet's lock, city-goals-view.js shows them.
 import { streetJobCount } from './street-jobs.js';
 
-const TALLIES = ['clean', 'laps', 'escapes', 'heists', 'games', 'holes', 'pars', 'flights'];
+const TALLIES = ['clean', 'laps', 'escapes', 'heists', 'games', 'holes', 'pars', 'flights', 'sprints'];
 const LIMIT = 99_999;
 const whole = (n, max = LIMIT) => (Number.isSafeInteger(n) && n >= 0 ? Math.min(n, max) : 0);
 

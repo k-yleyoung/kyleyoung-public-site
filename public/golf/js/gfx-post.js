@@ -26,11 +26,14 @@ export const DAY_GRADE = Object.freeze({
   vignette: .07,
 });
 
-// Clear-day aerial extinction per metre (r, g, b) in the WebGPU pass. A strongly blue
-// extinction turned the far farmland into blue hills; the photos show grey-white haze. In them the
-// darkest leaves lift steadily from 60 m on (local/next/light/farstats.py: 473 photos), where the
-// materials' squared fog does nothing yet; past 350 m that fog is already the stronger of the two.
-export const AERIAL_EXTINCTION = Object.freeze([9e-5, 1e-4, 1.2e-4]);
+// What clear Missouri summer air takes from the light of far things, per metre (r, g, b), and gives
+// back in the colour of the sky at the horizon: every material's haze (terrain.js aerialHaze). Black
+// against the sky keeps a fiftieth of its contrast at 3.912 / extinction: 26 km in green. Blue goes
+// first, so distance turns gently blue; a stronger blue made blue hills of far farmland.
+export const AERIAL_EXTINCTION = Object.freeze([1.23e-4, 1.5e-4, 1.9e-4]);
+export const EXTINCTION_GLSL = `vec3(${AERIAL_EXTINCTION.map(v => v.toExponential(2)).join(', ')})`;
+/** The share of the haze (vec3) in materials that three.js fogs, with scene.fog as the ground fog. */
+export const FOG_FACTOR_GLSL = `1.0 - exp(-vFogDepth * (${EXTINCTION_GLSL} + fogDensity * fogDensity * vFogDepth))`;
 
 // Narkowicz's ACES fit: y = x(ax+b) / (x(cx+d)+e).
 export const ACES = Object.freeze({ a: 2.51, b: .03, c: 2.43, d: .59, e: .14 });
@@ -121,8 +124,16 @@ vec3 grade(vec3 colour, vec2 uv) {${GRADE_BODY
 }`;
 
 /**
+ * Film grain as a share of the display range in the darkest tones (the final passes use less of it in the
+ * highlights): very light by day, a little more at night. Only a frame whose weather carries `grain` gets any:
+ * the game sets it (camera-feel.js); review pages and picture comparisons leave it out and stay clean.
+ */
+export const GRAIN = Object.freeze({ day: .01, night: .022 });
+
+/**
  * Camera settings for the weather and the camera speed (m/s). `sunLight` is the sun's
- * colour relative to noon (uGfxSunLight), used for light shafts.
+ * colour relative to noon (uGfxSunLight), used for light shafts. `weather.grain` (0 to 1) and
+ * `weather.grainSeed` (a frame count) ask for film grain; `focus.near` keeps the blur to what is nearer.
  */
 export function postParameters(weather = {}, settings = {}, speed = 0, sunLight = null, focus = null) {
   const night = weather.night ?? 0, twilight = weather.twilight ?? 0;
@@ -150,12 +161,10 @@ export function postParameters(weather = {}, settings = {}, speed = 0, sunLight 
     .55,
     1 + 1.1 * humid,
   ];
-  // Extinction per metre beyond the squared material fog: far buildings lose contrast and
-  // pick up the sky. Humid Missouri summer air is mostly grey-white haze with a little
-  // Rayleigh blue; mist and rain thicken it.
-  const thick = (1 + 2.2 * mist + 1.2 * rain) * (1 - .5 * dark);
-  const haze = [...AERIAL_EXTINCTION.map(v => v * thick), 0];
   const motion = settings.motionBlur ? .5 * smooth(12, 30, speed) : 0;
+  // Film grain: its strength rides in tone[3] and this frame's seed in tint[3], which nothing else reads.
+  const grain = weather.grain > 0 ? weather.grain * mix(GRAIN.day, GRAIN.night, dark) : 0;
+  tint[3] = grain > 0 ? ((weather.grainSeed ?? 0) * .6180339887) % 1 : 0;
   const s = sunLight ?? { x: 1, y: 1, z: 1 };
   const m = Math.max(s.x, s.y, s.z, 1e-3);
   const bias = DAY_GRADE.exposure;
@@ -167,13 +176,12 @@ export function postParameters(weather = {}, settings = {}, speed = 0, sunLight 
     exposureMax: mix(1.2, 1.38, dark) * bias,
     // The unmetered WebGL frame: a fixed, mild night lift stands in for adaptation.
     exposure: bias * (1 + .1 * night),
-    aerial: 1 - .85 * dark,
-    haze,
     grade: [saturation, contrast, vignette, DAY_GRADE.pivot],
-    tone: [.03 * golden, .012 * golden, -.015 * golden + .006 * dark, 0],
+    tone: [.03 * golden, .012 * golden, -.015 * golden + .006 * dark, grain],
     bloom,
-    // Depth of field only when a cutscene or the phone camera sets a focus.
-    lens: [focus?.strength > 0 ? focus.strength : 0, motion, focus?.distance ?? 0, settings.taa ? .4 : 0],
+    // Depth of field only when something sets a focus (camera-feel.js: an aim, a selfie). A negative
+    // distance blurs only what is nearer than the focus.
+    lens: [focus?.strength > 0 ? focus.strength : 0, motion, (focus?.near ? -1 : 1) * (focus?.distance ?? 0), settings.taa ? .4 : 0],
     tint,
     // Golden-hour sun grade in the deferred pass: warm lit faces, sky-blue shade.
     golden: golden * (1 - .9 * grey),

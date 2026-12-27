@@ -44,10 +44,11 @@ const plateau = (r, a, b, c, d) => (r <= a || r >= d ? 0 : r < b ? (r - a) / (b 
  * magazine is out of the gun (not drawn); between, how far it has slid out of the well.
  * @param {string} weapon
  * @param {{reload?: number, sinceShot?: number, empty?: boolean}} state reload: 0..1 progress (0: not reloading);
- *   sinceShot: seconds since the last shot; empty: no rounds left (a pistol's slide locks back)
+ *   sinceShot: seconds since the last shot; empty: no rounds left (a pistol's slide locks back);
+ *   bare: the magazine is out (a reload broken off half way)
  * @param {object} [out]
  */
-export function gunDrives(weapon, { reload = 0, sinceShot = Infinity, empty = false } = {}, out = {}) {
+export function gunDrives(weapon, { reload = 0, sinceShot = Infinity, empty = false, bare = false } = {}, out = {}) {
   out.action = 0; out.charge = 0; out.mag = 0; out.open = 0; out.load = 0;
   const steps = RELOAD_STEPS[weapon];
   const r = reload > 0 && reload < 1 ? reload : 0;
@@ -64,6 +65,7 @@ export function gunDrives(weapon, { reload = 0, sinceShot = Infinity, empty = fa
     if (steps.out != null && empty && weapon === 'pistol' && r < steps.work[0]) out.action = 1; // slide locked back until released
     return out;
   }
+  if (bare && steps?.out != null) out.mag = 1;
   const cycle = SHOT_CYCLE[weapon];
   if (cycle && Number.isFinite(sinceShot) && sinceShot >= 0) {
     if (cycle.kind === 'auto') {

@@ -5,7 +5,7 @@
 // (left wall: from the back corner, right wall: from the front corner). Opening
 // positions were found by casting the photo's pixel rays onto the measured walls.
 import { frontage as nFrontage, applyStreetFit as nApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections, boards, sash as kitSash, lights } from './photo-kit.js';
+import { sections, boards, sash as kitSash, lights, stack } from './photo-kit.js';
 
 const { white: nWhite, sash: nSash, door: nDoor, lamp: nLamp, drain: nDrain, porch: nPorch,
   picture: nPicture, bed: nBed, bush: nBush } = nFrontage;
@@ -56,14 +56,16 @@ nSurvey('Harvest Drive', [590.76, -1616.33], [
   // and a lantern on the garage end; a vent cupola on the garage roof (3641, 3638).
   [158632266, [3641, 3638, 3640], {
     style: nBrick('#a8714f', '#7d5a48', '#efefea'),
-    fit: nBase(.5, '#e4e2dc'),
-    add: [nMeter(.231), nDrain(.215), nSash(.367, .8, null, 1.0, 1.15),
-      { kind: 'window', u: .425, w: .55, y: -.42, h: .32, face: 'front', style: 'double-hung', panes: [1, 1] },
+    fit: { ...nBase(.5, '#e4e2dc'), parts: sections(1.8275, 249.84, [582.91, -1639.92, 11.2, 13.8, 2.8, 4.75, 'hip', 'd'], [596.18, -1639.07, 6.9, 9.1, 2.8, 4.25, 'hip', 'd'], [591.23, -1641.66, 5.2, 5.4, 2.7, 3.6]), roofOutline: [[579.25, -1648.01], [590.08, -1645.17], [589.98, -1644.78], [593.85, -1643.77], [594.0, -1644.35], [600.68, -1642.59], [598.37, -1633.79], [591.69, -1635.54], [592.48, -1638.54], [588.61, -1639.56], [586.58, -1631.82], [575.75, -1634.66]] },
+    add: [nMeter(.22), nDrain(.475), nSash(.171, .8, null, 1.0, 1.15), nSash(.374, .8, null, 1.0, 1.15),
+      { kind: 'window', u: .3, w: .55, y: -.42, h: .32, face: 'front', style: 'double-hung', panes: [1, 1] },
       nSash(.15, .55, null, 1.0, 1.15, 'right'), nSash(.24, .55, null, 1.0, 1.15, 'right'), nSash(.33, .5, null, 1.0, 1.15, 'right'),
-      nSash(.596, .55, null, .95, 1.1), { ...nDoor(.627, '#efefea', .4), w: .82 }, nSash(.655, .5, null, .95, 1.1),
-      nDrain(.673), nOverhead(.76, 2.6), nOverhead(.895, 2.65), nLamp(.971), nDrain(.985),
-      nStack([593.4, -1638.9], 249.413, 5.1, .42, .42, '#a0714f')],
+      nSash(.598, .55, null, .95, 1.1), { ...nDoor(.644, '#efefea', .4), w: .82 }, nSash(.689, .5, null, .95, 1.1),
+      nDrain(.712), nOverhead(.789, 2.5), nOverhead(.922, 2.5), nLamp(.855), nDrain(.985),
+      nStack([593.4, -1638.9], 249.413, 5.1, .42, .42, '#a0714f'),
+      stack([580.5, -1644.89], 249.84, 5, '#a0714f', 1.3, .8)],
     driveway: nDrive([[593.6, -1621.5], [593.6, -1627.5], [593.6, -1633.0]], 6.2),
+    outline: [[579.61, -1647.4], [589.47, -1644.81], [589.37, -1644.42], [599.91, -1641.66], [598.01, -1634.4], [592.21, -1635.93], [592.99, -1638.93], [588.25, -1640.17], [586.22, -1632.43], [576.36, -1635.02]],
   }],
   // Not a house: a detached cream vinyl two-bay garage under a brown hip
   // roof with red-brown gutters. The street wall has a 3.5 m white overhead
@@ -197,7 +199,7 @@ nSurvey('North Washington Street', [425.09, -1515.77], [
   // shuttered picture window and a shuttered pair behind a low brick
   // planter, and a plain siding end with one shuttered window (4103, 3634).
   [9, [4103, 3634], {
-    style: { ...nSiding('#c9c0aa', '#7d6e62', '#efede6'), form: 'ranch', shutters: '#6e2f2c' },
+    style: { ...nSiding('#c9c0aa', '#5c5349', '#efede6'), form: 'ranch', shutters: '#6e2f2c' },
     fit: { ...nBase(.2, '#a19c90'), noSign: true },
     add: [{ kind: 'cladding', face: 'front', u0: .363, u1: .703, y0: -.08, y1: 2.9, material: 'brick', colour: '#86483a' },
       nShut(nSash(.095, .7, null, .8, 1.1), '#6e2f2c'), nShut(nSash(.256, .65, null, .8, 1.1), '#6e2f2c'),
@@ -336,15 +338,14 @@ nSurvey('Springhill Street', [207.79, 1166.28], [
     style: { ...nSiding('#e4e6e3', '#8c918f', '#f2f2ee'), shutters: '#1d1f22' },
     // The street wall runs under all three roof sections; each piece stops at its own eave.
     // The two-storey block's gable reaches the street wall (its scan stops 0.2 m short).
-    fit: { ...nBase(.6, '#c4c2bb'), wallEaves: 'split' },
-    reshape: parts => parts.map(p => p.eave > 6 ? { ...p, w: p.w + .6,
-      c: [p.c[0] - .3 * Math.sin(p.angle), p.c[1] + .3 * Math.cos(p.angle)] } : p),
-    add: [nSash(.125, .8, null, 1.0, 1.15), nSash(.12, .6, null, 3.9, 1.1),
-      nShut(nSash(.33, .8, null, 3.9, 1.2), '#1d1f22'), nSash(.395, .75, null, 3.9, 1.2), nSash(.44, .75, null, 3.9, 1.2),
-      nShut(nSash(.495, .7, null, 3.9, 1.2), '#1d1f22'),
-      nShut(nSash(.33, .8, null, 1.0, 1.25), '#1d1f22'), nShut(nSash(.375, .75, null, 1.0, 1.25), '#1d1f22'),
-      nSash(.525, .75, null, 1.0, 1.15), nSash(.735, .8, null, 1.0, 1.2), nSash(.81, 1.1, null, 1.0, 1.2),
-      nDrain(.25)],
+    fit: { ...nBase(.6, '#c4c2bb'), wallEaves: 'split', parts: sections(1.6022, 238.9, [211.08, 1140.15, 8.6, 12.8, 5.5, 8.1, 'gable', 'd', { stepWalls: true }], [218.51, 1140.94, 7.3, 11.9, 3, 6.05], [205.55, 1139.53, 3.9, 9.3, 4, 7.2, 'gable', 'w', { eaves: [4.0, 6.0], ridgeAt: [204.84, 1141.46], stepWalls: true }], [205.23, 1145.12, 3.6, 2.5, 3, 4.3, 'shed', 'w', { eaves: [4.3, 3.0] }]), roofOutline: [[203.75, 1134.82], [206.95, 1134.92], [206.99, 1133.62], [215.58, 1133.89], [215.55, 1134.89], [222.35, 1135.11], [221.97, 1147.0], [203.39, 1146.32]] },
+    add: [nSash(.065, .8, null, 1.0, 1.15),
+      nShut(nSash(.27, .8, null, 3.9, 1.2), '#1d1f22'), nSash(.345, .75, null, 3.9, 1.2), nSash(.395, .75, null, 3.9, 1.2),
+      nShut(nSash(.49, .7, null, 3.9, 1.2), '#1d1f22'),
+      nShut(nSash(.27, .8, null, 1.0, 1.25), '#1d1f22'), nShut(nSash(.32, .75, null, 1.0, 1.25), '#1d1f22'),
+      nSash(.5, .75, null, 1.0, 1.15), nSash(.7, .8, null, 1.0, 1.2), nSash(.8, 1.1, null, 1.0, 1.2),
+      nDrain(.17)],
+    outline: [[204.13, 1135.33], [207.23, 1135.43], [207.27, 1134.03], [215.27, 1134.28], [215.24, 1135.28], [221.94, 1135.49], [221.59, 1146.49], [203.8, 1145.93]],
   }],
 ]);
 

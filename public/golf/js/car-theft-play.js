@@ -16,14 +16,16 @@
 // its HUD prompt ("Steal", "Carjack"), and roam-net.js's 'remote-theft' event.
 import { VEHICLES, CRAWLER_DEMO_ID, seatPosition, vehicleTrim } from './vehicle.js';
 import { AVATAR } from './avatar.js';
+import { carHouse } from './driveway-parking.js';
 import { LOOK_SIZES } from './peds.js';
 import { WEAPONS } from './combat.js';
-import { neutralIntent, distToBox } from './roam-core.js';
+import { neutralIntent } from './roam-core.js';
 import { DEMO_ID } from './town-progress.js';
 import { hasCarBody } from './car-body.js';
 import { plateFor } from './owned-vehicles.js';
-import { PUNCH_SECONDS } from './street-encounters.js';
 import * as R from './car-theft-rules.js';
+import { onBike } from './bike-ride.js';
+import { lookOf } from './traffic-drivers.js';
 import { theftOffset, theftPose } from './car-theft-pose.js';
 import { TheftView } from './car-theft-view.js';
 import { TheftSound } from './car-theft-audio.js';
@@ -145,17 +147,17 @@ export class CarTheft {
     const spec = VEHICLES[carKind];
     const seatAlong = seats(carKind)[0][0];
     const pick = this.#side(v, spec, seatAlong, traffic);
-    if (!pick) { r.hud.showNotice(traffic ? 'No room at the driver\'s door' : 'No room to get to a door', 1.8); return true; }
-    const look = traffic ? R.occupants(c.traffic, LOOK_SIZES, seats(carKind).length) : null;
+    if (!pick) { r.hud.showNotice(spec.bike ? 'No room beside it' : traffic ? 'No room at the driver\'s door' : 'No room to get to a door', 1.8); return true; }
+    const look = traffic ? spec.bike ? { driver: lookOf(c.traffic), passengers: [] } : R.occupants(c.traffic, LOOK_SIZES, seats(carKind).length) : null;
     this.job = {
       kind, id, carKind, traffic: traffic ? c.traffic : null, vehicle: traffic ? null : v, st: st ?? this.car(id, carKind),
-      spec, seatAlong, side: pick.side, stand: pick.stand, phase: 'approach', index: -1, t: 0, k: 0, plan: R.plan(kind, swingsDoors(carKind)),
+      spec, seatAlong, side: pick.side, stand: pick.stand, phase: 'approach', index: -1, t: 0, k: 0, plan: R.plan(kind, swingsDoors(carKind), !!spec.bike),
       gun, crew: look, react: traffic ? R.victimReaction(c.traffic, { gunpoint: gun }) : null,
       approachFor: 0, best: Infinity, since: 0, fired: new Set(), looked: -Infinity, victim: null,
       zoom0: r.zoom?.foot, pitch0: r.cam.pitch,
     };
     this.job.beats = R.BEATS[this.job.plan];
-    this.job.seated = this.job.plan !== kind; // hotwired from the seat, door shut
+    this.job.seated = this.job.plan === kind + 'In'; // hotwired from the seat, door shut
     this.job.resists = traffic && !gun && this.job.react === 'confront';
     return true;
   }
@@ -181,12 +183,12 @@ export class CarTheft {
     let s = this.cars.get(id);
     if (s) return s;
     const n = Number(id.slice(5));
-    const driveway = id.startsWith('park:') && n >= 1000000;
+    const house = id.startsWith('park:') ? carHouse(this.roam.world?.course, n) : null, driveway = house !== null;
     s = {
       id, kind, lock: id.startsWith('park:') ? R.parkedLock(id, { kind, driveway, rural: this.#rural(id) }) : 'locked',
       glass: { left: 0, right: 0 }, broken: false, hotwired: false, alarm: null, occupied: null,
       doors: [0, 0, 0, 0], doorTo: [0, 0, 0, 0], doorView: [0, 0, 0, 0], doorsMoving: false,
-      driveway, house: driveway ? n - 1000000 : null, tripped: false,
+      driveway, house, tripped: false,
     };
     this.cars.set(id, s);
     return s;
@@ -374,18 +376,12 @@ export class CarTheft {
       }
       case 'recoil': st.glass[sideKey] = 1; this.net.mark(st); break;
       case 'open': {
-        if (job.traffic != null && !job.vehicle) {
-          const taken = r.takeTraffic(job.traffic, false);
-          if (!taken) { this.cancel('The car pulled away'); return; }
-          job.vehicle = taken;
-          job.st = this.car(taken.id, taken.kind);
-          job.st.occupied = true;
-          v = taken;
-        }
+        if (!this.#takeOver()) return;
         this.audio.doorOpen(a.x, a.z);
         this.swing(job.st, job.side < 0 ? 0 : 1, 1);
         break;
       }
+      case 'grab': if (job.spec.bike) this.#takeOver(); break;
       case 'hotwire':
         if (job.seated) job.st.occupied = true;
         this.audio.strip(a.x, a.z);
@@ -407,14 +403,10 @@ export class CarTheft {
         break;
       case 'yank': this.#pullOut(v); break;
       case 'standoff': {
-        const taken = job.vehicle ?? r.takeTraffic(job.traffic, false);
-        if (!taken) { this.cancel('The car pulled away'); return; }
-        job.vehicle = taken;
-        job.st = this.car(taken.id, taken.kind);
-        job.st.occupied = true;
+        if (!this.#takeOver()) return;
         // Passengers bail at the sight of the gun, before the driver steps out (anyone already running would
         // set the driver running too, peds.js witnessIncident).
-        this.#bail(taken, true);
+        this.#bail(job.vehicle, true);
         break;
       }
       case 'surrender': this.#surrender(job.vehicle); break;
@@ -424,6 +416,25 @@ export class CarTheft {
         break;
       default:
     }
+  }
+
+  /** The car leaves the traffic and is ours to empty. False (and called off) when it got away. */
+  #takeOver() {
+    const job = this.job;
+    if (job.vehicle) return true;
+    const taken = this.roam.takeTraffic(job.traffic, false);
+    if (!taken) { this.cancel('The car pulled away'); return false; }
+    job.vehicle = taken;
+    job.st = this.car(taken.id, taken.kind);
+    job.st.occupied = true;
+    return true;
+  }
+
+  /** A rider still on their bike while a hand is on them (roam 'draw-people'). */
+  drawRider(people) {
+    const job = this.job, v = job?.vehicle;
+    if (!job?.spec.bike || !v || v.driver || !job.st.occupied || !job.crew) return;
+    people.add({ id: `rider:${v.id}`, t: this.roam.time, look: job.crew.driver, ...onBike(v, 0, this.roam.time) });
   }
 
   #during(phase, k, v) {
@@ -516,8 +527,10 @@ export class CarTheft {
   /** Gunpoint: the driver gets out on the near side and stands with their hands up while the gun is on them. */
   #surrender(v) {
     const r = this.roam, job = this.job;
-    this.audio.doorOpen(v.x, v.z);
-    this.swing(job.st, job.side < 0 ? 0 : 1, 1);
+    if (!job.spec.bike) {
+      this.audio.doorOpen(v.x, v.z);
+      this.swing(job.st, job.side < 0 ? 0 : 1, 1);
+    }
     job.st.occupied = false;
     this.#reportJack(v, 'gunpoint');
     const a = r.avatar;
@@ -564,9 +577,9 @@ export class CarTheft {
     if (!r.enterVehicle({ id: st.id })) { st.occupied = null; return; }
     this.plate(v);
     this.garage.hint();
-    r.seatMotion = null; // already seated by the sequence
+    if (!job.spec.bike) r.seatMotion = null; // already seated by the sequence
     st.occupied = null;
-    if (job.kind === 'keys') r.hud.showNotice(KEY_SPOTS[R.hash32(st.id) % KEY_SPOTS.length], 2.2);
+    if (job.kind === 'keys') r.hud.showNotice(job.spec.bike ? job.spec.pedals ? 'It wasn’t locked' : 'The key was still in it' : KEY_SPOTS[R.hash32(st.id) % KEY_SPOTS.length], 2.2);
     if ((job.kind === 'locked' || job.kind === 'unlocked' || job.kind === 'keys') && !st.reported) {
       // Anyone who saw it phones it in (the police agent looks round for witnesses; an alarm was reported already).
       const w = r.chase ? null : this.#witnesses(v.x, v.z);
@@ -853,21 +866,8 @@ export class CarTheft {
     return near.length + (home ? 1 : 0);
   }
 
-  /** Where a thief is: the local player or a remote one (roam-net.js), on foot or at the wheel. */
-  #thiefAt(id) {
-    const r = this.roam;
-    if (id === r.playerId) {
-      const p = r.player;
-      const v = p.mode === 'vehicle' ? r.myVehicle?.() : null;
-      const a = r.avatar;
-      return v ? { x: v.x, z: v.z, foot: false, down: false } : { x: a.x, z: a.z, y: a.y, foot: p.mode === 'foot', down: p.mode === 'down' };
-    }
-    const rem = r.net?.remote?.get?.(id);
-    const d = rem?.drawn;
-    if (!rem?.connected || !d) return null;
-    const v = rem.vehicleId ? r.vehicles.get(rem.vehicleId) : null;
-    return v ? { x: v.x, z: v.z, foot: false, down: false } : { x: d.x, z: d.z, y: d.y, foot: rem.state?.mode === 0, down: rem.state?.mode === 5 };
-  }
+  /** Where a thief is: the local player or a remote one, on foot or at the wheel. */
+  #thiefAt(id) { return this.roam.foes?.where(id) ?? null; }
 
   /**
    * Host: the owner runs out of the house after the car. From here on they are an ordinary adult pedestrian (peds.js),
@@ -879,7 +879,7 @@ export class CarTheft {
     const look = LOOK_SIZES.map((size, i) => Math.floor(R.unit(st.id, 'owner' + i) * size));
     const id = peds.victimOfCrime(door.x, door.z, { from: [v.x, v.z], offender, crime: 'carTheft', look, heading: R.headingTo(door.x, door.z, v.x, v.z), react: 'confront' });
     if (id == null) return;
-    this.owners.push({ id, car: st.id, thief: offender, temper: R.ownerTemper(st.id), state: 'out', t: 0, chase: 0, landed: 0, swing: 0.3, hold: 0, punchAt: -Infinity, called: false });
+    this.owners.push({ id, car: st.id, thief: offender, temper: R.ownerTemper(st.id), state: 'out', t: 0, called: false });
   }
 
   #owners(dt) {
@@ -894,96 +894,19 @@ export class CarTheft {
       o.t += dt;
       const th = this.#thiefAt(o.thief);
       if (!th) { this.owners.splice(i, 1); continue; }
-      const d = Math.hypot(th.x - ped.x, th.z - ped.z);
-      const give = () => { o.state = 'call'; o.t = 0; };
       if (o.state === 'out') {
         // Stood in the doorway taking it in (victimOfCrime 'confront'), then by temper.
-        if (o.t > 1.1) {
-          o.t = 0;
-          if (o.temper === 'caller' || o.temper === 'timid') give();
-          else { o.state = 'chase'; peds.victimOfCrime(ped.x, ped.z, { id: o.id, from: [2 * ped.x - th.x, 2 * ped.z - th.z], offender: o.thief, crime: 'carTheft', react: 'flee' }); }
-        }
-      } else if (o.state === 'chase') {
-        o.chase += dt;
-        if ((!th.foot && d > R.OWNER.gone) || o.chase > R.OWNER.chaseFor || th.down) { give(); continue; }
-        if (th.foot && d < R.OWNER.close) {
-          o.state = 'fight'; o.t = 0; o.hold = 0; o.swing = 0.25;
-          continue;
-        }
-        if (ped.state !== 'flee') peds.victimOfCrime(ped.x, ped.z, { id: o.id, from: [2 * ped.x - th.x, 2 * ped.z - th.z], offender: o.thief, crime: 'carTheft', react: 'flee' });
-        const [gx, gz] = this.#goal(o, ped, th);
-        this.#pursue(ped, gx, gz);
+        if (o.t <= 1.1) continue;
+        const fight = R.OWNER.fight[o.temper];
+        o.state = fight && r.foes?.start(o.id, o.thief, { ...fight, why: 'owner', route: (q, w) => this.#goal(o, q, w) }) ? 'fight' : 'call';
       } else if (o.state === 'fight') {
-        // Square up and swing (victimOfCrime 'confront' again keeps them standing and facing the thief).
-        o.hold -= dt;
-        if (o.hold <= 0) {
-          o.hold = 1.1;
-          peds.victimOfCrime(ped.x, ped.z, { id: o.id, from: [th.x, th.z], offender: o.thief, crime: 'carTheft', react: 'confront' });
-        }
-        ped.heading = R.headingTo(ped.x, ped.z, th.x, th.z);
-        if (d > R.OWNER.reach) this.#stepIn(o, ped, th, d, dt);
-        o.swing -= dt;
-        if (o.swing <= 0 && th.foot && d < R.OWNER.lands + 0.3) {
-          o.swing = R.OWNER.swing + this.rng() * 0.3;
-          o.punchAt = r.time;
-          this.#later(0.16, () => this.#ownerLands(o));
-        }
-        const chaser = o.temper === 'chaser';
-        if (o.landed >= (chaser ? 1 : R.OWNER.punches) || !th.foot || th.down || o.t > R.OWNER.chaseFor) give();
-        else if (d > R.OWNER.close + 1.2) { o.state = 'chase'; o.t = 0; }
-      } else if (o.state === 'call') {
+        // After the thief, then toe to toe with them (combat-foes.js), until one of them has had enough.
+        if (!r.foes.has(o.id)) o.state = 'call';
+      } else {
         this.#ownerCalls(o, ped);
         this.owners.splice(i, 1);
       }
     }
-  }
-
-  /**
-   * Run a pedestrian at (tx, tz). peds.js has no "go to" for its people, so the owner is run as someone fleeing a
-   * danger that always stands just behind them (FLEE steering, round obstacles; the flee clock held at zero so they
-   * neither rejoin the pavement nor stop to phone).
-   */
-  #pursue(ped, tx, tz) {
-    const dx = tx - ped.x, dz = tz - ped.z, d = Math.hypot(dx, dz) || 1;
-    ped._fx = ped.x - (dx / d) * 6;
-    ped._fz = ped.z - (dz / d) * 6;
-    ped._src = true;
-    ped._fleeT = 0;
-    ped._reported = true;
-    ped._react = 0;
-  }
-
-  /**
-   * Step in to arm's length (they stand while fighting, so peds.js leaves their feet to us): straight at the thief,
-   * else sliding along whatever is in the way (a parked car's flank), else round it on one side.
-   */
-  #stepIn(o, ped, th, d, dt) {
-    const r = this.roam;
-    const [gx, gz] = this.#goal(o, ped, th);
-    const gd = Math.hypot(gx - ped.x, gz - ped.z) || 1;
-    const step = Math.min(gx === th.x && gz === th.z ? d - R.OWNER.reach : gd, 2.2 * dt);
-    const ux = (gx - ped.x) / gd, uz = (gz - ped.z) / gd;
-    // A person's width clear of walls and car bodies (roam.js vehicleAt keeps the player's wider margin).
-    const clear = (x, z) => {
-      for (const v of r.vehicles.values()) {
-        const sp = VEHICLES[v.kind];
-        if (sp && Math.abs(v.x - x) < 8 && Math.abs(v.z - z) < 8 && distToBox({ x: v.x, z: v.z, heading: v.heading, length: sp.length, width: sp.width }, x, z) < 0.22) return false;
-      }
-      return true;
-    };
-    const free = (x, z) => !r.env.blocked(x, z, 0.22, ped.y) && clear(x, z);
-    o.side ??= R.unit(o.id, 'side') < 0.5 ? 1 : -1;
-    const tries = [[ux, uz], [ux, 0], [0, uz], [ux * 0.4 - uz * o.side, uz * 0.4 + ux * o.side], [-uz * o.side, ux * o.side]];
-    for (const [mx, mz] of tries) {
-      const l = Math.hypot(mx, mz);
-      if (l < 1e-3) continue;
-      const nx = ped.x + mx / l * step, nz = ped.z + mz / l * step;
-      if (!free(nx, nz)) continue;
-      ped.x = nx; ped.z = nz; ped.y = r.world.heightAt(nx, nz);
-      o.stuck = 0;
-      return;
-    }
-    if ((o.stuck = (o.stuck ?? 0) + dt) > 0.8) { o.side = -o.side; o.stuck = 0; }
   }
 
   /** Where the owner heads next: round the near end of their car when the thief is on its far side. */
@@ -994,22 +917,8 @@ export class CarTheft {
     return R.approachPath(car, sp, ped.x, ped.z, [th.x, th.z])[0];
   }
 
-  /** The punch arrives: on the local thief, or sent to a remote one. */
-  #ownerLands(o) {
-    const r = this.roam, peds = r.systems.peds;
-    const ped = peds?.peds.find((q) => q.id === o.id);
-    const th = this.#thiefAt(o.thief);
-    if (!ped || ped.state !== 'stand' || !th?.foot || Math.hypot(th.x - ped.x, th.z - ped.z) > R.OWNER.lands) return;
-    o.landed++;
-    if (o.thief === r.playerId) this.ownerHit(R.OWNER.damage, ped.x, ped.z);
-    else this.net.punch(o.thief, R.OWNER.damage, ped.x, ped.z);
-  }
-
-  /** The owner's fist landed on this player. */
-  ownerHit(damage, x, z) {
-    const r = this.roam;
-    r.sfx?.('punch', 0.85);
-    r.damage?.(damage, 'punch', [x, (r.avatar?.y ?? 0) + 1.5, z]);
+  /** A blow reached this player: whatever they were doing at a car is over. */
+  interrupted() {
     if (this.job && R.cancellable(this.job.plan, this.job.phase)) this.cancel('The owner caught you');
   }
 
@@ -1028,33 +937,12 @@ export class CarTheft {
     }
   }
 
-  /** Owners squaring up, for the host's wire (car-theft-net.js `o`). */
-  netOwners() {
-    const r = this.roam, out = [];
-    for (const o of this.owners) if (o.state === 'fight') out.push([o.id, 1, Math.min(6000, Math.round((r.time - (o.punchAt === -Infinity ? r.time - 60 : o.punchAt)) * 100))]);
-    return out;
-  }
-
-  /** People.add wrapper: an owner's guard and punches, a remote thief's pose at the door. */
+  /** People.add wrapper: people in a fight (combat-foes.js), a remote thief's pose at the door. */
   decorate(s) {
     const id = s?.id;
     if (typeof id === 'number') {
       this.roam.streetEvents?.decorate(s); // street-events-view.js: two people fighting
-      if (!this.owners.length && !this.net.fists.size) return s;
-      const r = this.roam;
-      let since = null;
-      const o = this.owners.find((q) => q.id === id && q.state === 'fight');
-      if (o) since = r.time - o.punchAt;
-      else {
-        const f = this.net.fists.get(id);
-        if (f && r.time - f.seen < 1.2 && f.fight) since = r.time - f.at;
-        else if (f && r.time - f.seen >= 1.2) this.net.fists.delete(id);
-      }
-      if (since === null) return s;
-      s.anim = 'idle';
-      s.guard = 1;
-      s.punch = since / PUNCH_SECONDS;
-      return s;
+      return this.roam.foes?.decorate(s) ?? s;
     }
     if (typeof id === 'string' && id.startsWith('remote:') && this.net.jobs.size) {
       const pose = this.remotePose(id.slice(7), s);
@@ -1078,6 +966,8 @@ export class CarTheft {
       const th = this.#thiefAt(vic.thief ?? r.playerId);
       const from = th?.foot ? [th.x, th.z] : vic.from;
       peds.victimOfCrime(ped.x, ped.z, { id: vic.id, from, offender: vic.thief ?? r.playerId, crime: vic.crime, react: vic.react ?? 'flee' });
+      // Some square up instead; r.foes decides whether they still can.
+      if (vic.react === 'confront') r.foes?.start(vic.id, vic.thief ?? r.playerId, { nerve: 0.45, skill: 0.3, punches: 3, why: 'driver' });
       this.victims.splice(i, 1);
     }
   }
@@ -1235,7 +1125,7 @@ export class CarTheft {
     return {
       job: j ? { kind: j.kind, id: j.id, phase: j.phase, k: +j.k.toFixed(2), side: j.side } : null,
       cars: [...this.cars.values()].map((s) => ({ id: s.id, lock: s.lock, glass: { ...s.glass }, alarm: !!s.alarm, hotwired: s.hotwired })),
-      owners: this.owners.map((o) => ({ id: o.id, state: o.state, temper: o.temper, landed: o.landed })), victims: this.victims.length,
+      owners: this.owners.map((o) => ({ id: o.id, state: o.state, temper: o.temper, landed: this.roam.foes?.get(o.id)?.landed ?? 0 })), victims: this.victims.length,
       hot: [...this.hot.cars.keys()], garage: this.garage.state(), remoteJobs: this.net.jobs.size,
     };
   }

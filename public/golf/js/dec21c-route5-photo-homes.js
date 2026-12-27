@@ -447,7 +447,7 @@ picture(5149, 'Harvester Road', [931.9, 3718.28], [
   }],
   // Olive-tan ribbed storage building, pale steel roof, one grey door panel, a round lamp; chain link with barbed wire.
   [888166901, {
-    extra: { workshop: null }, parts: [Q(-12.3, 12.3, -6.5, 6.5, 4.5, 6, 'gable', 'u')], style: steel('#a68e5b', '#cdd3d6', '#c2cad2'), fit: { ...inside(base(.1)), ...shop },
+    extra: { workshop: null }, parts: [Q(-12.3, 12.3, -6.5, 6.5, 4.5, 6, 'gable', 'u')], style: steel('#af9d70', '#cdd3d6', '#c2cad2'), fit: { ...inside(base(.1)), ...shop },
     add: [boards('front', .05, .083, .05, 4.1, '#b3bcc9', 'metal'), drain(.012), boards('front', .53, .546, 3.1, 3.5, trim, 'stucco', { projection: .14 })],
   }],
 ]);
@@ -1009,8 +1009,8 @@ picture(5200, 'Bryan Street', [-574.29, 1274.05], [
   // Worn taupe cottage under bleached shingles: a brown-shingled street gable with a square bay and its own little roof,
   // a low porch on timber posts, a brick chimney.
   [612045003, {
-    parts: [P(-6.4, 6.2, -2.2, 5.4, 3.5, 6, 'hip', 'u'), P(-6.4, -1.6, -2.2, 8.1, 3.5, 6.1, 'gable', 'v'), P(-1, 6.3, -8.1, -2.1, 3.3, 4.6, 'gable', 'u')], style: { ...siding('#b8ad9f', '#bab8b2', trim), condition: 'worn' }, fit: { ...inside(P.raise(.3, '#8f8a80', 'block')), streetDetails: [pediment(P, -6, -2, 8.12, 3.35, 5.9, '#85604f', 'SHINGLE')] },
-    add: [{ ...sash(.21, 1, null, .75, 1.55), style: 'bay', w: 2.2 }, porch(.5, 1, 2.5, 'shed', 3, { roofRise: .7, eave: 2.6, datum: 234.1, postColour: '#6b5140', postTrim: false, colour: trim, roofColour: '#c0beb8', deckColour: '#8f8a80' }), sash(.72, .8, null, .85, 1.3), door(.58, '#d8d4ca', .3), P.chimney(-4.2, 2, 6.9, '#96594a', .6, .6), { ...sash(.5, .6, null, .9, 1.3), face: 'left' }],
+    parts: [P(-6.4, 6.2, -2.2, 5.4, 3.5, 6, 'hip', 'u'), P(-3.9, -.1, -2.2, 8.1, 3.6, 5.7, 'gable', 'v'), P(-1, 6.3, -8.1, -2.1, 3.3, 4.6, 'gable', 'u')], style: { ...siding('#b8ad9f', '#bab8b2', trim), condition: 'worn' }, fit: { ...inside(P.raise(.3, '#8f8a80', 'block')), streetDetails: [pediment(P, -3.4, -.6, 8.12, 3.85, 5.45, '#85604f', 'SHINGLE')] },
+    add: [{ ...sash(.345, 1, null, .75, 1.55), style: 'bay', w: 2.2 }, porch(.51, 1, 2.5, 'shed', 3, { roofRise: .7, eave: 2.6, datum: 234.1, postColour: '#6b5140', postTrim: false, colour: trim, roofColour: '#c0beb8', deckColour: '#8f8a80' }), sash(.72, .8, null, .85, 1.3), door(.58, '#d8d4ca', .3), P.chimney(-2.6, 1, 6.9, '#96594a', .6, .6), { ...sash(.5, .6, null, .9, 1.3), face: 'left' }],
     planting: [bush(.1, 2, .7, '#6d8246', 1.6), bush(.4, 2.6, .8, '#7d9050', 2)],
   }],
 ]);
@@ -1024,7 +1024,7 @@ picture(5201, 'Bryan Street', [-574.29, 1274.05], [
   }],
   // Cream cottage on a tall red and grey basement: a timber stair and railed landing under a gabled hood, wide twin windows.
   [194684546, {
-    extra: { front: 6.1515 }, parts: [Q(-4.2, 4.2, -5, 5, 3.75, 5.6, 'gable', 'u')], style: siding('#dfd6c6', '#85878d', trim), fit: inside(Q.raise(1.05, '#8f5144', 'brick')), driveway: Q.drive(5.8, 0, 2.8),
+    extra: { front: 6.1515 }, parts: [Q(-4.2, 4.2, -5, 5, 3.75, 5.6, 'gable', 'u')], style: siding('#dfd6c6', '#626568', trim), fit: inside(Q.raise(1.05, '#8f5144', 'brick')), driveway: Q.drive(5.8, 0, 2.8),
     add: [pair(.145, 1.35, .85, 1.3), door(.468, white, .2), pair(.85, 1.45, .85, 1.3), { ...pair(.2, 1.3, .85, 1.3), face: 'right' }, { ...sash(.66, .6, null, 1, 1), face: 'right' },
       porch(.17, .6, 1.7, 'gable', 2, { roofRise: .95, eave: 3.55, datum: 233.39, gableSiding: true, postColour: '#5f4b3d', postTrim: false, postWidth: .16, colour: trim, railing: true, railColour: '#7d6552', balusterColour: '#7d6552', deckColour: '#8a7460', skirt: 'none', stepAt: .27, stepRails: true, treadWidth: 1.3 })],
   }],
@@ -1106,7 +1106,7 @@ picture(5209, 'East Polk Street', [1480.64, 1329.73], [
   [2249581451, { parts: [P(-2.9, 2.9, -3.3, 3.3, 2.2, 3.9, 'gable', 'v')], style: { ...steelRoof(siding('#93b0b0', '#a9a8a1', '#dfe0da')), wall: 'metal', condition: 'worn' }, fit: { ...inside(base(.08)), ...shop }, add: [boards('back', .06, .5, .02, 1.95, '#e6e6e2', 'wood'), boards('back', .52, .9, .02, 1.75, '#7f9c9e', 'metal'), man(.3, 'right')] }],
   // Navy cottage with white casings and grey roof: a steep gable at each end of a screened entry, long side to the drive.
   [2312709459, {
-    parts: [Q(-7.6, -2.9, -6.1, 6, 2.9, 5.4, 'gable', 'v'), Q(.4, 5.2, -6, 6, 2.9, 5.1, 'gable', 'v'), Q(-3, .5, -6, 5.6, 2.9, 4.7, 'gable', 'u')], style: siding('#35425e', '#8b8c90', trim), fit: inside(base(.3)), driveway: { path: [Q.world(16, 17.8), Q.world(3, 11), Q.world(-9, 9.6), Q.world(-13, 0)], widths: [3, 3, 3, 3], material: 'gravel' },
+    parts: [Q(-7.6, -2.9, -6.1, 6, 2.9, 5.4, 'gable', 'v'), Q(.4, 5.2, -6, 6, 2.9, 5.1, 'gable', 'v'), Q(-3, .5, -6, 5.6, 2.9, 4.7, 'gable', 'u')], style: siding('#35425e', '#8b8c90', trim), fit: inside(base(.3)), driveway: { path: [[1459.7, 1332.7], [1462.3, 1336], [1464.7, 1342.7], [1465.8, 1351]], widths: [3.4, 3, 3, 3], material: 'gravel' },
     add: [triple(.125, 2.2, .85, 1.35), pair(.685, 1.35, .85, 1.3), ...[.34, .41, .48].map(u => boards('front', u - .031, u + .031, .1, 2.4, '#23262e', 'stucco')), ...[.305, .375, .445, .515].map(u => boards('front', u - .005, u + .005, 0, 2.45, trim, 'wood', { projection: .06 })), vent(.155, 4, 'front', .5, .6), vent(.68, 3.05, 'front', .5, .5),
       { ...sash(.87, 1.1, null, .75, 1.5), face: 'left' }, { ...pair(.545, 1.7, 1, 1.2), face: 'left' }, { ...door(.34, white, .3), face: 'left' }, { ...sash(.18, .7, null, 1.1, .9), face: 'left' }],
   }],
@@ -1216,7 +1216,7 @@ picture(5219, 'Clay Street', [-1350.03, 1863.3], [
   }],
   // Long red-brown brick ranch side-on: two dark brown garage doors, white window group and gable ends, brown shingles.
   [1630349442, {
-    parts: [Q(-4.4, 4.3, -10.5, 10.5, 2.95, 4.5, 'gable', 'v')], style: brick('#8c5a4a', '#927567', trim), fit: { ...inside(base(.2)), ...shop, streetDetails: [pediment(Q, 4.3, -4.4, -10.52, 2.85, 4.4, '#e6e5df', 'SIDING')] }, driveway: { path: [Q.world(-19.5, 3), Q.world(-12, -2), Q.world(-4.5, -6)], widths: [3.6, 5, 6], material: 'asphalt' },
+    parts: [Q(-4.4, 4.3, -10.5, 10.5, 2.95, 4.5, 'gable', 'v')], style: brick('#8c5a4a', '#927567', trim), fit: { ...inside(base(.2)), ...shop, streetDetails: [pediment(Q, 4.3, -4.4, -10.52, 2.85, 4.4, '#e6e5df', 'SIDING')] }, driveway: { path: [[-1365.7, 1868.8], [-1365.6, 1875], [-1365.5, 1881.4]], widths: [4.6, 4.6, 4.6], material: 'asphalt' },
     add: [overhead(.085, 2.5, 2.1, 'left', '#57463f'), overhead(.225, 2.5, 2.1, 'left', '#57463f'), { ...triple(.505, 1.9, .7, 1.5), face: 'left' }, shut({ ...pair(.72, 1.2, 1.35, .75), face: 'left' }, '#4a3a34'), shut({ ...pair(.91, 1.1, 1.35, .75), face: 'left' }, '#4a3a34'), { ...door(.41, '#e4e4de', .2), face: 'left' }, sash(.35, 1, null, 1.1, .9, 'back'), man(.75, 'back')],
   }],
 ]);
