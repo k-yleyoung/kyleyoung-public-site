@@ -20,7 +20,6 @@ import { BOJI_ID } from './boji-interior.js';
 import { CULTURAL_CORNER_ID } from './cultural-corner-interior.js';
 import { HitEffects } from './hit-effects.js';
 import { InteriorFx } from './interior-fx.js';
-import { CombatParticles } from './combat-fx.js';
 import { LAMPS } from './interior-lights.js';
 import { roomMaterials } from './interior-view.js';
 import { KINGDOM_ID } from './kingdom-interior.js';
@@ -93,8 +92,8 @@ function lampsIn(scene) {
 }
 
 export class RoomPrograms {
-  constructor(renderer, scene, camera, people = null) {
-    Object.assign(this, { renderer, scene, camera, people });
+  constructor(renderer, scene, camera, people = null, effects = null) {
+    Object.assign(this, { renderer, scene, camera, people, effects });
     this.group = new THREE.Group(); // everything kept; never in a scene
     this.parts = [];
     this.sets = {}; // by name: { todo: objects still to do, waiting: programs still linking }
@@ -115,14 +114,14 @@ export class RoomPrograms {
   }
 
   /**
-   * Objects any room may draw, built once, a part at a time: a gunfight's glass, sparks, spills and marks, the
+   * Objects any room may draw, built once, a part at a time: a gunfight's flashes, glass, sparks, spills and marks, the
    * shoppers with their wounds, and what a player carries in.
    */
   shared(part) {
     return this.parts[part] ??= [
       () => { this.people?.enableDetail?.(); return []; }, // otherwise made as the first room is drawn: a long frame
       () => { const g = new THREE.Group(); new InteriorFx(g, {}); this.group.add(g); return drawn(g); },
-      () => { const { mesh } = new CombatParticles(1); this.group.add(mesh); return [mesh]; },
+      () => drawn(this.effects), // the street's own: they come along into the room (combat-fx.js space)
       () => { const g = new THREE.Group(); new HitEffects(g, () => 0, { people: this.people }); this.group.add(g); return drawn(g); },
       () => [...drawn(this.people?.group), ...this.meshes(kitRows())],
     ][part]();
@@ -326,11 +325,12 @@ export const interiorsReady = (name = 'common') => !!current?.isReady(name);
  * @param {THREE.Scene} scene the interior scene, with its lights and people
  * @param {THREE.Camera} camera
  * @param {object} [people] the interior people, whose wounds have materials of their own
+ * @param {THREE.Object3D} [effects] what a gunfight draws, indoors as outdoors: muzzle flash, blood, a grenade's blast
  * @returns {RoomPrograms|null} Roam's interiorWarmup, kept for as long as the game runs
  */
-export function warmInteriors(renderer, scene, camera, people = null) {
+export function warmInteriors(renderer, scene, camera, people = null, effects = null) {
   if (typeof renderer?.compile !== 'function' || typeof document === 'undefined') return null;
-  current = new RoomPrograms(renderer, scene, camera, people);
+  current = new RoomPrograms(renderer, scene, camera, people, effects);
   current.start();
   return current;
 }
