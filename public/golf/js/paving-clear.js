@@ -231,12 +231,16 @@ function beside(path, by) {
   });
 }
 
+const long = path => path.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - path[i][0], z - path[i][1]), 0);
+
 /** A traced drive or front walk where it was seen or, for a seen drive that something blocks there, just beside; or null. */
 function clearStrip(strip, world, joined) {
   const found = clearAt(strip, strip.spec.path, world, joined);
-  if (found || strip.use !== 'drive' || strip.spec.likely) return found;
-  for (const by of ASIDE) { const moved = clearAt(strip, beside(strip.spec.path, by), world, joined); if (moved) return moved; }
-  return null;
+  // A drive ends at its house, but not at a garden wall that reaches into it: it passes beside that.
+  const least = long(strip.spec.path) - 1.5, short = found && strip.walls.some(wall => wall.yard) && long(found.path) < least;
+  if ((found && !short) || strip.use !== 'drive' || strip.spec.likely) return found;
+  for (const by of ASIDE) { const moved = clearAt(strip, beside(strip.spec.path, by), world, joined); if (moved && (!short || long(moved.path) >= least)) return moved; }
+  return found;
 }
 
 /** The strip along `path`, short of walls, clear of trunks and posts and joined to its road; or null. */
@@ -338,7 +342,7 @@ export function clearPaving(world, rows, strips, mine) {
     let line;
     for (const item of all.meeting(boxOf(ring, .3))) {
       const own = grow(ring, item.spec ? .3 : .06); // a strip is felt for every half metre
-      if (item.spec || (line ??= rim(ring, .5)).some(([x, z]) => onPiece(x, z, item))) item.walls.push({ ring: own, box: boxOf(own) });
+      if (item.spec || (line ??= rim(ring, .5)).some(([x, z]) => onPiece(x, z, item))) item.walls.push({ ring: own, box: boxOf(own), yard: true });
     }
   }
   for (const road of course.roads ?? []) {
