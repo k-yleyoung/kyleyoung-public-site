@@ -63,7 +63,7 @@ picture(4999, 'South Washington Street', [205.36, 3273.58], [
     maxDistance: 75, parts: [P(-15.2, 15.3, -15.2, 14.3, 4.9, 4.9, 'flat'), P(-15.2, -9.9, 14.3, 15.3, 4.9, 4.9, 'flat'), P(-9.9, -4, 14.3, 15.3, 5.3, 5.3, 'flat'),
       P(-4, 4.3, 14.3, 15.3, 6.3, 6.3, 'flat'), P(4.3, 9.4, 14.3, 15.3, 5.3, 5.3, 'flat'), P(9.4, 15.3, 14.3, 15.3, 4.9, 4.9, 'flat')],
     style: { wall: 'stucco', wallColour: '#c9b8a5', roofColour: '#c6c2ba', trim: '#e4ddd2', roof: 'flat' },
-    fit: { ...inside(base(.12)), ...shop, noSign: true, signText: 'cricket', signAt: { face: 'front', u0: .5, u1: .72, y0: 3.95, y1: 5.75, ink: '#ffffff', out: .17 } },
+    fit: { ...inside(base(.12)), ...shop, noSign: true }, // both signs: shop-photo-details.js
     add: [boards('front', 0, .275, -.1, 1.15, '#8f6b54', 'stucco'), boards('front', .735, .78, -.1, 1.15, '#8f6b54', 'stucco'), boards('front', .172, .202, -.1, 3.9, '#e4ddd2', 'stucco', { projection: .1 }),
       glass('front', .318, 2.5, .2, 2.1, '#cbbfb0', [4, 1]), ...[.367, .487, .624].map(u => boards('front', u, u + .018, -.1, 6.9, '#e4ddd2', 'stucco', { projection: .12 })),
       boards('front', .388, .486, 3.3, 6.5, '#8a6048', 'stucco', { projection: .03 }), boards('front', .508, .626, 3.3, 4.1, '#8a6048', 'stucco', { projection: .03 }), boards('front', .508, .626, 5.6, 6.5, '#8a6048', 'stucco', { projection: .03 }),

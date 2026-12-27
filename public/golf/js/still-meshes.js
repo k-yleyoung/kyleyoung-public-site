@@ -1,7 +1,7 @@
 // A landmark put together from many small meshes takes a draw call for each, from as far away as it can be seen. What
 // never moves on its own and looks alike goes into one mesh per material: the same triangles in the same places.
 import { Matrix4, Mesh } from 'three';
-import { mergeGeometries } from './scenery.js';
+import { mergeGeometries } from './merge-geometry.js';
 
 const PLAIN = new Set(['MeshLambertMaterial', 'MeshBasicMaterial', 'MeshPhongMaterial']);
 /** What a mesh looks like, for meshes of one colour; null for what is left as it is (textures, glass, names, instances). */

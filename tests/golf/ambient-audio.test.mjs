@@ -186,3 +186,13 @@ test('the master switch silences the ambience with everything else', () => {
   plain.street({ x: 0, y: 1.5, z: 0, yaw: 0 }, [], [], 3);
   assert.equal(plain.ambience, null);
 });
+
+test('downtown is not silent at night: nighthawks over the lights, a car a few streets off, coolers that never stop', () => {
+  const night = soundscape(summerNight, downtown), day = soundscape(summerDay, downtown), homes = soundscape(summerNight, residential);
+  assert.ok(night.nighthawks > 0.8 && day.nighthawks === 0 && homes.nighthawks < 0.4);
+  assert.ok(night.streets > 2 * day.streets && night.streets > homes.streets);
+  assert.ok(night.cooling > 1.5 * homes.cooling);
+  assert.ok(night.crickets > 0.2 && night.crickets < 0.5 * homes.crickets, 'crickets in the street trees, far fewer than on the lawns');
+  assert.equal(soundscape({ ...summerNight, snow: 0.6 }, downtown).nighthawks, 0);
+  assert.equal(soundscape({ ...summerNight, rain: 0.6 }, downtown).nighthawks, 0);
+});

@@ -76,7 +76,9 @@ test('the live world carries the corridor fits', () => {
   for (const row of CORRIDOR_TREE_EXCLUSIONS)
     assert.ok(w.course.photoTreeExclusions.some(r => r.every((v, i) => v === row[i])), row.join(','));
   const pavement = w.course.features.surveyedPavement ?? [];
-  for (const row of CORRIDOR_PAVEMENT) assert.ok(pavement.some(r => r.poly === row.poly || JSON.stringify(r.poly) === JSON.stringify(row.poly)));
+  // A street that lies wider than the survey had it cuts a lot at its edge: the corners away from the street stay.
+  for (const row of CORRIDOR_PAVEMENT) assert.ok(pavement.some(r => r.material === row.material && r.colour === row.colour
+    && row.poly.filter(p => r.poly.some(q => q[0] === p[0] && q[1] === p[1])).length >= row.poly.length / 2), JSON.stringify(row.poly));
   // No excluded crown survives in the vegetation.
   const t = w.trees;
   for (const [x, z, h, r] of CORRIDOR_TREE_EXCLUSIONS) {

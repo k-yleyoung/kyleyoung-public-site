@@ -142,6 +142,7 @@ export class EffectAtlas {
     this.b.name = 'effect atlas b';
     this.volume = null;
     this.made = this.asked = false;
+    this.row = 0; // the next to draw
     this.lost = null;
   }
 
@@ -175,33 +176,38 @@ export class EffectAtlas {
     renderer.setRenderTarget(before);
   }
 
-  /** Fill the cells, a row at a time so that no single draw is long. Without `wait`, not before the program has linked. */
+  /**
+   * Fill the cells, a row at a time so that no single draw is long. Without `wait` it is one row a call, and none before
+   * the program has linked: call it every frame until it is `made`.
+   */
   draw(renderer, wait = true) {
     if (this.made) return;
     if (!this.asked) this.prepare(renderer);
     const program = renderer.properties?.get(this.material)?.currentProgram;
     if (!wait && program?.isReady?.() === false) return;
     program?.getUniforms?.(); // linked now, so that program-guard.js does not leave the draws out
-    this.made = true;
     const before = renderer.getRenderTarget(), auto = renderer.autoClear, target = this.target, row = target.height / ATLAS.rows;
     renderer.autoClear = false;
     target.scissorTest = true;
-    for (let i = 0; i < ATLAS.rows; i++) {
-      target.scissor.set(0, i * row, target.width, row);
+    for (let last = wait ? ATLAS.rows : this.row + 1; this.row < last; this.row++) {
+      target.scissor.set(0, this.row * row, target.width, row);
       // Mip levels once, with the last row.
-      for (const t of target.textures) t.generateMipmaps = i === ATLAS.rows - 1;
+      for (const t of target.textures) t.generateMipmaps = this.row === ATLAS.rows - 1;
       renderer.setRenderTarget(target);
       renderer.render(this.scene, this.camera);
     }
     renderer.setRenderTarget(before);
     renderer.autoClear = auto;
+    if (this.row < ATLAS.rows) return;
+    this.made = true;
+    this.row = 0;
     this.quad.geometry.dispose();
     this.material.dispose();
     this.volume.dispose();
     this.scene = this.quad = this.material = this.volume = null;
     this.asked = false;
     if (!this.lost) {
-      this.lost = () => { this.made = false; };
+      this.lost = () => { this.made = false; this.row = 0; };
       this.canvas = renderer.domElement;
       this.canvas?.addEventListener?.('webglcontextrestored', this.lost);
     }

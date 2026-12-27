@@ -268,28 +268,6 @@ lmSurvey('Irving Avenue', [-179.0, 974.9], [
   }],
 ]);
 
-// Friendly Auto Tire & Muffler, Green Street (1762 from the south-west, 1763).
-lmSurvey('Green Street', [206.5, 3390.8], [
-  // Red-brick service garage whose upper wall is a blue standing-seam metal
-  // band wrapping the west and south sides. West front from the north: an
-  // open service bay, a sign board, a glass door in a pale block surround
-  // under a green sign, then two wide aluminium shop windows under the NAPA
-  // AUTO CARE and FRIENDLY AUTO TIRE & MUFFLER signs.
-  [1066146741, 'commercial', [1762, 1763], {
-    style: { wall: 'brick', wallColour: '#8e432f', roofColour: '#7d8288', roofMaterial: 'membrane', trim: '#d9d6cc' },
-    add: [
-      ...['front', 'right'].map(face => ({ ...lmCladding(0, 1, 'metal', '#6c92c2', 5.4, 3.4), face })),
-      { kind: 'garage-door', u: .108, w: 3.4, h: 3.0, colour: '#d8d8d4', openDepth: 6, wallAt: [232.95, 3356.55], panels: [6, 5], face: 'front' },
-      lmCladding(.46, .55, 'block', '#bdb7aa', 2.6),
-      { kind: 'door', u: .5, w: 1.0, h: 2.15, glass: true, colour: '#3b3d40', face: 'front' },
-      { kind: 'window', u: .68, w: 5.0, y: .35, h: 2.05, style: 'picture-group', frame: '#2c2c2c', face: 'front' },
-      { kind: 'window', u: .87, w: 4.3, y: .35, h: 2.05, style: 'picture-group', frame: '#2c2c2c', face: 'front' },
-      lmSash(.06, 1.0, null, .5, 1.8, 'right'), { kind: 'door', u: .125, w: 1.0, h: 2.15, glass: true, colour: '#3b3d40', face: 'right' },
-      { kind: 'window', u: .2, w: 1.8, y: .5, h: 1.8, style: 'picture', face: 'right' },
-    ],
-  }],
-]);
-
 lmSurvey('Green Street', [171.3, 3390.6], [
   // LendNation and its brick block, from across Green Street (1759; 1760).
   // The east unit is clad in grey and white ribbed metal with a teal
