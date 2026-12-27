@@ -154,3 +154,9 @@ test('the noise the atlas is made from tiles and has all four fields', () => {
     assert.ok(seam <= inner * 1.3, `field ${c} has no seam`);
   }
 });
+
+test('no fire lights the smoke until one is set', () => {
+  const P = new EffectParticles(8);
+  assert.deepEqual(P.uniforms.uFires.value.map(f => f.toArray()), Array(4).fill([0, 0, 0, 0]));
+  P.dispose();
+});

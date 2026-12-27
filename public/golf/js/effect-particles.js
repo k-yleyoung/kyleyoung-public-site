@@ -296,8 +296,8 @@ void main() {
       float cover = A.a * touch * smoothstep(0.0, 0.10, t) * (1.0 - smoothstep(0.66, 1.0, t)) * a;
       if (cover < 0.004) discard;
       vec3 burn = glowing(A.r * (1.18 - 0.42 * t) * vSoft.z + 0.10) * col;
-      vec3 shown = burn * cover * 1.12;
-      gl_FragColor = coded(mix(shown, uFogColor * cover, vFog.r), cover, cover * 0.36);
+      // Flames hide each other for the greater part: a wall of them stays orange instead of adding up to white.
+      gl_FragColor = coded(mix(burn * cover, uFogColor * cover, vFog.r), cover, cover * 0.62);
       return;
     }
     vec4 B = mix(texture2D(tB, vCells.xy), texture2D(tB, vCells.zw), vInfo.w);
@@ -517,7 +517,7 @@ export class EffectParticles {
       uSunLight: { value: new THREE.Vector3(1, 0.97, 0.92) }, uSunHigh: { value: new THREE.Vector3() },
       uSky: { value: new THREE.Vector3(0.42, 0.45, 0.5) }, uBounce: { value: new THREE.Vector3(0.16, 0.15, 0.12) },
       uFogColor: { value: new THREE.Color(0x9aa7b4) }, uFogDensity: { value: 0.0012 },
-      uFires: { value: Array.from({ length: FIRES }, () => new THREE.Vector4()) },
+      uFires: { value: Array.from({ length: FIRES }, () => new THREE.Vector4(0, 0, 0, 0)) }, // all out: a new Vector4 has w = 1
       ...(this.depth ? { tDepth: { value: this.depth.texture }, uDepth: { value: new THREE.Vector4() } } : {}),
     };
     this.material = new THREE.RawShaderMaterial({
