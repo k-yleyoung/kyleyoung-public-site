@@ -1,7 +1,7 @@
 // The live radio stations: songs that hold together musically, a schedule everybody shares, and sound without seams or clipping.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LIVE, onAir } from '../../public/golf/js/radio-dial.js';
+import { LIVE, isLive, onAir } from '../../public/golf/js/radio-dial.js';
 import { programAt, song } from '../../public/golf/js/radio-songs.js';
 import { INSTRUMENT_NAMES, Studio, Synth, hz } from '../../public/golf/js/radio-synth.js';
 
@@ -109,7 +109,9 @@ test('the kept notes stay within a few megabytes', () => {
 
 globalThis.document ??= { addEventListener() {}, hidden: false };
 globalThis.window ??= { addEventListener() {} };
-const { CarRadio, LiveRadio, PROGRAMS } = await import('../../public/golf/js/town-radio.js');
+const { CarRadio, PROGRAMS } = await import('../../public/golf/js/town-radio.js');
+const { LiveRadio } = await import('../../public/golf/js/radio-live.js');
+const { IndoorAudio, shelfStation } = await import('../../public/golf/js/indoor-audio.js');
 
 /** An audio context and a worker that only write down what they are told. */
 function studioFor(t) {
@@ -202,4 +204,26 @@ test('the car radio names a song once, and again for the next song', (t) => {
   f.pass(now.start + now.length - Date.now() / 1000 + 0.1);
   radio.sync('bluestem', true);
   assert.notEqual(radio.announce(), line);
+});
+
+test('a diner has a radio on the shelf, always the same station, and it stops at the door', (t) => {
+  const f = studioFor(t), at = { venue: 'Diner', x: 240, z: 1660 };
+  f.ctx.createBiquadFilter = () => ({ frequency: { value: 0, setTargetAtTime() {} }, connect: (to) => to });
+  const plain = f.ctx.createGain; f.ctx.createGain = () => Object.assign(plain(), { connect: (to) => to });
+  const room = new IndoorAudio(f.ctx, {}, () => null);
+  room.enter({ kind: 'shop' }, at);
+  assert.equal(room.room, 'diner');
+  assert.ok(isLive(room.station) && room.station === shelfStation('diner', at));
+  for (const quiet of ['home', 'office', 'hall', 'shed', 'quiet']) assert.equal(shelfStation(quiet, at), null);
+  globalThis.Worker = class { constructor() { return f.makeWorker(); } };
+  t.after(() => { delete globalThis.Worker; });
+  room.update({ people: 3 });
+  assert.equal(f.asked.at(-1).station, room.station);
+  f.answer();
+  assert.equal(f.started.length, 1);
+  f.pass(0.2); room.update(null);
+  assert.ok(f.started[0].stopped > 0);
+  room.enter({ kind: 'house' }, { kind: 'house', x: 1, z: 1 });
+  f.pass(0.2); room.update({ people: 0 });
+  assert.equal(room.shelf.station, null);
 });

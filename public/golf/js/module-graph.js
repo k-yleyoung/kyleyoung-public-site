@@ -607,6 +607,7 @@ export const CITY_MODULES = [
   './police-response.js',
   './street-splash.js',
   './street-rhythm.js',
+  './radio-live.js',
   './drive-gears.js',
   './golf-cart-driver.js',
   './golfer.js',
