@@ -134,7 +134,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // transforms to be propagated every frame. Moving actors still update normally.
     scene.matrixAutoUpdate = false;
     camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 7000);
-    view = await createWorldView({ world, scene, renderer, camera, quality, dataUrl, onProgress: f => onProgress(0.4 + 0.48 * f) });
+    view = await createWorldView({ world, scene, renderer, camera, quality, dataUrl, onProgress: f => onProgress(.4 + .4 * f) });
     performance.mark('cta:view-built');
     if (!scene.background) scene.background = SKY.fog.clone();
     if (!scene.fog) scene.fog = new THREE.FogExp2(SKY.fog.getHex(), SKY.fogDensity * 0.85);
@@ -153,7 +153,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     await view.ready(sx, sz, 250, { farLimit: 350, pictures: false });
     warmFor(predicted, { x: sx, z: sz, radius: 400 });
     performance.mark('cta:city-built');
-    onProgress(.92);
+    onProgress(.82);
   } catch (cause) {
     if (cause?.name === 'WorldLoadError') throw cause;
     throw new GraphicsError('Could not prepare the 3D city. Check your connection and try again.', cause);
@@ -191,7 +191,11 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       embedded: { onExit: (message) => roam?.endGolf(message) },
     });
     await pause();
-    roam = await inPauses(Roam.inSteps({ world, scene, camera, renderer, view, input, hud: roamHud, touch, game, quality, tier, name: 'Guest' }), pause);
+    let setUp = 0;
+    roam = await inPauses(Roam.inSteps({ world, scene, camera, renderer, view, input, hud: roamHud, touch, game, quality, tier, name: 'Guest' }), () => {
+      onProgress(.9 - .08 * .85 ** ++setUp); // the bar goes on moving on a slow phone
+      return pause();
+    });
     // Second pass, while the frame pipeline finishes starting: what Roam added (player, vehicles, people, effects).
     // The street's close-up people (hair cards, faces, outfits; people.js) are otherwise made in the first frame, whose
     // programs then link one by one there. Made now, they link in this pass with the rest.
@@ -296,7 +300,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       directFrames?.end(roam.lighting?.presented !== shown);
       programs.endFrame(loading && view.uploading(300));
       if (loading) {
-        onProgress(.93 + .06 * programs.progress);
+        onProgress(.9 + .09 * programs.progress);
         if (programs.progress === 1 && !drawnOnce) performance.mark('cta:programs-ready');
         drawnOnce = programs.progress === 1;
       }
