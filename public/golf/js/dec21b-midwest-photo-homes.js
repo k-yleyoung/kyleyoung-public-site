@@ -267,14 +267,14 @@ const homes = [
     { corners: [[-4.7, 8.1], [4.7, 8.1], [4.7, -8.1], [-4.7, -8.1], [-4.7, 4.3], [-8.9, 4.3], [-8.9, 10.5], [-4.7, 10.5]] })],
   // Cream house under one long grey-brown gable that runs down over the corner porch, wagon wheels in its wooden rail, wooden steps, and
   // two windows with black shutters at the right (5548).
-  [794461321, drawn(thirdCream, [-4.6, 4.6, -4.6, 3.6], 'Third Street', [-226.21, 2161.18], [5548, 396], siding('#d3cbb0', '#8d8478', '#eeeeea'),
+  [794461321, drawn(thirdCream, [-4.6, 4.6, -4.6, 3.6], 'Third Street', [-226.21, 2161.18], [5548, 396], siding('#d6c99c', '#8d8478', '#eeeeea'),
     { ...base(.65, '#c9c2ac', 'block'), parts: [thirdCream(-4.6, 4.6, -4.6, 3.6, 3.15, 5.2, 'gable', 'u')] },
     [porch(0, 4.1, 1.7, 'shed', 3, { roofRise: .35, postWidth: .12, colour: '#d9d3bf', roofColour: '#8d8478', railing: true, balusterColour: '#6b5644', deckColour: '#7a6552', stepAt: .74, stepRails: true, stepRailColour: '#6b5644' }),
       shuttered(1.9, .75, '#2b2c30', .75, 1.35), { ...door(3.45, '#dcd6c4', .4), w: .85 }, shuttered(5.3, .75, '#2b2c30', .8, 1.2), shuttered(7.45, .75, '#2b2c30', .8, 1.2), drain(9.1),
       ...[2, 5.8].flatMap(u => [sash(u, .8, null, .85, 1.2, LEFT), sash(u, .8, null, .85, 1.2, RIGHT)]), sash(2.4, .8, null, .95, 1.1, BACK), man(4.8, BACK), sash(7, .8, null, .95, 1.1, BACK)])],
   // Cream-white house, its broad low gable of white steel to Third Street, a shallow glazed entry room in the middle of the front and
   // three narrow windows down the east wall (5548, 0396).
-  [484988138, drawn(thirdSteel, [-4.6, 4.6, -5.3, 5.3], 'Third Street', [-226.21, 2161.18], [5548, 396, 397], steelRoof(siding('#dfe0d3', '#e2e4e4', '#eeeeea')),
+  [484988138, drawn(thirdSteel, [-4.6, 4.6, -5.3, 5.3], 'Third Street', [-226.21, 2161.18], [5548, 396, 397], steelRoof(siding('#e2e0c4', '#e2e4e4', '#eeeeea')),
     { ...base(.45, '#c4c3b6', 'block'), parts: [thirdSteel(-4.6, 4.6, -5.3, 4.1, 2.95, 5.1, 'gable', 'v'), slope(thirdSteel(-2.5, 2.2, 4, 5.3, 2.5, 2.9, 'shed', 'u', { annex: true }), 2.9, 2.5)] },
     [sash(1.15, .8, null, .8, 1.35), sash(2.9, .75, null, .85, 1.25), door(4.5, '#e9e8e2', .35), sash(6, .75, null, .85, 1.25), sash(8.1, .8, null, .8, 1.35),
       sash(3.2, .6, null, 1.15, .95, LEFT), sash(4.9, .6, null, 1.15, .95, LEFT), sash(7.9, .8, null, .75, 1.45, LEFT), ...[2.6, 6.2, 8.4].map(u => sash(u, .75, null, .9, 1.3, RIGHT)), sash(2.4, .8, null, .95, 1.1, BACK), man(5.4, BACK)],
@@ -289,10 +289,10 @@ const homes = [
       sash(5.6, 1.2, null, .95, 1.35, LEFT), { ...glass(LEFT, 13, .95, 1.15, .95, '#6b7f8a', [2, 2]) }, sash(2.2, .9, null, .95, 1.35, LEFT), sash(1.7, .55, null, 1.1, .85), sash(3.6, .55, null, 1.1, .85), door(6, '#e9e8e2', .45), sash(8.7, .9, null, .95, 1.2),
       ...[4, 10, 14].map(u => sash(u, .9, null, .95, 1.3, RIGHT)), sash(3, .9, null, .95, 1.3, BACK), man(6.5, BACK), drain(16.2, LEFT),
       chimney(thirdBrickHip, -2.6, 4.6, 5.9, '#4d4b49', .24, .24, { material: 'metal', capColour: '#3c3a39' })])],
-  // White lap garage, its weathered blank gable to Walnut Street under dark slate-grey shingles, vines up the south corner (1268, 1240).
+  // White lap garage, its weathered blank gable to Walnut Street under dark slate-grey shingles (1268, 1240).
   [323425334, drawn(walnutGarage, [-3.1, 3.1, -2.75, 2.75], 'Walnut Street', [-44.76, 2308.93], [1268, 1240], siding('#e3e4e1', '#5c656d', '#eeeeea'),
     { ...base(.1), parts: [walnutGarage(-3.1, 3.1, -2.75, 2.75, 2.45, 4.1, 'gable', 'v')] },
-    [overhead(3.1, 2.7, 2.1, BACK, '#e8e8e2'), man(1.4, RIGHT)], { planting: vines([5], 1.6, 2.6, 'front') })],
+    [overhead(3.1, 2.7, 2.1, BACK, '#e8e8e2'), man(1.4, RIGHT)])],
   // White arched steel carport on thin posts, open all round, with cars under it (1232, 1235).
   [908161689, { street: 'First Street', camera: [-103.56, 2340.79], views: [1232, 1235], from: 'garage', kind: 'carport', storeys: 1,
     style: seen('#eeeeea', '#eceeee', '#d7dadb', { wall: 'metal', ...metal }),
@@ -419,17 +419,17 @@ const light = [
       porch(-.1, 4.3, 5.2, 'shed', 3, { roofRise: .3, postWidth: .08, colour: '#b9bdbe', roofColour: '#9da3a6', deckColour: '#b7afa1' })])],
   // in the east wall, tall doors in the back gable (5768, 1349).
   [184998395, drawn(secondParapet, [-3.65, 3.65, -6.6, 6.4], 'Second Street', [252.26, 2246.2], [1349, 5768], { wall: 'metal', wallColour: '#ccd1d6', roofColour: '#e9ebea', trim: '#eeeeea', form: 'commercial', roofMaterial: 'metal' },
-    { ...base(.12), parts: [secondParapet(-3.65, 3.65, -6.6, 5.55, 3.5, 4.9, 'gable', 'v'), secondParapet(-3.65, 3.65, 5.55, 6.4, 5.4, 5.4, 'flat', 'u', { stepWalls: true })] },
-    [boards('front', 0, 7.3, -.05, 5.35, '#eceded', 'stucco'), porch(-.1, 7.4, 1.6, 'shed', 2, { roofRise: .55, colour: '#3a4049', postWidth: .12, roofColour: '#3a4049', deckColour: '#b3b0a8' }),
+    { ...base(.12), parts: [secondParapet(-3.65, 3.65, -6.6, 5.55, 3.5, 4.9, 'gable', 'v'), secondParapet(-3.65, 3.65, 5.55, 6.4, 5.0, 5.0, 'flat', 'u', { stepWalls: true })] },
+    [boards('front', 0, 7.3, -.05, 4.95, '#eceded', 'stucco'), porch(-.1, 7.4, 1.6, 'shed', 2, { roofRise: .55, colour: '#3a4049', postWidth: .12, roofColour: '#3a4049', deckColour: '#b3b0a8' }),
       { ...glass('front', 1.9, 2.3, .6, 1.6, '#3a4049', [2, 1]) }, { ...door(3.9, '#3a4049', .25) }, { ...glass('front', 5.7, 2.0, .6, 1.6, '#3a4049', [2, 1]) },
       glass(LEFT, 4.0, 1.35, 1.35, .6, '#f1f1ee', [2, 1]), glass(LEFT, 7.4, 1.35, 1.35, .6, '#f1f1ee', [2, 1]), leaf(5.1, 1.9, 2.9, '#c3c9d0', BACK)],
     { from: 'house', kind: 'commercial', storeys: 1 })],
   // shingled canopy, and the white Lincare board (1304, 1347).
-  [272299831, drawn(lincare, [-11.6, 11.6, -6.4, 2.1], 'Second Street', [179.26, 2242.35], [1347, 1304], { wall: 'metal', wallColour: '#4b4747', roofColour: '#8d6d62', trim: '#4b4747', form: 'commercial', roofMaterial: 'metal' },
-    { ...base(.12), parts: [lincare(-11.6, 11.6, -.7, 2.1, 5.6, 5.6, 'flat', 'u', { stepWalls: true }), lincare(-11.6, 11.6, -2.3, -.7, 5.0, 5.0, 'flat', 'u', { stepWalls: true }), lincare(-11.6, 11.6, -6.4, -2.3, 3.8, 3.8, 'flat', 'u')],
+  [272299831, drawn(lincare, [-11.6, 11.6, -6.4, 2.1], 'Second Street', [179.26, 2242.35], [1347, 1304], { wall: 'metal', wallColour: '#625e5e', roofColour: '#8d6d62', trim: '#625e5e', form: 'commercial', roofMaterial: 'metal' },
+    { ...base(.12), blankFaces: [LEFT, RIGHT], parts: [lincare(-11.6, 11.6, -.7, 2.1, 5.6, 5.6, 'flat', 'u', { stepWalls: true }), lincare(-11.6, 11.6, -2.3, -.7, 5.0, 5.0, 'flat', 'u', { stepWalls: true }), lincare(-11.6, 11.6, -6.4, -2.3, 3.8, 3.8, 'flat', 'u')],
       signText: ['LINCARE'], signAt: { face: 'front', u0: .5, u1: .69, y0: 3.95, y1: 5.15, board: '#f1f2f2', ink: '#1f3f77' } },
     [boards('front', 0, 23.2, -.05, 2.95, '#a5653b', 'wood'), porch(0, 23.2, 4.2, 'shed', 9, { roofRise: .75, colour: '#8a5c39', postWidth: .18, roofColour: '#857c72', deckColour: '#b3b0a8' }),
-      ...[2.2, 5.2, 8.6, 15.4, 18.4, 21.2].map(u => ({ ...glass('front', u, 1.0, .75, 1.6, '#26282b') })), { ...door(12, '#26282b', .2), w: 1.6, double: true }, man(4.6, BACK, '#4b4747'), man(17, BACK, '#4b4747')],
+      ...[2.2, 5.2, 8.6, 15.4, 18.4, 21.2].map(u => ({ ...glass('front', u, 1.0, .75, 1.6, '#26282b') })), { ...door(12, '#26282b', .2), w: 1.6, double: true }, man(4.6, BACK, '#625e5e'), man(17, BACK, '#625e5e')],
     { from: 'house', kind: 'commercial', storeys: 1 })],
 ];
 
