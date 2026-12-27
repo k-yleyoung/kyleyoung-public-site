@@ -191,17 +191,21 @@ const DOCK = [[1128.14, 1731.81], [1111.7, 1731.55], [1111.85, 1722.01], [1128.2
 function loadingDock() {
   const body = [[1123.9, 1731.74], [1111.7, 1731.55], [1111.85, 1722.01], [1124.05, 1722.2]], brick = '#8a4335', white = '#e9e9e4';
   const shell = block(body, .5, 4.1, brick, 'BRICK', '#b7b5ae', .12), near = group({ near: true }), far = group({ far: true });
-  shell.walls(body, -.8, .5, '#dcdbd3', 'STUCCO');
+  shell.walls(body, -.8, .5, '#e8e8e4', 'STUCCO');
+  // The end wall's brick parapet steps up toward the dock (5918).
+  const end = frame(body[1], body[0]);
+  shell.box(end, 4.9, 4.05, 7.35, .55, .04, .3, brick, 'BRICK', { back: true });
+  near.box(end, -.05, 4.1, 5, .12, .07, .36, '#4a4643', 'PLAIN', { back: true }).box(end, 4.86, 4.6, 7.43, .1, .08, .38, '#4a4643', 'PLAIN', { back: true });
   const e = frame(body[0], body[3]), o = frame(DOCK[0], DOCK[3]);
   shell.face([o.p(-.1, 3.05, .1), o.p(o.L + .1, 3.05, .1), e.p(e.L + .1, 3.55, 0), e.p(-.1, 3.55, 0)], '#d9dcda', 'METALROOF', UP);
-  shell.face([o.p(o.L + .1, 2.93, .1), o.p(-.1, 2.93, .1), e.p(-.1, 3.43, 0), e.p(e.L + .1, 3.43, 0)], '#c3c2ba', 'WOOD', [0, -1, 0]);
-  shell.box(o, -.1, 2.82, o.L + .2, .25, .12, .08, white, 'PLAIN', { back: true, bottom: true });
-  shell.prism([DOCK[0], body[0], body[3], DOCK[3]].map(([x, z], i) => (i === 0 || i === 3) ? [x - 1.2, z] : [x, z]), -.8, .55, '#dcdbd3', 'STUCCO', { topColour: '#a9a69c', topMat: 'CONCRETE' });
+  shell.face([o.p(o.L + .1, 2.93, .1), o.p(-.1, 2.93, .1), e.p(-.1, 3.43, 0), e.p(e.L + .1, 3.43, 0)], '#6f6459', 'WOOD', [0, -1, 0]);
+  shell.box(o, -.1, 2.82, o.L + .2, .25, .12, .08, '#8b8f8c', 'WOOD', { back: true, bottom: true });
+  shell.prism([DOCK[0], body[0], body[3], DOCK[3]].map(([x, z], i) => (i === 0 || i === 3) ? [x - 1.2, z] : [x, z]), -.8, .55, '#b9b4a6', 'CONCRETE', { topColour: '#a9a69c', topMat: 'CONCRETE' });
   for (const u of [.15, 3.1, 6.2, o.L - .35]) {
-    fpost(near, o, u + .1, -.12, .16, -.8, 2.86, white);
-    for (const s of [-1, 1]) if (u + s > 0 && u + s < o.L) near.face([o.p(u + .06, 2.05, -.1), o.p(u + .2, 2.05, -.1), o.p(u + .2 + s * .75, 2.85, -.1), o.p(u + .06 + s * .75, 2.85, -.1)], white, 'PLAIN', o.n);
+    fpost(near, o, u + .1, -.12, .16, -.8, 2.86, '#8d8a80');
+    for (const s of [-1, 1]) if (u + s > 0 && u + s < o.L) near.face([o.p(u + .06, 2.05, -.1), o.p(u + .2, 2.05, -.1), o.p(u + .2 + s * .75, 2.85, -.1), o.p(u + .06 + s * .75, 2.85, -.1)], '#8d8a80', 'WOOD', o.n);
   }
-  far.quad(o, 0, .1, .2, 2.8, -.1, white); far.quad(o, o.L - .2, .1, .2, 2.8, -.1, white);
+  far.quad(o, 0, .1, .2, 2.8, -.1, '#8d8a80'); far.quad(o, o.L - .2, .1, .2, 2.8, -.1, '#8d8a80');
   doorOn(near, e, 1.1, 1.1, 2.6, '#6a4a42'); overheadOn(near, e, 5.6, 2.2, 2.75, '#d5d6d0', '#8d8b84');
   for (const u of [2.9, 4.2, 8.3]) near.quad(e, u, 1.5, .75, .55, .05, '#d9d8cf');
   return { floorAt: [1128.5, 1733.5], step: .1, groups: [shell, far, near].map(g => g.data()) };
