@@ -15,6 +15,7 @@ import { SHOP_DETAILS, shopDetails, blueShed, washingtonStrip, BLACKWATER_HALL, 
 import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
 import { PHOTO_HALLS, HALL_RETURNS } from './photo-halls.js';
 import { PHOTO_YARDS } from './photo-yards.js';
+import { SOUTHTOWN } from './southtown-center.js';
 import { PHOTO_SHOPS, LOCUST_SHED, locustShed } from './photo-shops.js';
 import { GRAIN_YARDS } from './grain-yards.js';
 import { LIV_243_DRIVE, LIV_243_HOUSE, porticoHouse } from './liv-243-house.js';
@@ -434,7 +435,7 @@ add(639948248, 'Brunswick Street', [808.75, 2382.57], [5190, 1905], 'feed-mill',
 add(874833649, 'Brunswick Street', [808.75, 2382.57], [5190], 'pump-house', pumpHouse);
 add(149892152, 'Brunswick Street', [889.73, 2548.3], [1905], 'mill-office', office, 75);
 add(383339612, 'Brunswick Street', [889.73, 2548.3], [1905], 'steel-store', steelStore, 75);
-for (const row of [...PHOTO_HALLS, ...PHOTO_YARDS, ...PHOTO_SHOPS]) add(...row);
+for (const row of [...PHOTO_HALLS, ...PHOTO_YARDS, ...PHOTO_SHOPS, ...SOUTHTOWN]) add(...row);
 const HUTS = [
   [2201991693, 3.65, [991, 939], [2993.6, 3572.7], [[3053.3, 3585.5], [3059.6, 3585.7], [3059.4, 3594.1], [3053.05, 3593.9]]], [2261643583, 5.1, [991, 939], [2993.6, 3572.7]], [2304844490, 5.1, [991, 939], [2993.6, 3572.7]],
 ];

@@ -45,6 +45,10 @@ export const WAKE_NOW = 32;
 export const WAKE_BATCH = 2;
 const CELL = 64;
 
+/** Walks under the canopies of the South Washington shopping centre (6294, 5687): cars stand before them, never on them. [x0, z0, x1, z1] */
+export const SHOP_WALKS = [[107, 3057, 166, 3063.2], [152, 3072, 158, 3109.5], [152, 3108, 158, 3139], [155, 3138, 162, 3171], [156, 3170, 162.5, 3204]];
+const onShopWalk = (x, z) => SHOP_WALKS.some(([a, b, c, d]) => x > a && z > b && x < c && z < d);
+
 /**
  * Share of a destination's stalls taken by day, by building kind, set so that the game shows as many vehicles as 271 street
  * photos of 2025 and 2026 do from the same places (R/local/next/cars/park counts them): 178 round shops, 91 at plants,
@@ -296,7 +300,7 @@ export function lotParking(world, env, taken = [], shares = LOT_SHARES) {
     for (const { kind, variant } of first.kind === 'truck' ? [first, { kind: 'pickup', variant: 'service' }] : [first]) {
       const { x, z, heading } = stand(kind), car = { x, z, heading, kind, lot: true };
       // Most stalls of the grid fall on lawn and fail at once.
-      if (!paved(x, z) || meets(placed, car) || meets(ways, car, 0) || !lotFits(world, env, clear, room, kind, x, z, heading) || id >= LOT_ID && strip(x, z)) continue;
+      if (!paved(x, z) || meets(placed, car) || meets(ways, car, 0) || !lotFits(world, env, clear, room, kind, x, z, heading) || id >= LOT_ID && strip(x, z) || onShopWalk(x, z)) continue;
       if ((seed & 1023) < (shares.get(owner?.id) ?? 1) * 1024) out.push(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: kind === 'truck' ? TRUCK_PAINTS[(seed >>> 4) % TRUCK_PAINTS.length] : PAINTS[(seed >>> 4) % PAINTS.length], variant: variant ?? localModel(kind, x, z, id) }));
       placed.add(x, z, x, z, car);
       return car;

@@ -2058,7 +2058,7 @@ picture(4855, 'Ann Street', [309.14, 2036.72], [
   // toward the lane has one storey, a white tin lean-to over plank doors (the rest of the back is in shop-photo-details.js).
   [691161548, {
     kind: 'commercial', from: 'house', storeys: 2, maxDistance: 60, parts: [Q(-7.9, 15.5, -4.85, 4.85, 6.7, 6.7, 'flat', 'u'), Q(-15.5, -7.9, -4.65, 1.1, 4.2, 4.2, 'flat', 'u')], style: brick('#a05746', '#cfcfca', '#8d8a86'), fit: { ...base(.15), ...shop },
-    add: [overhead(.8, 2.7, 2.6, 'left', '#b9b9b6'), sash(.79, .9, null, 3.9, 1.5, 'left'), man(.38, 'left', '#5f4538', 1.5), porch(.14, .64, 1.5, 'shed', 0, { face: 'left', roofOnly: true, eave: 3.5, datum: 238.632, roofRise: .5, roofColour: '#e4e6e6', colour: '#b9a48c' }),
+    add: [overhead(.8, 2.7, 2.6, 'left', '#b9b9b6'), sash(.79, .9, null, 3.9, 1.5, 'left'), man(.38, 'left', '#5f4538', 1.5), porch(.21, .597, 1.5, 'shed', 0, { face: 'left', roofOnly: true, eave: 3.5, datum: 238.632, roofRise: .5, roofColour: '#e4e6e6', colour: '#b9a48c' }),
       ...[.28, .36, .46, .62].flatMap(u => [sash(u, .75, null, 4, 1.7), sash(u, .75, null, 1, 1.7)]), man(.54, 'front', '#6f7a86')],
   }],
 ]);
