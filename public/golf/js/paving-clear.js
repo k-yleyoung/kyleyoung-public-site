@@ -345,5 +345,17 @@ export function clearPaving(world, rows, strips, mine) {
     all.at(u, v, item => { if (item.row && onPiece(u, v, item)) met = true; });
     return met;
   };
-  return { rows: pieces.map(cutBack).filter(Boolean), specs: specs.map(s => clearStrip(s, world, joined)) };
+  // A drive or walk traced on a street the ground map had elsewhere: left out when most of it lies there, else it starts at the edge.
+  const offStreet = strip => {
+    let { path } = strip.spec;
+    if (!path.some(p => edge(p) < -.6)) return strip;
+    let under = 0, all = 0;
+    for (const { x, z } of along(path, strip.spec.widths, 1)) { all++; if (edge([x, z]) < -.6) under++; }
+    if (under > all / 2) return null;
+    const [[a, b], [c, d]] = path, l = Math.hypot(c - a, d - b);
+    let t = 0;
+    while (t < l && edge([a + (c - a) * t / l, b + (d - b) * t / l]) < -.2) t += .2;
+    return t && t < l - .5 ? { ...strip, spec: { ...strip.spec, path: [[a + (c - a) * t / l, b + (d - b) * t / l], ...path.slice(1)] } } : strip;
+  };
+  return { rows: pieces.map(cutBack).filter(Boolean), specs: specs.map(offStreet).map(s => s && clearStrip(s, world, joined)) };
 }

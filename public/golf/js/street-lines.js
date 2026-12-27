@@ -336,16 +336,20 @@ export function pavingUnderLines(world) {
       const [a, b] = road.pts[Math.max(0, k - 1)], [c, d] = road.pts[Math.min(road.pts.length - 1, k + 1)], l = Math.hypot(c - a, d - b) || 1;
       stations.push([x, z, (b - d) / l, (c - a) / l]);
     });
-    let beside = 0, run = [];
-    const bare = (x, z) => { const code = world.surfaceAt(x, z); return code === SURFACE.ROUGH || code === SURFACE.PATH; };
+    let beside = 0, run = [], walled = false; // the map has a building in the roadway that lies beside its place there, too
+    const bare = (x, z) => {
+      const code = world.surfaceAt(x, z);
+      if (code === SURFACE.BUILDING && !world.buildingAt(x, z)) walled = true;
+      return code === SURFACE.ROUGH || code === SURFACE.PATH;
+    };
     const missed = stations.map(([x, z, nx, nz]) => {
       // Cells of a metre never meet the edge; most of a metre inside it, though, the paving was really beside the street.
       const across = (off) => bare(x + nx * off, z + nz * off), deep = Math.max(.4, half - .9), off = bare(x, z) || across(deep) || across(-deep);
       if (off) beside++;
       return off || across(half - .2) || across(.2 - half);
     });
+    if (walled || beside > stations.length * .12) shifted.push(road);
     if (!missed.includes(true)) continue;
-    if (beside > stations.length * .12) shifted.push(road);
     const close = () => { if (run.length > 1) (course.surveyedRoadSurfaces ??= []).push(run); run = []; };
     stations.forEach(([x, z, nx, nz], k) => {
       if (missed[k] || missed[k - 1] || missed[k + 1]) run.push([[x + nx * half, z + nz * half], [x - nx * half, z - nz * half]]);
@@ -357,18 +361,19 @@ export function pavingUnderLines(world) {
     const covered = paving(course.roads);
     // Where the finer map of the town covers a street, nobody reads the other one.
     const town = course.surfaceInner, inTown = ([x, z]) => x > town.x0 + 9 && z > town.z0 + 9 && x < town.x0 + town.w * town.cell - 9 && z < town.z0 + town.h * town.cell - 9;
-    world.surface = streetsOnMap(course.surface, world.surface, town ? shifted.filter(({ pts }) => !pts.every(inTown)) : shifted, covered);
-    world.surfaceInner = streetsOnMap(course.surfaceInner, world.surfaceInner, shifted, covered);
+    world.surface = streetsOnMap(world, course.surface, world.surface, town ? shifted.filter(({ pts }) => !pts.every(inTown)) : shifted, covered);
+    world.surfaceInner = streetsOnMap(world, course.surfaceInner, world.surfaceInner, shifted, covered);
   }
 }
 
 /** The ground map with whole cells of paving under these streets, and verge where theirs lay beside them. */
-function streetsOnMap(grid, land, roads, covered) {
+function streetsOnMap(world, grid, land, roads, covered) {
   if (!grid || !land || !roads.length) return land;
   const paint = painter(grid, land);
   for (const { pts, width } of roads) {
     paint.along(pts, width / 2 + 2, (code, x, z, px, pz) => {
       if (code === SURFACE.ROUGH || code === SURFACE.PATH) return Math.hypot(x - px, z - pz) < width / 2 - .7 ? SURFACE.ROAD : code;
+      if (code === SURFACE.BUILDING) return Math.hypot(x - px, z - pz) < width / 2 && !world.buildingAt(x, z) ? SURFACE.ROAD : code;
       return code === SURFACE.ROAD && Math.hypot(x - px, z - pz) > width / 2 + .5 && !covered(x, z, .5) ? paint.beside(x, z, px, pz, width / 2 + 2.6, covered) : code;
     });
   }
