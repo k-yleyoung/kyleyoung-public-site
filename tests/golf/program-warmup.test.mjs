@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import './three-register.mjs';
-import { Group, Mesh, MeshBasicMaterial, BoxGeometry, PerspectiveCamera, Scene } from 'three';
-import { warmPrograms, within } from '../../public/golf/js/program-warmup.js';
+import { Group, InstancedMesh, Mesh, MeshBasicMaterial, BoxGeometry, PerspectiveCamera, Scene } from 'three';
+import { nearby, warmPrograms, warmRest, withoutLogs, within } from '../../public/golf/js/program-warmup.js';
 import { groundProgramBatch } from '../../public/golf/js/tiles.js';
 
 // A renderer double: compile records the render target and gives each material a program; programs link after
@@ -61,19 +61,18 @@ test('programs compile under the pipeline render target and the target is restor
   assert.equal(direct.calls[0].target, null);
 });
 
-test('a slow driver or a failing compile never holds the loading screen or stops the game', async () => {
-  const slow = fakeRenderer({ linkAfter: Infinity });
-  const scene = new Scene();
+test('a slow driver or a failing compile never holds the loading screen or stops the game', () => {
+  const slow = fakeRenderer({ linkAfter: Infinity }), scene = new Scene();
   scene.add(mesh('a'));
-  const t0 = Date.now();
-  assert.equal((await warmPrograms(slow, scene, new PerspectiveCamera(), { timeoutMs: 30 })).done, false);
-  assert.ok(Date.now() - t0 < 1000);
+  assert.equal(warmPrograms(slow, scene, new PerspectiveCamera()).done, true); // handed over; nobody waits, or even asks
+  assert.equal(slow.asks.ready, 0);
+  assert.ok([...slow.programs.values()].every(p => p.uses.length === 0));
   const broken = fakeRenderer({ fail: true });
   const warn = console.warn;
   let warned = 0;
   console.warn = () => { warned++; };
   try {
-    assert.equal((await warmPrograms(broken, new Scene(), new PerspectiveCamera(), { offscreen: true })).done, false);
+    assert.equal(warmPrograms(broken, new Scene(), new PerspectiveCamera(), { offscreen: true }).done, false);
   } finally {
     console.warn = warn;
   }
@@ -81,47 +80,53 @@ test('a slow driver or a failing compile never holds the loading screen or stops
   assert.equal(broken.getRenderTarget(), null);
 });
 
-test('readiness is asked once per program per poll, not once per material', async () => {
-  const renderer = fakeRenderer({ linkAfter: 3 });
-  const scene = new Scene();
-  // 40 meshes over 3 programs.
-  for (let i = 0; i < 40; i++) scene.add(mesh(['a', 'b', 'c'][i % 3]));
-  const result = await warmPrograms(renderer, scene, new PerspectiveCamera());
-  assert.equal(result.done, true);
-  assert.equal(renderer.asks.ready, 3 * 4); // three not-ready asks then a ready one, per program
-  // Without useWhileWaiting nothing is put to use: the first frame does it, as before.
-  assert.equal(result.used, 0);
-  assert.ok([...renderer.programs.values()].every(p => p.uses.length === 0));
+test('only what the first view may draw is handed over before the city shows', () => {
+  const scene = new Scene(), at = (name, x, z) => { const m = mesh(name); m.position.set(x, 0, z); m.geometry.computeBoundingSphere(); scene.add(m); return m; };
+  at('door', 5, 5); at('ahead', 0, -900); at('behind', 0, 900); at('hidden', 1, 1).visible = false; at('sky', 0, 4000).frustumCulled = false;
+  const people = new Group(), nobody = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial({ name: 'person' }), 4), sparks = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial({ name: 'sparks' }), 4);
+  nobody.count = sparks.count = 0;
+  people.add(nobody); scene.add(people, sparks);
+  scene.updateMatrixWorld();
+  const names = (place, soon) => nearby(scene, place, soon).map(o => o.material.name);
+  assert.deepEqual(names({ x: 0, z: 0, radius: 100 }), ['door', 'sky']);
+  assert.deepEqual(names({ x: 0, z: 0, radius: 100, yaw: 0 }, [people]), ['door', 'ahead', 'sky', 'person']);
+  assert.deepEqual(names({ x: 0, z: 0, radius: 100, yaw: Math.PI }), ['door', 'behind', 'sky']);
+  const renderer = fakeRenderer();
+  warmPrograms(renderer, scene, new PerspectiveCamera(), { objects: nearby(scene, { x: 0, z: 0, radius: 100 }) });
+  assert.deepEqual([...renderer.programs.keys()], ['door', 'sky']);
+  assert.equal(renderer.calls[0].scene, scene, 'with the scene\'s own lights and fog');
 });
 
-test('while some programs still link, linked ones are put to first use once; the rest are left to the first frame', async () => {
-  // 'slow' links after 6 asks, the others after 1: they are put to use while 'slow' links, 'slow' itself is not.
-  const renderer = fakeRenderer({ linkAfter: 1, failedLink: 'bad' });
-  const programFor = renderer.programs;
-  const scene = new Scene();
-  for (const name of ['a', 'b', 'bad', 'slow', 'a']) scene.add(mesh(name));
-  const compile = renderer.compile;
+test('the rest follows during play, two programs at a time, each used once outside a frame', async () => {
+  const renderer = fakeRenderer({ linkAfter: 1 }), scene = new Scene(), extra = new Group();
+  for (const name of ['a', 'b', 'c', 'd', 'a']) scene.add(mesh(name));
+  extra.add(mesh('rain'));
+  const list = [], push = renderer.compile;
+  let most = 0;
+  renderer.info = { programs: list };
   renderer.compile = function (...args) {
-    const set = compile.apply(this, args);
-    const slow = programFor.get('slow');
-    if (slow) { let n = 0; slow.isReady = () => { renderer.asks.ready++; return ++n > 6; }; }
+    const had = renderer.programs.size, set = push.apply(this, args);
+    for (const program of [...renderer.programs.values()].slice(had)) list.push(program);
+    most = Math.max(most, list.filter(p => !p.uses.length).length);
     return set;
   };
-  const result = await warmPrograms(renderer, scene, new PerspectiveCamera(), { useWhileWaiting: true });
-  assert.equal(result.done, true);
-  assert.equal(result.used, 3);
-  const a = programFor.get('a'), bad = programFor.get('bad'), slow = programFor.get('slow');
-  // Read without three's log checks (the link status was asked instead), and the setting is put back.
-  assert.deepEqual(a.uses, [['uniforms', false], ['attributes', false]]);
+  warmPrograms(renderer, scene, new PerspectiveCamera(), { objects: [scene.children[0]] });
+  list[0].uses.push('drawn');
+  await warmRest(renderer, scene, new PerspectiveCamera(), { extra: [extra, null] });
+  assert.deepEqual([...renderer.programs.keys()].sort(), ['a', 'b', 'c', 'd', 'rain']);
+  assert.ok(most <= 2, `${most} at once`);
+  assert.ok(list.slice(1).every(p => p.uses.length === 1));
+});
+
+test('a first use reads no logs, unless the link failed', () => {
+  const renderer = fakeRenderer({ failedLink: 'bad' }), scene = new Scene();
+  for (const name of ['a', 'bad']) scene.add(mesh(name));
+  warmPrograms(renderer, scene, new PerspectiveCamera());
+  for (const program of renderer.programs.values()) withoutLogs(renderer, program, () => program.getUniforms());
+  assert.deepEqual(renderer.programs.get('a').uses, [['uniforms', false]]);
+  assert.deepEqual(renderer.programs.get('bad').uses, [['uniforms', true]], 'three reports it');
   assert.equal(renderer.debug.checkShaderErrors, true);
-  assert.equal(renderer.asks.link, 3);
-  // A failed link goes to three's own checked first use, which reports it.
-  assert.deepEqual(bad.uses, [['uniforms', true]]);
-  assert.deepEqual(slow.uses, []);
-  // A later pass leaves used programs alone.
-  const again = await warmPrograms(renderer, scene, new PerspectiveCamera(), { useWhileWaiting: true });
-  assert.equal(again.used, 0);
-  assert.equal(renderer.asks.link, 3);
+  assert.equal(renderer.asks.link, 2);
 });
 
 test('within resolves with the value or the fallback', async () => {

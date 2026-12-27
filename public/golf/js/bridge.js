@@ -29,6 +29,28 @@ export function bridgeCoordinates(bridge, x, z) {
   return { along: dx * bridge.dx + dz * bridge.dz, across: -dx * bridge.dz + dz * bridge.dx };
 }
 
+const NEAR = 64; // metres a side
+
+/** The squares of the map that any bridge's box touches. Every height query asks about bridges, and hardly one is near any. */
+export function bridgeSquares(bridges) {
+  const x0 = Math.min(...bridges.map(b => b.box[0])), z0 = Math.min(...bridges.map(b => b.box[1]));
+  const x1 = Math.max(...bridges.map(b => b.box[2])), z1 = Math.max(...bridges.map(b => b.box[3]));
+  const columns = bridges.length ? Math.floor((x1 - x0) / NEAR) + 1 : 0, rows = bridges.length ? Math.floor((z1 - z0) / NEAR) + 1 : 0;
+  const near = new Uint8Array(columns * rows);
+  for (const { box } of bridges) {
+    for (let j = Math.floor((box[1] - z0) / NEAR); j <= Math.floor((box[3] - z0) / NEAR); j++) {
+      for (let i = Math.floor((box[0] - x0) / NEAR); i <= Math.floor((box[2] - x0) / NEAR); i++) near[j * columns + i] = 1;
+    }
+  }
+  return { bridges, x0, z0, x1, z1, columns, near }; // no bridges: x0 is Infinity, so nothing is inside
+}
+
+/** False where no bridge can be. */
+export function nearBridge(squares, x, z) {
+  return x >= squares.x0 && x <= squares.x1 && z >= squares.z0 && z <= squares.z1
+    && squares.near[((z - squares.z0) / NEAR | 0) * squares.columns + ((x - squares.x0) / NEAR | 0)] === 1;
+}
+
 /** bridgeCoordinates written into `out` ({along, across}) without allocating; false outside the bridge's box. */
 export function bridgeCoordinatesInto(bridge, x, z, out) {
   const box = bridge.box;

@@ -60,20 +60,20 @@ function progress(fraction) {
 // Keep every map and renderer request behind admission. Read the surveys
 // without waiting for Three and the city geometry modules to arrive.
 async function prepareWorld(dataUrl) {
-  const [files, { assembleWorld }] = await Promise.all([
+  const [files, { assembleWithPauses }] = await Promise.all([
     Promise.all([import('./map-files.js'), import('./config.js')]).then(async ([{ readMapFiles, pictureFiles }, { usesPhoneMap }]) => {
       const read = await readMapFiles(dataUrl, fraction => progress(0.4 * fraction), undefined, undefined, { phone: usesPhoneMap() });
       for (const [file, as] of pictureFiles(read)) {
         document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as, crossOrigin: 'anonymous', href: dataUrl + file }));
       }
-      // The requests only leave the page between tasks, and assembling the map is one long task.
+      // The requests only leave the page between tasks, and assembling the map is long work.
       await new Promise(resolve => setTimeout(resolve, 60));
       return read;
     }),
     import('./world.js'),
   ]);
   performance.mark('cta:map-files');
-  const world = assembleWorld(files);
+  const world = await assembleWithPauses(files);
   performance.mark('cta:world-assembled');
   return world;
 }

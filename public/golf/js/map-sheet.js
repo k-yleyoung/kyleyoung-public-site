@@ -17,7 +17,7 @@ export class MapSheet {
     this.makeCanvas = makeCanvas;
     this.paint = paint;
     this.trees = trees;
-    this.relief = relief?.() ?? null; // 0.1 s, so while the city loads and not at the first look
+    this.relief = relief?.() ?? null; // while the city loads, not at the first look
     this.squares = new Map(); // oldest use first
     this.next = []; // [level, column, row] to draw in quiet moments
     this.boxes = new WeakMap(); // outline -> its bounds, so a square skips what lies elsewhere
