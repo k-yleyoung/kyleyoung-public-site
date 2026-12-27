@@ -63,6 +63,9 @@ test('a place pays once for being found, a little for going further, and next to
   assert.ok(!isJump(.3, 30) && !isJump(1, 5) && isJump(.5, 12));
   assert.ok(!isJump(1, 30, HOLES[0][0] + 5, HOLES[0][1]) && isJump(1, 30, ...SPOTS[0].at), 'a hole in the street is no stunt');
   for (const spot of SPOTS) assert.ok(isJump(1, 30, ...spot.at), spot.id);
+  // Streets that fell into their creek until they got a bridge or a culvert: a jump there counts like any other.
+  for (const [street, x, z] of [['Polk Street west', -1698, 1391], ['West Polk Street over the railway', 1062, 1337], ['Old Highway 190', -704, 670],
+    ['Liv 239', -145, -2650], ['Liv 249', 4002, 4040], ['Walnut Street', -8, 494]]) assert.ok(isJump(1, 30, x, z), street);
 });
 
 test('the list survives a save, and a broken one is cleaned up', () => {
