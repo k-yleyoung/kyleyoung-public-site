@@ -225,7 +225,7 @@ export function openLookPanel(r, { document: doc = globalThis.document, clock, s
     meter.tick(time, r.feel?.frames ?? 0);
     if (time - shown >= 250) {
       shown = time;
-      const m = meter.read(), info = r.renderer?.info, size = r.lighting?.canvas ?? r.renderer?.domElement; // the pipeline's own canvas: the other is twice as wide
+      const m = meter.read(), info = r.renderer?.info, size = r.lighting?.device ? r.lighting.canvas : r.renderer?.domElement; // the pipeline's own canvas: the other is twice as wide
       fps.textContent = m.fps ? `${Math.round(m.fps)} fps · ${m.ms.toFixed(1)} ms · worst ${m.worst.toFixed(1)} ms` : 'counting…';
       stats.textContent = [
         capital(r.tier ?? '') + ', ' + (PATH_NAMES[path] ?? 'no effects pass'),
