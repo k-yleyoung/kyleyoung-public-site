@@ -1,6 +1,6 @@
 // Things handled and struck close by, each made once per audio context: car doors and the starter, blows with the fist,
-// getting over a wall, a hard landing, and the golf ball off the club, on the ground and in the hole. Nothing is
-// downloaded. audio.js handle() plays them.
+// getting over a wall, a hard landing, the golf ball off the club, on the ground and in the hole, and what breaks in
+// town (a live wire, a transformer, boards, brick). Nothing is downloaded. audio.js handle() plays them.
 import { CHIMES } from './chime-audio.js';
 import { dice, strike, weight } from './strike-synth.js';
 
@@ -163,6 +163,50 @@ function plop(rate) {
   return out;
 }
 
+/** A live wire touching: the mains humming through the arc, torn into spits that come with every half wave. */
+function arc(rate) {
+  const out = room(0.34, rate), rnd = dice(397);
+  let spit = 0, on = 0, last = 0, edge = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate, half = Math.floor(t * 120);
+    if (half !== last || !i) { last = half; on = rnd() < 0.78 ? 0.35 + 0.65 * rnd() : 0; }
+    const within = t * 120 - half, n = rnd() * 2 - 1;
+    spit += (on * Math.exp(-within * 3.2) - spit) * 0.25;
+    edge += (n - edge) * 0.3;
+    out[i] = (0.75 * (n - edge) + 0.5 * edge) * spit * Math.min(1, (0.34 - t) / 0.12) + 0.16 * Math.sign(Math.sin(TAU * 60 * t)) * spit;
+  }
+  return out;
+}
+
+/** A transformer going: the bang, its tank ringing, the arc dying away and oil hissing. */
+function transformer(rate) {
+  const out = room(1.9, rate), rnd = dice(401);
+  weight(out, rate, 1, [96, 34], 0.16, 700, rnd);
+  strike(out, rate, 0, 0.7, [[212, 0.12, 0.5], [347, 0.09, 0.4], [618, 0.05, 0.3], [1240, 0.02, 0.2]], [0.008, 1], rnd);
+  brush(out, rate, 0, 0.7, 250, 3800, puff(1.5, 0.003, 0.09), rnd);
+  const buzz = arc(rate);
+  for (let k = 0; k < 3; k++) for (let i = 0, from = Math.round((0.12 + 0.3 * k + 0.08 * rnd()) * rate); i < buzz.length && from + i < out.length; i++) out[from + i] += buzz[i] * 0.5 / (k + 1);
+  brush(out, rate, 0.25, 1.6, 1600, 7000, puff(0.24, 0.12, 0.45), rnd);
+  return out;
+}
+
+/** A board splitting: a few fibres, then the whole of it, then splinters. */
+function split(rate) {
+  const out = room(0.4, rate), rnd = dice(409);
+  strike(out, rate, 0, 0.35, [[1450, 0.005, 0.6]], [0.001, 0.8], rnd);
+  strike(out, rate, 0.013, 1, [[388, 0.02, 0.6], [820, 0.013, 0.5], [1630, 0.007, 0.4]], [0.0035, 0.9], rnd);
+  for (let i = 0; i < 9; i++) strike(out, rate, 0.03 + 0.24 * rnd() ** 1.4, 0.1 + 0.2 * rnd(), [[900 + 2400 * rnd(), 0.004, 0.6]], [0.001, 0.8], rnd);
+  return out;
+}
+
+/** A flake of brick knocked off, and the crumbs of it. */
+function chip(rate) {
+  const out = room(0.26, rate), rnd = dice(411);
+  strike(out, rate, 0, 1, [[1180, 0.004, 0.6], [2450, 0.003, 0.5]], [0.0016, 1], rnd);
+  for (let i = 0; i < 7; i++) strike(out, rate, 0.04 + 0.18 * rnd(), 0.06 + 0.16 * rnd(), [[1900 + 2600 * rnd(), 0.003, 0.6]], [0.0008, 0.7], rnd);
+  return out;
+}
+
 /** Every sound: how it is made and how hard it is pressed. A list is variations of one, never the same twice running. */
 export const HANDLED = Object.freeze({
   'door-open': [doorOpen, 1.2], 'door-shut': [doorShut, 1.7], crank: [crank, 1.5], swing: [swing, 1],
@@ -172,6 +216,7 @@ export const HANDLED = Object.freeze({
   iron: [(r) => club(r, [[2250, 0.007, 0.6], [3900, 0.005, 0.4]], 0.9, 357), 1.4],
   putt: [(r) => club(r, [[1720, 0.009, 0.7], [2980, 0.005, 0.35]], 0, 359), 1.1],
   bounce: [bounce, 1.3], cup: [cup, 1.1], tree: [leaves, 1.2], wall: [knock, 1.2], splash: [plop, 1.2],
+  arc: [arc, 1.4], transformer: [transformer, 2], split: [split, 1.4], chip: [chip, 1.3],
   ...CHIMES,
 });
 const VARIED = { punch: ['punch', 'punch-2', 'punch-3'] };

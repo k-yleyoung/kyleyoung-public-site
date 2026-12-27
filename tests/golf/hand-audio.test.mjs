@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Sound } from '../../public/golf/js/audio.js';
 import { TheftSound } from '../../public/golf/js/car-theft-audio.js';
+import { DestructionEffects } from '../../public/golf/js/destruct-effects.js';
 import { HANDLED, HandAudio, handledSamples } from '../../public/golf/js/hand-audio.js';
 import { Roam } from '../../public/golf/js/roam.js';
 
@@ -92,5 +93,16 @@ test('the notes of a chime come one after another, each at its moment', () => {
     const s = handledSamples(name, rate);
     for (const [at, hz] of notes.slice(1)) assert.ok(power(s, hz, at + 0.004) > 4 * power(s, hz, at - 0.045), `${name} ${hz} at ${at}`);
     assert.ok(power(s, notes[0][1], 0.004) > 0.05, name);
+  }
+});
+
+test('what breaks in town is heard, softer from further off, and not from across it', () => {
+  const heard = [], dv = { time: 0, roam: { camera: { position: { x: 0, y: 0, z: 0 } }, game: { sound: { noise() {}, tone() {}, handle: (name, gain) => heard.push([name, gain]) } } } };
+  const fx = { dv, soundAt: new Map() }, play = (x, kind) => { dv.time += 1; heard.length = 0; DestructionEffects.prototype.play.call(fx, [x, 0, 0], kind, 1); return heard[0]; };
+  for (const kind of ['arc', 'pop', 'crack', 'chip']) {
+    const near = play(2, kind), far = play(60, kind);
+    assert.ok(HANDLED[near[0]], kind);
+    assert.ok(near[1] > far[1] && far[1] > 0, kind);
+    assert.equal(play(300, kind), undefined, kind);
   }
 });
