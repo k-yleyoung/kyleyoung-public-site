@@ -5,6 +5,7 @@
 // game from before rides simply does not draw them. Which car and seat goes separately (together-wire.js 'ride').
 import { VEHICLES } from './vehicle.js';
 import { ANIMS } from './roam-sync.js';
+import { onBike, throwRider } from './bike-ride.js';
 import { getIn } from './vehicle-boarding.js';
 import { transition } from './roam-core.js';
 import { seatsFor } from './together-wire.js';
@@ -107,6 +108,7 @@ export class RideAlong {
   /** One step in the passenger seat (roam.js stepVehicle). */
   step(i, dt) {
     const { r } = this, p = r.player, v = r.seatedIn();
+    if (v?.spill || v?.fallen) { throwRider(r, v); return; } // both come off a bike
     if (!v || v.wrecked || (r.world.waterAt(v.x, v.z)?.depth ?? 0) > 1.2 && v.kind !== 'heli') {
       if (v) r.exitVehicle();
       else r.standUp(p.x, p.z);
@@ -259,6 +261,10 @@ export class RideAlong {
   }
 
   seat(b, v, s, look) {
+    b.swing = undefined;
+    const saddle = onBike(v, s, this.r.time);
+    if (saddle) { b.t = this.r.time; b.look = look; return Object.assign(b, saddle); }
+    b.anim = 'passenger';
     const [ox, oy, oz] = this.r.seatOffsets?.[v.kind]?.[s] ?? [0, 0.6, 0], cs = Math.cos(v.heading), sn = Math.sin(v.heading);
     b.x = v.x + ox * cs - oz * sn;
     b.y = v.y + oy;

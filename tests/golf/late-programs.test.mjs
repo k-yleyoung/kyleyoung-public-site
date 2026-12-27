@@ -49,7 +49,41 @@ test('each stand-in is of the kind it stands in for', async () => {
   }
   const signs = buildSigns([{ kind: 'stop', text: 'STOP', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }], (width, height) => ({ width, height, getContext: () => pen }));
   assert.equal(only('street signs'), [...kinds(signs)][0]);
-  assert.match(only('downed wires'), /^MeshBasicMaterial,0,false,false,false,false,false,false,false/); // destruct-fixtures.js wireMesh: corners only
+  assert.match(only('downed wires'), /^MeshBasicMaterial,0,false,false,false,false,false,true,false/); // destruct-fixtures.js wireMesh: corners only, both sides
   // Vertex colours with alpha, no normals, both sides: airport-air-view.js Trail itself.
   assert.match(only('contrail'), /^MeshBasicMaterial,4,false/);
+});
+
+test('what fights, crashes, fires and emergencies bring is compiled with the city', async () => {
+  const from = name => import(`../../public/golf/js/${name}.js`);
+  const world = await loadCityWorld(new URL('../../public/golf/data2/', import.meta.url).href, null, async p => new Response(await readFile(new URL(p))));
+  const { CombatFx } = await from('combat-fx'), { CrashEffects } = await from('crash-effects'), { EmsView } = await from('ems-view');
+  const { FireRuins } = await from('fire-ruins'), { FireBrigade } = await from('fire-response'), { FireKit } = await from('fire-items');
+  const { Fires } = await from('local-fire'), { TheftView } = await from('car-theft-view'), { RoadsideView } = await from('roadside-assist-view');
+  // Every object of a scene, as what three.js makes a program from.
+  const all = root => { const list = new Map(); root.traverse(o => { if (o.material) for (const m of [o.material].flat()) list.set(o.isSprite || o.isLine ? `${m.type},${o.type},${m.transparent},${!!m.map},${m.toneMapped},${m.fog}` : kindOf(o, m), o.name || o.type); }); return list; };
+  const early = new THREE.Scene(), scene = new THREE.Scene();
+  // Made with the player (roam.js): no other kind may come from them once something happens.
+  const fx = new CombatFx(early, { floorAt: () => 0 }), crash = new CrashEffects(early, () => 0);
+  const ready = new Map([...all(early), ...all(latePrograms(world, 'low', { uStreetNight: { value: 0 } }))]);
+  crash.hit({ y: 0, speed: 20, heading: 0, lat: 0 }, { x: 0, z: 0, nx: 1, nz: 0, material: 'metal', absorbed: 12, scrape: 12 }, 0, 0);
+  crash.draw(.05);
+  fx.explosion([0, 1, 0], 0);
+  fx.grenades([{ kind: 'frag', x: 0, y: 1, z: 0 }]);
+  fx.buildRig();
+  const ems = new EmsView(scene);
+  ems._unit(1);
+  scene.add(new THREE.Mesh(ems.sheetGeos.none, ems.sheetMat));
+  const poly = [[0, 0], [10, 0], [10, 8], [0, 8]];
+  new FireRuins(scene).add({ id: 1, poly, floor: 0, eave: 5 }, 'rubble');
+  const brigade = new FireBrigade({ roam: { scene } });
+  scene.add(new THREE.Mesh(brigade.lightGeo, brigade.lightMats[0]), new THREE.Mesh(brigade.lightGeo, brigade.hoseMat));
+  FireKit.prototype.buildMeshes.call({ roam: { scene } });
+  new RoadsideView(scene);
+  const theft = new TheftView({ scene });
+  theft.glass([0, 1, 0], [1, 0], [0, 1], 0);
+  new Fires({ scene, course: { buildings: [{ poly }] }, world: { heightAt: () => 0 }, player: { x: -1, z: 4 }, reportHeat() {}, hud: { toast() {} } }).light();
+  const missing = [...all(early), ...all(scene)].filter(([kind]) => !ready.has(kind)).map(([kind, name]) => `${name}: ${kind}`);
+  assert.ok(all(scene).size > 12, `${all(scene).size} kinds`);
+  assert.deepEqual(missing, []);
 });

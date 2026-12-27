@@ -370,11 +370,26 @@ export class FixtureView {
     const pos = mesh.geometry.attributes.position;
     const a = pos.array;
     const [x0, y0, z0, x1, y1, z1] = h.box;
+    const taken = new Uint8Array(pos.count);
     let changed = 0;
     for (let i = 0; i < a.length; i += 3) {
       const x = a[i], y = a[i + 1], z = a[i + 2];
       if (x < x0 - 0.01 || x > x1 + 0.01 || z < z0 - 0.01 || z > z1 + 0.01 || y < y0 - 0.01 || y > y1 + 0.01) continue;
-      if (!h.keys.has(key3(x, y, z))) continue;
+      if (h.keys.has(key3(x, y, z))) taken[i / 3] = 1;
+    }
+    // The next pole's wires on hang from the same points as this one's: a triangle with a corner elsewhere stays whole.
+    // (The street's wires are a mesh of their own on the same corners, power-lines.js wireMesh.)
+    for (const { geometry } of mesh.parent?.children ?? [mesh]) {
+      if (geometry?.attributes.position !== pos || !geometry.index) continue;
+      const index = geometry.index.array;
+      for (let k = 0; k < index.length; k += 3) {
+        const p = index[k], q = index[k + 1], r = index[k + 2];
+        if ((taken[p] || taken[q] || taken[r]) && !(taken[p] && taken[q] && taken[r])) taken[p] = taken[q] = taken[r] = 0;
+      }
+    }
+    for (let i = 0; i < a.length; i += 3) {
+      if (!taken[i / 3]) continue;
+      const x = a[i], y = a[i + 1], z = a[i + 2];
       if (h.orig && !h.orig.has(i)) h.orig.set(i, [x, y, z]);
       // Collapse the vertex far below ground (a degenerate triangle draws nothing).
       a[i] = x0; a[i + 1] = y0 - 50; a[i + 2] = z0;
@@ -548,7 +563,7 @@ export class FixtureView {
 
   /** Wires from the neighbouring poles to the fallen one's crossarm, re-hung as it moves. */
   wireMesh(it) {
-    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x1a1a1a }));
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x1a1a1a, side: THREE.DoubleSide }));
     mesh.frustumCulled = false;
     mesh.name = 'downed wires';
     mesh.visible = false; // until they hang: drawn without a shape they would need a shader program of their own
@@ -572,7 +587,7 @@ export class FixtureView {
         const b = [tipX + Math.cos(item.heading ?? 0) * across * Math.abs(R[4]), tipY, tipZ + Math.sin(item.heading ?? 0) * across * Math.abs(R[4])];
         const span = Math.hypot(b[0] - a[0], b[2] - a[2]);
         const sag = span * 0.05 + 0.5;
-        const n = 10;
+        const n = 10, w = 0.025, sx = (a[2] - b[2]) / (span || 1) * w / 2, sz = (b[0] - a[0]) / (span || 1) * w / 2;
         for (let i = 0; i < n; i++) {
           const P = (t) => {
             const y = a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t);
@@ -580,9 +595,11 @@ export class FixtureView {
             return [a[0] + (b[0] - a[0]) * t, Math.max(gy, y), a[2] + (b[2] - a[2]) * t];
           };
           const p0 = P(i / n), p1 = P((i + 1) / n);
-          const w = 0.025;
           pos.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p1[0], p1[1] - w, p1[2],
-            p0[0], p0[1], p0[2], p1[0], p1[1] - w, p1[2], p0[0], p0[1] - w, p0[2]);
+            p0[0], p0[1], p0[2], p1[0], p1[1] - w, p1[2], p0[0], p0[1] - w, p0[2],
+            // And one lying flat: on the ground the upright one is seen from its edge.
+            p0[0] - sx, p0[1], p0[2] - sz, p1[0] - sx, p1[1], p1[2] - sz, p1[0] + sx, p1[1], p1[2] + sz,
+            p0[0] - sx, p0[1], p0[2] - sz, p1[0] + sx, p1[1], p1[2] + sz, p0[0] + sx, p0[1], p0[2] + sz);
         }
       }
     }

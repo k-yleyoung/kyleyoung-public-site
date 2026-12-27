@@ -2,6 +2,7 @@
 // audio context after the first tap, sends each source to its bus on the mixing desk (audio-mix.js), and holds the
 // short effects (golf, steps, doors, signals) that need no module of their own.
 
+import { isBike, isPedalled } from './bike-designs.js';
 import { TownAmbience } from './ambient-audio.js';
 import { MIX, admit, createDesk } from './audio-mix.js';
 import { doorClose, doorOpen, starter } from './car-theft-audio.js';
@@ -484,8 +485,9 @@ export class Sound {
     if (!this.ctx || !this.enabled || !vehicle) return;
     // Car theft has just played its own door, wires and starter for this seat.
     if (this.ctx.currentTime - (this.theftAt ?? -Infinity) < 4) return;
-    const open = vehicle.kind === 'cart' || vehicle.kind === 'boat';
-    if (!open) { doorOpen(this, 0.9); this.after(0.42, () => doorClose(this, 0.8)); }
+    const open = vehicle.kind === 'cart' || vehicle.kind === 'boat' || isPedalled(vehicle.kind);
+    const bike = isBike(vehicle.kind); // no door, only the starter
+    if (!open && !bike) { doorOpen(this, 0.9); this.after(0.42, () => doorClose(this, 0.8)); }
     if (running || open || vehicle.kind === 'heli' || vehicle.wrecked) return;
     const slow = vehicle.kind === 'truck';
     this.after(0.62, () => starter(this, 0.85, slow ? 0.8 : 0.45));
@@ -496,7 +498,7 @@ export class Sound {
   leave(vehicle) {
     if (!this.ctx || !this.enabled) return;
     this.roadSound?.shutdown();
-    if (!vehicle || vehicle.kind === 'cart' || vehicle.kind === 'boat') return;
+    if (!vehicle || vehicle.kind === 'cart' || vehicle.kind === 'boat' || isBike(vehicle.kind)) return;
     this.after(0.08, () => doorOpen(this, 0.8));
     this.after(0.55, () => doorClose(this, 0.85));
   }

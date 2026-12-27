@@ -8,6 +8,7 @@ import {exteriorAccess} from '../../public/golf/js/interiors.js';
 import {GeoBuffer,buildBuilding,MAT} from '../../public/golf/js/houses.js';
 import {buildingPavements,pavementStations} from '../../public/golf/js/pavement.js';
 import {SURFACE} from '../../public/golf/js/config.js';
+import { streetEdge } from '../../public/golf/js/drive-direction.js';
 
 const root=new URL('../../public/golf/data2/',import.meta.url);
 const world=await loadCityWorld(root.href,null,async u=>new Response(await readFile(new URL(u))));
@@ -82,6 +83,7 @@ test('the Mohawk workshop has a clear lawn approach and leaves the existing bend
 });
 
 test('aprons meet the road or shared driveway and paths clear tree trunks',()=>{
+  const edge=streetEdge(world.course.roads);
   for(const b of [82,94,95].map(house)){
     const shared=b.id===95;
     assert.equal(world.streetSurfaceAt(...b.driveway.path[0]),shared?SURFACE.PATH:SURFACE.ROAD);
@@ -95,7 +97,8 @@ test('aprons meet the road or shared driveway and paths clear tree trunks',()=>{
       assert.ok(stations.length>=3);
       for(const p of stations.slice(1,-1)){
         assert.equal(world.treesNear(p.x,p.z,p.width/2+.3).length,0);
-        assert.equal(world.streetSurfaceAt(p.x,p.z),SURFACE.PATH);
+        // The street is wider than on the road map and covers the first metre of the older drives.
+        assert.equal(world.streetSurfaceAt(p.x,p.z),edge([p.x,p.z])<0?SURFACE.ROAD:SURFACE.PATH);
       }
     }
   }

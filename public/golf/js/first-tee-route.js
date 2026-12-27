@@ -37,7 +37,7 @@ const PARK_ROADS = [
   [18570074, [-2.2, 398.8], PARK_DRIVE],
 ];
 
-const near = (a, b) => Array.isArray(a) && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.15;
+const near = (a, b, within = 0.15) => Array.isArray(a) && Math.hypot(a[0] - b[0], a[1] - b[1]) < within;
 const reverse = (points) => points.slice().reverse();
 
 /** Reuse the live road polylines, including their curves and permitted one-way direction. */
@@ -58,11 +58,16 @@ function followRoads(roads, legs) {
         if (!road.oneway) add(b, a);
       }
     }
-    const queue = [from], previous = new Map([[from.join(','), null]]);
+    // The streets lie a little beside the marks (street-lines.js): each leg runs between the road's own points next to them.
+    const nodes = roads.filter((road) => road.id === id).flatMap((road) => road.pts);
+    const at = (mark) => nodes.reduce((best, p) => (Math.hypot(p[0] - mark[0], p[1] - mark[1]) < Math.hypot(best[0] - mark[0], best[1] - mark[1]) ? p : best), [Infinity, 0]);
+    const start = at(from), goal = at(to);
+    if (!near(start, from, 6) || !near(goal, to, 6)) return null;
+    const queue = [start], previous = new Map([[start.join(','), null]]);
     let end;
     for (let i = 0; i < queue.length; i++) {
       const point = queue[i];
-      if (near(point, to)) { end = point; break; }
+      if (near(point, goal)) { end = point; break; }
       for (const next of edges.get(point.join(',')) ?? []) {
         if (previous.has(next.join(','))) continue;
         previous.set(next.join(','), point);

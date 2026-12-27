@@ -13,12 +13,12 @@ const CLEAR_DELAY = 1.2; // last car clear to gates starting up
 /**
  * Real protection at Chillicothe's crossings (NOTES.md section 4): gates and lights at W 3rd St and Jackson St;
  * lights only at Asher St; a stop sign under the crossbucks at Cowgill St; crossbucks elsewhere. Polk St crosses the
- * CPKC on an overpass in life; the game's Polk St is at grade, so it gets the gates a main-line street crossing would.
+ * CPKC on an overpass (street-bridges.js) and needs none.
  * @returns {'gates'|'flashers'|'stop'|'crossbucks'}
  */
 export function protectionFor(line, name = '') {
   const n = String(name).toLowerCase();
-  if (/\b(3rd|third)\b/.test(n) || /jackson|polk/.test(n)) return 'gates';
+  if (/\b(3rd|third)\b/.test(n) || /jackson/.test(n)) return 'gates';
   if (/asher|\belm\b/.test(n)) return 'flashers';
   if (/cowgill/.test(n)) return 'stop';
   return 'crossbucks';

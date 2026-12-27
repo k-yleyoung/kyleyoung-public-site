@@ -9,6 +9,7 @@ import { SURFACE } from './config.js';
 import * as THREE from 'three';
 import { planMeasuredDriveways, buildDrivewaySurface, pavementStations } from './driveways.js';
 import { curbRuns, pavementFaces } from './pavement.js';
+import { paintedLine } from './painted-lines.js';
 import { pavementPolygon } from './world.js';
 import { buildSurveyedYardItem, planSurveyedYards } from './dale-yard.js';
 import { buildShawneeCourt } from './shawnee-details.js';
@@ -38,7 +39,7 @@ import { CIVIC_MAP } from './civic-data.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
 import { streetLampHead } from './street-lights.js';
-import { signalHeads, signalLensCenter, signalLensVertices } from './traffic-signals.js';
+import { armReach, signalHeads, signalLensCenter, signalLensVertices } from './traffic-signals.js';
 import { buildRoadSign } from './road-signs.js';
 import { buildSignalSpan, buildSteelPole } from './transmission-poles.js';
 
@@ -149,7 +150,7 @@ export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(cou
     if (signalSet.has(junction) || arms.length < 2 || !course.junctions[junction]) continue;
     const [jx, jz] = course.junctions[junction];
     const priority = Math.max(...arms.map(({ road }) => RANK[road.kind] ?? 1));
-    const back = Math.max(...arms.map(({ road }) => road.width)) / 2 + 2.5;
+    const back = Math.max(...arms.map(({ road }) => Math.max(road.width / 2, road.verge ?? 0))) + 2.5; // `verge`: a turning lane beside the street
     for (const { road, end, length, dir: [dx, dz] } of arms) {
       if ((RANK[road.kind] ?? 1) >= priority || length < back + 2) continue;
       // An on-ramp slides into the highway beside it: drivers merge there, nobody stops (traffic.js _buildMerges).
@@ -163,6 +164,21 @@ export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(cou
     }
   }
   return signs;
+}
+
+/**
+ * A signal mast that would stand in a street, a turning bay or a shoulder steps back to the nearest verge: away from
+ * the junction [dx, dz], or out to the driver's right with an arm that much longer, so its heads stay over their lane.
+ */
+function offStreet(world, signal, dx, dz) {
+  const road = (x, z) => (world.streetSurfaceAt?.(x, z) ?? world.surfaceAt?.(x, z)) === SURFACE.ROAD;
+  const clear = (x, z) => ![[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]].some(([a, b]) => road(x + a, z + b));
+  if (!road(signal.x, signal.z)) return signal;
+  for (let n = 1; n <= 16; n++) for (let aside = 0; aside <= n; aside++) {
+    const back = (n - aside) / 2, x = signal.x + dx * back + dz * aside / 2, z = signal.z + dz * back - dx * aside / 2;
+    if (back <= 5 && clear(x, z)) return { ...signal, x, z, reach: signal.reach + Math.sign(signal.reach) * aside / 2 };
+  }
+  return signal;
 }
 
 function junctionNeedsCurbGap(arms) {
@@ -454,7 +470,7 @@ export function planStreets(world, keyOf) {
           return !leavesThisSide;
         });
         if (!sides.length) continue;
-        const profile = { type: 'kerb', half, roll: kerb === 'roll', gutter: part.gutter };
+        const profile = { type: 'kerb', half, roll: kerb === 'roll', low: kerb === 'low', gutter: part.gutter };
         if (!mouths) {
           add({ ...profile, x, z, a: [ax, az], b: [bx, bz], sides });
           continue;
@@ -505,11 +521,13 @@ export function planStreets(world, keyOf) {
         if (d.lights && along >= nextLight) {
           const off = half + 1.2;
           const x = bx - nx * off, z = bz - nz * off;
-          const paving = world.surfaceAt?.(x, z);
+          const paving = world.streetSurfaceAt?.(x, z) ?? world.surfaceAt?.(x, z); // turning bays and shoulders too
+          // Nor at the very end of a parking bay: a surveyed surface within a step of the post.
+          const surveyed = [-.7, .7].some(t => world.streetSurfaceAt?.(x - nz * t, z + nx * t) === SURFACE.ROAD && world.surfaceAt?.(x - nz * t, z + nx * t) !== SURFACE.ROAD);
           const near = nearest(x, z, 18);
           // A streetlight scheduled near a junction can land on the other street.
           // Keep looking along this verge until there is room for its post.
-          if (paving === SURFACE.ROAD || paving === SURFACE.WATER || world.buildingAt?.(x, z)
+          if (paving === SURFACE.ROAD || surveyed || paving === SURFACE.WATER || world.buildingAt?.(x, z)
             || (near && near.d < near.road.width / 2 + 0.25)) continue;
           nextLight = along + 35;
           if (!course.noLamps?.(x, z)) add({ type: 'light', x, z, heading: heading + Math.PI / 2, style: r.lightStyle });
@@ -538,16 +556,19 @@ export function planStreets(world, keyOf) {
       if (plan) {
         const turn = a => Math.abs(Math.atan2(Math.sin(a - heading), Math.cos(a - heading)));
         const arm = plan.arms?.filter(a => turn(a.face) < Math.PI / 4).sort((a, b) => turn(a.face) - turn(b.face))[0];
-        if (!arm && plan.strict) continue;
+        // A strict plan names every mast: none is made up, and none serves a second approach.
+        if (plan.strict && (!arm || list.some(({ road, end: arrives, dir: [ex, ez] }) => road !== r && (arrives || !road.oneway)
+          && Math.cos(arm.face - Math.atan2(ex, -ez)) > Math.cos(arm.face - heading) + 1e-6))) continue;
         if (arm) Object.assign(signal, { x: arm.x, z: arm.z, reach: arm.reach ?? signal.reach,
           headCount: arm.heads, hang: arm.hang, mount: arm.mount, wire: arm.wire });
+        if (arm?.street) signal.crossStreet = arm.street;
         // On Washington the green blade reads across the approach. Keep
         // the surveyed pair of names even on the one-way side streets.
         if (arm && plan.group === 'washington-downtown') {
           signal.crossStreet = plan.name.split(' & ')[Math.abs(dz) > Math.abs(dx) ? 1 : 0]?.toUpperCase();
         }
       }
-      add(signal);
+      add(offStreet(world, signal, dx, dz));
     }
     if (plan?.span) add({ type: 'signal-span', x: jx, z: jz, junction: j, ...plan.span });
   }
@@ -656,7 +677,7 @@ const zinc = lin('#abb3b5');
 function buildMast(buf, signs, item, head) {
   const { x, z, heading, crossStreet } = item;
   const { base:y, rx, rz, fx, fz } = head;
-  const reach = Math.max(4, item.reach);
+  const reach = armReach(item), way = Math.sign(reach);
   const point = (along, up, front) => [x + rx*along + fx*front, y + up, z + rz*along + fz*front];
   const tube = (sides, ring) => {
     let a = ring(0);
@@ -667,15 +688,16 @@ function buildMast(buf, signs, item, head) {
     }
   };
   tube(10, a => [point(.15*Math.cos(a), .18, .15*Math.sin(a)), point(.096*Math.cos(a),6.76,.096*Math.sin(a))]);
-  tube(8, a => [point(0,6.47+.116*Math.cos(a),-.116*Math.sin(a)),
-    point(reach,6.39+.06*Math.cos(a),-.06*Math.sin(a))]);
+  tube(8, a => [point(0,6.47+.116*Math.cos(a),-.116*way*Math.sin(a)),
+    point(reach,6.39+.06*Math.cos(a),-.06*way*Math.sin(a))]);
   disc(buf,x,y+6.76,z,.097,10,zinc,MAT.METAL);
   box(buf,x,y-.15,z,.54,.34,.54,heading,C.kerb,MAT.CONCRETE);
   box(buf,x,y+.19,z,.43,.064,.43,heading,zinc,MAT.METAL);
   box(buf,x+fx*.15,y+.5,z+fz*.15,.135,.32,.026,heading,C.post,MAT.METAL);
   box(buf,x,y+6.29,z,.276,.34,.27,heading,zinc,MAT.METAL);
   if (!crossStreet) return;
-  const left = .34, right = Math.min((item.headCount === 1 ? .9 : .45)*reach-.33, left+.19*crossStreet.length+.47);
+  const near = .34, far = Math.min((item.headCount === 1 ? .9 : .45)*Math.abs(reach)-.33, near+.19*crossStreet.length+.47);
+  const [left, right] = way < 0 ? [-far, -near] : [near, far];
   const width = right-left, centre = (right+left)/2;
   for (const a of [left+.19,right-.19]) {
     box(buf,x+rx*a,y+6.01,z+rz*a,.055,.42,.07,heading,zinc,MAT.METAL);
@@ -1193,14 +1215,7 @@ export function buildStreetItems(buf, world, items) {
       }
     } else if (it.type === 'parking-paint') {
       if (it.road) continue; // painted by roads.js
-      const [ax, az] = it.a, [bx, bz] = it.b;
-      const length = Math.hypot(bx - ax, bz - az);
-      if (length < 0.1) continue;
-      const nx = -(bz - az) * 0.067 / length, nz = (bx - ax) * 0.067 / length;
-      const section = ([x, z]) => [[x - nx, z - nz], [x + nx, z + nz]];
-      pavementFaces([section(it.a), section(it.b)], h, it.lift ?? 0.046, (quad) => {
-        buf.face(quad, C.parkingPaint, MAT.PARKING_PAINT, quad.map(([x, , z]) => [x, z]));
-      });
+      paintedLine(buf, h, it.a, it.b, 0.067, it.lift ?? 0.046, C.parkingPaint, MAT.PARKING_PAINT);
     } else if (it.type === 'pavement') {
       const lift = it.kind === 'sidewalk' ? 0.039 : 0.048;
       pavementFaces(it.sections, h, lift, (quad, start, end, u0, u1) => {
@@ -1231,7 +1246,7 @@ export function buildStreetItems(buf, world, items) {
         const [b1x, b1z] = p(bx, bz, normalB, outer(taperB));
         const ya = h(a0x, a0z) + 0.06;
         const yb = h(b0x, b0z) + 0.06;
-        const lift = it.roll ? 0.1 : 0.15;
+        const lift = it.roll ? 0.1 : it.low ? 0.07 : 0.15;
         if (it.gutter > 0) {
           const a2 = p(ax, az, normalA, (it.half - it.gutter) * side);
           const b2 = p(bx, bz, normalB, (it.half - it.gutter) * side);

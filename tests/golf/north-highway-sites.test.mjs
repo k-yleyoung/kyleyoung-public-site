@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {DRIVE_CANOPIES} from '../../public/golf/js/drive-canopies.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { loadCityWorld } from '../../public/golf/js/world.js';
@@ -26,7 +27,9 @@ test('North Washington references fit only the six matching footprints and survi
   for(const b of sites){
     const raw=get(b.id,original);
     assert.equal(get(b.id,copy),b);
-    assert.deepEqual(b.poly,raw.poly);
+    // The bank's drive-in is open under its canopies (drive-canopies.js); the rest is the measured outline.
+    if(DRIVE_CANOPIES.some(c=>c.of===b.id)) assert.ok(b.poly.filter(([x,z])=>raw.poly.some(q=>q[0]===x&&q[1]===z)).length>raw.poly.length/2);
+    else assert.deepEqual(b.poly,raw.poly);
     assert.equal(b.industrialSite.district,'street-view');
     assert.ok((b.fit.streetReference??b.fit.highwayReference).views.length>=3);
     const stale={...raw,poly:raw.poly.slice(0,-1)};

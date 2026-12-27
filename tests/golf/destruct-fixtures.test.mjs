@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import * as THREE from 'three';
+import { StreetBuffer, wireMesh } from '../../public/golf/js/power-lines.js';
+import { buildStreetItems } from '../../public/golf/js/streetkit.js';
 import { FixtureView, poleLamps, wireAnchors } from '../../public/golf/js/destruct-fixtures.js';
 
 const ground = () => 240;
@@ -101,4 +103,47 @@ test('downed wires are drawn once they hang, not before', () => {
     assert.equal(wires.mesh.visible, shown, prev ? 'to the next pole' : 'a pole by itself has none');
     assert.equal(!!wires.mesh.geometry.attributes.position?.count, shown);
   }
+});
+
+test('a felled pole takes its own two spans out of the street; the next span, from the same points, stays whole', () => {
+  const at = (z, prev) => ({ ...POLE, x: 10, z, prev }), one = at(20, null), two = at(60, one), three = at(100, two), four = at(140, three);
+  const { fv, registered } = view([one, two, three, four]);
+  const buf = new StreetBuffer(), material = new THREE.MeshBasicMaterial(), group = new THREE.Group();
+  buildStreetItems(buf, { heightAt: ground }, [one, two, three, four]);
+  const kit = new THREE.Mesh(buf.toGeometry(), material);
+  kit.name = 'street 0,0';
+  const wires = wireMesh(buf, kit.geometry, material);
+  group.add(kit, wires);
+  fv.scene.add(group);
+  const pos = kit.geometry.attributes.position, before = pos.array.slice();
+  fv.onFixture({ fixture: { ...registered[1], height: 10, r: .15, mass: 400, material: 'timber' }, condition: 'down', dir: [1, 0], speed: 10 });
+  const spans = [0, 0, 0], left = [0, 0, 0], index = wires.geometry.index.array;
+  for (const mesh of [kit, wires]) {
+    const list = mesh.geometry.index.array;
+    for (let k = 0; k < list.length; k += 3) {
+      const moved = [0, 1, 2].filter(i => pos.array[list[k + i] * 3 + 1] !== before[list[k + i] * 3 + 1]).length;
+      assert.ok(moved === 0 || moved === 3, `${mesh.name}: a triangle with ${moved} corners under the ground`);
+      if (mesh !== wires) continue;
+      const span = Math.min(2, Math.floor((([0, 1, 2].reduce((sum, i) => sum + before[index[k + i] * 3 + 2], 0) / 3) - 20) / 40));
+      spans[span]++;
+      left[span] += !moved;
+    }
+  }
+  assert.ok(spans.every(n => n > 10), `${spans}`);
+  assert.deepEqual(left, [0, 0, spans[2]], 'both spans of the second pole are gone, the third is all there');
+});
+
+test('downed wires can be seen from either side and from above', () => {
+  const { fv } = view([POLE]), item = { ...POLE, prev: { ...POLE, x: POLE.x + 40 } }, wires = fv.wireMesh(item);
+  fv.hangWires({ body: { x: POLE.x, y: 240, z: POLE.z, R: [0, 1, 0, -1, 0, 0, 0, 0, 1] }, wires, item, top: 9 });
+  assert.equal(wires.mesh.material.side, THREE.DoubleSide);
+  const { array } = wires.mesh.geometry.attributes.position, up = new THREE.Vector3(0, 1, 0);
+  let flat = 0, area = 0;
+  for (let i = 0; i < array.length; i += 9) {
+    const [a, b, c] = [0, 3, 6].map(k => new THREE.Vector3().fromArray(array, i + k));
+    const n = b.sub(a).cross(c.sub(a));
+    area += n.length(); flat += Math.abs(n.dot(up));
+    assert.ok(Number.isFinite(n.length()));
+  }
+  assert.ok(flat > .3 * area, 'half of it lies flat');
 });

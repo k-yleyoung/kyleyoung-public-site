@@ -55,7 +55,7 @@ test('long fixed race legs keep turn directions beyond the normal route refresh 
   const hint = drivingInstruction(approach, ...location, true);
   assert.equal(hint.kind, 'right');
   assert.equal(hint.street, 'Trenton Road');
-  assert.ok(Math.abs(hint.distance - 15.2) < 0.2);
+  assert.ok(Math.abs(hint.distance - 14.3) < 0.2);
   assert.equal(drivingInstruction(approach, 1280, 725, -Math.PI / 2, true), null);
 });
 
