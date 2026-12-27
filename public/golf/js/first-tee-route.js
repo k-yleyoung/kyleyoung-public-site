@@ -108,7 +108,7 @@ function clearPath(points, check, world) {
 }
 
 /** A verified route for the current CTA course, or null when its map or access is unavailable. */
-export function firstTeeRoute(world) {
+export function firstTeeRoute(world, env = worldEnv(world)) {
   const course = world?.course;
   if (course?.version !== 2 || course.origin?.e !== 452450 || course.origin?.n !== 4406715 || course.origin?.zone !== 15) return null;
   const { parked, roads, spawn, features } = course;
@@ -136,7 +136,6 @@ export function firstTeeRoute(world) {
   const outbound = join(launch, clubRoad, southbound, parkRoad, parkLot);
   const inbound = join(reverse(parkLot), reverse(parkRoad), northbound, reverse(clubRoad), [CLUB_DRIVE, BAY]);
 
-  const env = worldEnv(world);
   const vehicles = parked.map(([x, z, heading, kind]) => {
     const { length, width } = VEHICLES[parkedVehicleKind(kind)];
     return { x, z, heading, length, width };

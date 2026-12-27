@@ -343,7 +343,7 @@ export class Roam {
       [course.start, ...course.holes[0].tees.map((tee) => tee.pos)].filter(Boolean)
         .map(([x, z]) => ({ kind: 'golf', id: course.id, courseId: course.id, x, z, label: `Play ${course.name}` })));
     this.golfPractice = practiceFacilities(world);
-    this.teePlan = firstTeeRoute(world);
+    this.teePlan = firstTeeRoute(world, this.env);
     this.teeFavor = this.teePlan ? new FirstTeeFavor(this.teePlan) : null;
     if (this.teeFavor && !this.teeFavor.unlocked) {
       const [x, z] = this.teePlan.board;
