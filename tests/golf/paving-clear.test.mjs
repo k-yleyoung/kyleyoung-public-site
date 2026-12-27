@@ -141,6 +141,8 @@ test('paving ends at a garden wall and at a fence a photo shows, and nothing els
   assert.ok(!on(12, 5.12, row) && !on(20, 13, row));
   assert.ok(on(12, 4.8, row) && on(12, 5.5, row) && on(19.6, 13, row) && on(20.4, 13, row) && on(9.7, 5.12, row));
   assert.deepEqual(specs[0].path, [[45, 0], [45, 12]]);
+  const kept = lot();
+  assert.equal(clear(town({ buildings: yard([{ ...fence, lot: true }]) }), [kept]).rows[0], kept, "a yard's own fence stands on its paving");
   // a walk ends before the wall across it; a drive the aerial shows passes beside the wall's end
   const across = { kind: 'site-wall', poly: [[40, 8], [45.4, 8], [45.4, 8.24], [40, 8.24]], height: .6 };
   const cut = clear(town({ buildings: yard([across]) }), [], [walk([[45, 0], [45, 12]]), drive([[46.5, -.4], [46.5, 12]])]).specs;
