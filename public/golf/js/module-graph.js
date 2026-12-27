@@ -106,6 +106,7 @@ export const WORLD_MODULES = [
   './neighbour-style.js',
   './surface-tiles.js',
   './breathe.js',
+  './street-surfaces.js',
   './mat-pbr.js',
   'three',
   './local-gate.js',

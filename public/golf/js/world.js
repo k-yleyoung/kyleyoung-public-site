@@ -103,6 +103,7 @@ import { readMapFiles, sampleGrid, WorldLoadError } from './map-files.js';
 import { SurfaceTiles } from './surface-tiles.js';
 export { WorldLoadError, loadScenicHeight } from './map-files.js';
 import { inPauses } from './breathe.js';
+import { StreetSurfaces } from './street-surfaces.js';
 
 /** Load the entire shared city using the map release named by the game page. */
 export async function loadCityWorld(dataUrl, onProgress, fetchImpl) {
@@ -324,7 +325,7 @@ export class World {
     this._outer = outer;
     this._ix1 = inner.x0 + (inner.w - 1) * inner.cell;
     this._iz1 = inner.z0 + (inner.h - 1) * inner.cell;
-    this._streetSurfaces = [
+    this._streetSurfaces = new StreetSurfaces([
       ...(this.course.surveyedRoadSurfaces ?? []).map(sections => ({ poly: pavementPolygon(sections), surface: SURFACE.ROAD })),
       ...(this.course.features?.surveyedPavement ?? []).filter(row => row.traction === 'path')
         .map(({ poly, holes }) => ({ poly, holes, surface: SURFACE.PATH })),
@@ -338,7 +339,7 @@ export class World {
         return [{ poly: pavementPolygon(sections), surface: SURFACE.PATH }];
       })),
       ...(this.course.frontageGrass ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.ROUGH })),
-    ];
+    ]);
   }
 
   bridgeAt(x, z) {
@@ -495,15 +496,9 @@ export class World {
   /** Driving surface including surveyed frontage detail down to the pavement edge. */
   streetSurfaceAt(x, z) {
     const base = this.surfaceAt(x, z);
-    const surfaces = this._streetSurfaces;
-    if (!surfaces.length || (base !== SURFACE.ROUGH && base !== SURFACE.PATH)) return base;
-    const candidates = this._candidates('_streetSurfaceIndex', surfaces, 24, x, z);
-    if (!candidates) return base;
-    for (const i of candidates) {
-      const { poly, holes, surface } = surfaces[i];
-      if (pointInPolygon(x, z, poly) && !holes?.some(ring => pointInPolygon(x, z, ring))) return surface;
-    }
-    return base;
+    if (base !== SURFACE.ROUGH && base !== SURFACE.PATH) return base;
+    const surveyed = this._streetSurfaces.codeAt(x, z);
+    return surveyed < 0 ? base : surveyed;
   }
 
   inBounds(x, z) {
