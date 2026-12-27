@@ -129,6 +129,8 @@ export function deviceSpots(crossing, track) {
   return out;
 }
 
+const laneBoxes = new WeakMap();
+
 /**
  * Where each traffic lane must stop for a train: a point on the lane about 5 m short of the track centre, for lanes
  * that cross the track within 12 m of the crossing. Returns [{lane, x, z, heading}].
@@ -141,6 +143,13 @@ export function laneStops(crossing, track, lanes, setback = 5.2) {
   for (const lane of lanes ?? []) {
     const pts = lane?.pts;
     if (!pts || pts.length < 2) continue;
+    let box = laneBoxes.get(pts); // each crossing asks for every lane in town
+    if (!box) {
+      box = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const [x, z] of pts) { if (x < box[0]) box[0] = x; if (z < box[1]) box[1] = z; if (x > box[2]) box[2] = x; if (z > box[3]) box[3] = z; }
+      laneBoxes.set(pts, box);
+    }
+    if (box[0] > crossing.x + 40 || box[2] < crossing.x - 40 || box[1] > crossing.z + 40 || box[3] < crossing.z - 40) continue;
     for (let i = 1; i < pts.length; i++) {
       const [cx, cz] = pts[i - 1], [dx, dz] = pts[i];
       if (Math.min(cx, dx) > crossing.x + 40 || Math.max(cx, dx) < crossing.x - 40

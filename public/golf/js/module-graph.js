@@ -215,6 +215,7 @@ export const WORLD_MODULES = [
   './numbered-street-homes.js',
   './cedar-pond.js',
   './city-footprints.js',
+  './polygon-rows.js',
   './land-fields.js',
   './civic-data.js',
   './webster-square.js',

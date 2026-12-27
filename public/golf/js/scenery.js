@@ -20,6 +20,7 @@ import { directSun, weatherSurfaceLight } from './weather-light.js';
 import { buildSpeciesTrees } from './veg-trees.js';
 import { addBatch, batchCityMesh } from './city-batches.js';
 import { mergeGeometries } from './merge-geometry.js';
+import { eachInside, rowCrossings } from './polygon-rows.js';
 export { mergeGeometries };
 
 const SKY_GLSL = /* glsl */ `
@@ -181,17 +182,16 @@ export function waterDepthAtlas(world, bodies, bounds, scenicHeightAt) {
     rowHeight = Math.max(rowHeight, tile.h);
   }
   const height = Math.max(1, y + rowHeight);
-  const grid = new Uint8Array(width * height);
+  const grid = new Uint8Array(width * height), crossings = [];
   for (const [{ poly, level }, t] of tiles) {
     for (let j = 1; j < t.h - 1; j++) {
       const z = t.z0 + (j + 0.5) * dz;
-      for (let i = 1; i < t.w - 1; i++) {
+      eachInside(rowCrossings(poly, z, crossings), t.x0, dx, 1, t.w - 1, (i) => {
         const x = t.x0 + (i + 0.5) * dx;
-        if (!pointInPolygon(x, z, poly)) continue;
         // Beyond the playable land the survey holds the water's own surface, not its bed.
         const ground = scenicHeightAt && !world.inBounds(x, z) ? Math.min(scenicHeightAt(x, z), level - 1.3) : world.heightAt(x, z);
         grid[(t.y + j) * width + t.x + i] = Math.round(255 * THREE.MathUtils.clamp((level - ground) / 2, 0, 1));
-      }
+      });
     }
   }
   const texture = new THREE.DataTexture(grid, width, height, THREE.RedFormat);
