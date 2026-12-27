@@ -120,7 +120,7 @@ export function throwRider(roam, v) {
   const speed = Math.hypot(vx, vz);
   roam.indicators.clear();
   roam.highBeams = false;
-  if (!seat) v.driver = null;
+  if (!seat) { v.driver = null; roam.circuit?.thrown?.(v.id); } // circuit.js: time to get back on
   const a = roam.avatar = newAvatar([at.x, at.z], v.heading, roam.env, v.y);
   if (!a.swimming) a.y = Math.max(a.y, at.y);
   core.transition(p, a.swimming ? 'swim' : 'foot');

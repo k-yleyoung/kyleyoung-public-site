@@ -2020,7 +2020,7 @@ export class Roam {
     else navigation = this.town?.atlas.routeFor(this.player, guideTo);
     const [dx, dz] = gate.forward;
     const direction = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'east' : 'west') : (dz > 0 ? 'south' : 'north');
-    const text = staged
+    const text = run.off ? 'Get back on the motorcycle · ' + Math.ceil(run.off.left) + ' s' : staged
       ? (car ? 'Cross START heading ' + direction + '.' : 'Get behind the wheel of a road vehicle.')
       : missed ? 'Return to the approach side of the gate.'
       : run.next === run.plan.gates.length - 1 ? 'Cross FINISH heading ' + direction + '.'
