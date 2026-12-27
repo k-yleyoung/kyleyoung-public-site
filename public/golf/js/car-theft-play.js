@@ -24,6 +24,8 @@ import { DEMO_ID } from './town-progress.js';
 import { hasCarBody } from './car-body.js';
 import { plateFor } from './owned-vehicles.js';
 import * as R from './car-theft-rules.js';
+import { onBike } from './bike-ride.js';
+import { lookOf } from './traffic-drivers.js';
 import { theftOffset, theftPose } from './car-theft-pose.js';
 import { TheftView } from './car-theft-view.js';
 import { TheftSound } from './car-theft-audio.js';
@@ -145,17 +147,17 @@ export class CarTheft {
     const spec = VEHICLES[carKind];
     const seatAlong = seats(carKind)[0][0];
     const pick = this.#side(v, spec, seatAlong, traffic);
-    if (!pick) { r.hud.showNotice(traffic ? 'No room at the driver\'s door' : 'No room to get to a door', 1.8); return true; }
-    const look = traffic ? R.occupants(c.traffic, LOOK_SIZES, seats(carKind).length) : null;
+    if (!pick) { r.hud.showNotice(spec.bike ? 'No room beside it' : traffic ? 'No room at the driver\'s door' : 'No room to get to a door', 1.8); return true; }
+    const look = traffic ? spec.bike ? { driver: lookOf(c.traffic), passengers: [] } : R.occupants(c.traffic, LOOK_SIZES, seats(carKind).length) : null;
     this.job = {
       kind, id, carKind, traffic: traffic ? c.traffic : null, vehicle: traffic ? null : v, st: st ?? this.car(id, carKind),
-      spec, seatAlong, side: pick.side, stand: pick.stand, phase: 'approach', index: -1, t: 0, k: 0, plan: R.plan(kind, swingsDoors(carKind)),
+      spec, seatAlong, side: pick.side, stand: pick.stand, phase: 'approach', index: -1, t: 0, k: 0, plan: R.plan(kind, swingsDoors(carKind), !!spec.bike),
       gun, crew: look, react: traffic ? R.victimReaction(c.traffic, { gunpoint: gun }) : null,
       approachFor: 0, best: Infinity, since: 0, fired: new Set(), looked: -Infinity, victim: null,
       zoom0: r.zoom?.foot, pitch0: r.cam.pitch,
     };
     this.job.beats = R.BEATS[this.job.plan];
-    this.job.seated = this.job.plan !== kind; // hotwired from the seat, door shut
+    this.job.seated = this.job.plan === kind + 'In'; // hotwired from the seat, door shut
     this.job.resists = traffic && !gun && this.job.react === 'confront';
     return true;
   }
@@ -374,18 +376,12 @@ export class CarTheft {
       }
       case 'recoil': st.glass[sideKey] = 1; this.net.mark(st); break;
       case 'open': {
-        if (job.traffic != null && !job.vehicle) {
-          const taken = r.takeTraffic(job.traffic, false);
-          if (!taken) { this.cancel('The car pulled away'); return; }
-          job.vehicle = taken;
-          job.st = this.car(taken.id, taken.kind);
-          job.st.occupied = true;
-          v = taken;
-        }
+        if (!this.#takeOver()) return;
         this.audio.doorOpen(a.x, a.z);
         this.swing(job.st, job.side < 0 ? 0 : 1, 1);
         break;
       }
+      case 'grab': if (job.spec.bike) this.#takeOver(); break;
       case 'hotwire':
         if (job.seated) job.st.occupied = true;
         this.audio.strip(a.x, a.z);
@@ -407,14 +403,10 @@ export class CarTheft {
         break;
       case 'yank': this.#pullOut(v); break;
       case 'standoff': {
-        const taken = job.vehicle ?? r.takeTraffic(job.traffic, false);
-        if (!taken) { this.cancel('The car pulled away'); return; }
-        job.vehicle = taken;
-        job.st = this.car(taken.id, taken.kind);
-        job.st.occupied = true;
+        if (!this.#takeOver()) return;
         // Passengers bail at the sight of the gun, before the driver steps out (anyone already running would
         // set the driver running too, peds.js witnessIncident).
-        this.#bail(taken, true);
+        this.#bail(job.vehicle, true);
         break;
       }
       case 'surrender': this.#surrender(job.vehicle); break;
@@ -424,6 +416,25 @@ export class CarTheft {
         break;
       default:
     }
+  }
+
+  /** The car leaves the traffic and is ours to empty. False (and called off) when it got away. */
+  #takeOver() {
+    const job = this.job;
+    if (job.vehicle) return true;
+    const taken = this.roam.takeTraffic(job.traffic, false);
+    if (!taken) { this.cancel('The car pulled away'); return false; }
+    job.vehicle = taken;
+    job.st = this.car(taken.id, taken.kind);
+    job.st.occupied = true;
+    return true;
+  }
+
+  /** A rider still on their bike while a hand is on them (roam 'draw-people'). */
+  drawRider(people) {
+    const job = this.job, v = job?.vehicle;
+    if (!job?.spec.bike || !v || v.driver || !job.st.occupied || !job.crew) return;
+    people.add({ id: `rider:${v.id}`, t: this.roam.time, look: job.crew.driver, ...onBike(v, 0, this.roam.time) });
   }
 
   #during(phase, k, v) {
@@ -516,8 +527,10 @@ export class CarTheft {
   /** Gunpoint: the driver gets out on the near side and stands with their hands up while the gun is on them. */
   #surrender(v) {
     const r = this.roam, job = this.job;
-    this.audio.doorOpen(v.x, v.z);
-    this.swing(job.st, job.side < 0 ? 0 : 1, 1);
+    if (!job.spec.bike) {
+      this.audio.doorOpen(v.x, v.z);
+      this.swing(job.st, job.side < 0 ? 0 : 1, 1);
+    }
     job.st.occupied = false;
     this.#reportJack(v, 'gunpoint');
     const a = r.avatar;
@@ -564,9 +577,9 @@ export class CarTheft {
     if (!r.enterVehicle({ id: st.id })) { st.occupied = null; return; }
     this.plate(v);
     this.garage.hint();
-    r.seatMotion = null; // already seated by the sequence
+    if (!job.spec.bike) r.seatMotion = null; // already seated by the sequence
     st.occupied = null;
-    if (job.kind === 'keys') r.hud.showNotice(KEY_SPOTS[R.hash32(st.id) % KEY_SPOTS.length], 2.2);
+    if (job.kind === 'keys') r.hud.showNotice(job.spec.bike ? job.spec.pedals ? 'It wasn’t locked' : 'The key was still in it' : KEY_SPOTS[R.hash32(st.id) % KEY_SPOTS.length], 2.2);
     if ((job.kind === 'locked' || job.kind === 'unlocked' || job.kind === 'keys') && !st.reported) {
       // Anyone who saw it phones it in (the police agent looks round for witnesses; an alarm was reported already).
       const w = r.chase ? null : this.#witnesses(v.x, v.z);

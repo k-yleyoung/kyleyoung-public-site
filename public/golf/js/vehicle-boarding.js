@@ -2,10 +2,13 @@
 // frame (roam.js enterVehicle, exitVehicle): this only shows the body catching up, and gives way at once when the
 // car pulls off.
 import { VEHICLES, seatPosition } from './vehicle.js';
+import { BESIDE } from './bike-pose.js';
+import { riderOf } from './bike-ride.js';
 
 const SIT_IN = 0.5, STEP_OUT = 0.4, SHUT = 0.3;
 const RUN = 5.5; // m/s round to the door
 const PULLED_OFF = 2.5; // m/s
+const LEG_OVER = 0.7, LEG_BACK = 0.5; // a bike, s
 const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (v) => { const t = clamp(v); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -27,7 +30,7 @@ export function getIn(v, at, time, place = 0) {
   const [along, across] = carFrame(v, at[0], at[2]);
   const [sx, , sz] = seatPosition(v, place), seat = carFrame(v, sx, sz);
   const side = place ? (seat[1] < -0.1 || (seat[1] < 0.1 && across < 0) ? -1 : 1) : across < 0 ? -1 : 1;
-  const sill = side * (VEHICLES[v.kind].width / 2 + 0.34), door = seat[0] - 0.1;
+  const { width, bike } = VEHICLES[v.kind], sill = side * (bike ? BESIDE : width / 2 + 0.34), door = seat[0] - (bike ? 0 : 0.1);
   const walk = Math.min(0.42, Math.hypot(along - door, across - sill) / RUN);
   return { car: v, vehicle: v.id, out: false, start: time, walk, until: time + walk + SIT_IN + SHUT, ground: at[1],
     from: [along, across], door, sill, seat, side, place };
@@ -46,6 +49,7 @@ export function getOut(v, walker, time, place = 0) {
  */
 export function boardingPose(m, time, walker) {
   const t = time - m.start, v = m.car;
+  if (VEHICLES[v.kind].bike) return legOver(m, t, time, walker);
   if (m.out) {
     const e = 1 - smooth(t / STEP_OUT);
     if (e <= 0) return null;
@@ -62,6 +66,26 @@ export function boardingPose(m, time, walker) {
   const c = Math.cos(v.heading), s = Math.sin(v.heading);
   return { x: v.x + along * s + across * c, z: v.z - along * c + across * s, y: lerp(lerp(m.ground, v.y, round), v.y + VEHICLES[v.kind].seatHeight, e),
     heading: v.heading, anim: 'walk', board: e, boardSide: m.side, lowSeat: lowSeat(v.kind), hidden: !open && e > 0.96 };
+}
+
+/** Onto a bike or off it: walk to its side, take the bars, a leg over the back; the other way round to get off. */
+function legOver(m, t, time, walker) {
+  const v = m.car, c = Math.cos(v.heading), s = Math.sin(v.heading), rider = riderOf(v, m.place);
+  const beside = (along, across) => ({ x: v.x + along * s + across * c, z: v.z - along * c + across * s, y: v.y, heading: v.heading, anim: 'walk', floorAt: null, body: null });
+  if (m.out) {
+    if (t < LEG_BACK) return { ...rider.ride(v, time, 1 - t / LEG_BACK, m.side), floorAt: null, body: null };
+    const e = smooth((t - LEG_BACK) / 0.25);
+    if (e >= 1) return null;
+    const from = beside(carFrame(v, m.seat[0], m.seat[2])[0], m.side * BESIDE);
+    return { ...from, x: lerp(from.x, walker.x, e), y: walker.y, z: lerp(from.z, walker.z, e) };
+  }
+  if (t < m.walk) {
+    const round = clamp(t / m.walk);
+    return { ...beside(lerp(m.from[0], m.door, round), lerp(m.from[1], m.sill, clamp(round * 1.6))), y: lerp(m.ground, v.y, round) };
+  }
+  // Riding off hurries the leg over instead of cutting to the saddle.
+  const on = 1 - (1 - clamp((t - m.walk) / LEG_OVER)) * (1 - clamp(Math.abs(v.speed) / PULLED_OFF));
+  return on < 1 ? rider.ride(v, time, on, m.side) : null;
 }
 
 /** How far that door stands open, as VehicleViews takes it, or undefined. */

@@ -1,3 +1,5 @@
+import { isPedalled } from './bike-designs.js';
+
 // Driver's indicators are local to this seat. Accumulate actual heading
 // change, including crossings of north, so a steering twitch won't cancel.
 export class Indicators {
@@ -10,8 +12,8 @@ export class Indicators {
   constructor() { this.clear(); }
 
   update(v, request, dt) {
-    if (v !== this.car || v?.wrecked || v?.kind === 'cart' || v?.kind === 'heli') this.clear();
-    if (!v || v.wrecked || v.kind === 'cart' || v.kind === 'heli') return;
+    if (v !== this.car || v?.wrecked || v?.kind === 'cart' || isPedalled(v?.kind) || v?.kind === 'heli') this.clear();
+    if (!v || v.wrecked || v.kind === 'cart' || isPedalled(v.kind) || v.kind === 'heli') return;
     if (request === -1 || request === 1 || request === 2) {
       const cancel = this.side === request;
       this.clear();

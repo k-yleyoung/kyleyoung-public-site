@@ -1,4 +1,5 @@
 // Small, reusable Web Audio voices for the outdoor world: passing cars, walkers and horns.
+import { isPedalled } from './bike-designs.js';
 import { VOICES, engineRpm, engineWaves, firingRate, whiteNoise } from './engine-voice.js';
 
 const MOTOR_RANGE = 95;
@@ -8,6 +9,7 @@ const SIREN_RANGE = 220;
 const HORNS = {
   car: [[415, 523], 2600], suv: [[370, 466], 2400], pickup: [[349, 440], 2300], coupe: [[440, 554], 2900], roadster: [[466, 587], 3000],
   rally: [[415, 494], 2800], police: [[392, 494], 2600], truck: [[185, 233, 277], 1500], cart: [[660], 2400],
+  cruiser: [[370, 440], 2700], sportbike: [[494], 3000], standard: [[466], 2700], dirtbike: [[523], 3000],
 };
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -72,8 +74,8 @@ export function passingCar(kind, speed) {
   return {
     voice, pitch: kind === 'cart' ? 60 + v * 45 : firingRate(voice, rpm),
     cutoff: voice.shut + 220 + v * 34,
-    engine: voice.level * (0.17 + 0.16 * gear) * (kind === 'cart' ? 0.25 : kind === 'truck' ? 1.8 : 1),
-    tires: (v / 14) ** 1.6 * (kind === 'truck' ? 0.4 : 0.27), band: 640 + v * 14,
+    engine: isPedalled(kind) ? 0 : voice.level * (0.17 + 0.16 * gear) * (kind === 'cart' ? 0.25 : kind === 'truck' ? 1.8 : 1),
+    tires: (v / 14) ** 1.6 * (kind === 'truck' ? 0.4 : isPedalled(kind) ? 0.06 : 0.27), band: 640 + v * 14,
   };
 }
 
@@ -258,6 +260,7 @@ export class StreetAudio {
     if (this.muted && listener || !at || at.gain < 0.004) return;
     const { ctx } = this;
     const now = ctx.currentTime;
+    if (isPedalled(vehicle.kind)) { this.#bell(at, output && !listener ? output : this.bus, now); return; }
     const [notes, bright] = HORNS[vehicle.kind] ?? HORNS.car;
     const length = brief ? 0.2 : 0.4;
     const own = !listener;
@@ -289,6 +292,32 @@ export class StreetAudio {
     };
     if (own) this.held = voice;
     this.#release(voice, now + length);
+  }
+
+  /** A bicycle's bell: two strokes of the thumb on a small steel dome. */
+  #bell(at, output, now) {
+    const { ctx } = this, voice = outlet(ctx, output, 9000), { gain } = voice.level;
+    voice.pan?.setValueAtTime(at.pan, now);
+    gain.setValueAtTime(0, now);
+    for (const k of [0, 0.17]) {
+      gain.linearRampToValueAtTime(0.11 * at.gain, now + k + 0.004);
+      gain.exponentialRampToValueAtTime?.(0.012 * at.gain, now + k + (k ? 0.6 : 0.165));
+    }
+    const tones = [2430, 3610, 5470].map((note) => {
+      const tone = ctx.createOscillator();
+      tone.type = 'sine';
+      tone.frequency.setValueAtTime?.(note * at.doppler, now);
+      tone.connect(voice.filter);
+      tone.start(now);
+      tone.stop(now + 0.8);
+      return tone;
+    });
+    tones[0].onended = () => {
+      for (const tone of tones) tone.disconnect();
+      voice.filter.disconnect();
+      voice.level.disconnect();
+      voice.stereo?.disconnect();
+    };
   }
 
   #release(voice, end) {
