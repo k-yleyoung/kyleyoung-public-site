@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { webglPost } from '../../public/golf/js/gfx-webgl-post.js';
+import { shaftStrength, webglPost } from '../../public/golf/js/gfx-webgl-post.js';
 import { GFX_TIERS } from '../../public/golf/js/gfx-quality.js';
 import { createCanvasAA } from '../../public/golf/js/gfx-canvas-aa.js';
 import { DAY_GRADE, postParameters } from '../../public/golf/js/gfx-post.js';
@@ -40,7 +40,7 @@ function fixture(t, tier) {
     post.render(world, view, weather);
     return calls;
   }
-  return { settings, post, renderer, draw, original, view };
+  return { settings, post, renderer, draw, original, view, world };
 }
 
 for (const tier of ['medium', 'high']) {
@@ -163,3 +163,54 @@ test('without a renderable floating-point color target both WebGL tiers fall bac
     assert.equal(webglPost({ extensions: new Set() }, GFX_TIERS[tier].webgl), null);
   }
 });
+
+test('light shafts follow the sun: none behind the camera, far outside the picture or at night, faint in rain', () => {
+  const slope = Math.tan(THREE.MathUtils.degToRad(30)), at = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
+  const clear = shaftStrength(at(0, .1, -1), slope, 1.6, {});
+  assert.ok(clear > .1);
+  assert.equal(shaftStrength(at(0, .1, 1), slope, 1.6, {}), 0);
+  assert.equal(shaftStrength(at(3, .1, -1), slope, 1.6, {}), 0);
+  assert.equal(shaftStrength(at(0, .1, -1), slope, 1.6, { night: 1 }), 0);
+  assert.ok(shaftStrength(at(0, .1, -1), slope, 1.6, { cloud: .91, rain: .78 }) < .2 * clear);
+  // Fades as the sun leaves the picture instead of switching off.
+  const edge = [1, 1.2, 1.4, 1.8].map(x => shaftStrength(at(x * slope * 1.6, 0, -1), slope, 1.6, {}));
+  assert.ok(edge[0] >= edge[1] && edge[1] > edge[2] && edge[2] > edge[3] && edge[3] === 0, edge.join());
+});
+
+for (const tier of ['medium', 'high']) {
+  test(tier + ' WebGL shafts and motion blur use the passes that are there and stop on a struggling device', t => {
+    const { post, draw, view, world, renderer } = fixture(t, tier);
+    let clock = 1000;
+    t.mock.method(performance, 'now', () => clock);
+    const sun = new THREE.Vector3(0, .1, -1).normalize();
+    const dome = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+      uniforms: { uGfxSun: { value: sun }, uGfxSunLight: { value: new THREE.Vector3(1, .7, .4) } } }));
+    dome.name = 'daylight sky';
+    world.add(dome);
+    const drive = metres => { clock += 16; view.position.z -= metres; view.updateMatrixWorld(); return draw(); };
+    let calls = drive(0);
+    const programs = new Set(calls.filter(c => c.pass !== 'scene').map(c => c.mat)), find = pass => calls.find(c => c.pass === pass);
+    assert.ok(find('ao').u.uSun[3] > .1);
+    assert.deepEqual(find('ao').u.uSun, find('final').u.uSun);
+    assert.ok(find('final').u.uSunTint[0] > find('final').u.uSunTint[2], 'a warm sun');
+    assert.equal(find('final').u.uMotion, 0, 'nothing blurs standing still');
+    for (let i = 0; i < 60; i++) calls = drive(.5); // 31 m/s
+    assert.ok(find('final').u.uMotion > .4);
+    // A point 20 m ahead was 20.5 m ahead one frame ago.
+    const past = new THREE.Vector4(4, 0, -20, 1).applyMatrix4(find('final').mat.uniforms.uReproject.value);
+    const wanted = new THREE.Vector4(4, 0, -20.5, 1).applyMatrix4(view.projectionMatrix);
+    assert.ok(Math.abs(past.x / past.w - wanted.x / wanted.w) < 1e-6);
+    assert.ok(calls.every(c => c.pass === 'scene' || programs.has(c.mat)), 'no program of their own');
+    post.ease(1);
+    calls = drive(.5);
+    assert.equal(find('final').u.uMotion, 0);
+    assert.equal(find('ao').u.uSun[3], 0);
+    post.ease(0);
+    calls = drive(.5);
+    assert.ok(find('final').u.uMotion > .4 && find('ao').u.uSun[3] > .1);
+    calls = drive(50);
+    assert.equal(find('final').u.uMotion, 0, 'a teleport does not smear');
+    assert.equal(renderer.compiled.length, 1);
+    dome.geometry.dispose(); dome.material.dispose();
+  });
+}

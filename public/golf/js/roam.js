@@ -111,6 +111,7 @@ import { TrainRoam } from './train-roam.js';
 import { AmbientLife } from './ambient-life.js';
 import { inSight, nearestPlayer, SIGHT } from './despawn-sight.js';
 import { drawFrame, drawOwn } from './linear-frame.js';
+import { easeWater } from './water-reflection.js';
 
 const PEDS_FOR = { low: 12, medium: 20, high: 30 };
 
@@ -3207,6 +3208,7 @@ export class Roam {
 
   setPixelScale() {
     this.lighting?.ease?.(this.weatherFrame.graphicsRung); // city.js calls this when the rung changes
+    easeWater(this.weatherFrame.graphicsRung);
     const h = this.drawnHeight;
     this.vviews.setPixelScale(h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)));
   }

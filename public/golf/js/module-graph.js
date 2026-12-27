@@ -324,6 +324,7 @@ export const WORLD_MODULES = [
   './course-furniture.js',
   './park-surfaces.js',
   './pond-banks.js',
+  './water-reflection.js',
   './physics.js',
   './tree-foliage.js',
   './weather-light.js',
