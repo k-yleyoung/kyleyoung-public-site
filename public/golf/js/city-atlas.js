@@ -1,7 +1,6 @@
 import { h } from './hud-roam.js';
 import { VENUES } from './town-progress.js';
-import { CityNavigation, distanceText } from './city-navigation.js';
-import { drivableStreets } from './drivable-streets.js';
+import { CityNavigation, cityStreets, distanceText } from './city-navigation.js';
 import { circuitGoalText, formatCircuitTime } from './circuit.js';
 import { CATEGORIES, clusterPlayerPins, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
 import { giveBack } from './gpu-release.js';
@@ -183,7 +182,7 @@ export class CityAtlas {
     return this.places.find((p) => p.id === id);
   }
   directions(x, z, pos, driving = false) {
-    this.navigation ??= new CityNavigation(drivableStreets(this.town.r.course.roads));
+    this.navigation ??= cityStreets(this.town.r.course);
     return this.navigation.directions(x, z, pos, driving);
   }
   routeFor(player, pos) {
@@ -648,7 +647,7 @@ export class CityAtlas {
       : ((missionHere ? active?.text : accessNote || sel?.note) ?? active?.text);
     if (description) parts.push(text('p', 'at-description', description));
     const focused = this.detail.contains(document.activeElement) ? document.activeElement : null;
-    let route;
+    let route, rivals, riders;
     if (circuit) {
       const ghostMs = circuit.replay?.splits.at(-1);
       const target = circuitGoalText(circuit.plan.id, t.state?.circuits?.[circuit.plan.id]?.tier);
@@ -659,10 +658,22 @@ export class CityAtlas {
     }
     if (circuit && circuit === current && current.active) {
       route = h('button', { type: 'button', class: 'at-action', onclick: () => { t.r.stopCircuit(); t.close(); } },
-        icon('close'), 'Cancel time trial');
+        icon('close'), t.r.together?.race.racing ? 'Leave the race' : 'Cancel time trial');
     } else if (circuit && !job) {
       route = h('button', { type: 'button', class: 'at-action', onclick: () => t.r.startCircuit(circuit.plan.id) },
         icon('flag'), 'Start time trial');
+      // The same course against rivals, for money (street-race.js).
+      const { race } = t.r.together ?? {}, { plan } = circuit;
+      if (race && plan.entry) {
+        const pays = race.prizes(plan, race.rivals + 1);
+        parts.push(text('p', 'at-description', 'Street race · $' + plan.entry + ' to enter · pays $' + pays.join(', $') + (plan.night ? ' · after dark' : '')));
+        const enter = (ride) => h('button', { type: 'button', class: 'at-action', 'data-action': ride === 'cars' ? 'race' : 'ride', onclick: () => {
+          const why = race.enter(plan.id, race.rivals, ride);
+          if (why) this.notice.textContent = why;
+        } }, icon('car'), 'Race ' + race.rivals + (ride === 'cars' ? ' drivers' : ' motorcycles'));
+        rivals = enter('cars');
+        riders = enter('bikes');
+      }
     } else if (sel && !job) {
       const clearLabel = point ? 'Clear waypoint' : 'Clear route';
       const setLabel = point ? 'Set waypoint' : this.path ? 'Set route' : 'Mark place';
@@ -705,9 +716,9 @@ export class CityAtlas {
       feedback = h('a', { class: 'at-feedback', target: '_blank', rel: 'noopener',
         href: `/golf/feedback.html?${params}`, text: 'Send map feedback' });
     }
-    if (route || cab || jump || feedback) parts.push(h('div', { class: 'at-detail-actions' }, route, cab, jump, feedback));
+    if (route || cab || jump || feedback) parts.push(h('div', { class: 'at-detail-actions' }, rivals, riders, route, cab, jump, feedback));
     this.detail.replaceChildren(...parts);
-    if (focused) ((focused.matches('.at-feedback') ? feedback : focused.dataset.action === 'cab' ? cab : route) ?? this.canvas).focus({ preventScroll: true });
+    if (focused) ((focused.matches('.at-feedback') ? feedback : focused.dataset.action === 'cab' ? cab : focused.dataset.action === 'race' ? rivals : focused.dataset.action === 'ride' ? riders : route) ?? this.canvas).focus({ preventScroll: true });
   }
   resize() {
     const box = this.stage.getBoundingClientRect(),

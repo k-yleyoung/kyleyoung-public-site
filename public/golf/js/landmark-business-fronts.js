@@ -9,12 +9,13 @@ import { firstBaptist, morningside, careStore, columbanDetails } from './church-
 import { axiomFront, axiomEast, archedBrick, elkhorn } from './jackson-street-fronts.js';
 import { courtRow, EAST_ROW, WEST_ROW } from './third-street-court.js';
 import { ELEVATOR, LEG, elevator, mill, pumpHouse, grainLeg, office, steelStore } from './milbank-mills.js';
-import { V_PLAN, TALL_PLAN, PRESS_PLAN, vBillboard, century21, pressBillboard } from './washington-billboards.js';
+import { V_PLAN, TALL_PLAN, PRESS_PLAN, LOT_PLANS, vBillboard, century21, pressBillboard, powerBillboard, homesBillboard } from './washington-billboards.js';
 import { hospitalLink, technicalSchool, airfieldOffice, freeMethodist, youthHall, whiteShed } from './county-photo-fronts.js';
-import { SHOP_DETAILS, shopDetails, blueShed, washingtonStrip } from './shop-photo-details.js';
+import { SHOP_DETAILS, shopDetails, blueShed, washingtonStrip, BLACKWATER_HALL, blackwaterHall, YARD_BOXES, yardBox, STORAGE_SHED, storageShed } from './shop-photo-details.js';
 import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
 import { PHOTO_HALLS, HALL_RETURNS } from './photo-halls.js';
 import { PHOTO_YARDS } from './photo-yards.js';
+import { SOUTHTOWN } from './southtown-center.js';
 import { PHOTO_SHOPS, LOCUST_SHED, locustShed } from './photo-shops.js';
 import { GRAIN_YARDS } from './grain-yards.js';
 import { LIV_243_DRIVE, LIV_243_HOUSE, porticoHouse } from './liv-243-house.js';
@@ -102,11 +103,22 @@ function woodys() {
   pole.post(209.4, 2526.3, .16, -.4, 6.7, '#3c4043', 'METAL');
   pole.box(pf, 0, 5.75, pf.L, .85, .12, .24, black, 'PLAIN', { back: true, bottom: true }); pole.box(pf, 0, 3.7, pf.L, 1.5, .12, .24, '#26292c', 'PLAIN', { back: true, bottom: true });
   for (const q of [pf, frame(pf.b, pf.a)]) pole.quad(q, .12, 3.8, pf.L - .24, .42, .13, '#d9a233');
+  // The lot (5949): tan and dark mowers along the front, two red rows, an orange one by the far posts; black posts with green caps, two flags.
   const rows = group({ near: true });
-  for (let i = 0; i < 11; i++) {
-    const u = .6 + i * 1.5, c = i % 4 === 3 ? '#3a3d3f' : '#c5442b';
-    rows.box(f, u, .22, .95, .34, 3.6, 1.35, c, 'PLAIN', { back: true }); rows.box(f, u + .22, .56, .5, .42, 2.9, .5, '#26282a', 'PLAIN', { back: true });
-    for (const du of [-.06, .84]) rows.box(f, u + du, 0, .18, .46, 2.75, .46, '#1c1d1e', 'PLAIN', { back: true });
+  const mower = (u, d, c, turn = 0) => { const k = turn ? .75 : .55, m = turn ? .55 : .75;
+    rows.box(f, u - k, 0, 2 * k, .3, d + m, 2 * m, '#1e1f21', 'PLAIN', { back: true, top: false }).box(f, u - k * .8, .3, 1.6 * k, .24, d + m * .9, 1.8 * m, c, 'PLAIN', { back: true }).quad(f, u - .24, .54, .48, .5, d - .2, '#26282a').face([f.p(u + .24, .54, d - .22), f.p(u - .24, .54, d - .22), f.p(u - .24, 1.04, d - .22), f.p(u + .24, 1.04, d - .22)], '#26282a', 'PLAIN', f.n.map(v => -v)); }; // seat back
+  for (let i = 0; i < 7; i++) mower(1.2 + i * 1.5, 2.7, i % 3 === 1 ? '#3f4346' : '#a59b84');
+  for (const d of [4.6, 6.3]) for (let i = 0; i < 9; i++) mower(3.4 + i * 1.32, d, i > 6 ? '#33363a' : '#c23a2b');
+  for (let i = 0; i < 5; i++) mower(2.4 + i * 1.6, 8.6, '#c9602a', 1);
+  const bollard = (u, d) => { const [x, , z] = f.p(u, 0, d); rows.post(x, z, .15, -.3, .86, '#25272a', 'PLAIN', false).post(x, z, .16, .86, .96, '#3f9a5c'); };
+  for (let d = .6; d < 10; d += 1.05) bollard(-1.2, d); for (let u = 0; u < 15; u += 1.3) bollard(u, 10);
+  for (const [u, d] of [[4.9, 3.6], [7.3, 9.5]]) {
+    const [x, , z] = f.p(u, 0, d); rows.post(x, z, .06, -.1, 3.1, '#3c3f42', 'METAL');
+    for (const [q, m] of [[frame([x - 1.45, z + .5], [x, z]), 0], [frame([x, z], [x - 1.45, z + .5]), 1]]) {
+      const at = (a, b, o = 0) => q.p(m ? (1 - a) * q.L : a * q.L, 1.85 + b * .95 - (1 - a) * .55, .01 + o); // a: 0 the fly, 1 the pole; the cloth hangs
+      const strip = (a0, a1, b0, b1, c, o) => rows.face([at(a0, b0, o), at(a1, b0, o), at(a1, b1, o), at(a0, b1, o)], c, 'FABRIC', q.n);
+      strip(0, 1, 0, 1, '#eeece8'); for (let i = 0; i < 7; i++) strip(0, 1, i * 2 / 13, (i * 2 + 1) / 13, '#b23a40', .004); strip(.58, 1, 6 / 13, 1, '#34416f', .008);
+    }
   }
   return { floorAt: [222.4, 2532], step: .05, groups: [shell, far, near, pole, rows].map(g => g.data()) };
 }
@@ -294,6 +306,14 @@ const ADDED = [
   // The gabled shed in the yard behind the Locust Street row (4856).
   { id: -2112514, poly: LOCUST_SHED, height: 3.4, ridge: 5.6, roof: 'gable', front: Math.PI / 2, by: 825423262, at: [271.8, 2024], model: 'locust-shed', build: locustShed,
     ref: { street: 'Ann Street', camera: [309.14, 2036.72], views: [4856] } },
+  // The steel hall behind Blackwater and the two shipping boxes south of it (6233, 5302).
+  { id: -2112517, poly: BLACKWATER_HALL, height: 4.95, ridge: 5.2, roof: 'gable', front: Math.PI / 2, by: 481137907, at: [276.7, 2364.4], reach: 25, model: 'steel-hall', build: blackwaterHall,
+    ref: { street: '1st Street', camera: [235.97, 2404.76], views: [6233, 5302, 5818] } },
+  ...YARD_BOXES.map((poly, i) => ({ id: -2112518 - i, poly, height: 2.6, ridge: 2.6, roof: 'flat', front: Math.PI / 2, by: 481137907, at: [276.7, 2364.4], reach: 25, model: 'shipping-box', build: () => yardBox(i),
+    ref: { street: '1st Street', camera: [235.97, 2404.76], views: [6233] } })),
+  // Closed carport in the storage yard on 2nd Street, with the yard's board (4536, 4531).
+  { id: -2112520, poly: STORAGE_SHED, height: 1.75, ridge: 2.45, roof: 'gable', front: Math.PI / 2, by: 986051914, at: [1057.2, 2267.3], reach: 12, model: 'closed-carport', build: storageShed,
+    ref: { street: '2nd Street', camera: [1021.28, 2234.72], views: [4536, 4539, 4531] } },
   // A whole house on the way out of town, named by its only mapped neighbour.
   { ...LIV_243_HOUSE, by: 1048582067, at: [1285, -106], paving: LIV_243_DRIVE, model: 'portico-house', build: porticoHouse,
     ref: { street: 'Liv 243', camera: [1305.02, -239.8], views: [3794, 3796, 3798], maxDistance: 75 } },
@@ -318,6 +338,11 @@ const ADDED = [
     ref: { street: 'Washington Street', camera: [164.62, 2414.09], views: [1359, 1358, 1299], maxDistance: 105 } },
   { id: -2112513, name: 'Billboard', poly: PRESS_PLAN, height: 10.1, ridge: 10.1, roof: 'flat', front: 0, by: 543097480, at: [126.7, 1305.4], reach: 5, model: 'billboard', build: pressBillboard,
     ref: { street: 'Washington Street', camera: [136.74, 1343.34], views: [6216, 6083, 1103] } },
+  // The pair of boards on dark posts behind Woody's, over the trees north of the overpass (5949 and 5950).
+  { id: -2112515, name: 'Billboard', poly: LOT_PLANS[0], height: 14.5, ridge: 14.5, roof: 'flat', front: 0, by: 849606175, at: [229.9, 2492.8], reach: 5, model: 'billboard', build: powerBillboard,
+    ref: { street: 'US 65', camera: [184.36, 2532.82], views: [5949, 5950], maxDistance: 75 } },
+  { id: -2112516, name: 'Billboard', poly: LOT_PLANS[1], height: 12.5, ridge: 12.5, roof: 'flat', front: 0, by: 849606175, at: [229.9, 2492.8], reach: 5, model: 'billboard', build: homesBillboard,
+    ref: { street: 'US 65', camera: [184.36, 2532.82], views: [5949, 5950], maxDistance: 75 } },
   // White garden barn with red-framed doors at the back of the Dickinson Street corner lot (4761, July 2023).
   { id: -2112012, poly: shedPlan(...BARN), height: 1.25, ridge: 2.65, roof: 'gable', front: Math.PI / 2, by: 781188528, at: [-442, 1684], model: 'yard-barn',
     build: () => yardShed(...BARN, { eave: 1.25, ridge: 2.65, knee: [.42, 2.0], wall: '#eceeed', roof: '#8f9192', trim: '#d8483f', crossed: true }),
@@ -410,7 +435,7 @@ add(639948248, 'Brunswick Street', [808.75, 2382.57], [5190, 1905], 'feed-mill',
 add(874833649, 'Brunswick Street', [808.75, 2382.57], [5190], 'pump-house', pumpHouse);
 add(149892152, 'Brunswick Street', [889.73, 2548.3], [1905], 'mill-office', office, 75);
 add(383339612, 'Brunswick Street', [889.73, 2548.3], [1905], 'steel-store', steelStore, 75);
-for (const row of [...PHOTO_HALLS, ...PHOTO_YARDS, ...PHOTO_SHOPS]) add(...row);
+for (const row of [...PHOTO_HALLS, ...PHOTO_YARDS, ...PHOTO_SHOPS, ...SOUTHTOWN]) add(...row);
 const HUTS = [
   [2201991693, 3.65, [991, 939], [2993.6, 3572.7], [[3053.3, 3585.5], [3059.6, 3585.7], [3059.4, 3594.1], [3053.05, 3593.9]]], [2261643583, 5.1, [991, 939], [2993.6, 3572.7]], [2304844490, 5.1, [991, 939], [2993.6, 3572.7]],
 ];
