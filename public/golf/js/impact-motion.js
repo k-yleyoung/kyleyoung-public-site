@@ -14,7 +14,7 @@ export function punchPose(p, t, left, blow = null) {
   const hand = left ? p.armL : p.armR;
   const guard = left ? p.armR : p.armL;
   const sign = left ? -1 : 1;
-  const hook = blow === 'hook';
+  const hook = blow === 'hook' || blow === 'haymaker';
   const cross = blow === 'cross';
   const extend = smooth(t / (hook ? .26 : cross ? .22 : .18)) * (1 - smooth((t - .28) / .44));
   const chamber = smooth(t / .08) * (1 - smooth((t - .08) / .14));
