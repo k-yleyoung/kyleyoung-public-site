@@ -1,3 +1,4 @@
+import { treeHome } from './tree-steps.js';
 import { CORE_CROWN_FITS } from './core-crown-survey.js';
 import { CIVIC_MAP } from './civic-data.js';
 import { SOUTHWEST_CROWN_FITS } from './southwest-crown-survey.js';
@@ -88,8 +89,10 @@ export function residentialCrownLookup(course) {
   const assembled = course.outerEastAtlas && course.outerWestAtlas && course.outerSouthAtlas;
   if (assembled) coreCrowns ??= crownsAt(whole(CORE_CROWN_FITS));
   const surveyed = crownsAt(course.treeCrownProfiles ?? []);
-  return (x, z, height, radius, kind) => {
+  const home = treeHome(course);
+  return (atX, atZ, height, radius, kind) => {
     if (kind > 0.5) return null;
+    const [x, z] = home(atX, atZ);
     const crown = surveyed(x, z) ?? crowns(x, z) ?? (assembled && coreCrowns(x, z));
     return crown && Math.abs(crown.height - height) < 0.05 && Math.abs(crown.radius - radius) < 0.05 ? crown : null;
   };

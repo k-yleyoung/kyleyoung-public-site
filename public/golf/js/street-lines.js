@@ -39,7 +39,7 @@ export const LINE_SURVEY = Object.freeze([
   { street: 'Fairchild Street', ids: [18569484], across: 'x', near: -497, shift: [[301, 0], [361, -1.4], [426, -1.5], [491, -2.2], [551, 0]] },
   { street: 'Boyd Street', ids: [18569263], across: 'x', near: -585, shift: [[181, 0], [241, -0.8], [420, -1.0], [500, -0.6], [530, 0]] },
   { street: 'East Jackson Street', ids: [18570390], across: 'z', near: 1738, shift: [[1223, 0], [1283, 1.3], [1377, 1.3], [1470, 1.8], [1530, 0]] },
-  { street: 'West Polk Street', ids: [550186375], across: 'z', near: 1342, shift: [[400, 0], [480, -1.1], [600, -1.4], [700, -1.7], [825, -1.3], [860, -0.8], [905, 0]] },
+  { street: 'West Polk Street', ids: [550186375], across: 'z', near: 1342, shift: [[400, 0], [480, -1.0], [600, -1.0], [700, -1.2], [825, -1.2], [860, -0.8], [905, 0]] },
   { street: 'Hickory Street', ids: [18570025], across: 'x', near: -130, shift: [[2125, 0], [2185, -0.4], [2351, -1.6], [2517, -2.0], [2600, -1.2], [2660, 0]] },
   { street: 'McNally Street', ids: [18570113], across: 'x', near: -229, shift: [[943, 0], [1003, 1.2], [1107, 1.5], [1132, 0]] },
   { street: 'Jameson Street', ids: [18569348], across: 'z', near: 2859, shift: [[-361, 0], [-301, 1.7], [-232, 1.7], [-164, 1.2], [-104, 0]] },

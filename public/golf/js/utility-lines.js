@@ -441,6 +441,7 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
     const zone = new Map();
     const control = s => {
       const i = stationAt(st, s);
+      if (world.bridgeAt?.(st.x[i], st.z[i])) return 0; // no pole stands in the creek or cutting under a bridge
       if (NO_LINE_AREAS.some(([x0, z0, x1, z1]) => st.x[i] >= x0 && st.x[i] <= x1 && st.z[i] >= z0 && st.z[i] <= z1)) return 0;
       let best = null;
       for (const smp of own) {

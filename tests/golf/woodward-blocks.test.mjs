@@ -9,6 +9,7 @@ import { buildWalkways } from '../../public/golf/js/peds.js';
 import { planStreets } from '../../public/golf/js/streetkit.js';
 import { WOODWARD_STREETS } from '../../public/golf/js/woodward-streets.js';
 import { CORE_CROWN_FITS } from '../../public/golf/js/core-crown-survey.js';
+import { treeHome } from '../../public/golf/js/tree-steps.js';
 import { residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
 import { withCalhounSite } from '../../public/golf/js/calhoun-site.js';
 import { buildWaterTowers } from '../../public/golf/js/water-towers.js';
@@ -186,7 +187,9 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   // The photo modules list every other return that the street photos rule out. The fits without their tree must be
   // exactly the listed ones, so neither a wrong exclusion nor a tree lost some other way can hide here.
   const standing = new Map();
-  for (let i=0;i<world.trees.length;i+=5) standing.set(world.trees[i]+','+world.trees[i+1],world.trees.subarray(i,i+5));
+  // A trunk that a street's real line runs over steps back on to the verge (roadside-posts.js); it counts where the survey has it.
+  const home = treeHome(course), at = (i) => home(world.trees[i],world.trees[i+1]).map(Math.fround).join();
+  for (let i=0;i<world.trees.length;i+=5) standing.set(at(i),world.trees.subarray(i,i+5));
   const fits = ([,,h,r],t) => Boolean(t) && !(t[4]>.5) && Math.abs(t[2]-h)<.05 && Math.abs(t[3]-r)<.05;
   const lists = new Map(course.photoTreeExclusions.map(r=>[Math.fround(r[0])+','+Math.fround(r[1]),r]));
   const listed = [...rows].filter(([k,row])=>fits(row,lists.get(k))).map(([k])=>k);

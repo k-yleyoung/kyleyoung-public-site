@@ -243,6 +243,7 @@ export const WORLD_MODULES = [
   './outer-west-photo-fits.js',
   './forest-drive-photo-fits.js',
   './fairchild-photo-fits.js',
+  './tree-steps.js',
   './core-crown-survey.js',
   './southwest-crown-survey.js',
   './cultural-corner-interior.js',

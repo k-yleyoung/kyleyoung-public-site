@@ -2,7 +2,7 @@
 // street now lies elsewhere or is wider (street-lines.js, street-widths.js, kerb-parking.js) they step out of it, with
 // their lamps, and the wires hang between the poles where they stand now.
 import { SURFACE } from './config.js';
-import { turnDrives } from './drive-direction.js';
+import { streetEdge, turnDrives } from './drive-direction.js';
 import { paving } from './street-lines.js';
 
 export const POSTS = new Set(['light', 'pole', 'steel-pole', 'hydrant', 'road-sign', 'stop-fixture', 'mailbox']);
@@ -14,16 +14,16 @@ const onPole = (item) => item.type === 'pole' || item.mount === 'pole' || item.p
 
 /** The props with every post at `to(x, z, item)`, or where it was if that is null. Items that change are copies. */
 export function movePosts(props, to) {
-  const copies = new Map();
-  const copy = (item) => {
+  const copies = new Map(), standing = new Map(props.filter((item) => item?.type === 'pole' || item?.type === 'steel-pole').map((item) => [`${item.x},${item.z}`, item]));
+  const copy = (item, wired = false) => {
     if (!item || typeof item !== 'object') return item;
     const known = copies.get(item);
     if (known) return known;
     const next = { ...item };
     copies.set(item, next);
-    const at = Number.isFinite(item.x) && to(item.x, item.z, item);
+    const at = Number.isFinite(item.x) && to(item.x, item.z, wired ? standing.get(`${item.x},${item.z}`) ?? { type: 'pole', ...item } : item);
     if (at) [next.x, next.z] = at;
-    if (item.prev) next.prev = copy(item.prev); // the pole its wire comes from
+    if (item.prev) next.prev = copy(item.prev, true); // the pole its wire comes from
     return next;
   };
   return props.map((item) => (POSTS.has(item?.type) ? copy(item) : item));
@@ -57,11 +57,12 @@ function beside(pts, x, z) {
 export function postsOffStreets(course, before) {
   const was = new Map(course.movedStreets?.map((row) => [row.index, row.was])), changed = [];
   course.roads.forEach((road, index) => {
-    if (SMALL.has(road.kind) || !(road.pts?.length > 1) || !(was.has(index) || road.width > before[index].width + .2)) return;
+    if (SMALL.has(road.kind) || !(road.pts?.length > 1) || !(was.has(index) || Math.abs(road.width - before[index].width) > .2)) return;
     const xs = road.pts.map(([x]) => x), zs = road.pts.map(([, z]) => z), room = road.width / 2 + 1;
     changed.push({ road, moved: was.has(index), old: was.get(index) ?? road.pts, mapped: before[index].width / 2, box: [Math.min(...xs) - room, Math.min(...zs) - room, Math.max(...xs) + room, Math.max(...zs) + room] });
   });
   course.changedStreets = changed.map(({ road }) => road);
+  streetsBefore.set(course.changedStreets, changed.map(({ old, mapped }) => ({ old, mapped })));
   if (!changed.length) return;
   const covered = paving(course.roads);
   const to = (x, z, item) => {
@@ -88,9 +89,11 @@ export function postsOffStreets(course, before) {
   });
 }
 
-const streetsNear = (course) => (course.changedStreets ?? []).map((road) => {
+const streetsBefore = new WeakMap(); // the changed streets' lines and half widths on the road map
+const streetsNear = (course) => (course.changedStreets ?? []).map((road, i) => {
+  const before = streetsBefore.get(course.changedStreets)?.[i];
   const xs = road.pts.map(([x]) => x), zs = road.pts.map(([, z]) => z), room = road.width / 2 + 2;
-  return { pts: road.pts, half: road.width / 2, box: [Math.min(...xs) - room, Math.min(...zs) - room, Math.max(...xs) + room, Math.max(...zs) + room] };
+  return { pts: road.pts, half: road.width / 2, before, box: [Math.min(...xs) - room, Math.min(...zs) - room, Math.max(...xs) + room, Math.max(...zs) + room] };
 });
 
 /** Trunks a street now runs over step back on to its verge. `course.steppedTrees` lists them: from x, z to x, z. Call it when the ground is known. */
@@ -110,7 +113,7 @@ export function treesOffStreets(world) {
       if (!at) continue;
       if (trees === world.trees) trees = trees.slice();
       [trees[i], trees[i + 1]] = at;
-      stepped.push([x, z, ...at]);
+      stepped.push([x, z, trees[i], trees[i + 1]]);
       break;
     }
   }
@@ -118,25 +121,46 @@ export function treesOffStreets(world) {
   world.course.steppedTrees = stepped;
 }
 
-/** Drives were measured to the street's old edge: where that lies further off now, they go on to the new one. */
+/** The drive with its street end at x, z, `by` of its first piece further out; between its old points it keeps its shape. */
+function longer(drive, x, z, by) {
+  const [first, second] = drive.widths ?? [], more = Math.max(-.6, Math.min(.6, (first - second) * by));
+  return { ...drive, path: [[x, z], ...drive.path.slice(1)], ...(Number.isFinite(more) ? { widths: [first + more, ...drive.widths.slice(1)] } : {}) };
+}
+
+/**
+ * Drives, and front walks that ran to the street itself, were measured to its old edge: they go on to the new one, or stop
+ * at it. Along the streets that stayed, a drive that ends a step short of the paving is taken up to it as well.
+ */
 export function drivesToStreets(course) {
   const streets = streetsNear(course);
   if (!streets.length || !course.buildings) return;
+  const edge = streetEdge(course.roads);
   course.buildings = course.buildings.slice();
-  turnDrives(course); // the end that meets the street first, for the streets as they lie now
-  const reach = (drive) => {
+  turnDrives(course, edge); // the end that meets the street first, for the streets as they lie now
+  const reach = (drive, walk = false) => {
     if (!(drive?.path?.length > 1) || drive.streetEntrance === false) return drive;
     const [[x, z], [a, b]] = drive.path, length = Math.hypot(x - a, z - b) || 1, u = (x - a) / length, v = (z - b) / length;
-    for (const { pts, half, box: [x0, z0, x1, z1] } of streets) {
+    for (const { pts, half, before, box: [x0, z0, x1, z1] } of streets) {
       if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+      if (walk && !(before && Math.abs(beside(before.old, x, z).d - before.mapped) < .6)) continue; // it ends at the public walk
       const now = beside(pts, x, z), gap = now.d - half, towards = -(u * now.nx + v * now.nz);
-      if (now.on && gap > .1 && gap < 1.8 && towards > .6) return { ...drive, path: [[x + u * (gap + .05) / towards, z + v * (gap + .05) / towards], ...drive.path.slice(1)] };
+      if (!now.on || Math.abs(gap) < .1 || gap > 1.8 || gap < -2.5 || towards < .6) continue;
+      const step = (gap + .05) / towards; // (a drive's first piece keeps half a metre)
+      if (length + step > .5) return longer(drive, x + u * step, z + v * step, step / length);
+    }
+    const short = walk ? 0 : edge([x, z]);
+    if (short > .3 && short < 1.8) for (let step = short; step < short / .6; step += .05) {
+      if (edge([x + u * step, z + v * step]) <= 0) return longer(drive, x + u * (step + .05), z + v * (step + .05), (step + .05) / length);
     }
     return drive;
   };
+  const all = (list, walk) => { // the same list where none changes
+    const next = list?.map((row) => reach(row, walk));
+    return next?.some((row, i) => row !== list[i]) ? next : list;
+  };
   course.buildings = course.buildings.map((b) => {
-    const driveway = reach(b.driveway), driveways = b.driveways?.map(reach);
-    if (driveways?.some((d, i) => d !== b.driveways[i])) return { ...b, driveways, ...(b.driveway ? { driveway } : {}) };
-    return driveway === b.driveway ? b : { ...b, driveway };
+    const next = { driveway: reach(b.driveway), driveways: all(b.driveways), entryWalk: reach(b.entryWalk, true), entryWalks: all(b.entryWalks, true) };
+    const changed = Object.entries(next).filter(([name, value]) => value !== b[name]);
+    return changed.length ? { ...b, ...Object.fromEntries(changed) } : b;
   });
 }

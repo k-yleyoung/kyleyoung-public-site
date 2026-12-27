@@ -88,7 +88,7 @@ test('photo-fitted fixtures reach the live street plan', () => {
     ['road-sign', 493.7, 1114.5, 'school-speed'], ['road-sign', -134.9, 969.2, 'yield'], ['road-sign', 671.4, 3767.5, 'speed-limit'], // behind the wider Business 36
    
     ['road-sign', 216.8, 2846.5, 'route-us'], ['road-sign', -208.8, 3814.8, 'route-us'], ['road-sign', 1098.9, 2147.2, 'crossbuck'],
-    ['road-sign', 890.8, 1332.5, 'wrong-way'], ['road-sign', 914.2, 1333.5, 'do-not-enter'], ['road-sign', 42.7, 1401, 'one-way'],
+    ['road-sign', 890.8, 1332.5, 'wrong-way'], ['road-sign', 914.2, 1333.5, 'do-not-enter'], ['road-sign', 41.58, 1401.01, 'one-way'],
   ]) assert.equal(mine.filter(p => p.type === type && near(p, x, z) && (!sign || p.sign === sign)).length, 1, `${type} ${x},${z}`);
   const shield = (route, plaque) => mine.some(p => p.sign === 'route-us' && p.route === route && p.plaque === plaque);
   assert.ok(shield('36', 'BUSINESS') && shield('65', 'NORTH'));

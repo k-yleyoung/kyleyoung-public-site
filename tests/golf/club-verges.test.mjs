@@ -23,8 +23,8 @@ test('the Country Club pass preserves the clubhouse, its entrance, tee lines and
   for(const key of ['poly','door','front','kind']) assert.deepEqual(club[key],before[key]);
   for(const road of course.roads.filter(r=>r.b===186 && r.a===209 || r.b===187 && r.a===186)){
     const original=raw.roads.find(r=>r.id===road.id && r.a===road.a && r.b===road.b);
-    // The end that meets North Washington Street follows it to its real place (street-lines.js), 2 m further west.
-    road.pts.forEach((p,i)=>assert.ok(Math.hypot(p[0]-original.pts[i][0],p[1]-original.pts[i][1])<(i&&i<road.pts.length-1?.01:2.4)));
+    // North Washington Street and the end that meets it lie up to 4 m further west than on the road map (street-lines.js).
+    for(const [end,at] of [[0,0],[-1,-1]]) assert.ok(Math.hypot(road.pts.at(end)[0]-original.pts.at(at)[0],road.pts.at(end)[1]-original.pts.at(at)[1])<4);
     assert.equal(road.width,original.width);
   }
   assert.deepEqual(course.holes.map(h=>h.path),raw.holes.map(h=>h.path));

@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import './three-register.mjs';
 import { Color } from 'three';
 import { SURFACE } from '../../public/golf/js/config.js';
+import { treeHome } from '../../public/golf/js/tree-steps.js';
 
 const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const {
@@ -31,7 +32,8 @@ DRIVE_RETURNS.reach = reach;
 const after = await city();
 
 const spot = (x, z) => Math.fround(x) + ',' + Math.fround(z);
-const list = w => Array.from({ length: w.trees.length / 5 }, (_, i) => ({ i, id: w.treeSourceIds[i], row: [...w.trees.subarray(i * 5, i * 5 + 5)] }));
+// A trunk that a street's real line runs over steps back on to the verge (roadside-posts.js); it counts here where the survey has it.
+const list = w => { const home = treeHome(w.course); return Array.from({ length: w.trees.length / 5 }, (_, i) => { const [x, z, ...rest] = w.trees.subarray(i * 5, i * 5 + 5); return { i, id: w.treeSourceIds[i], row: [...home(x, z), ...rest] }; }); };
 const old = list(before), now = list(after);
 const bySpot = trees => { const m = new Map(); for (const t of trees) { const k = spot(...t.row); m.set(k, [...(m.get(k) ?? []), t]); } return m; };
 const same = (t, [x, z, h, r, kind = 0]) => t.row[0] === Math.fround(x) && t.row[1] === Math.fround(z)
