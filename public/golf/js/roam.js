@@ -853,7 +853,7 @@ export class Roam {
       if (floor !== this.inside.layout.floor) this.changeInteriorFloor(floor);
     }
     const dmg = core.landingDamage(a);
-    if (a.impact > 3) this.sfx('landing', a.impact / 10);
+    if (!glide && a.impact > 3) this.sfx('landing', a.impact / 10);
     if (a.climb && a.climb !== this.climbing) this.sfx(a.climb.kind === 'vault' ? 'vault' : 'climb');
     this.climbing = a.climb;
     this.syncFromAvatar();
