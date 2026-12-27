@@ -239,6 +239,11 @@ export class Burning {
     const grow = Math.min(1.6, 1 / Math.sqrt(this.keep.flame)), sooty = param < 0;
     P.emit(FX.TONGUE, x, y + s0 * 0.5, z, vx + (r() - 0.5) * 0.5, vy * (0.7 + r() * 0.6), vz + (r() - 0.5) * 0.5, time - r() * 0.016, life * (0.8 + r() * 0.5),
       s0 * grow * (0.95 + r() * 0.45), s1 * grow * (0.9 + r() * 0.45), -2.4, 0.6, 1, sooty ? 0.86 : 1, sooty ? 0.72 : 1, sooty ? 0.95 : 1, r(), NO_FLOOR, 1, 1.02 + r() * 0.3, 0, 0.35);
+    // The body of a bigger fire: burning gas rolling up behind its tongues, so that they are one fire and not a row of candles.
+    if (s0 < 0.4 || r() > 0.42) return;
+    const g = 0.02 + r() * 0.03;
+    P.emit(FX.PUFF, x, y + s0 * 0.35, z, vx + (r() - 0.5) * 0.4, vy * (0.8 + r() * 0.5), vz + (r() - 0.5) * 0.4, time - r() * 0.016, life * (0.75 + r() * 0.4),
+      s0 * grow * 0.62, s1 * grow * (0.62 + r() * 0.25), -2.2, 0.7, g * 1.2, g, g * 0.8, 0.62, r(), NO_FLOOR, 0.8, sooty ? 1.05 : 1.2 + r() * 0.2, 0.9 + r() * 0.7, 0.4);
   }
 
   /** `plume` sends it up a tall column that is seen across town. */

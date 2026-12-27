@@ -113,7 +113,7 @@ void main() {
     vec3 push = texture(tVolume, q * 0.85).gba - 0.5;
     p.xz += push.xy * vec2(1.25, 0.8) * h * (0.7 + 0.6 * f);
     float n = texture(tVolume, q * 1.3 + push * 0.22).r * 0.62 + texture(tVolume, q * 3.1 + push * 0.4).r * 0.38;
-    float wide = mix(0.50, 0.10, pow(h, 0.85)) * smoothstep(-0.05, 0.16, h) * (1.0 - 0.25 * f);
+    float wide = mix(0.66, 0.13, pow(h, 0.85)) * smoothstep(-0.05, 0.16, h) * (1.0 - 0.25 * f);
     float s = 1.0 - length(p.xz) / max(wide, 0.02) + (n - 0.46) * (0.7 + 2.3 * h + 1.0 * f) - f * (0.25 + 0.9 * h) - smoothstep(0.72, 1.0, h) * 1.5;
     float d = smoothstep(0.0, 0.55, s);
     float taken = 1.0 - exp(-d * stride * 5.0);

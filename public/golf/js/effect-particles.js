@@ -60,7 +60,7 @@ varying vec4 vCells;
 varying vec3 vSunAt, vUpAt, vFireAt;
 varying vec3 vSunCol, vSkyCol, vLowCol, vFireCol, vFog;
 varying vec4 vSoft;
-varying vec2 vThin;
+varying vec3 vThin;
 vec3 travel(vec3 from, vec3 v, float g, float k, float wind, float floorY, float age) {
   float s = k > 0.001 ? (1.0 - exp(-k * age)) / k : age;
   vec3 p = from + v * s + uWind * wind * (k > 0.001 ? age - s : age);
@@ -110,7 +110,7 @@ void main() {
   vSunAt = vUpAt = vFireAt = vec3(0.0);
   vSunCol = vSkyCol = vLowCol = vFireCol = vFog = vec3(0.0);
   vSoft = vec4(0.0);
-  vThin = vec2(0.0);
+  vThin = vec3(0.0);
   if (age < 0.0 || t >= 1.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
   float grow = 1.0 - (1.0 - t) * (1.0 - t);
   float size = mix(aSize.x, aSize.y, grow);
@@ -174,7 +174,7 @@ void main() {
       // Taller than wide, standing on its root, bent over by the wind and by the way it was thrown.
       size *= 0.55 + 0.55 * sin(3.14159 * clamp(t * 1.25 + 0.12, 0.0, 1.0));
       vec2 lean = (modelViewMatrix * vec4(uWind * 0.13 + aVel.xyz * 0.08, 0.0)).xy;
-      mv.xy += vec2(position.x * size * 0.80 * (seed > 0.5 ? 1.0 : -1.0) + lean.x * (position.y + 1.0) * 0.5 * size, position.y * size * 1.35);
+      mv.xy += vec2(position.x * size * 1.06 * (seed > 0.5 ? 1.0 : -1.0) + lean.x * (position.y + 1.0) * 0.5 * size, position.y * size * 1.35);
     } else {
       mv.xy += vec2(o.x * spin.x - o.y * spin.y, o.x * spin.y + o.y * spin.x) * size;
     }
@@ -212,15 +212,15 @@ void main() {
     if (puff && far < 90.0 && (uHeadlightCount > 0 || uStreetNight > 0.001)) {
       vec3 eye = (cameraPosition - p) / max(far, 0.001);
       vec3 lamps = streetLightAt(p, vec3(0.0, 1.0, 0.0)) * 0.85 + headlightAt(p, eye) * 0.75;
-      vSkyCol += lamps * mix(0.10, 0.75, uNight);
-      vLowCol += lamps * mix(0.05, 0.35, uNight);
+      vSkyCol += lamps * mix(0.10, 0.50, uNight);
+      vLowCol += lamps * mix(0.05, 0.24, uNight);
     }
     #endif
     // Heat falls as the puff mixes with cold air; aMore.x is how hot it was born, aMore.y how fast it cools.
     vSunAt = normalize(vSunAt + 1e-5);
     vSoft = vec4(size * (tongue ? 0.45 : 0.65), -mv.z, aMore.x * exp(-aMore.y * age), 1.0);
     // A thin cloud has no skin: its edge is lost in the air and light goes right through it.
-    vThin = vec2(puff ? (spurt ? 0.75 : 1.0 - smoothstep(0.30, 0.85, aColor.a)) : 0.0, spurt ? 1.0 : 0.0);
+    vThin = vec3(puff ? (spurt ? 0.75 : 1.0 - smoothstep(0.30, 0.85, aColor.a)) : 0.0, spurt ? 1.0 : 0.0, spurt ? 0.0 : mix(0.03, 0.10, uNight));
     // Right in front of the eye a puff would be a grey sheet over the screen: thin it out.
     vColor.a *= smoothstep(0.25, 0.55 + size * 0.55, -mv.z);
     #ifndef SOFT_DEPTH
@@ -256,7 +256,7 @@ varying vec4 vCells;
 varying vec3 vSunAt, vUpAt, vFireAt;
 varying vec3 vSunCol, vSkyCol, vLowCol, vFireCol, vFog;
 varying vec4 vSoft;
-varying vec2 vThin;
+varying vec3 vThin;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 /** What a glowing gas gives off, from a dull red to a yellow white; the ramp runs from 0 to 1.3. */
 vec3 glowing(float h) {
@@ -317,7 +317,8 @@ void main() {
       + vSkyCol * (0.42 + 0.72 * sideLight(vUpAt, A.rgb, B.rgb))
       + vLowCol * sideLight(-vUpAt, A.rgb, B.rgb)
       + vFireCol * (0.25 + sideLight(vFireAt, A.rgb, B.rgb));
-    col *= light;
+    // Even the blackest smoke throws some firelight back: at night a column glows over its fire.
+    col = col * light + vFireCol * (0.25 + sideLight(vFireAt, A.rgb, B.rgb)) * vThin.z;
     vec3 shown = col * a;
     if (vSoft.z > 0.02) {
       // Hot gas shows through the folds; the skin of the ball sooths over first.
