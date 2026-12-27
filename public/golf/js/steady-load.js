@@ -122,6 +122,9 @@ export async function steadyPicture(address, load) {
 
 // ---------- modules ----------
 
+/** Fetches the files of modules that load during play, again if lost, before their import: a failed import stays failed. */
+export const fetchAhead = (addresses) => Promise.all(addresses.filter((a) => /^https?:/.test(a)).map((a) => steadyFetch(a)));
+
 /** The modules asked for ahead of their import, by address: true once lost, gone once here. */
 export class ModuleWatch {
   open = new Map();
