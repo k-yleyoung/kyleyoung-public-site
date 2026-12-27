@@ -87,7 +87,8 @@ test('new crowns attach to single trunks on grass and never override laser fits'
     const nearby = world.treesNear(x,z,1.35);
     assert.equal(nearby.length,1,[x,z].join());
     const i = nearby[0]*5;
-    assert.ok(crown(...world.trees.subarray(i,i+5)));
+    // An evergreen of the winter survey (veg-survey-check.js) grows in its species' shape instead.
+    assert.ok(world.trees[i+4]>.5 || crown(...world.trees.subarray(i,i+5)));
     assert.equal(world.streetSurfaceAt(x,z),SURFACE.ROUGH);
     assert.ok(!world.buildingAt(x,z));
   }
