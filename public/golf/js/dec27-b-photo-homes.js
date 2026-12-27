@@ -108,6 +108,51 @@ row(light, 2483510763, 'Chicago-Kansas City Expressway', [3482.68, 3751.63], [55
 // Grey roof over the thicket (5526).
 row(light, 1036268192, 'Unnamed lane', [-350.55, 3956.32], [5526], { maxDistance: 75, style: siding('#e5dfd1', '#8f979a', trim) });
 
+// ================================================= From the pictures taken for the buildings nobody could see before
+
+// House behind the hedge on East 10th Street (6529, June 2023): over the leaves stand a low hipped roof across the front and, above it, the front gable with
+// brown boards, all in grey-tan shingles; a patch of red-brown wall shows through.
+P = lot(1409.83, 1101.21, 3.134, 228.09, 228.09, 29);
+row(light, 982075563, 'East 10th Street', [1406.29, 1129.83], [6529], {
+  parts: [P(-5.7, 2.6, -5.2, 9, 3.7, 5.8, 'gable', 'v'), P(-5.7, 2.6, 8.9, 11.5, 3.45, 4.4, 'shed', 'u', { eaves: [4.4, 3.45] }), P(-2.2, 5.7, -11.55, -5.2, 2.7, 3.8, 'gable', 'v'), P(2.5, 5.7, -5.3, -.2, 2.6, 3.3, 'shed', 'v', { eaves: [3.3, 2.6] })],
+  style: siding('#94604a', '#8f877c', '#6e5140'),
+});
+
+// The two houses in the trees off Trenton Road, over a board fence (6542, October 2013, the newest picture there is). The southern one: rust-brown shingles,
+// its ridge running back from a brown gable to the south.
+P = lot(1539.84, 696.91, -3.0963, 235.8, 235.8, 40);
+row(light, 2243502304, 'Trenton Road', [1490.72, 720.34], [6542], {
+  parts: [P(-4.2, 4.2, -4.55, 4.55, 2.75, 4.67, 'gable', 'v')], style: siding('#75594a', '#955f48', '#5a463b'),
+});
+// The northern one: a white gable end toward the road with a dark round-topped opening in it.
+P = lot(1533.8, 683.6, -1.565, 236.2, 236.2, 40);
+row(light, 2400434970, 'Trenton Road', [1490.72, 720.34], [6542], {
+  outline: ring(P, [-4.8, 3.65], [4.8, 3.65], [4.8, -3.65], [-4.8, -3.65]), parts: [P(-4.8, 4.8, -3.65, 3.65, 2.5, 3.75, 'gable', 'u')], style: siding('#ecebe5', '#6d5a50', trim),
+  fit: { ...base(.2), streetDetails: [line(P.world(4.82, 3.65), P.world(4.82, -3.65), (g, f) => {
+    const m = f.L / 2, arc = Array.from({ length: 9 }, (_, i) => [m - .8 * Math.cos(Math.PI * i / 8), 1.75 + .8 * Math.sin(Math.PI * i / 8)]);
+    g.face([[m - .8, 1.2], [m + .8, 1.2], ...arc.reverse()].map(([a, y]) => f.p(a, y, .03)), '#2b2a2a', 'PLAIN', f.n);
+  }, near)] },
+  add: [sash(.25, .9), door(.5, '#eeeeea', .2), sash(.75, .9), sash(.3, .9, null, .9, 1.2, 'back'), sash(.7, .9, null, .9, 1.2, 'back')],
+});
+
+// Pale blue-green building behind the green ranch house on East Jackson Street: a strip of wall and dark roof edge beside the garage (6540, 6626, May 2026).
+row(light, 2429442502, 'East Jackson Street', [1732.55, 1722.87], [6540, 6626], { style: siding('#bccfcb', '#666c6e', trim) });
+
+// Outbuilding behind the tan corner house on West 3rd Street (6547, May 2026): yellow-tan panels over a dark brown foot, brown corner boards, one window in the
+// street end, and a low light steel roof that climbs to the back (the older aerial picture still has the green one).
+P = lot(-227.58, 2191.92, 6.304, 229.4, 229.4, 30);
+{
+  const tan = '#d3bf90', foot = '#65564a';
+  row(light, 54381919, 'West 3rd Street', [-195.93, 2160.61], [6547], {
+    outline: ring(P, [-3.45, 3.4], [3.45, 3.4], [3.45, -3.4], [-3.45, -3.4]), parts: [P(-3.45, 3.45, -3.4, 3.4, 2.5, 3.2, 'shed', 'u', { eaves: [3.2, 2.5] })],
+    style: { ...steel(tan, '#c3c8c9', '#6b5a4c'), wall: 'siding' },
+    fit: { ...base(.1), ...shop, streetDetails: [[[-3.45, 3.42], [3.45, 3.42]], [[-3.47, -3.4], [-3.47, 3.4]], [[3.47, 3.4], [3.47, -3.4]], [[3.45, -3.42], [-3.45, -3.42]]].map(([a, b]) => line(P.world(...a), P.world(...b), (g, f) => {
+      g.quad(f, 0, -.1, f.L, 1, .02, foot, 'SIDING'); for (const u of [0, f.L - .1]) g.quad(f, u, 0, .1, 2.45, .03, '#5b4a3d');
+    }, near)) },
+    add: [sash(.2, .75, null, 1.05, 1.15), sash(.76, .75, null, 1.05, 1.15), overhead(.5, 2.75, 2.1, 'back', '#e6e2d6')],
+  });
+}
+
 // ================================================= No longer there
 
 const empty = (id, views, seen, at) => gone.push([id, { views, seen, at }]);

@@ -1,5 +1,5 @@
 // Round six, batch C: buildings photographed at capture stops 400 to 639 that no earlier round matched to their pictures, one by one.
-import { photoPass, siding, brick, base, shrub } from './photo-kit.js';
+import { photoPass, siding, brick, steelRoof, base, shrub } from './photo-kit.js';
 import { white, trim, none, plain, shop, inside, steel, lot } from './dec21c-route6-photo-homes.js';
 import { pane, line, block } from './dec21c-route15-photo-homes.js';
 
@@ -214,14 +214,24 @@ P = lot(1158.67, -2796.04, 2.8156, 252.17, 252.17, 50);
   ]);
 }
 
-// Martin's old place by the highway: brush has closed over the house; only the end of its red-brown roof, a brick corner and a porch post still show.
+// Martin's old place by the highway: brush has closed over the house. What shows past it (6511) is the porch across the end toward the road: the last brown
+// shingles at its left, bare rafters under a red creeper beyond them, two posts with braces, a blue door and a white door leaning in the wreckage.
 P = lot(1002.17, -2506.53, 1.5743, 254.6, 254.6, 40);
-picture(5744, 'North Washington Street', [1037.32, -2464.36], [], [
+picture(6511, 'North Washington Street', [1050.58, -2484.64], [], [
   [84190640, {
-    parts: [P(-4.5, 4.5, -9.9, 7.4, 2.65, 3.6, 'gable', 'v'), P(-4.4, 1.5, 7.3, 9.9, 2.6, 3.2, 'gable', 'v', { open: { postWidth: .14, colour: '#d9d4c6', between: 0, beam: .15 } })], style: { ...brick('#8d5747', '#6f5b51', '#cbbfae'), condition: .25 },
-    fit: shell(254.7, [wallOf(P, 'front', 7.42, -4.5, 4.5, (g, f, x) => { g.quad(f, x(-1.4), 0, 1, 2.05, .04, '#3a302c').quad(f, x(1.2), .9, 1.6, 1.15, .04, '#3a302c'); }), wallOf(P, 'left', -4.52, -9.9, 7.4, (g, f, x) => { for (const v of [-6.5, -2.8, 4.5]) g.quad(f, x(v) - .6, .9, 1.2, 1.15, .04, '#3a302c'); g.quad(f, x(.5), 0, 1, 2.05, .04, '#3a302c'); }), wallOf(P, 'right', 4.52, 7.4, -9.9, (g, f, x) => { for (const v of [4.5, -4]) g.quad(f, x(v) - .6, .9, 1.2, 1.15, .04, '#3a302c'); })]),
-    planting: [...[.03, .16, .29, .42, .55, .68, .8, .92].map((u, i) => shrub(u, 4.6, 3.5 + (i % 3) * .5, 'left', ['#6a7138', '#5b6a35', '#76763c'][i % 3], 2)), shrub(.95, 2.8, 2.7, 'front', '#4d6136', 3)],
-  }],
+    parts: [P(-4.5, 4.5, -9.9, 9.6, 2.65, 3.6, 'gable', 'v'), P(-6.5, -5.1, 9.6, 14.3, 2.6, 3.7, 'gable', 'u', { open: { postWidth: .16, colour: '#d9d4c6', between: 0, beam: .15 } })], outline: [[-4.5, -9.9], [4.5, -9.9], [4.5, 9.6], [1.7, 9.6], [1.7, 14.3], [-6.5, 14.3], [-6.5, 9.6], [-4.5, 9.6]].map(p => P.world(...p)), style: { ...brick('#8d5747', '#8a6148', '#cbbfae'), condition: .25 },
+    fit: shell(254.7, [
+      wallOf(P, 'front', 9.62, -4.5, 4.5, (g, f, x) => { way(g, f, x(-3.2), '#3f6f9c', '#cbbfae'); g.face([[x(-2), 0], [x(-1.2), 0], [x(-1.75), 1.95], [x(-2.1), 1.95]].map(([a, b]) => f.p(a, b, .35)), '#e4e4de', 'PLAIN', f.n).quad(f, x(.9), .9, 1.6, 1.15, .04, '#3a302c'); }),
+      // The porch frame without its roof: beam, posts with braces, rafters up to the ridge, creeper over the middle.
+      wallOf(P, 'front', 14.2, -5.1, 1.7, (g, f) => {
+        g.box(f, 0, 2.42, f.L, .18, 0, .14, '#bdb29c', 'WOOD', { back: true, bottom: true }).box(f, 0, 3.55, f.L, .14, -2.2, .06, '#a89d88', 'WOOD', { back: true, bottom: true });
+        for (const u of [.02, 2, f.L - .16]) { g.box(f, u, -.4, .15, 2.85, 0, .14, '#d9d4c6', 'WOOD', { back: true }); for (const e of [-1, 1]) g.face([f.p(u + .07, 1.75, .01), f.p(u + .07 + e * .62, 2.42, .01), f.p(u + .07 + e * .48, 2.42, .01), f.p(u + .07, 1.92, .01)], '#d9d4c6', 'WOOD', f.n); }
+        for (let u = .25; u < f.L; u += .8) for (const n of [-1, 1]) g.face([f.p(u, 2.58, .1), f.p(u + .09, 2.58, .1), f.p(u + .09, 3.68, -2.2), f.p(u, 3.68, -2.2)], '#cfc4ae', 'WOOD', [0, n, 0]);
+        for (const [a, b] of [[.7, 2.3], [2, 3.6], [3.4, 4.9]]) g.face([f.p(a, 2.7, .06), f.p(b, 2.62, .06), f.p(b - .2, 3.35, -1.4), f.p(a + .3, 3.6, -1.9)], '#7d4a35', 'PLAIN', [0, 1, 0]);
+      }, both),
+      wallOf(P, 'left', -4.52, -9.9, 9.6, (g, f, x) => { for (const v of [-6.5, -2.8, 4.5]) g.quad(f, x(v) - .6, .9, 1.2, 1.15, .04, '#3a302c'); }), wallOf(P, 'right', 4.52, 9.6, -9.9, (g, f, x) => { for (const v of [4.5, -4]) g.quad(f, x(v) - .6, .9, 1.2, 1.15, .04, '#3a302c'); })]),
+    planting: [...[.03, .16, .29, .42, .55, .68, .8, .92].map((u, i) => shrub(u, 4.6, 3.5 + (i % 3) * .5, 'left', ['#6a7138', '#5b6a35', '#76763c'][i % 3], 2)), shrub(.68, 4.2, 3.3, 'front', '#6a7138', 3)],
+  }, 5744],
 ]);
 
 // ================================================= State Route V
@@ -333,16 +343,60 @@ picture(5665, 'East Street', [1729.79, 1389.03], [], [
 ]);
 
 P = lot(697.20, 2181.89, 1.5855, 234.4, 234.4, 30);
-picture(5763, 'Martin Street', [665.69, 2148.99], [], [
-  // Pale lap garage behind the big tree: plain gable to the street, white corner boards, grey shingles; the drive comes in at the far end.
+picture(6508, 'Herriford Street', [715.09, 2177.15], [
+  // White lap garage at the end of the drive: black steel roof with black rake boards, a white panelled door in a frame with clipped corners, a barn lamp
+  // on each side, a downspout at the left corner, and the tall board fence that runs from it to the house.
   [1006289618, {
-    parts: [P(-3, 3, -3.8, 3.8, 2.7, 3.75, 'gable', 'v')], style: siding('#d6d7cd', '#8a8b8c', trim),
+    parts: [P(-2.8, 2.8, -3.8, 3.8, 2.5, 3.8, 'gable', 'v')], outline: [[2.8, 3.8], [-2.8, 3.8], [-2.8, -3.8], [2.8, -3.8]].map(p => P.world(...p)), style: steelRoof(siding('#eff0ec', '#484c51', '#26282b')),
     fit: shell(234.5, [
-      wallOf(P, 'back', -3.82, 3, -3, (g, f) => { edged(g, f, 2.7, 3.75, trim, .12); g.quad(f, .02, 0, .08, 2.6, .07, '#6b5b4e'); }), wallOf(P, 'right', 3.02, 3.8, -3.8, (g, f, x) => { way(g, f, x(-1.2), '#eeeeea'); g.quad(f, f.L - .14, 0, .12, 2.65, .05, trim); }),
-      wallOf(P, 'front', 3.82, -3, 3, (g, f) => { edged(g, f, 2.7, 3.75, trim, .12); leaf(g, f, 3, 2.75, 2.15, '#ecece7', trim, 'SIDING'); }),
+      wallOf(P, 'front', 3.82, -2.8, 2.8, (g, f, x) => {
+        g.face([[1.36, 0], [4.24, 0], [4.24, 1.98], [4.02, 2.2], [1.58, 2.2], [1.36, 1.98]].map(([a, b]) => f.p(a, b, .03)), '#dedfda', 'PLAIN', f.n)
+          .face([[1.47, 0], [4.13, 0], [4.13, 1.88], [3.93, 2.08], [1.67, 2.08], [1.47, 1.88]].map(([a, b]) => f.p(a, b, .045)), '#f3f3f0', 'PLAIN', f.n);
+        for (const y of [.52, 1.04, 1.56]) g.quad(f, 1.47, y, 2.66, .025, .055, '#c6c8c4');
+        for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) g.quad(f, 1.57 + i * .66, .1 + k * .52, .54, .3, .05, '#e6e7e3');
+        for (const u of [.72, 4.88]) g.box(f, u - .04, 1.98, .08, .12, .16, .16, '#1f2022', 'METAL').box(f, u - .12, 1.84, .24, .14, .26, .24, '#1f2022', 'METAL', { bottom: true });
+        for (const u of [0, f.L - .1]) g.quad(f, u, 0, .1, 2.5, .03, '#f4f4f1'); g.box(f, -.1, 0, .08, 2.45, .02, .08, '#f4f4f1', 'METAL');
+      }),
+      wallOf(P, 'right', 2.82, 3.8, -3.8, (g, f, x) => way(g, f, x(1.2))),
+      line(P.world(2.5, 4), P.world(9.1, 4.2), (g, f) => { g.box(f, 0, -.35, f.L, 2.05, 0, .06, '#8b7c6b', 'WOOD', { back: true }); for (let u = .16; u < f.L; u += .32) g.quad(f, u, -.35, .02, 2.05, .01, '#5f5448'); }, both),
+    ]),
+  }, 4982],
+]);
+
+P = lot(1559.93, 1083.3, 1.5549, 225.57, 225.57, 60);
+{
+  const red = '#7c2b28', dark = '#2a1f1d', pale = '#b9a79f';
+  picture(6512, 'East 10th Street', [1577.27, 1128.76], [], [
+    // Old red board barn beside the lane, WOOD painted in white across its gable over a broad opening half closed by a pale sheet; patched, rusty steel on the
+    // roof and a braced sliding door at the far end of the lane side.
+    [2445131618, {
+      kind: 'shed', from: 'house', parts: [P(-4.7, 4.7, -3.35, 3.35, 2.55, 3.95, 'gable', 'u')], outline: [[4.7, 3.35], [-4.7, 3.35], [-4.7, -3.35], [4.7, -3.35]].map(p => P.world(...p)),
+      style: { ...steelRoof(siding(red, '#b9b4ae', '#5b2422')), wall: 'wood', condition: .5 },
+      fit: shell(225.75, [
+        wallOf(P, 'left', -4.72, -3.35, 3.35, (g, f) => { g.quad(f, 2.75, .45, 2.5, 1.55, .03, dark).quad(f, 2.75, .45, 1.15, 1.5, .05, '#b8c0bb').label(f, 1.95, 2.35, 2.15, .55, .05, 'WOOD', '#e3dfd8').quad(f, 1.35, -.2, .3, .45, .05, '#d9d6cf'); }),
+        wallOf(P, 'front', 3.37, -4.7, 4.7, (g, f) => { g.quad(f, 5.4, 2.3, 3.9, .1, .1, '#4a3b36', 'METAL').quad(f, 5.6, 0, 2.9, 2.3, .06, '#86302c', 'WOOD'); for (const u of [5.6, 8.42]) g.quad(f, u, 0, .08, 2.3, .08, pale);
+          for (const y of [0, 1.12, 2.22]) g.quad(f, 5.6, y, 2.9, .08, .08, pale); g.face([f.p(5.62, .06, .08), f.p(5.74, .06, .08), f.p(8.48, 1.15, .08), f.p(8.36, 1.15, .08)], pale, 'WOOD', f.n).face([f.p(8.36, 1.18, .08), f.p(8.48, 1.18, .08), f.p(5.74, 2.24, .08), f.p(5.62, 2.24, .08)], pale, 'WOOD', f.n); }),
+      ]),
+      planting: [shrub(.62, 2.2, 1.7, 'left', '#3f5a30', 1.2), shrub(.05, 2.4, 2.2, 'left', '#49662f', 1), shrub(.95, 1.8, 1.3, 'left', '#49662f', 1.1)],
+    }],
+  ]);
+}
+
+P = lot(-535.73, 1313.24, 1.792, 232.8, 232.8, 30);
+picture(6510, 'Miller Street', [-502.79, 1343.4], [], [
+  // Beige ribbed garage seen past the corner of the grey house: its plain gable with grey-white rake boards, a small pale vent in the peak and an air conditioner
+  // through the wall, a brown board bin in front; a long light grey shingle roof. The other three sides are hidden.
+  [650701268, {
+    parts: [P(-3.37, 3.37, -5.25, 5.25, 2.8, 4, 'gable', 'v')], style: { ...siding('#c6bca4', '#a9a69e', '#d9dad4'), wall: 'metal' },
+    fit: shell(232.95, [
+      wallOf(P, 'front', 5.27, -3.37, 3.37, (g, f) => { edged(g, f, 2.8, 4, '#d9dad4', .12); g.quad(f, 3.1, 2.95, .8, .22, .04, '#d8d3c4').box(f, 5.35, 1.4, .52, .42, .3, .3, '#d5d8d8', 'METAL', { bottom: true }).quad(f, 5.41, 1.46, .4, .3, .31, '#8f9596').box(f, 2.9, -.1, 1.7, 1.2, 1.1, .9, '#8f7256', 'WOOD'); }),
+      wallOf(P, 'right', 3.39, 5.25, -5.25, (g, f, x) => { leaf(g, f, x(1.5), 2.75, 2.1, '#e6e5de', '#d9dad4', 'SIDING'); way(g, f, x(-2.4)); }),
     ]),
   }],
 ]);
+
+// Red roof over the thicket on Litton Road (6513); the walls behind the leaves can't be seen.
+light.push([1070174501, { street: 'Litton Road', camera: [1305.4, 230.66], views: [6513], style: { roofColour: '#a4574b' } }]);
 
 P = lot(-884.16, 1430.65, 1.5708, 233.7, 233.7, 60);
 picture(5638, 'residential', [-800.88, 1428.5], [], [
