@@ -2063,7 +2063,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     return result({ floor, ...geometry });
   }
 
-  if (detail && fit?.streetDetails) {
+  if (fit?.streetDetails && (detail || fit.shopDetails)) { // shop-photo-details.js marks which of its walls also stand in the far picture
     const start = W.triangles;
     drawStreetGroups(W,fit.streetDetails,{floor,ground,detail,signs},MAT,lin);
     extra += W.triangles - start;

@@ -56,12 +56,14 @@ export function planStreetNames(world, byJunction, nearest, items, add) {
       stops.get(item.junction).push(item);
     }
   }
-  const clear = (x, z, except) => {
-    if (!clearVerge(world, x, z) || world.treesNear?.(x, z, 1.25).length) return false;
+  // `photo`: a post read off a street photo also stands on a paved corner, and as close to a pole or STOP as it really is.
+  const clear = (x, z, except, photo = false) => {
+    if (photo ? world.streetSurfaceAt?.(x, z) === SURFACE.ROAD || world.buildingAt?.(x, z) : !clearVerge(world, x, z)) return false;
+    if (world.treesNear?.(x, z, 1.25).length) return false;
     for (let i = Math.floor((x - 2) / 8); i <= Math.floor((x + 2) / 8); i++) {
       for (let j = Math.floor((z - 2) / 8); j <= Math.floor((z + 2) / 8); j++) {
         for (const item of occupied.get(i + ',' + j) ?? []) {
-          if (item !== except && Math.hypot(x - item.x, z - item.z) < 1.65) return false;
+          if (item !== except && Math.hypot(x - item.x, z - item.z) < (photo ? 1 : 1.65)) return false;
         }
       }
     }
@@ -88,7 +90,7 @@ export function planStreetNames(world, byJunction, nearest, items, add) {
     const measured = arms.find(({ road, end }) => road.bladePosts?.[end]);
     if (measured) {
       const [x, z] = measured.road.bladePosts[measured.end];
-      if (clear(x, z)) {
+      if (clear(x, z, undefined, true)) {
         // At both surveyed T junctions the stem's blade sits above the through street.
         if (blades[0].dir === measured.dir) blades.reverse();
         const post = { type: 'street-name', x, z, blades, junction };

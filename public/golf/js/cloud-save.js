@@ -10,7 +10,8 @@ export const CODE_KEY = 'cta.save.code';
 export const CLOUD_KEYS = Object.freeze([
   'cta.wallet.v1', 'cta.homes.v1', 'cta.vehicles.v1', 'cta.appearance.v1', 'cta.wardrobe.v1', 'cta.first-tee-favor.v1',
   'cta.phone.v1', 'cta.portfolio.v1', 'cta.arsenal.v1', 'cta.shop-hangers.v1', 'cta.pawn-paint.v1', 'cta.localFavorites.v1',
-  'cta.park-lane-circuit.v1', 'cta.polk-street-loop.v1', 'cta.lakeview-grand-prix.v1', 'cta.driftBest',
+  'cta.park-lane-circuit.v1', 'cta.polk-street-loop.v1', 'cta.lakeview-grand-prix.v1',
+  'cta.square-after-dark.v1', 'cta.harvester-loop.v1', 'cta.thirty-six-loop.v1', 'cta.north-county-gravel.v1', 'cta.river-bottom-run.v1', 'cta.driftBest',
 ]);
 /** Progress kept one key per item: postcards found, sparring wins per level, boat-trip records. */
 export const CLOUD_PREFIXES = Object.freeze(['cta.postcard.v1.', 'cta.sparring.wins.v1.', 'cta.boat.']);

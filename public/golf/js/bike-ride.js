@@ -88,6 +88,9 @@ export function drawRiders(roam, people, x, z) {
     if (!isBike(c.kind) || c.driver || c.abandoned || c.wrecked || Math.hypot(c.x - x, c.z - z) > FAR_RIDER) continue;
     people.add({ id: `rider:traffic:${c.id}`, t: roam.time, look: (c._look ??= lookOf(c.id)), ...onBike(trafficRide(roam, c), 0, roam.time) });
   }
+  for (const [v, look] of roam.together?.race.field.riders() ?? NONE) { // in a street race
+    if (Math.hypot(v.x - x, v.z - z) < FAR_RIDER) people.add({ id: `rider:${v.id}`, t: roam.time, look, ...onBike(v, 0, roam.time) });
+  }
   roam.carTheft?.drawRider(people);
 }
 
@@ -117,7 +120,7 @@ export function throwRider(roam, v) {
   const speed = Math.hypot(vx, vz);
   roam.indicators.clear();
   roam.highBeams = false;
-  if (!seat) v.driver = null;
+  if (!seat) { v.driver = null; roam.circuit?.thrown?.(v.id); } // circuit.js: time to get back on
   const a = roam.avatar = newAvatar([at.x, at.z], v.heading, roam.env, v.y);
   if (!a.swimming) a.y = Math.max(a.y, at.y);
   core.transition(p, a.swimming ? 'swim' : 'foot');
