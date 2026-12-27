@@ -6,6 +6,7 @@
 // that way, walks, and turns a jump with a direction into a roll.
 import { WEAPONS, canDamage, fire } from './combat.js';
 import * as cmb from './roam-combat.js';
+import { staring } from './peds.js';
 import { BlowInput, HARDEST_BLOW, MELEE, blowFor, canTakeDown, defendBlow, foeInReach, punchPhase } from './combat-melee.js';
 
 const headingTo = (from, to) => Math.atan2(to.x - from.x, from.z - to.z);
@@ -69,7 +70,7 @@ export class Brawl {
   /** Has this person noticed the player? Someone who has cannot be taken down from behind. */
   aware(q) {
     if (typeof q.id === 'string') return !q.id.startsWith('officer:') || !!q.drawn || q.role === 'chase' || q.role === 'arrest';
-    return !!q._react || !!q._wary || q.state === 'flee' || !!this.roam.foes?.has(q.id);
+    return (!!q._react && !staring(q)) || !!q._wary || q.state === 'flee' || !!this.roam.foes?.has(q.id);
   }
 
   /** Would a blow thrown now be a takedown? The touch button says so. */

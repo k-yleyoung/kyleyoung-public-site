@@ -56,6 +56,9 @@ export const CHASE = Object.freeze({
   footArrestHold: 1.1, // s an officer must hold a still suspect on foot
   tackleHold: 0.5, // s of contact before a chasing officer takes a running suspect down
   footArrestStars: 2, // officers on foot cuff at up to this many stars
+  // At up to `stars` someone on foot is told to stay where they are first: at least `after` s from then to the cuffs,
+  // and a car alone needs `need` s (`needFar` from further off). Time to run, or to stand still and give up.
+  order: Object.freeze({ stars: 2, after: 4, need: 4.5, needFar: 5.5, near: 18, again: 14 }),
   shootRange: { pistol: 42, shotgun: 24, rifle: 110 },
   aimBase: { pistol: 0.034, shotgun: 0.02, rifle: 0.014 },
   burst: { pistol: [2, 3], shotgun: [1, 1], rifle: [3, 4] },
@@ -894,8 +897,9 @@ export class PoliceChase {
     // Officers on foot shoot back and make arrests.
     if (live && stars > 0) {
       this._stepShooting(dt, v);
+      this._stepOrder(v);
       this._stepFootArrest(dt, v, speed);
-    } else this.fire.clear();
+    } else { this.fire.clear(); this.orderedAt = null; }
 
     // Busted: hold the fade while the officer walks up and cuffs.
     const o = this.outcome;
@@ -1096,7 +1100,7 @@ export class PoliceChase {
       const rx = Math.cos(c.heading), rz = Math.sin(c.heading);
       const side = (p.x - c.x) * rx + (p.z - c.z) * rz >= 0 ? 1 : -1;
       this._take(f, `${u.id}:car`, UNIT_TYPES[unitType(u.id)].weapon, [c.x + rx * side * (spec.width / 2 + 0.25), (c.y ?? 0) + 1.25, c.z + rz * side * (spec.width / 2 + 0.25)], v,
-        { sway: drivebySway(1, c.speed, false), ownCar: c, words: 'Police! Pull over!' });
+        { sway: drivebySway(1, c.speed, false), ownCar: c, words: v ? 'Police! Pull over!' : 'Police! Drop the weapon!' });
     }
   }
 
@@ -1298,6 +1302,32 @@ export class PoliceChase {
 
   // ---------- arrests on foot ----------
 
+  /** The first officer or car to reach someone on foot tells them to stay where they are. */
+  _stepOrder(v) {
+    const r = this.roam, p = r.player, O = CHASE.order, now = r.time;
+    if (v || p.mode !== 'foot' || p.protected || this.stars > O.stars) { this.orderedAt = null; return; }
+    if (this.orderedAt != null && now - this.orderNear > O.again) this.orderedAt = null; // they got away: told again next time
+    let from = null;
+    for (const o of this.crews?.officers ?? []) if (!o.down && o.visible && o.state === 'engage' && Math.hypot(o.x - p.x, o.z - p.z) < O.near) { from = [o.x, o.y ?? p.y, o.z]; break; }
+    if (!from && r.arrest?.t > 0) {
+      let best = O.near;
+      for (const u of r.systems.police.units) { const c = u.vehicle, d = Math.hypot(c.x - p.x, c.z - p.z); if (u.suspectId === r.playerId && d < best) { best = d; from = [c.x, c.y ?? p.y, c.z]; } }
+    }
+    if (!from) return;
+    this.orderNear = now;
+    if (this.orderedAt == null) { this.orderedAt = now; warnFrom(r, from, 'Police! Stay where you are!'); }
+  }
+
+  /** How long a car has to hold someone before the arrest (wanted.js arrestStep), or none for its own times. */
+  arrestTerms() {
+    const r = this.roam;
+    return r.player.mode === 'foot' && this.stars > 0 && this.stars <= CHASE.order.stars ? CHASE.order : null;
+  }
+
+  /** Has someone on foot who was told to stay had their time? */
+  hadTime() { return this.stars > CHASE.order.stars || (this.orderedAt != null && this.roam.time - this.orderedAt >= CHASE.order.after); }
+
+
   _stepFootArrest(dt, v, speed) {
     const r = this.roam;
     const p = r.player;
@@ -1310,7 +1340,7 @@ export class PoliceChase {
     }
     this.footArrest = holding ? this.footArrest + dt : 0;
     this.tackle = tackling ? this.tackle + dt : 0;
-    if (this.footArrest >= CHASE.footArrestHold || this.tackle >= CHASE.tackleHold) {
+    if ((this.footArrest >= CHASE.footArrestHold || this.tackle >= CHASE.tackleHold) && this.hadTime()) {
       this.footArrest = this.tackle = 0;
       r.bust();
     }

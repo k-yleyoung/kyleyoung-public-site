@@ -319,3 +319,44 @@ test('anyone else with a gun follows the same rules', () => {
   assert.ok(fired.length && fired[0] > SQUAD[2].wait + FIRE.shout - 0.1, `behind the player: first at ${fired[0]?.toFixed(2)} s`);
   assert.equal(HIDE.near < HIDE.far, true);
 });
+
+/** A chase with only what an arrest on foot needs: officers and cars where the test puts them. */
+function footArrest(stars) {
+  const said = [], officers = [], units = [], r = { time: 10, playerId: 'p1', busted: 0, arrest: { t: 0 }, player: { mode: 'foot', x: 0, y: 0, z: 0 }, systems: { police: { units } }, hud: { showNotice: (t) => said.push(t) }, bust() { this.busted ||= this.time; } };
+  const c = Object.assign(Object.create(PoliceChase.prototype), { roam: r, footArrest: 0, tackle: 0, orderedAt: null });
+  Object.defineProperty(c, 'crews', { value: { officers } });
+  Object.defineProperty(c, 'stars', { value: stars });
+  const run = (s, speed = 0) => { for (let k = 0; k < s * 60 && !r.busted; k++) { r.time += 1 / 60; c._stepOrder(null); c._stepFootArrest(1 / 60, null, speed); } };
+  return { c, r, said, officers, units, run };
+}
+
+test('at one star the police say so first, and leave time to run or give up', () => {
+  const g = footArrest(1), o = { id: 'a', x: 1, y: 0, z: 0, visible: true, down: false, state: 'engage', role: 'arrest', reach: 1.3 };
+  g.officers.push(o);
+  g.run(3.8);
+  assert.deepEqual(g.said, ['Police! Stay where you are!']);
+  assert.equal(g.r.busted, 0, 'an officer right beside them still waits');
+  g.run(1);
+  assert.ok(g.r.busted - g.c.orderedAt >= CHASE.order.after, 'standing still is giving up');
+  // Told once while they stay near; again only after getting away.
+  const h = footArrest(1);
+  h.officers.push({ ...o, role: 'cover', x: 9 });
+  h.run(20);
+  assert.equal(h.said.length, 1);
+  h.officers.length = 0; h.run(CHASE.order.again + 1);
+  h.officers.push({ ...o, role: 'cover', x: 9 }); h.run(1);
+  assert.equal(h.said.length, 2);
+});
+
+test('a car alone tells them too and takes longer than at three stars', () => {
+  const g = footArrest(1);
+  g.units.push({ suspectId: 'p1', vehicle: { x: 9, y: 0, z: 0 } });
+  g.r.arrest.t = 0.1;
+  g.run(0.1);
+  assert.equal(g.said.length, 1);
+  assert.ok(g.c.arrestTerms().need >= CHASE.order.after);
+  const hard = footArrest(3);
+  hard.units.push(...g.units); hard.r.arrest.t = 0.1; hard.run(1);
+  assert.equal(hard.c.arrestTerms(), null);
+  assert.equal(hard.said.length, 0);
+});

@@ -213,3 +213,9 @@ test('blocking walks, faces the opponent and turns a jump into a roll, like aimi
   roam.fightFace = null;
   assert.equal(footInput(roam, { run: true }, [0, 1]).face, null);
 });
+
+test('someone staring at an accident has not noticed the player; someone wary of the player has', () => {
+  const at = { z: -1, heading: 0, state: 'stand', _react: 3, _wary: false, _confront: false };
+  assert.ok(ring({ people: [at] }).brawl.canTakeDown(), 'their back is open');
+  for (const seen of [{ _wary: true }, { _confront: true }, { _react: 1 }, { state: 'flee' }]) assert.ok(!ring({ people: [{ ...at, ...seen }] }).brawl.canTakeDown(), JSON.stringify(seen));
+});

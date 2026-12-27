@@ -38,6 +38,8 @@ export const POLICE = Object.freeze({
   sight: 120,
   offRoad: 40, // leave the road this close to the suspect
   stopFrom: 4, // stop this far from the suspect
+  footFrom: 9, // ...and this far from one on foot: a car length to spare, also on wet grass
+  footDecel: 2.6, // m/s2: how gently a unit closes on someone on foot in sight
   arrestRange: 6,
   arrestStill: 2,
   arrestWalk: 16,
@@ -799,7 +801,7 @@ export class Police {
   _tracker(id) {
     let track = this._track.get(id);
     if (!track) {
-      track = { x: null, z: null, moved: 0, spawnIn: 0, arrestIn: 0, arrest: newArrest(), lastKnown: null,
+      track = { x: null, z: null, moved: 0, walker: false, spawnIn: 0, arrestIn: 0, arrest: newArrest(), lastKnown: null,
         lastHeading: null, observed: false, sweep: null };
       this._track.set(id, track);
     }
@@ -1163,12 +1165,15 @@ export class Police {
         const goal = seenNow && suspect && this.tactics?.goal ? this.tactics.goal(u, suspect, this) : null;
         const [x, z] = goal ?? t.lastKnown;
         const d = hypot(x - v.x, z - v.z);
-        const k = Math.min(1, (goal ? 1 : POLICE.stopFrom) / Math.max(d, 1e-6));
+        if (seenNow) t.walker = !!suspect && !suspect.inVehicle && !suspect.call; // as last seen
+        const walker = !goal && !!t.walker;
+        const k = Math.min(1, (goal ? 1 : walker ? POLICE.footFrom : POLICE.stopFrom) / Math.max(d, 1e-6));
         const stop = [x + (v.x - x) * k, z + (v.z - z) * k];
         searching = !seenNow && (t.observed || d < POLICE.offRoad);
         if (suspect?.call) searching = false; // a call is a place to go to and wait at
         if (searching) cap = POLICE.searchSpeed;
         else if (u.cap && suspect && !suspect.inVehicle && !suspect.call) cap = Math.min(cap, 17); // a suspect on foot
+        if (walker) cap = Math.min(cap, 1.5 + Math.sqrt(2 * POLICE.footDecel * Math.max(0, d - POLICE.footFrom)));
         if (searching && t.observed && (u.sweep || d <= POLICE.searchArrival)) {
           this._sweepRoads(u, t);
         } else if (d < POLICE.offRoad && clearLine(this.world, v.x, v.z, x, z)) {

@@ -1189,7 +1189,7 @@ export class Roam {
     const atIncident = this.heatIncidentInterior !== null && this.inside?.b.id === this.heatIncidentInterior;
     const dispatching = !this.hadPoliceContact && mine.some(u => u.state === 'chase' && activePolice(u));
     if (!atIncident) heatStep(this.heatState, dt, { seen: this.seenByPolice, dispatching });
-    if (this.heatState.level > 0 && cmb.arrestStep(this.arrest, { units: mine, me, world, dt })) this.bust();
+    if (this.heatState.level > 0 && cmb.arrestStep(this.arrest, { units: mine, me, world, dt, ...this.chase?.arrestTerms() })) this.bust();
     if (this.heatState.level === 0) {
       cmb.clearArrest(this.arrest);
       this.heatIncidentInterior = null;

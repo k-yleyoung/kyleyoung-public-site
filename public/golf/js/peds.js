@@ -538,6 +538,8 @@ const REACT_COWER = 1;
 const REACT_CALL = 2;
 const REACT_GAWK = 3;
 const REACT_DODGE = 3;
+/** Standing and staring at something that happened, not at an armed or hostile player: their back is open. */
+export const staring = (p) => p.state === STAND && p._react === REACT_GAWK && !p._wary && !p._confront;
 const COWER_RANGE = 12; // gunfire this close makes some people drop and cover instead of running
 const NOTICE_RANGE = 16; // someone on foot with a gun out is noticed this close
 const BACK_AWAY = 9; // ...and walkers this close turn and hurry the other way
