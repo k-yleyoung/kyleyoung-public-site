@@ -76,9 +76,9 @@ export function postsOffStreets(course, before) {
   const to = (x, z, item) => {
     const pole = onPole(item);
     for (const { road, moved, still, old, mapped, box: [a, b, c, d] } of changed) {
-      if (x < a || x > c || z < b || z > d ) continue;
+      if (x < a || x > c || z < b || z > d) continue;
       const now = beside(road.pts, x, z), half = road.width / 2, near = road.kind === 'service' ? ALLEY : pole ? POLE : NEAR;
-      if (!now.on || now.d >= half + (still ? (near === ALLEY || item.survey !== 'street-photos' ? 0 : .9) : pole ? near : .35)) continue;
+      if (!now.on || now.d >= half + (item === NAMES ? .05 : still ? (near === ALLEY || item.survey !== 'street-photos' ? 0 : .9) : pole ? near : .35)) continue;
       const own = moved ? beside(old, x, z).d - mapped : 0; // it keeps its distance from the edge of a street that moved
       const gaps = [Math.max(near, Math.min(USUAL, own)), ...(near < POLE ? [POLE, .7, .5] : []), near, 2, 2.6];
       for (const [gap, room] of [...gaps.map((gap) => [gap, near - .05]), ...gaps.map((gap) => [gap, .1]), [.15, .1]]) {
@@ -89,9 +89,10 @@ export function postsOffStreets(course, before) {
     return null;
   };
   const POLES = { type: 'pole' };
+  const NAMES = { type: 'street-name' }; // read off a photo: it may stand on a paved corner, at the very edge, but not in the roadway
   if (course.surveyedStreetProps) course.surveyedStreetProps = movePosts(course.surveyedStreetProps, to);
   course.roads = course.roads.map((road) => {
-    if (road.bladePosts?.some((p) => p && to(...p, POLES))) road = { ...road, bladePosts: road.bladePosts.map((p) => (p && to(...p, POLES)) ?? p) }; // the post with the street names
+    if (road.bladePosts?.some((p) => p && to(...p, NAMES))) road = { ...road, bladePosts: road.bladePosts.map((p) => (p && to(...p, NAMES)) ?? p) }; // the post with the street names
     if (!road.utilityPoles?.some(([x, z]) => to(x, z, POLES))) return road;
     return { ...road, utilityPoles: road.utilityPoles.map(([x, z, ...detail]) => [...(to(x, z, POLES) ?? [x, z]), ...detail]) };
   });
