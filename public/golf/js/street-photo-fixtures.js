@@ -115,17 +115,17 @@ export function photoFixtures() {
 export function photoYards() {
   const yards = new Map();
   const add = (id, feature) => { if (!yards.has(id)) yards.set(id, []); yards.get(id).push(feature); };
-  for (const [id, photo, finish, colour, height, x0, z0, x1, z1] of PHOTO_FENCES) {
+  for (const [id, photo, finish, colour, height, x0, z0, x1, z1, lot] of PHOTO_FENCES) {
     add(id, { kind: 'board-fence', path: [[x0, z0], [x1, z1]], height, colour, photo, source: PHOTO_SOURCE,
-      ...(FINISH[finish] && { finish: FINISH[finish] }) });
+      ...(FINISH[finish] && { finish: FINISH[finish] }), ...(lot && { lot: true }) }); // lot: paving-clear.js leaves the yard's paving under it
   }
-  for (const [id, photo, material, colour, height, x0, z0, x1, z1] of PHOTO_WALLS) {
+  for (const [id, photo, material, colour, height, x0, z0, x1, z1, lot] of PHOTO_WALLS) {
     // In lengths of about 3 m, so the top steps down a slope with the ground.
     const l = Math.hypot(x1 - x0, z1 - z0), nx = (z0 - z1) / l * WALL / 2, nz = (x1 - x0) / l * WALL / 2, n = Math.ceil(l / 3.2);
     const on = (t, s) => [x0 + (x1 - x0) * t + nx * s, z0 + (z1 - z0) * t + nz * s];
     for (let i = 0; i < n; i++) {
       add(id, { kind: 'site-wall', poly: [on(i / n, 1), on((i + 1) / n, 1), on((i + 1) / n, -1), on(i / n, -1)],
-        height, material, colour, photo, nearOnly: true, source: PHOTO_SOURCE });
+        height, material, colour, photo, nearOnly: true, source: PHOTO_SOURCE, ...(lot && { lot: true }) });
     }
   }
   for (const [id, photo, kind, x, z, side, w, d, h, colour, material] of PHOTO_YARD) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PARTICLE_LIGHT_GLSL } from './particle-light.js';
 
 // A local sky never writes into the shared clock, wind or traffic simulation.
 export const SKY_OPTIONS = {
@@ -52,15 +53,17 @@ export function weatherParticles(r, funnel) {
     'position',
     new THREE.Float32BufferAttribute(Float32Array.from({ length: count * 3 }, rnd), 3)
   );
+  const sky = r.view?.textures?.weatherUniforms, lit = sky?.uStreetNight && sky.uNight ? sky : null;
   const material = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    defines: funnel ? { FUNNEL: 1 } : {},
-    uniforms: { clock: { value: 0 }, scale: { value: 1 } },
+    defines: { ...(funnel && { FUNNEL: 1 }), ...(lit && { WEATHER_LIGHTING: 1 }) },
+    uniforms: { ...lit, clock: { value: 0 }, scale: { value: 1 } },
     vertexShader: `
       uniform float clock,scale;
       varying float alpha;
       varying vec3 tint;
+      ${PARTICLE_LIGHT_GLSL}
       void main(){
         vec3 s=position;
         #ifdef FUNNEL
@@ -73,6 +76,7 @@ export function weatherParticles(r, funnel) {
           alpha=(.21+.13*s.z)*(1.-smoothstep(.85,1.,h))*smoothstep(.0,.045,h);
           tint=mix(vec3(.19,.142,.11),vec3(.082,.095,.112),smoothstep(0.,.18,h))*(.70+.41*cos(phase)+.45*s.z);
           float size=5.+h*16.;
+          tint*=particleLight(vec3(modelMatrix*vec4(center,1.)));
         #else
           vec3 field=vec3(34.,20.,34.);
           vec3 wind=vec3(clock*1.2+sin(s.z*30.+clock)*.65,-clock*(1.+floor(2.6*s.z)),clock*.38);
@@ -82,6 +86,7 @@ export function weatherParticles(r, funnel) {
           alpha=(1.-smoothstep(9.,16.,d))*(1.-smoothstep(7.,10.,abs(local.y)))*smoothstep(.55,2.,d)*.94;
           tint=vec3(.92,.95,1.);
           float size=.018+.042*s.x;
+          tint*=particleLight(cameraPosition+local);
         #endif
         gl_Position=projectionMatrix*eye;
         gl_PointSize=clamp(size*scale/max(.4,-eye.z),1.,128.);

@@ -4,6 +4,7 @@ import { NetLink, WORLD_STATUS } from './city-link.js';
 import { startCloud } from './cloud-save.js';
 import { WORLD_MODULES, CITY_MODULES } from './module-graph.js';
 import { downloading, warmAudio } from './audio-warmup.js';
+import { ModuleWatch, ModulesLost, notDelivered, onTrouble, startedWell, startOver } from './steady-load.js';
 
 const gate = document.getElementById('loading');
 const label = document.getElementById('loading-text');
@@ -20,6 +21,10 @@ let graphicsLost = false;
 let graphicsGone = false; // lost for longer than a phone needs to give it back
 let goneTimer = null;
 let stage = 'Loading the city map…';
+let startingOver = false;
+const modules = new ModuleWatch();
+const asksAgain = () => { stage = 'Part of the game did not arrive. Asking for it again…'; showStatus(); };
+onTrouble(asksAgain);
 const link = new NetLink(null, { url: roomUrl(), RoomSession, keyStore, onStatus: showStatus });
 
 function showStatus() {
@@ -59,24 +64,29 @@ function progress(fraction) {
 
 // Keep every map and renderer request behind admission. Read the surveys
 // without waiting for Three and the city geometry modules to arrive.
-async function prepareWorld(dataUrl) {
-  const [files, { assembleWithPauses }] = await Promise.all([
-    Promise.all([import('./map-files.js'), import('./config.js')]).then(async ([{ readMapFiles, pictureFiles }, { usesPhoneMap }]) => {
-      const read = await readMapFiles(dataUrl, fraction => progress(0.4 * fraction), undefined, undefined, { phone: usesPhoneMap() });
-      for (const [file, as] of pictureFiles(read)) {
-        document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as, crossOrigin: 'anonymous', href: dataUrl + file }));
-      }
-      // The requests only leave the page between tasks, and assembling the map is long work.
-      await new Promise(resolve => setTimeout(resolve, 60));
-      return read;
-    }),
-    import('./world.js'),
-  ]);
+async function readMap(dataUrl) {
+  const [{ readMapFiles, pictureFiles }, { usesPhoneMap }] = await Promise.all([bring(import('./map-files.js')), bring(import('./config.js'))]);
+  const read = await readMapFiles(dataUrl, fraction => progress(0.4 * fraction), undefined, undefined, { phone: usesPhoneMap() });
+  if (startingOver) return read;
+  for (const [file, as] of pictureFiles(read)) {
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as, crossOrigin: 'anonymous', href: dataUrl + file }));
+  }
+  // The requests only leave the page between tasks, and assembling the map is long work.
+  await new Promise(resolve => setTimeout(resolve, 60));
+  return read;
+}
+
+async function assembleWorld(reading) {
+  const [files, { assembleWithPauses }] = await Promise.all([reading, bring(import('./world.js'))]);
+  if (startingOver) return new Promise(() => {}); // the next page puts it together
   performance.mark('cta:map-files');
   const world = await assembleWithPauses(files);
   performance.mark('cta:world-assembled');
   return world;
 }
+
+/** An import whose error says whether files are missing or wrong: only missing ones are worth another start. */
+const bring = asked => asked.catch(err => { throw modules.lost().length || notDelivered(err) ? new ModulesLost(err) : err; });
 
 // Ask for every start-up module at once instead of finding them 23 imports deep, one level per round trip: the world's
 // first, the city's once those are in, so they do not queue behind the city's 460 on a six-connection HTTP/1.1 link.
@@ -84,12 +94,16 @@ function preloadModules(names) {
   for (const name of names) {
     let href;
     try { href = import.meta.resolve ? import.meta.resolve(name) : name.startsWith('.') && new URL(name, import.meta.url).href; } catch { href = null; }
-    if (href) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href }));
+    if (!href) continue;
+    const link = Object.assign(document.createElement('link'), { rel: 'modulepreload', href });
+    modules.add(link);
+    document.head.append(link);
   }
 }
 
 async function prepare() {
   preparing = true;
+  let reading = null;
   try {
     const dataUrl = document.querySelector('meta[name="golf-data"]')?.content ?? '/golf/data2/';
     preloadModules(WORLD_MODULES);
@@ -99,13 +113,14 @@ async function prepare() {
       Promise.all([import('./veg-trees.js'), import('./config.js')])
         .then(([{ speciesKit }, { QUALITY, graphicsQuality }]) => speciesKit((QUALITY[graphicsQuality()].terrainDetail ?? 1) < 1))
         .catch(() => {}); // createWorldView asks again
-      return import('./city.js');
+      return bring(import('./city.js'));
     });
-    const worldReady = prepareWorld(dataUrl);
+    reading = readMap(dataUrl);
+    const worldReady = assembleWorld(reading);
     // A first visit waits here for its downloads: make the page's first AudioContext (audio-warmup.js) once the map
     // requests are out, rather than while the shader programs link.
-    if (downloading(import.meta.url)) import('./map-files.js').then(() => setTimeout(warmAudio, 0));
-    const [world, { startGame }] = await Promise.all([worldReady, city]);
+    if (downloading(import.meta.url)) import('./map-files.js').then(() => setTimeout(warmAudio, 0), () => {});
+    const [world, { startGame }] = await Promise.race([Promise.all([worldReady, city]), modules.silence(city)]);
     await startGame(link, {
       world, dataUrl, onProgress: progress,
       onStage(text) { stage = text; showStatus(); },
@@ -118,10 +133,16 @@ async function prepare() {
       },
     });
     ready = true;
+    startedWell();
     showStatus();
     startCloud(); // the online save (cloud-save.js): uploads progress under this browser's private key
   } catch (err) {
     console.error(err);
+    if (err instanceof ModulesLost) {
+      startingOver = true;
+      asksAgain();
+      if (await startOver(modules, reading)) return;
+    }
     link.stop();
     gate.hidden = false;
     gate.dataset.phase = 'connection';
@@ -134,7 +155,7 @@ async function prepare() {
 }
 
 retry.onclick = () => {
-  if (link.stopped || graphicsLost) location.reload();
+  if (link.stopped || graphicsLost) { startedWell(); location.reload(); }
   else link.start();
 };
 if (typeof WebGL2RenderingContext === 'undefined') {

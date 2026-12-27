@@ -231,6 +231,7 @@ export class LakeTrip {
     outboard.rotation.y=-b.turn*.42;
     this.marks.update(b.next,t);
     this.wake.update(b,t,level);
+    r.waterFx?.boat(b,t,level);
     r.game.sound?.boat?.(r.paused||r.hud.overlayOpen?null:b,r); // the outboard, and the shore around it (audio.js)
     const a=b.heading+this.orbit,d=this.far?11:7.1;
     camera.position.set(b.x-d*Math.sin(a),level+(this.far?6:3.38),b.z+d*Math.cos(a));
@@ -251,6 +252,7 @@ export class LakeTrip {
     const away=!!(r.paused||r.hud.overlayOpen);
     this.display.frame.style.visibility=away?'hidden':'';
     if(!away) this.display.update(b,t);
+    r.awayEffects?.(scene);
     drawFrame(r.renderer,r.lighting,scene,camera,r.visibleWeather,r.weatherFrame.graphicsRung); // linear-frame.js
   }
 }

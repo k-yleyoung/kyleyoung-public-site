@@ -154,17 +154,14 @@ class Voices {
 }
 
 export class AirTrafficView {
-  constructor(scene, sound = null) {
+  constructor(scene, sound = null, town = null) {
     this.scene = scene;
     this.group = new THREE.Group();
     this.group.name = 'Air traffic';
     scene.add(this.group);
     this.slots = new Map();
-    this.smoke = new FlightFx(scene, null);
-    this.smoke.points.name = 'air traffic smoke';
+    this.smoke = new FlightFx(scene, null, town);
     this.voices = new Voices(sound);
-    this.flame = new THREE.ConeGeometry(0.5, 2.6, 7).rotateX(Math.PI / 2).translate(0, 0, 1.3);
-    this.flameMat = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
     this.chuteGeo = new THREE.SphereGeometry(3.2, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2);
     this.chuteMat = new THREE.MeshLambertMaterial({ color: 0xd9692e, side: THREE.DoubleSide });
     this.bodyGeo = new THREE.CapsuleGeometry(0.24, 1.1, 3, 6);
@@ -251,18 +248,13 @@ export class AirTrafficView {
             -sx * 4 + (Math.random() - 0.5) * 2, 1.2, -sz * 4 + (Math.random() - 0.5) * 2, p.fire ? 7 : 5, 2 + scale * 2, (p.fire ? 16 : 10) * scale + 4, 0.55 * p.smoke + 0.15, 0, p.fire ? 1 : 0.6);
         }
       }
-      if (p.fire && !s.fire) {
-        s.fire = new THREE.Mesh(this.flame, this.flameMat);
-        s.fire.position.set(0, 1.2, p.span * 0.12);
-        s.root.add(s.fire);
+      if (p.fire && k === 1 && d < 2500) for (s.lick = Math.min(3, (s.lick ?? 0) + dt * 30); s.lick >= 1; s.lick -= 1) {
+        const sx = Math.sin(p.heading), sz = -Math.cos(p.heading), back = p.span * (0.05 + 0.2 * Math.random()) * scale, size = p.span / 12 * scale;
+        this.smoke.flame(p.x - sx * back, p.y + 1.2 * scale, p.z - sz * back, sx * p.speed * 0.8, (p.vy ?? 0) * 0.8 + 0.6, sz * p.speed * 0.8, size);
       }
-      if (s.fire) s.fire.scale.setScalar((p.span / 12) * (0.8 + 0.4 * Math.sin(this.time * 31 + p.id)));
     }
     for (const [id, s] of this.slots) if (s.seen !== frame) this.drop(id, s);
     this.drawChutes(traffic.chutes);
-    this.smoke.uniforms.uLight.value = light;
-    this.smoke.uniforms.uViewport.value = env.viewport ?? 800;
-    this.smoke.step(Math.min(dt, 0.1));
     this.voices.update(live, cam, this.camVel);
   }
   /** A soft shadow under traffic near the ground, close enough to see. */
@@ -298,7 +290,6 @@ export class AirTrafficView {
   }
   drop(id, s) {
     this.group.remove(s.root);
-    if (s.fire) s.root.remove(s.fire); // its flame belongs to all of them
     disposeAircraft(s.root);
     if (s.shade) { this.group.remove(s.shade); s.shade.material.dispose(); }
     if (s.trail) { this.group.remove(s.trail.mesh); s.trail.mesh.geometry.dispose(); }

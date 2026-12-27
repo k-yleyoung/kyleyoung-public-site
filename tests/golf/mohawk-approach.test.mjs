@@ -54,8 +54,6 @@ test('a falling pole at the Mohawk junction keeps all three spans attached to th
   assert.deepEqual(ends.map(p=>p.x).sort((a,b)=>a-b),[-152.2,-119.45,-63.5]);
   mesh.geometry.dispose();
   mesh.material.dispose();
-  view.waterMesh.geometry.dispose();
-  view.waterMesh.material.dispose();
 });
 
 test('MO 190 lights aim into the road from the grass, with no poles on buildings, walks or trees', () => {

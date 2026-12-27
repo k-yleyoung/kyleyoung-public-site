@@ -203,6 +203,7 @@ export class CockpitView {
     }
     cabin.group.position.copy(this.position);
     cabin.group.quaternion.copy(this.body);
+    telemetry.horizon = world.fog?.color; // what the drops on the windshield gather
     cabin.update(this.vehicle, telemetry);
     foreground.position.copy(camera.position);
     foreground.quaternion.copy(camera.quaternion);

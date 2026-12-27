@@ -50,6 +50,16 @@ test('each kind of row decodes to paving with a finish', () => {
   const lane = decodePaving(`ka2${encodeLine([[0, 0], [20, 0]])} ${encodeLine([[0, 4], [20, 4]])} -`);
   assert.deepEqual([lane.side, area(lane.poly)], [-1, 80]);
   assert.equal(area(stripPolygon([[0, 0], [10, 0]], [2, 2])), 20);
+  const walk = [[0, 0], [10, 0]];
+  assert.ok(Math.abs(area(decodePaving(`sc1${encodeLine(walk)} ${encodeInts([12])}`).poly) - 12) < 1e-9, 'a sidewalk as wide as measured');
+  assert.ok(Math.abs(area(decodePaving(`sc1${encodeLine(walk)}`).poly) - 13.5) < 1e-9, 'or the usual width');
+});
+
+test('a forecourt 23 m wide and a lane 70 m long are drives; nothing much larger is', () => {
+  const stations = (length, width) => pavementStations({ path: [[0, 0], [0, length / 2], [0, length]], widths: [width, width, width], material: 'gravel' }, 1.6).length;
+  assert.ok(stations(40, 22.6) && stations(70, 5) && stations(12, 6));
+  assert.equal(stations(40, 25), 0);
+  assert.equal(stations(90, 5), 0);
 });
 
 test('every row of the table is a sound shape', () => {
@@ -66,10 +76,6 @@ test('traced paving never lies on a building, a road or a surveyed tree', async 
   let points = 0;
   const edge = streetEdge(w.course.roads); // the ground map has cells of a metre: a piece laid along a road's edge touches some of the road's
   const wall = [], road = [], tree = [];
-  // The table was traced before the streets got their surveyed widths: four pieces still reach up to half a metre under one,
-  // where the road covers them. Tracing it again on the new streets takes this allowance out.
-  const UNDER = .5, LEFT = 5;
-  let under = 0;
   // Every piece as the town has it (paving-clear.js cuts the table back from what was built since the tracing), the
   // drives of houses included. A drive's mouth meets the road's edge, often at an angle: its corners may tuck under the
   // road there and nowhere else.
@@ -81,7 +87,7 @@ test('traced paving never lies on a building, a road or a surveyed tree', async 
     for (const [x, z] of within(strip, 1.5, .45)) {
       points++;
       if (w.buildingAt(x, z)) wall.push([x, z]);
-      if (w.surfaceAt(x, z) === SURFACE.ROAD && edge([x, z]) < -.15 && Math.hypot(x - mouth[0], z - mouth[1]) > mouth[2]) { if (edge([x, z]) > -UNDER) under++; else road.push([x, z]); }
+      if (w.surfaceAt(x, z) === SURFACE.ROAD && edge([x, z]) < -.15 && Math.hypot(x - mouth[0], z - mouth[1]) > mouth[2]) road.push([x, z]);
     }
   }
   const boxes = rows.map(row => [Math.min(...row.poly.map(p => p[0])), Math.min(...row.poly.map(p => p[1])), Math.max(...row.poly.map(p => p[0])), Math.max(...row.poly.map(p => p[1]))]);
@@ -90,7 +96,6 @@ test('traced paving never lies on a building, a road or a surveyed tree', async 
     if (rows.some((row, k) => x > boxes[k][0] && x < boxes[k][2] && z > boxes[k][1] && z < boxes[k][3] && inside(x, z, row))) tree.push([x, z]);
   }
   assert.ok(points > 200000, `${points} points`);
-  assert.ok(under <= LEFT, `${under} points just under a road's edge`);
   assert.deepEqual({ wall: wall.slice(0, 5), road: road.slice(0, 5), tree: tree.slice(0, 5) }, { wall: [], road: [], tree: [] }, `${wall.length} on walls, ${road.length} on roads, ${tree.length} trees`);
 });
 
@@ -135,6 +140,30 @@ test('no kerb stands across the mouth of a traced lot', async () => {
   assert.deepEqual(across.slice(0, 4), [], `${across.length} kerbs across lots`);
 });
 
+test('no street has a sidewalk only because the road map says so', async () => {
+  const w = await world(), items = planStreets(w, (x, z) => `${Math.floor(x / 64)},${Math.floor(z / 64)}`), slabs = [...items.values()].flat().filter(item => item.type === 'sidewalk');
+  const tagged = w.course.roads.filter(road => road.bareSides), beside = [];
+  assert.ok(tagged.length > 100, `${tagged.length} streets`);
+  assert.ok(slabs.length > 1500, `the photo surveys keep theirs: ${slabs.length}`);
+  let ground = 0, path = 0;
+  for (const road of tagged) {
+    assert.ok(road.bareSides.every(side => !road.sidewalkSurvey?.[side]), 'a surveyed walk stays');
+    for (const side of road.bareSides) for (let i = 1; i < road.pts.length; i++) {
+      const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i], l = Math.hypot(bx - ax, bz - az), off = (road.width / 2 + 1.05) * (side === 'left' ? -1 : 1);
+      for (let t = 2; t < l - 2; t += 4) {
+        const x = ax + (bx - ax) * t / l - (bz - az) / l * off, z = az + (bz - az) * t / l + (bx - ax) / l * off;
+        ground++;
+        if (w.streetSurfaceAt(x, z) === SURFACE.PATH && !w.course.features.surveyedPavement.some(row => (row.driveable || row.traction) && inside(x, z, row))) path++;
+        beside.push([x, z]);
+      }
+    }
+  }
+  // Drives, front walks, surveyed walks and golf paths still cross the verge.
+  assert.ok(path / ground < .12, `${path} of ${ground} points beside the kerb are still path`);
+  const cells = new Set(beside.map(([x, z]) => `${Math.round(x / 2)},${Math.round(z / 2)}`)), left = slabs.filter(({ x, z }) => cells.has(`${Math.round(x / 2)},${Math.round(z / 2)}`));
+  assert.ok(left.length < 40, `${left.length} slabs left beside the kerb, one at ${left[0]?.x},${left[0]?.z}`);
+});
+
 test('a traced front walk climbs a bank in level concrete steps', () => {
   for (const uphill of [1, -1]) {
     const world = { heightAt: (x, z) => uphill * z * .2 };
@@ -155,7 +184,11 @@ test('a traced front walk climbs a bank in level concrete steps', () => {
 
 test('roof edges scanned as trees are gone, and every tree left keeps its survey id', async () => {
   const w = await world(), gone = new Set(decodeLine(PAVING_TREES).map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`));
-  assert.ok(gone.size > 100 && gone.size < 400, `${gone.size}`);
+  // Why the floor is 40 and no longer 60: this list only holds what no other step takes out. clearRoofReturns
+  // (survey-alignment.js) took over 106 of its 171 trees, the ones enclosed by a wall. A new trace then listed 120, and
+  // the tree survey (FALSE_RETURNS in veg-survey-check.js, 99c56c5f) has since taken out 60 of those itself, 59 as roof
+  // edges and one as an object: looked up one by one. The list shrinks because the town got cleaner, not the check looser.
+  assert.ok(gone.size > 40 && gone.size < 400, `${gone.size}`);
   for (let i = 0; i < w.trees.length; i += 5) assert.ok(!gone.has(`${w.trees[i].toFixed(1)},${w.trees[i + 1].toFixed(1)}`));
   assert.ok(!w.treeSourceIds || w.treeSourceIds.length === w.trees.length / 5);
 });
@@ -184,7 +217,8 @@ test('no drive stops on the verge in front of its road', async () => {
     else if (road) met++;
   }
   assert.deepEqual(short, []);
-  assert.ok(met > 2400, `${met} drives meet a road`);
+  // 2,373 since the photos and the aerial's own width were asked: 65 "drives" were lawn there and about 35 were front walks.
+  assert.ok(met > 2300, `${met} drives meet a road`);
 });
 
 test('seven drives lie where the aerial and their photo show them', async () => {

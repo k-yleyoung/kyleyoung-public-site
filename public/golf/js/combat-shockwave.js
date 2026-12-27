@@ -16,7 +16,7 @@ import { buildingWindows } from './fire-windows.js';
 const PEOPLE_REACH = 10; // m: past this a frag only startles
 const CAR_REACH = 14;
 const WINDOW_REACH = 26;
-const COLUMN_SECONDS = 9;
+const COLUMN_SECONDS = 6;
 
 const finite = (...v) => v.every((n) => typeof n === 'number' && Number.isFinite(n));
 
@@ -172,7 +172,7 @@ export class Shockwave {
 
   /** The column of dark smoke that hangs over the spot: the fire system's plume puffs, fed for a few seconds. */
   smoke(point) {
-    const fx = this.roam.blaze?.fx;
+    const fx = this.roam.blaze?.burn;
     if (typeof fx?.spawnSmoke !== 'function') return false;
     const [x, y, z] = point;
     const t = this.roam.time;
@@ -183,22 +183,22 @@ export class Shockwave {
   }
 
   /** Whether the fire system's plume can carry the column (combat-fx then keeps its own smoke short). */
-  get plume() { return typeof this.roam.blaze?.fx?.spawnSmoke === 'function'; }
+  get plume() { return typeof this.roam.blaze?.burn?.spawnSmoke === 'function'; }
 
   /** Every simulation step: feed the columns, look at one queued building, break panes the wave has reached. */
   step(dt) {
     const r = this.roam, t = r.time;
     if (this.columns.length) {
-      const fx = r.blaze?.fx;
+      const fx = r.blaze?.burn;
       let live = 0;
       for (const c of this.columns) {
         const age = t - c.born;
         if (age > COLUMN_SECONDS || !fx) continue;
         this.columns[live++] = c;
-        c.debt += dt * 3.2 * (1 - age / COLUMN_SECONDS);
+        c.debt += dt * 2.6 * (1 - age / COLUMN_SECONDS);
         while (c.debt >= 1) {
           c.debt -= 1;
-          fx.spawnSmoke(c.x + (Math.random() - 0.5) * 1.5, c.y + 0.8, c.z + (Math.random() - 0.5) * 1.5, 1, 6, t, 20, 0, 2.2, 0, 0.7, true);
+          fx.spawnSmoke(c.x + (Math.random() - 0.5) * 1.5, c.y + 0.8, c.z + (Math.random() - 0.5) * 1.5, 0.8, 4.2, t, 11, 0, 1.4, 0, 0.32);
         }
       }
       this.columns.length = live;

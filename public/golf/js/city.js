@@ -15,6 +15,7 @@ import { createWorldView } from './worldview.js';
 import { SKY } from './terrain.js';
 import { groundProgramBatch, prepareGroundPrograms } from './tiles.js';
 import { latePrograms } from './late-programs.js';
+import { effectAtlas } from './effect-atlas.js';
 import { breather, inPauses } from './breathe.js';
 import { nearby, warmPrograms, warmRest, within } from './program-warmup.js';
 import { warmAudio } from './audio-warmup.js';
@@ -64,6 +65,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
   const params = new URLSearchParams(location.search);
   const tier = graphicsQuality();
   const quality = QUALITY[tier];
+  const atlas = effectAtlas(tier);
   const display = new DisplayQuality(tier, quality.pixelRatio);
 
   let renderer;
@@ -149,6 +151,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     scene.add(...scene.userData.firelights);
     programs = guardPrograms(renderer);
     warmFor(predicted, { x: sx, z: sz, radius: 400 });
+    atlas.prepare(renderer);
     // Open the city once the starting blocks are built. More distant meshes stream during play.
     await view.ready(sx, sz, 250, { farLimit: 350, pictures: false });
     warmFor(predicted, { x: sx, z: sz, radius: 400 });
@@ -294,6 +297,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
           roam.setPixelScale();
         }
       }
+      if (!atlas.made) atlas.draw(renderer, false); // smoke, fire and dust are cut from it: a row a frame, once its program has linked
       const shown = roam.lighting?.presented;
       directFrames?.begin();
       roam.frame(Math.max(0, Math.min(seconds, 0.1)));
@@ -340,7 +344,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // loading screen, then put to first use a slice at a time between frames. A room opened before they have linked
     // keeps the street's last picture up meanwhile (interior-warmup.js show), and program-guard.js stays behind that.
     // The rooms themselves download then too (rooms.js); a door opened earlier fetches them itself.
-    setTimeout(() => Promise.all([import('./interior-warmup.js'), loadRooms()]).then(([{ warmInteriors }]) => {
+    setTimeout(() => loadRooms().then(() => import('./interior-warmup.js')).then(({ warmInteriors }) => {
       roam.interiorWarmup ??= warmInteriors(renderer, roam.interiorScene, camera, roam.interiorPeople, roam.combatFx?.root);
       return roam.interiorWarmup?.ready;
     }).then(() => programs.useInSlices(), () => {}), ROOMS_AFTER_MS);
