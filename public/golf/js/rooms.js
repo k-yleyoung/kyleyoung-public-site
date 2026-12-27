@@ -9,7 +9,7 @@ const early = new Map(); // another player -> their newest message, from before 
 
 export function loadRooms() {
   // The browser never asks again for a module that failed, and no door would open: so each file is fetched first, again if lost.
-  loading ??= Promise.all(typeof document === 'undefined' ? [] : ROOM_MODULES.map(name => steadyFetch(new URL(name, import.meta.url).href)))
+  loading ??= Promise.all(import.meta.url.startsWith('http') ? ROOM_MODULES.map(name => steadyFetch(new URL(name, import.meta.url).href)) : [])
     .then(() => Promise.all([import('./interior-view.js'), import('./interior-fray.js')]))
     .then(([view, fray]) => {
       rooms = { ...view, ...fray };
