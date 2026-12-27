@@ -9,7 +9,7 @@ import { buildingPavements } from './pavement.js';
 const CELL = 24;
 const POSTS = new Set(['pole', 'steel-pole', 'light', 'hydrant', 'stop-fixture', 'mailbox', 'road-sign']);
 const PAVED = new Set(['asphalt', 'concrete', 'gravel', 'park-chips', 'park-rubber']);
-const TRUNK_ROOM = .6, POST_ROOM = .5; // half the side of the square left open round each
+const TRUNK_ROOM = .6, POST_ROOM = .17; // half the side of the square left open round each: concrete runs up to a post (photo 5601)
 const STRIP_ROOM = .45; // from a trunk or post to the edge of a drive or front walk
 const LEAST = { drive: 2.3, walk: .8 }; // narrower than this is no drive, or no walk
 const ASIDE = [.2, -.2, .4, -.4, .6, -.6, .8, -.8, 1, -1, 1.2, -1.2, 1.4, -1.4, 1.6, -1.6]; // a drive with a trunk, post or wall in its way moves this far

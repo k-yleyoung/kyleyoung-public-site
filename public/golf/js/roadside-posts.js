@@ -129,6 +129,19 @@ export function treesOffStreets(world) {
   world.course.steppedTrees = stepped;
 }
 
+/** A corner's surveyed kerb lay on the old edges of its two streets: it moves out with each of them that is wider now. */
+function returnToStreet(curb, streets) {
+  const shift = [0, 0], done = new Set();
+  for (const [x, z] of [curb.path[0], curb.path.at(-1)]) for (const { pts, half, before, box: [x0, z0, x1, z1] } of streets) {
+    if (!before || done.has(pts) || x < x0 || x > x1 || z < z0 || z > z1 || Math.abs(beside(before.old, x, z).d - before.mapped) > .8) continue;
+    const now = beside(pts, x, z), out = half - now.d;
+    if (!now.on || out < .3) continue;
+    done.add(pts);
+    shift[0] += now.nx * out; shift[1] += now.nz * out;
+  }
+  return done.size ? { ...curb, path: curb.path.map(([x, z]) => [x + shift[0], z + shift[1]]) } : curb;
+}
+
 /**
  * Drives, and front walks that ran to the street itself, were measured to its old edge: they go on to the new one. Along
  * the streets that stayed, a drive that ends a step short of the paving is taken up to it as well.
@@ -137,6 +150,7 @@ export function drivesToStreets(course) {
   const streets = streetsNear(course);
   if (!streets.length || !course.buildings) return;
   const edge = streetEdge(course.roads);
+  if (course.surveyedCurbReturns) course.surveyedCurbReturns = course.surveyedCurbReturns.map((curb) => returnToStreet(curb, streets));
   course.buildings = course.buildings.slice();
   turnDrives(course, edge); // the end that meets the street first, for the streets as they lie now
   const reach = (drive, walk = false) => {

@@ -5,6 +5,7 @@ import { buildingPavements, curbRuns, pavementStations } from './pavement.js';
 export { pavementStations } from './pavement.js';
 import { MAT } from './houses.js';
 import { clearVerge } from './street-names.js';
+import { streetEdge } from './drive-direction.js';
 
 const COLORS = Object.fromEntries(Object.entries({
   // Gravel is pale crushed limestone in the 2026 captures (photos 1662, 2744, 2892), close to the concrete.
@@ -65,7 +66,7 @@ function curbSlices(item, near) {
       const z = m.z - z0;
       const away = x * -tz + z * tx;
       const towardsCurb = -away / approach;
-      if (towardsCurb < -2.75 || towardsCurb > 0.9) continue;
+      if (towardsCurb < -2.75 || towardsCurb > Math.max(2.75, item.half * 2)) continue; // a drive may begin anywhere in the roadway
       const from = (x + m.dx * towardsCurb) * tx + (z + m.dz * towardsCurb) * tz;
       const span = m.radius / Math.max(Math.abs(approach), 0.67);
       if (from + span <= 0 || from - span >= length) continue;
@@ -122,6 +123,18 @@ const STEP_RISE = 0.17;
 // How far past the kerb line to look for paving that a car can roll onto, in metres.
 const BEYOND_KERB = 0.4;
 const CELL = 16;
+
+/** The parts of a kerb line that lie beyond the edge of every street: the street's own kerb runs along that edge. */
+function outsideStreet(a, b, inStreet) {
+  const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .25)), at = i => [lerp(a[0], b[0], i / n), lerp(a[1], b[1], i / n)], runs = [];
+  let from = -1;
+  for (let i = 0; i <= n; i++) {
+    const out = i < n && inStreet(at(i + .5)) > BEYOND_KERB;
+    if (out && from < 0) from = i;
+    if (!out && from >= 0) { runs.push([at(from), at(i)]); from = -1; }
+  }
+  return runs;
+}
 
 /**
  * Traced lots and parking lanes (paving-survey.js) meet the street flush: the kerb stops where they begin. A lane
@@ -192,14 +205,19 @@ function openKerbs(course, keyOf, streetItems) {
   }
   const older = (course.features?.surveyedPavement ?? []).filter(row => row.driveable && row.source !== 'paving-survey');
   for (const row of older) put(drives, row.poly, row.poly);
+  const inStreet = streetEdge(course.roads);
   for (const row of kerbed) {
     const { outer, side } = row.lane, inner = row.poly.slice(0, outer.length);
+    // A strip that is deeper in one place than in another is a yard in front of a building, flush with the grass
+    // (photo 726); a parking lane keeps its depth. The ends may be cut slantwise.
+    const depths = outer.slice(1, -1).map(inStreet);
+    if (depths.length > 1 && Math.max(...depths) - Math.min(...depths) > 1.2) continue;
     // Along the outer edge, then across both ends where the lane steps back to the street.
     const lines = [...outer.slice(1).map((b, i) => [outer[i], b, side]),
       [inner[0], outer[0], side], [inner.at(-1), outer.at(-1), -side]];
     for (const [a, b, out] of lines) {
       const open = [...near(lots, a, b, 1).filter(other => other !== row).map(other => other.poly), ...near(drives, a, b, 1)];
-      for (const [from, to] of curbRuns(a, b, BEYOND_KERB * out, open)) {
+      for (const [from, to] of curbRuns(a, b, BEYOND_KERB * out, open).flatMap(([p, q]) => outsideStreet(p, q, inStreet))) {
         const steps = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 4));
         for (let i = 0; i < steps; i++) {
           const p = [lerp(from[0], to[0], i / steps), lerp(from[1], to[1], i / steps)];
