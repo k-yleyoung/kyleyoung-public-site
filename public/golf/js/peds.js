@@ -538,6 +538,8 @@ const REACT_COWER = 1;
 const REACT_CALL = 2;
 const REACT_GAWK = 3;
 const REACT_DODGE = 3;
+/** `leads` entry of people with a part in a street event: they do as their cue says (place). */
+const ON_CUE = { move: (peds, p, h) => peds._follow(p, h) };
 /** Standing and staring at something that happened, not at an armed or hostile player: their back is open. */
 export const staring = (p) => p.state === STAND && p._react === REACT_GAWK && !p._wary && !p._confront;
 const COWER_RANGE = 12; // gunfire this close makes some people drop and cover instead of running
@@ -576,7 +578,7 @@ function pedRecord(id, x, y, z, look, shopping) {
     glance: 0, greeting: 0, _friend: 0, _file: 0, _cool: 0, _interest: 0, _visitor: null, _wave: false,
     _react: 0, _aimed: 0, _wary: false, _reported: false, _callFor: undefined, _called: false, _victim: undefined, _confront: false,
     _crime: undefined, _visit: null, _visitIn: 4 + id % 9, _seat: null, _inside: false, _heard: 0,
-    _limp: 0, _cruise: undefined, _outings: 0, _overtime: undefined, _sawBody: undefined, _display: undefined, remembers: undefined, memorySeconds: undefined,
+    _cue: null, _asIs: false, _limp: 0, _cruise: undefined, _outings: 0, _overtime: undefined, _sawBody: undefined, _display: undefined, remembers: undefined, memorySeconds: undefined,
   };
 }
 settleShape(pedRecord(0, 0, 0, 0, null, false), ['id', '_w', '_dir', '_why', '_bias', '_pending', '_friend', '_react', '_outings']);
@@ -666,7 +668,7 @@ function loudness(v) {
 // Preserve the four compact palette fields across different client versions.
 // A stable silhouette follows the same person across a host transfer.
 export function pedestrianLook(ped) {
-  if (!ped.look || !Number.isInteger(ped.id)) return ped.look;
+  if (!ped.look || !Number.isInteger(ped.id) || ped._asIs) return ped.look;
   const cut = (ped.id * 3 + ped.look[1]) % HAIRCUTS.length;
   const hair = cut * HAIR_COLOURS.length + ped.look[3] % HAIR_COLOURS.length;
   if (!ped._display || ped._display[3] !== hair) ped._display = [...ped.look.slice(0, 3), hair];
@@ -688,6 +690,7 @@ function pedestrianPose(ped) {
     if (react === REACT_COWER) return 'cower';
     if (react === REACT_CALL) return 'phone-call';
   }
+  if (ped._cue?.anim && ped.state !== DOWN && ped._why !== WHY_STAGGER) return ped._cue.anim;
   if (ped.state === STAND && ped._seat) return ped._seat;
   if (ped.state === STAND && ped._why === WHY_CHAT) return 'chat';
   if (ped.state === STAND && ped._why === WHY_BROWSE) return 'browse';
@@ -766,7 +769,7 @@ export class Peds {
    *   randomness (required: share a seeded one to make the crowd repeatable)
    */
   constructor(walkways, world, { rng, max = 30, streetLife = false } = {}) {
-    this.leads = new Map(); // people somebody else walks: id -> {move(peds, person, seconds)} (combat-foes.js)
+    this.leads = new Map(); // people somebody else walks: id -> {move(peds, person, seconds)} (combat-foes.js, ON_CUE)
     if (typeof rng !== 'function') throw new TypeError('Peds needs an rng function');
     this.world = world;
     this.rng = rng;
@@ -1438,6 +1441,79 @@ export class Peds {
     p._lat = p._latT = p._dir * KEEP_RIGHT;
   }
 
+  /**
+   * Somebody with a part in a street event (street-events-view.js), at a clear spot. Until they are let go
+   * (`_cue` null again) they do as their cue says instead of living their own day; hurt, they react like anyone.
+   * Host only. @returns {object|null} the person; set `_cue` to {do: 'stand'|'go'|'flee', x, z, pace, anim, there}
+   */
+  place(x, z, { look, heading = 0 } = {}) {
+    if (!finite(x) || !finite(z) || (this.world && (!this.world.inBounds(x, z) || this._blocked(x, z)))) return null;
+    const p = this._makePed(this._id++, x, z, look?.slice() ?? LOOK_SIZES.map((n) => Math.floor(this.rng() * n)));
+    p.heading = wrap(heading);
+    p.state = STAND;
+    p._asIs = !!look;
+    p.robbed = true; // not somebody to hold up as well
+    p._cue = { do: 'stand', x, z, pace: 0, anim: null, there: false };
+    this.leads.set(p.id, ON_CUE);
+    this.peds.push(p);
+    return p;
+  }
+
+  /** Back to an ordinary day (peds.js picks the nearest walkway), or running from (x, z). */
+  letGo(p, from = null) {
+    if (!p?._cue) return;
+    p._cue = null;
+    this.leads.delete(p.id);
+    p.robbed = false;
+    p._reported = true; // nobody phones the police about a part they played
+    if (p.state === DOWN || p.state === GONE) return;
+    this._rejoin(p, false);
+    if (from) this._startFlee(p, from.x, from.z);
+  }
+
+  /** Somebody on cue comes off a motorcycle at (vx, vy, vz) m/s: they tumble along and are up `seconds` after they lie still. */
+  toss(p, [vx, vy, vz], seconds) {
+    this.hit(p.id, { force: 0.4 });
+    if (p.state !== DOWN) return;
+    this._launch(p, vx, vy, vz);
+    p.downFor = seconds;
+  }
+
+  /** ...and gets on again: nobody on the street any more. */
+  mount(p) {
+    this.leads.delete(p.id);
+    p._cue = null;
+    p.speed = 0;
+    p.state = GONE;
+  }
+
+  /** The sidewalk near (x, z): {x, z, tx, tz} with the way it runs, or null (none within 14 m, or a crossing). */
+  sidewalk(x, z) {
+    const f = this._nearest(x, z);
+    if (!f || f.d > 14 || this._ww[f.w]?.crossing || this._blocked(f.x, f.z) || this._onStreet(f.x, f.z)) return null;
+    const l = hypot(f.tx, f.tz) || 1;
+    return { x: f.x, z: f.z, tx: f.tx / l, tz: f.tz / l };
+  }
+
+  /** One step of somebody on cue: stand facing (x, z), go to it, or keep away from it. */
+  _follow(p, h) {
+    const cue = p._cue, dx = cue.x - p.x, dz = cue.z - p.z, d = hypot(dx, dz), toward = d > 0.05 ? Math.atan2(dx, -dz) : p.heading;
+    cue.there = cue.do === 'go' && d < 0.7;
+    if (cue.do === 'stand' || cue.there) {
+      p.state = STAND;
+      p._why = WHY_NONE;
+      p.speed = 0;
+      if (cue.do === 'stand') p.heading = wrap(p.heading + clamp(wrap(toward - p.heading), -FLEE_TURN * h, FLEE_TURN * h));
+      return;
+    }
+    const flee = cue.do === 'flee', pace = cue.pace * (1 - (p._limp || 0));
+    p.state = pace > 2.6 ? FLEE : WALK;
+    const moved = flee ? this._steer(p, p.x - dx, p.z - dz, pace, FLEE_TURN, h, p.heading) : this._steer(p, cue.x, cue.z, pace, FLEE_TURN, h, p.heading);
+    p.speed = moved / h;
+    p._stuck = moved < 0.2 * pace * h ? p._stuck + h : 0;
+    if (p._stuck > 0.8) { p._stuck = 0; p._bias = -p._bias; }
+  }
+
   rob(id, player) {
     const ped = this.peds.find((p) => p.id === id);
     if (!canRobPedestrian(player, ped, this.world)) return false;
@@ -1748,7 +1824,6 @@ export class Peds {
       }
       return;
     }
-
     const lead = this.leads.get(p.id);
     if (lead) {
       if (p.state === STAND && p._why === WHY_GETUP && (p._timer -= h) > 0) return;

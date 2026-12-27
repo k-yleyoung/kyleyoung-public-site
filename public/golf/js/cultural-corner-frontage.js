@@ -2,18 +2,19 @@ import * as THREE from 'three';
 import { MAT } from './houses.js';
 
 const rgb = value => new THREE.Color(value).toArray();
-const brick = rgb('#835043');
-const coping = rgb('#bdb3a7');
+const coping = rgb('#e3e0d8');
 const jamb = rgb('#29282b');
 const metal = rgb('#373336');
-const lettering = rgb('#e7cba0');
-const bevel = rgb('#946f4b');
+const paint = rgb('#9b4a40');
+const copper = rgb('#b0714c');
+const lettering = rgb('#dfe1e2');
+const bevel = rgb('#63666c');
 const light = rgb('#f7e7bd');
 const mortarTone = rgb('#70473c');
 
 const north = 1977.36;
 const south = 1990.97;
-const base = 243.83;
+const base = 243.24; // the paint starts at the upper string course
 const top = 245.77;
 const shoulder = 245.07;
 const lowStep = 1980.45;
@@ -29,28 +30,32 @@ function rectangle(buf, z0, z1, low, high, depth, tint, material=MAT.PLAIN) {
 
 function parapet(buf) {
   for (const [left,right,height] of [[north,lowStep,shoulder],[lowStep,highStep,top],[highStep,south,shoulder]]) {
-    rectangle(buf,left,right,base,height,.105,brick,MAT.BRICK);
+    rectangle(buf,left,right,base,height,.105,paint);
     rectangle(buf,left-.022,right+.022,height-.080,height+.009,.171,coping);
     buf.face([at(right+.023,height+.009,.178),at(left-.023,height+.009,.178),
       at(left-.023,height+.009,-.278),at(right+.023,height+.009,-.278)],coping,MAT.STONE);
     buf.face([at(left,base,-.265),at(right,base,-.265),at(right,height,-.265),at(left,height,-.265)],
       mortarTone,MAT.BRICK,[[left,base],[right,base],[right,height],[left,height]]);
+    // The string of white bulbs along the coping.
+    for (let z=left+.18;z<right-.05;z+=.36) rectangle(buf,z-.035,z+.035,height+.009,height+.075,.150,light);
     for (const z of [left,right]) {
-      buf.face([at(z,base,-.267),at(z,base,.171),at(z,height,.171),at(z,height,-.267)],mortarTone,MAT.BRICK,
-        [[0,base],[.43,base],[.43,height],[0,height]]);
+      const outer = z===north||z===south, low = outer?base:shoulder; // the raised middle's sides show above the lower ends
+      if (outer||height===top) buf.face([at(z,low,-.267),at(z,low,outer?.105:.171),at(z,height,outer?.105:.171),at(z,height,-.267)],outer?paint:coping);
     }
   }
 }
 
-function glazing(buf, left,right,low,high,columns,rows,overhead) {
+/** `courses`: the heights of the rails, from the sill up. */
+function glazing(buf, left,right,columns,courses,overhead) {
+  const low=courses[0], high=courses.at(-1);
   rectangle(buf,left-.047,right+.047,low-.059,high+.047,.035,jamb);
-  const width=right-left,height=high-low;
+  const width=right-left;
   const tint=overhead?[0,0,.42]:[0,0,.21];
-  for (let row=0;row<rows;row++) {
-    const y0=low+height*row/rows, y1=low+height*(row+1)/rows;
+  for (let row=0;row+1<courses.length;row++) {
+    const y0=courses[row], y1=courses[row+1];
     for (let col=0;col<columns;col++) {
       const z0=left+width*col/columns, z1=left+width*(col+1)/columns;
-      const panel=overhead&&row===0;
+      const panel=overhead&&(row===0||y1-y0<.3);
       buf.face([at(z1-.039,y0+.040,.051),at(z0+.039,y0+.040,.051),at(z0+.039,y1-.038,.051),at(z1-.039,y1-.038,.051)],
         panel?metal:tint,panel?MAT.PLAIN:MAT.GLASS,[[0,0],[1,0],[1,1],[0,1]]);
     }
@@ -59,10 +64,7 @@ function glazing(buf, left,right,low,high,columns,rows,overhead) {
     const z=left+width*col/columns;
     rectangle(buf,z-.031,z+.031,low,high,.068,col%2?metal:jamb);
   }
-  for (let row=0;row<=rows;row++) {
-    const y=low+height*row/rows;
-    rectangle(buf,left,right,y-.035,y+.035,.071,row===rows?metal:jamb);
-  }
+  for (const y of courses) rectangle(buf,left,right,y-.035,y+.035,.071,y===high?metal:jamb);
 }
 
 const letters={
@@ -91,24 +93,27 @@ function sign(buf) {
       const path=stroke.map(([x,y])=>[start-x*.635,244.285+y*.673]);
       for (let i=1;i<path.length;i++) {
         const a=path[i-1],b=path[i];
-        letteringStroke(buf,a,b,.063,.147,bevel);
-        letteringStroke(buf,[a[0]-.007,a[1]+.005],[b[0]-.007,b[1]+.005],.043,.160,lettering);
+        letteringStroke(buf,a,b,.092,.147,bevel);
+        letteringStroke(buf,[a[0]-.007,a[1]+.005],[b[0]-.007,b[1]+.005],.068,.160,lettering);
       }
     }
     start-=letter===' '?.360:.638;
   }
+  // Copper shades on long black goosenecks (6202, June 2026).
   for (const z of [1981.02,1982.56,1984.10,1985.64,1987.18]) {
-    rectangle(buf,z-.066,z+.066,245.285,245.388,.124,jamb);
-    buf.face([at(z-.04,245.35,.105),at(z+.042,245.35,.105),at(z+.039,245.32,.323),at(z-.043,245.32,.323)],
-      metal,MAT.PLAIN);
-    const caps=Array.from({length:10},(_,i)=>{
-      const a=i*2*Math.PI/10;
-      return [at(z+Math.cos(a)*.112,245.266,.327+Math.sin(a)*.105),
-        at(z+Math.cos(a)*.061,245.354,.320+Math.sin(a)*.058)];
+    rectangle(buf,z-.066,z+.066,245.24,245.40,.124,jamb);
+    const arm=[[.105,245.32],[.27,245.50],[.47,245.52],[.58,245.38]];
+    for (let i=1;i<arm.length;i++) for (const side of [-1,1]) {
+      const [d0,y0]=arm[i-1],[d1,y1]=arm[i], edge=[at(z+side*.016,y0-.018,d0),at(z+side*.016,y1-.018,d1),at(z+side*.016,y1+.018,d1),at(z+side*.016,y0+.018,d0)];
+      buf.face(side>0?edge.reverse():edge,metal,MAT.PLAIN);
+    }
+    const caps=Array.from({length:8},(_,i)=>{
+      const a=i*Math.PI/4;
+      return [at(z+Math.cos(a)*.17,245.13,.58+Math.sin(a)*.17),at(z+Math.cos(a)*.05,245.39,.58+Math.sin(a)*.05)];
     });
     for(let i=0;i<caps.length;i++) {
       const next=caps[(i+1)%caps.length];
-      buf.face([caps[i][0],next[0],next[1],caps[i][1]],metal,MAT.PLAIN);
+      buf.face([caps[i][0],next[0],next[1],caps[i][1]],copper,MAT.PLAIN);
     }
     buf.face(caps.map(r=>r[0]),light,MAT.PLAIN);
   }
@@ -117,7 +122,8 @@ function sign(buf) {
 export function buildCulturalCornerFrontage(buf, _world, item) {
   if (item.type !== 'cultural-corner-frontage') return;
   parapet(buf);
-  glazing(buf,1985.82,1989.43,239.38,243.20,3,6,true);
-  glazing(buf,1979.03,1984.51,239.85,241.79,4,3,false);
+  // Two rows of lights over a dark header, then the glazed overhead leaf.
+  glazing(buf,1985.82,1989.43,3,[239.38,239.98,240.42,240.86,241.30,241.72,241.94,242.54,243.12],true);
+  glazing(buf,1979.03,1984.51,4,[239.85,241.27,241.79],false);
   sign(buf);
 }

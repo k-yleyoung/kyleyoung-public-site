@@ -1321,7 +1321,9 @@ picture(5227, 'Jackson Street', [305.13, 1739.42], [
 
 picture(5247, 'Miller Street', [-548.82, 1090.65], [], [
   // Low cream-sided hall, brown hip roof, maroon shutters.
-  [895, { wall: 'siding', wallColour: '#ebe6d8', roofColour: '#a8937f', trim, shutters: '#7a3a3a' }, null, 5121],
 ]);
+
+// Mown grass where the map has a long hall (5121, 5247 and 5936, June 2026).
+empty(895, 5936, 'mown grass, June 2026', [-504.5, 1126.5]);
 
 export const dec21cRoute5Pass = photoPass({ name: 'Route 5 homes (round five)', homes, light, gone });
