@@ -1,6 +1,8 @@
 // Washington Street, west side of the 500 block, south to north (photos 4814 and 4815, June 2023, projected onto the
 // shop fronts). u runs from the viewer's left (south), y up from the shop floor, in metres. The newspaper seen here in
 // 2023 had moved up the street by October 2025, so its old front keeps the later tenant's name.
+import { coveredBridge } from './locust-murals.js';
+
 const cream = 0xe9e3d2, ink = 0x20252d, white = 0xeeece6, maroon = 0x6d2f35, sage = 0x9aa383, stone = 0xcfc6b2;
 const SERIF = 'Georgia, "Times New Roman", serif';
 
@@ -60,7 +62,7 @@ export function fiveHundred(ctx, f, s, elevation) {
   if (s.front === 'fiveStone') gable(ctx, f, 0.6, L - 0.6);
 }
 
-function fiveCorner(ctx, f) {
+function fiveCorner(ctx, f, s, elevation) {
   const { L, panel, box } = f, M = ctx.mat, H = ctx.top;
   box(0, H - 0.02, L, 0.12, 0.05, 0.3, 0x9b8a78, M.STONE);
   for (const u of [0.55, 2.15, 3.75]) {
@@ -78,6 +80,10 @@ function fiveCorner(ctx, f) {
   panel(0.2, 0, L - 0.4, 2.7, 0.06, 0x2b2f31);
   for (const [u, w] of [[0.3, 1.35], [3.1, 2.4]]) { panel(u, 0, w, 0.55, 0.12, 0x8f8571); sash(ctx, f, u + 0.05, 0.6, w - 0.1, 1.9, 0.1, 0x6f6a5c, [w > 2 ? 2 : 1, 1]); }
   f.door(1.9, 0.02, 1.0, 2.4, 0.1, 0x6f6a5c);
+  // Painted side wall over the park (5448, 6211, May 2026) under a red coping that stands above the roof, and the red strip at the street.
+  const poly = ctx.b.poly, side = elevation(ctx, poly[3], poly[2]), red = 0x9c4038;
+  side.box(0, 8.4, side.L, 0.72, 0.09, 0.34, red, M.BRICK, true); side.box(-0.02, 9.1, side.L + 0.04, 0.12, 0.14, 0.42, 0x7f342f, M.STONE, true); side.panel(29.65, -0.9, 0.6, 9.3, 0.05, red);
+  ctx.signs.push({ corners: side.rect(0.02, -0.05, 29.6, 7.7, 0.045), text: 'Covered bridge', painted: true, mural: true, drawLettering: coveredBridge });
 }
 
 function fiveRed(ctx, f) {

@@ -1,5 +1,6 @@
 import { fitCedarPond } from './cedar-pond.js';
 import { fitLandWater } from './land-water.js';
+import { bankStreets } from './street-bridges.js';
 import { freightIds, freightTrailers } from './edgerton-freight.js';
 // A geographically registered outline drives rendering, surface codes and collision.
 // Restrict the overlay to the assembled atlas. The original and partial game maps
@@ -18,6 +19,7 @@ import { collierGarage } from './paul-photo-homes.js';
 import { thirdStreetGarage } from './east-side-fronts.js';
 import { cityFootprints } from './city-footprints.js';
 import { SURFACE, groundCopy } from './config.js';
+import { eachInside, rowCrossings } from './polygon-rows.js';
 
 function building(row, source) {
   const [key, kind, front, height, ridge, roof, tint, measured, poly, box] = row;
@@ -46,15 +48,16 @@ function building(row, source) {
   return b;
 }
 
-function rasterize(poly, grid, visit, contains) {
+function rasterize(poly, grid, visit) {
   const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);
   const { cell, x0, z0, w, h } = grid;
   const left = Math.max(0, Math.floor((Math.min(...xs) - x0) / cell));
   const top = Math.max(0, Math.floor((Math.min(...zs) - z0) / cell));
   const right = Math.min(w, Math.ceil((Math.max(...xs) - x0) / cell));
   const bottom = Math.min(h, Math.ceil((Math.max(...zs) - z0) / cell));
-  for (let j = top; j < bottom; ++j) for (let i = left; i < right; ++i) {
-    if (contains(x0 + (i + .5) * cell, z0 + (j + .5) * cell, poly)) visit(j * w + i);
+  const crossings = [];
+  for (let j = top; j < bottom; ++j) {
+    eachInside(rowCrossings(poly, z0 + (j + .5) * cell, crossings), x0, cell, left, right, i => visit(j * w + i));
   }
 }
 
@@ -100,6 +103,7 @@ export function alignSurvey(course, land, contains, heights) {
   extendSouthMitchell(course, land, contains, heights);
   fitCedarPond(course, land, contains, heights);
   fitLandWater(course, land, contains, heights);
+  bankStreets(course, heights); // street-bridges.js (roads agent): the ramps of the West Polk bridge
   const byId = new Map(course.buildings.map((b,i) => [b.id,i]));
   const next = [], old = [];
   for (const row of cityFootprints) {
@@ -167,10 +171,10 @@ export function alignSurvey(course, land, contains, heights) {
   // A point vacated by one footprint can belong to another, so repaint last.
   for (const b of old) rasterize(b.poly, course.surface, i => {
     if (land[i] === SURFACE.BUILDING) land[i] = SURFACE.ROUGH;
-  }, contains);
+  });
   for (const b of next) rasterize(b.poly, course.surface, i => {
     if (land[i] === SURFACE.ROUGH || land[i] === SURFACE.PATH) land[i] = SURFACE.BUILDING;
-  }, contains);
+  });
 }
 
 const refreshedLots = new Set([...freightIds, ...edgertonPhotoIds, ...martinHerrimanPhotoIds, ...herrimanBungalowIds,
@@ -219,7 +223,7 @@ export function reconcileSurveyLots(course, grid, land, contains, owned = false)
       if (neighbours.some(b => contains(x,z,b.poly))) return;
       if (!owned && result === land) result = groundCopy(land);
       result[i] = SURFACE.ROUGH;
-    }, contains);
+    });
   }
   // Enclosed buildings the photo passes moved or added; open covers stay walkable.
   for (const b of course.buildings) {
@@ -228,7 +232,7 @@ export function reconcileSurveyLots(course, grid, land, contains, owned = false)
       if (result[i] !== SURFACE.ROUGH && result[i] !== SURFACE.PATH) return;
       if (!owned && result === land) result = groundCopy(land);
       result[i] = SURFACE.BUILDING;
-    }, contains);
+    });
   }
   return result;
 }
@@ -293,7 +297,7 @@ function extendSouthMitchell(course, land, contains, heights) {
   const edge = side => line.map(([x,z]) => [x + side * road.width / 2,z]);
   rasterize([...edge(-1), ...edge(1).reverse()], course.surface, i => {
     if (land[i] === SURFACE.ROUGH || land[i] === SURFACE.PATH) land[i] = SURFACE.ROAD;
-  }, contains);
+  });
   const driveways = [
     [[1357.7,4309],[1360.6,4316],[1366,4320],[1394,4320],[1394,4327],[1365,4326],[1359,4329],[1357,4333]],
     [[1356,4388],[1360,4394],[1367,4396],[1393,4396],[1393,4404],[1363,4402],[1359,4404],[1356,4407]],

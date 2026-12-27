@@ -10,7 +10,7 @@ const plans = [
   [820912169, 'center', 132.77, 2429.04, 8.74, 30.81, 3.62, 5.15, 1359, 1360],
   [703024851, 'south', 132.71, 2448.56, 11.49, 31.16, 3.88, 5.86, 1360, 1361],
   [518291269, 'end', 121.91, 2474.8, 12.67, 20.68, 3.8, 5.74, 1361, 1360],
-  [428917596, 'back', 90.29, 2476.04, 11.35, 30.76, 3.35, 5.12, 1360, 1361],
+  [428917596, 'back', 90.29, 2476.04, 11.35, 30.76, 2.95, 4.7, 5950, 1360, 1361],
 ];
 const profiles = new Map(
   plans.map(([id, key, x, z, width, depth, height, ridge, ...views]) => [
@@ -84,6 +84,8 @@ export function withSouthFronts(course) {
         ...r,
         type: height === ridge ? 'flat' : 'gable',
         eave: height,
+        // The back row stands on ground levelled since the terrain survey: its doors meet the gravel at both ends (5950).
+        ...(s.key === 'back' ? { datum: 233.15 } : {}),
         ridge,
         ridgeDir: s.key === 'dormer' ? r.angle + Math.PI / 2 : r.ridgeDir,
       })),

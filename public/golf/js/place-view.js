@@ -102,6 +102,7 @@ export function* placeSteps(layout, around = {}, legacy = {}) {
   drawFittings(over, overGlow, plan.filter((q) => { const r = rooms[q.room]; return fins[q.room].ceiling !== 'tray' || Math.abs(q.x - r.x) > r.w * 0.26 + q.w / 2 || Math.abs(q.z - r.z) > r.d * 0.26 + q.d / 2; }), H);
   const placed = (q) => ({ ...q, x: q.x * qc - q.z * qs, z: q.x * qs + q.z * qc }), facing = (q) => ({ ...placed(q), fx: q.fx * qc - q.fz * qs, fz: q.fx * qs + q.fz * qc });
   const lights = plan.map(placed), day = panes.map(facing), light = { fill: place.finish.ceiling === 'black' ? 0.4 : 0.57, day: 1 - night };
+  if (dwelling) layout.windows = day; // home-decor.js hangs an owner's pictures beside them
   yield;
   bakeFittings(m, lights, H, day, light);
   yield;

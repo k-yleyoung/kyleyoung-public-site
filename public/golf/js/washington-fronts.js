@@ -354,53 +354,100 @@ function canopy(ctx, kind) {
   }
 }
 
+// H&R Block (1346, Jun 2026): greige siding under a pale shingle gable, six windows stepped up into the east gable, an octagonal
+// cupola with round lights and a vane, and the board on two black posts turned to the traffic on Washington Street.
+const greige = 0xcdc6bb,
+  shingle = 0xa19c93;
 function blockOffice(ctx) {
   const { mat: M, near } = ctx;
   const east = elevation(ctx, [126.68, 2195.21], [126.55, 2182.91]);
   const west = elevation(ctx, [106.95, 2183.13], [107.09, 2195.42]);
-  const { p, L, face, box } = east;
+  const { p, L, face } = east;
+  const over = 0.55,
+    low = 3.6 - (3.6 * over) / (L / 2);
   for (const f of [east, west]) {
-    f.face([f.p(0, 3.6, 0), f.p(f.L, 3.6, 0), f.p(f.L / 2, 7.2, 0)], 0xd6d8d4, M.SIDING, 12, 3.6);
-    for (const [a, b] of [
-      [-0.23, f.L / 2],
-      [f.L / 2, f.L + 0.23],
-    ]) {
-      const y = a < 0 ? 3.47 : 7.2,
-        t = a < 0 ? 7.2 : 3.47;
-      f.face([f.p(a, y - 0.17, 0.27), f.p(b, t - 0.17, 0.27), f.p(b, t, 0.27), f.p(a, y, 0.27)], white);
-    }
+    f.face([f.p(0, 3.6, 0), f.p(f.L, 3.6, 0), f.p(f.L / 2, 7.2, 0)], greige, M.SIDING, 12, 3.6);
+    for (const [a, b, y, t] of [
+      [-over, f.L / 2, low, 7.2],
+      [f.L / 2, f.L + over, 7.2, low],
+    ])
+      f.face([f.p(a, y - 0.2, 0.5), f.p(b, t - 0.2, 0.5), f.p(b, t + 0.02, 0.5), f.p(a, y + 0.02, 0.5)], white);
   }
-  for (const [a, b] of [
-    [-0.23, L / 2],
-    [L / 2, L + 0.23],
-  ]) {
-    const y = a < 0 ? 3.47 : 7.2,
-      t = a < 0 ? 7.2 : 3.47;
-    face([p(a, y, 0.26), p(b, t, 0.26), p(b, t, -19.9), p(a, y, -19.9)], 0x8d8d86, M.SHINGLE, 7, 20);
+  for (const [a, b, y, t] of [
+    [-over, L / 2, low, 7.2],
+    [L / 2, L + over, 7.2, low],
+  ])
+    face([p(a, y, 0.49), p(b, t, 0.49), p(b, t, -20.15), p(a, y, -20.15)], shingle, M.SHINGLE, 7, 20);
+  // Cupola 3 m across at x 119, on the ridge.
+  const ring = (r, y) =>
+    Array.from({ length: 8 }, (_, i) => {
+      const t = ((i + 0.5) * Math.PI) / 4;
+      return p(L / 2 + r * Math.cos(t), y, -7.55 + r * Math.sin(t));
+    });
+  const foot = ring(1.62, 6.2),
+    head = ring(1.62, 8.35),
+    eave = ring(2.05, 8.3),
+    tip = p(L / 2, 9.35, -7.55);
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    face([foot[j], foot[i], head[i], head[j]], greige, M.SIDING, 1.2, 2.1);
+    face([eave[j], eave[i], tip], shingle, M.SHINGLE, 1.6, 2);
   }
-  box(L / 2 - 0.75, 6.69, 1.5, 1.54, -9.1, 1.5, white, M.PLAIN, true);
-  const tip = p(L / 2, 8.94, -9.85);
-  const corners = [
-    p(L / 2 - 0.94, 8.23, -8.91),
-    p(L / 2 + 0.94, 8.23, -8.91),
-    p(L / 2 + 0.94, 8.23, -10.79),
-    p(L / 2 - 0.94, 8.23, -10.79),
-  ];
-  corners.forEach((a, i) => face([a, corners[(i + 1) % 4], tip], steel));
   if (!near) return;
-  east.window(L / 2 - 0.53, 7.24, 1.06, 0.95, -9.07, white, 2, 2);
-  for (let i = 0; i < 5; i++) east.window(1.11 + i * 2.21, 0.45, 1.31, 2.39, 0.09, white, 3, 5, 0.28);
-  east.window(L / 2 - 0.56, 4.38, 1.12, 1.2, 0.08, white, 3, 3, 0.35);
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8,
+      t = ((i + 1) * Math.PI) / 4;
+    face([eave[i], eave[j], head[j], head[i]], white);
+    // A round light with its white rim on each face, standing just off the siding.
+    const disc = (r, out) =>
+      Array.from({ length: 10 }, (_, k) => {
+        const q = (k * Math.PI) / 5,
+          s = r * Math.cos(q),
+          m = 1.5 + out;
+        return p(L / 2 + m * Math.cos(t) - s * Math.sin(t), 7.8 + r * Math.sin(q), -7.55 + m * Math.sin(t) + s * Math.cos(t));
+      });
+    const fan = (v, c, m) => {
+      for (let k = 1; k < 9; k++) face([v[0], v[k], v[k + 1]], c, m);
+    };
+    fan(disc(0.36, 0.03), white, M.PLAIN);
+    fan(disc(0.27, 0.05), [0.1, 0.1, 0.25], M.GLASS);
+  }
+  east.box(L / 2 - 0.02, 9.3, 0.04, 0.6, -7.53, 0.04, shadow);
+  east.box(L / 2 - 0.3, 9.62, 0.6, 0.04, -7.53, 0.04, shadow);
+  // Gutter along both eaves, flue on the south slope.
   const south = elevation(ctx, [107.09, 2195.42], [126.68, 2195.21]);
-  for (const x of [2.6, 6.8, 16.57]) south.window(x, 0.45, 1.31, 2.39, 0.09, white, 3, 5, 0.28);
-  south.door(12, 0.03, 1.23, 2.47);
-  south.awning(11.75, 2.67, 1.74, shadow);
-  south.window(9.21, 7.24, 1.06, 0.95, -5.31, white, 2, 2);
-  const sign = elevation(ctx, [132, 2195], [132, 2191]);
-  sign.box(1.86, -0.9, 0.28, 4.95, 0, 0.28, shadow, M.PLAIN, true);
-  sign.box(0, 3.5, 4, 1.18, 0.09, 0.42, shadow, M.PLAIN, true);
-  sign.panel(0.18, 3.79, 0.62, 0.62, 0.11, 0x42bf44);
-  sign.label(0.9, 3.8, 2.9, 0.61, 0.135, 'H&R BLOCK');
+  const north = elevation(ctx, [126.55, 2182.91], [106.95, 2183.13]);
+  for (const f of [south, north]) f.box(-0.5, low - 0.2, f.L + 1, 0.2, over + 0.08, 0.1, white, M.PLAIN, true);
+  south.box(7.8, 5.9, 0.14, 1.7, -4.2, 0.14, white);
+  // East front: six windows, their heads following the gable; octagonal vent.
+  [1.75, 2.1, 2.45, 2.45, 2.1, 1.7].forEach((h, i) => east.window(0.5 + i * 1.98, 0.8, 1.35, h, 0.07, white, 3, 5, 0.28));
+  const vent = (r, d, c, m) => {
+    const v = Array.from({ length: 8 }, (_, k) => p(L / 2 + r * Math.cos(((k + 0.5) * Math.PI) / 4), 5.5 + 1.12 * r * Math.sin(((k + 0.5) * Math.PI) / 4), d));
+    for (let k = 1; k < 7; k++) face([v[0], v[k], v[k + 1]], c, m);
+  };
+  vent(0.44, 0.04, white, M.PLAIN);
+  vent(0.36, 0.06, 0xd9dad5, M.LOUVER);
+  // South wall: one low window, the dark door, three tall windows by the corner.
+  south.window(7.7, 0.9, 2.4, 1.1, 0.07, white, 2, 2, 0.28);
+  south.door(13.6, 0.03, 1, 2.1);
+  for (const u of [14.9, 16.4, 17.9]) south.window(u, 0.6, 1.3, 1.8, 0.07, white, 3, 5, 0.28);
+  for (const f of [
+    elevation(ctx, [127.95, 2188.5], [132.55, 2188.5]),
+    elevation(ctx, [132.55, 2188.3], [127.95, 2188.3]),
+  ]) {
+    f.panel(0, 3.7, 4.6, 1.17, 0.1, shadow);
+    f.panel(0.28, 3.95, 0.62, 0.66, 0.115, 0x6fdc5f);
+    f.label(1.1, 3.95, 3.2, 0.66, 0.125, 'H&R BLOCK', '#f4f5f1');
+    f.panel(1.25, 1.95, 1.8, 1.15, 0.06, white);
+    // The number on the third line is left off.
+    f.label(1.33, 2.72, 1.64, 0.28, 0.08, 'OPEN YEAR ROUND', '#2b2d30');
+    f.label(1.86, 2.4, 0.58, 0.26, 0.08, 'CALL', '#2b2d30');
+    f.label(1.33, 2.05, 1.64, 0.26, 0.08, 'FOR APPOINTMENT', '#2b2d30');
+  }
+  const post = elevation(ctx, [127.95, 2188.4], [132.55, 2188.4]);
+  post.box(0, 3.7, 4.6, 1.17, 0.19, 0.38, shadow, M.PLAIN, true);
+  post.box(1.25, 1.95, 1.8, 1.15, 0.15, 0.3, steel, M.PLAIN, true);
+  for (const u of [0.78, 3.48]) post.box(u, -0.6, 0.15, 4.4, 0.075, 0.15, shadow);
 }
 
 function shell(ctx, s) {
@@ -422,7 +469,7 @@ function prism(ctx, s, ring, top) {
     locustRow: [s.tint, M.BRICK],
     civic: [s.tint, M.BRICK],
     square: [s.tint ?? masonry[s.i % 8], M.VARIEGATED_BRICK],
-    block: [0xd6d8d4, M.SIDING],
+    block: [greige, M.SIDING],
   }[s.kind];
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i],

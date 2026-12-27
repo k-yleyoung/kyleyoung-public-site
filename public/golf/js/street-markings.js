@@ -45,12 +45,24 @@ export const CROSSINGS = Object.freeze([
   { lines: [[158.8, 1638.5, 162.9, 1650.5], [160.3, 1638.5, 164.2, 1649.5]], dash: [0.9, 1.1] },
   { lines: [[161.8, 1731.0, 161.2, 1748.5], [163.3, 1731.0, 162.4, 1748.5]], dash: [1.3, 1.3] },
   { lines: [[134.9, 1735.0, 134.9, 1751.0], [135.8, 1735.0, 135.8, 1751.0]] },
+  // Clay's east crossing, laid by May 2026 (photo 6211)
+  { lines: [[164.4, 1844.8, 163.1, 1834.4], [163.4, 1845.0, 161.6, 1834.2]] },
+  // The guide line of the left turn out of Park Lane, through the median (photo 6055)
+  { lines: [[269, 292.5, 258, 292.6], [257, 292.8, 252.5, 293.9], [251.6, 294.4, 246.6, 297.5], [246, 298, 241.4, 304.4], [240.9, 305.4, 238.4, 311.5]], dash: [0.7, 1.1] },
   // Washington and Calhoun, south side
   { lines: [[137.3, 1556.0, 154.6, 1557.3], [137.5, 1558.2, 154.6, 1559.2]] },
 ]);
 
 /** Stop bars: [ax, az, bx, bz, width]. */
-export const STOP_BARS = Object.freeze([[138.6, 1537.9, 146.4, 1537.9, 0.45]]);
+export const STOP_BARS = Object.freeze([[138.6, 1537.9, 146.4, 1537.9, 0.45],
+  // Business 36 at South Washington, both legs
+  [230.0, 3780.9, 230.0, 3784.5, 0.5], [234.0, 3784.5, 234.0, 3787.9, 0.5], [199.7, 3785.0, 199.7, 3789.0, 0.5], [203.0, 3789.3, 203.0, 3792.3, 0.5],
+  // Clay at Washington (photo 6211)
+  [165.1, 1840.3, 165.1, 1834.0, 0.5],
+  // Park Lane at Washington
+  [270.3, 289.4, 271.1, 297.4, 0.6],
+  // MO 190 at Hornet Road
+  [-117.0, -1117.1, -117.1, -1123.7, 0.6]]);
 
 /** Lane lines before the signals: yellow pairs and the white line between Jackson's two westbound lanes. */
 export const LANE_LINES = Object.freeze([
@@ -58,8 +70,17 @@ export const LANE_LINES = Object.freeze([
   { line: [112.1, 1741.9, 132.0, 1741.8], yellow: true, pair: true },
   { line: [163.4, 1646.3, 188.6, 1646.2], yellow: true, pair: true },
   { line: [109.4, 1841.4, 132.0, 1841.4], yellow: true, pair: true },
-  { line: [162.4, 1840.7, 184.0, 1840.7], yellow: true, pair: true },
+  { line: [165.1, 1840.5, 184.0, 1840.7], yellow: true, pair: true },
   { line: [164.0, 1735.2, 180.0, 1735.2] },
+  { line: [234.3, 3788.2, 258.9, 3787.6], yellow: true, pair: true },
+  { line: [234.3, 3784.3, 258.9, 3783.6] },
+  { line: [199.4, 3785.0, 181.5, 3786.2], yellow: true, pair: true },
+  { line: [199.4, 3789.2, 181.5, 3790.0] },
+  { line: [271.5, 297.6, 293, 295.3], yellow: true, pair: true },
+  { line: [272.2, 293.3, 292, 291.2] },
+  // The outer line of MO 190's right-turn lane for Hornet Road, and its taper.
+  ...[[-116.5, -1123.8], [-97.7, -1124.2], [-79.7, -1123.5], [-59.7, -1122.7], [-39.7, -1121.9], [-21.7, -1121.2], [-9.7, -1120.1], [5.2, -1118.3], [22.2, -1116.2]]
+    .flatMap(([x, z], i, all) => (i ? [{ line: [...all[i - 1], x, z] }] : [])),
 ]);
 
 /** Lane arrows: the middle of the shaft, the heading of the traffic (0 north, clockwise) and the ways it may go. */
@@ -67,7 +88,13 @@ export const ARROWS = Object.freeze([
   { x: 170.6, z: 1733.4, heading: -Math.PI / 2, ways: 'r' },
   { x: 170.6, z: 1738.0, heading: -Math.PI / 2, ways: 'sl' },
   { x: 122.7, z: 1744.4, heading: Math.PI / 2, ways: 'sr' },
+  { x: 239.7, z: 3786.1, heading: -Math.PI / 2, ways: 'L' }, { x: 192.5, z: 3787.4, heading: Math.PI / 2, ways: 'L' },
+  { x: 282.3, z: 289.9, heading: -Math.PI / 2, ways: 'lr' }, { x: 282.3, z: 294.1, heading: -Math.PI / 2, ways: 'l' },
+  { x: -97.8, z: -1122.5, heading: -Math.PI / 2, ways: 'R' }, { x: -60.8, z: -1121.1, heading: -Math.PI / 2, ways: 'R' }, { x: -32.8, z: -1120.0, heading: -Math.PI / 2, ways: 'R' },
 ]);
+
+/** Where the marks above lie, [x0, z0, x1, z1]: only the streets there are looked at. */
+const AREAS = [[20, 1510, 370, 1880], [232, 284, 300, 316], [170, 3765, 270, 3805], [-130, -1135, 40, -1100]];
 
 // Arrow outlines in metres, [right, forward], as convex pieces: about nine feet long, as on city streets.
 const HEAD = [[-0.36, 0.0], [0.36, 0.0], [0, 0.95]];
@@ -77,6 +104,22 @@ const ARROW = {
     HEAD.map(([r, f]) => [0.34 + f, 0.17 - r])],
 };
 ARROW.l = ARROW.r.map((piece) => piece.map(([r, f]) => [-r, f]).reverse());
+// The large arrow of a turning lane: a shaft that swings round to the left, three metres long (photos 1339, 1340).
+ARROW.L = (() => {
+  const wide = 0.11, turn = 0.8, at = (a, out) => [0.6 - turn + (turn + out) * Math.cos(a), -0.5 + (turn + out) * Math.sin(a)];
+  const bend = [0, 1, 2, 3].map((i) => [i, i + 1].map((k) => k * Math.PI / 8))
+    .map(([a, b]) => [at(a, -wide), at(a, wide), at(b, wide), at(b, -wide)]);
+  return [[[0.6 - wide, -1.5], [0.6 + wide, -1.5], [0.6 + wide, -0.5], [0.6 - wide, -0.5]], ...bend, [[-0.2, -0.25], [-0.2, 0.85], [-1.15, 0.3]]];
+})();
+ARROW.R = ARROW.L.map((piece) => piece.map(([r, f]) => [-r, f]).reverse());
+
+/** The convex pieces of an arrow on the map, moved `aside` metres to the right of its traffic. */
+export function arrowShapes({ x, z, heading, ways }, aside = 0) {
+  const sin = Math.sin(heading), cos = Math.cos(heading);
+  // z runs south, so the outline turns over on the map: reversed, it faces up like all other paint.
+  return [...ways].flatMap((way) => ARROW[way])
+    .map((piece) => piece.map(([r, f]) => [x + (r + aside) * cos + f * sin, z + (r + aside) * sin - f * cos]).reverse());
+}
 
 /** Cut a line into its painted lengths, no piece longer than 1.25 m so that it follows the ground. */
 function pieces([ax, az, bx, bz], dash) {
@@ -98,7 +141,7 @@ export function streetMarkings(course, ribbons = course?.roads ?? []) {
   const shapes = [], segments = [];
   for (const { pts, width } of ribbons) for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
-    if (Math.max(ax, bx) > 20 && Math.min(ax, bx) < 370 && Math.max(az, bz) > 1510 && Math.min(az, bz) < 1880) segments.push([ax, az, bx - ax, bz - az, (width / 2 - 0.03) ** 2]);
+    if (AREAS.some(([x0, z0, x1, z1]) => Math.max(ax, bx) > x0 && Math.min(ax, bx) < x1 && Math.max(az, bz) > z0 && Math.min(az, bz) < z1)) segments.push([ax, az, bx - ax, bz - az, (width / 2 - 0.03) ** 2]);
   }
   const onRoad = ([x, z]) => segments.some(([ax, az, dx, dz, reach]) => {
     const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
@@ -115,13 +158,9 @@ export function streetMarkings(course, ribbons = course?.roads ?? []) {
   for (const { lines, dash } of CROSSINGS) for (const l of lines) line(l, LINE, { dash });
   for (const [ax, az, bx, bz, width] of STOP_BARS) line([ax, az, bx, bz], width);
   for (const { line: l, yellow, pair } of LANE_LINES) for (const shift of pair ? [-0.13, 0.13] : [0]) line(l, 0.11, { yellow, shift });
-  for (const { x, z, heading, ways } of ARROWS) {
-    const sin = Math.sin(heading), cos = Math.cos(heading);
-    // z runs south, so the outline turns over on the map: reversed, it faces up like all other paint.
-    const at = (aside) => [...ways].flatMap((way) => ARROW[way])
-      .map((piece) => piece.map(([r, f]) => [x + (r + aside) * cos + f * sin, z + (r + aside) * sin - f * cos]).reverse());
+  for (const arrow of ARROWS) {
     // A whole arrow or none: one whose head just crosses the edge of the drawn street moves in by a hand's width.
-    const whole = [0, -0.1, 0.1].map(at).find((arrow) => arrow.every((piece) => piece.every(onRoad)));
+    const whole = [0, -0.1, 0.1].map((aside) => arrowShapes(arrow, aside)).find((pieces) => pieces.every((piece) => piece.every(onRoad)));
     for (const piece of whole ?? []) add(piece);
   }
   return shapes;

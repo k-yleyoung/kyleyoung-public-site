@@ -262,9 +262,10 @@ export function placeBands(place, A, B, doorX = 0) {
     const front = clamp(B * (stay ? 0.46 : 0.42), 5.6, stay ? 9 : 7.6), hall = 1.9, w = clamp(A * (stay ? 0.6 : 0.48), 9, stay ? 17 : 13);
     let left = clamp(doorX - w / 2, -A / 2, A / 2 - w) + A / 2, right = A - w - left;
     if (left < 3.4) { right += left; left = 0; } if (right < 3.4) { left += left ? right : 0; right = 0; }
-    if (stay) [left, right] = [left, right].map((side) => (side > 5.2 && side < 6.8 ? 5.2 : side)); // too wide for one guest room, too narrow for two: the lobby has the rest
+    // A wing is whole guest rooms, 4.2 to 5.2 m wide: in a narrower one nobody gets past the beds. The lobby has the rest.
+    if (stay) { const whole = (side) => Math.min(side, Math.max(1, Math.floor(side / 4.2)) * 5.2); left = whole(left); right = right ? whole(Math.max(4.2, right)) : 0; }
     const side = (use, width) => { // the wide side of an inn is more guest rooms
-      const count = stay ? Math.max(1, Math.ceil(width / 5.2)) : 1;
+      const count = stay ? Math.max(1, Math.ceil(width / 5.2 - 1e-6)) : 1;
       return width > 0 ? Array.from({ length: count }, (_, i) => ({ name: back, use: i ? kind.back : use, w: width / count })) : [];
     };
     const rest = B - front - hall, rows = (depth, widths, last) => ({ depth, spine: false, rooms: widths.map((w, i) => ({ name: back, use: w === hall ? 'hallway' : i === widths.length - 1 ? last : i % 3 === 2 && !stay ? 'office' : kind.back, w })) });
@@ -717,9 +718,13 @@ const BACK = {
     for (const s of [-1, 1]) for (let i = 0; i < 2; i++) f.at('chair', 'oak-bench', f.cx + s * (3.2 + i * 4), f.z0 + 1.7, 3.4, 0.6, 0.98, 0); f.back('flag', 'flag', f.cx - 2.8, 0.4, 0.4, 2.3);
   },
   guest(f) {
-    // Two beds with a lamp between them, the television opposite and a desk under the window.
-    const z = f.cz + 0.55; for (const k of [-1, 1]) f.side(1, 'bed', 'bed', z + k * 1.3, 1.5, 2.05, 1.1); f.side(1, 'table', 'lamp-table', z, 0.5, 0.5, 1.3);
-    f.side(-1, 'shelf', 'tv-dresser', z, 1.6, 0.5, 1.45); f.nearBack('table', 'desk', f.x0 + 0.9, 1.3, 1.6, 0.76, { dark: true, plain: true }); f.nearBack('sofa', 'armchair', f.x1 - 0.7, 0.9, 0.85, 0.95, { colour: 0x7d6a58 });
+    // Two beds with a lamp between them, the television opposite, and a desk and an armchair at the end away from the door.
+    const door = f.keepOut.some((k) => Math.abs(k.x - f.cx) < f.w / 2 && Math.abs(k.z - f.z1) < 0.5), s = door ? -1 : 1, z = f.cz + s * 0.55;
+    const end = (kind, look, x, ...rest) => { for (const dx of [0, 0.7, -0.7, 1.5, -1.5, 2.4, -2.4]) { const p = door ? f.front(kind, look, x + dx, ...rest) : f.back(kind, look, x + dx, ...rest); if (p) return p; } return null; };
+    for (const k of [-1, 1]) f.side(1, 'bed', 'bed', z + k * 1.3, 1.5, 2.05, 1.1); f.side(1, 'table', 'lamp-table', z, 0.5, 0.5, 1.3);
+    // In a narrow, deep room the television stands before the beds, not across from them: there is the way through.
+    f.side(-1, 'shelf', 'tv-dresser', f.w < 3.9 ? z - s * 3 : z, 1.6, 0.5, 1.45);
+    end('table', 'desk', f.x0 + 0.9, 1.3, 1.6, 0.76, { dark: true, plain: true }); end('sofa', 'armchair', f.x1 - 0.7, 0.9, 0.85, 0.95, { colour: 0x7d6a58 });
   },
   vault(f) { f.nearBack('case', 'vault-door', f.cx, 2.1, 0.5, 2.15); f.run('left', 'locker', 'deposit-boxes', 1.6, 0.45, 2.0, { gap: 0.02, max: 4 }); f.run('right', 'locker', 'deposit-boxes', 1.6, 0.45, 2.0, { gap: 0.02, max: 4 }); f.at('table', 'side-table', f.cx, f.cz, 1.1, 0.7, 0.8); },
   studio(f) {

@@ -91,8 +91,6 @@ export const farPhotos = new Map([
     style: { wall: 'metal', wallColour: '#e9eae6', trim: '#5f8f74' } }],
   [147519094, { view: 4536, street: '2nd St', camera: [1021.3, 2234.7], distance: 58, seen: 'white metal storage building, green roof, five doors on the west side', kind: 'industrial',
     style: { wall: 'metal', wallColour: '#e9eae6', trim: '#5f8f74' } }],
-  [1055636405, { view: 1539, street: 'Samuel St', camera: [-199.7, 3537.9], distance: 78, seen: 'white quonset', kind: 'industrial',
-    style: { wall: 'metal', wallColour: '#dfe2e2', trim: '#d3d7d7' } }],
   [665, { view: 1009, street: 'Snow St', camera: [191.0, 743.4], distance: 115, seen: 'light-grey metal, doors on the east side',
     style: { wall: 'metal', wallColour: '#ccd0d0', trim: '#b9bebe' } }],
   [27, { view: 3624, street: 'N Washington St', camera: [314.9, -1226.4], distance: 84, seen: 'white, the lower storey open to the slope on the north, brown roof',

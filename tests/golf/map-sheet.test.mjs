@@ -1,7 +1,7 @@
 // The city map is drawn in squares where something looks at it (map-sheet.js), never as one city-sized canvas.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP_PX, drawWorldMap } from '../../public/golf/js/roam-map.js';
+import { MAP_PX, drawWorldMap, reliefHeights } from '../../public/golf/js/roam-map.js';
 
 const course = { bounds: { minX: -3000, minZ: -2000, maxX: 5448, maxZ: 5680 }, places: [], features: {},
   roads: [{ kind: 'residential', width: 8, pts: [[0, 0], [80, 0]] }, { kind: 'residential', width: 8, pts: [[4000, 5000], [4100, 5000]] }],
@@ -94,4 +94,17 @@ test('nothing is drawn for a view beside the map', () => {
   const made = [], map = drawWorldMap(course, null, maker(made));
   map.draw(context(200, 200), 5000, 0, 1);
   assert.equal(made.length, 0);
+});
+
+test('the hill shading reads the height grid itself, and asks the world where the ground is finer or reshaped', () => {
+  const outer = { x0: -20, z0: -20, cell: 2, w: 41, h: 41, offset: 9 }, inner = { x0: 0, z0: 0, cell: 1, w: 3, h: 3, offset: 0 };
+  const heights = Uint16Array.from({ length: 9 + 41 * 41 }, (_, k) => (k * 7919) % 5000), asked = [];
+  const world = { heights, reshaped: [[30, 30, 40, 40]], course: { height: { min: 200, scale: .01, inner, outer } }, heightAt: (x, z) => { asked.push([x, z]); return -1; } };
+  const xs = [-20, -3, 2, 10, 34, 60], zs = [-20, 2, 34, 60], got = reliefHeights(world, xs, zs);
+  zs.forEach((z, j) => xs.forEach((x, i) => {
+    const own = x === -3 || (x === 2 && z === 2) || (x === 34 && z === 34); // between two nodes, on the course, on the reshaped lot
+    const right = own ? -1 : Math.fround(200 + .01 * heights[9 + (z + 20) / 2 * 41 + (x + 20) / 2]);
+    assert.equal(got[j * xs.length + i], right, `${x}, ${z}`);
+  }));
+  assert.equal(asked.length, 6);
 });
