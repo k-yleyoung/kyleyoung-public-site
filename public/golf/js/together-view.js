@@ -7,6 +7,8 @@ import { CLASSES } from './race-rivals.js';
 
 const EMOTES_OPEN = 6; // s
 const metres = (n) => (n < 1000 ? Math.round(n / 5) * 5 + ' m' : (n / 1000).toFixed(1) + ' km');
+const CHEER = 2.8; // s the place fills the screen at the finish, before the table
+const TREND = 1.1; // s the place line shows that it changed
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 
 export class TogetherView {
@@ -20,6 +22,7 @@ export class TogetherView {
     this.card = h('div', { class: 'nh-card nh-race', hidden: true, role: 'dialog', 'aria-label': 'Street race' });
     this.chip = h('div', { class: 'nh-place', hidden: true, role: 'status' });
     this.count = h('div', { class: 'nh-count-in', hidden: true, 'aria-live': 'assertive' });
+    this.finish = h('div', { class: 'nh-count-in nh-finish', hidden: true, role: 'status' });
   }
 
   get emoting() { return !this.emotes.hidden; }
@@ -86,20 +89,51 @@ export class TogetherView {
   render() {
     const { race, net } = this.t, s = race.state, shown = this.t.roam.player.mode !== 'golf' && (net.online || !!s?.solo);
     const racing = shown && race.racing;
+    this.cheer(shown ? s : null, race);
     this.chip.hidden = !(racing && s.phase === 'run' && race.place);
     if (!this.chip.hidden) {
       const { rival, news } = race;
       const text = ORDINAL[race.place] + ' of ' + s.racers.size + (news && race.now < news.until ? ' · ' + news.text : rival ? ' · ' + rival.name + ' ' + metres(rival.metres) + (rival.ahead ? ' ahead' : ' behind') : '');
       if (this.chip.textContent !== text) this.chip.textContent = text;
-    }
+      if (race.place !== this.placed) { // overtaken, or overtaking
+        if (this.placed) { this.chip.dataset.trend = race.place < this.placed ? 'up' : 'down'; this.trendUntil = race.now + TREND; }
+        this.placed = race.place;
+      } else if (this.chip.dataset.trend && race.now > this.trendUntil) delete this.chip.dataset.trend;
+    } else this.placed = 0;
     const n = racing ? Math.ceil(s.goAt - race.now) : -9;
     this.count.hidden = !(racing && n <= 5 && n > -1);
     if (!this.count.hidden) {
       const text = n > 0 ? String(n) : 'GO';
-      if (this.count.textContent !== text) this.count.textContent = text;
+      if (this.count.textContent !== text) {
+        this.count.textContent = text;
+        if (n <= 3) this.tones([n > 0 ? 440 : 880], n > 0 ? 0.11 : 0.4);
+      }
       if (n <= 0) { clearTimeout(this.goTimer); this.goTimer = setTimeout(() => { this.count.hidden = true; }, 900); }
     }
-    this.renderCard(shown ? s : null, race);
+    this.renderCard(shown && this.finish.hidden ? s : null, race);
+  }
+
+  /** Notes one after another. */
+  tones(notes, seconds, gain = 0.22) {
+    const { sound } = this.t.roam.game ?? {};
+    notes.forEach((freq, n) => sound?.tone?.(freq, seconds, { type: 'triangle', gain, when: n * 0.12 }));
+  }
+
+  /** Across the line: the place and the time, large, before the table of everybody's. */
+  cheer(s, race) {
+    const mine = s?.phase === 'done' && !s.mine?.out && race.place ? s.mine?.time ?? null : null;
+    if (mine !== null && this.cheered !== s.id) {
+      this.cheered = s.id;
+      this.cheerUntil = race.now + CHEER;
+      this.tones(race.place === 1 ? [523, 659, 784, 1047, 1319] : race.place <= 3 ? [523, 659, 784] : [523, 392], race.place === 1 ? 0.3 : 0.22);
+    }
+    this.finish.hidden = mine === null || !(race.now < this.cheerUntil);
+    if (this.finish.hidden) return;
+    const text = [ORDINAL[race.place], formatCircuitTime(mine)];
+    if (text.join() === this.cheerText) return;
+    this.cheerText = text.join();
+    this.finish.dataset.place = race.place;
+    this.finish.replaceChildren(this.h('strong', { text: text[0] }), this.h('span', { text: text[1] }));
   }
 
   /** Whether rivals fill the grid of a race with other players, and what it is worth then. */

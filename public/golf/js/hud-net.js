@@ -173,7 +173,7 @@ export class NetHud {
       h('div', { class: 'nh-head' }, this.title, this.close), this.status, this.nav, this.people, this.social.messages, this.social.crew);
     this.card = h('div', { class: 'nh-card', hidden: true, role: 'alertdialog', 'aria-label': 'Golf invitation', 'aria-live': 'assertive' });
     this.el = h('div', { class: 'nh' }, this.button, this.card, ...(this.view ? [this.view.card] : []), this.panel);
-    root.append(this.el, ...(this.view ? [this.view.emotes, this.view.chip, this.view.count] : []));
+    root.append(this.el, ...(this.view ? [this.view.emotes, this.view.chip, this.view.count, this.view.finish] : []));
     net.onChange(() => this.render());
     roam.on('golf-start', () => {
       if (this.open) this.toggle(false);

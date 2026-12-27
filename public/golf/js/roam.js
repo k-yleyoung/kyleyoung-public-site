@@ -3115,7 +3115,7 @@ export class Roam {
       return;
     }
     this.interiorWarmup?.near(this.player.x, this.player.z, this.doors);
-    this.circuitView?.update(jobVisible ? this.circuit.gate : null, this.circuit.next, this.circuit.plan);
+    this.circuitView?.update(jobVisible ? this.circuit.gate : null, this.circuit.next, this.circuit.plan, p);
     this.circuitView?.updateGhost(jobVisible ? this.circuit.ghost() : null, p, this.circuit.plan.colour);
     const atCheckIn = this.target?.kind === 'mission' && this.target.id === 'brief' && job === first;
     const teeMarker = atCheckIn || this.postcards?.lens || circuit || this.streetJobs?.active || job === help || !job?.pos ? null : job;

@@ -1,6 +1,17 @@
 import * as THREE from 'three';
 
 const STRIPE_DASHES = 12;
+const COLUMN = { height: 85, radius: 0.8, sides: 6 }; // m: over every roof and tree of the town
+
+/** Upright, open at both ends, with positions only, as the stripe has. */
+function columnGeometry() {
+  const { height, radius, sides } = COLUMN, at = [];
+  for (let i = 0; i < sides; i++) {
+    const [ax, az, bx, bz] = [i, i + 1].flatMap((n) => [radius * Math.cos(n / sides * 2 * Math.PI), radius * Math.sin(n / sides * 2 * Math.PI)]);
+    at.push(ax, 0, az, ax, height, az, bx, 0, bz, bx, 0, bz, ax, height, az, bx, height, bz);
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(at), 3));
+}
 
 // A single reusable gate. Start and finish share a street, so only the current line is drawn.
 export class CircuitView {
@@ -40,6 +51,12 @@ export class CircuitView {
     stripe.renderOrder = 2;
     group.add(stripe);
 
+    // A column of light above the gate, to be seen from streets away. Made as the stripe is, so it needs no shader of its own.
+    this.columnMaterial = this.stripeMaterial.clone();
+    this.column = new THREE.Mesh(columnGeometry(), this.columnMaterial);
+    this.column.renderOrder = 2;
+    group.add(this.column);
+
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 128;
@@ -61,12 +78,17 @@ export class CircuitView {
     scene.add(group, this.ghostCar);
   }
 
-  update(gate, index, plan) {
+  update(gate, index, plan, player = null) {
     this.group.visible = !!gate;
-    if (!gate || gate === this.gate) return;
+    if (!gate) return;
+    // Faint close by, where the gate itself is enough.
+    const far = player ? Math.hypot(player.x - gate.pos[0], player.z - gate.pos[1]) : 200;
+    this.columnMaterial.opacity = 0.08 + 0.34 * THREE.MathUtils.smoothstep(far, 25, 160);
+    if (gate === this.gate) return;
     this.gate = gate;
     this.accent.color.set(plan.colour);
     this.stripeMaterial.color.set(plan.colour);
+    this.columnMaterial.color.set(plan.colour);
     const { pos: [x, z], forward, right, y, halfWidth } = gate;
     this.group.position.set(x, y, z);
     // Three's positive Y rotation turns the local X axis toward negative Z.
@@ -86,6 +108,7 @@ export class CircuitView {
     this.crossbar.position.y = beamHeight;
     this.crossbar.scale.x = halfWidth * 2 + 0.08;
     this.signs.position.y = beamHeight + 0.12;
+    this.column.position.y = beamHeight + 1.1;
     const attr = this.stripe.attributes.position;
     const cell = halfWidth * 2 / STRIPE_DASHES;
     for (let i = 0; i < STRIPE_DASHES; i++) {
