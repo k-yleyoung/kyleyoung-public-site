@@ -17,13 +17,13 @@ const pixel = (distance) => Math.max(0, Math.min(size, Math.ceil(distance / cell
 // uPuddleBlock.w stays 0 (no march) until a grid exists and has been centred.
 const emptyBlock = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 emptyBlock.needsUpdate = true;
-export const PUDDLE_BLOCK = { tPuddleBlock: { value: emptyBlock }, uPuddleBlock: { value: new THREE.Vector4() } };
+export const PUDDLE_BLOCK = { tPuddleBlock: { value: emptyBlock }, uPuddleBlock: { value: new THREE.Vector4(0, 0, 0, 0) } };
 
 export function streetReflections(world, styleFor) {
   const values = new Uint8Array(size * size * 4);
   const texture = new THREE.DataTexture(values, size, size);
   texture.name = 'Reflected block';
-  const origin = new THREE.Vector4();
+  const origin = new THREE.Vector4(0, 0, 0, 0);
   const uniforms = { tBlock: { value: texture }, uBlock: { value: origin } };
   PUDDLE_BLOCK.tPuddleBlock.value = texture;
   PUDDLE_BLOCK.uPuddleBlock.value = origin;

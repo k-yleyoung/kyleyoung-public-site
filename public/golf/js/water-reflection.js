@@ -14,9 +14,7 @@ uniform sampler2D tPuddleBlock;
 uniform vec4 uPuddleBlock;
 // 'sky' is what the ray shows if nothing stands in its way, 'dist' the distance from the camera to the water.
 vec3 waterBlock(vec3 start, vec3 ray, vec3 sky, float dist) {
-  // w is one over the field's width; 0 or 1 (a fresh Vector4) means there is no field.
-  float field = step(1e-6, uPuddleBlock.w) * step(uPuddleBlock.w, .5);
-  float strength = (1. - smoothstep(48., 74., dist)) * field;
+  float strength = (1. - smoothstep(48., 74., dist)) * step(1e-6, uPuddleBlock.w);
   if (strength <= 0. || ray.y > .93) return sky;
   vec3 light = clamp(uHorizon / .76, vec3(.015), vec3(1.15));
   // What the ray gathers front to back, how much of it still travels on, and how far it runs in the shade of crowns.

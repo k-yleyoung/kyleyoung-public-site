@@ -2,17 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { WATER_BLOCK, WATER_REFLECTION_GLSL } from '../../public/golf/js/water-reflection.js';
-import { PUDDLE_BLOCK } from '../../public/golf/js/street-reflections.js';
+import { PUDDLE_BLOCK, PUDDLE_REFLECTION_GLSL } from '../../public/golf/js/street-reflections.js';
 
 test('ponds read the height field that puddles read, and mirror the sky alone without one', () => {
   assert.equal(WATER_BLOCK.tPuddleBlock, PUDDLE_BLOCK.tPuddleBlock);
   assert.equal(WATER_BLOCK.uPuddleBlock, PUDDLE_BLOCK.uPuddleBlock);
-  // Before a field exists w is 0 or 1; with one it is 1 / 160 (street-reflections.js).
-  const field = w => w >= 1e-6 && .5 >= w;
-  assert.match(WATER_REFLECTION_GLSL, /field = step\(1e-6, uPuddleBlock\.w\) \* step\(uPuddleBlock\.w, \.5\);/);
-  assert.match(WATER_REFLECTION_GLSL, /dist\)\) \* field;\s*if \(strength <= 0\./);
-  assert.equal(field(WATER_BLOCK.uPuddleBlock.value.w), false, 'no field yet');
-  assert.equal(field(1 / 160), true);
+  // Puddles and ponds go by the same rule: w is one over the field's width, 0 without one (a fresh Vector4 has 1).
+  assert.deepEqual(PUDDLE_BLOCK.uPuddleBlock.value.toArray(), [0, 0, 0, 0]);
+  for (const shader of [WATER_REFLECTION_GLSL, PUDDLE_REFLECTION_GLSL]) {
+    assert.match(shader, /\* step\(1e-6, uPuddleBlock\.w\);\s*if \(strength <= 0\./);
+  }
 });
 
 test('the march is bounded by a constant and stays inside the field', () => {
