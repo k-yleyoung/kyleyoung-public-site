@@ -12,6 +12,31 @@ const byte = (value) => Math.max(0, Math.min(255, Math.round(value)));
 const index = (x, z) => Math.floor(x / chunk) + 8192 * Math.floor(z / chunk);
 const pixel = (distance) => Math.max(0, Math.min(size, Math.ceil(distance / cell - 0.5)));
 
+// Growth along a bank: its width (m), and its mark in the alpha channel (crowns are 255, both count as leaves).
+const SHORE = 5, BANK = 200;
+// Blocks of cells for the distances over open water.
+const BLOCK = 4, COARSE = size / BLOCK;
+
+/** Outer edge of a pond in pieces of at most 4 m: ends, the way inland, and how high the land behind stands over the water. */
+function shorePieces({ poly, level }, grade) {
+  let area = 0;
+  for (let i = 0, a = poly.at(-1); i < poly.length; a = poly[i++]) area += a[0] * poly[i][1] - poly[i][0] * a[1];
+  const out = area > 0 ? 1 : -1, pieces = [];
+  for (let i = 0, a = poly.at(-1); i < poly.length; a = poly[i++]) {
+    const b = poly[i], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (length < 0.01) continue;
+    const nx = (out * (b[1] - a[1])) / length, nz = (-out * (b[0] - a[0])) / length, n = Math.ceil(length / 4);
+    for (let j = 0; j < n; j++) {
+      const at = (s) => [a[0] + ((b[0] - a[0]) * s) / n, a[1] + ((b[1] - a[1]) * s) / n];
+      const middle = at(j + 0.5);
+      // The bank as the water sees it, with knee-high grass and reeds on it.
+      const rise = Math.max(0.2, Math.min(5, grade(middle[0] + nx * 4, middle[1] + nz * 4) - level)) + 0.6;
+      pieces.push([...at(j), ...at(j + 1), nx, nz, rise]);
+    }
+  }
+  return pieces;
+}
+
 // Standing water on roads and lots samples the same block. Ground materials are built
 // before this grid, so they hold these shared uniform objects; the newest grid fills them.
 // uPuddleBlock.w stays 0 (no march) until a grid exists and has been centred.
@@ -49,7 +74,84 @@ export function streetReflections(world, styleFor) {
       bottom = Math.floor(Math.max(...zs) / chunk);
     for (let z = top; z <= bottom; z++) for (let x = left; x <= right; x++) tile(x * chunk, z * chunk).buildings.push(b);
   }
+  // Ponds and lakes: the growth along their banks stands in the block too, and open cells tell how far the next thing is.
+  const waters = (world.course.water ?? []).filter((w) => w.poly?.length > 2 && w.level != null).map(({ poly, level }) => {
+    const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+    return { poly, level, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], shore: null };
+  });
+  const wet = new Uint8Array(size * size), room = new Uint8Array(COARSE * COARSE);
   let ox, oz, y0;
+  function drawShore(water) {
+    // Pieces of bank of at most 4 m, each with the height of the land behind it; measured once, on the first visit.
+    water.shore ??= shorePieces(water, grade);
+    for (const [ax, az, bx, bz, nx, nz, rise] of water.shore) {
+      const x0 = pixel(Math.min(ax, bx) - SHORE - ox), x1 = pixel(Math.max(ax, bx) + SHORE - ox);
+      const z0 = pixel(Math.min(az, bz) - SHORE - oz), z1 = pixel(Math.max(az, bz) + SHORE - oz);
+      if (x1 <= x0 || z1 <= z0) continue;
+      const ex = bx - ax, ez = bz - az, square = ex * ex + ez * ez || 1;
+      const floor = byte(4 * (water.level - y0) - 1), height = byte(8 * (rise + 0.25));
+      for (let row = z0; row < z1; row++) {
+        const pz = oz + (row + 0.5) * cell - az;
+        for (let column = x0; column < x1; column++) {
+          const at = row * size + column, k = at * 4;
+          if (wet[at] || values[k + 3]) continue;
+          const px = ox + (column + 0.5) * cell - ax;
+          if (px * nx + pz * nz < 0) continue;
+          const along = Math.max(0, Math.min(1, (px * ex + pz * ez) / square));
+          if ((px - ex * along) ** 2 + (pz - ez * along) ** 2 > SHORE * SHORE) continue;
+          values[k] = floor;
+          values[k + 1] = height;
+          values[k + 2] = 150;
+          values[k + 3] = BANK;
+        }
+      }
+    }
+  }
+  function fillWater({ poly, box }) {
+    const hits = [];
+    for (let row = pixel(box[1] - oz), end = pixel(box[3] - oz); row < end; row++) {
+      const z = oz + (row + 0.5) * cell;
+      hits.length = 0;
+      let a = poly.at(-1);
+      for (const p of poly) {
+        if (a[1] > z !== p[1] > z) hits.push(a[0] + ((p[0] - a[0]) * (z - a[1])) / (p[1] - a[1]));
+        a = p;
+      }
+      hits.sort((a, b) => a - b);
+      for (let i = 1; i < hits.length; i += 2) {
+        const from = pixel(hits[i - 1] - ox), to = pixel(hits[i] - ox);
+        if (to > from) wet.fill(1, row * size + from, row * size + to);
+      }
+    }
+  }
+  /** Open cells: half metres to the nearest occupied one, never too many (the water's ray jumps that far). */
+  function measureRoom() {
+    for (let z = 0, at = 0; z < COARSE; z++) for (let x = 0; x < COARSE; x++, at++) {
+      let taken = 0;
+      for (let row = z * BLOCK; row < (z + 1) * BLOCK && !taken; row++) {
+        for (let k = (row * size + x * BLOCK) * 4 + 3, end = k + BLOCK * 4; k < end; k += 4) taken |= values[k];
+      }
+      room[at] = taken ? 0 : 255;
+    }
+    const near = (at, other) => { if (room[other] + 1 < room[at]) room[at] = room[other] + 1; };
+    for (let turn = 0; turn < 2; turn++) {
+      for (let n = 0; n < room.length; n++) {
+        const at = turn ? room.length - 1 - n : n, x = at % COARSE, z = (at - x) / COARSE, s = turn ? 1 : -1;
+        const row = z + s >= 0 && z + s < COARSE, side = x + s >= 0 && x + s < COARSE;
+        if (side) near(at, at + s);
+        if (row) near(at, at + s * COARSE);
+        if (row && side) near(at, at + s * COARSE + s);
+        if (row && x - s >= 0 && x - s < COARSE) near(at, at + s * COARSE - s);
+      }
+    }
+    for (let z = 0, at = 0; z < COARSE; z++) for (let x = 0; x < COARSE; x++, at++) {
+      if (room[at] < 2) continue; // an occupied block, or one next to it
+      const far = Math.min(255, (room[at] - 1) * BLOCK);
+      for (let row = z * BLOCK; row < (z + 1) * BLOCK; row++) {
+        for (let k = (row * size + x * BLOCK) * 4, end = k + BLOCK * 4; k < end; k += 4) values[k] = far;
+      }
+    }
+  }
   function drawBuilding(b) {
     const zs = b.poly.map((v) => v[1]);
     const z0 = pixel(Math.min(...zs) - oz),
@@ -146,6 +248,13 @@ export function streetReflections(world, styleFor) {
       }
     }
     for (const b of buildings) drawBuilding(b);
+    const ponds = waters.filter(({ box }) => box[0] < ox + span && box[2] > ox && box[1] < oz + span && box[3] > oz);
+    if (ponds.length) {
+      wet.fill(0);
+      ponds.forEach(fillWater);
+      ponds.forEach(drawShore);
+      measureRoom();
+    }
     origin.set(ox, oz, y0, 1 / span);
     texture.needsUpdate = true;
     return true;
