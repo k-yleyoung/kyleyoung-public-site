@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { onTracedLine, ownPieces, samePiece, withPiece } from '../../public/golf/js/paving-own.js';
+import { DRIVE_TRACKS, tracksOf, withTracks } from '../../public/golf/js/drive-tracks.js';
+import { buildingPavements } from '../../public/golf/js/pavement.js';
 
 const line = (path, width) => ({ path, widths: path.map(() => width), material: 'concrete' });
 const strip = (use, spec, house) => ({ use, spec, ...(house === undefined ? {} : { house }) });
@@ -62,4 +64,22 @@ test('a walk cut in two where the sidewalk crosses it is one walk', () => {
   const laid = { ...door, path: [[0, 0], [1.8, 10]] }, after = withPiece(withPiece(house, 'walk', spec, laid), 'walk', kerb, null);
   assert.deepEqual([after.entryWalk, after.entryWalks], [laid, [laid]]);
   assert.deepEqual(house.entryWalks, [door, kerb], 'the building itself is not changed');
+});
+
+test('a photographed drive becomes a slab at the street and two tracks with lawn between', () => {
+  const [photo, x, z, gap = .75] = DRIVE_TRACKS[0], drive = line([[x, z - 6], [x, z + 12]], 2.8);
+  assert.deepEqual(tracksOf(drive.path), { from: 6, gap, photo });
+  const house = withTracks({ id: 1, driveway: drive }), parts = buildingPavements(house);
+  assert.equal(parts.length, 3);
+  const [[, slab], ...tracks] = parts;
+  assert.deepEqual(slab.path, [[x, z - 6], [x, z]]);
+  assert.deepEqual(tracks.map(([, t]) => +(t.path[0][0] - x).toFixed(3)).sort((a, b) => a - b), [-gap, gap]);
+  for (const [kind, t] of tracks) {
+    assert.equal(kind, 'driveway');
+    assert.ok(t.streetEntrance === false && t.widths.every(w => w <= 2 * gap - .5), 'one opening in the kerb, and lawn left between');
+    assert.equal(t.path.at(-1)[1], z + 12);
+  }
+  assert.equal(withTracks(house), house, 'marked once');
+  const other = { id: 2, driveway: line([[x + 5, z - 6], [x + 5, z + 12]], 2.8) };
+  assert.equal(withTracks(other), other);
 });

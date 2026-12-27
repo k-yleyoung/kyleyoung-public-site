@@ -7,6 +7,8 @@ import { inside } from './kerb-parking.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
 import { SURFACE } from './config.js';
 import { onTracedLine, ownPieces, reversed, withPiece } from './paving-own.js';
+import { tracksOf, withTracks } from './drive-tracks.js';
+import { wheelTracks } from './pavement.js';
 import { washingtonCrosswalks } from './washington-crossings.js';
 
 export { stripPolygon };
@@ -93,6 +95,8 @@ const plainHouse = b => !b.fit && !b.door && !b.frontage && !b.venue && !b.style
 const hasDrive = b => !!(b.driveway || b.driveways?.length);
 const hasWalk = b => !!(b.entryWalk || b.entryWalks?.length);
 
+const partsOf = (use, spec) => { const tracks = use === 'drive' && tracksOf(spec.path); return tracks ? wheelTracks({ ...spec, tracks }) : [spec]; };
+
 /** Adds the surveyed paving to a world's course. Call once the buildings and trees are settled. */
 export function applyPavingSurvey(world, rows = pavingSurvey()) {
   const course = world.course;
@@ -138,12 +142,12 @@ export function applyPavingSurvey(world, rows = pavingSurvey()) {
     const spec = cleared.specs[i];
     if (!spec || joined) return;
     if (house !== undefined) laid.set(house, { ...laid.get(house), [use === 'drive' ? 'driveway' : 'entryWalk']: spec });
-    else cleared.rows.push({ poly: stripPolygon(spec.path, spec.widths), path: spec.path, widths: spec.widths, material: row.material, colour: row.colour, source: SOURCE, broad: true,
+    else for (const part of partsOf(use, spec)) cleared.rows.push({ poly: stripPolygon(part.path, part.widths), path: part.path, widths: part.widths, material: row.material, colour: row.colour, source: SOURCE, broad: true,
       ...(use === 'drive' ? { lift: 0.052, driveable: true } : { lift: 0.05, traction: 'path' }) });
   });
   for (const { index, house } of joins) course.buildings[index] = house;
   for (const join of joins) { const spec = cleared.specs[strips.indexOf(join.strip)]; if (spec) course.buildings[join.index] = swap(course.buildings[join.index], join, join.turned ? reversed(spec) : spec); }
-  course.buildings = course.buildings.map(b => (laid.has(b.id) && b.kind === 'house' ? { ...b, ...laid.get(b.id) } : b));
+  course.buildings = course.buildings.map(b => (laid.has(b.id) && b.kind === 'house' ? { ...b, ...laid.get(b.id) } : b)).map(withTracks);
   // Older rows that draw paving without saying so: feet, tyres and lawns read them as paving too. The edging of a
   // planted bed (chips laid over it) stays a bed.
   const older = course.features?.surveyedPavement ?? [], beds = older.filter(row => row.material === 'park-chips' && !row.traction && !row.driveable);

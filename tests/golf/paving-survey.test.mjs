@@ -10,7 +10,8 @@ import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { planStreets } from '../../public/golf/js/streetkit.js';
 import { buildDrivewaySurface } from '../../public/golf/js/driveways.js';
-import { pavementStations } from '../../public/golf/js/pavement.js';
+import { buildingPavements, pavementStations } from '../../public/golf/js/pavement.js';
+import { DRIVE_TRACKS } from '../../public/golf/js/drive-tracks.js';
 import { GeoBuffer } from '../../public/golf/js/houses.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -245,4 +246,21 @@ test('no mailbox stands in a drive or in front of its mouth', async () => {
     }
   }
   assert.deepEqual(blocked, []);
+});
+
+test('drives photographed as two wheel tracks have lawn between the tracks, and a slab at the street', async () => {
+  const w = await world(), edge = streetEdge(w.course.roads), parts = [];
+  for (const b of w.course.buildings) for (const [use, spec] of buildingPavements(b)) if (use === 'driveway') parts.push(spec);
+  for (const { path, widths, driveable } of w.course.features.surveyedPavement) if (driveable && path) parts.push({ path, widths });
+  for (const [photo, x, z, gap = .75] of DRIVE_TRACKS) {
+    const at = `photo ${photo} at ${x},${z}`;
+    const tracks = parts.filter(({ path: [[a, b]] }) => Math.abs(Math.hypot(a - x, b - z) - gap) < .35);
+    assert.equal(tracks.length, 2, at);
+    // Two metres on, in the middle and on either track; the drive leads away from the street.
+    const ahead = tracks.map(({ path: [[a, b], [c, d]] }) => { const l = Math.hypot(c - a, d - b), t = Math.min(1, 2 / l); return [a + (c - a) * t, b + (d - b) * t]; });
+    const middle = [0, 1].map(k => (ahead[0][k] + ahead[1][k]) / 2);
+    for (const p of ahead) assert.equal(w.streetSurfaceAt(...p), SURFACE.PATH, `${at}: a track`);
+    assert.equal(w.streetSurfaceAt(...middle), SURFACE.ROUGH, `${at}: the lawn between`);
+    assert.ok(edge([x, z]) < edge(middle) + .2, `${at}: from the street`);
+  }
 });
