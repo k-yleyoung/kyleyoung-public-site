@@ -79,7 +79,7 @@ export const SLIDE = Object.freeze({
   stop: .05,    // and at which it is over
   speed: 4.2,   // m/s
   throttle: .12,
-  wash: 16,      // how firmly a held slide finds its pace
+  wash: 3,      // how firmly a held slide finds its pace
   loose: .35,   // loose ground: this much more angle at the least grip
   sway: .4,     // s the weight takes to follow the wheel across
   throw: .55,   // s a full throw of it keeps the rear light
