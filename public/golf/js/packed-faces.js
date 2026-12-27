@@ -1,4 +1,4 @@
-// The faces of photographed buildings as rows of numbers. A face is written as [[[x, y, z], ...], colour, material];
+// The faces of photographed buildings, and strips of ground, as rows of numbers. A face is written as [[[x, y, z], ...], colour, material];
 // the town has 60,000 of them, and as lists in lists they take four times the room. Phones pack them once the map is
 // ready: industrial-road.js, which draws them, goes through them one by one in either form.
 
@@ -57,3 +57,26 @@ export function packBuildingFaces(buildings) {
     }
   }
 }
+
+/** Strips of ground, each `{ sections: [[left, right], ...] }` with points [x, z], gone through in the same way as the list. */
+class PackedStrips {
+  constructor(strips) {
+    this.length = strips.length;
+    this.starts = new Uint32Array(strips.length + 1);
+    strips.forEach(({ sections }, i) => { this.starts[i + 1] = this.starts[i] + sections.length; });
+    this.at = new Float32Array(4 * this.starts[strips.length]);
+    let n = 0;
+    for (const { sections } of strips) for (const [[ax, az], [bx, bz]] of sections) { this.at.set([ax, az, bx, bz], n); n += 4; }
+  }
+  * [Symbol.iterator]() {
+    const { starts, at } = this;
+    for (let i = 0; i < this.length; i++) {
+      const sections = [];
+      for (let k = 4 * starts[i]; k < 4 * starts[i + 1]; k += 4) sections.push([[at[k], at[k + 1]], [at[k + 2], at[k + 3]]]);
+      yield { sections };
+    }
+  }
+}
+
+/** The strips packed, or as they are when one is more than a row of left and right points. */
+export const packStrips = (strips) => (strips?.length && strips.every(({ sections }) => sections.every((s) => s.length === 2 && s[0].length === 2 && s[1].length === 2)) ? new PackedStrips(strips) : strips);

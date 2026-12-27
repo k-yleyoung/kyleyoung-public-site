@@ -107,7 +107,7 @@ import { SurfaceTiles } from './surface-tiles.js';
 export { WorldLoadError, loadScenicHeight } from './map-files.js';
 import { inPauses } from './breathe.js';
 import { StreetSurfaces } from './street-surfaces.js';
-import { packBuildingFaces } from './packed-faces.js';
+import { packBuildingFaces, packStrips } from './packed-faces.js';
 
 /** Load the entire shared city using the map release named by the game page. */
 export async function loadCityWorld(dataUrl, onProgress, fetchImpl) {
@@ -349,7 +349,10 @@ export class World {
       ...(this.course.frontageGrass ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.ROUGH })),
     ]);
     treesOffStreets(this); // roadside-posts.js: trunks a street now runs over step back on to its verge
-    if (this.course.phone) packBuildingFaces(this.course.buildings); // packed-faces.js: 20 MB less
+    if (this.course.phone) { // packed-faces.js: 26 MB less
+      packBuildingFaces(this.course.buildings);
+      this.course.frontageGrass = packStrips(this.course.frontageGrass); // painted again when the graphics come back
+    }
   }
 
   bridgeAt(x, z) {

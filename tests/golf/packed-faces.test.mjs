@@ -1,7 +1,7 @@
 // On phones the faces of photographed buildings are kept as rows of numbers (packed-faces.js) and draw the same.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packBuildingFaces } from '../../public/golf/js/packed-faces.js';
+import { packBuildingFaces, packStrips } from '../../public/golf/js/packed-faces.js';
 import { drawStreetGroups } from '../../public/golf/js/industrial-road.js';
 
 const x = 1843.27, z = -2911.64; // out at the edge of town, where a coordinate has the fewest digits to spare
@@ -53,4 +53,18 @@ test('packing again changes nothing, and a group two buildings share stays one',
   packBuildingFaces(buildings);
   assert.equal(buildings[0].industrialSite.groups[0].faces, faces);
   assert.equal(buildings[1].fit.streetDetails[0].faces, buildings[2].fit.streetDetails[0].faces);
+});
+
+test('strips of ground are gone through as before, a millimetre at most from where they were; others stay lists', () => {
+  const strips = [{ sections: [[[3999.123, -12.5], [4001, -12.25]], [[3999.5, 7], [4001.75, 7.125]]] }, { sections: [] }, { sections: [[[1, 2], [3, 4]]] }];
+  const packed = packStrips(strips);
+  assert.equal(packed.length, 3);
+  const back = [...packed];
+  assert.deepEqual(back.map(({ sections }) => sections.length), [2, 0, 1]);
+  strips.forEach(({ sections }, i) => sections.forEach((s, k) => s.forEach((p, side) => p.forEach((v, axis) => {
+    assert.ok(Math.abs(v - back[i].sections[k][side][axis]) < 1e-3);
+  }))));
+  const odd = [{ sections: [[[1, 2], [3, 4], [5, 6]]] }];
+  assert.equal(packStrips(odd), odd);
+  assert.equal(packStrips(undefined), undefined);
 });
