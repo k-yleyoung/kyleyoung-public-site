@@ -271,6 +271,34 @@ test('a big room is built over several street frames, drawn once out of sight an
   } finally { performance.now = now; }
 }));
 
+test('the library lift builds its next floor over several indoor frames, and nobody who has left is pulled back', () => withPen(async () => {
+  const r = standIn(), rooms = new RoomPrograms(r, roomScene(), new THREE.PerspectiveCamera()), now = performance.now; let clock = 0, freed = 0;
+  Object.assign(r, { linked: true, getViewport: (v) => v, getScissor: (v) => v, getScissorTest: () => false, setScissor() {}, setScissorTest() {}, setViewport() {}, render() {} });
+  const roam = { inside: { b: { id: 855101782 } }, player: { mode: 'interior' }, interiorWarmup: rooms, went: [], changeInteriorFloor(floor, landing, room) { this.went.push([floor, landing, room.group.children.length]); },
+    *floorSteps() { const group = new THREE.Group(); for (let i = 0; i < 9; i++) { clock += 5; const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()); mesh.geometry.addEventListener('dispose', () => freed++); group.add(mesh); yield; } return { group }; } };
+  const ride = (floor) => Roam.prototype.rideLift.call(roam, floor, [1, 2, 0], () => roam.went.push('arrived')), frames = async (most) => { let n = 0; for (; n < most && rooms.door; n++) { rooms.opening(); await null; } return n; };
+  performance.now = () => clock;
+  try {
+    assert.equal(ride(1), true);
+    assert.deepEqual(roam.went, [], 'not in the frame the button is pressed');
+    assert.ok(await frames(40) >= 9, 'its building, its programs and its first draws have frames of their own');
+    assert.deepEqual(roam.went, [[1, [1, 2, 0], 9], 'arrived']);
+    ride(0); roam.inside = null; await frames(40);
+    assert.equal(roam.went.length, 2); assert.equal(freed, 9, 'the floor nobody waits for is thrown away');
+  } finally { performance.now = now; }
+  const real = { inside: { b: world.course.buildings.find((b) => b.id === 855101782) }, floorSteps: Roam.prototype.floorSteps, interiorScene: new THREE.Scene(), changeInteriorFloor: Roam.prototype.changeInteriorFloor };
+  real.inside.group = new THREE.Group(); Roam.prototype.rideLift.call(real, 1, null); // without a warm-up: at once
+  assert.equal(real.inside.layout.floor, 1); assert.ok(real.interiorScene.children[0] === real.inside.group && real.inside.group.children.length > 5);
+}));
+
+test('a known business is called by its name or its trade, not "shop" or "house"', () => {
+  const b = (id) => world.course.buildings.find((q) => q.id === id);
+  assert.equal(tradeName(b(831041775)), 'Days Inn'); assert.equal(tradeName(b(1465172215)), 'motel'); assert.equal(tradeName(b(104748739)), 'fire station');
+  assert.equal(tradeName(b(8909734)), 'Missouri Farm Bureau Insurance', 'the business, not the person it is listed under');
+  assert.equal(tradeName({ id: 1, kind: 'house' }), null);
+  for (const kind of Object.values(PLACE_KINDS)) assert.ok(kind.label, kind.room);
+});
+
 test('the biggest rooms are built in many steps', () => {
   for (const id of [855101782, 754552199, 389998617, 382]) {
     const b = world.course.buildings.find((q) => q.id === id), steps = interiorSteps(layoutFor(b, id >>> 0), { world, exit: exitPoint(b), night: 0 });

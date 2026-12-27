@@ -67,7 +67,7 @@ import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
 import { finish } from './stream-work.js';
 import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } from './street-weather.js';
-import { buildInterior, createFray, disposeInterior, interiorRemote, interiorSteps, loadRooms, roomsReady } from './rooms.js';
+import { createFray, disposeInterior, interiorRemote, interiorSteps, loadRooms, roomsReady } from './rooms.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
 import { CombatFx } from './combat-fx.js';
@@ -2459,10 +2459,27 @@ export class Roam {
     return exteriorAccess(b, this.env, (x, z) => this.vehicleAt(x, z, null)) ?? exit;
   }
 
-  changeInteriorFloor(floor, landing) {
+  /** One floor of the building the player is in, a step at a time. */
+  *floorSteps(b, floor) {
+    const layout = layoutFor(b, (b.id ?? 0) >>> 0, floor);
+    yield;
+    return { layout, group: yield* interiorSteps(layout) };
+  }
+
+  /** The library's lift: its next floor is built over a few indoor frames (interior-warmup.js) and `arrived` is told when it is there. */
+  rideLift(floor, landing, arrived) {
+    const { inside } = this, from = inside.layout, go = (room) => { this.changeInteriorFloor(floor, landing, room); arrived?.(); return true; };
+    if (!this.interiorWarmup) return go(null);
+    return this.interiorWarmup.open(inside.b, this.floorSteps(inside.b, floor), (room, dropped = room) => {
+      if (room && this.inside === inside && inside.layout === from && this.player.mode === 'interior') return go(room);
+      if (dropped) disposeInterior(dropped.group); // the player left, fell or took the stairs meanwhile
+      return false;
+    });
+  }
+
+  changeInteriorFloor(floor, landing, room = null) {
     const inside = this.inside;
-    const layout = layoutFor(inside.b, (inside.b.id ?? 0) >>> 0, floor);
-    const group = buildInterior(layout);
+    const { layout, group } = room ?? finish(this.floorSteps(inside.b, floor));
     this.interiorScene.remove(inside.group);
     disposeInterior(inside.group);
     this.interiorScene.add(group);
@@ -3087,6 +3104,7 @@ export class Roam {
       ip.end();
       gunplay.frameGunfire(this, inside);
       if (this.interiorWarmup?.show(inside.group) === false) return; // its programs are linking: the street stays on screen meanwhile
+      if (this.interiorWarmup?.door) this.interiorWarmup.opening(); // the lift's next floor
       this.lighting?.hide();
       if (portrait) printPortrait(this, this.camera);
       this.renderer.render(this.interiorScene, this.camera);
