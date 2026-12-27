@@ -693,8 +693,7 @@ export class TownLife {
     const buttons = lift.floors.map(({ floor, label }) => btn(label, () => {
       this.close();
       if (this.r.inside !== inside || floor === current) return;
-      this.r.changeInteriorFloor(floor, lift.landing);
-      this.hud.showNotice(label);
+      this.r.rideLift(floor, lift.landing, () => this.hud.showNotice(label));
     }, floor === current));
     this.show('Elevator', [row(...buttons), row(btn('Close', () => this.close()))], 'Livingston County Library');
   }
