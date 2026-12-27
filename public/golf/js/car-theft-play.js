@@ -16,6 +16,7 @@
 // its HUD prompt ("Steal", "Carjack"), and roam-net.js's 'remote-theft' event.
 import { VEHICLES, CRAWLER_DEMO_ID, seatPosition, vehicleTrim } from './vehicle.js';
 import { AVATAR } from './avatar.js';
+import { carHouse } from './driveway-parking.js';
 import { LOOK_SIZES } from './peds.js';
 import { WEAPONS } from './combat.js';
 import { neutralIntent } from './roam-core.js';
@@ -180,12 +181,12 @@ export class CarTheft {
     let s = this.cars.get(id);
     if (s) return s;
     const n = Number(id.slice(5));
-    const driveway = id.startsWith('park:') && n >= 1000000;
+    const house = id.startsWith('park:') ? carHouse(this.roam.world?.course, n) : null, driveway = house !== null;
     s = {
       id, kind, lock: id.startsWith('park:') ? R.parkedLock(id, { kind, driveway, rural: this.#rural(id) }) : 'locked',
       glass: { left: 0, right: 0 }, broken: false, hotwired: false, alarm: null, occupied: null,
       doors: [0, 0, 0, 0], doorTo: [0, 0, 0, 0], doorView: [0, 0, 0, 0], doorsMoving: false,
-      driveway, house: driveway ? n - 1000000 : null, tripped: false,
+      driveway, house, tripped: false,
     };
     this.cars.set(id, s);
     return s;

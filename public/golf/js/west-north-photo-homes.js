@@ -350,7 +350,7 @@ wnSurvey('Hogan Street', [-203.98, 1933.16], [
   // on the west slope behind the gable, two narrow sash down the west side
   // and a low concrete base (802).
   [498399556, [802], {
-    style: { wall: 'siding', wallColour: '#b9bdbb', roof: 'gable', roofColour: '#46494b', trim: wnWhite,
+    style: { wall: 'siding', wallColour: '#888883', roof: 'gable', roofColour: '#46494b', trim: wnWhite,
       form: 'ranch', storeys: 1 },
     fit: wnBase(.2, '#a9a69f'),
     add: [wnSash(.378, 1.0, .8, 1.35), wnSash(.736, 1.0, .8, 1.35),
@@ -627,7 +627,7 @@ wnSurvey('Wilson Street', [-266.75, 2284.01], [
   // hexagon emblem in the gable and the roof run on over an open carport on
   // white posts along the north side (1200, 1201, 1336).
   [395164142, [1200, 1201, 1336], {
-    style: { wall: 'metal', wallColour: '#eeeeea', metalPanelWidth: .4, roof: 'gable', roofColour: '#56595b',
+    style: { wall: 'metal', wallColour: '#bdc2be', metalPanelWidth: .4, roof: 'gable', roofColour: '#56595b',
       trim: '#f1f1ed' },
     fit: { ...wnBase(.1, '#b3afa6'), blankFaces: ['left', 'back', 'right'],
       parts: [{ c: [-294.2, 2284], w: 14.4, d: 8.5, angle: 1.604, ridgeDir: 1.604, type: 'gable', heading: 'compass',
@@ -685,7 +685,7 @@ wnSurvey('Southwest Drive', [-882.69, 2353.98], [
   // the storm door in a recessed entry, two small sash near the south end and
   // white downspouts (510, 513).
   [957329461, [510, 513], {
-    style: { wall: 'siding', wallColour: '#f0f0ec', roof: 'hip', roofColour: '#2e3446', roofMaterial: 'metal',
+    style: { wall: 'siding', wallColour: '#f0f0ec', roof: 'hip', roofColour: '#5c6786', roofMaterial: 'metal',
       metalPanelWidth: .4, trim: wnWhite, storeys: 1 },
     fit: wnBase(.25, '#c7c4bc'),
     add: [wnOverhead(.104, 2.5, 2.05, '#f3f3ef', [4, 4]),
@@ -1004,7 +1004,7 @@ wnSurvey('Smith Street', [-109.8, 3261.11], [
   // and a vent in the gable; east wall: a white door and a double window under an
   // aluminium awning on two posts over a low deck (1456, 1459, 1457).
   [714803796, [1456, 1459, 1457], {
-    style: { wall: 'siding', wallColour: '#c4bb9f', roof: 'hip', roofColour: '#9a9184', trim: wnWhite },
+    style: { wall: 'siding', wallColour: '#c4bb9f', roof: 'hip', roofColour: '#8a8077', trim: wnWhite },
     fit: { ...wnBase(.3, '#9d9a93'),
       parts: [wnDPart([-122.85, 3280.43], 11.66, 8.48, 1.599, 'hip', 1.599, 2.85, 5.5, 230.33),
         wnDPart([-119.5, 3280.52], 8.48, 5.0, .028, 'gable', .028, 2.85, 5.5, 230.33)] },

@@ -298,7 +298,7 @@ picture(5340, 'Shagbark Drive', [2857.28, 3462.39], [
   // Split-level in taupe lap, pale grey roof: the left half a storey up over a garage and a brick-faced lower level, the entry in the angle, sage
   // green shutters.
   [2366272914, {
-    extra: { front: -2.7487 }, parts: [P(-9.5, -1.1, -4.5, 4.5, 4.9, 6.7, 'gable', 'u'), P(-1.2, 9.5, -4.5, 4.2, 3.4, 5.3, 'gable', 'u')], style: siding('#bfb3a0', '#bab7ad', trim), fit: inside(base(.3)), driveway: P.drive(-7.2, 4.5, 3.4),
+    extra: { front: -2.7487 }, parts: [P(-9.5, -1.1, -4.5, 4.5, 4.9, 6.7, 'gable', 'u'), P(-1.2, 9.5, -4.5, 4.2, 3.4, 5.3, 'gable', 'u')], style: siding('#bfb3a0', '#bab7ad', trim), fit: inside(base(.3)), driveway: P.drive(-7.2, 4.5, 3.4, 28.9),
     add: [P.chimney(8.7, -.6, 6.3, '#83604f', .9, .7), overhead(.12, 2.9, 2.1), wainscot('front', .205, .44, 1.35, '#b0725a'), grid(pair(.325, 1.5, .55, 1.1), [2, 2]), ...[.115, .32].map(u => shut(grid(pair(u, 1.5, 3.1, 1.25), [2, 2]), '#6f7763')), door(.5, '#e8e6e0', 1), stoop(.462, .54, 1.4, { deckColour: '#a98564', skirtColour: '#a98564', railing: true, ...iron('#e4e0d8') }), shut(grid(three(.67, 2.4, 1.25, 1.3), [2, 2]), '#6f7763'), shut(sash(.92, .9, null, 1.25, 1.3), '#6f7763')],
     planting: [bush(.45, 2, .8, '#7ca04a', 1.2), bush(.58, 1.2, .7, '#7ca04a', 1.2)],
   }],

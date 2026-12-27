@@ -1,7 +1,8 @@
 // Bishop Hogan Memorial School: a mid-century buff-brick parish school. It has a flat-roofed gym
 // with a dark spandrel band, a low classroom wing with cream vertical fins, and entry blocks with a
 // glass door wall under a framed fascia. All of this is decorative shell work. The footprint, the
-// roof heights (4.0 m and 5.8 m from roofParts) and the doors stay with world data.
+// roof heights (4.0 m and 7.2 m from roofParts) and the doors stay with world data. June 2026 (5626, 2345): the gym's upper band is
+// stripped to yellow insulation board on the two sides the street sees, and the north block is a plain service wall.
 
 export const BISHOP_HOGAN = Object.freeze({
   // Tall gym and assembly mass, taken from footprint vertices of building 924.
@@ -11,7 +12,8 @@ export const BISHOP_HOGAN = Object.freeze({
   wing: [[403.1, 1163.6], [441.9, 1163.2], [442.0, 1173.6], [450.1, 1173.5], [450.2, 1178.6],
     [442.7, 1178.7], [442.8, 1181.3], [403.4, 1181.8]],
   low: 4.0,
-  high: 5.8,
+  high: 7.2,
+  band: [4.3, 6.05],
 });
 
 export function isBishopHogan(building) {
@@ -31,7 +33,7 @@ export function edgeFrame(a, b, hint) {
 }
 
 export function bishopHogan(mesh, b, { base, floor, ground, detail, colour, mat }) {
-  const { gym, north, wing, low, high } = BISHOP_HOGAN;
+  const { gym, north, wing, low, high, band } = BISHOP_HOGAN;
   const buff = colour('#bda384');
   const cream = colour('#efe5cc');
   const coping = colour('#b9bbb5');
@@ -45,13 +47,14 @@ export function bishopHogan(mesh, b, { base, floor, ground, detail, colour, mat 
   mesh.shell(wing, base, lowTop, brick);
   mesh.shell(north, base, lowTop - .02, brick);
   mesh.shell(gym, base, highTop, brick);
-  // The boiler chimney over the north block (2345, June 2026). That photo also shows the gym's panels off for repair; they stay.
-  mesh.shell([[454.8, 1130.5], [456.4, 1130.5], [456.4, 1132.1], [454.8, 1132.1]], lowTop - .04, floor + 9.9, { ...brick, roof: colour('#4a4640') });
+  // The square boiler chimney stands against the north block's west wall (sighted from both pictures, and in the aerial).
+  mesh.shell([[442.65, 1135.4], [444.4, 1135.4], [444.4, 1137.1], [442.65, 1137.1]], base, floor + 13.4, { ...brick, roof: colour('#4a4640') });
   const gymSouth = edgeFrame([450.1, 1173.5], [477.2, 1173.2], S);
   const wingSouth = edgeFrame([442.8, 1181.3], [403.4, 1181.8], S);
   if (!detail) {
     // Far LOD keeps a single tone strip for the gym's dark band and the wing glazing.
-    mesh.panel(gymSouth, -11.6, 10.6, floor + 3.35, floor + 5.05, .05, colour('#5f6052'));
+    mesh.panel(gymSouth, -11.6, 10.6, floor + band[0], floor + band[1], .05, colour('#5f6052'));
+    for (const [a, c, n, half] of [[[476.7, 1139.6], [477.2, 1173.2], E, 16.8], [[458.0, 1139.8], [476.7, 1139.6], N, 9.35]]) mesh.panel(edgeFrame(a, c, n), -half, half, floor + band[0], floor + band[1], .05, colour('#dcb857'));
     mesh.panel(wingSouth, -18.6, 18.6, floor + .35, floor + 3.55, .05, colour('#6f7068'));
     return envelope;
   }
@@ -73,18 +76,34 @@ export function bishopHogan(mesh, b, { base, floor, ground, detail, colour, mat 
     }
     for (const [a, c] of windowsAt) mesh.glass(P, a + .06, c - .06, bottom, top, .045, 4, 2, cream);
   }
-  mesh.panel(gymSouth, -12.9, -11.86, floor + 3.35, floor + 5.05, .06, red);
-  spandrels(gymSouth, -11.8, 10.6, floor + 3.35, floor + 5.05, [[-2.68, 1.88]]);
+  mesh.panel(gymSouth, -12.9, -11.86, floor + band[0], floor + band[1], .06, red);
+  spandrels(gymSouth, -11.8, 10.6, floor + band[0], floor + band[1], [[-2.68, 1.88]]);
+  // Insulation boards while the wall panels are off: taped seams and a printed mark on every board, lower at the street corner.
+  const board = colour('#dcb857'), tape = colour('#bd8d3a'), mark = colour('#a98a45');
+  function insulation(P, half, corner) {
+    const [low, up] = band.map(y => floor + y);
+    mesh.panel(P, -half, half, low, up, .05, board);
+    const [a, c] = corner < 0 ? [-half, -half + 1.5] : [half - 1.5, half];
+    mesh.panel(P, a, c, floor + 3.8, low, .05, board);
+    mesh.panel(P, -half, half, low + 1.27, low + 1.31, .06, tape);
+    mesh.panel(P, a, c, low - .02, low + .02, .06, tape);
+    for (let u = -half + 1.22; u < half; u += 2.44) mesh.panel(P, u - .02, u + .02, low, up, .06, tape);
+    for (let u = -half + .75; u < half - .3; u += 1.22) mesh.panel(P, u - .2, u + .2, low + .45, low + .9, .06, mark);
+  }
   const gymEast = edgeFrame([476.7, 1139.6], [477.2, 1173.2], E);
-  spandrels(gymEast, -15.4, 15.4, floor + 3.35, floor + 5.05);
+  insulation(gymEast, 16.8, 1);
   const gymNorth = edgeFrame([458.0, 1139.8], [476.7, 1139.6], N);
-  spandrels(gymNorth, -8.0, 8.0, floor + 3.35, floor + 5.05);
+  insulation(gymNorth, 9.35, -1);
+  // Tan steel lean-to under a dark edge along this wall, and the lamp by the corner with its conduit.
+  mesh.box(gymNorth, -5.65, 9.2, floor - .3, floor + 2.68, 0, 1.4, colour('#b9aa94'), mat.METAL);
+  mesh.box(gymNorth, -5.7, 9.2, floor + 2.68, floor + 2.82, 0, 1.46, colour('#3b4a55'), mat.METAL);
+  mesh.box(gymNorth, -8.75, -8.35, floor + 3.2, floor + 3.4, 0, .3, colour('#26262a'));
   // Clerestory ribbon over the low roofs, on the gym's west walls. The deeper offset clears the
   // small kink in the surveyed wall at z 1163.2.
-  mesh.glass(edgeFrame([441.7, 1148.3], [442.0, 1173.6], W), -12.4, 12.4, lowTop + .22, highTop - .42, .14, 17, 1, cream);
-  mesh.glass(edgeFrame([444.5, 1148.2], [444.4, 1139.85], W), -3.9, 3.9, lowTop + .22, highTop - .42, .05, 5, 1, cream);
+  mesh.glass(edgeFrame([441.7, 1148.3], [442.0, 1173.6], W), -12.4, 12.4, lowTop + .22, lowTop + 1.6, .14, 17, 1, cream);
+  mesh.glass(edgeFrame([444.5, 1148.2], [444.4, 1139.85], W), -3.9, 3.9, lowTop + .22, lowTop + 1.6, .05, 5, 1, cream);
   const gymNorthWest = edgeFrame([444.4, 1139.85], [458.0, 1139.8], N);
-  mesh.glass(gymNorthWest, -6.5, 6.5, lowTop + .2, highTop - .42, .04, 9, 1, cream);
+  mesh.glass(gymNorthWest, -6.5, 6.5, lowTop + .2, lowTop + 1.6, .04, 9, 1, cream);
   // A cast-stone water table ties the buff brick to the ground.
   for (const [P, half] of [[gymSouth, 13.5], [gymEast, 16.75]]) {
     mesh.panel(P, -half, half, floor + .02, floor + .42, .025, colour('#bdb39a'), mat.CONCRETE);
@@ -110,8 +129,16 @@ export function bishopHogan(mesh, b, { base, floor, ground, detail, colour, mat 
   }
   entry(edgeFrame([450.2, 1178.6], [442.7, 1178.7], S), 3.75, .06, true);
   const northEntry = edgeFrame([444.3, 1130.1], [457.9, 1129.9], N);
-  entry(northEntry, 6.8, .06, false);
-  mesh.sign(northEntry, 'BISHOP HOGAN MEMORIAL SCHOOL', -5.6, 5.6, floor + 3.0, .5, .11, '#24365a', '#efe5cc');
+  // Service side (2345): two white sash pairs high up at the left, meter boxes and pipes, a plain pair of steel doors, a louvre.
+  for (const u of [-4.35, -3.1]) mesh.glass(northEntry, u - .5, u + .5, floor + 2.6, floor + 3.8, .05, 1, 2, colour('#eae6da'));
+  mesh.panel(northEntry, -.85, .95, floor + .04, floor + 2.2, .05, colour('#6d665b'), mat.METAL);
+  mesh.panel(northEntry, .03, .07, floor + .06, floor + 2.18, .065, dark);
+  for (const [u, w, y, h] of [[-5.9, .95, 1.5, .5], [-3.6, .85, .5, 1.2], [-2.5, .8, 1.8, 1.1]]) mesh.box(northEntry, u, u + w, floor + y, floor + y + h, 0, .3, colour('#9da3a6'), mat.METAL);
+  for (const u of [-6.3, -5.6, 5.9]) mesh.box(northEntry, u, u + .1, floor - .2, lowTop - .1, 0, .14, dark);
+  for (let i = 0; i < 6; i++) mesh.panel(northEntry, 1.7, 2.8, floor + 1.5 + i * .15, floor + 1.59 + i * .15, .05, colour('#6f6a5e'));
+  const northEast = edgeFrame([458.0, 1139.8], [457.9, 1129.9], E);
+  mesh.panel(northEast, -2, -.8, floor + 1.1, floor + 3.85, .04, cream);
+  mesh.panel(northEast, -1.9, -.9, floor + 1.2, floor + 3.75, .06, colour('#b5652f'));
 
   // Classroom wing: cream full-height fins with glass between them, along the street front.
   const finTop = lowTop - .22;

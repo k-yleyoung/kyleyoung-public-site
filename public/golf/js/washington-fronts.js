@@ -450,7 +450,7 @@ export function buildWashingtonFront(buf, b, site, { ground, lod, style, mat }) 
     start = buf.pos.length;
   const floor =
     (site.kind==='civic'||site.kind==='locustRow') ? (site.key==='hall'?civicFloor(ground):ground(...b.poly[site.i])+.033) :
-    (site.kind === 'square' || site.cherry) && ground ? ground(site.x, site.z) + 0.045 : (b.roofParts?.[0]?.datum ?? ground(...b.poly[0]));
+    (site.kind === 'square' || site.cherry) && ground ? ground(site.x, site.floorZ ?? site.z) + 0.045 : (b.roofParts?.[0]?.datum ?? ground(...b.poly[0]));
   const ctx = { buf, b, mat, signs, ground, near: lod !== 'far', top: site.height ?? b.height, floor };
   if (site.kind === 'civic') {
     shell(ctx,site);
@@ -465,7 +465,7 @@ export function buildWashingtonFront(buf, b, site, { ground, lod, style, mat }) 
   } else if (['bp', 'bpWest', 'mfa'].includes(site.kind)) canopy(ctx, site.kind);
   else if (photoFronts[site.kind]) photoFronts[site.kind](ctx, elevation);
   else {
-    shell(ctx, site);
+    if (site.kind !== 'temple') shell(ctx, site); // the temple's walls stand at several heights
     const build = { square, block: blockOffice };
     if (site.cherry) buildCherryFront(ctx, site, elevation);
     else build[site.kind](ctx, site);

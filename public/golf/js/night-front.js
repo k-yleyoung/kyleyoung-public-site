@@ -29,6 +29,7 @@ function tubing(face,M){
   }
   return {tube,word};
 }
+const GILT_BRICK=0x7b473d;
 export function nightFront(buf,b,options) {
   if(b.nightclub==='glow') return glowFront(buf,b,options);
   const {ground,lod,mat:M}=options;
@@ -38,7 +39,7 @@ export function nightFront(buf,b,options) {
   const floor=ground(b.door[0],b.door[1])+.025, H=b.height, top=gilt?H:b.ridge;
   const co=Math.cos(b.door[2]), sn=Math.sin(b.door[2]);
   const p=(x,y,z)=>[a[0]+(x+w)*co-z*sn,floor+y,a[1]+(x+w)*sn+z*co];
-  const wall=gilt?0x14332a:0x763f34, trim=gilt?0xcfa954:0xc99856, shade=gilt?0x0b1814:0x281925;
+  const wall=gilt?GILT_BRICK:0x763f34, trim=gilt?0xcfa954:0xc99856, shade=gilt?0x0b1814:0x281925;
   const light=gilt?0xffd27a:0xffc475, neon=gilt?0x3ddb8a:0xff254e;
   const face=(points,color,mat=M.PLAIN)=>buf.face(points.map(v=>p(...v)),new Color(color).toArray(),mat,
     points.map(([x,y,z])=>points.every(q=>q[1]===points[0][1])?[x,z]:points.every(q=>q[0]===points[0][0])?[z,y]:[x,y]));
@@ -60,8 +61,8 @@ export function nightFront(buf,b,options) {
   const base=Math.min(-.35,...b.poly.map(([x,z])=>ground(x,z)-floor-.18));
   const stone=M.BRICK;
   panel(0,(base+H)/2,2*w,H-base,0,wall,stone);
-  face([[w,base,-d],[-w,base,-d],[-w,H,-d],[w,H,-d]],wall,stone);
-  for(const side of [-1,1]){
+  if(!gilt)face([[w,base,-d],[-w,base,-d],[-w,H,-d],[w,H,-d]],wall,stone);
+  for(const side of gilt?[1]:[-1,1]){
     const x=side*w;
     const strip=[[x,base,0],[x,base,-d],[x,H,-d],[x,H,0]];
     face(side>0?strip:strip.reverse(),wall,stone);
@@ -69,7 +70,10 @@ export function nightFront(buf,b,options) {
     const slope=[[x,H,0],[x,H,-d],[0,top,-d],[0,top,0]];
     face(side>0?slope:slope.reverse(),0x343136,M.METALROOF);
   }
-  if(gilt)face([[-w,H,0],[w,H,0],[w,H,-d],[-w,H,-d]],shade,M.MEMBRANE);
+  if(gilt){
+    face([[-w,H,0],[w,H,0],[w,H,-d],[-w,H,-d]],0x9ca5a7,M.MEMBRANE);
+    giltStreet(buf,b,{floor,base,M,near:lod!=='far'});
+  }
   else{
     face([[-w,H,0],[w,H,0],[0,top,0]],wall,stone);
     face([[w,H,-d],[-w,H,-d],[0,top,-d]],wall,stone);
@@ -112,6 +116,74 @@ export function nightFront(buf,b,options) {
       tube(mid+.025*i,1.11,u,3.66-.058*i*i,.025,.15,i%2?neon:light);
     }
     for(const j of [-1,1])tube(side*4.14+.39*j,1.12,side*4.14-.39*j,2.39,.024,.11,light);
+  }
+}
+
+// The Gilt's street sides, from photos 5257 and 5839 (June 2026): four brick bays on Locust Street with paired
+// many-paned sashes, navy panels and awnings and a deep bracketed cornice; cream ribbed steel on the south wall,
+// its top stepping down towards the back. The club is fictional, so the real tenant's boards stay blank.
+function giltStreet(buf,b,{floor,base,M,near}){
+  const wallFrame=(a,c)=>{
+    const L=Math.hypot(c[0]-a[0],c[1]-a[1]), tx=(c[0]-a[0])/L, tz=(c[1]-a[1])/L;
+    const p=([u,y,z])=>[a[0]+tx*u-tz*z,floor+y,a[1]+tz*u+tx*z];
+    const face=(points,color,mat=M.PLAIN,uv=points.map(([u,y])=>[u,y]))=>buf.face(points.map(p),Array.isArray(color)?color:new Color(color).toArray(),mat,uv);
+    const panel=(u,y,w,h,z,color,mat)=>face([[u,y,z],[u+w,y,z],[u+w,y+h,z],[u,y+h,z]],color,mat);
+    const box=(u,y,w,h,z,back,color,mat)=>{
+      panel(u,y,w,h,z,color,mat);
+      face([[u,y+h,z],[u+w,y+h,z],[u+w,y+h,back],[u,y+h,back]],color,mat,[[u,z],[u+w,z],[u+w,back],[u,back]]);
+      face([[u,y,back],[u+w,y,back],[u+w,y,z],[u,y,z]],color,mat,[[u,back],[u+w,back],[u+w,z],[u,z]]);
+      for(const [x,q] of [[u,[[back,y],[z,y],[z,y+h],[back,y+h]]],[u+w,[[z,y],[back,y],[back,y+h],[z,y+h]]]])face(q.map(([d,t])=>[x,t,d]),color,mat,q);
+    };
+    return {L,face,panel,box};
+  };
+  const [nw,sw,se,ne]=b.poly, brick=GILT_BRICK, cream=0xd9d0be, steel=0xe4ddca, navy=0x222d42, awning=0x213a72, stone=0xd8d0c1, H=b.height;
+  // South: the steel cladding and its steps, seen from the car park.
+  const south=wallFrame(sw,se);
+  const steps=near?[[0,7.4,13.35],[7.4,12.8,13.5],[12.8,18,13.65],[18,23.2,13.8],[23.2,27.6,13.95],[27.6,south.L,14.9]]:[[0,27.6,13.65],[27.6,south.L,14.9]];
+  for(const [u,v,t] of steps){
+    south.panel(u,base,v-u,t-base,0,steel,M.METAL);
+    if(near)south.face([[v,H,-.25],[u,H,-.25],[u,t,-.25],[v,t,-.25]],steel,M.METAL);
+    if(near)south.box(u,t-.06,v-u,.1,.05,-.27,0xb9b3a4,M.METAL);
+  }
+  // Locust Street.
+  const {L,face,panel,box}=wallFrame(se,ne), bay=(L-.6)/4;
+  panel(0,base,L,14.1-base,0,brick,M.BRICK);
+  box(0,13.5,L,.58,1.15,0,cream,M.PLAIN);
+  if(near){box(0,14.08,L,.55,.05,-.3,brick,M.BRICK); box(5,14.6,L-10,.36,.07,-.3,brick,M.BRICK);}
+  else panel(0,14.08,L,.75,.05,brick,M.BRICK);
+  if(near)face([[L,H,-.3],[0,H,-.3],[0,14.1,-.3],[L,14.1,-.3]],brick,M.BRICK);
+  for(let i=0;i<4;i++){
+    const u=.6+i*bay, w=bay-.6;
+    panel(u,6.5,w,.95,.03,navy);
+    if(near)panel(u,3.05,w,1.1,.03,navy);
+    else{panel(u,.3,w,3.8,.02,0x252b36);panel(u+.2,4.6,w-.4,1.85,.02,0x59646e);panel(u+.35,8.65,w-.7,2.9,.02,0x59646e);continue;}
+    // Upper floors: two sashes of three by six panes over one wide window with a narrow light at its right.
+    box(u,8.47,w,.16,.12,0,stone,M.STONE); box(u,4.42,w,.16,.12,0,stone,M.STONE);
+    for(const x of [u+w/2-1.6,u+w/2+.2]){
+      panel(x,8.65,1.4,2.9,.03,0xc9c4b8); panel(x+.08,8.73,1.24,2.74,.045,[0,0,.25],M.GLASS);
+      for(const k of [1,2])panel(x+.08+k*.413-.02,8.73,.04,2.74,.055,0xc9c4b8);
+      for(let k=1;k<6;k++)panel(x+.08,8.73+k*.457-.02,1.24,.04,.055,0xc9c4b8);
+    }
+    panel(u+.15,4.6,w-.3,1.85,.03,stone);
+    panel(u+.23,4.68,w-1.15,1.69,.045,[0,0,.3],M.GLASS); panel(u+w-.82,4.68,.59,1.69,.045,[0,0,.12],M.GLASS);
+    // Street floor: dark glazed fronts, one of them the entrance, under navy canvas.
+    panel(u,-.15,w,3.2,.02,0x24272b); panel(u,-.15,w,.55,.04,0x2b2f36);
+    const door=i===1;
+    for(let k=0;k<4;k++){const x=u+.12+k*(w-.24)/4, low=door&&(k===1||k===2)?.12:.45;panel(x+.03,low,(w-.24)/4-.06,2.85-low,.05,[0,0,.2],M.GLASS);}
+    if(door)for(const x of [u+w/2-.07,u+w/2+.04])box(x,1,.03,.5,.1,.05,0xb9bcbd,M.METAL);
+    const out=1.15,top=3.05,low=2.3;
+    face([[u,low,out],[u+w,low,out],[u+w,top,.05],[u,top,.05]],awning); face([[u,top,.045],[u+w,top,.045],[u+w,low,out-.01],[u,low,out-.01]],0x1b2f5c);
+    box(u,low-.16,w,.16,out,out-.02,awning);
+    for(const x of [u,u+w]){const t=[[x,low,.05],[x,low,out],[x,top,.05]];face(x===u?t:t.reverse(),awning,M.PLAIN,[[0,0],[1,0],[0,1]]);}
+  }
+  if(near)for(let i=0;i<5;i++){const u=i*bay; box(u,base,.6,13.5-base,.14,0,brick,M.BRICK); box(u-.04,-.2,.68,.5,.18,0,stone,M.STONE);}
+  if(!near)return;
+  // Scrolled brackets under the cornice, two to a bay.
+  const profile=[[0,13.5],[0,11.9],[.22,12.15],[.45,12.8],[1.05,13.2],[1.05,13.5]];
+  for(let i=0;i<9;i++){
+    const u=.14+i*bay/2, w=.32, at=i%2?0:.14;
+    for(const x of [u,u+w]){const q=profile.map(([d,y])=>[x,y,Math.max(d,at&&d?d:0)]);face(x===u?q:[q[0],...q.slice(1).reverse()],cream,M.PLAIN,profile);}
+    for(let k=1;k<4;k++){const [d,y]=profile[k],[e,t]=profile[k+1];face([[u,y,d],[u+w,y,d],[u+w,t,e],[u,t,e]],0xcfc5b1);}
   }
 }
 
