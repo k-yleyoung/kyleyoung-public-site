@@ -297,6 +297,7 @@ export class World {
     withRoadSurvey(this.course); // road-survey.js (roads agent): photo-surveyed markings, paving and kerbs; gravel lots
     this.surface = redrawStreets(this.course, course.surface, this.surface); // street-lines.js (roads agent): the ground map under the streets that moved onto their real line
     this.surfaceInner = redrawStreets(this.course, course.surfaceInner, this.surfaceInner);
+    yield;
     pavingUnderLines(this); // and under every other street where the map has its paving beside it
     withKerbParking(this.course); // kerb-parking.js: downtown parking lanes from the street photos, after every street survey
     yield;
