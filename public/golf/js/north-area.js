@@ -1,5 +1,6 @@
 // The northern strip shares the combined west-to-east grid and leaves the existing atlas in place.
 import { joinAreaRoads } from './east-area.js';
+import { copyRaised } from './height-grid.js';
 
 export { NORTH_CHILLICOTHE } from './map-files.js';
 
@@ -38,8 +39,9 @@ export function mergeNorthArea(course, heights, surface, trees, area, northernHe
     if (value < 0 || value > 65535) throw new Error('Northern elevation exceeds the CTA height range');
     nextHeights[i] = value;
   };
-  for (let i = 0; i < outer.offset; i++) put(i, heights[i] + shift);
-  for (let i = outer.offset; i < heights.length; i++) put(i + addedSamples, heights[i] + shift);
+  const raised = (start, count, at) => copyRaised(heights, start, count, shift, nextHeights, at, 'Northern elevation exceeds the CTA height range');
+  raised(0, outer.offset, 0);
+  raised(outer.offset, heights.length - outer.offset, outer.offset + addedSamples);
   for (let row = 0; row < heightRows; row++) {
     const t = Math.min(1, (heightRows - row) * outer.cell / 32);
     const edgeWeight = 1 - t * t * (3 - 2 * t);

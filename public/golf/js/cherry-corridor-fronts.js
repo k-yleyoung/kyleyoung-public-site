@@ -432,7 +432,6 @@ export function buildCherryBlock(ctx, site, elevation) {
       return driveThrough(ctx, edge);
     case 'bungalow':
       return bungalow(ctx, wall(2, 3), wall(1, 2), wall(3, 0));
-    case 'warehouse':
     case 'shed':
       return metalShop(ctx, site.key, wall(1, 2), wall(2, 3));
     default:

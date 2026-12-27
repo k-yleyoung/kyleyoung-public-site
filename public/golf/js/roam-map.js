@@ -1,4 +1,5 @@
 // Free-roam atlas. Draw the georeferenced background in squares as they come into view, then copy, turn and label the local view.
+import { bridgeFrame } from './bridge.js';
 import { CIVIC_MAP } from './civic-data.js';
 import { fieldRing, hasChillicotheCivicMap, trackLoop } from './civic-geometry.js';
 import { MapSheet } from './map-sheet.js';
@@ -63,24 +64,43 @@ export function mapRoadRank(kind) {
   return 1;
 }
 
-function relief(bounds, heightAt, makeCanvas) {
+/**
+ * The ground at every x of `xs` and z of `zs`, row after row. A million calls of heightAt held a phone up for 0.4 s, so
+ * the samples that are nodes of the outer height grid are read from it. The golf course has a finer grid; there, on
+ * bridges and where a site has reshaped the ground (world.reshaped), the world answers.
+ */
+export function reliefHeights(world, xs, zs) {
+  const out = new Float32Array(xs.length * zs.length), { min, scale, inner: n, outer: g } = world.course?.height ?? {};
+  if (!world.heights || !g || world._heightTiles) { zs.forEach((z, j) => xs.forEach((x, i) => { out[j * xs.length + i] = world.heightAt(x, z); })); return out; }
+  const node = (v, count) => Number.isInteger(v) && v >= 0 && v < count ? v : -1;
+  const columns = Int32Array.from(xs, x => node((x - g.x0) / g.cell, g.w)), { heights } = world;
+  const boxes = [[n.x0, n.z0, n.x0 + (n.w - 1) * n.cell, n.z0 + (n.h - 1) * n.cell], ...world.reshaped ?? [],
+    ...(world.course.drivableBridges ?? []).map(bridge => bridgeFrame(bridge).box)];
+  zs.forEach((z, j) => {
+    const near = boxes.filter(b => z >= b[1] && z <= b[3]), row = node((z - g.z0) / g.cell, g.h), start = g.offset + row * g.w;
+    for (let i = 0, k = j * xs.length; i < xs.length; i++, k++) {
+      const x = xs[i];
+      out[k] = row < 0 || columns[i] < 0 || near.length && near.some(b => x >= b[0] && x <= b[2])
+        ? world.heightAt(x, z) : min + scale * heights[start + columns[i]];
+    }
+  });
+  return out;
+}
+
+function relief(bounds, world, makeCanvas) {
   const w = Math.ceil((bounds.maxX - bounds.minX) / 8);
   const h = Math.ceil((bounds.maxZ - bounds.minZ) / 8);
   const low = makeCanvas(w, h);
   const lg = low.getContext('2d');
-  const data = lg.createImageData(w, h);
-  const heights = new Float32Array(w * h);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const z = bounds.minZ + (bounds.maxZ - bounds.minZ) * (j + .5) / h;
-    const x = bounds.minX + (bounds.maxX - bounds.minX) * (i + .5) / w;
-    heights[j * w + i] = heightAt(x, z);
-  }
+  const data = lg.createImageData(w, h), pixels = data.data;
+  const heights = reliefHeights(world, Array.from({ length: w }, (_, i) => bounds.minX + (bounds.maxX - bounds.minX) * (i + .5) / w),
+    Array.from({ length: h }, (_, j) => bounds.minZ + (bounds.maxZ - bounds.minZ) * (j + .5) / h));
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const k = j * w + i;
     const dx = heights[j * w + Math.max(i - 1, 0)] - heights[j * w + Math.min(i + 1, w - 1)];
     const dz = heights[Math.max(j - 1, 0) * w + i] - heights[Math.min(j + 1, h - 1) * w + i];
     const tone = clamp((dx + .7 * dz) * 2, -15, 18) + clamp((heights[k] - 240) * .18, -6, 8);
-    data.data.set([48 + tone, 73 + tone, 65 + tone, 255], 4 * k);
+    pixels[4 * k] = 48 + tone; pixels[4 * k + 1] = 73 + tone; pixels[4 * k + 2] = 65 + tone; pixels[4 * k + 3] = 255;
   }
   lg.putImageData(data, 0, 0);
   return low;
@@ -93,7 +113,7 @@ function defaultCanvas(w, h) {
 /** The whole city map, drawn in squares where something looks at it (map-sheet.js). */
 export const drawWorldMap = (course, world, makeCanvas = defaultCanvas) => new MapSheet({
   course, makeCanvas, scale: MAP_PX, paint: paintMap, trees: world?.trees,
-  relief: world && (() => relief(course.bounds, (x, z) => world.heightAt(x, z), makeCanvas)),
+  relief: world && (() => relief(course.bounds, world, makeCanvas)),
 });
 
 /** Paint the part of the map inside `area` (map pixels); `g` already carries the square's scale and position. */

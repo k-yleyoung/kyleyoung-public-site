@@ -134,6 +134,13 @@ export function paintCentre() {
 export function redBlock() {
   const red = '#985f4e', o = hall([228.4, 2052.9], [237.17, 2052.8], 29, { eave: 5.75, wall: red, wallMat: 'BRICK', roofColour: '#d9d6cf', roofMat: 'MEMBRANE', fascia: '#5a4038', ov: .05 }), low = hall([228.27, 2042.12], [237.04, 2042.02], 10.8, { eave: 4.5, wall: red, wallMat: 'BRICK', roofColour: '#d9d6cf', roofMat: 'MEMBRANE', fascia: '#5a4038', ov: .05 }), e = o.faces.e, k = low.faces.e;
   for (let i = 0; i < 8; i++) for (const y of [1.5, 4.1]) plate(o.near, e, 1.35 + 3.6 * i, y, .5, .62, '#e4e2da'); plate(low.near, k, .9, .6, .95, 1.9, '#d9dad6', 'DOOR'); low.near.box(k, .4, .4, .09, 5, .1, .09, '#8b8d8c', 'METAL'); for (const u of [3.2, 6.4]) plate(low.near, k, u, 2.05, .6, .75, '#e4e2da');
+  // Third Street front (6203, Jun 2026): black ribbed steel over dark glass between brick piers, a pale striped awning; the block behind shows a
+  // grey steel upper wall over the front's roof.
+  const n = low.faces.n, x = n.L - 1; for (const g of [low.near, low.far]) g.quad(n, 0, 2.7, x, 1.85, .05, '#25282c', 'METAL').quad(n, .1, .1, x - .2, 2.6, .04, [.1, .1, .1], 'GLASS').quad(k, 8.3, .2, 2.5, 4.3, .05, '#2a2d31', 'METAL'); for (const g of [o.near, o.far]) g.quad(o.faces.n, 0, 4.4, o.faces.n.L, 1.35, .05, '#a9adae', 'METAL');
+  low.near.box(n, 0, 4.45, x, .12, .12, .12, '#8f9499'); for (const u of [0, 1.25, 2.3, 3.35, 4.5, 6, x - .1]) low.near.box(n, u, 0, .1, 2.7, .08, .08, '#1d1f22'); low.near.box(n, 0, -.3, x, .42, .08, .08, '#1d1f22');
+  for (const u of [1.35, 2.4]) low.near.box(n, u + .1, 1.02, .75, .06, .1, .05, '#8f9499');
+  low.near.face([n.p(.55, 2.85, .95), n.p(4.4, 2.85, .95), n.p(4.4, 3.95, .08), n.p(.55, 3.95, .08)], '#c9cdcc', 'METALROOF', n.n); for (const [u, s] of [[.55, -1], [4.4, 1]]) low.near.face([n.p(u, 2.85, .95), n.p(u, 2.85, .08), n.p(u, 3.95, .08)], '#aeb3b2', 'METAL', n.t.map(v => v * s));
+  low.near.quad(k, 9.4, .4, .35, 2, .06, [.1, .1, .15], 'GLASS').quad(k, 10, .4, .35, 2, .06, [.1, .1, .15], 'GLASS');
   return site([238.6, 2065], o, low);
 }
 
@@ -145,5 +152,5 @@ export const PHOTO_YARDS = [
   [240886953, 'Ryan Lane', [604.01, 2964.74], [5488], 'lumber-yard', lumberYard, 75],
   [89261869, 'US 65', [1111.61, -2576.55], [5317], 'truck-dealer', truckDealer, 75, 'commercial'],
   [674446778, 'Graves Street', [101.74, 3171.11], [4771], 'paint-centre', paintCentre, 75, 'commercial'],
-  [38482372, 'Locust Street', [244.35, 2118.02], [5181], 'red-block', redBlock, 75],
+  [38482372, 'Locust Street', [244.35, 2118.02], [6203, 5181], 'red-block', redBlock, 75],
 ];

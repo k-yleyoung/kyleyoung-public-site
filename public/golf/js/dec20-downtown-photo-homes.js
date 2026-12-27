@@ -277,7 +277,7 @@ function pkCanopy(b) {
   if (!b.poly?.some(([x, z]) => Math.hypot(x - PK.camera[0], z - PK.camera[1]) < 39)) return b;
   return {
     ...b, cherryBlock: undefined, kind: 'carport', door: null, closed: true,
-    coverPosts: PK.posts, coverPostWidth: .14, coverThickness: .25,
+    coverPosts: PK.posts, coverPostWidth: .14, coverPostColour: '#3a3633', coverThickness: .25,
     style: { ...b.style, source: 'seen', form: 'carport', roof: 'flat', roofMaterial: 'metal', roofColour: '#d9dad6', trim: '#c9cac6',
       metalPanelWidth: .6 },
     fit: { ...b.fit, continuousCover: true, streetReference: { street: PK.street, camera: PK.camera, views: PK.views },

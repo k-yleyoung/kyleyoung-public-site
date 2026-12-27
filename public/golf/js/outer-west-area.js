@@ -1,4 +1,5 @@
 import { joinAreaRoads } from './east-area.js';
+import { copyRaised, lowestSample } from './height-grid.js';
 
 export { OUTER_WEST } from './map-files.js';
 
@@ -33,8 +34,7 @@ export function mergeOuterWestArea(course, heights, surface, trees, area, elevat
   }
 
   const { min, scale } = course.height;
-  let lowest = Infinity;
-  for (const sample of elevation) lowest = Math.min(lowest, sample);
+  const lowest = lowestSample(elevation);
   const shift = Math.max(0, Math.ceil((min - localElevation.min - localElevation.scale * lowest) / scale));
   const datum = min - shift * scale;
   const outer = { ...elevationGrid, x0: area.minX, w: elevationGrid.w + heightColumns };
@@ -43,7 +43,8 @@ export function mergeOuterWestArea(course, heights, surface, trees, area, elevat
     if (value < 0 || value > 65535) throw new Error('Outer western elevation exceeds the atlas height range');
     shiftedHeights[i] = value;
   };
-  for (let i = 0; i < outer.offset; i++) put(i, heights[i] + shift);
+  const raised = (start, count, at) => copyRaised(heights, start, count, shift, shiftedHeights, at, 'Outer western elevation exceeds the atlas height range');
+  raised(0, outer.offset, 0);
   for (let row = 0; row < outer.h; row++) {
     const to = outer.offset + row * outer.w;
     const from = outer.offset + row * elevationGrid.w;
@@ -58,7 +59,7 @@ export function mergeOuterWestArea(course, heights, surface, trees, area, elevat
       const y = measured ? localElevation.min + elevation[localOffset + col] * localElevation.scale + (edge - seam) * fade : edge;
       put(to + col, Math.round((y - datum) / scale));
     }
-    for (let col = 0; col < elevationGrid.w; col++) put(to + heightColumns + col, heights[from + col] + shift);
+    raised(from, elevationGrid.w, to + heightColumns);
   }
   const nextLand = { ...surfaceGrid, x0: area.minX, w: surfaceGrid.w + landColumns };
   const shiftedSurface = new Uint8Array(nextLand.w * nextLand.h);
