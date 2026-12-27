@@ -909,6 +909,7 @@ export const REFITTED_TREES = [
   [5587, [-639.5,755.5,16.67,5], [-636.9,756.5,16.7,4.2,1], 'pine'], // the pines on the corner; the survey marked their crowns once
   [5587, [-623.5,755.5,11.9,5], [-623.5,755.5,13.3,5.8], 'sugar-maple'], // the copper maple behind them: PHOTO_CROWNS
   [5634, [-117.5,-892.5,10.11,5], [-117.5,-892.5,10.1,5,1], 'pine'], // reddish bark, dark ragged crown
+  [5086, [-1138.5,2172.5,13.41,2], [-1138.5,2172.5,16,4.9,1], 'spruce'], // the big white pine on the lawn, a cone branched almost to the ground
 ];
 
 /** Real trees the survey has no return for: [photos, row, species]. */
@@ -952,6 +953,8 @@ export const MISSED_TREES = [
   [[5578], [863, 330.2, 4.4, 2.7, 0], 'honey-locust'], // a young weeping willow: light and airy
   [[5587], [-641.7, 753.8, 16, 4.2, 1], 'pine'],
   [[5643], [996.5, 1347.8, 2.1, .8, 0], 'crabapple'], // a young fruit tree by the garden patch
+  [[3638, 3639, 3641], [585.3, -1624.2, 15.5, 4.7, 0], 'pin-oak'], // the oak before the brick ranch house
+  [[539, 540], [-1294.5, 1973.8, 4.6, 3.7, 0], 'crabapple'], // a red Japanese maple: PHOTO_CROWNS
 ];
 
 /** Crowns whose base or leaf colour a photo shows: a treeCrownProfiles row [x, z, height, radius, major, minor, angle, base, colour] for a tree above. */
@@ -965,6 +968,7 @@ export const PHOTO_CROWNS = [
   [1165.4, 957.5, 11, 7.2, 7.4, 7, 60, 1.8, 0x32241f], [-955.6, 2166.2, 6, 5, 5.2, 4.7, 10, 1.1, 0x54713a],
   [-228.2, -313, 10, 5.7, 5.9, 5.4, 30, 2.2, 0x32241f], [-1499.4, 1447, 5.5, 2.4, 2.5, 2.3, 15, 1.2, 0x32241f], [-1112.6, 1129.4, 4.4, 2.3, 2.4, 2.2, 50, .9, 0x32241f],
   [-1207.4, 2260.1, 4.1, 1.7, 1.8, 1.6, 80, .9, 0x32241f], [-206.4, 1470.5, 5.4, 3, 3.2, 2.8, 25, .6, 0x3d2220], [-623.5, 755.5, 13.3, 5.8, 6.0, 5.6, 60, 2, 0x3c2a22],
+  [-1294.5, 1973.8, 4.6, 3.7, 3.9, 3.5, 20, .9, 0x3d2220],
 ];
 
 /**

@@ -164,7 +164,7 @@ test('a crown whose base or colour a photo shows belongs to a listed tree and re
     assert.equal(rows.filter(r => r === row.join()).length, 1, String(row));
   }
   const maples = PHOTO_CROWNS.filter(r => purpleLeaf(new Color(r[8])));
-  assert.equal(maples.length, 10, 'the purple maples of Cooper Street, 10th Street, Spring Hill Road and by the white fence, three plums and a red Japanese maple');
+  assert.equal(maples.length, 11, 'the purple maples of Cooper Street, 10th Street, Spring Hill Road and by the white fence, three plums and two red Japanese maples');
   const greens = after.course.treeCrownProfiles.filter(r => r[8] != null && !purpleLeaf(new Color(r[8]))).length;
   assert.ok(greens > 150, 'green crowns keep the blend with their species: ' + greens);
 });

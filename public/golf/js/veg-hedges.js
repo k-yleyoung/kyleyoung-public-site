@@ -11,7 +11,7 @@ import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { ATMOSPHERE_GLSL, GROUND_AMBIENT, GROUND_SUN, sunDirection } from './terrain.js';
 import { VEG_SEASON_GLSL } from './veg-uniforms.js';
 import { SURFACE } from './config.js';
-import { PHOTO_THICKETS, THICKET_REACH } from './veg-survey-check.js';
+import { MOWN_ROWS, PHOTO_THICKETS, THICKET_REACH } from './veg-survey-check.js';
 
 const LEAF_MAT = 19;   // houses.js MAT.LEAF
 const RANGE = 46;      // metres of leafy hedges around the camera
@@ -305,11 +305,11 @@ function brushGeometry() {
   return g;
 }
 
-/** A grove whose floor a street photo shows closed, however near the houses are. */
-function overgrown(x, z) {
-  for (let i = 0; i < PHOTO_THICKETS.length; i += 2) {
-    const dx = PHOTO_THICKETS[i] - x, dz = PHOTO_THICKETS[i + 1] - z;
-    if (dx * dx + dz * dz < THICKET_REACH ** 2) return true;
+/** Whether a spot is within reach of one in a flat [x, z] list. */
+function listed(spots, x, z, reach) {
+  for (let i = 0; i < spots.length; i += 2) {
+    const dx = spots[i] - x, dz = spots[i + 1] - z;
+    if (dx * dx + dz * dz < reach * reach) return true;
   }
   return false;
 }
@@ -341,8 +341,9 @@ export function thicketChunk(world, ctx, ci, cj, { wooded = null, skip = null, e
     if (eligible.has(n)) return eligible.get(n);
     const x = t[n * 5], z = t[n * 5 + 1];
     const house = ctx.building(x, z);
-    const seen = overgrown(x, z);
-    let ok = seen ? house > 3 && open(x, z, 3) : house > 28 && !ctx.managed(x, z) && open(x, z, 3) && ctx.houses(x, z, 100) <= 2;
+    // A street photo shows this grove's floor closed, however near the houses are, or mown.
+    const seen = listed(PHOTO_THICKETS, x, z, THICKET_REACH), mown = !seen && listed(MOWN_ROWS, x, z, 3);
+    let ok = mown ? false : seen ? house > 3 && open(x, z, 3) : house > 28 && !ctx.managed(x, z) && open(x, z, 3) && ctx.houses(x, z, 100) <= 2;
     if (ok && !seen) {
       const close = world.treesNear?.(x, z, 14) ?? [];
       ok = close.length >= 3 || (close.length >= 2 && ctx.water(x, z) < 12);
@@ -380,7 +381,7 @@ export function thicketChunk(world, ctx, ci, cj, { wooded = null, skip = null, e
       const x = gx + (random() - 0.5) * 3, z = gz + (random() - 0.5) * 3;
       const water = ctx.water(x, z);
       const bank = water > 1.8 && water < 7.5;
-      if (!bank && !wooded?.(x, z)) continue;
+      if (!bank && (!wooded?.(x, z) || listed(MOWN_ROWS, x, z, 9))) continue;
       const house = ctx.building(x, z);
       if (random() > (bank ? 0.6 : 0.45) || house <= (bank ? 18 : 25) || ctx.managed(x, z)) continue;
       if (ctx.houses(x, z, 100) > (bank ? 3 : 2)) continue;

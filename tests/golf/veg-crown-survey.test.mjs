@@ -6,7 +6,7 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { crownStart, grownTree, residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
 import { CROWN_REACH, MEASURED_REACH, ROADSIDE_UNKNOWN, SURVEYED_POLES, WALL_RETURNS, WOODS_GAPS, trueCrowns } from '../../public/golf/js/veg-crown-survey.js';
-import { EVERGREENS, FALSE_RETURNS, LEAF_DROPPERS, MISSED_CROWNS, PHOTO_THICKETS, THICKET_REACH } from '../../public/golf/js/veg-survey-check.js';
+import { EVERGREENS, FALSE_RETURNS, LEAF_DROPPERS, MISSED_CROWNS, MOWN_ROWS, PHOTO_THICKETS, THICKET_REACH } from '../../public/golf/js/veg-survey-check.js';
 
 const { groundContext } = await import('../../public/golf/js/grass.js');
 const { thicketChunk } = await import('../../public/golf/js/veg-hedges.js');
@@ -195,4 +195,26 @@ test('the photographed thickets close under their own trees and stay off paving'
     if (clumps.length) grown++;
   }
   assert.ok(grown > PHOTO_THICKETS.length / 2 * .9, `${grown} plots closed`);
+});
+
+test('no missed yard tree brings back one that a street photo had taken out', () => {
+  const out = after.course.photoTreeExclusions.map(e => [e[0] ?? e.x, e[1] ?? e.z]), back = [];
+  assert.ok(out.length > 1000 && out.every(e => e.every(Number.isFinite)));
+  for (let i = 0; i < MISSED_CROWNS.length; i += 4) {
+    const [x, z] = [MISSED_CROWNS[i], MISSED_CROWNS[i + 1]], reach = MISSED_CROWNS[i + 3] / 10 + 1.5;
+    if (out.some(e => Math.hypot(e[0] - x, e[1] - z) < reach)) back.push(`${x},${z}`);
+  }
+  assert.deepEqual(back, []);
+});
+
+test('no undergrowth stands under the rows on mown ground', () => {
+  const ctx = groundContext(after), chunk = 32;
+  for (let i = 0; i < MOWN_ROWS.length; i += 2) {
+    const x = MOWN_ROWS[i], z = MOWN_ROWS[i + 1];
+    assert.ok(after.treesNear(x, z, 3).length > 0, `${x},${z} has no tree`);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const clumps = thicketChunk(after, ctx, Math.floor(x / chunk) + a, Math.floor(z / chunk) + b, { wooded: () => true });
+      for (let k = 0; k < clumps.length; k += 5) assert.ok(Math.hypot(clumps[k] - x, clumps[k + 1] - z) > 8, `${x},${z}`);
+    }
+  }
 });
