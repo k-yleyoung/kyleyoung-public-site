@@ -525,6 +525,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       return true;
     });
   }
+  if (world.packHeights) quietWork.push((until) => world.packHeights(until));
   let stopShapes = null; // the big still things of the town get a far list from a worker (far-shape.js)
   quietWork.push(() => { stopShapes = farShapes(bigShapes(sceneryGroup)); return true; });
   if (phone && !grass) quietWork.push(() => surfaces.update(0, 0, Infinity)); // the outer fields, so that the atlases can go

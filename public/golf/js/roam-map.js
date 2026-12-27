@@ -71,7 +71,7 @@ export function mapRoadRank(kind) {
  */
 export function reliefHeights(world, xs, zs) {
   const out = new Float32Array(xs.length * zs.length), { min, scale, inner: n, outer: g } = world.course?.height ?? {};
-  if (!world.heights || !g) { zs.forEach((z, j) => xs.forEach((x, i) => { out[j * xs.length + i] = world.heightAt(x, z); })); return out; }
+  if (!world.heights || !g || world._heightTiles) { zs.forEach((z, j) => xs.forEach((x, i) => { out[j * xs.length + i] = world.heightAt(x, z); })); return out; }
   const node = (v, count) => Number.isInteger(v) && v >= 0 && v < count ? v : -1;
   const columns = Int32Array.from(xs, x => node((x - g.x0) / g.cell, g.w)), { heights } = world;
   const boxes = [[n.x0, n.z0, n.x0 + (n.w - 1) * n.cell, n.z0 + (n.h - 1) * n.cell], ...world.reshaped ?? [],

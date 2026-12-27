@@ -41,10 +41,10 @@ async function gunzip(response, file) {
 }
 
 export function sampleGrid(heights, g, x, z) {
-  const u = Math.min(Math.max((x - g.x0) / g.cell, 0), g.w - 1.000001);
-  const v = Math.min(Math.max((z - g.z0) / g.cell, 0), g.h - 1.000001);
-  const i = Math.floor(u);
-  const j = Math.floor(v);
+  let u = (x - g.x0) / g.cell, v = (z - g.z0) / g.cell;
+  if (u < 0) u = 0; else if (u > g.w - 1.000001) u = g.w - 1.000001;
+  if (v < 0) v = 0; else if (v > g.h - 1.000001) v = g.h - 1.000001;
+  const i = u | 0, j = v | 0; // whole numbers: a frame asks for thousands of heights
   const fu = u - i;
   const fv = v - j;
   const k = g.offset + j * g.w + i;

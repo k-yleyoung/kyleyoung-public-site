@@ -71,6 +71,7 @@ export const WORLD_MODULES = [
   './south-area.js',
   './pavement.js',
   './config.js',
+  './height-tiles.js',
   './bridge.js',
   './civic-geometry.js',
   './simpson-pavilions.js',

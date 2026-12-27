@@ -65,7 +65,8 @@ import { mergeSouthArea } from './south-area.js';
 // Course data: loading, and height / surface queries shared by rendering and physics.
 import { buildingPavements, pavementStations } from './pavement.js';
 import { SURFACE, discard, ownGround } from './config.js';
-import { bridgeCoordinatesInto, bridgeFrame, bridgeSurface, PARAPET_WIDTH } from './bridge.js';
+import { HeightTiles } from './height-tiles.js';
+import { bridgeCoordinatesInto, bridgeFrame, bridgeSquares, bridgeSurface, nearBridge, PARAPET_WIDTH } from './bridge.js';
 import { civicTreeRecords, normalizeCivicPlaces } from './civic-geometry.js';
 import { pavilionGround } from './simpson-pavilions.js';
 import { withLocalVenues } from './chillicothe-buildings.js';
@@ -182,6 +183,7 @@ export class World {
       }
     }
     this.heights = heights;
+    this._heightTiles = null; // the outer grid once it is packed (packHeights)
     const surveyedGround = (grid, land) => {
       const green = clearVacantSite(grid, this.course.eleventhGreen, land, pointInPolygon);
       const tower = clearVacantSite(grid, this.course.calhounSite?.cleared, green, pointInPolygon);
@@ -318,6 +320,8 @@ export class World {
    */
   _bridgeUnder(x, z, at) {
     const bridges = this._bridges;
+    if (this._bridgeSquares?.bridges !== bridges) this._bridgeSquares = bridgeSquares(bridges);
+    if (!nearBridge(this._bridgeSquares, x, z)) return null;
     for (let i = 0; i < bridges.length; i++) {
       const bridge = bridges[i];
       if (!bridgeCoordinatesInto(bridge, x, z, at)) continue;
@@ -394,20 +398,40 @@ export class World {
 
   // A custom terrain sampler cannot be replaced by direct DEM reads.
   terrainGrid() {
-    return this.terrainHeightAt === World.prototype.terrainHeightAt ? this.course.height : null;
+    return this.terrainHeightAt === World.prototype.terrainHeightAt && !this._heightTiles ? this.course.height : null;
+  }
+
+  /**
+   * Keep the outer height grid packed (height-tiles.js), once nothing reads `heights` itself any more. Works until
+   * `until` (performance.now); true when done. Every height stays the same.
+   */
+  packHeights(until) {
+    if (this._heightTiles) return true;
+    this._packing ??= new HeightTiles(this.heights, this._outer);
+    if (!this._packing.pack(until)) return false;
+    const plain = this.heights;
+    this.heights = plain.slice(0, this._outer.offset); // the golf course's finer grid lies before it
+    this._heightTiles = this._packing;
+    this._packing = null;
+    discard(plain);
+    return true;
   }
 
   /** Bare-earth height, used by terrain meshes and tracks beneath the road bridge. */
   terrainHeightAt(x, z) {
     const { min, scale } = this.course.height;
     const g = this._inner;
+    const tiles = this._heightTiles;
+    // Nearly every query is beyond the golf course: plain comparisons first.
+    if (x <= g.x0 || x >= this._ix1 || z <= g.z0 || z >= this._iz1) {
+      return min + scale * (tiles !== null ? tiles.sample(x, z) : sampleGrid(this.heights, this._outer, x, z));
+    }
     const edge = Math.min(x - g.x0, this._ix1 - x, z - g.z0, this._iz1 - z);
-    if (edge <= 0) return min + scale * sampleGrid(this.heights, this._outer, x, z);
     const fine = sampleGrid(this.heights, g, x, z);
     if (edge >= BLEND) return min + scale * fine;
     const t = edge / BLEND;
     const w = t * t * (3 - 2 * t);
-    return min + scale * (fine * w + sampleGrid(this.heights, this._outer, x, z) * (1 - w));
+    return min + scale * (fine * w + (tiles !== null ? tiles.sample(x, z) : sampleGrid(this.heights, this._outer, x, z)) * (1 - w));
   }
 
   /** Unit ground normal [x, y, z]. */
