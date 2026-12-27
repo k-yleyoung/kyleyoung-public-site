@@ -18,10 +18,10 @@ const DOING = {
 };
 const apart = (a, b, gap = 0) => a.x + a.w + gap <= b.x + .01 || b.x + b.w + gap <= a.x + .01 || a.y + a.h + gap <= b.y + .01 || b.y + b.h + gap <= a.y + .01;
 const each = (fn) => {
-  for (const [width, height, safe] of SCREENS) for (const scheme of Object.keys(DOING)) for (const lefty of [false, true]) {
-    const plan = touchLayout({ width, height, safe, scheme, lefty });
+  for (const [width, height, safe] of SCREENS) for (const scheme of Object.keys(DOING)) for (const lefty of [false, true]) for (const round of scheme === 'plane' ? [false, true] : [false]) {
+    const plan = touchLayout({ width, height, safe, scheme, lefty, round }); // round: a plane in full control
     const shown = TOUCH_BUTTONS.filter((name) => buttonShown(name, { scheme, ...DOING[scheme] }));
-    fn({ width, height, safe: { t: 0, r: 0, b: 0, l: 0, ...safe }, scheme, lefty, plan, shown, at: `${width}x${height} ${scheme}${lefty ? ' left-handed' : ''}` });
+    fn({ width, height, safe: { t: 0, r: 0, b: 0, l: 0, ...safe }, scheme, lefty, plan, shown, at: `${width}x${height} ${scheme}${lefty ? ' left-handed' : ''}${round ? ' round' : ''}` });
   }
 };
 

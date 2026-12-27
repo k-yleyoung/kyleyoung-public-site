@@ -447,6 +447,13 @@ select.field { appearance: none; min-height: 44px; padding-right: 32px; backgrou
 .tc-driving .tc-stick { border-radius: 38px; background: #172421e8; border-color: #819b8d; }
 .tc-driving .tc-stick::before { inset: auto 24px; top: 50%; height: 1px; border: 0; background: #8da89d; }
 .tc-driving .tc-nub { background: #e8eedf; }
+.tc-round .tc-stick { border-radius: 50%; }
+.tc-steering-marks .tc-up, .tc-steering-marks .tc-down { display: none; position: absolute; left: 50%; line-height: 1; transform: translateX(-50%) rotate(90deg); font-size: 20px; }
+.tc-updown .tc-steering-marks .tc-up, .tc-updown .tc-steering-marks .tc-down { display: block; }
+.tc-steering-marks .tc-up { top: 1px; }
+.tc-steering-marks .tc-down { bottom: 1px; }
+.tc-round .tc-steering-marks .tc-up { top: 9px; }
+.tc-round .tc-steering-marks .tc-down { bottom: 9px; }
 .tc-driving .tc-btn { border-radius: 14px; background: #1e2a26e8; color: #f1f3e8; border-color: #788f80; font-size: 12px; box-shadow: 0 2px 8px #07110dbd; }
 .tc-driving .tc-gas { background: #245534; font-size: 16px; }
 .tc-driving .tc-brake { background: #713c36; }

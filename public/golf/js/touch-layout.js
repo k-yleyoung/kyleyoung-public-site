@@ -55,11 +55,12 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /**
  * Rectangles for the stick, every button of the scheme and the parts of the HUD that share the thumbs' space.
  * Buttons keep their place whether or not their neighbours are showing, so a thumb learns where they are.
- * @param {{width: number, height: number, safe?: {t: number, r: number, b: number, l: number}, scheme: string, lefty?: boolean}} o
- *   the window, its notch and home-bar insets, touchScheme(), and true to swap the two sides
+ * @param {{width: number, height: number, safe?: {t: number, r: number, b: number, l: number}, scheme: string, lefty?: boolean, round?: boolean}} o
+ *   the window, its notch and home-bar insets, touchScheme(), true to swap the two sides, and true
+ *   for a steering stick that goes up and down as far as sideways
  * @returns {{stick: object|null, buttons: Record<string, {x,y,w,h}>, dash: object, greet: object, reply: object, unit: number}}
  */
-export function touchLayout({ width: W, height: H, safe = {}, scheme, lefty = false }) {
+export function touchLayout({ width: W, height: H, safe = {}, scheme, lefty = false, round = false }) {
   const { t = 0, r = 0, b = 0, l = 0 } = safe;
   const wide = W > H;
   const tablet = Math.min(W, H) >= 700;
@@ -80,7 +81,7 @@ export function touchLayout({ width: W, height: H, safe = {}, scheme, lefty = fa
 
   const col = (n, w = unit) => n * (w + GAP);
   const steer = steersOnly(scheme);
-  const stick = scheme === 'none' || scheme === 'rider' ? null : steer ? onStick(0, 0, size, Math.round(size * 0.6)) : onStick(0, 0, size, size);
+  const stick = scheme === 'none' || scheme === 'rider' ? null : steer && !round ? onStick(0, 0, size, Math.round(size * 0.6)) : onStick(0, 0, size, size);
   const across = 3 * unit + 2 * GAP; // the three columns of the walking buttons
   let top = 0; // height of the button block
   let beside = 0; // its width where the dash sits next to it

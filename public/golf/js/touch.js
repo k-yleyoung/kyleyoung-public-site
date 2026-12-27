@@ -12,9 +12,14 @@ const HOLD_MS = 350; // Sprint: a shorter press stays on, a longer one ends when
 const GUARD_MS = 550; // a button that cannot be taken back (jumping out of an aircraft) is held this long
 const AIM_LOOK = 0.55; // finer looking while aiming
 
-/** Stick value for a thumb offset (px) from the stick centre; steering reads only x. */
-export function touchStick(dx, dy, radius, steerOnly) {
-  return shapeStick(dx / radius, steerOnly ? 0 : dy / radius, steerOnly ? TOUCH_STICK.steer : TOUCH_STICK.move);
+/**
+ * Stick value for a thumb offset (px) from the stick centre. Steering reads only x, unless up and down mean something
+ * too: 'lean' (a rider's weight on a motorcycle, which leaves the steering as it is) or 'fly' (full control of a plane).
+ */
+export function touchStick(dx, dy, radius, steerOnly, upDown = null) {
+  const profile = steerOnly ? TOUCH_STICK.steer : TOUCH_STICK.move;
+  if (!steerOnly || upDown === 'fly') return shapeStick(dx / radius, dy / radius, profile);
+  return { x: shapeStick(dx / radius, 0, profile).x, y: upDown === 'lean' ? shapeStick(0, dy / radius, profile).y : 0 };
 }
 const STEER_KEYS = ['ArrowLeft', 'ArrowRight'];
 
@@ -43,6 +48,7 @@ export class TouchControls {
   constructor(root) {
     this.stick = { x: 0, y: 0 };
     this.steerOnly = false;
+    this.upDown = null; // what up and down on the stick do while it steers (touchStick)
     this.held = new Set();
     this.pressed = new Set();
     this.clickHeld = new Set(); // A click without a pointer applies a held control for one frame.
@@ -62,7 +68,7 @@ export class TouchControls {
     this.nub = el('div', 'tc-nub');
     this.steeringMarks = el('div', 'tc-steering-marks');
     this.steeringMarks.setAttribute('aria-hidden', 'true');
-    this.steeringMarks.append(el('span', '', '‹'), el('span', '', '›'));
+    this.steeringMarks.append(el('span', '', '‹'), el('span', '', '›'), el('span', 'tc-up', '‹'), el('span', 'tc-down', '›'));
     this.base.append(this.steeringMarks, this.nub);
     this.buttons = {};
     this.resetButton = {};
@@ -257,7 +263,7 @@ export class TouchControls {
     const width = this.root.clientWidth || innerWidth, height = this.root.clientHeight || innerHeight;
     const pad = getComputedStyle(this.box); // .tc is padded by the notch and home bar
     const inset = (side) => parseFloat(pad[`padding${side}`]) || 0;
-    const plan = this.plan = touchLayout({ width, height, scheme: this.state.scheme, lefty: this.lefty,
+    const plan = this.plan = touchLayout({ width, height, scheme: this.state.scheme, round: this.upDown === 'fly', lefty: this.lefty,
       safe: { t: inset('Top'), r: inset('Right'), b: inset('Bottom'), l: inset('Left') } });
     this.box.classList.toggle('tc-lefty', this.lefty);
     if (plan.stick) {
@@ -346,7 +352,7 @@ export class TouchControls {
     const move = (e) => {
       const R = this.reach;
       const dx = e.clientX - cx, dy = e.clientY - cy;
-      const { x, y } = touchStick(dx, dy, R, this.steerOnly);
+      const { x, y } = touchStick(dx, dy, R, this.steerOnly, this.upDown);
       this.stick = { x, y };
       this.nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
       const pushed = !this.steerOnly && !this.fullStride && Math.hypot(dx, dy) > R * (this.pushed ? SPRINT_REACH - 0.2 : SPRINT_REACH);
@@ -397,19 +403,23 @@ export class TouchControls {
    * @param {string|null} prompt the interact prompt, or null when there is nothing to use
    * @param {string|null} vehicleKind 'heli' and 'plane' relabel gas / brake as up / down
    * @param {boolean|null} highBeams current switch position, or null if the headlamps are unavailable
-   * @param {{turbo?: boolean, test?: boolean, guard?: boolean}} [more] turbo: the car has it; test: a test car, whose
-   *   spare button is the handbrake; guard: the interact button cannot be taken back, so it has to be held
+   * @param {{turbo?: boolean, test?: boolean, guard?: boolean, fullFlight?: boolean, leans?: boolean}} [more] turbo: the car has it; test: a test car, whose
+   *   spare button is the handbrake; guard: the interact button cannot be taken back, so it has to be held;
+   *   fullFlight: the stick flies the nose as well; leans: up and down shift the rider's weight on a motorcycle
    */
-  setMode(mode, prompt, vehicleKind = null, highBeams = null, { turbo = false, test = false, guard = false } = {}) {
-    const s = this.state;
+  setMode(mode, prompt, vehicleKind = null, highBeams = null, { turbo = false, test = false, guard = false, fullFlight = false, leans = false } = {}) {
+    const s = this.state, upDown = fullFlight ? 'fly' : leans ? 'lean' : null;
     const heli = vehicleKind === 'heli', plane = vehicleKind === 'plane', boat = vehicleKind === 'boat';
-    if (mode !== this.mode || vehicleKind !== this.vehicleKind) {
+    if (mode !== this.mode || vehicleKind !== this.vehicleKind || upDown !== this.upDown) {
       this.release();
+      this.upDown = upDown;
       this.mode = mode;
       this.vehicleKind = vehicleKind;
       s.scheme = touchScheme(mode, vehicleKind);
       this.steerOnly = steersOnly(s.scheme);
       this.box.classList.toggle('tc-driving', this.steerOnly);
+      this.box.classList.toggle('tc-updown', !!upDown);
+      this.box.classList.toggle('tc-round', upDown === 'fly');
       this.steeringMarks.hidden = !this.steerOnly;
       this.base.hidden = s.scheme === 'none' || s.scheme === 'rider';
       if (s.scheme !== 'foot' && s.scheme !== 'interior') s.fire = s.guns = false; // until setCombat says otherwise
