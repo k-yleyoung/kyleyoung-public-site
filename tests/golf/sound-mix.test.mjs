@@ -246,8 +246,10 @@ test('engines fire at the rate their cylinders and revs give, each class with it
 
 test('tyres: louder with speed and by surface, and kerbs thump where hills do not', () => {
   const road = contact(SURFACE.ROAD), gravel = contact(SURFACE.ROAD, 'gravel'), concrete = contact(SURFACE.ROAD, 'concrete'), grass = contact(SURFACE.ROUGH);
-  const doubling = 20 * Math.log10(rollLoudness(road, 26) / rollLoudness(road, 13));
+  const doubling = 20 * Math.log10(rollLoudness(road, 17) / rollLoudness(road, 8.5));
   assert.ok(doubling > 8 && doubling < 12, `${doubling.toFixed(1)} dB for twice the speed`);
+  const flatOut = rollLoudness(road, 45) / rollLoudness(road, 18);
+  assert.ok(flatOut > 1.4 && flatOut < 2, 'past 40 mph they climb slowly enough for the engine to be heard over them');
   assert.equal(rollLoudness(gravel, 0), 0);
   assert.ok(rollLoudness(gravel, 8) > 1.5 * rollLoudness(road, 8) && gravel.grit > 3 * road.grit && rollLoudness(grass, 8) > rollLoudness(road, 8));
   assert.ok(concrete.joints && !road.joints && grass.scrub === 0);

@@ -3,7 +3,8 @@
 // water, wind in the trees, wires and flags, the low hum of distant traffic and of US 36 to the south, dogs that
 // bark as you pass their yard, nighthawks over the lights downtown and a car a few streets off, a lawnmower a few
 // houses over, air conditioners, a ball game across Simpson Park on summer evenings, church bells at nine, noon and
-// six and the courthouse clock on the hour. Nothing is downloaded: every sound is synthesised in idle time into a small buffer at 22 kHz, then replayed through a fixed
+// six and the courthouse clock on the hour. Nothing is downloaded: every sound is synthesised in idle time into a
+// small buffer at 22 kHz, then replayed through a fixed
 // pool of voices; birds are made afresh as they are used up, so no two songs are the same. The per-frame cost is
 // one clock check; the mix is re-aimed ten times a second.
 import { SURFACE } from './config.js';

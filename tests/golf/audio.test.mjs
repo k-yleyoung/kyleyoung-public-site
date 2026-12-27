@@ -177,6 +177,25 @@ test('rolling on wet pavement adds a speed-dependent hiss through the existing t
   assert.equal(sound.ctx.sources, 1);
 });
 
+test('front tyres squeal while they scrub off the speed of a corner taken too fast, and only then', () => {
+  const { mix } = soundFixture();
+  // drive-character.js cornerHelp: `plough` is the turn made with the foot down and the wheel hard over.
+  const car = { kind: 'car', speed: 22, lat: 0.4, plough: 0.26 };
+  const mixer = mix(car, 1), squeal = () => mixer.scrub.level.gain.target;
+  assert.equal(squeal(), 0, 'nothing yet to tell the speed by');
+  car.speed -= 0.45; mix(car, 1);
+  const hard = squeal();
+  assert.ok(hard > 0.5);
+  car.speed -= 0.1; mix(car, 1);
+  assert.ok(squeal() > 0 && squeal() < hard / 2, 'softer as the car comes down to the speed of the corner');
+  mix(car, 1);
+  assert.equal(squeal(), 0, 'round it at a steady speed');
+  car.plough = 0.05; car.speed -= 0.45; mix(car, 1);
+  assert.equal(squeal(), 0, 'a lane change');
+  car.plough = 0.26; car.speed -= 0.45; mix(car, 1, SURFACE.ROUGH);
+  assert.equal(squeal(), 0, 'grass');
+});
+
 test('brake and drift feedback follow grip, and rotor, tires and mute states stay separate', () => {
   const { sound, mix } = soundFixture();
   const car = { kind: 'car', speed: 20, lat: 0 };
