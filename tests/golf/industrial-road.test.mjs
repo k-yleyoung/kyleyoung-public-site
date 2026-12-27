@@ -79,9 +79,9 @@ test('service drive stays clear, parked cars fit and reloading does not add dupl
   assert.deepEqual(count(),before);
 });
 
-test('south Harvester and International Road have seven distinct shop fronts at both distances',()=>{
+test('south Harvester and International Road have six distinct shop fronts at both distances',()=>{
   const shops=course.buildings.filter(b=>b.industrialSite?.district==='harvester');
-  assert.equal(shops.length,7);
+  assert.equal(shops.length,6); // the rusty seventh, 202594097, has its own photo row (dec27-b-photo-homes.js)
   const plans=new Map();
   let count=0, distant=0;
   for(const shop of shops){
@@ -94,7 +94,7 @@ test('south Harvester and International Road have seven distinct shop fronts at 
     plans.set(shop.industrialSite.model,near);
   }
   assert.ok(count<10_000 && distant<900);
-  assert.equal(plans.size,7);
+  assert.equal(plans.size,6);
   assert.match(plans.get('plumbing').report.signs[0].text,/TOWN & COUNTRY/);
   assert.match(plans.get('diesel').report.signs[0].text,/CHILLICOTHE DIESEL INC/);
   assert.ok(plans.get('brick').buf.mat.includes(MAT.VARIEGATED_BRICK));
