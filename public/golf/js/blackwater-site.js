@@ -31,10 +31,10 @@ export function withBlackwaterSite(area) {
     ...area,
     buildings:area.buildings.map(building => building.id !== BLACKWATER_ID ? building : {
       ...building,kind:'commercial',venue:'diner',door:BLACKWATER_ENTRY,front:.0164,
-      style:{...building.style,wall:'metal',wallColour:'#cbbd95',roof:'gable',roofMaterial:'metal',
+      style:{...building.style,wall:'metal',wallColour:'#d3c8b2',roof:'gable',roofMaterial:'metal',
         roofColour:'#704349',trim:'#4c3236',shutters:false,window:'none'},
       fit:{...building.fit,floor:BLACKWATER_DECK,foundation:{height:.66,colour:'#a59e8e'},
-        outlineWalls:true,blankFaces:['front','left','right','rear'],noSign:true},
+        outlineWalls:true,blankFaces:['front','left','right','back'],noSign:true},
     }),
     entrySteps:[...(area.entrySteps ?? []),step(front),step(dining),step(glazed),step(landing),step(ramp),
       { ...step(stair),floor:stair.base,base:BLACKWATER_DECK }],

@@ -151,7 +151,7 @@ export class StreetFoes {
    */
   start(id, target, { nerve, skill, gun = null, punches = Infinity, route = null, why = 'hit' } = {}) {
     const p = this.ped(id), w = this.where(target);
-    if (!this.host || !p || p.child || isOld(p) || p.state === 'gone' || p.state === 'down' || this.map.has(id) || !w || w.down) return false;
+    if (!this.host || !p || p.child || isOld(p) || this.roam.systems.peds.leads.has(id) || p.state === 'gone' || p.state === 'down' || this.map.has(id) || !w || w.down) return false;
     if (this.count(target) >= FOE.most || (gun && this.count(target, true) >= FOE.guns)) return false;
     if (!canFight(this.roam.world, [p.x, p.z], {}) || !canFight(this.roam.world, [w.x, w.z], {})) return false;
     const t = temper(p);

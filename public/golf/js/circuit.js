@@ -55,6 +55,8 @@ function savedBest(storage, key) {
   }
 }
 
+const BACK_ON = 30; // s a rider thrown off has to get on the same motorcycle again
+
 export class CircuitTrial {
   constructor(plan, storage = () => globalThis.localStorage) {
     this.plan = plan;
@@ -96,6 +98,7 @@ export class CircuitTrial {
     this.elapsed = 0;
     this.lastMs = null;
     this.previous = null;
+    this.off = null; // {id, left}: thrown off that motorcycle, seconds to get back on
     this.trace = null;
     this.chase = null;
     this.split = null;
@@ -117,8 +120,23 @@ export class CircuitTrial {
     return pose ? { ...pose, kind: this.chase.kind } : null;
   }
 
+  /** Thrown off motorcycle `id` (bike-ride.js throwRider): the clock runs on, and the course goes on from the saddle. */
+  thrown(id) {
+    if (this.phase !== 'running' || this.previous?.id !== id) return false;
+    this.off = { id, left: BACK_ON };
+    this.trace = null; // no ghost of this run
+    return true;
+  }
+
   step(dt, car) {
     if (!this.active) return null;
+    if (this.off) {
+      this.off.left -= dt;
+      this.elapsed += dt;
+      if (car?.id === this.off.id) { this.off = null; this.sample(car); }
+      else if (car || this.off.left <= 0) { this.cancel(); return 'vehicle'; }
+      return null;
+    }
     const previous = this.previous;
     this.sample(car);
     if (!this.previous || previous?.id !== car.id) {

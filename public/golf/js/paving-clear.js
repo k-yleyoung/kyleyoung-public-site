@@ -5,6 +5,7 @@ import { SURFACE } from './config.js';
 import { NOT_STREETS, streetEdge } from './drive-direction.js';
 import { inside } from './kerb-parking.js';
 import { buildingPavements } from './pavement.js';
+import { isStreetYard, streetYardSolid } from './street-photo-yard.js';
 
 const CELL = 24;
 const POSTS = new Set(['pole', 'steel-pole', 'light', 'hydrant', 'stop-fixture', 'mailbox', 'road-sign']);
@@ -231,12 +232,16 @@ function beside(path, by) {
   });
 }
 
+const long = path => path.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - path[i][0], z - path[i][1]), 0);
+
 /** A traced drive or front walk where it was seen or, for a seen drive that something blocks there, just beside; or null. */
 function clearStrip(strip, world, joined) {
   const found = clearAt(strip, strip.spec.path, world, joined);
-  if (found || strip.use !== 'drive' || strip.spec.likely) return found;
-  for (const by of ASIDE) { const moved = clearAt(strip, beside(strip.spec.path, by), world, joined); if (moved) return moved; }
-  return null;
+  // A drive ends at its house, but not at a garden wall that reaches into it: it passes beside that.
+  const least = long(strip.spec.path) - 1.5, short = found && strip.walls.some(wall => wall.yard) && long(found.path) < least;
+  if ((found && !short) || strip.use !== 'drive' || strip.spec.likely) return found;
+  for (const by of ASIDE) { const moved = clearAt(strip, beside(strip.spec.path, by), world, joined); if (moved && (!short || long(moved.path) >= least)) return moved; }
+  return found;
 }
 
 /** The strip along `path`, short of walls, clear of trunks and posts and joined to its road; or null. */
@@ -311,23 +316,39 @@ export function clearPaving(world, rows, strips, mine) {
   for (const p of course.surveyedStreetProps ?? []) if (POSTS.has(p.type) && Number.isFinite(p.x) && Number.isFinite(p.z)) post(p.x, p.z);
   for (const road of course.roads ?? []) for (const [x, z] of road.utilityPoles ?? []) post(x, z);
 
-  const laid = (ring, lotsOnly) => {
-    const found = all.meeting(boxOf(ring)).filter(item => !lotsOnly || item.row?.driveable);
+  const laid = (ring, use) => {
+    const found = all.meeting(boxOf(ring)).filter(use);
     if (!found.length) return;
     let edge; // walked only for a lot
     const grown = grow(ring, .06);
     for (const item of found) if (item.spec || (edge ??= rim(ring, 1)).some(([x, z]) => onPiece(x, z, item)) || ring.some(([x, z]) => onPiece(x, z, item)) || item.poly.some(([x, z]) => within(x, z, ring))) item.laid.push(grown);
   };
-  for (const row of course.features?.surveyedPavement ?? []) if (PAVED.has(row.material) && row.poly?.length >= 3) laid(row.poly, false);
+  for (const row of course.features?.surveyedPavement ?? []) if (PAVED.has(row.material) && row.poly?.length >= 3) laid(row.poly, () => true);
+  // Kerb-side bays and the shoulders of a street are drawn with it (kerb-parking.js, road-survey.js). A drive may cross them.
+  for (const { pts, width, halves } of [...course.parkingBays ?? [], ...course.sidePaving ?? []]) if (pts?.length > 1) laid(stripPolygon(pts, pts.map((_, i) => halves ? 2 * halves[i] : width)), item => item.row);
   for (const b of course.buildings) {
     if (!(b.poly?.length >= 3)) continue;
-    for (const [, spec] of buildingPavements(b)) if (spec.source !== mine && spec.path?.length > 1) laid(stripPolygon(spec.path, spec.path.map((_, i) => spec.widths?.[i] ?? spec.width ?? 1.2)), true);
+    for (const [, spec] of buildingPavements(b)) if (spec.source !== mine && spec.path?.length > 1) laid(stripPolygon(spec.path, spec.path.map((_, i) => spec.widths?.[i] ?? spec.width ?? 1.2)), item => item.row?.driveable);
     if (b.kind === 'carport' || b.kind === 'pavilion') continue; // open: paving runs under the roof
     const wall = { ring: b.poly, box: boxOf(b.poly) }, found = all.meeting(wall.box);
     // Along the wall, and at the piece's own corners: a small piece may lie wholly within, where no wall meets it.
     let walls, deep;
     for (const item of found) if (item.spec || (walls ??= rim(b.poly, 1.2, .35)).some(([x, z]) => onPiece(x, z, item))
       || item.poly.some(([x, z]) => holds(wall.box, x, z) && inside(x, z, deep ??= grow(b.poly, -.35)))) item.walls.push(wall);
+  }
+  // Garden and retaining walls, and the fences a photo shows, stand where they are: paving ends at them. A fence round a paved
+  // yard (`lot`) stands on its paving. The ground also stays open under the small things of front yards: transformers, tanks, bins,
+  // and under the garden beds of the photos.
+  const beds = b => (b.fit?.gardenBeds ?? []).filter(bed => bed.photo).map(bed => ({ kind: 'site-wall', poly: bed.poly }));
+  for (const b of course.buildings) for (const f of [...b.fit?.features ?? [], ...beds(b)]) {
+    const ring = f.lot ? null : f.kind === 'site-wall' ? f.poly : !f.photo ? null : f.path?.length === 2 && /fence/.test(f.kind) ? stripPolygon(f.path, [.2, .2])
+      : isStreetYard(f) ? streetYardSolid(f) : /^yard-(bin|playset)$/.test(f.kind) && f.c?.length === 2 ? square(...f.c, .4) : null;
+    if (!(ring?.length >= 3)) continue;
+    let line;
+    for (const item of all.meeting(boxOf(ring, .3))) {
+      const own = grow(ring, item.spec ? .3 : .06); // a strip is felt for every half metre
+      if (item.spec || (line ??= [...ring, ...rim(ring, .5)]).some(([x, z]) => onPiece(x, z, item))) item.walls.push({ ring: own, box: boxOf(own), yard: true });
+    }
   }
   for (const road of course.roads ?? []) {
     if (NOT_STREETS.has(road.kind) || !(road.pts?.length > 1)) continue;
