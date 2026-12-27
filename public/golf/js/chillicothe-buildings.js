@@ -1,3 +1,4 @@
+import { boxGrid, boxOf } from './box-grid.js';
 import { isSupercenter } from './retail-frontage.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { parkShelter } from './simpson-pavilions.js';
@@ -22,11 +23,11 @@ const VENUES = [
 ];
 
 function venueTypes(buildings, places, contains) {
-  const types = new Map();
+  const types = new Map(), near = boxGrid(buildings.map((b) => boxOf(b.poly)));
   for (const [category, type] of VENUES) {
     for (const place of places) {
       if (place.kind !== category || !place.pos) continue;
-      const matches = buildings.filter((b) => contains(...place.pos, b.poly));
+      const matches = near(...place.pos).map((n) => buildings[n]).filter((b) => contains(...place.pos, b.poly));
       if (matches.length !== 1) continue;
       const [b] = matches;
       if (type === YOUTH_LIBRARY && (b.id !== YOUTH_LIBRARY_ID || place.name !== YOUTH_LIBRARY_NAME)) continue;

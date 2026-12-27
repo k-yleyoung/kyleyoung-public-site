@@ -224,6 +224,7 @@ export const WORLD_MODULES = [
   './civic-data.js',
   './webster-square.js',
   './dale-yard.js',
+  './box-grid.js',
   './storefronts.js',
   './museum-campus.js',
   './venue-interiors.js',

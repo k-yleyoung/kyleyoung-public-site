@@ -4,6 +4,7 @@
 import { SURFACE } from './config.js';
 import { streetEdge, turnDrives } from './drive-direction.js';
 import { paving } from './street-lines.js';
+import { boxGrid, boxOf } from './box-grid.js';
 
 export const POSTS = new Set(['light', 'pole', 'steel-pole', 'hydrant', 'road-sign', 'stop-fixture', 'mailbox']);
 
@@ -72,10 +73,12 @@ export function postsOffStreets(course, before) {
     const xs = road.pts.map(([x]) => x), zs = road.pts.map(([, z]) => z), room = road.width / 2 + 1;
     changed.push({ road, still: true, box: [Math.min(...xs) - room, Math.min(...zs) - room, Math.max(...xs) + room, Math.max(...zs) + room] });
   });
-  const covered = paving(course.roads);
+  const covered = paving(course.roads), streetsAt = boxGrid(changed.map(({ box }) => box));
+  const buildings = course.buildings ?? [], built = boxGrid(buildings.map(({ poly }) => boxOf(poly)));
   const to = (x, z, item) => {
     const pole = onPole(item);
-    for (const { road, moved, still, old, mapped, box: [a, b, c, d] } of changed) {
+    for (const n of streetsAt(x, z)) {
+      const { road, moved, still, old, mapped, box: [a, b, c, d] } = changed[n];
       if (x < a || x > c || z < b || z > d || (still && item.survey !== 'street-photos')) continue;
       const now = beside(road.pts, x, z), half = road.width / 2, near = road.kind === 'service' ? ALLEY : pole ? POLE : NEAR;
       if (!now.on || now.d >= half + (still ? (near === ALLEY ? 0 : .9) : pole ? near : .35)) continue;
@@ -83,7 +86,7 @@ export function postsOffStreets(course, before) {
       const gaps = [Math.max(near, Math.min(USUAL, own)), ...(near < POLE ? [POLE, .7, .5] : []), near, 2, 2.6];
       for (const [gap, room] of [...gaps.map((gap) => [gap, near - .05]), ...gaps.map((gap) => [gap, .1]), [.15, .1]]) {
         const at = [now.px + now.nx * (half + gap), now.pz + now.nz * (half + gap)];
-        if (!covered(...at, room) && !course.buildings?.some(({ poly }) => poly && Math.abs(poly[0][0] - at[0]) < 150 && Math.abs(poly[0][1] - at[1]) < 150 && inside(...at, poly))) return at;
+        if (!covered(...at, room) && !built(...at).some((k) => { const { poly } = buildings[k]; return Math.abs(poly[0][0] - at[0]) < 150 && Math.abs(poly[0][1] - at[1]) < 150 && inside(...at, poly); })) return at;
       }
     }
     return null;
@@ -110,10 +113,12 @@ export function treesOffStreets(world) {
   if (!streets.length) return;
   const posts = [...(world.course.surveyedStreetProps ?? []).filter((p) => POSTS.has(p?.type)).map((p) => [p.x, p.z]), ...world.course.roads.flatMap((road) => road.utilityPoles ?? [])];
   const open = (x, z) => !posts.some((p) => Math.abs(p[0] - x) < 1.1 && Math.abs(p[1] - z) < 1.1) && world.streetSurfaceAt(x, z) === SURFACE.ROUGH && !world.buildingAt(x, z);
+  const near = boxGrid(streets.map(({ box }) => box));
   let trees = world.trees;
   for (let i = 0; i < trees.length; i += 5) {
     const x = trees[i], z = trees[i + 1];
-    for (const { pts, half, box: [a, b, c, d] } of streets) {
+    for (const n of near(x, z)) {
+      const { pts, half, box: [a, b, c, d] } = streets[n];
       if (x < a || x > c || z < b || z > d) continue;
       const now = beside(pts, x, z);
       if (now.d >= half + .1) continue;
@@ -136,13 +141,14 @@ export function treesOffStreets(world) {
 export function drivesToStreets(course) {
   const streets = streetsNear(course);
   if (!streets.length || !course.buildings) return;
-  const edge = streetEdge(course.roads);
+  const edge = streetEdge(course.roads), near = boxGrid(streets.map(({ box }) => box));
   course.buildings = course.buildings.slice();
   turnDrives(course, edge); // the end that meets the street first, for the streets as they lie now
   const reach = (drive, walk = false) => {
     if (!(drive?.path?.length > 1) || drive.streetEntrance === false) return drive;
     const [[x, z], [a, b]] = drive.path, length = Math.hypot(x - a, z - b) || 1, u = (x - a) / length, v = (z - b) / length;
-    for (const { pts, half, before, box: [x0, z0, x1, z1] } of streets) {
+    for (const n of near(x, z)) {
+      const { pts, half, before, box: [x0, z0, x1, z1] } = streets[n];
       if (x < x0 || x > x1 || z < z0 || z > z1) continue;
       if (walk && !(before && Math.abs(beside(before.old, x, z).d - before.mapped) < .6)) continue; // it ends at the public walk
       const now = beside(pts, x, z), gap = now.d - half, towards = -(u * now.nx + v * now.nz);
