@@ -83,10 +83,10 @@ for (const strip of strips) {
   if (squares.has(k)) squares.get(k).push(strip); else squares.set(k, [strip]);
 }
 const stripsBy = (x, z) => [-1, 0, 1].flatMap(i => [-1, 0, 1].flatMap(j => squares.get(square(Math.floor(x / REACH) + i, Math.floor(z / REACH) + j)) ?? []));
-const onPavement = ({ row: [x, z] }) => stripsBy(x, z).some(([a, b]) => {
+const onPavement = ({ row: [x, z] }, room = 0) => stripsBy(x, z).some(([a, b]) => {
   if (Math.abs(a.x - x) > REACH || Math.abs(a.z - z) > REACH) return false;
   const dx = b.x - a.x, dz = b.z - a.z, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
-  return Math.hypot(x - a.x - dx * u, z - a.z - dz * u) < (a.width + (b.width - a.width) * u) / 2 - 1e-4;
+  return Math.hypot(x - a.x - dx * u, z - a.z - dz * u) < (a.width + (b.width - a.width) * u) / 2 + room - 1e-4;
 });
 
 // What the conifer share may touch: a survey conifer (they stand at the middle of 1 m cells) on none of the lists.
@@ -102,7 +102,8 @@ test('only the listed trees and unseen conifers change: the rest keep their reco
   assert.ok(!fresh.has(undefined));
   const was = treeResolver(before), is = treeResolver(after);
   // Trees the survey marked on a drive: the low ones are gone, the others stand a little aside. Their own test is below.
-  const drive = new Set(old.filter(onPavement).map(t => t.id)), ids = new Set(now.map(t => t.id));
+  // (.3 m of room: a drive carried on to the street's real edge is that much narrower beside its old end)
+  const drive = new Set(old.filter(t => onPavement(t, .3)).map(t => t.id)), ids = new Set(now.map(t => t.id));
   const kept = old.filter(t => !gone.has(t.i) && (!drive.has(t.id) || ids.has(t.id))), left = now.filter(t => !fresh.has(t.i));
   assert.equal(left.length, kept.length);
   kept.forEach((t, k) => {
@@ -176,8 +177,8 @@ test('a crown whose base or colour a photo shows belongs to a listed tree and re
 
 test('no tree stands on a surveyed drive or walk: low returns go, tall trees move beside it', () => {
   assert.ok(strips.length > 20000, String(strips.length));
-  assert.ok(old.filter(onPavement).length > 30, 'the survey does mark trees on drives');
-  assert.deepEqual(now.filter(onPavement).map(t => t.row), []);
+  assert.ok(old.filter(t => onPavement(t)).length > 30, 'the survey does mark trees on drives');
+  assert.deepEqual(now.filter(t => onPavement(t)).map(t => t.row), []);
   const course = { ...after.course, treeCrownProfiles: [], treeSpecies: [] }, [a, b] = strips.find(([a, b]) => a.width > 3 && Math.abs(a.x - b.x) + Math.abs(a.z - b.z) > .5);
   const x = Math.floor((a.x + b.x) / 2) + .5, z = Math.floor((a.z + b.z) / 2) + .5, far = [x + 3000, z + 3000, 9, 3, 0];
   const given = { trees: Float32Array.from([x, z, 5, 2, 0, x, z, 15, 4, 0, ...far]), treeSourceIds: Uint32Array.from([7, 8, 9]) };

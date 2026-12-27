@@ -50,7 +50,8 @@ test('poles, signs, hydrants and boxes stand on open verge, clear of road, walk,
     // Downtown the street lamps stand on the walk, at its kerb, with room to pass between them and the wall.
     const surface = world.streetSurfaceAt(i.x, i.z), ring = (r) => Array.from({ length: 16 }, (_, k) => [i.x + r * Math.cos(k * Math.PI / 8), i.z + r * Math.sin(k * Math.PI / 8)]);
     if (i.type === 'light' && i.form !== 'lot' && surface === SURFACE.PATH) {
-      assert.ok(ring(2).some(p => world.streetSurfaceAt(...p) === SURFACE.ROAD), `${where(i)}: away from the kerb`);
+      // (the one of photo 2174 stands behind the painted stalls on Webster Street)
+      assert.ok(i.photo === 2174 || ring(2).some(p => world.streetSurfaceAt(...p) === SURFACE.ROAD), `${where(i)}: away from the kerb`);
       assert.ok(ring(.35).every(p => world.streetSurfaceAt(...p) !== SURFACE.ROAD) && ring(1.1).every(p => !world.buildingAt(...p)), where(i));
     } else if (['stop-fixture', 'hydrant'].includes(i.type) && i.x > 140 && i.x < 350 && i.z > 1620 && i.z < 1770 || ALLEY_POLES.has(i.id)) {
       assert.ok([SURFACE.ROUGH, SURFACE.PATH].includes(surface), where(i)); // there the walk runs from the kerb to the walls
