@@ -173,3 +173,19 @@ test('poles, lamps and hydrants stand beside the streets that moved or are wider
   const [a, b, c] = movePosts([pole, next, lamp], (x, z) => (z < 10 ? [x + 2, z] : null));
   assert.deepEqual([a.x, b.x, c.x], [3, 1, 3]); assert.equal(b.prev, a); assert.equal(pole.x, 1);
 });
+
+test('traffic keeps its wheels on the paving of the ground map, on every street', () => {
+  let off = 0, all = 0;
+  const worst = new Map();
+  for (const lane of buildLanes(world.course.roads, world.course.junctions, world.course.bounds)) for (let i = 1; i < lane.pts.length; i++) {
+    const [ax, az] = lane.pts[i - 1], dx = lane.pts[i][0] - ax, dz = lane.pts[i][1] - az, l = Math.hypot(dx, dz);
+    for (let s = 1; s < l; s += 3) {
+      all++;
+      if (world.surfaceAt(ax + dx * s / l - dz / l * .85, az + dz * s / l + dx / l * .85) === SURFACE.ROAD) continue;
+      off++;
+      worst.set(lane.roadId, (worst.get(lane.roadId) ?? 0) + 1);
+    }
+  }
+  assert.ok(all > 45000);
+  assert.ok(off < all * .01, `${off} of ${all} places: ${JSON.stringify([...worst].sort((a, b) => b[1] - a[1]).slice(0, 8))}`);
+});

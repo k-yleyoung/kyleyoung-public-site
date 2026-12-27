@@ -9,6 +9,7 @@
 // its lanes and shoulders (street-lanes.js, side-paving.js) are counted from the drawn middle and come along.
 import { SURFACE, groundCopy } from './config.js';
 import { ALLEY_SURVEY, DRIVE_PATHS } from './alley-lines.js';
+import { NOT_STREETS } from './drive-direction.js';
 
 export const LINE_SURVEY = Object.freeze([
   { street: 'North Washington Street', ids: [550181770], across: 'x', shift: [[-1839, 0], [-1796, -1.0], [-1760, -1.6], [-1690, -2.3], [-1600, -2.8], [-1400, -2.6], [-1215, -3.2], [-1160, -3.3], [-1095, -1.8], [-1065, -1.2], [-1000, -1.5],
@@ -96,6 +97,7 @@ export const LINE_SURVEY = Object.freeze([
   { street: 'Westview Avenue', ids: [18569174], across: 'x', near: -948, shift: [[1559, -1.1], [1579, -1.1], [1621, -1.1], [1681, 0]] },
   { street: 'Church Street', ids: [18569246], across: 'x', near: 298, shift: [[2512, 0], [2572, -1.2], [2620, -1.1], [2680, 0]] },
   { street: 'Ryan Lane', ids: [18569284], across: 'z', near: 2967, shift: [[827, 0], [887, -1.2], [995, -1.1], [1055, 0]] },
+  { street: 'East Ryan Lane', ids: [315253669], across: 'z', shift: [[1150, 0.5], [1165, 0.9], [1270, 2.0], [1340, 3.0]] }, // 27 December
   { street: 'South Woodrow Street', ids: [18569305], across: 'x', near: -701, shift: [[2311, 0], [2371, -1.1], [2515, -1.1], [2535, -1.1]] },
   { street: 'Trenton Road', ids: [18569317, 845498162], across: 'z', near: 726, shift: [[1160, 0], [1220, -1.0], [1292, -1.2], [1352, 0]] },
   { street: 'Lakeview Drive', ids: [18569321], across: 'x', near: 948, shift: [[84, 0], [144, -1.6], [208, -1.2], [268, 0]] },
@@ -288,6 +290,36 @@ export function redrawStreets(course, grid, land) {
     // (no building stands in a roadway: where the map has one there, it lies beside its real place as well)
     along(course.roads[index].pts, course.roads[index].width / 2, (code) => (code === SURFACE.ROUGH || code === SURFACE.PATH || code === SURFACE.BUILDING ? SURFACE.ROAD : code));
   }
+  // The ground map had the paving of other streets up to 2 m beside their line. The aerial shows it under the line (West Old
+  // Highway 36, Webster Street, Ryan Lane), where it is drawn as well: tyres find it there now. Where a good part of a street
+  // was beside itself, the paving left over on the other side becomes verge.
+  course.roads.forEach((road) => {
+    if (NOT_STREETS.has(road.kind) || !(road.pts?.length > 1)) return;
+    const half = road.width / 2;
+    let missing = 0, length = 0;
+    for (let k = 1; k < road.pts.length; k++) {
+      const [ax, az] = road.pts[k - 1], [bx, bz] = road.pts[k], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), room = half + .25;
+      length += l;
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - room - grid.z0) / grid.cell)), j1 = Math.min(grid.h - 1, Math.floor((Math.max(az, bz) + room - grid.z0) / grid.cell));
+      for (let j = j0; j <= j1; j++) {
+        // Only the stretch of this row of cells that the street crosses: a long slanting street has a very large box.
+        const z = grid.z0 + (j + .5) * grid.cell, spread = Math.abs(dz) > 1e-3 ? Math.abs(room * l / dz) : Infinity, middle = Math.abs(dz) > 1e-3 ? ax + (z - az) * dx / dz : ax;
+        const low = Math.max(Math.min(ax, bx) - room, middle - spread), high = Math.min(Math.max(ax, bx) + room, middle + spread);
+        const i0 = Math.max(0, Math.floor((low - grid.x0) / grid.cell)), i1 = Math.min(grid.w - 1, Math.floor((high - grid.x0) / grid.cell));
+        for (let i = i0; i <= i1; i++) {
+          const cell = j * grid.w + i, code = result[cell];
+          if (code !== SURFACE.ROUGH && code !== SURFACE.PATH) continue;
+          const x = grid.x0 + (i + .5) * grid.cell, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (l * l || 1))), d = Math.hypot(x - ax - t * dx, z - az - t * dz);
+          if (d > room) continue;
+          if (result === land) result = groundCopy(land);
+          result[cell] = SURFACE.ROAD;
+          if (d < half - .3) missing++;
+        }
+      }
+    }
+    if (missing * grid.cell ** 2 < .05 * length * road.width) return;
+    along(road.pts, half + 2, (code, x, z, px, pz) => (code === SURFACE.ROAD && !covered(x, z, .25) ? beside(x, z, px, pz, half + 2.6) : code));
+  });
   // The grass drawn there stops where the lot goes on.
   const paved = ([[a, b], [c, d]]) => {
     const i = Math.floor(((a + c) / 2 - grid.x0) / grid.cell), j = Math.floor(((b + d) / 2 - grid.z0) / grid.cell);
