@@ -50,7 +50,9 @@ test('sidewalks follow the pedestrian graph, clear porches and cross only the Br
   const astray = [];
   let span = 0, posts = 0;
   for (const r of WOODWARD_STREETS) {
-    const road = course.roads.find(p=>p.id===r.road && Math.hypot(p.pts[0][0]-r.from[0],p.pts[0][1]-r.from[1])<.1);
+    // `from` is the road map's own point; some of these streets have since moved onto their real line (street-lines.js).
+    const mapped = i => course.movedStreets.find(m=>m.index===i)?.was ?? course.roads[i].pts;
+    const road = course.roads.find((p,i)=>p.id===r.road && Math.hypot(mapped(i)[0][0]-r.from[0],mapped(i)[0][1]-r.from[1])<.1);
     assert.ok(road?.sidewalkSurvey);
     for (const [x,z] of [...r.poles??[], ...(r.props??[]).map(p=>[p.x,p.z])]) {
       posts++;

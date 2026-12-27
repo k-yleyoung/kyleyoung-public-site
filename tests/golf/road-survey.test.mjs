@@ -40,8 +40,9 @@ test('the survey covers at least 40 streets, each with photo evidence and known 
   assert.ok(streets.size >= 40, `${streets.size} streets`);
   for (const record of ROAD_SURVEY) {
     assert.ok(record.ids.length && record.ids.every(Number.isInteger), record.street);
-    // A width is read off the orthophoto, everything else off street photos.
-    if (record.width) assert.ok(record.width > 6 && record.width < 16, record.street);
+    // A width is read off the orthophoto and the laser scan, everything else off street photos. The narrowest are alleys and
+    // old lanes like Herriman Street; US 65 is the widest.
+    if (record.width) assert.ok(record.width >= 3 && record.width < 16, record.street);
     else assert.ok(record.photos.length && record.photos.every(n => Number.isInteger(n) && n >= 0 && n < 10000), record.street);
     assert.ok(record.markings || record.surface || record.kerb || record.width, record.street);
     if (record.markings) assert.ok(['none', 'centre', 'rural', 'passing', 'turn'].includes(record.markings), record.street);

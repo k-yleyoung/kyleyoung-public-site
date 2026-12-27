@@ -6,9 +6,11 @@ import { paving } from './street-lines.js';
 export const POSTS = new Set(['light', 'pole', 'steel-pole', 'hydrant', 'road-sign', 'stop-fixture', 'mailbox']);
 
 const SMALL = new Set(['footway', 'path', 'steps', 'cycleway']);
-const NEAREST = { service: .35 }, NEAR = .6, USUAL = 1.35; // metres from the edge of the paving
+// Metres from the edge of the paving: what a post keeps at least, a pole with its lamp more than a sign, and what is usual.
+const ALLEY = .35, NEAR = .6, POLE = .95, USUAL = 1.35;
+const onPole = (item) => item.type === 'pole' || item.mount === 'pole' || item.post === 'pole';
 
-/** The props with every post at `to(x, z, type)`, or where it was if that is null. Items that change are copies. */
+/** The props with every post at `to(x, z, item)`, or where it was if that is null. Items that change are copies. */
 export function movePosts(props, to) {
   const copies = new Map();
   const copy = (item) => {
@@ -17,7 +19,7 @@ export function movePosts(props, to) {
     if (known) return known;
     const next = { ...item };
     copies.set(item, next);
-    const at = Number.isFinite(item.x) && to(item.x, item.z, item.type ?? 'pole');
+    const at = Number.isFinite(item.x) && to(item.x, item.z, item);
     if (at) [next.x, next.z] = at;
     if (item.prev) next.prev = copy(item.prev); // the pole its wire comes from
     return next;
@@ -59,23 +61,25 @@ export function postsOffStreets(course, before) {
   });
   if (!changed.length) return;
   const covered = paving(course.roads);
-  const to = (x, z) => {
+  const to = (x, z, item) => {
+    const pole = onPole(item);
     for (const { road, moved, old, mapped, box: [a, b, c, d] } of changed) {
       if (x < a || x > c || z < b || z > d) continue;
-      const now = beside(road.pts, x, z), half = road.width / 2;
-      if (!now.on || now.d > half + .3) continue;
+      const now = beside(road.pts, x, z), half = road.width / 2, near = road.kind === 'service' ? ALLEY : pole ? POLE : NEAR;
+      if (!now.on || now.d >= half + (pole ? near : .35)) continue;
       const own = moved ? beside(old, x, z).d - mapped : 0; // it keeps its distance from the edge of a street that moved
-      const near = NEAREST[road.kind] ?? NEAR;
-      for (const gap of [Math.max(near, Math.min(USUAL, own)), near, .15, 2, 2.6]) {
+      const gaps = [Math.max(near, Math.min(USUAL, own)), near, 2, 2.6];
+      for (const [gap, room] of [...gaps.map((gap) => [gap, near - .05]), ...gaps.map((gap) => [gap, .1]), [.15, .1]]) {
         const at = [now.px + now.nx * (half + gap), now.pz + now.nz * (half + gap)];
-        if (!covered(...at, .1) && !course.buildings?.some(({ poly }) => poly && Math.abs(poly[0][0] - at[0]) < 150 && Math.abs(poly[0][1] - at[1]) < 150 && inside(...at, poly))) return at;
+        if (!covered(...at, room) && !course.buildings?.some(({ poly }) => poly && Math.abs(poly[0][0] - at[0]) < 150 && Math.abs(poly[0][1] - at[1]) < 150 && inside(...at, poly))) return at;
       }
     }
     return null;
   };
+  const POLES = { type: 'pole' };
   if (course.surveyedStreetProps) course.surveyedStreetProps = movePosts(course.surveyedStreetProps, to);
   course.roads = course.roads.map((road) => {
-    if (!road.utilityPoles?.some(([x, z]) => to(x, z))) return road;
-    return { ...road, utilityPoles: road.utilityPoles.map(([x, z, ...detail]) => [...(to(x, z) ?? [x, z]), ...detail]) };
+    if (!road.utilityPoles?.some(([x, z]) => to(x, z, POLES))) return road;
+    return { ...road, utilityPoles: road.utilityPoles.map(([x, z, ...detail]) => [...(to(x, z, POLES) ?? [x, z]), ...detail]) };
   });
 }
