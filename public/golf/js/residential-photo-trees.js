@@ -96,6 +96,20 @@ export function residentialCrownLookup(course) {
   };
 }
 
+/**
+ * Growth since the laser flight of 20 November 2020. 2,167 street photos (2023 to 2026, nearly all of June 2026) show surveyed
+ * broadleaf trees standing alone against the sky. They are 1.6 m taller there than in the survey, in every height class, and
+ * .88 m wider to each side; the trees placed from such photos fit as they are (+.25 m, +.12 m). Conifers were not measured.
+ */
+export const GROWTH = { height: 1.4, reach: .85, conifer: .3 };
+
+/** Size and measured crown of a tree as it stands today. Survey trees grow; one sized from a photo does not. The list keeps the survey's numbers. */
+export function grownTree(id, h, r, kind, fit = null) {
+  if (id >= 0x40000000 && id < 0x7c000000 || fit?.colour) return { h, r, fit };
+  const tall = h + GROWTH.height * Math.min(1, h / 7), wide = r + (kind > .5 ? GROWTH.conifer : GROWTH.reach) * Math.min(1, r / 3);
+  return { h: tall, r: wide, fit: fit && { ...fit, height: tall, radius: wide, major: fit.major * wide / r, minor: fit.minor * wide / r } };
+}
+
 function sameReturn(x, z, height, radius, [a, b, h, r]) {
   return x === a && z === b && Math.abs(height - h) < 0.05 && Math.abs(radius - r) < 0.05;
 }

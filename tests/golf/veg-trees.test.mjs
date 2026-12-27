@@ -10,6 +10,7 @@ import { buildSpeciesTrees } from '../../public/golf/js/veg-trees.js';
 import { hedgeSamples } from '../../public/golf/js/veg-hedges.js';
 import { lawnPlant, polylineDistance, GRASS, fieldCore } from '../../public/golf/js/grass.js';
 import { BufferGeometry, Float32BufferAttribute, Uint8BufferAttribute } from 'three';
+import { grownTree } from '../../public/golf/js/residential-photo-trees.js';
 
 const triangles = g => (g.index ? g.index.count : g.attributes.position.count) / 3;
 
@@ -115,7 +116,7 @@ test('trees keep their record positions in every level of detail and hide by rec
     assert.equal(model.stats().treeFalling, 1);
     const standalone = model.trees.treeModel(2, { origin: 'centre' });
     assert.equal(standalone.children.length, 2);
-    assert.equal(standalone.position.y, 4 + 6);
+    assert.equal(standalone.position.y, 4 + grownTree(2, 12, 2, 1).h / 2);
   } finally {
     model.dispose();
   }

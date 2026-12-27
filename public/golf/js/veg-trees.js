@@ -9,7 +9,7 @@
 // near crowns and trunks only.
 import * as THREE from 'three';
 import { crownColour, readCrown, treeRandom } from './tree-foliage.js';
-import { crownStart, residentialCrownLookup } from './residential-photo-trees.js';
+import { crownStart, grownTree, residentialCrownLookup } from './residential-photo-trees.js';
 import { SPECIES, BARK_STYLES, placeGrid, speciesFor, speciesHints, hintKey } from './veg-species.js';
 import { speciesTemplates, trunkGeometry, makeLeafDetailTexture, makeBarkTexture, shadowLeafData, ATLAS_SIZE } from './veg-tree-models.js';
 import { impostorGeometry, paintAtlases } from './veg-tree-impostors.js';
@@ -181,13 +181,13 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
   }
   // Everything the instances need for one tree record, in world space.
   function makeRecord(i) {
-      const [x, z, h, cr] = t.subarray(i * 5, i * 5 + 5);
+      const [x, z, scannedH, scannedR] = t.subarray(i * 5, i * 5 + 5);
       const s = kinds[i];
       const species = SPECIES[s];
       const r = treeRandom(sourceId(i) * 7 + 3);
       const y = world.heightAt(x, z);
       const conifer = !!species.conifer;
-      const fit = fitted.get(i);
+      const { h, r: cr, fit } = grownTree(sourceId(i), scannedH, scannedR, conifer ? 1 : 0, fitted.get(i));
       const vary = .82 + .36 * r();
       const wild = !conifer && !fit?.colour && inWoods(x, z);
       const start = wild ? h * .04 : crownFoot(species, h, fit, vary);
