@@ -500,6 +500,9 @@ test('every course has room on the road behind its start for a full race', async
     const slots = gridSlots(world, env, plan.gates[0], 8), gate = plan.gates[0];
     assert.ok(slots.length >= 6, plan.name + ' has ' + slots.length);
     for (const [x, z] of slots) assert.ok((x - gate.pos[0]) * gate.forward[0] + (z - gate.pos[1]) * gate.forward[1] <= -6.9, 'behind the line');
+    for (const [what, [x, z]] of [['start', gate.pos], ...slots.map((q) => ['grid', q]), ['finish', plan.gates.at(-1).pos], ...(plan.after ?? []).map((q) => ['run-off', q])]) {
+      assert.notEqual(world.safeZoneAt(x, z)?.kind, 'school', plan.name + ': no ' + what + ' on school grounds');
+    }
     for (let i = 0; i < slots.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(slots[i][0] - slots[j][0], slots[i][1] - slots[j][1]) > 2.8);
   }
 });
