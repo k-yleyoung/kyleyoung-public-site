@@ -140,7 +140,9 @@ test('an old save that owns a roof or a house that is a business today loses not
   // No job, errand or service counter is inside one of them (town-life.js finds its doors by venueKey), and nothing the game sells is one.
   assert.deepEqual(changed.filter((b) => venueKey(b) || b.serviceVenue || b.photoVenue || b.nightclub).map((b) => b.id), []);
   // No clear ground at its door, in a safe zone, or too small for a room: nobody could ever go in to buy it.
-  const older = [...changed, ...retyped], skipped = older.filter((b) => !safe(b) || !canEnter(fresh, { ...b, ownedHome: true })).map((b) => b.id), bought = older.filter((b) => !skipped.includes(b.id));
+  // Seen from the air, other houses turned out to be flats, a works, garages, sheds or a shelter: one of each that can be reached.
+  const others = [940308809, 590, 538250616, 269167056, 63526448, 455395341, 576001668].map((id) => fresh.course.buildings.find((b) => b.id === id)).filter((b) => b && b.kind !== 'house' && !changed.includes(b));
+  const older = [...changed, ...retyped, ...others], skipped = older.filter((b) => !safe(b) || !canEnter(fresh, { ...b, ownedHome: true })).map((b) => b.id), bought = older.filter((b) => !skipped.includes(b.id));
   const extra = []; // a wallet holds twelve houses, so this is several players' worth, in one town
   for (let i = 0; i < bought.length; i += 12) extra.push(...extraHomes(readProperty({ homes: bought.slice(i, i + 12).map((b) => b.id) })));
   assert.equal(extra.length, bought.length);

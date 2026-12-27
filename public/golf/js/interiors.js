@@ -617,7 +617,7 @@ function canonical(kind, A, B, doorX, rng, planned = null) {
     const nearEnd = (r) => (r.x1 - r.x0 < 3.2 ? (r.x0 + r.x1) / 2 : rng() < 0.5 ? r.x0 + 1.0 : r.x1 - 1.0);
     if (kind === 'cinema' && upper.rects.some(r => r.name === 'cinema corridor')) add(0);
     else if (kind === PARK_CENTER || kind === PARK_CENTER_GYM) for (const r of upper.rects) add(r.x);
-    else if (upper.spine) for (const r of lower.rects) add(nearEnd(r));
+    else if (upper.spine) for (const r of lower.rects) { if (r.use === 'hallway' || !lower.rects.some((q) => q.use === 'hallway')) add(nearEnd(r)); } // a passage serves the second corridor
     else if (lower.spine) for (const r of upper.rects) add(nearEnd(r));
     else {
       let best = null;
