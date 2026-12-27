@@ -459,10 +459,10 @@ function shell(ctx, s) {
 }
 function prism(ctx, s, ring, top) {
   const { mat: M, buf, near, floor } = ctx;
+  // The indigo cottage's porch stands inside its mapped outline: only the walls step back.
+  if (s.model === 'indigo') ring = ring.map(([x, z]) => [x, z > 1934.5 ? z - 2.85 : z]);
   const shape = ring.map((p) => new Vector2(...p));
   let poly = ShapeUtils.isClockWise(shape) ? ring : [...ring].reverse();
-  // The indigo cottage's porch stands inside its mapped outline: only the walls step back.
-  if (s.model === 'indigo') poly = poly.map(([x, z]) => [x, z > 1934.5 ? z - 2.85 : z]);
   // The porch house keeps its footprint; only the brick behind the porch steps back.
   if (s.south === 'porch') poly = poly.map(([x, z]) => [x > 130 ? x - PORCH : x, z]);
   const [tint, material] = {
