@@ -121,7 +121,7 @@ function pair(ctx, f, key, edge) {
   }
   if (west) return;
   // Alley side: painted brick with pale-hooded windows, most in pairs (2174, 5823).
-  const s = edge(0, 1), S = s.L, wall = 0x9a5547, high = [2.4, 5.2, 6.85, 9.8, 11.45, 14.4, 16.05, 21.0, 22.65];
+  const s = edge(0, 1), S = s.L, wall = 0x9a5547, high = [2.4, 5.2, 6.85, 9.8, 11.45, 14.4, 16.05, 19.6, 22.6];
   s.panel(0, -0.45, S, t + 0.45, 0.012, wall, M.BRICK);
   if (!ctx.near) { for (const u of high) s.panel(u, 5.9, 1, 2.7, 0.03, 0xc2c4c0); return; }
   s.panel(0, -0.45, S, 0.75, 0.03, 0xb9b3a6, M.CONCRETE);
@@ -129,7 +129,10 @@ function pair(ctx, f, key, edge) {
     s.box(u - 0.16, 8.2, 1.32, 0.5, 0.07, 0.09, CREAM); for (const x of [u - 0.16, u + 0.98]) s.box(x, 7.75, 0.18, 0.45, 0.07, 0.09, CREAM);
     arched(s, u, 5.95, 1.0, 2.55, 0.075, WHITE); s.box(u - 0.12, 5.75, 1.24, 0.16, 0.12, 0.14, CREAM);
   }
-  for (const u of [6.4, 9.2, 10.6]) { s.box(u - 0.12, 4.35, 1.14, 0.3, 0.07, 0.09, CREAM); light(s, u, 3.05, 0.9, 1.4, 0.05, WHITE, [0.5]); s.box(u - 0.1, 2.9, 1.1, 0.14, 0.1, 0.12, CREAM); }
+  // Lower row (5823): arched sashes, one square window with its air conditioner between them, a tall dark opening further on.
+  for (const u of [6.4, 11.0, 15.1]) { arched(s, u, 3.05, 0.85, 1.65, 0.06, WHITE); s.box(u - 0.1, 2.88, 1.05, 0.15, 0.1, 0.12, CREAM); }
+  light(s, 9.0, 3.4, 1.2, 1.45, 0.05, WHITE, [0.55]); s.box(9.25, 3.45, 0.7, 0.42, 0.35, 0.35, 0xd8d8d2, M.METAL, true);
+  s.panel(19.9, 2.0, 1.0, 2.4, 0.04, 0x2f3032); for (const u of [19.0, 22.2]) light(s, u, 2.1, 0.6, 0.95, 0.05, WHITE, [0.5]);
   s.door(S - 2.6, 0, 1.0, 2.25, 0.06, 0x4a4f4c);
 }
 

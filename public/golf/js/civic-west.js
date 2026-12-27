@@ -114,6 +114,10 @@ function calhoun(ctx, edge) {
   panel(E + 4.0, 0.42, 0.5, 0.78, 0.065, 0x2b3338, M.GLASS);
   for (const u of [E + 7.7, E + 11.3]) { panel(u - 0.06, 0.02, 0.97, 1.92, 0.03, 0x6a655c); side.window(u, 0.08, 0.85, 1.78, 0.05, white, 1, 1, 0.2); }
   box(E + 9.1, -0.4, 0.08, 4.1, 0.1, 0.08, 0xb9bbb9, M.METAL, true);
+  // The annex end toward the alley: white gutter and spout, a narrow red-brown side door (5004).
+  const end = edge(ctx, b.poly[0], b.poly[4]);
+  end.box(-0.05, 3.05, end.L + 0.1, 0.16, 0.16, 0.16, 0xf2f2ee); end.box(0.45, -0.9, 0.12, 3.95, 0.14, 0.12, 0xf2f2ee);
+  end.panel(2.75, -0.75, 1.15, 2.85, 0.03, 0x77706a); end.panel(2.87, -0.7, 0.66, 2.7, 0.045, 0x9a5540, M.DOOR);
   // Back of the two-storey part above the annex roof: buff brick, a sash and the roof door.
   const back = edge(ctx, [ANNEX, b.poly[0][1]], [ANNEX, b.poly[2][1]]);
   back.panel(0, 3.5, back.L, H - 3.5, 0.02, 0xa98f77, M.BRICK);

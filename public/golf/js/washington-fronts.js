@@ -5,7 +5,7 @@ import {annexParts} from './civic-west.js';
 import { buildSouthFront, southFronts, PORCH } from './south-washington-fronts.js';
 import { buildSouthElevation } from './south-elevations.js';
 import { buildCourtRow } from './washington-row.js';
-import { buildCherryBlock } from './cherry-corridor-fronts.js';
+import { buildCherryBlock, dentistryParts } from './cherry-corridor-fronts.js';
 // Front elevations use real edges of the survey footprints. All dimensions in
 // metres, u increases to the viewer's right, d projects out onto the sidewalk.
 import { Color, ShapeUtils, Vector2 } from 'three';
@@ -453,10 +453,14 @@ function blockOffice(ctx) {
 function shell(ctx, s) {
   // The Calhoun corner shop is two storeys in front with a one-storey annex behind.
   if (s.key === 'north') for (const part of annexParts(ctx, s)) prism(ctx, { ...s, tint: part.tint }, part.poly, part.top);
+  // The dental office steps down behind its north-west corner.
+  else if (s.key === 'dentistry') for (const [part, top] of dentistryParts(ctx.b.poly)) prism(ctx, s, part, top);
   else prism(ctx, s, ctx.b.poly, ctx.top);
 }
 function prism(ctx, s, ring, top) {
   const { mat: M, buf, near, floor } = ctx;
+  // The indigo cottage's porch stands inside its mapped outline: only the walls step back.
+  if (s.model === 'indigo') ring = ring.map(([x, z]) => [x, z > 1934.5 ? z - 2.85 : z]);
   const shape = ring.map((p) => new Vector2(...p));
   let poly = ShapeUtils.isClockWise(shape) ? ring : [...ring].reverse();
   // The porch house keeps its footprint; only the brick behind the porch steps back.

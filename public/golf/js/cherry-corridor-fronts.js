@@ -50,11 +50,33 @@ function gable(ctx, e, start, end, y, rise, d, depth, paint, tint, metal = false
   }
 }
 
-function dentistry(ctx, e, side) {
+// Walls of the dental office: full height under the front gable and along the south, lower toward Calhoun Street behind it (6225).
+export const dentistryParts = (p) => [
+  [[p[3], p[4], p[5], [19.42, p[5][1]]], 4.46],
+  [[[p[0][0], 1567.5], [19.42, 1567.5], [19.42, p[5][1]], p[0]], 4.46],
+  [[[10.6, p[2][1]], p[2], [19.41, 1567.5], [10.6, 1567.5]], 3.3],
+  [[p[1], [10.6, p[1][1]], [10.6, 1562.2], [p[1][0], 1562.2]], 1.75],
+  [[[p[1][0], 1562.2], [10.6, 1562.2], [10.6, 1567.5], [p[0][0], 1567.5]], 3.4],
+];
+function dentistry(ctx, e, side, edge) {
   const { mat: M, near } = ctx;
   const { L, p, face, panel, box, label } = e;
   const blue = 0x8798b2;
-  gable(ctx, e, 0, L, 4.46, 2.07, 0.035, 34.3, blue, 0x6c7988, true);
+  gable(ctx, e, 0, L, 4.46, 2.07, 0.035, 18.4, blue, 0x9aa7b6, true);
+  // Behind it the south slope runs on; the north slope is bright blue steel falling to a lower eave, with a lean-to over the back rooms.
+  const sky = 0x7fb2d0, m = L / 2, north = (d) => p(L + 1.15, 3.3, d);
+  face([p(0, 4.46, -18.3), p(m, 6.53, -18.3), p(m, 6.53, -34.3), p(0, 4.46, -34.3)], 0xc9cdd2, M.METALROOF, 7.4, 16);
+  face([p(m, 6.53, -18.3), north(-18.3), north(-34.3), p(m, 6.53, -34.3)], sky, M.METALROOF, 8.9, 16);
+  face([p(L + 1.15, 3.3, -34.3), p(0, 4.46, -34.3), p(m, 6.53, -34.3)], blue, M.METAL, L, 2);
+  const back = edge([19.41, 1559.43], [3.42, 1559.56]);
+  back.face([back.p(8.8, 1.62, 0.45), back.p(16.4, 1.62, 0.45), back.p(16.4, 3.3, -2.6), back.p(8.8, 3.3, -2.6)], sky, M.METALROOF, 7.6, 3.3);
+  back.box(8.8, 1.5, 7.6, 0.14, 0.5, 0.5, pale);
+  back.panel(8.8, 3.2, 7.2, 1.15, -2.6, 0x5f93b6, M.METAL);
+  if (near) {
+    back.box(0, 3.2, 8.8, 0.13, 0.12, 0.12, pale);
+    for (const [u, y, w, h] of [[3.4, 0.05, 0.75, 2.15], [5.1, 1.1, 0.7, 1.1], [6.8, 0.1, 0.95, 2.2], [10.5, 0.1, 0.65, 1.35], [11.6, 0.85, 1.05, 0.55], [13.1, 0.85, 1.05, 0.55], [14.6, 0.85, 1.05, 0.55]]) back.window(u, y, w, h, 0.05, pale, 1, 1, 0.3);
+    back.panel(9.7, -0.45, 0.8, 1.95, 0.05, 0x86a3c6, M.DOOR);
+  }
   panel(0, 4.04, L, 0.43, 0.09, blue, M.METAL);
   // Miter the shake roof around the glass corner, including its soffit.
   const overhang = 1.24;
@@ -93,9 +115,9 @@ function dentistry(ctx, e, side) {
     panel(u, 3.61, 0.68, 0.021, 1.31, pale);
     box(u + 0.26, 2.86, 0.037, 0.43, 1.16, 0.68, ivory, M.PLAIN, true);
   }
-  // Individual vertical slats behind the left glazing and hand-painted
+  // Pale vertical blinds drawn behind the left glazing and hand-painted
   // window graphics on the right. Leave the door sightlines clear.
-  for (let i = 0; i < 49; i++) panel(0.44 + i * 0.081, 0.69, 0.061, 1.89, 0.14, i % 3 === 0 ? 0xb0a995 : 0xcac6b9);
+  for (const [u, w] of [[0.46, 0.95], [1.55, 0.8], [2.55, 0.5], [3.45, 0.9]]) for (let i = 0; i < 3; i++) panel(u + (i * w) / 3, 0.72, w / 3, 1.84, 0.128, i % 2 ? 0xb7bab4 : 0xc6c9c3);
   for (const [u, texts, colors] of [
     [7.17, ['Sutton', 'Dentistry', 'Entrance'], ['#db5855', '#f1b4b1', '#e3cccc']],
     [9.55, ['Rock', 'Paper', 'Scissors'], ['#8974fe', '#ffa56a', '#8ed060']],
@@ -105,18 +127,21 @@ function dentistry(ctx, e, side) {
   box(L / 2 - 0.41, 4.89, 0.82, 0.91, 0.105, 0.12, blue);
   panel(L / 2 - 0.35, 4.95, 0.7, 0.79, 0.122, 0x39455c);
   for (let i = 0; i < 10; i++) panel(L / 2 - 0.35, 4.97 + i * 0.078, 0.7, 0.036, 0.145, blue);
-  for (const u of [3.8, 5.89, 9.91, 16.4]) {
-    side.box(u, 0.22, 0.092, 3.91, 0.19, 0.13, 0x774742, M.PLAIN, true);
-    for (const y of [0.55, 1.82]) side.box(u - 0.02, y, 0.13, 0.041, 0.205, 0.19, coal);
+  // Small sashes high in both long brick walls (6225, 5881).
+  for (const [u, w] of [[6.2, 0.5], [8.7, 0.5], [10.7, 0.5], [14.8, 0.45]]) side.window(u, 1.55, w, 0.95, 0.05, pale, 1, 2, 0.24);
+  const south = edge([3.54, 1574.83], [37.82, 1574.55]);
+  for (const u of [17.3, 20.1, 24, 27.1, 30.1, 32.75]) {
+    south.window(u, 0.5, 0.62, 1.1, 0.04, 0x4b4540, 1, 2, 0.3);
+    south.box(u - 0.05, 0.4, 0.72, 0.1, 0.07, 0.07, 0x7c463b, M.BRICK);
   }
-  side.door(12, 0.13, 1.1, 2.11, 0.093, ivory);
+  side.door(13.7, 0.13, 1.1, 2.11, 0.093, ivory);
 }
 
 function accounts(ctx, e, side, edge) {
   const { p, face, L, box } = e,
     { mat: M, near } = ctx;
   const w = side.L;
-  const tan = 0xad8b73,
+  const tan = 0x6f655d,
     wood = 0x693932;
   // Hipped shingle roof and dark soffit.
   box(-0.5, 2.66, L + 1, 0.19, 0.52, w + 1, 0x615a4d, M.PLAIN, true);
@@ -132,7 +157,7 @@ function accounts(ctx, e, side, edge) {
     [e, 4.44, 0.94, 1.68],
     [e, 8.41, 0.94, 1.63],
     [e, 11.41, 1.57, 1.41],
-    [side, 0.81, 0.94, 3.18],
+    [side, 1.35, 1, 2.2],
     [side, w - 2.32, 1.59, 1.45],
   ]) {
     wall.panel(u, y, width, 2.52 - y, 0.036, ivory);
@@ -167,7 +192,6 @@ function accounts(ctx, e, side, edge) {
   side.box(w - 0.2, -1, 3.88, 1.16, 0.57, 1.66, cement, M.CONCRETE, true);
   for (let i = 0; i < 5; i++) side.box(w + i * 0.89, 0.15, 0.089, 1.05, 0.56, 0.105, pale, M.PLAIN, true);
   for (const y of [0.51, 0.98]) side.box(w, y, 3.6, 0.1, 0.6, 0.083, pale, M.PLAIN, true);
-  for (let i = 0; i < 7; i++) shrub(ctx, side, 0.67 + i * 1.12, 0.6, 0.39 + (i % 3) * 0.04);
   for (let i = 0; i < 5; i++) shrub(ctx, e, 1.37 + i, 1.34, 0.65 + (i % 3) * 0.08);
 }
 
@@ -209,7 +233,7 @@ function bungalow(ctx, e, north, south) {
   const { L, p, face, box } = e,
     { mat: M, near } = ctx;
   const roof = 0x796e64,
-    sage = 0xa4a294;
+    sage = 0x9ba488;
   gable(ctx, e, -0.39, L + 0.39, 3.8, 3.5, 0.15, 13.18, sage, roof);
   const mid = L / 2;
   for (const f of [south, north]) {
@@ -221,7 +245,11 @@ function bungalow(ctx, e, north, south) {
   gable(ctx, south, 3.7, 8.43, 5.91, 1.18, -0.85, 3.43, sage, roof);
   for (let i = 0; i < 3; i++) {
     south.window(4.46 + 1.08 * i, 4.49, 1.085, 1.35, -0.79, pale);
-    e.window(mid - 1.49 + i * 0.99, 4.49, 0.98, 1.6, 0.23, pale);
+  }
+  // Two shuttered sashes in the street gable and brackets under its eaves (1113, 5925).
+  for (const u of [mid - 1.75, mid + 0.75]) {
+    e.window(u, 4.45, 1, 1.5, 0.21, pale, 2, 2, 0.31);
+    for (const x of [u - 0.37, u + 1.01]) e.panel(x, 4.5, 0.36, 1.4, 0.21, ivory, M.LOUVER);
   }
   for (const [f, u, n, y, h] of [
     [north, 1.63, 1, 1.29, 1.78],
@@ -437,7 +465,7 @@ export function buildCherryBlock(ctx, site, elevation) {
     case 'walnut':
       return buildWalnutRow(ctx, site, elevation, shrub);
     case 'dentistry':
-      return dentistry(ctx, wall(5, 4), wall(4, 3));
+      return dentistry(ctx, wall(5, 4), wall(4, 3), edge);
     case 'accounts':
       return p[0][0] > p[1][0] ? accounts(ctx, wall(2, 1), wall(1, 0), edge) : accounts(ctx, wall(3, 0), wall(0, 1), edge);
     case 'bank':

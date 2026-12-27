@@ -232,7 +232,7 @@ function wallWithOpenings(W, at, left, right, y0, y1, out, openings, paint, mat,
     rectangle(W, at, end, left, y0, y1, out, paint.brick, brick);
     rectangle(W, at, left, right, y0, bottom, out, paint.brick, brick);
     rectangle(W, at, left, right, top, y1, out, paint.brick, brick);
-    const jamb = detail ? .076 : .049;
+    const jamb = detail ? .1 : .049;
     const inset = out - (detail ? .094 : .034);
     box(W, at, left - .026, right + .026, bottom - .065, bottom + .002, inset, out + .085, paint.stone, mat.CONCRETE);
     rectangle(W, at, left, right, bottom, top, inset, door ? paint.door : paint.sash, mat.PLAIN);
@@ -325,8 +325,8 @@ function drawCherryLamp(W, frame, ground, mat, colour, detail) {
 function drawChurch(W, church, frame, options) {
   const { base, floor, ground, detail, mat, colour } = options;
   const paint = {
-    brick: colour('#ad8874'), reveal: colour('#8a6757'), return: colour('#866859'), stone: colour('#d4c9b6'),
-    sash: colour('#aeaea3'), door: colour('#ebe8db'), membrane: colour('#bcbcb2'),
+    brick: colour('#87503f'), reveal: colour('#6b3f33'), return: colour('#6a4034'), stone: colour('#d4c9b6'),
+    sash: colour('#dedcd2'), door: colour('#ebe8db'), membrane: colour('#bcbcb2'),
     steel: colour('#a47760'), deck: colour('#796058'),
   };
   const ring = church.poly;

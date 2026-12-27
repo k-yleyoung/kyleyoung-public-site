@@ -245,7 +245,7 @@ function metalShop({W,b,M,detail,paint,base,cx,cz,fill,P,wall,grade,beam,steel,z
   const [w,d]=warehouse?[60.92,30.05]:parcel?[26.87,21.95]:garage?[27,16.15]:[14,6.48];
   const rear=cx-w/2, front=cx+w/2, end=cz+d/2;
   const y=grade(front,cz)+.095, h=b.height, top=y+h, peak=y+b.ridge;
-  const paintWall=warehouse?paint('#d4d0c3'):garage?paint('#b0ad84'):tin;
+  const paintWall=warehouse?paint('#d4d0c3'):garage?paint('#d3c5a0'):tin;
   const skirt=y+(warehouse?1.17:.21);
   fill(cx,cz,base,w,d,skirt-base,pad,M.WEATHERED_CONCRETE);
   fill(cx,cz,skirt,w,d,top-skirt,paintWall,M.METAL);
@@ -353,10 +353,10 @@ function metalShop({W,b,M,detail,paint,base,cx,cz,fill,P,wall,grade,beam,steel,z
     west.box(3.82,.69,.78,.64,steel,.23);
     west.box(3.54,-.19,.061,.94,steel,.095);
     wall(cx,cz-d/2,0,-1,y).shutter(1,-.23,4.32,3.87);
-    // From Industrial Road (5816): a white sliding door across the middle of the east end, an open
-    // dark one and a small window on the south side.
+    // From Industrial Road (5816): a white sliding door across the middle of the east end, a tan
+    // one and a small window on the south side.
     east.box(.4,3.95,8.6,.12,white,.13); east.box(.4,-.1,6.7,4.05,white,.07,.05,M.METAL);
-    south.box(10.1,-.2,3.3,4.1,paint('#43474a'),.05); south.box(8.3,-.2,.1,4.4,white,.09);
+    south.box(10.1,-.2,3.3,4.1,paint('#b3a27c'),.05); south.box(8.3,-.2,.1,4.4,white,.09);
     south.window(-11.4,.8,1.35,1,ivory);
   } else south.window(-2.91,.95,1.44,1.24);
   return 3.5;

@@ -162,12 +162,13 @@ function gallery(ctx, f, left, right, edge, shrub) {
   const h = 7.07,
     deck = 0.84,
     roof = 0x979591;
-  hip(ctx, f, -0.34, w + 0.68, h, 10.09, 0.39, 17.86, [5.83, 5.72], roof);
+  hip(ctx, f, -0.34, w + 0.68, h, 10.45, 0.39, 17.86, [5.1, 5.72], roof);
   pitched(ctx, f, 6.03, 5.79, h, 9.89, 0.61, 6.48, siding, roof, 0.37);
   pitched(ctx, right, 7.59, 5.94, h, 9.76, 0.48, 6.38, siding, roof, 0.34);
   pitched(ctx, left, 2.83, 5.7, h, 9.63, 0.29, 6.2, siding, roof);
-  chimney(ctx, f, 3.42, -4.21, 8.13, 2.78);
-  chimney(ctx, f, 7.53, -11.05, 8.14, 2.14);
+  // The big stack stands at the front end of the hip's ridge, the smaller one behind it (5930, 1151).
+  chimney(ctx, f, 4.9, -5.3, 9.4, 1.82);
+  chimney(ctx, f, 7.53, -11.05, 8.9, 2.1);
   for (const side of [f, left, right]) {
     basement(ctx, side, 0.72);
     side.box(-0.18, h - 0.15, side.L + 0.36, 0.174, 0.38, 0.48, cream);
@@ -369,7 +370,7 @@ function brickPair(ctx, f, left, right, west) {
     f.box(door + sign * 0.82 - 0.16, 1.06, 0.32, 0.186, 0.77, 0.22, cream);
   }
 }
-function cottage(ctx, f, left, right, shrub) {
+function cottage(ctx, f, left, right, shrub, edge) {
   const w = f.L,
     deck = 0.73,
     navy = 0x6b7379,
@@ -380,7 +381,9 @@ function cottage(ctx, f, left, right, shrub) {
   chimney(ctx, f, 6.54, -5.46, 5.68, 1.84);
   right.box(3.95, 3.15, 10.75, 0.136, 2.48, 0.27, cream);
   for (const u of [4.04, 14.45]) right.box(u, 0.12, 0.14, 3.96, 2.47, 0.27, cream);
-  for (const wall of [f, left, right]) {
+  // The south strip of the outline is an open porch, not a room (5870): the east wing's front and south wall, and the wall under the south gable.
+  const wing = edge([2.85, 0], [w, 0]), recess = edge([2.85, -7.95], [2.85, 0]), south = edge([2.2, -14.75], [2.2, -7.95]), porch = edge([0, -7.95], [0, 0]);
+  for (const wall of [wing, recess, south, right]) {
     wall.box(0, 3.18, wall.L, 0.123, 0.151, 0.158, cream);
     wall.box(0.017, 0.023, 0.115, 3.99, 0.155, 0.18, cream);
     wall.box(wall.L - 0.14, 0.023, 0.116, 3.99, 0.155, 0.18, cream);
@@ -392,20 +395,34 @@ function cottage(ctx, f, left, right, shrub) {
   sash(ctx, f, 4.93, 4.36, 1.07, 1.54, 0.19);
   sash(ctx, right, 8.66, 4.36, 1.22, 1.56, 2.46);
   for (const u of [1.51, 5.06, 8.08, 11.61]) sash(ctx, right, u, 1.05, 1.01, 1.95, u > 4 ? 2.46 : 0.126);
-  entry(ctx, f, 1.35, deck, 0.13, 0x76503c);
-  f.box(-0.06, -0.53, 3.06, deck + 0.53, 1.96, 2, stone, ctx.mat.CONCRETE, true);
-  hip(ctx, f, -0.48, 3.92, 3.12, 3.83, 2.4, 2.62, [1.83, 1.24], slate);
-  for (const a of [0.057, 2.8]) porchPost(ctx, f, a, 1.75, deck, 3.02);
-  steps(ctx, f, 1.33, 1.82, deck, 1.96, 5);
-  // The photo shows a three-sided bay facing the gravel lane.
-  left.box(3.35, 0.15, 3.24, 3.22, 1.03, 1.12, navy, ctx.mat.SIDING, true);
-  hip(ctx, left, 3.17, 3.56, 3.47, 4.19, 1.28, 1.46, [1.69, 0.69], slate);
-  for (let i = 0; i < 3; i++) sash(ctx, left, 3.47 + i, 1.04, 0.95, 2.15, 1.098);
-  left.box(3.33, 0.12, 3.28, 0.3, 1.06, 1.1, white, ctx.mat.PLAIN, true);
-  for (let i = 0; i < 4; i++) left.box(3.35 + i * 1.03, 0.4, 0.15, 2.97, 1.07, 0.1, white);
+  // Porch along the wing: deck, hipped roof on white posts, two brown rails, two doors and the steps at its east end.
+  porch.box(0, -0.53, 7.95, deck + 0.53, 0, 2.85, navy, ctx.mat.WOOD);
+  const eave = [porch.p(-0.45, 3.1, 0.38), porch.p(8.2, 3.1, 0.38), porch.p(8.2, 3.1, -2.85), porch.p(-0.45, 3.1, -2.85)], ridge = [porch.p(1.9, 4.02, -2.8), porch.p(6, 4.02, -2.8)];
+  porch.face([eave[0], eave[1], ridge[1], ridge[0]], slate, ctx.mat.SHINGLE, 8.6, 3.3);
+  porch.face([eave[1], eave[2], ridge[1]], slate, ctx.mat.SHINGLE, 3.2, 2.3);
+  porch.face([eave[3], eave[0], ridge[0]], slate, ctx.mat.SHINGLE, 3.2, 2.3);
+  porch.box(-0.42, 2.92, 8.6, 0.18, 0.35, 3.15, white, ctx.mat.PLAIN, true);
+  for (const x of [0.14, 5.65]) porchPost(ctx, porch, x, -0.14, deck, 2.93);
+  for (const y of [1.08, 1.5]) porch.box(0.2, y, 5.4, 0.075, -0.1, 0.06, 0x5a463d, ctx.mat.WOOD, true);
+  entry(ctx, recess, 2.1, deck, 0.09, 0x3b3a3d);
+  entry(ctx, recess, 5.9, deck, 0.09, 0xb99a63);
+  steps(ctx, porch, 6.85, 1.7, deck, 0, 5);
+  // Three-sided bay under the south gable: a wide front and two canted sides, tall sashes between white boards.
+  const plan = [[2.9, 0], [3.75, 1.05], [5.25, 1.05], [6.1, 0]], at = ([u, d]) => [2.2 - d, -14.75 + u];
+  for (let i = 0; i < 3; i++) {
+    const side = edge(at(plan[i]), at(plan[i + 1])), n = i === 1 ? 1 : 0;
+    side.panel(0, -0.8, side.L, 4.2, 0, navy, ctx.mat.SIDING);
+    side.panel(0, -0.8, side.L, 1.0, 0.03, 0x8a857b, ctx.mat.BLOCK);
+    side.box(0, 0.62, side.L, 0.12, 0.05, 0.05, white);
+    sash(ctx, side, 0.16 + n * 0.08, 0.86, side.L - 0.32 - n * 0.16, 2.1, 0.03);
+    for (const x of [0, side.L - 0.12]) side.box(x, 0.2, 0.12, 3.15, 0.05, 0.05, white);
+    side.box(-0.1, 3.3, side.L + 0.2, 0.14, 0.2, 0.2, cream);
+    side.face([side.p(-0.14, 3.44, 0.22), side.p(side.L + 0.14, 3.44, 0.22), south.p(4.5, 4.3, 0.05)], slate, ctx.mat.SHINGLE, side.L, 1.6);
+  }
+  sash(ctx, left, 0.42, 4.5, 1.06, 1.35, -2.2);
   if (!ctx.near) return;
   for (let i = 0; i < 6; i++) shrub(ctx, f, 3.98 + i * 0.57, 0.7, 0.69);
-  for (const x of [1.08, 2.42]) shrub(ctx, left, x, 0.61, 0.52);
+  for (const x of [1.5, 3.6]) shrub(ctx, porch, x, 1.0, 0.52);
   left.box(7.42, 4.37, 1.66, 1.54, -3.32, 2.05, navy, ctx.mat.SIDING, true);
   left.box(7.33, 5.89, 1.84, 0.11, -3.23, 2.28, cream);
   sash(ctx, left, 7.62, 4.63, 1.25, 1.11, -3.21);
@@ -459,7 +476,7 @@ export function buildWalnutRow(ctx, site, elevation, shrub) {
     case 'double':
       return brickPair(ctx, f, l, r, model === 'double');
     case 'indigo':
-      return cottage(ctx, f, l, r, shrub);
+      return cottage(ctx, f, l, r, shrub, edge);
     case 'ranch':
       return ranch(ctx, f, l, r, shrub);
     case 'hip':
