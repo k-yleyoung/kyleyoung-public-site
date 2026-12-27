@@ -12,6 +12,7 @@ import { planStreets } from '../../public/golf/js/streetkit.js';
 import { buildDrivewaySurface } from '../../public/golf/js/driveways.js';
 import { buildingPavements, pavementStations } from '../../public/golf/js/pavement.js';
 import { DRIVE_TRACKS } from '../../public/golf/js/drive-tracks.js';
+import { PHOTO_FRONTS } from '../../tools/golf/paving/photo-fronts.mjs';
 import { GeoBuffer } from '../../public/golf/js/houses.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -263,4 +264,15 @@ test('drives photographed as two wheel tracks have lawn between the tracks, and 
     assert.equal(w.streetSurfaceAt(...middle), SURFACE.ROUGH, `${at}: the lawn between`);
     assert.ok(edge([x, z]) < edge(middle) + .2, `${at}: from the street`);
   }
+});
+
+test('front walks and drives read off the street photos are there to walk and drive on', async () => {
+  const w = await world(), missing = [];
+  for (const [use, photo, , width, [ax, az], [bx, bz]] of PHOTO_FRONTS) {
+    // A third of the way in: past the sidewalk, before the walk turns to the door. A track of a drive counts as the drive.
+    const l = Math.hypot(bx - ax, bz - az), x = ax + (bx - ax) / 3, z = az + (bz - az) / 3, nx = -(bz - az) / l, nz = (bx - ax) / l;
+    if (![0, -.4, .4, -.75, .75].some(d => w.streetSurfaceAt(x + nx * d, z + nz * d) === SURFACE.PATH)) missing.push(`${use} ${photo} ${x.toFixed(1)},${z.toFixed(1)}`);
+    assert.ok(width >= .9 && width <= 6 && l > 1 && l < 30, `${use} ${photo}`);
+  }
+  assert.ok(missing.length <= PHOTO_FRONTS.length * .03, missing.join('; ')); // a post or a trunk may leave no room
 });
