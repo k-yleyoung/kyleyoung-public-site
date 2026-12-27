@@ -5,9 +5,9 @@ import { fitWalnutRow, walnutRowPeaks, walnutRowStreet } from './walnut-row.js';
 // The drawing routines rely on a specific winding and corner order.
 // [key, reference, x, z, eave, ridge, material, tint]
 const fronts = new Map([
-  [171422117, ['accounts', 1101, 58, 1332.05, 2.84, 4.63, 'VARIEGATED_BRICK', 0x9d6148]],
+  [171422117, ['accounts', 1101, 58, 1332.05, 2.84, 4.63, 'VARIEGATED_BRICK', 0x7f4b3c]],
   [55682955, ['shed', 1103, 76.85, 1314.55, 3.3, 3.55, 'METAL', 0xccc8b4]],
-  [515764910, ['bungalow', 1113, 59.37, 1454.41, 3.8, 7.3, 'SIDING', 0xa4a294]],
+  [515764910, ['bungalow', 1113, 59.37, 1454.41, 3.8, 7.3, 'SIDING', 0x9ba488]],
   [8104585, ['workshop', 1113, 75.81, 1467.83, 4.4, 6.2, 'METAL', 0xf2f0e5]],
   [458498309, ['dentistry', 1115, 37.71, 1560.41, 4.46, 6.53, 'VARIEGATED_BRICK', 0x904b40]],
   [725218698, ['bank', 1122, 73.5, 1653, 4.2, 4.2, 'BLOCK', 0xa27b67]],
@@ -37,6 +37,8 @@ export function fitCherryBlock(b) {
   if (b.poly?.length !== count || Math.hypot(b.poly[corner][0] - x, b.poly[corner][1] - z) >= 0.2) return;
   return {
     ...b,
+    // The mapped outline of the sage bungalow runs from its porch edge and stops short of its back wall: the aerial has the house 2.9 m further east.
+    ...(key === 'bungalow' ? { poly: b.poly.map(([u, v]) => [u + 2.9, v]) } : {}),
     cherryBlock: { kind: 'cherryBlock', key, ref, height, material, tint },
     height,
     ridge,
