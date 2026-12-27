@@ -592,12 +592,24 @@ export function buildLanes(roads, junctions, bounds) {
  * and cars drive only near the players: a path works its own out when it is first asked (25 MB and 0.1 s for all of
  * them), keeps the points it was given (nobody moves a point in place) and makes only those in between.
  */
+/** A line of points in a row of whole millimetres shared by many (Traffic.packLanes), read like the lists it was. */
+class PackedLine {
+  constructor(mm, from, count) { this.mm = mm; this.from = from; this.count = count; }
+  x(i) { return this.mm[this.from + 2 * i] / 1000; }
+  z(i) { return this.mm[this.from + 2 * i + 1] / 1000; }
+  points() { return Array.from({ length: this.count }, (_, i) => [this.x(i), this.z(i)]); }
+}
+const PACKED = Symbol('packed line');
+const listed = { pts: null, get count() { return this.pts.length; }, x(i) { return this.pts[i][0]; }, z(i) { return this.pts[i][1]; } };
+/** A lane's points one by one, without making lists of a packed one. */
+const lineOf = (lane) => lane[PACKED] ?? (listed.pts = lane.pts, listed);
+
 const NOBODY = new Set(); // most of the 14,000 paths never see a car
 const hold = (path, car) => { if (path.holders === NOBODY) path.holders = new Set(); path.holders.add(car); };
 
 class Path {
   constructor(line, speed) {
-    this.line = line; // as given
+    this.line = line; // as given, or packed
     this.speed = speed;
     this.cars = [];
     this.approach = [];
@@ -606,7 +618,7 @@ class Path {
     this._length = 0;
   }
   _measure() {
-    const { pts, cum, length, vlim } = measurePath(this.line, this.speed);
+    const { pts, cum, length, vlim } = measurePath(this.line instanceof PackedLine ? this.line.points() : this.line, this.speed);
     this._pts = pts;
     this._cum = cum;
     this._length = length;
@@ -666,14 +678,23 @@ function measurePath(pts, speed) {
   return { pts: dense, cum, length, vlim };
 }
 
-/** May the line pass within a few metres of a box's middle? Asked every 8 m, so the boxes are larger than what is looked for. */
-function beside(near, pts) {
-  for (let i = 1; i < pts.length; i++) {
-    const [ax, az] = pts[i - 1], dx = pts[i][0] - ax, dz = pts[i][1] - az, n = Math.max(1, Math.ceil(hypot(dx, dz) / 8));
-    for (let k = i > 1 ? 1 : 0; k <= n; k++) if (near(ax + dx * k / n, az + dz * k / n).length) return true;
+/** May the line pass within a few metres of a box's middle? Asked every 8 m at most, so the boxes are larger than what is looked for. */
+function beside(near, line) {
+  const last = line.count - 1;
+  let ax = line.x(0), az = line.z(0);
+  if (near(ax, az).length) return true;
+  for (let i = 1; i <= last; i++) {
+    const dx = line.x(i) - ax, dz = line.z(i) - az, d2 = dx * dx + dz * dz;
+    if (d2 < 36 && i < last) continue;
+    const n = Math.max(1, Math.ceil(Math.sqrt(d2) / 8));
+    for (let k = 1; k <= n; k++) if (near(ax + dx * k / n, az + dz * k / n).length) return true;
+    ax += dx;
+    az += dz;
   }
   return false;
 }
+
+function unpacked() { return this[PACKED].points(); } // one for all lanes, so they keep one shape
 
 /** Project a roadside sign onto the last stretch of its approach lane. */
 function stopStation(path, sign) {
@@ -1032,16 +1053,20 @@ export class Traffic {
     const near = boxGrid(cars.map(({ x, z }) => [x - 9, z - 9, x + 9, z + 9]));
     for (const lane of this.lanes) {
       const path = this._paths[lane.id];
-      if (!path.merge && !beside(near, lane.pts)) continue;
-      const { pts } = path;
+      const line = path.merge ? lineOf(path) : lineOf(lane); // an on-ramp ends beside the line it was given
+      if (!beside(near, line)) continue;
+      const n = line.count;
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      for (let i = 0; i < n; i++) {
+        const x = line.x(i), z = line.z(i);
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+      }
       for (const v of cars) {
         if (v.x < x0 - 3 || v.x > x1 + 3 || v.z < z0 - 3 || v.z > z1 + 3) continue;
         const reach = 1.1 + KERB_ROOM + v.width / 2; // to a passing car's side
         let on = false;
-        for (let i = 0; i + 1 < pts.length && !on; i++) {
-          const [ax, az] = pts[i], dx = pts[i + 1][0] - ax, dz = pts[i + 1][1] - az;
+        for (let i = 0; i + 1 < n && !on; i++) {
+          const ax = line.x(i), az = line.z(i), dx = line.x(i + 1) - ax, dz = line.z(i + 1) - az;
           const t = clamp(((v.x - ax) * dx + (v.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
           on = hypot(v.x - ax - t * dx, v.z - az - t * dz) < reach;
         }
@@ -1050,6 +1075,31 @@ export class Traffic {
         this._kerbOn.get(lane.id).push(Object.assign(obstacle(v.x, undefined, v.z, v.length / 2), { halfWidth: v.width / 2,
           fx: Math.sin(v.heading), fz: -Math.cos(v.heading), kerb: v.car }));
       }
+    }
+  }
+
+  /**
+   * Phones, once the city stands: the lanes' points in one row of whole millimetres, which they were rounded to, a
+   * sixth of the memory. `lane.pts` makes the lists again for whoever asks, so ask once and not in a loop.
+   */
+  packLanes() {
+    this._spawnGrid ??= this._buildSpawnGrid(); // looks at every lane
+    const mm = new Int32Array(2 * this.lanes.reduce((n, lane) => n + (lane[PACKED] ? 0 : lane.pts.length), 0));
+    let at = 0;
+    for (const lane of this.lanes) {
+      if (lane[PACKED]) continue;
+      const { pts } = lane, from = at;
+      let whole = true;
+      for (const [x, z] of pts) {
+        mm[at] = Math.round(x * 1000);
+        mm[at + 1] = Math.round(z * 1000);
+        whole &&= mm[at] / 1000 === x && mm[at + 1] / 1000 === z;
+        at += 2;
+      }
+      if (!whole) { at = from; continue; } // the shortest lanes are as the map has them
+      const path = this._paths[lane.id], line = lane[PACKED] = new PackedLine(mm, from, pts.length);
+      if (path.line === pts) path.line = line;
+      Object.defineProperty(lane, 'pts', { get: unpacked, enumerable: true, configurable: true });
     }
   }
 

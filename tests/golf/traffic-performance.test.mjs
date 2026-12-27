@@ -110,3 +110,30 @@ test('the obstacle shortlist retains the exact radial boundary and excludes the 
   assert.deepEqual(traffic._near,obstacles.filter(o => o.owner !== car &&
     Math.hypot(o.x-car.x,o.z-car.z) < look+o.r+car.length+10));
 });
+
+test('on phones the lanes are packed into one row of numbers, and the same traffic drives on them', () => {
+  const seeded = () => { let seed = 7; return () => (seed = (seed * 16807) % 2147483647) / 2147483647; };
+  const drive = (pack) => {
+    const lanes = graph(), before = lanes.map((l) => l.pts), traffic = new Traffic(lanes, { rng: seeded(), maxCars: 24, streetLife: true });
+    const parked = before.filter((_, i) => i % 3 === 0).map((pts) => { const [x, z] = pts[pts.length >> 1]; return { x: x + 1.2, z: z + 0.4, heading: 0.3, width: 2, length: 4.6, car: { x: x + 1.2, z: z + 0.4 } }; });
+    traffic.setKerbCars(parked);
+    if (pack) {
+      traffic.packLanes();
+      traffic.packLanes(); // a second time changes nothing
+      lanes.forEach((l, i) => assert.deepEqual(l.pts, before[i]));
+      assert.ok(lanes.some((l) => l.pts !== l.pts), 'made on demand');
+      const kerb = [...traffic._kerbOn.keys()];
+      traffic.setKerbCars(parked);
+      assert.deepEqual([...traffic._kerbOn.keys()], kerb, 'parked cars are found along packed lanes too');
+    }
+    assert.ok(traffic._kerbOn.size > 0);
+    const seen = [];
+    for (let i = 0; i < 600; i++) {
+      traffic.step(1 / 30, [{ id: 'me', x: 0, z: 0, heading: i / 100, r: 0.5 }]);
+      if (i % 20 === 0) seen.push(traffic.cars.map((c) => [c.id, c.x, c.z, c.speed]));
+    }
+    assert.ok(seen.at(-1).length > 3);
+    return seen;
+  };
+  assert.deepEqual(drive(true), drive(false));
+});
