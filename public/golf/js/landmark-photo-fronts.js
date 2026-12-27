@@ -268,31 +268,6 @@ lmSurvey('Irving Avenue', [-179.0, 974.9], [
   }],
 ]);
 
-lmSurvey('Green Street', [171.3, 3390.6], [
-  // LendNation and its brick block, from across Green Street (1759; 1760).
-  // The east unit is clad in grey and white ribbed metal with a teal
-  // LendNation board (white lettering on teal) over a black-framed shop window. The rest of the north
-  // wall is plain red brick: a white steel door, two small windows, two
-  // boarded openings, meters and conduit, and a brick chimney behind the
-  // parapet.
-  [1071969586, 'commercial', [1759, 1760], {
-    style: { wall: 'brick', wallColour: '#9b4934', roofColour: '#8e8c87', roofMaterial: 'membrane', trim: '#e4e2dc' },
-    fit: { noSign: true, signText: 'LendNation',
-      signAt: { face: 'right', u0: .118, u1: .252, y0: 4.4, y1: 5.15, out: .08, board: '#2f9296', ink: '#f6f7f4' } },
-    add: [
-      lmCladding(0, .305, 'metal', '#6d7174', .95), lmCladding(0, .305, 'metal', '#f1f1ee', 3.75, .95),
-      lmCladding(0, .115, 'metal', '#727679', 6.6, 3.75), lmCladding(.255, .305, 'metal', '#727679', 6.6, 3.75),
-      lmCladding(.115, .255, 'metal', '#727679', 4.35, 3.75), lmCladding(.115, .255, 'metal', '#727679', 6.6, 5.2),
-      lmCladding(.115, .255, 'metal', '#3a3d40', 5.2, 4.35),
-      { kind: 'window', u: .173, w: 3.4, y: .95, h: 1.35, style: 'picture-group', frame: '#262626' },
-      { ...lmDoor(.354, '#f1f1ec', 1.6), w: .95 },
-      lmSash(.51, .85, null, 1.25, .8), lmSash(.572, .85, null, 1.25, .8),
-      lmCladding(.749, .8, 'block', '#83857f', 2.75, .95), lmCladding(.873, .923, 'block', '#83857f', 2.75, .95),
-      { kind: 'chimney', pos: [165.3, 3407.6], datum: 220.995, height: 7.8, w: .95, d: .95, material: 'brick', colour: '#8f3d2b', capColour: '#6b6b6b' },
-    ].map(f => f.kind === 'chimney' ? f : { ...f, face: 'right' }),
-  }],
-]);
-
 lmSurvey('Green Street', [31.1, 3391.8], [
   // New Life Church (1754 from the north-east): dark red-brown brick hall whose north gable carries a
   // large light-stone cross over a dark painted base. Along the east side a

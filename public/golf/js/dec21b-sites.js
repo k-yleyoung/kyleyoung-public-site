@@ -46,6 +46,25 @@ function tireRow(g, [x0, z0], [x1, z1], y = .4, r = .4, each = .27) {
   for (const [d, s] of [[0, -1], [L, 1]]) for (const [k, c, o] of [[r, '#2a2b2d', 0], [r * .55, '#131415', .01]])
     g.face(Array.from({ length: 8 }, (_, i) => at(d + s * o, i, k)), c, 'PLAIN', [t[0] * s, 0, t[1] * s]);
 }
+/** One worn tire lying any way round: tread, the wall that shows and the dark hole. `axis`: a unit vector out of that wall. */
+function looseTire(g, [x, y, z], axis, r, w, c) {
+  const [ax, ay, az] = axis, h = Math.hypot(ax, az) || 1, p = h > .05 ? [-az / h, 0, ax / h] : [1, 0, 0], q = [ay * p[2] - az * p[1], az * p[0] - ax * p[2], ax * p[1] - ay * p[0]];
+  const at = (i, k, d) => { const a = i * Math.PI / 4, s = Math.cos(a) * k, t = Math.sin(a) * k; return [x + p[0] * s + q[0] * t + ax * d, y + p[1] * s + q[1] * t + ay * d, z + p[2] * s + q[2] * t + az * d]; };
+  for (let i = 0; i < 8; i++) { const m = at(i + .5, 1, 0); g.face([at(i, r, -w / 2), at(i + 1, r, -w / 2), at(i + 1, r, w / 2), at(i, r, w / 2)], c, 'PLAIN', [m[0] - x, m[1] - y, m[2] - z]); }
+  g.face(Array.from({ length: 8 }, (_, i) => at(i, r, w / 2)), c, 'PLAIN', axis).face(Array.from({ length: 8 }, (_, i) => at(i, r * .56, w / 2 + .012)), '#141517', 'PLAIN', axis);
+}
+/** The heap in front of and beside the two box trailers (2185): a dark mound with tires strewn over the side the street sees, two off a tractor. */
+function tireHeap(g) {
+  const base = -.35, mound = (lo, hi, y) => { lo.forEach((p, i) => { const q = lo[(i + 1) % 4], a = hi[i], b = hi[(i + 1) % 4], m = [(p[0] + q[0] - a[0] - b[0]) / 2, 1.2, (p[1] + q[1] - a[1] - b[1]) / 2]; g.face([[p[0], base, p[1]], [q[0], base, q[1]], [b[0], y, b[1]], [a[0], y, a[1]]], '#303133', 'PLAIN', m); }); g.face(hi.map(([x, z]) => [x, y, z]), '#353638', 'PLAIN', [0, 1, 0]); };
+  mound([[265.6, 1482], [268.8, 1492.4], [270.7, 1492.4], [272, 1482]], [[267.4, 1483], [269.6, 1491], [270.4, 1491], [271.6, 1483]], 1.05); mound([[270.4, 1482], [270.4, 1489.2], [281.5, 1488.2], [281.5, 1482.4]], [[270.8, 1483], [270.8, 1488.3], [279.5, 1487.2], [279.5, 1483.4]], 1.05);
+  const part = (i, b) => { let f = 1, r = 0; for (; i; i = Math.floor(i / b)) r += (f /= b) * (i % b); return r; }, shades = ['#3b3c3e', '#2f3032', '#4b4a47', '#37383a', '#57534d'];
+  for (let i = 1; i <= 31; i++) {
+    const v = part(i, 2), k = part(i, 3), turn = part(i, 5) * Math.PI * 2, z = 1482.2 + v * 10, west = 265.7 + v * 3.1, deep = k * Math.min(4.2, 270.6 - west), slope = Math.min(1.05, deep * .85), low = deep < .8;
+    const tilt = low ? .45 + part(i, 7) * .5 : .75 + part(i, 7) * .25, h = Math.sqrt(1 - tilt * tilt), a = low ? Math.PI + (part(i, 5) - .5) * 1.6 : turn; // the outer ones lean against the heap, their wall toward the street
+    looseTire(g, [west + deep, base + .18 + slope + (low ? .2 : .1 + part(i, 11) * .3), z], [Math.cos(a) * h, tilt, Math.sin(a) * h], .38 + part(i, 13) * .12, .26, shades[i % 5]);
+  }
+  looseTire(g, [270.9, base + .72, 1493.4], [-.78, .6, .18], .82, .5, '#3a3a39'); looseTire(g, [272.3, base + .72, 1495.1], [-.7, .66, -.27], .8, .5, '#444340');
+}
 /** The blue Goodyear cabinet on its dark post, and the tires along the shed and in the yard (2185, 2187). */
 function tireYard() {
   const sign = group({ at: [254.9, 1468.4] }), A = [252.4, 1468.4], B = [257.3, 1468.4], steel = '#3a3d42';
@@ -54,7 +73,7 @@ function tireYard() {
   for (const f of [frame(A, B), frame(B, A)]) sign.quad(f, .09, 4.84, 4.72, 1.47, .23, '#2f68c4').label(f, .35, 5.15, 4.2, .85, .24, 'GOODYEAR', '#f4f1e6');
   const tires = group({ near: true, at: [253.9, 1475.5] }), heap = group({ near: true, at: [268, 1487] });
   tireRow(tires, [254.05, 1473.2], [254.05, 1478.6]);
-  tireRow(heap, [266.6, 1485.2], [269.2, 1489.6]); tireRow(heap, [267.4, 1484.8], [270, 1489.2]); tireRow(heap, [267, 1485], [269.6, 1489.4], 1.02);
+  tireHeap(heap);
   return [sign.data(), tires.data(), heap.data()];
 }
 

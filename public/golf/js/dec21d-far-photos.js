@@ -253,8 +253,6 @@ export const farPhotos = new Map([
     add: [overhead(.51, 6.1, 2.35, 'front', '#eeeeea')] }],
   [793186576, { view: 2680, street: '10th St', camera: [972.4, 1114.5], distance: 73, seen: 'white siding, grey roof',
     style: siding('#e8e9e6', '#787672') }],
-  [954626126, { view: 5696, street: 'Graves Street', camera: [102.2, 3242.2], distance: 51, seen: 'taupe metal', kind: 'industrial',
-    style: metal('#9a8d7c', '#8b8481', '#7d7265') }],
   [873829776, { view: 2098, street: 'Vine St', camera: [436.1, 2311.3], distance: 131, seen: 'long low red-brick range with a white bowed metal roof and a stepped brick parapet at the north end', kind: 'industrial', fit: RANGE,
     style: brick('#8e4a3a', '#dcdcd9', '#8e4a3a', { roofMaterial: 'metal' }),
     add: [glass('left', .15, .8, 1.5, 1, '#6d5a4e', [2, 2]), glass('left', .3, .8, 1.5, 1, '#6d5a4e', [2, 2]), glass('left', .86, .8, 1.5, 1, '#6d5a4e', [2, 2]), glass('back', .3, .7, 1.3, 1.1, '#6d5a4e', [1, 2]), man(.7, 'back', '#6a4636')] }],
