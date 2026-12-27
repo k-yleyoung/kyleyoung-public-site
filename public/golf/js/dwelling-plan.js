@@ -110,7 +110,7 @@ export function homeExtras(rooms, doors, props, rng) {
   for (const room of rooms) {
     const living = room.name === 'living room' || room.name === 'flat';
     const roomy = room.w * room.d > 42;
-    if (living) { somewhere(room, ['shelf', 1.05, 0.34, 1.85]); if (roomy) { somewhere(room, ['armchair', 0.88, 0.88, 0.86]); corner(room, ['plant', 0.5, 0.5, 1.25]); } if (rng() < 0.75) corner(room, ['plant', 0.5, 0.5, 1.25]); corner(room, ['floor-lamp', 0.4, 0.4, 1.7]); }
+    if (living) { if (room.w * room.d > 12) somewhere(room, ['shelf', 1.05, 0.34, 1.85]); if (roomy) { somewhere(room, ['armchair', 0.88, 0.88, 0.86]); corner(room, ['plant', 0.5, 0.5, 1.25]); } if (rng() < 0.75) corner(room, ['plant', 0.5, 0.5, 1.25]); corner(room, ['floor-lamp', 0.4, 0.4, 1.7]); }
     if (room.name === 'bedroom' || room.name === 'flat') { somewhere(room, ['dresser', 1.25, 0.48, 0.86], [[true, -1], [false, 1], [false, -1], [true, 1]]); corner(room, ['hamper', 0.42, 0.4, 0.62]); }
     if (room.name === 'kitchen' || room.name === 'flat') { corner(room, ['trash', 0.34, 0.34, 0.64]); if (room.w * room.d > 15) somewhere(room, ['hutch', 1.15, 0.42, 1.95]); }
   }
@@ -119,7 +119,7 @@ export function homeExtras(rooms, doors, props, rng) {
 
 /** How high a piece hides the wall behind it. */
 const TOP = { 'kitchen-counter': 2.2, tv: 1.4, vanity: 1.8, tub: 2, bed: 0.85, dresser: 1.75, sofa: 0.8 };
-const WINDOW = { living: { w: 1.0, sill: 0.72 }, bed: { w: 0.95, sill: 0.86 }, kitchen: { w: 0.9, sill: 1.12 }, bath: { w: 0.56, sill: 1.38 } };
+const WINDOW = { living: { w: 1.0, sill: 0.8 }, bed: { w: 0.95, sill: 0.86 }, kitchen: { w: 0.9, sill: 1.12 }, bath: { w: 0.56, sill: 1.38 } };
 const HEAD = 2.1;
 
 /**
@@ -141,7 +141,7 @@ export function homeWindows(rooms, doors, props, A, B) {
       const clear = (u, w) => Math.abs(u) + w / 2 < len / 2 - 0.28 && !made.some((v) => Math.abs(v - u) < w + 0.35)
         && !(exit && flat && side < 0 && Math.abs(exit.x - mid - u) < w / 2 + (exit.width ?? 1.2) / 2 + 0.18)
         && !props.some((p) => (TOP[p.kind] ?? p.h) > sill + 0.02 && Math.abs((flat ? p.z : p.x) - edge) < (flat ? p.d : p.w) / 2 + 0.35 && Math.abs((flat ? p.x : p.z) - mid - u) < (flat ? p.w : p.d) / 2 + w / 2 + 0.04);
-      for (let i = 0; i < n; i++) for (const w of big ? [1.9, usual] : [usual]) {
+      for (let i = 0; i < n; i++) for (const w of big ? [1.9, usual, 0.7] : [usual, 0.7].filter((v, k) => !k || v < usual)) {
         const u = outward(big ? len / 2 : len / n / 2, 0.25).map((o) => (i + 0.5 - n / 2) * len / n + o).find((v) => clear(v, w));
         if (u === undefined) continue;
         made.push(u);
