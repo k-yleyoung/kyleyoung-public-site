@@ -148,7 +148,8 @@ picture(5171, 'North Washington Street', [136.98, 1292.51], [
       g.box(f, -.2, 2.45, f.L + .4, 1.05, 1.5, 1.5, '#a99c88', 'METAL', { bottom: true });
       bays(g, f, 1.2, f.L - 1, 4.4, 1.5, .1, 2.42);
     }), { ...front(P, -35.8, 35.8, 7.12, (g, f) => { for (let u = 3.9; u < f.L - 2; u += 8.8) g.quad(f, u, .15, .07, 2.2, .06, '#8b8c8a').quad(f, u - 1.05, .15, .07, 2.2, .06, '#8b8c8a'); g.quad(f, 44, 1.1, 1.4, .95, .07, '#e7e5dd').quad(f, 40.5, 2.78, 2.2, .34, 1.52, '#5b564e'); }) }] },
-    add: [],
+    // Seen over the lawns from the east (2212): tan ribbed steel under a deep pale fascia; the south end stands in the shade below it.
+    add: [boards('back', 0, 1, -1.5, 2.6, '#b9b09e', 'metal'), boards('back', 0, 1, 2.6, 3.62, '#e4dfd2', 'metal'), boards('right', 0, 1, 2.3, 3.62, '#e4dfd2', 'metal'), boards('right', 0, 1, -1.5, 2.3, '#8d8475', 'metal')],
   }],
 ]);
 
@@ -340,7 +341,7 @@ P = lot(1662.18, 1895.35, -.0139, 234.64, 234.7, 40);
 seen(5279, 'Mack Street', [1600.03, 1859.43], [[2351775836, walls('#e6e2d6', '#92867b'), { parts: [P(-12.7, 12.7, -10.2, 7.7, 3.1, 6.2, 'gable', 'u'), P(-4, 1.4, 2, 10.4, 3.1, 5, 'gable', 'v')] }]]);
 // Steel buildings and shops behind others.
 seen(5306, 'Williams Street', [-7.68, 2673.30], [[794225726, metal('#dcdfe0', '#cbcaca'), { from: 'house', kind: 'industrial', storeys: 1 }]]);
-seen(4771, 'Graves Street', [101.74, 3171.11], [[523767340, metal('#cfd0cc', '#dcd5cd')]]);
+seen(4771, 'Graves Street', [101.74, 3171.11], [[523767340, metal('#cfd0cc', '#dcd5cd'), { extra: { fit: { ...base(.1), ...shop } } }]]);
 
 // Houses and garages behind trees.
 seen(4619, 'Miller Street', [-504.75, 1263.71], [[970, walls('#e0d8c2', '#787871', { garage: { type: 'attached', doors: 1, faces: 'street', colour: '#eeeeea' } })]]);

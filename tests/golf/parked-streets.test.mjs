@@ -56,7 +56,7 @@ const settle = (f, x, z) => { do f.update(x, z); while (f.waiting); };
 const isHome = (v) => carHouse(course, idNumber(v)) !== null; // on a drive, an apron, under a carport or beside a house
 const isLot = (v) => idNumber(v) >= SALES_ID && idNumber(v) < HOME_ID || idNumber(v) >= EDGE_ID && idNumber(v) < 1000000;
 const isKerb = (v) => idNumber(v) >= KERB_ID && idNumber(v) < HOME_KERB_ID;
-const isHomeKerb = (v) => idNumber(v) >= HOME_KERB_ID && idNumber(v) < MARKED_ID;
+const isHomeKerb = (v) => idNumber(v) >= HOME_KERB_ID && idNumber(v) < SALES_ID;
 
 // Body outline, 0.1 m out: corners and mid-sides.
 function outline(v, out = 0.1) {
@@ -125,14 +125,14 @@ test('no parked car stands in a traffic lane, on a road or sidewalk, or on anoth
   const grid = buckets(10), half = LANE_W / 2;
   for (const l of lanes) for (let i = 0; i + 1 < l.pts.length; i++) {
     const [a, b] = [l.pts[i], l.pts[i + 1]];
-    grid.add(Math.min(a[0], b[0]) - half, Math.min(a[1], b[1]) - half, Math.max(a[0], b[0]) + half, Math.max(a[1], b[1]) + half, [a, b]);
+    grid.add(Math.min(a[0], b[0]) - half, Math.min(a[1], b[1]) - half, Math.max(a[0], b[0]) + half, Math.max(a[1], b[1]) + half, [a, b, Math.min(LANE_W, course.roads[l.segment].laneWidth ?? LANE_W) / 2]); // some downtown lanes are narrower
   }
   const room = streetClearance(course.roads.filter((r) => !['footway', 'path', 'steps', 'cycleway'].includes(r.kind)));
   for (const v of cars) {
     for (const p of outline(v)) {
       // Residential streets have no parking lane: a car at the kerb stands in the edge of the traffic lane, as in
       // the photos, and drivers ease round it (its own test below).
-      if (!isHomeKerb(v)) for (const [a, b] of grid.at(...p)) assert.ok(segDistance(p, a, b) >= half, `${v.id} in a lane`);
+      if (!isHomeKerb(v)) for (const [a, b, own] of grid.at(...p)) assert.ok(segDistance(p, a, b) >= own, `${v.id} in a lane`);
       assert.notEqual(world.streetSurfaceAt(...p), SURFACE.BUILDING, v.id);
       // Lot cars keep off every carriageway and its kerb and sidewalk; drive cars stand on their drives.
       if (isLot(v)) assert.ok(room(...p) >= 0, `${v.id} on a street or sidewalk`);

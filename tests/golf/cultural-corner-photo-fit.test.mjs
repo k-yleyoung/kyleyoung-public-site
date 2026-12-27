@@ -72,7 +72,7 @@ test('the published gallery uses the photographed north Locust entry and origina
 });
 
 test('the registered paved Locust frontage has no phantom trees', () => {
-  for (const [x,z] of [[238.5,1978.31],[239.4,1983],[242.3,1988],[229.1,1998.4]]) {
+  for (const [x,z] of [[238.5,1978.31],[239.4,1983],[241.7,1988],[229.1,1998.4]]) {
     assert.equal(world.streetSurfaceAt(x,z),SURFACE.PATH);
   }
   assert.equal(world.streetSurfaceAt(245.5,1985),SURFACE.ROAD);

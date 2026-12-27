@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { STREET_REFLECTION_GLSL } from './street-reflections.js';
 import { PAVING_GLSL } from './surface-material.js';
 import { PAVED_BASE_GLSL } from './paving-colours.js';
+import { LINE_FRAGMENT_GLSL, LINE_VERTEX_GLSL } from './painted-lines.js';
 import { MAT_FACADE_GLSL, matFacadeDefines, matFacadeUniforms } from './mat-facade.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { patioChair } from './dale-yard.js';
@@ -2098,7 +2099,8 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   let pitch = clamp(rise / Math.max(1, span(mainAxis, main) / 2), plo, phi);
   if (!(rise > 0.2) && S.source !== 'seen') pitch = clamp(0.36, plo, phi);
   const roofType = S.roof === 'mixed' ? 'hip' : S.roof;
-  const o = roofType === 'flat' ? 0 : treat === 'residential' ? 0.5 : 0.4;
+  // `fit.eaveOverhang` (metres): steel halls whose photos show the roof cut close to the walls.
+  const o = roofType === 'flat' ? 0 : Number.isFinite(b.fit?.eaveOverhang) ? clamp(b.fit.eaveOverhang, 0, 0.8) : treat === 'residential' ? 0.5 : 0.4;
 
   // Massing rectangles from lidar fusion (roofParts) or a photo fit (fit.parts) replace the guessed wings.
   // The fuel site's single rectangular roof fit omits its mapped entry wing.
@@ -5892,10 +5894,11 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       uniform float uHide;
       varying vec3 vCol, vN, vWorld;
       varying vec2 vUv;
-      varying float vMat, vEaveDistance;
+      varying float vMat, vEaveDistance, vLine;
       void main() {
-        vCol = color; vN = normal; vUv = uv; vMat = aMat; vEaveDistance = aEave / 16.0;
+        vCol = color; vN = normal; vUv = uv; vMat = aMat; vEaveDistance = aEave / 16.0; vLine = 0.0;
         vec4 wp = modelMatrix * vec4(position, 1.0);
+        ${LINE_VERTEX_GLSL}
         vWorld = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
         int bits = int(uHide + 0.5);
@@ -5915,7 +5918,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       uniform vec3 uLowSun;
       varying vec3 vCol, vN, vWorld;
       varying vec2 vUv;
-      varying float vMat, vEaveDistance;
+      varying float vMat, vEaveDistance, vLine;
       ${NOISE_GLSL}
       ${STREET_REFLECTION_GLSL}
       ${CANOPY_SHADOW_GLSL}
@@ -5975,6 +5978,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       }
       ${MAT_FACADE_GLSL}
       ${PAVED_BASE_GLSL}
+      ${LINE_FRAGMENT_GLSL}
       void main() {
         int m = int(vMat + 0.5);
         #ifdef MAT_OFF
@@ -6375,6 +6379,16 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           if (m == 26) {
             float wear = smoothstep(0.18, 0.46, -detail.r + 0.24 * (weather - 0.5));
             col = base * (0.84 + 0.25 * detail.r - 0.45 * wear);
+            if (vLine > 0.0) {
+              vec3 ground = lineGround(vUv.y / 1000.0) * (0.92 + 0.16 * weather);
+              #ifdef STREET_FINISH
+              if (vUv.y < 2000.0) {
+                vec2 finish = texture2D(tGroundFinish, groundUV).rg;
+                ground = lotSurface(mix(0.52, finish.g, smoothstep(0.38, 0.65, finish.r)), detail, weather, vWorld.xz);
+              }
+              #endif
+              col = mix(ground, col, paintedShare(vUv.x, vLine));
+            }
           }
           if (m == 21 || m == 24) {
             float spacing = m == 24 ? 1.5 : 3.6;
@@ -6401,6 +6415,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
             }
             col *= 1. - smoothstep(.91,1.,abs(uv.x))*(.21+.09*wear);
           }
+          if (m == 26 && vLine > 0.0) col = mix(lineGround(vUv.y / 1000.0), col, paintedShare(vUv.x, vLine));
           #endif
         } else if (m == 15) { // flat roof membrane
           col = base * (0.88 + 0.18 * fbm(vWorld.xz * 0.4)) * (0.95 + 0.08 * vnoise(vWorld.xz * 6.0));
