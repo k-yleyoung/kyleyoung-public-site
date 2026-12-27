@@ -87,6 +87,7 @@ import * as driveby from './combat-driveby.js';
 import { LocalSession, WORLD_PLAYER_LIMIT } from './net.js';
 import * as core from './roam-core.js';
 import { nearTrunks, trunkHit, settleArm } from './camera-occluders.js';
+import { CameraFeel } from './camera-feel.js';
 import { ArmoryGear, ECONOMY, LocalWallet, SHOP_ITEMS, WALLET_KEY, storeCheckout } from './roam-economy.js';
 import { storefrontFor } from './storefronts.js';
 import { buildCheckoutView } from './economy-view.js';
@@ -284,6 +285,7 @@ export class Roam {
     const media = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     const settings = this.comfort;
     this.reducedMotion = { get matches() { return settings.motion === 'reduce' || !!media?.matches; } };
+    this.feel = new CameraFeel(this); // camera-feel.js: train and aircraft rumble on foot, focus blur, film grain
     this.inside = null;
     this.golfSpot = null;
     this.mapClock = 0;
@@ -2964,6 +2966,7 @@ export class Roam {
   }
 
   render(dt) {
+    this.feel.frame(dt); // camera-feel.js: this frame's focus and film grain, in every view
     if (this.flight?.active) return this.flight.render(dt);
     if (this.boat?.active) return this.boat.render(dt);
     if (this.town?.atlas?.active) {
@@ -2979,6 +2982,7 @@ export class Roam {
     if (this.local?.crime.render(dt)) return;
     this.trains?.camera(dt); // train-roam.js: cab camera, then trains, crossing lights and train sounds
     this.phone?.frame(dt); // phone-system.js: status, timers, camera-app viewpoint
+    this.feel.turn(); // camera-feel.js: the ground shaking under a passing train or a low aircraft
     const age = this.time - this.impactAt;
     if (this.crashKick && p.mode === 'vehicle' && age < .55 && !this.reducedMotion?.matches) {
       const scale = this.crashKick.strength * Math.exp(-8.5 * age);
