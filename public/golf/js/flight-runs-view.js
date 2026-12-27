@@ -274,7 +274,7 @@ export class FlightRuns {
     const away = !!(this.r.paused || this.r.hud?.overlayOpen); // the pause menu has the screen to itself
     for (const box of [this.panel, this.list]) if (box && box.hidden !== away) box.hidden = away;
     const aim = this.busy && !this.open && !away && this.craft ? this.run.aim : null;
-    if (!aim) { if (this.label && !this.label.hidden) this.label.hidden = true; return; }
+    if (!aim || Math.hypot(aim.x - M.x, aim.z - M.z) < 14) { if (this.label && !this.label.hidden) this.label.hidden = true; return; } // right above it the label says nothing more
     this.label ??= document.body.appendChild(h('div', { class: 'air-mark', 'aria-hidden': 'true' }, h('i'), h('span')));
     const { camera, world } = this.r, m = M, wide = innerWidth, tall = innerHeight;
     const ground = aim.ground ??= aim.y === null ? world.roofHeightAt?.(aim.x, aim.z) ?? world.heightAt(aim.x, aim.z) : world.terrainHeightAt(aim.x, aim.z) + aim.y;

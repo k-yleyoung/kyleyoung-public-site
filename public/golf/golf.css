@@ -903,7 +903,7 @@ body.touch .rh-street-name { font-size: 12px; line-height: 1.2; padding: 3px 5px
 .air-instruments{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
 @media(max-height:560px),(max-width:520px){
   .air-strip{padding:7px 10px;font-size:11px;line-height:1.38}
-  .air-strip:not(.air-runs){max-width:min(386px,calc(100vw - 28px))}
+  body.touch .air-strip:not(.air-runs){max-width:min(386px,calc(100vw - 28px))}
   .air-strip strong{font-size:14px}
   .air-strip span,.air-hint{font-size:10px}
   .air-buttons{margin-top:4px}
