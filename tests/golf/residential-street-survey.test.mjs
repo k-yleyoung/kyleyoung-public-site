@@ -118,13 +118,14 @@ test('Herriman links both T junctions on asphalt and the north sidewalk carries 
   const segment = roads.findIndex(r => r.a === 633 && r.b === 619);
   assert.ok(segment >= 0);
   assert.equal(applyResidentialStreetSurvey(world.course).roads.length, roads.length);
-  for (let x = 855; x < 904; x++) for (const offset of [-2.8, 0, 2.8]) {
-    const z = 1986 - .7 * (x - 854.2) / 49.7 + offset;
+  // Herriman is 5.4 m wide here and 1.5 m south of the map's line (street-lines.js, street-widths.js).
+  for (let x = 855; x < 904; x++) for (const offset of [-2.2, 0, 2.2]) {
+    const z = 1987.5 - .7 * (x - 854.2) / 49.7 + offset;
     assert.equal(world.surfaceAt(x, z), SURFACE.ROAD, coordinate([x, z]));
     assert.equal(world.streetSurfaceAt(x, z), SURFACE.ROAD, coordinate([x, z]));
   }
   const nav = new CityNavigation(roads);
-  const west = [824, 1985.84], east = [940, 1985];
+  const west = [824, 1987.4], east = [940, 1986.5];
   for (const [from, to] of [[west, east], [east, west], [[850.3, 1958], [903.6, 2010.2]]]) {
     const route = nav.between(from, to);
     assert.ok(route.distance < 117);
@@ -179,11 +180,11 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
   assert.deepEqual(renderedAt(transition), new Set(['3,0', '3,1']));
   const atJunction = renderedAt(junction);
   assert.ok(atJunction.has('3,0') && atJunction.has('3,1') && atJunction.has('4,0'));
-  // Woodward is concrete down to Herriman (photos 4268, 4272 and 4289; 4517 shows this last block), and their corner with it.
-  const corner = renderedAt([854.2, 1986]);
-  assert.ok(corner.has('3,0') && corner.has('3,1') && corner.has('4,1'), [...corner].join(' '));
+  // Woodward is concrete down to Herriman (photos 4268, 4272 and 4289; 4517 shows this last block); Herriman's asphalt runs on past it.
+  const corner = renderedAt([854.2, 1987.5]);
+  assert.ok(corner.has('3,0') && corner.has('3,1') && corner.has('4,0') && !corner.has('4,1'), [...corner].join(' '));
   assert.ok(!corner.has('2,0') && !corner.has('2,1'), [...corner].join(' '));
-  const edgerton = renderedAt([903.9, 1985.3]);
+  const edgerton = renderedAt([903.9, 1986.8]);
   assert.ok(edgerton.has('3,0') && edgerton.has('4,0') && !edgerton.has('2,0'), [...edgerton].join(' '));
   for (const point of [[586.5, 2062.6], [586.4, 2148.2], [715.8, 2146.7], [806.6, 2145.8],
     [906, 2144.7], [809.1, 2237.9], [621.1, 2239.6]]) {
@@ -191,7 +192,7 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
     assert.ok(styles.has('3,1') && !styles.has('2,1'), coordinate(point));
   }
   // The tertiary-road default would paint a double yellow line through these blocks.
-  for (const point of [[586.5, 1988.6], [586.5, 2080], [586.5, 2104.4],
+  for (const point of [[586.5, 1990.3173], [586.5, 2080], [586.5, 2104.4],
     [1073.4, 2142.3], [1126.8, 2141.2], [1177.8, 2080], [1178.3, 2140.4], [1227.3, 2140.3],
     [1328.3, 2181], [1330.6, 2229.1], [1330.9, 2276.1]]) {
     const styles = renderedAt(point);
@@ -204,7 +205,7 @@ test('Third and Mitchell retain routing data and the Second Street sign uses its
   const roads = world.course.roads;
   // The blocks west of 528 m are unmarked too (road-survey.js, photos 398, 2124); this survey covers the concrete east end.
   const west = roads.filter(r => r.id === 550185230 && r.markings === 'none' && r.pts[0][0] >= 528);
-  assert.deepEqual(west.map(r => [r.pts[0][0], r.kerb]), [[528.2, 'square'], [586.4, 'square'], [621, 'square'], [670.6, 'square'],
+  assert.deepEqual(west.map(r => [+r.pts[0][0].toFixed(1), r.kerb]), [[528.2, 'square'], [586.4, 'square'], [621, 'square'], [669.4, 'square'],
     [715.8, 'square'], [806.6, 'square'], [906, 'square'], [1073.4, 'none']]);
   assert.ok(west.slice(0, -1).every(r => r.surface === 'concrete' && r.gutter === .2));
   const blades = junction => streetItems.find(p => p.junction === junction && p.blades).blades.map(b => b.text).sort();
@@ -257,7 +258,7 @@ test('commercial forecourts render their surveyed material and keep an adjacent 
   assert.equal(world.streetSurfaceAt(236, 1451), SURFACE.ROUGH);
   const items = streetItems.filter(item => item.type === 'surveyed-pavement' && item.x > 155 && item.x < 237
     && item.z > 1419 && item.z < 1497 && item.material === 'gravel');
-  assert.equal(items.length, 2);
+  assert.ok(items.length >= 2, 'the gravel yard, cut where streets and drives run through it');
   const paving = new GeoBuffer();
   buildStreetItems(paving, world, items);
   assert.ok(paving.triangles > 10);

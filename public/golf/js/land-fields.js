@@ -240,7 +240,11 @@ const FIELDS = [
   // Mown either side of Coach K Street (3695), and the unmown bank along MO 190 (4003 to 4009).
   'ge 332 -969 -6 0 0 -10 -40 -22 -69 0 0 -2 56 -1 11 1 9 2 9 3 7 3 27 18',
   'ge 341 -982 -28 -19 -8 -4 -10 -3 -10 -2 -12 -1 -53 1 0 -2 58 -4 37 10 11 1 18 1 6 8',
-  'pe -152 -575 61 0 10 -5 6 7 0 8 -93 2 -4 -20',
+  'pe -152 -575 61 0 8 -4 4 4 -1 10 -88 2 -4 -20',
+  // Its mown corner at 239th Street (4035), the west verge of Liv 237 (5986), the roadside at Morton Buildings (5860).
+  'gn -78 -576 6 -3 0 17 -7 0',
+  'gn -397 -552 -1 -17 -18 -31 1 -8 -28 -46 6 0 12 25 12 26 19 42 4 7',
+  'pe 873 1938 0 -6 27 -8 1 6',
 ];
 
 // Blue of a field in the cover atlas, by kind; red is 255 where the rows run east-west. The green

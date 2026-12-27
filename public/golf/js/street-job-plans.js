@@ -14,7 +14,7 @@ const STOPS = {
   // Surveyed on the assembled city (loadCityWorld): the nearest clear, level, paved bay to each place.
   hyvee: { name: 'Hy-Vee', pos: [4, 1130], contact: [8.5, 1130] },
   slicedBread: { name: 'Home of Sliced Bread', pos: [330, 2332], contact: [325.7, 2330.8] },
-  hedrick: { name: 'Hedrick Medical Center', pos: [269, -961], contact: [267.8, -956.7] },
+  hedrick: { name: 'Hedrick Medical Center', pos: [267.9, -961], contact: [267.8, -956.7] },
   jobCenter: { name: 'Chillicothe Job Center', pos: [382, -1135], contact: [386.3, -1133.8] },
   fastLane: { name: 'The Fast Lane', pos: [162, -1275], contact: [158.8, -1271.8] },
   airport: { name: 'Chillicothe Municipal Airport', pos: [5152, 3415], contact: [5155.2, 3418.2] },

@@ -202,6 +202,7 @@ uniform vec4 uMowing[COURSE_CUTS];
 #ifdef PARKING_EDGES
 uniform sampler2D tParkingEdges;
 uniform vec4 uParkingBounds[PARKING_EDGES], uParkingUV[PARKING_EDGES];
+uniform int uParkingEdges;
 #endif
 #ifdef SCENIC_DEPTH
 uniform vec2 uScenicDepth;
@@ -209,6 +210,7 @@ uniform vec2 uScenicDepth;
 #ifdef MOWN_LAWNS
 uniform vec4 uLawnBounds[MOWN_LAWNS];
 uniform float uLawnSpacing[MOWN_LAWNS];
+uniform int uLawns;
 #endif
 uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor;
 uniform vec3 cRough, cFairway, cGreen, cFringe, cTee, cSand, cPath, cMud;
@@ -373,6 +375,7 @@ void main() {
   // Use the surveyed quarter-metre edge beside a raised curb. Other tiles use the citywide map.
   #ifdef PARKING_EDGES
   for (int i = 0; i < PARKING_EDGES; i++) {
+    if (i >= uParkingEdges) break;
     vec2 local = (p - uParkingBounds[i].xy) / uParkingBounds[i].zw;
     if (all(greaterThanEqual(local, vec2(0.0))) && all(lessThanEqual(local, vec2(1.0)))) {
       vec2 edgeData = texture2D(tParkingEdges, uParkingUV[i].xy + local * uParkingUV[i].zw).rg;
@@ -594,6 +597,7 @@ void main() {
   col *= 1.0 - .47*vYard.y*yardFade;
 #ifdef MOWN_LAWNS
   for (int i = 0; i < MOWN_LAWNS; i++) {
+    if (i >= uLawns) break;
     vec2 margin = min(p - uLawnBounds[i].xy, uLawnBounds[i].zw - p);
     if (min(margin.x, margin.y) > 0.0) {
       // Surveyed lawns replace low-resolution paving bleed. Paths and
@@ -890,6 +894,15 @@ export function groundSamplers(defines) {
     + (defines.SCENIC_PHOTO ? 1 : 0) + (defines.BASIN_CUTOUT ? 1 : 0);
 }
 
+/**
+ * Room for `count` entries of a shader's list, in few sizes. The size is part of the program, the count is a uniform: as
+ * a size of its own every number of lawns on a tile made another program, 26 for the city's ground, and a first visit
+ * waits for each.
+ */
+const roomFor = (count, least) => { let n = least; while (n < count) n *= 2; return n; };
+const filled = (values, size, empty) => [...values, ...Array.from({ length: size - values.length }, empty)];
+const noArea = () => new THREE.Vector4();
+
 /** The ground shader for one streamed tile: `outer` drops the course masks; `tile` is its photo slot. */
 export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, mownLawns = [], scenicBlend = true, scenicDepth = null } = {}) {
   const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) },
@@ -900,20 +913,23 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
   if (!outer && uniforms.uMowing?.value.length) defines.COURSE_CUTS = uniforms.uMowing.value.length;
   if (uniforms.tCover.value) defines.GROUND_COVER = 1;
   if (uniforms.tCover.value && uniforms.tLawn.value && uniforms.tFinish.value && uniforms.tGrain.value) defines.GROUND_MATERIALS = 1;
-  if (uniforms.tParkingEdges?.value && defines.GROUND_MATERIALS && parkingEdges.length) {
-    defines.PARKING_EDGES = parkingEdges.length;
-    u.uParkingBounds = { value: parkingEdges.map(r => new THREE.Vector4(...r.bounds)) };
-    u.uParkingUV = { value: parkingEdges.map(r => new THREE.Vector4(...r.uv)) };
+  // Every tile has both lists, most of them empty: with and without would be programs of their own again.
+  if (uniforms.tParkingEdges?.value && defines.GROUND_MATERIALS) {
+    const room = defines.PARKING_EDGES = roomFor(parkingEdges.length, 4);
+    u.uParkingEdges = { value: parkingEdges.length };
+    u.uParkingBounds = { value: filled(parkingEdges.map(r => new THREE.Vector4(...r.bounds)), room, noArea) };
+    u.uParkingUV = { value: filled(parkingEdges.map(r => new THREE.Vector4(...r.uv)), room, noArea) };
   }
   if (golfMaterials && uniforms.tGolfMaterials.value) defines.GOLF_MATERIALS = 1;
   if (scenicDepth) {
     defines.SCENIC_DEPTH = 1;
     u.uScenicDepth = { value: new THREE.Vector2(...scenicDepth) };
   }
-  if (mownLawns.length) {
-    defines.MOWN_LAWNS = mownLawns.length;
-    u.uLawnBounds = { value: mownLawns.map(lawn => new THREE.Vector4(...lawn.bounds)) };
-    u.uLawnSpacing = { value: mownLawns.map(lawn => lawn.spacing) };
+  {
+    const room = defines.MOWN_LAWNS = roomFor(mownLawns.length, 32);
+    u.uLawns = { value: mownLawns.length };
+    u.uLawnBounds = { value: filled(mownLawns.map(lawn => new THREE.Vector4(...lawn.bounds)), room, noArea) };
+    u.uLawnSpacing = { value: filled(mownLawns.map(lawn => lawn.spacing), room, () => 1) };
   }
   if (scenicBlend && uniforms.tScenic.value) {
     defines.SCENIC_PHOTO = 1;

@@ -1247,6 +1247,9 @@ export class Peds {
     return best;
   }
 
+  /** A player has just come from far away: fill the pavements there in the next step. */
+  arrived() { this._localWait = 0; }
+
   // Populate a newly entered district before the first frame. Otherwise
   // people approach from outside the view of *every* nearby player.
   _fillSidewalks() {

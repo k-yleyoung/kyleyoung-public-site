@@ -26,7 +26,7 @@ import { roadCamera } from './drive-motion.js';
 import { ChassisLean, DriftChain, surfaceGrip, gearLabel } from './drive-dynamics.js';
 import { DrivePlay } from './drive-play.js';
 import { hasCafe, WEBSTER_BAYS } from './webster-square.js';
-import { parkStreets } from './parked-streets.js';
+import { parkSteps } from './parked-streets.js';
 import { trafficLevel } from './town-clock.js';
 import { RiverAir } from './river-air.js';
 import { heliLean, heliLook } from './flight-camera.js';
@@ -80,6 +80,7 @@ import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } f
 import { buildInterior, createFray, disposeInterior, interiorRemote, interiorSteps, loadRooms, roomsReady } from './rooms.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
+import { Arrival } from './arrival.js';
 import { CombatFx } from './combat-fx.js';
 import * as gunplay from './combat-play.js';
 import { CombatArms } from './combat-arms.js'; // weapon wheel, melee, grenades, armour, scopes, bullets on the city
@@ -175,6 +176,9 @@ export class Systems {
     this.authority = next;
   }
 
+  /** A player has just come from far away (arrival.js). */
+  arrived() { this.traffic.arrived(); this.peds.arrived(); }
+
   sampleWeather() {
     return streetWeatherAt(this.traffic.time, this.weather);
   }
@@ -255,12 +259,26 @@ function coastingVehicle(v) {
     Math.abs(v.speed) > .05 || Math.abs(v.lat) > .05 || Math.abs(v.crashYaw) > .005 || !!v.impactMotion);
 }
 
+const LATER = Symbol('set up in steps');
+
 export class Roam {
   /**
    * @param {object} deps world, scene, camera, renderer, view (createWorldView), input (Input), hud (RoamHud),
    *   touch (TouchControls|null), game (Game, embedded), quality, tier, name
    */
-  constructor({ world, scene, camera, renderer, view, input, hud, touch, game, quality, tier, name }) {
+  constructor(deps) {
+    if (deps === LATER) return; // inSteps
+    for (const _ of this.setUp(deps));
+  }
+
+  /** The same, in steps city.js pauses between for the loading screen; returned after the last. */
+  static *inSteps(deps) {
+    const roam = new Roam(LATER);
+    yield* roam.setUp(deps);
+    return roam;
+  }
+
+  *setUp({ world, scene, camera, renderer, view, input, hud, touch, game, quality, tier, name }) {
     Object.assign(this, { world, scene, camera, renderer, view, input, hud, touch, game, quality, tier });
     this.course = world.course;
     this.rng = core.seededRng((Date.now() ^ 0x5bd1e995) >>> 0);
@@ -301,14 +319,17 @@ export class Roam {
     this.highBeams = false;
     this.nextHornAt = 0;
 
+    yield;
     this.systems = new Systems({ world, quality, tier, rng: this.rng });
+    yield;
     this.sky = 'auto';
     this.visibleWeather = streetWeatherAt(0);
     this.weatherFrame = { camera, cars: this.systems.traffic.cars, graphicsRung: 0 };
     this.weatherEffects = null;
     this.headlightTraffic = [];
     this.vehicles = new Map();
-    this.buildVehicles();
+    yield* this.vehicleSteps();
+    yield;
     this.doors = this.course.buildings.flatMap((b) => {
       if ((b.closed === true && !b.roomDoor) || roofOnly(b)) return [];
       const exit = exteriorAccess(b, this.env);
@@ -335,11 +356,13 @@ export class Roam {
     this.circuitResultUntil = 0;
 
     // Views.
+    yield;
     const shadows = view?.textures?.canopyShadows;
     const weather = view?.textures?.weatherUniforms;
     this.people = new People(Math.max(64, WORLD_PLAYER_LIMIT + this.systems.peds.max), shadows, weather);
     this.vviews = new VehicleViews(VEHICLES, { max: 128, shadows, weather });
     this.inView = new InView();
+    yield;
     this.circuitView = this.circuit ? new CircuitView(scene, world, this.vviews) : null;
     this.contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight, weather);
     this.people.contacts = this.vviews.contacts = this.contacts;
@@ -353,6 +376,7 @@ export class Roam {
     this.interiorScene.add(sun);
     this.interiorPeople = new People(10 + SHOP_VISITORS); // + the club's cast and other players (interior-club-people.js, interior-guests.js)
     this.interiorScene.add(this.interiorPeople.group);
+    this.arrival = new Arrival(this); // arrival.js: a dark screen while the city far away is built
     this.interiorWarmup = null; // interior-warmup.js: the rooms' programs; city.js loads it once the city is showing
     this.seatOffsets = Object.fromEntries(Object.keys(VEHICLES).map((k) => [k, vehicleSeatOffsets(k, VEHICLES)]));
     this.hoodMounts = Object.fromEntries(Object.keys(VEHICLES).map((kind) => [kind, vehicleHoodMount(kind, VEHICLES)]));
@@ -391,14 +415,17 @@ export class Roam {
     this.bindUi();
     this.initCombat();
     this.initEconomy();
+    yield;
     this.town = new TownLife(this);
     try { this.homes = new HomeLife(this); } catch (err) { console.error('Homes are off:', err); } // home-life.js
+    yield;
     this.postcards = new PostcardTrail(this, makeHudElement);
     this.boat = new LakeTrip(this);
     this.flight = new RiverAir(this);
     this.streetJobs = new StreetJobs(this);
     this.roadside = new RoadsideAssist(this);
     this.streetEvents = new StreetEvents(this);
+    yield;
     try { this.destruct = new DestructionView(this); } catch (err) { console.error('Destruction is off:', err); } // destruct-view.js
     if (this.destruct) this.systems.traffic.setBreakables((v) => this.destruct.near(v)); // traffic and police cars too
     try { this.blaze = new FireSystem(this); } catch (err) { console.error('Fire is off:', err); } // fire-system.js
@@ -407,6 +434,7 @@ export class Roam {
     this.foes = new StreetFoes(this); // people on the street who fight back (combat-foes.js)
     try { this.carTheft = new CarTheft(this); } catch (err) { console.error('Car theft is off:', err); } // car-theft-play.js
     try { this.phone = new PhoneSystem(this); } catch (err) { console.error('Phone is off:', err); } // phone-system.js
+    yield;
     try { this.trains = new TrainRoam(this); } catch (err) { console.error('Trains are off:', err); } // train-roam.js
     try { this.ambientLife = new AmbientLife(this); } catch (err) { console.error('Ambient life is off:', err); } // birds, fireflies, yards (ambient-life.js)
   }
@@ -428,7 +456,9 @@ export class Roam {
 
   // ---------- setup ----------
 
-  buildVehicles() {
+  buildVehicles() { for (const _ of Roam.prototype.vehicleSteps.call(this)); }
+
+  *vehicleSteps() {
     const w = this.world;
     (this.course.parked ?? []).forEach(([x, z, heading, k, colour], i) => {
       // Use existing bays for the performance cars and an undriven patrol cruiser.
@@ -457,7 +487,7 @@ export class Roam {
     ]) {
       this.addVehicle(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour, variant }));
     }
-    this.parkedFleet = parkStreets(this); // drive, lot and kerb cars, dormant until near (parked-streets.js)
+    this.parkedFleet = yield* parkSteps(this); // drive, lot and kerb cars, dormant until near (parked-streets.js)
     this.systems?.traffic.setKerbCars(this.parkedFleet?.inLane);
     // Local test cars in a row beside the spawn point.
     const sp = this.course.spawn ?? { pos: [160, 215], heading: 0 };
@@ -670,6 +700,8 @@ export class Roam {
   /** Advance the simulation by dt with a given intent (no input devices are read). */
   step(dt, intent) {
     this.emit('tick', dt); // the shared world (roam-net.js) runs even while paused
+    if (this.arrival?.building) return;
+    if (this.arrival?.dark) intent = core.neutralIntent();
     if (this.paused) {
       if (intent.pause) this.setPaused(false);
       return;
@@ -991,7 +1023,7 @@ export class Roam {
   /** Lose health; at zero, go down. Nothing happens to a golfer (protected). */
   damage(amount, cause, from, hit = null) {
     const p = this.player;
-    if (this.inside && this.interiorWarmup?.holding) return { health: p.health, down: false }; // they can't see the room yet (interior-warmup.js)
+    if (this.arrival?.dark || (this.inside && this.interiorWarmup?.holding)) return { health: p.health, down: false }; // they can't see the place yet (arrival.js, interior-warmup.js)
     if (this.arms) amount = this.arms.take(amount, cause, from, hit); // a block or a roll, then body armour (combat-arms.js)
     if (amount === 0) return { health: p.health, down: false };
     const before = p.health;
@@ -2561,6 +2593,7 @@ export class Roam {
     Object.assign(this.cam, { yaw: pt[2], pitch: CAM.foot.pitch, fresh: true });
     this.hud.setFade(0);
     this.emit('respawn', { reason, at: pt });
+    void this.arrival?.to(pt[0], pt[1]);
     return true;
   }
 
@@ -2973,6 +3006,7 @@ export class Roam {
   }
 
   render(dt) {
+    if (this.arrival?.building) return; // the screen is dark, or about to be
     this.feel.frame(dt); // camera-feel.js: this frame's focus and film grain, in every view
     if (this.flight?.active) return this.flight.render(dt);
     if (this.boat?.active) return this.boat.render(dt);
@@ -3257,7 +3291,7 @@ export class Roam {
     hud.setDrift?.(v && !(p.seat > 0) && v.kind !== 'heli' && v.kind !== 'cart' && !v.wrecked ? this.drivePlay.view() : null);
     const highBeams = v && !(p.seat > 0) && v.kind !== 'heli' && !pedals && !v.wrecked ? this.highBeams : null;
     hud.setHighBeams(highBeams);
-    hud.setFade(p.mode === 'down' ? p.fade * 0.85 : 0);
+    hud.setFade(this.arrival?.dark ? 1 : p.mode === 'down' ? p.fade * 0.85 : 0);
     // Under a parachute parachute.js sets the buttons; a helicopter in the air has no way out to offer.
     if (!this.flight?.chute?.active) this.touch?.setMode(p.seat > 0 && v?.driver ? 'rider' : p.mode, this.paused || hud.overlayOpen || (exitHint && v.kind === 'heli') ? null : exitHint ? 'Exit' : this.target?.prompt || null,
       v?.kind ?? null, highBeams, { turbo: !!driving && !v.wrecked && !VEHICLES[v.kind].tracked, test: !!driving && !!v.id?.startsWith('exotic:') });
@@ -3324,7 +3358,7 @@ export class Roam {
       if (!this.avatar.swimming && p.mode === 'swim') core.transition(p, 'foot');
     }
     Object.assign(this.cam, { yaw: heading, fresh: true });
-    await this.view.ready(x, z);
+    await this.arrival.to(x, z);
     this.mapClock = 0;
     this.render(0);
     return this.state();

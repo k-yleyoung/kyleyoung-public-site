@@ -15,6 +15,7 @@ const WALL = 0.3;
 const SIGN = { 'two-hour': { sign: 'regulatory', text: ['2 HOUR', 'PARKING'] }, 'cross-traffic': { sign: 'regulatory', text: ['CROSS', 'TRAFFIC', 'DOES NOT', 'STOP'] } };
 
 const at = (x, z) => `${x.toFixed(2)},${z.toFixed(2)}`;
+const TALL = { '1103.35,1343.67': 12.4 }; // its wire crosses the bank of West Polk Street's railway bridge (street-bridges.js)
 // A steady 0..1 for a spot: pole heights, tones and leans.
 function chance(x, z, k) {
   const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453;
@@ -33,7 +34,7 @@ export function photoPoles(standing = [], runs = []) {
       const lean = chance(x, z, 3) * Math.PI * 2, tilt = 0.012 * chance(x, z, 4);
       const [ox, oz] = AWAY[side];
       const pole = { type: 'pole', source: 'utility-lines', survey: PHOTO_SOURCE, id: `sp:pole:${at(x, z)}`, photo, street, road, x, z,
-        heading: ox ? 0 : Math.PI / 2, prev: null, profile: 'arm', comm: true, height: 10.6 + chance(x, z, 1),
+        heading: ox ? 0 : Math.PI / 2, prev: null, profile: 'arm', comm: true, height: TALL[at(x, z)] ?? 10.6 + chance(x, z, 1),
         tone: chance(x, z, 2), lean: [Math.cos(lean) * tilt, Math.sin(lean) * tilt], toRoad: [-ox, -oz] };
       if (marks.includes('t')) pole.transformer = true;
       if (marks.includes('p')) pole.profile = 'pin';
@@ -135,9 +136,10 @@ export function applyStreetPhotos(course) {
       return to === undefined ? [p] : to ? [[...to, ...p.slice(2)]] : [];
     });
   }
-  // Also asked by planStreets for the lamps it spaces along a lit street.
-  course.noLamps = (x, z) => PHOTO_NO_LAMPS.some(([px, pz]) => Math.hypot(px - x, pz - z) < .1);
-  props = props.filter(p => p?.type !== 'light' || !course.noLamps(p.x, p.z));
+  // Also asked by planStreets and the parking lanes for the lamps they space along a lit street: those stand up to 4.7 m from
+  // the place on record where the street is wider, or lies elsewhere, than on the road map (street-widths.js, street-lines.js).
+  course.noLamps = (x, z, within = 4.8) => PHOTO_NO_LAMPS.some(([px, pz]) => Math.hypot(px - x, pz - z) < within);
+  props = props.filter(p => p?.type !== 'light' || !course.noLamps(p.x, p.z, .1));
   const standing = props.filter(p => p?.type === 'pole');
   const { poles, lights } = photoPoles(standing, (course.roads ?? []).map(r => r.utilityPoles).filter(Boolean));
   course.surveyedStreetProps = [...props, ...poles, ...lights, ...photoFixtures()];
