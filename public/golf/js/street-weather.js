@@ -41,6 +41,32 @@ export function streetWeatherAt(seconds, out = {}) {
   return out;
 }
 
+/**
+ * The town's forecast (Kyle, 27 Dec 2026: "just make it really nice weather"). Most days are fine: an open sky that a few
+ * light clouds cross, dry streets, a light breeze. The shower above still passes, whole and unchanged, in the last of
+ * every SHOWER_EVERY weather cycles, so a session begins with four fine ones. Day and night keep their clock.
+ */
+export const SHOWER_EVERY = 5;
+export const FAIR_CLOUD = 0.1; // the share of the shower's cloud that crosses a fine day
+
+/** True while the forecast's own sky stands: no shower is building, falling or drying. */
+export function fineWeatherAt(seconds) {
+  const time = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  return Math.floor(time / WEATHER_CYCLE) % SHOWER_EVERY !== SHOWER_EVERY - 1;
+}
+
+export function townWeatherAt(seconds, out = {}) {
+  streetWeatherAt(seconds, out);
+  if (!fineWeatherAt(out.time)) return out;
+  out.cloud *= FAIR_CLOUD;
+  out.rain = 0;
+  out.wetness = 0;
+  out.mist = 0;
+  out.windX = 1.5 + out.cloud * 1.4;
+  out.windZ = out.cloud * 0.55;
+  return out;
+}
+
 /** Positive means the automatic lamps are lit. Manual high beams can also be used in daylight. */
 export function automaticHeadlights({ night, rain }) {
   return night > 0.18 || rain > 0.48 ? Math.max(night, rain * 0.65, 0.25) : 0;

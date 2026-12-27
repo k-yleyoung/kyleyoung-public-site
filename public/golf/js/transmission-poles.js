@@ -2,7 +2,7 @@
 //
 // 'steel-pole' items: { x, z, heading (along the line), kind: 'davit'|'double-davit'|'crossarm'|
 //   'deadend', height (m), arm (bearing the davit arms reach), material: 'steel'|'concrete',
-//   underbuild (distribution crossarm lower down), prev (previous structure: conductors) }.
+//   colour (of the shaft and arms), underbuild (distribution crossarm lower down), prev (previous structure: conductors) }.
 // 'signal-span' items: { x, z (junction), a: [x, z], b: [x, z], height } — two wood poles with a
 //   messenger and tether wire across the junction; the heads hang from it ('signal' mount 'span').
 import { MAT } from './houses.js';
@@ -36,7 +36,7 @@ export function buildSteelPole(buf, ground, pole, { box, lin }) {
   const y = ground(x, z);
   const H = pole.height ?? 20;
   const concrete = pole.material === 'concrete';
-  const colour = lin(concrete ? CONCRETE : GALV), mat = concrete ? MAT.CONCRETE : MAT.METAL;
+  const colour = lin(pole.colour ?? (concrete ? CONCRETE : GALV)), mat = concrete ? MAT.CONCRETE : MAT.METAL;
   const r0 = concrete ? 0.26 : 0.36, r1 = concrete ? 0.15 : 0.17, n = 12;
   const ring = (i, h, r) => {
     const a = i * 2 * Math.PI / n;

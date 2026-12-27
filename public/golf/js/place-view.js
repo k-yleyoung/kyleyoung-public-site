@@ -168,7 +168,7 @@ function wallsOf(S, walls) {
       const i = flat ? roomAt(mid, fixed + s * 0.3) : roomAt(fixed + s * 0.3, mid), o = flat ? [a - e, 0, fixed + s * T] : [fixed + s * T, 0, a - e], u = flat ? [1, 0, 0] : [0, 0, 1], n = flat ? [0, 0, s] : [s, 0, 0];
       if (i < 0) { m.quad([o[0], opts.from ?? 0, o[2]], [o[0] + u[0] * len, opts.from ?? 0, o[2] + u[2] * len], [o[0] + u[0] * len, holes.length ? 0.4 : CUT, o[2] + u[2] * len], [o[0], holes.length ? 0.4 : CUT, o[2]], 0x8d877c, n); continue; }
       const fin = fins[i], outer = i === main && !flat && Math.abs(Math.abs(fixed) - A / 2) < 0.05;
-      const brick = outer && fin.brick === (fixed < 0 ? 'right' : 'left'), rear = i === main && flat && s < 0 && fixed > 0 && place.finish.ceiling !== 'open';
+      const brick = outer && fin.brick === (fixed < 0 ? 'right' : 'left'), rear = i === main && flat && s < 0 && (fixed > 0 || (/^(motel|care|bank)$/.test(place.key) && Math.abs(fixed - rooms[main].z - rooms[main].d / 2) < 0.05)) && place.finish.ceiling !== 'open';
       face(S, o, u, len, n, fin, holes, { ...opts, brick, accent: rear && fin.accent && fin.rear !== false ? fin.accent : null });
       // Skirting, cap rail, and a painted band round the big stores.
       const box = (to, y, h, t, hex) => { const cx = flat ? mid : fixed + s * (T + t / 2), cz = flat ? fixed + s * (T + t / 2) : mid; to.box(flat ? len : t, h, flat ? t : len, cx, y, cz, hex); };

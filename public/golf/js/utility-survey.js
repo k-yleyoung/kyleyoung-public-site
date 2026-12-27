@@ -169,6 +169,13 @@ export const UTILITY_SURVEY = [
   [6304, -1320.75, -492.4, 0, '0'], [6306, -1320.52, -611.8, 0, '0'], [6308, -1315.98, -841.93, 6, '0'], [6312, -1245.85, -916.88, 89, '0'],
   [6315, -1214.77, -1034.86, 181, '0'], [6328, -1001.23, -1074.41, 266, '0'], [6332, -1116.13, -1070.71, 268, '0'], [6334, -1264.93, -1066.37, 269, '0'],
   [6338, -1390, -1062.96, 268, '0'],
+  // North, 27 Dec: Liv 239 has no line along the road (the one there stands 20 m east of it); on Highway 65 and Litton Road every pole is read
+  // from the photos (street-photo-rows.js), so the plan adds none between them
+  [6372, -142.01, -2073.63, 358, '0'], [6374, -142.35, -2129.59, 0, '0'], [6376, -142.42, -2196.63, 0, '0'], [6378, -142.36, -2252.23, 0, '0'],
+  [6380, -142.22, -2318.95, 0, '0'], [6382, -142.21, -2374.38, 0, '0'], [6384, -141.26, -2534.5, 359, '0'], [6386, -141.56, -2593.65, 358, '0'],
+  [6389, 858.47, -2192.28, 213, '0'], [6391, 891.99, -2243.91, 213, '0'], [6393, 959.81, -2346.38, 214, '0'], [6394, 993.04, -2396.39, 34, '0'],
+  [6397, 1071.6, -2514.5, 213, '0'], [6511, 1051.38, -2484.04, 295, '0'], [6402, 1299.79, -2067.92, 359, '0'], [6407, 1297.26, -2186.45, 179, '0'],
+  [6398, 1303.1, -1947.5, 0, '0'],
 ];
 
 // Areas with no street poles at all, whatever the streets around them show: [minX, minZ, maxX, maxZ].
@@ -176,6 +183,7 @@ export const UTILITY_SURVEY = [
 // (photos 418, 1337, 2156, 2174, 2178, 2183). On Calhoun the line comes in from the east as far as Elm (4769).
 export const NO_LINE_AREAS = [
   [135, 1530, 345, 1556], [135, 1556, 360, 2045],
+  [-670, -1108, -340, -1086], // Highway 190 beside Mohawk Road: the line stands between the two, along Mohawk (6014 to 6021)
 ];
 
 // Photos with no pole within 25 m of the camera, where the plan would stand one: [photo, x, z, view bearing].

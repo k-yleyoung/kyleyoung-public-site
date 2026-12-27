@@ -10,6 +10,7 @@ import { loadWorld } from '../../public/golf/js/world.js';
 import { buildBuilding, GeoBuffer, resolveStyle, rectangles, frontOf, MAT } from '../../public/golf/js/houses.js';
 import { buildTrees } from '../../public/golf/js/scenery.js';
 import { BARK_STYLES } from '../../public/golf/js/veg-species.js';
+import { grownTree } from '../../public/golf/js/residential-photo-trees.js';
 import { planStreets, buildStreetItems } from '../../public/golf/js/streetkit.js';
 import { gridGeometry, tileGrid, rectDistance } from '../../public/golf/js/tiles.js';
 import { STYLE_SAMPLES } from '../../public/golf/js/dev-styles.js';
@@ -313,7 +314,10 @@ test('tree streaming keeps surveyed anchors and overlaps detail levels without d
           near.push([x, pale]);
           mesh.geometry.computeBoundingBox();
           const top = mesh.geometry.boundingBox.clone().applyMatrix4(matrix).max.y;
-          assert.ok(top <= 3 + (x === 10 ? 14 : 16) + 1e-6);
+          // As tall as the survey has it plus what it grew since (residential-photo-trees.js grownTree).
+          const id = x === 10 ? 0 : 1, [h, r] = id ? [16, 5] : [14, 4];
+          assert.ok(top <= 3 + grownTree(id, h, r, 0, null).h + 1e-6, `${x}: ${top}`);
+          assert.ok(top > 3 + h);
         }
       }
     }
