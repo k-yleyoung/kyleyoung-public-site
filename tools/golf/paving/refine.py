@@ -45,13 +45,34 @@ def street(p):
     m = p[len(p) // 2]; a, d = SEG[:, :2], SEG[:, 2:4] - SEG[:, :2]; e = []
     for q in p: t = np.clip(((q - a) * d).sum(1) / np.maximum((d ** 2).sum(1), 1e-9), 0, 1); v = np.hypot(*(q - a - d * t[:, None]).T) - SEG[:, 4]; k = int(v.argmin()); e.append((float(v[k]), int(SEG[k, 5])))
     e.sort(); v, k = e[len(e) // 2]; return round(v, 2), ROADS[k].get('name') or ROADS[k]['kind']
+RUN, JOG = 27., .5
+def level(p):
+    """A sidewalk runs along its street. Where the line leaves the distance it keeps there over 27 m by more than half a metre, at an
+    end or in a bump, it had slid onto a drive or a yard's own walk: it is put back. A lasting change of distance stays."""
+    p = np.array(p, float)
+    if len(p) < 4: return p
+    d = np.gradient(p, axis=0); d /= np.maximum(np.hypot(*d.T), 1e-9)[:, None]; a, u = SEG[:, :2], SEG[:, 2:4] - SEG[:, :2]; l = np.hypot(*u.T) + 1e-9; F = np.full((len(p), len(ROADS)), np.nan); way = {}
+    for k, q in enumerate(p):
+        t = np.clip(((q - a) * u).sum(1) / l ** 2, 0, 1); e = q - a - u * t[:, None]; far = np.hypot(*e.T); ok = np.flatnonzero((far < SEG[:, 4] + 14) & (np.abs(u @ d[k]) / l > .8))
+        for i in ok[np.argsort(-far[ok])]: j = int(SEG[i, 5]); F[k, j] = far[i]; way[k, j] = e[i] / max(far[i], 1e-6)
+    n = np.isfinite(F).sum(0)
+    if n.max() < max(3, .6 * len(p)): return p
+    best = np.flatnonzero(n >= .9 * n.max()); j = int(best[np.nanmedian(F[:, best], 0).argmin()]); K = np.flatnonzero(np.isfinite(F[:, j])); f = F[K, j]; c = np.r_[0, np.hypot(*np.diff(p[K], axis=0).T).cumsum()]; out = p.copy()
+    for x, k in enumerate(K):
+        lo = min(c[x] - RUN / 2, c[-1] - RUN); hi = max(c[x] + RUN / 2, RUN); m = float(np.median(f[(c >= lo) & (c <= hi)]))
+        if abs(f[x] - m) > JOG: out[k] = p[k] + way[k, j] * (m - f[x])
+    return out
 def main():
     D = json.load(open(city.W + '/packed.json')); hand = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hand-walks.json'))); no = np.array(hand['none']); L = [(s, i) for i, s in enumerate(D['sidewalks'])] + [(w, -1) for w in [w for w in hand['laid'] if isinstance(w, list)] + hand['seen']] + [(w['path'], -1) for f in ('lanewalks', 'newwalks') for w in json.load(open(f'{city.W}/{f}.json'))]; out = [None] * len(L); moved = []; ws = []
     for i in sorted(range(len(L)), key=lambda i: (L[i][0][0][0] // 256, L[i][0][0][1] // 256)):
         path, was = L[i]; q, d, n, length = sample(path); B = across(q, d, n); R = ridge(B); at = track(R); see = R[np.arange(len(at)), at]; seen = see > 7; o = np.where(seen, O[at], np.nan)
-        if seen.mean() < .35 or len(q) < 3: out[i] = {'path': path, 'width': None, 'was': was, 'seen': round(float(seen.mean()), 2), 'pale': round(float(np.median(see)), 1), 'road': street(q)}; continue
-        k = np.flatnonzero(seen); o = np.interp(np.arange(len(o)), k, O[at][k]); o = np.convolve(np.pad(o, 1, mode='edge'), [.25, .5, .25], 'valid'); p = q + n * o[:, None]; wd = width(B[seen], at[seen]); moved.append(float(np.median(np.abs(o)))); ws += [wd] if wd else []
+        if seen.mean() < .35 or len(q) < 3: p = level(q); jog = np.hypot(*(p - q).T).max() > JOG; out[i] = {'path': cv2.approxPolyDP(p[:, None].astype(np.float32), .12, False)[:, 0].astype(float).round(2).tolist() if jog else path, 'width': None, 'was': was, 'seen': round(float(seen.mean()), 2), 'pale': round(float(np.median(see)), 1), 'road': street(q)}; continue
+        k = np.flatnonzero(seen); o = np.interp(np.arange(len(o)), k, O[at][k]); o = np.convolve(np.pad(o, 1, mode='edge'), [.25, .5, .25], 'valid'); p = level(q + n * o[:, None]); wd = width(B[seen], at[seen]); moved.append(float(np.median(np.abs(o)))); ws += [wd] if wd else []
         r = [[round(float(a), 2), round(float(b), 2)] for a, b in cv2.approxPolyDP(p[:, None].astype(np.float32), .12, False)[:, 0]]; out[i] = {'path': r, 'width': wd and round(float(wd), 2), 'was': was, 'seen': round(float(seen.mean()), 2), 'moved': round(moved[-1], 2), 'pale': round(float(np.median(see)), 1), 'road': street(p)}
+    def on_lawn(w):
+        p = np.array(w['path'], float); a, u = p[:-1], np.diff(p, axis=0); g = np.array(hand['lawn'])
+        return w['road'][1] in hand['without'] and w['road'][0] < 9 or len(p) > 1 and min(np.hypot(*(q - a - u * np.clip(((q - a) * u).sum(1) / np.maximum((u ** 2).sum(1), 1e-9), 0, 1)[:, None]).T).min() for q in g) < 1.2
+    lawn = [w for w in out if on_lawn(w)]; out = [w for w in out if not any(w is f for f in lawn)]; print('lawn, fence or railway:', len(lawn))
     out += [{**w, 'was': -1, 'seen': 1, 'pale': 0, 'road': street(np.array(w['path'], float))} for w in hand['laid'] + hand['unseen'] if isinstance(w, dict)]   # settled by eye, width and all
     # not a walk: settled by eye, or the pale shoulder of a highway
     false = [w for w in out if w['was'] >= 0 and (np.hypot(*(np.array(middle(L[w['was']][0])) - no).T).min() < 3 or w['road'][1].startswith(('MO ', 'US ')) and w['road'][0] < 4)]; out = [w for w in out if not any(w is f for f in false)]; print('no walk:', len(false))
