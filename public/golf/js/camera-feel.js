@@ -18,6 +18,27 @@ export const SHAKE = Object.freeze({
   every: 4,                            // frames between looks at what is near
 });
 
+/**
+ * Metres from a point to a train (train-pose.js: one centre a car, in order): to the line through its cars, so a
+ * coupling passing is as near as a car. TrainRoam.distance, made for sound, reads every third car only.
+ */
+export function trainDistance(body, x, z) {
+  const n = body.count;
+  let best = Infinity;
+  for (let i = 0; i < n; i++) {
+    const ax = body.x[i], az = body.z[i];
+    let dx = x - ax, dz = z - az;
+    if (i + 1 < n) {
+      const bx = body.x[i + 1] - ax, bz = body.z[i + 1] - az, len = bx * bx + bz * bz;
+      const t = len > 0 ? clamp((dx * bx + dz * bz) / len, 0, 1) : 0;
+      dx -= t * bx; dz -= t * bz;
+    }
+    const d = dx * dx + dz * dz;
+    if (d < best) best = d;
+  }
+  return Math.sqrt(best);
+}
+
 /** How hard the ground shakes `distance` m from a train moving at `speed` m/s, 0 to 1. */
 export function trainRumble(distance, speed) {
   const near = 1 - ramp(4, SHAKE.trainReach, distance);
@@ -140,7 +161,6 @@ export class CameraFeel {
     this.frames = 0;
     this.near = 0;
     this.offset = null; // this frame's turn, or null where the camera is left alone
-    this.ear = { x: 0, z: 0 };
     this.shaking = { rumble: 0, reduced: false, aiming: false };
     this.focusing = { aiming: false, arm: 1.8, selfie: false, scoped: false, option: 'on', pipeline: true };
   }
@@ -198,10 +218,8 @@ export class CameraFeel {
     let sum = 0;
     const trains = r.trains;
     if (trains?.list?.length) {
-      const ear = this.ear;
-      ear.x = at.x; ear.z = at.z;
       for (const e of trains.list) {
-        if (Math.abs(e.v) > .5) sum += trainRumble(trains.distance(e, ear), e.v);
+        if (Math.abs(e.v) > .5 && e.body) sum += trainRumble(trainDistance(e.body, at.x, at.z), e.v);
       }
     }
     const planes = r.flight?.life?.traffic?.planes;

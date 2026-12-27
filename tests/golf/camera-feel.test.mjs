@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CameraFeel, CameraShake, PlayFocus, FOCUS, SHAKE, aircraftRumble, focusBlur, grainOption, trainRumble,
+  CameraFeel, CameraShake, PlayFocus, FOCUS, SHAKE, aircraftRumble, focusBlur, grainOption, trainDistance, trainRumble,
 } from '../../public/golf/js/camera-feel.js';
 
 const AXES = ['pitch', 'yaw', 'roll'];
@@ -28,6 +28,18 @@ test('a train shakes the ground only when it is close and moving', () => {
   assert.ok(trainRumble(5, 20) > trainRumble(5, 5), 'more the faster it goes');
   assert.ok(trainRumble(5, -20) === trainRumble(5, 20), 'in either direction');
   assert.ok(trainRumble(0, 60) <= 1);
+});
+
+/** A train's cars as train-pose.js keeps them: one centre a car, 17.5 m apart along x, `z` m to the side of the origin. */
+const cars = (n, z = 6, shift = 0) => ({ count: n, x: Float64Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * 17.5 + shift), z: new Float64Array(n).fill(z) });
+
+test('the distance to a train is to the line of its cars, not to their centres', () => {
+  const body = cars(5, 0);
+  assert.equal(trainDistance(body, 0, 6), 6, 'beside a car');
+  assert.ok(Math.abs(trainDistance(body, 8.75, 6) - 6) < 1e-9, 'beside a coupling: no farther');
+  assert.ok(Math.abs(trainDistance(body, 45, 0) - 10) < 1e-9, 'past the last car');
+  assert.equal(trainDistance(cars(1, 0), 3, 4), 5, 'a single engine');
+  assert.equal(trainDistance({ count: 0, x: [], z: [] }, 0, 0), Infinity);
 });
 
 test('a low aircraft is felt and a high one is not', () => {
@@ -149,7 +161,7 @@ function game(over = {}) {
     visibleWeather: {},
     lighting: { setFocus(...args) { focused.push(args); } },
     phone: { cameraMode: null }, arms: { scoped: () => 0 },
-    trains: { cab: null, list: [], distance: () => Infinity },
+    trains: { cab: null, list: [] },
     flight: null,
     ...over,
   };
@@ -162,9 +174,23 @@ test('in the game a train passing someone on foot shakes the camera', () => {
   const quiet = game();
   frames(quiet.feel);
   assert.equal(moved(quiet.turned), false, 'nothing near: the camera is left alone');
-  const { feel, turned } = game({ trains: { cab: null, list: [{ v: 18 }], distance: () => 6 } });
+  const { feel, turned } = game({ trains: { cab: null, list: [{ v: 18, body: cars(9) }] } });
   frames(feel);
   assert.equal(moved(turned), true);
+});
+
+test('in the game the shake holds steady while a long train passes, car after car', () => {
+  const train = { v: 15, body: cars(60, 8) };
+  const { feel } = game({ trains: { cab: null, list: [train] } });
+  const levels = [];
+  for (let i = 0; i < 360; i++) { // six seconds: five cars go by
+    train.body = cars(60, 8, 15 * i / 60);
+    feel.frame(1 / 60); feel.turn();
+    if (i >= 120) levels.push(feel.shake.level);
+  }
+  const low = Math.min(...levels), high = Math.max(...levels);
+  assert.ok(low > .4, 'felt all the way: ' + low);
+  assert.ok(high - low < .02, `no pulse between cars: ${low} to ${high}`);
 });
 
 test('in the game a low jet shakes the camera and a parked one does not', () => {
@@ -185,7 +211,7 @@ test('in the game a low jet shakes the camera and a parked one does not', () => 
 });
 
 test('in the game the cab, the phone camera, cars, golf, rooms, planes and boats get no shake', () => {
-  const train = { cab: null, list: [{ v: 18 }], distance: () => 6 };
+  const train = { cab: null, list: [{ v: 18, body: cars(9) }] };
   for (const over of [
     { trains: { ...train, cab: { entry: train.list[0] } } },
     { trains: train, phone: { cameraMode: 'photo' } },
