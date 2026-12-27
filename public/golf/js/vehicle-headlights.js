@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isPedalled } from './bike-designs.js';
 import { VEHICLES } from './vehicle.js';
 import { brokenLampMask } from './vehicle-impact.js';
 import { vehicleHeadlightMounts } from './vehicles-view.js';
@@ -106,7 +107,7 @@ export class VehicleHeadlights {
   #use(index, v, strength, high, local) {
     const { center, halfSpacing } = (v.kind === 'truck' && v.length > 11 && this.semi) || this.mounts.get(v.kind);
     const { uHeadlightOrigin, uHeadlightAim, uHeadlightSide, uHeadlightUp } = this.uniforms;
-    const cart = v.kind === 'cart';
+    const cart = v.kind === 'cart' || isPedalled(v.kind);
     const profile = high ? (cart ? HIGH.cart : HIGH.road) : cart ? LOW.cart : local ? LOW.local : LOW.nearby;
     this.euler.set(finite(v.pitch), -finite(v.heading), -finite(v.roll));
     const q = this.rotation.setFromEuler(this.euler);

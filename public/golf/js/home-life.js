@@ -592,7 +592,7 @@ export class HomeLife {
     const n = aliasNumber(car.id, net.me, (k) => {
       const id = 'park:' + k;
       return this.buildingIds.has(k - 1000000) || this.byWorld.has(id) || this.r.vehicles.has(id);
-    });
+    }, car.kind);
     return n < 0 ? car.id : 'park:' + n;
   }
   /** Switch spawned cars between licence ids and online aliases when a room session starts or ends. */

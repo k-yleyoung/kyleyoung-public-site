@@ -10,6 +10,8 @@ const TAU = Math.PI * 2;
 export const BRAKE_DISC = [.46, .47, .485], BRAKE_HAT = [.16, .165, .172], DISC_X = .395;
 /** What a vertex belongs to, for the shader (aWheel). A hub adds its number of lug nuts to HUB. */
 export const WHEEL_PART = Object.freeze({ PLAIN: 0, TYRE: 1, DISC: 2, METAL: 3, DISH: 4, HUB: 16 });
+/** Added to a part's number on a motorcycle's or bicycle's wheel (bike-wheels.js). */
+export const CYCLE = 64;
 
 const TYRE = [.014, .0145, .0155], BARREL = [.2, .205, .215], GAP = [.03, .032, .035], BACK = [.012, .012, .013];
 const SILVER = [.5, .515, .535], FACED = [.62, .635, .65], GUNMETAL = [.12, .125, .135], GREY = [.2, .21, .222], BLACK = [.022, .023, .026];
@@ -142,16 +144,19 @@ export function wheelPaint(weather = null, indoor = false) {
       MAT_PBR_GLSL + matEnvironmentGLSL() + CAR_SKY_GLSL + shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
       float wheelPart=floor(vWheel.w+.5), wheelR=length(vWheel.yz), wheelMetal=0.0, wheelGloss=1.0;
+      bool wheelCycle=wheelPart>${(CYCLE - .5).toFixed(1)};
+      if(wheelCycle) wheelPart-=${CYCLE.toFixed(1)};
+      float wheelCrown=wheelCycle ? .84 : .962; // a bike's tread runs down over its round shoulders
       float wheelPx=max(length(fwidth(vWheel.yz)),1e-4);
       bool wheelBlocks=wheelPart==${(WHEEL_PART.TYRE + 7).toFixed(1)};
       if(wheelPart==${WHEEL_PART.TYRE.toFixed(1)} || wheelBlocks) {
         float turn=atan(vWheel.z,vWheel.y)/6.2831853, x=abs(vWheel.x);
-        if(wheelR>.962) {
+        if(wheelR>wheelCrown) {
           // Tread: four grooves round the tyre, sipes across the ribs, open blocks at the shoulder.
           float px=max(fwidth(vWheel.x),1e-4);
           float wide=wheelBlocks ? .03 : .021, pitch=wheelBlocks ? 34.0 : 64.0;
           float groove=1.0-smoothstep(wide-px,wide+px,min(abs(x-.075),abs(x-.225)));
-          float along=turn*pitch+vWheel.x*(wheelBlocks ? 1.4 : 2.6)+(x>.225 ? .5 : 0.0);
+          float along=turn*pitch+(wheelCycle ? x*3.6 : vWheel.x*(wheelBlocks ? 1.4 : 2.6))+(x>.225 ? .5 : 0.0);
           float apx=max(wheelPx*pitch*.16,1e-3);
           float lug=abs(fract(along)-.5), width=x>.225 ? (wheelBlocks ? .2 : .1) : wheelBlocks ? .11 : .05;
           float sipe=(1.0-smoothstep(width-apx,width+apx,lug))*min(1.0,width*2.5/apx);
@@ -169,7 +174,7 @@ export function wheelPaint(weather = null, indoor = false) {
         }
         // Road dust, thickest low on the sidewall and worn off the tread.
         float dust=.5+.25*sin(turn*31.0+wheelR*9.0)+.25*sin(turn*75.0-wheelR*31.0);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.085,.075,.062),(wheelR>.962 ? .1 : .2)*(.4+.6*dust)*(1.0-uShowroom)*(1.0-.8*uFinishWetness));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.085,.075,.062),(wheelR>wheelCrown ? .1 : .2)*(.4+.6*dust)*(1.0-uShowroom)*(1.0-.8*uFinishWetness));
       } else if(wheelPart==${WHEEL_PART.DISC.toFixed(1)}) {
         // Turned iron with rust where the pads don't reach, and the caliper over one side of it.
         float score=.5+.5*sin(wheelR*1400.0);
@@ -206,7 +211,7 @@ export function wheelPaint(weather = null, indoor = false) {
       }
       if(wheelMetal>0.0) {
         // Brake dust settles in the corners of the barrel and spokes.
-        float soot=(1.0-smoothstep(.41,.47,vWheel.x))*.5*(1.0-uShowroom);
+        float soot=wheelCycle ? 0.0 : (1.0-smoothstep(.41,.47,vWheel.x))*.5*(1.0-uShowroom);
         diffuseColor.rgb*=1.0-soot;
         wheelMetal*=1.0-soot;
       }`)

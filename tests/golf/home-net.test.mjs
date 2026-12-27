@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   HOME_EV, MAX_NET_BYTES, MAX_NET_CARS, MAX_NET_HOMES, NET_KINDS, aliasNumber, decodeHome, encodeHome, isAlias, playerNumber, trimIdFor,
 } from '../../public/golf/js/home-net.js';
+import { BIKE_KINDS } from '../../public/golf/js/bike-designs.js';
+import { modelOf } from '../../public/golf/js/bike-places.js';
 import { vehicleTrim, VESPER, PIONEER } from '../../public/golf/js/vehicle.js';
 
 // The relay's vehicle id rule for position messages (local/server.mjs roamPosition) and roam-net's.
@@ -64,4 +66,21 @@ test('the home event stays under the relay size limit and rejects anything malfo
   assert.equal(bad({ c: [[400000123, 0, 0, 0, 0, 0, 100], [400000123, 0, 1, 0, 0, 0, 100]] }), null, 'duplicate');
   assert.equal(bad({ h: Array(9).fill([1, 1]) }), null, 'too many homes');
   assert.equal(decodeHome(null), null);
+});
+
+test('an owned bike keeps its model in its number, in a list old clients skip', () => {
+  for (const kind of BIKE_KINDS) {
+    const n = aliasNumber('dealer:abc12345', 'p7', undefined, kind), id = 'park:' + n;
+    assert.ok(isAlias(id) && /^park:\d{9}$/.test(id));
+    assert.equal(modelOf(id, 'roadster'), kind);
+    assert.notEqual(aliasNumber('dealer:abc12345', 'p7', (k) => k === n, kind), n);
+    assert.equal(modelOf('park:' + aliasNumber('dealer:abc12345', 'p7', undefined, 'roadster'), 'roadster'), 'roadster');
+    const car = aliasNumber('dealer:zzz12345', 'p7'), msg = encodeHome([{ buildingId: 55, door: 3 }], [
+      { alias: n, home: 55, bay: 1, kind, colour: 0x123456, condition: 80 }, { alias: car, home: 55, bay: 0, kind: 'suv', colour: 5, trim: '', condition: 90 }]);
+    assert.deepEqual(msg.c.map((row) => row[0]), [car]);
+    const back = decodeHome(JSON.parse(JSON.stringify(msg)));
+    assert.deepEqual(back.cars.find((c) => c.alias === n), { id, alias: n, home: 55, bay: 1, kind, colour: 0x123456, trim: '', condition: 80 });
+    assert.equal(decodeHome({ ...msg, b: [[car, 0, 0, 0, 100]] }), null, 'a car cannot pose as a bike');
+    assert.equal(decodeHome({ ...msg, c: [[n, 0, 0, 0, 0, 0, 100]] }), null, 'nor a bike as a car');
+  }
 });

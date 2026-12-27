@@ -44,9 +44,9 @@ export const TUMBLE = Object.freeze({
 const shapes = new WeakMap(); // spec -> geometry
 const flights = new WeakMap(); // vehicle -> { x, z, y, groundPitch, pitchRate, groundRoll, rollRate, face }
 
-/** Whether this kind of vehicle can fly and roll (not the golf cart, the tracked carrier or the helicopter). */
+/** Whether this kind of vehicle rolls over as a box (not a golf cart, tracked carrier, helicopter or bike: bike-dynamics.js). */
 export function tumbles(s) {
-  return !!s && !s.cart && !s.tracked && !s.rotorRadius;
+  return !!s && !s.cart && !s.tracked && !s.rotorRadius && !s.bike;
 }
 
 /**

@@ -93,7 +93,8 @@ test('beats: beatAt walks the phases in order; plan() picks the seated variant f
   assert.equal(R.plan('jack', false), 'jack');
   for (const kind of Object.keys(R.BEATS)) {
     const phases = R.BEATS[kind].map(([p]) => p);
-    assert.ok(phases.includes('getin') && phases.includes('close'), kind);
+    if (kind.startsWith('bike')) assert.ok(!phases.includes('getin') && !phases.includes('close'), kind); // no door: a leg over follows the last beat
+    else assert.ok(phases.includes('getin') && phases.includes('close'), kind);
   }
   // The get-in itself (to the door, in, door shut) stays within a couple of seconds.
   for (const kind of ['keys', 'jack', 'gunpoint']) {
