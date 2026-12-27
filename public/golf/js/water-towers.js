@@ -1,6 +1,7 @@
 import { hasCalhounSite } from './calhoun-site.js';
 import { buildCalhounTower } from './calhoun-tower.js';
 import { buildHornetsTower } from './hornets-tower.js';
+import { buildCityTower } from './city-water-tower.js';
 import * as THREE from 'three';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 
@@ -60,7 +61,7 @@ function paintedSteel(tower, lighting) {
 export function buildWaterTowers(world, lighting) {
   const group = new THREE.Group();
   group.name = 'water-towers';
-  if (hasCalhounSite(world.course)) group.add(buildCalhounTower(world, lighting), buildHornetsTower(world, lighting));
+  if (hasCalhounSite(world.course)) group.add(buildCalhounTower(world, lighting), buildHornetsTower(world, lighting), buildCityTower(world, lighting));
   for (const tower of world.course.waterTowers ?? []) {
     const [x, z] = tower.center;
     const profile = tower.profile.map(([radius, height]) => new THREE.Vector2(radius, height));
