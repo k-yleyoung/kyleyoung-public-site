@@ -14,6 +14,7 @@ import { townStations } from '../../public/golf/js/town-stations.js';
 import { BOWLING_DECK_LENGTH, PARK_CENTER } from '../../public/golf/js/venue-interiors.js';
 import { makeWorld } from './helpers.mjs';
 import { rect, seeded } from './combat-helpers.mjs';
+import { DRIVE_CANOPIES } from '../../public/golf/js/drive-canopies.js';
 
 const RADIUS = AVATAR.radius;
 const KINDS = ['house', 'garage', 'shed', 'apartments', 'commercial', 'industrial', 'civic', 'clubhouse'];
@@ -441,7 +442,9 @@ test('published roofs have collision and clear approaches and agree with the map
   assert.ok(surveyed.length > 0, 'published surveyed building set');
   const ids = raw.buildings.map(b => b.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(world.course.buildings.length, raw.buildings.length);
+  // A canopy over a drive stands on its own posts instead of inside its building (drive-canopies.js); nobody can claim it.
+  const canopies = new Set(DRIVE_CANOPIES.map(c => c.id));
+  assert.equal(world.course.buildings.filter(b => !canopies.has(b.id)).length, raw.buildings.length);
   for (const roof of surveyed) {
     const cx = roof.poly.reduce((sum, p) => sum + p[0], 0) / roof.poly.length;
     const cz = roof.poly.reduce((sum, p) => sum + p[1], 0) / roof.poly.length;

@@ -713,7 +713,10 @@ export class FireFx {
     this.batches = [this.glows, this.soot, this.decals, this.shimmer, this.rooms, this.streams];
     for (const p of [...this.pools, ...this.batches]) this.group.add(p.mesh);
     // Firelight for lit materials (people, cars, ruins). Present from the start so no shader recompiles later.
-    this.lights = makeFirelights();
+    // City.js put a dark pair in the scene when it made the first programs: the same two go on here, so that the number of
+    // lights, part of every program's key, never changes in between.
+    this.lights = scene.userData?.firelights ?? makeFirelights();
+    if (scene.userData) scene.userData.firelights = undefined;
     this.group.add(...this.lights);
     this.decalsDirty = true;
     scene.add(this.group);

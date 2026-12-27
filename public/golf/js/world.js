@@ -65,7 +65,8 @@ import { mergeSouthArea } from './south-area.js';
 // Course data: loading, and height / surface queries shared by rendering and physics.
 import { buildingPavements, pavementStations } from './pavement.js';
 import { SURFACE, discard, ownGround } from './config.js';
-import { bridgeCoordinatesInto, bridgeFrame, bridgeSurface, PARAPET_WIDTH } from './bridge.js';
+import { HeightTiles } from './height-tiles.js';
+import { bridgeCoordinatesInto, bridgeFrame, bridgeSquares, bridgeSurface, nearBridge, PARAPET_WIDTH } from './bridge.js';
 import { civicTreeRecords, normalizeCivicPlaces } from './civic-geometry.js';
 import { pavilionGround } from './simpson-pavilions.js';
 import { withLocalVenues } from './chillicothe-buildings.js';
@@ -104,6 +105,8 @@ import { openDriveCanopies } from './drive-canopies.js';
 import { readMapFiles, sampleGrid, WorldLoadError } from './map-files.js';
 import { SurfaceTiles } from './surface-tiles.js';
 export { WorldLoadError, loadScenicHeight } from './map-files.js';
+import { inPauses } from './breathe.js';
+import { StreetSurfaces } from './street-surfaces.js';
 
 /** Load the entire shared city using the map release named by the game page. */
 export async function loadCityWorld(dataUrl, onProgress, fetchImpl) {
@@ -155,6 +158,8 @@ function treeGrid(trees) {
 // Scratch deck coordinates for the bridge queries below; each reads it before anything else can write it.
 const AT = { along: 0, across: 0 };
 
+const LATER = Symbol('set up in steps');
+
 export class World {
   /**
    * @param {object} course parsed course.json
@@ -164,6 +169,18 @@ export class World {
    * @param {Uint8Array|null} [surfaceInner] data v2: the course's finer surface grid (course.surfaceInner)
    */
   constructor(course, heights, surface, trees, surfaceInner = null) {
+    if (course === LATER) return; // inSteps
+    for (const _ of this.setUp(course, heights, surface, trees, surfaceInner));
+  }
+
+  /** The same world, made in steps the loading screen can pause between; returned after the last. */
+  static *inSteps(...args) {
+    const world = new World(LATER);
+    yield* world.setUp(...args);
+    return world;
+  }
+
+  *setUp(course, heights, surface, trees, surfaceInner = null) {
     course = withCalhounSite(applyResidentialStreetSurvey(course, surface));
     course = withResidentialPhotoFits(withEleventhGreen(course));
     course = withCherryFirstChristian(course);
@@ -176,6 +193,7 @@ export class World {
     course = withGrandDrivePhotoFits(course, surface);
     course = withSupercenterSite(course, surface);
     course = withLocustYard(withCherryExchange(course));
+    yield;
     this.course = withWashingtonSites(withLocalVenues(normalizeCivicPlaces(course), pointInPolygon));
     this.course = withSouthFronts(withCivicBlock(this.course));
     for (const building of this.course.buildings ?? []) {
@@ -185,6 +203,7 @@ export class World {
       }
     }
     this.heights = heights;
+    this._heightTiles = null; // the outer grid once it is packed (packHeights)
     const surveyedGround = (grid, land) => {
       const green = clearVacantSite(grid, this.course.eleventhGreen, land, pointInPolygon);
       const tower = clearVacantSite(grid, this.course.calhounSite?.cleared, green, pointInPolygon);
@@ -194,9 +213,13 @@ export class World {
       const downtown = withWashingtonGround(grid, this.course, civicGround(grid, this.course, laundry, pointInPolygon));
       return withBarnabasGround(grid, this.course, downtown, pointInPolygon);
     };
+    yield;
     this.surface = surveyedGround(course.surface, surface);
+    yield;
     this.surfaceInner = surfaceInner && course.surfaceInner ? surveyedGround(course.surfaceInner, surfaceInner) : null;
+    yield;
     alignSurvey(this.course, this.surface, pointInPolygon, heights);
+    yield;
     const outlines = new Map(this.course.buildings?.map(b => [b.id, b.poly])); // as the ground map has them
     if (this.course.buildings) this.course.buildings = this.course.buildings.map(b => {
       if (b.id === 924 && b.kind === 'school' && !b.campusExterior &&
@@ -210,7 +233,9 @@ export class World {
     fitEastonBlocks(this.course);
     greenStreet(this.course, this.surface, pointInPolygon);
     fitSouthHomes(this.course);
+    yield;
     fitStreetViewBlocks(this.course);
+    yield;
     fitDaleNeighbors(this.course);
     fitThompsonHomes(this.course);
     fitDaleDrive(this.course);
@@ -228,6 +253,7 @@ export class World {
     fitFairwayFronts(this.course);
     fitLowerThompson(this.course);
     fitNorthHighwaySites(this.course);
+    yield;
     fitBlackhawkVerges(this.course);
     fitTomahawkYards(this.course);
     fitClubVerges(this.course);
@@ -255,21 +281,27 @@ export class World {
     fitShawneeGardens(this.course);
     fitBlackhawkGardens(this.course);
     fitArcadiaGardens(this.course);
+    yield;
     likelyStyles(this.course); // neighbour-style.js: finishes for the buildings no photo shows, after every survey and photo pass
     openDriveCanopies(this.course); // drive-canopies.js (roads agent): canopies over a drive stand on posts; two outlines out of the road
     // Outlines the photo passes corrected or added: reconcileSurveyLots (survey-alignment.js) redraws the ground map there.
     const redrawn = this.course.buildings?.filter(b => b.poly && outlines.get(b.id) !== b.poly);
     if (redrawn?.length) this.course.redrawnLots = redrawn.map(b => ({ id: b.id, from: outlines.get(b.id) ?? null }));
+    yield;
     this.surface = reconcileSurveyLots(this.course, course.surface, this.surface, pointInPolygon, this.surface !== surface);
+    yield;
     this.surfaceInner = reconcileSurveyLots(this.course, course.surfaceInner, this.surfaceInner, pointInPolygon, this.surfaceInner !== surfaceInner);
+    yield;
     addCivicParking(this.course);
     withRailCorridor(this.course); // train-corridor.js (trains agent): the CPKC main and siding through town (OSM); trees off the track
     withRoadSurvey(this.course); // road-survey.js (roads agent): photo-surveyed markings, paving and kerbs; gravel lots
     this.surface = redrawStreets(this.course, course.surface, this.surface); // street-lines.js (roads agent): the ground map under the streets that moved onto their real line
     this.surfaceInner = redrawStreets(this.course, course.surfaceInner, this.surfaceInner);
     withKerbParking(this.course); // kerb-parking.js: downtown parking lanes from the street photos, after every street survey
+    yield;
     correctPhotoTrees(this.course); // dec21b-trees.js: scanned trees checked against the street photos; last, so other modules' trees keep their ids
     const planted = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
+    yield;
     // dec21b-trees.js: the survey called too many broadleaf trees conifers, and marked some on driveways.
     // veg-crown-survey.js: it took poles and roof edges for trees and gave many crowns too small a radius
     const vegetation = trueCrowns(this.course, clearSurveyedDrives(this.course, settleUnseenConifers(this.course, planted)));
@@ -278,6 +310,7 @@ export class World {
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
     this.treeSourceIds = vegetation.treeSourceIds;
     drivesToStreets(this.course); // roadside-posts.js (roads agent): drives reach the edge of a street that is narrower or lies elsewhere now
+    yield;
     applyPavingSurvey(this); // paving-survey.js: traced lots, lanes, walks and drives, once the buildings and trees are settled
     // The traced drives are new: a return at the end of one was a parked car too, or a crown whose trunk stands beside it.
     const settled = clearSurveyedDrives(this.course, { trees: this.trees, treeSourceIds: this.treeSourceIds });
@@ -293,12 +326,13 @@ export class World {
         this._bridgesByRoad.set(road, decks);
       }
     }
+    yield;
     const { inner, outer } = course.height;
     this._inner = inner;
     this._outer = outer;
     this._ix1 = inner.x0 + (inner.w - 1) * inner.cell;
     this._iz1 = inner.z0 + (inner.h - 1) * inner.cell;
-    this._streetSurfaces = [
+    this._streetSurfaces = new StreetSurfaces([
       ...(this.course.surveyedRoadSurfaces ?? []).map(sections => ({ poly: pavementPolygon(sections), surface: SURFACE.ROAD })),
       ...(this.course.features?.surveyedPavement ?? []).filter(row => row.traction === 'path')
         .map(({ poly, holes }) => ({ poly, holes, surface: SURFACE.PATH })),
@@ -312,7 +346,7 @@ export class World {
         return [{ poly: pavementPolygon(sections), surface: SURFACE.PATH }];
       })),
       ...(this.course.frontageGrass ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.ROUGH })),
-    ];
+    ]);
     treesOffStreets(this); // roadside-posts.js: trunks a street now runs over step back on to its verge
   }
 
@@ -327,6 +361,8 @@ export class World {
    */
   _bridgeUnder(x, z, at) {
     const bridges = this._bridges;
+    if (this._bridgeSquares?.bridges !== bridges) this._bridgeSquares = bridgeSquares(bridges);
+    if (!nearBridge(this._bridgeSquares, x, z)) return null;
     for (let i = 0; i < bridges.length; i++) {
       const bridge = bridges[i];
       if (!bridgeCoordinatesInto(bridge, x, z, at)) continue;
@@ -403,20 +439,40 @@ export class World {
 
   // A custom terrain sampler cannot be replaced by direct DEM reads.
   terrainGrid() {
-    return this.terrainHeightAt === World.prototype.terrainHeightAt ? this.course.height : null;
+    return this.terrainHeightAt === World.prototype.terrainHeightAt && !this._heightTiles ? this.course.height : null;
+  }
+
+  /**
+   * Keep the outer height grid packed (height-tiles.js), once nothing reads `heights` itself any more. Works until
+   * `until` (performance.now); true when done. Every height stays the same.
+   */
+  packHeights(until) {
+    if (this._heightTiles) return true;
+    this._packing ??= new HeightTiles(this.heights, this._outer);
+    if (!this._packing.pack(until)) return false;
+    const plain = this.heights;
+    this.heights = plain.slice(0, this._outer.offset); // the golf course's finer grid lies before it
+    this._heightTiles = this._packing;
+    this._packing = null;
+    discard(plain);
+    return true;
   }
 
   /** Bare-earth height, used by terrain meshes and tracks beneath the road bridge. */
   terrainHeightAt(x, z) {
     const { min, scale } = this.course.height;
     const g = this._inner;
+    const tiles = this._heightTiles;
+    // Nearly every query is beyond the golf course: plain comparisons first.
+    if (x <= g.x0 || x >= this._ix1 || z <= g.z0 || z >= this._iz1) {
+      return min + scale * (tiles !== null ? tiles.sample(x, z) : sampleGrid(this.heights, this._outer, x, z));
+    }
     const edge = Math.min(x - g.x0, this._ix1 - x, z - g.z0, this._iz1 - z);
-    if (edge <= 0) return min + scale * sampleGrid(this.heights, this._outer, x, z);
     const fine = sampleGrid(this.heights, g, x, z);
     if (edge >= BLEND) return min + scale * fine;
     const t = edge / BLEND;
     const w = t * t * (3 - 2 * t);
-    return min + scale * (fine * w + sampleGrid(this.heights, this._outer, x, z) * (1 - w));
+    return min + scale * (fine * w + (tiles !== null ? tiles.sample(x, z) : sampleGrid(this.heights, this._outer, x, z)) * (1 - w));
   }
 
   /** Unit ground normal [x, y, z]. */
@@ -448,15 +504,9 @@ export class World {
   /** Driving surface including surveyed frontage detail down to the pavement edge. */
   streetSurfaceAt(x, z) {
     const base = this.surfaceAt(x, z);
-    const surfaces = this._streetSurfaces;
-    if (!surfaces.length || (base !== SURFACE.ROUGH && base !== SURFACE.PATH)) return base;
-    const candidates = this._candidates('_streetSurfaceIndex', surfaces, 24, x, z);
-    if (!candidates) return base;
-    for (const i of candidates) {
-      const { poly, holes, surface } = surfaces[i];
-      if (pointInPolygon(x, z, poly) && !holes?.some(ring => pointInPolygon(x, z, ring))) return surface;
-    }
-    return base;
+    if (base !== SURFACE.ROUGH && base !== SURFACE.PATH) return base;
+    const surveyed = this._streetSurfaces.codeAt(x, z);
+    return surveyed < 0 ? base : surveyed;
   }
 
   inBounds(x, z) {
@@ -619,7 +669,15 @@ const mergers = {
   outerWest: mergeOuterWestArea, outerSouth: mergeOuterSouthArea, outerEast: mergeOuterEastArea, airport: mergeAirportArea,
 };
 
-export function assembleWorld({ data, inner, expansions, areas }) {
+/** Put the map together in one go (tests, tools), or with pauses for the page (main.js). */
+export function assembleWorld(files) {
+  const steps = assembleSteps(files);
+  for (;;) { const { done, value } = steps.next(); if (done) return value; }
+}
+
+export const assembleWithPauses = (files) => inPauses(assembleSteps(files));
+
+function* assembleSteps({ data, inner, expansions, areas }) {
   const downloaded = data;
   for (const [index, [key, manifest]] of expansions.entries()) {
     const merge = mergers[key];
@@ -638,6 +696,7 @@ export function assembleWorld({ data, inner, expansions, areas }) {
         if (data[part].buffer !== joined[part].buffer && data[part] !== downloaded[part]) discard(data[part]);
       }
       data = joined;
+      yield;
     } catch (err) {
       if (merge === mergeAirportArea) { console.warn(new WorldLoadError(manifest, err)); continue; }
       throw new WorldLoadError(manifest, err);
@@ -647,6 +706,7 @@ export function assembleWorld({ data, inner, expansions, areas }) {
     data.course.parked = [...(data.course.parked ?? []), ...data.course.eastParked];
   }
   if (data.course.outerSouthAtlas) southWorkshops(data.course, data.surface, pointInPolygon);
+  yield;
   if (data.surface !== downloaded.surface) ownGround(data.surface);
-  return new World(data.course, data.heights, data.surface, data.trees, inner);
+  return yield* World.inSteps(data.course, data.heights, data.surface, data.trees, inner);
 }

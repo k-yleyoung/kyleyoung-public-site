@@ -19,6 +19,9 @@ import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { directSun, weatherSurfaceLight } from './weather-light.js';
 import { buildSpeciesTrees } from './veg-trees.js';
 import { addBatch, batchCityMesh } from './city-batches.js';
+import { mergeGeometries } from './merge-geometry.js';
+import { eachInside, rowCrossings } from './polygon-rows.js';
+export { mergeGeometries };
 
 const SKY_GLSL = /* glsl */ `
 uniform float uTwilight;
@@ -179,17 +182,16 @@ export function waterDepthAtlas(world, bodies, bounds, scenicHeightAt) {
     rowHeight = Math.max(rowHeight, tile.h);
   }
   const height = Math.max(1, y + rowHeight);
-  const grid = new Uint8Array(width * height);
+  const grid = new Uint8Array(width * height), crossings = [];
   for (const [{ poly, level }, t] of tiles) {
     for (let j = 1; j < t.h - 1; j++) {
       const z = t.z0 + (j + 0.5) * dz;
-      for (let i = 1; i < t.w - 1; i++) {
+      eachInside(rowCrossings(poly, z, crossings), t.x0, dx, 1, t.w - 1, (i) => {
         const x = t.x0 + (i + 0.5) * dx;
-        if (!pointInPolygon(x, z, poly)) continue;
         // Beyond the playable land the survey holds the water's own surface, not its bed.
         const ground = scenicHeightAt && !world.inBounds(x, z) ? Math.min(scenicHeightAt(x, z), level - 1.3) : world.heightAt(x, z);
         grid[(t.y + j) * width + t.x + i] = Math.round(255 * THREE.MathUtils.clamp((level - ground) / 2, 0, 1));
-      }
+      });
     }
   }
   const texture = new THREE.DataTexture(grid, width, height, THREE.RedFormat);
@@ -503,32 +505,6 @@ function trunkGeometry() {
   }
   geo.setAttribute('aShade', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(1), 1));
   return geo;
-}
-
-/** Concatenate indexed geometries that share the named attributes. */
-export function mergeGeometries(list, names) {
-  const out = new THREE.BufferGeometry();
-  let vertexCount = 0;
-  let indexCount = 0;
-  for (const g of list) { vertexCount += g.attributes.position.count; indexCount += g.index ? g.index.count : g.attributes.position.count; }
-  for (const name of names) {
-    const size = list[0].attributes[name].itemSize;
-    const arr = new Float32Array(vertexCount * size);
-    let o = 0;
-    for (const g of list) { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
-    out.setAttribute(name, new THREE.BufferAttribute(arr, size));
-  }
-  const index = new Uint32Array(indexCount);
-  let o = 0;
-  let base = 0;
-  for (const g of list) {
-    const n = g.attributes.position.count;
-    if (g.index) for (let i = 0; i < g.index.count; i++) index[o++] = g.index.array[i] + base;
-    else for (let i = 0; i < n; i++) index[o++] = i + base;
-    base += n;
-  }
-  out.setIndex(new THREE.BufferAttribute(index, 1));
-  return out;
 }
 
 function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, weather) {

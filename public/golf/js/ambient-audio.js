@@ -1,9 +1,9 @@
 // The town's own soundscape, under the traffic: birds by day (a dawn chorus, sparrows and crows downtown),
 // dog-day cicadas swelling through summer afternoons, crickets and katydids after dark, an owl, frogs by the
 // water, wind in the trees, wires and flags, the low hum of distant traffic and of US 36 to the south, dogs that
-// bark as you pass their yard, a lawnmower a few houses over, air conditioners, a ball game across Simpson Park
-// on summer evenings, church bells at nine, noon and six and the courthouse clock on the hour. Nothing is
-// downloaded: every sound is synthesised in idle time into a small buffer at 22 kHz, then replayed through a fixed
+// bark as you pass their yard, nighthawks over the lights downtown and a car a few streets off, a lawnmower a few
+// houses over, air conditioners, a ball game across Simpson Park on summer evenings, church bells at nine, noon and
+// six and the courthouse clock on the hour. Nothing is downloaded: every sound is synthesised in idle time into a small buffer at 22 kHz, then replayed through a fixed
 // pool of voices; birds are made afresh as they are used up, so no two songs are the same. The per-frame cost is
 // one clock check; the mix is re-aimed ten times a second.
 import { SURFACE } from './config.js';
@@ -290,6 +290,15 @@ function owl() {
   return normalise(out, 0.8);
 }
 
+function nighthawk(rng) {
+  // Common nighthawk, hunting moths over the street lights: a nasal, buzzing "peent" every few wingbeats.
+  const out = mono(3.4);
+  for (let k = 0, t = 0.02; k < 3 && t < 3; k++, t += 1.05 + rng() * 0.35) {
+    voiced(out, t, 0.24, arch(1330, 1480, 1240, 0.3), [[2900, 700, 1], [4300, 900, 0.5]], { harmonics: 5, rasp: 0.75, raspRate: 92, noise: 0.12, rng });
+  }
+  return normalise(out, 0.8);
+}
+
 function bullfrog(rng) {
   const out = mono(1.4);
   for (let k = 0; k < 2; k++) {
@@ -515,7 +524,7 @@ export const SYNTH = {
   dove: [dove, LOW], sparrow: [sparrow, AMBIENT_RATE], sparrow2: [sparrow, AMBIENT_RATE], chickadee: [chickadee, AMBIENT_RATE],
   jay: [jay, AMBIENT_RATE], crow: [crow, LOW], owl: [owl, LOW], bullfrog: [bullfrog, LOW], greenFrog: [greenFrog, LOW],
   bigBark: [(r) => bark(r, false), LOW], smallBark: [(r) => bark(r, true), AMBIENT_RATE], mower: [mower, LOW], bell: [bell, LOW], flutter: [flutter, AMBIENT_RATE],
-  condenser: [condenser, LOW], flag: [flag, LOW], halyard: [halyard, LOW], bat: [bat, LOW], cheer: [cheer, LOW],
+  nighthawk: [nighthawk, AMBIENT_RATE], condenser: [condenser, LOW], flag: [flag, LOW], halyard: [halyard, LOW], bat: [bat, LOW], cheer: [cheer, LOW],
   murmur: [murmur, LOW], dishes: [dishes, LOW], clockTick: [clockTick, LOW], paper: [paper, LOW], pins: [pins, LOW],
 };
 /** Songs made again with a new seed once they have been heard twice. */
@@ -574,18 +583,24 @@ export function soundscape(w, place, out = {}) {
   // Up to 2.3 at first light: the dawn chorus.
   out.birds = Math.min(2.3, day ** 1.5 * (0.3 + 0.7 * Math.max(green, 0.6 * city)) * (1 + 1.3 * dawn) * (1 - 0.85 * rain) * (0.35 + 0.65 * summer));
   out.cicadas = clamp01(summer * green * (1 - city) * (1 - smooth(rain, 0.05, 0.35)) * (1 - 0.4 * cloud) * (w?.morning ? 0.25 : 1) * (day + 0.6 * dusk) * (1 - smooth(night, 0.55, 0.85)));
-  out.crickets = clamp01(summer * (0.3 + 0.7 * green) * (1 - 0.5 * city) * (1 - 0.8 * rain) * smooth(night, 0.2, 0.7));
+  // Tree crickets sing from the street trees and the courthouse lawn too.
+  out.crickets = clamp01(summer * (0.45 + 0.55 * green) * (1 - 0.35 * city) * (1 - 0.8 * rain) * smooth(night, 0.2, 0.7));
   out.katydids = clamp01(summer * green * (1 - city) * dry * smooth(night, 0.5, 0.92));
   out.frogs = clamp01(summer * water * (1 - 0.5 * rain) * smooth(night + 0.5 * dusk, 0.25, 0.75));
   out.owls = clamp01(night * green * (1 - city) * dry);
+  // Over the lit streets of downtown on summer evenings and through the night.
+  out.nighthawks = clamp01(summer * city * (1 - smooth(rain, 0.02, 0.2)) * smooth(night + 0.6 * dusk, 0.3, 0.7));
   const wind = Math.hypot(w?.windX ?? 0, w?.windZ ?? 0);
   out.wind = clamp01(0.12 + (wind - 1.4) / 5);
   out.leaves = clamp01(out.wind * (0.25 + 0.75 * green) * (0.3 + 0.7 * summer));
   out.hum = clamp01((0.25 + 0.75 * clamp01(place?.traffic)) * (0.35 + 0.65 * Math.max(city, homes * 0.6)) * (1 - 0.45 * night));
+  // Cars a few streets away. The day covers them; after dark, still air carries every one of them downtown.
+  out.streets = clamp01((0.3 + 0.7 * smooth(night, 0.15, 0.7)) * (0.25 + 0.75 * city) * (1 - 0.6 * rain));
   // Telephone wires sing and flags crack once the wind gets up.
   out.wires = clamp01(smooth(out.wind, 0.28, 0.8) * (0.3 + 0.7 * homes));
   // Air conditioners: hot afternoons run them most, and they carry on into a warm night.
-  out.cooling = clamp01(summer * (0.3 + 0.55 * day * (1 - 0.5 * cloud) + 0.25 * dusk) * (1 - 0.5 * rain) * (w?.morning ? 0.55 : 1));
+  // Downtown the coolers and freezers never stop.
+  out.cooling = clamp01(summer * (0.3 + 0.3 * city * night + 0.55 * day * (1 - 0.5 * cloud) + 0.25 * dusk) * (1 - 0.5 * rain) * (w?.morning ? 0.55 : 1));
   out.dogs = clamp01(homes * (1 - city) * (day + 0.3 * night) * (1 - 0.6 * rain));
   out.mowers = clamp01(homes * (1 - city) * summer * (1 - smooth(rain, 0, 0.1)) * (1 - smooth(w?.wetness ?? 0, 0.2, 0.5)) * day * (1 - twilight) * (w?.morning ? 0.4 : 1));
   return out;
@@ -783,7 +798,7 @@ export class TownAmbience {
     this.mowers = [];
     this.sources = [];
     this.cues = [];
-    this.timers = { birds: 2, dogs: 20, owls: 25, frogs: 3, mower: 50, flags: 4, game: 5 };
+    this.timers = { birds: 2, dogs: 20, owls: 25, nighthawks: 3, frogs: 3, mower: 50, flags: 4, game: 5 };
     this.heard = new Map(); // plays of each song since it was last made
     this.seeds = new Map();
     this.freshAt = 0;
@@ -862,7 +877,7 @@ export class TownAmbience {
       return { filter, level };
     };
     const beds = { source, wind: layer('lowpass', 420, 0.6), leaves: layer('bandpass', 2600, 0.55), hum: layer('lowpass', 150, 0.7),
-      highway: layer('lowpass', 500, 0.4), wires: layer('bandpass', 520, 18) };
+      highway: layer('lowpass', 500, 0.4), streets: layer('bandpass', 430, 0.45), wires: layer('bandpass', 520, 18) };
     source.start();
     return beds;
   }
@@ -1004,7 +1019,7 @@ export class TownAmbience {
     if (this.beds) {
       const t = now;
       const gust = 0.65 + 0.25 * Math.sin(t * 0.31) + 0.1 * Math.sin(t * 1.13 + 1.7);
-      const { wind, leaves, hum, highway, wires } = this.beds;
+      const { wind, leaves, hum, highway, streets, wires } = this.beds;
       wind.level.gain.setTargetAtTime(cabin * 0.25 * L.wind * gust, t, 0.5);
       wind.filter.frequency.setTargetAtTime(260 + 380 * L.wind * gust, t, 0.6);
       leaves.level.gain.setTargetAtTime(cabin * 0.06 * L.leaves * gust * gust, t, 0.45);
@@ -1013,6 +1028,10 @@ export class TownAmbience {
       const flow = (0.75 + 0.17 * Math.sin(t * 0.21) + 0.08 * Math.sin(t * 0.57 + 2)) * (1 - 0.3 * clamp01(listener.weather.night));
       highway.level.gain.setTargetAtTime(cabin * 0.3 * highwayLevel(this.highway) * flow, t, 1.2);
       highway.filter.frequency.setTargetAtTime(230 + 1300 * Math.exp(-this.highway / 260), t, 1.2);
+      // One car comes and goes as another does, so it swells and nearly stops, never at a steady beat.
+      const passing = Math.max(0, 0.5 + 0.32 * Math.sin(t * 0.37) + 0.27 * Math.sin(t * 0.143 + 1.1) + 0.12 * Math.sin(t * 0.83 + 0.4));
+      streets.level.gain.setTargetAtTime(cabin * 0.06 * L.streets * (0.25 + passing), t, 0.9);
+      streets.filter.frequency.setTargetAtTime(340 + 260 * passing, t, 1.1);
       wires.level.gain.setTargetAtTime(cabin * 0.34 * L.wires * gust * gust, t, 0.7);
       wires.filter.frequency.setTargetAtTime(300 + 420 * L.wind * gust, t, 0.9);
     }
@@ -1103,6 +1122,7 @@ export class TownAmbience {
     }
     if (due('dogs', (this.quiet > 0 ? 0.6 : 0.022) * L.dogs)) this.#barks(this.#around(listener, 40, 160), 2 + Math.floor(rng() * 5), rng() < 0.4);
     if (due('owls', 0.03 * L.owls)) this.play('owl', this.#around(listener, 45, 130), { gain: 0.15, rate: 0.95 + rng() * 0.1, reference: 25 });
+    if (due('nighthawks', 0.07 * L.nighthawks)) this.play('nighthawk', this.#around(listener, 25, 90), { gain: 0.085, rate: 0.95 + rng() * 0.1, reference: 22 });
     if (due('frogs', 0.8 * L.frogs)) {
       const big = rng() < 0.35;
       this.play(big ? 'bullfrog' : 'greenFrog', this.#around(listener, 15, 70), { gain: big ? 0.2 : 0.14, rate: 0.9 + rng() * 0.2, reference: 15 });

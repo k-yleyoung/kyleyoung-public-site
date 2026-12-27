@@ -109,17 +109,19 @@ function wheelAt(v, s, i, out) {
   return out;
 }
 
-/** What one kerb does to the car, `hard` 0 to 1 (its height, the pace and how squarely it was met). */
-function answer(v, s, i, hit, hard) {
+/** What one kerb does to the car, `hard` 0 to 1 (its height, the pace and how squarely it was met), `body` whether it shows. */
+function answer(v, s, i, hit, hard, body) {
   const speed = Math.abs(v.speed);
   if (s.bike) {
-    kerbWheel(v, i === 0, hit.lift, hard);
+    if (body) kerbWheel(v, i === 0, hit.lift, hard);
     v.speed *= 1 - 1.4 * KERB.scrub * hard * hit.square;
     return;
   }
-  const m = v.impactMotion ??= { pitch: 0, roll: 0, pitchRate: 0, rollRate: 0 }, heavy = clamp((1500 / (s.mass || 1500)) ** .4, .45, 1.25);
-  m.pitchRate = clamp(m.pitchRate + (i < 2 ? 1 : -1) * KERB.pitch * hard * heavy, -1.1, 1.1);
-  m.rollRate = clamp(m.rollRate + (i % 2 ? -1 : 1) * KERB.tilt * hard * heavy, -1.1, 1.1);
+  if (body) {
+    const m = v.impactMotion ??= { pitch: 0, roll: 0, pitchRate: 0, rollRate: 0 }, heavy = clamp((1500 / (s.mass || 1500)) ** .4, .45, 1.25);
+    m.pitchRate = clamp(m.pitchRate + (i < 2 ? 1 : -1) * KERB.pitch * hard * heavy, -1.1, 1.1);
+    m.rollRate = clamp(m.rollRate + (i % 2 ? -1 : 1) * KERB.tilt * hard * heavy, -1.1, 1.1);
+  }
   unloadTyres(v, KERB.light * hard);
   if (speed > .5) v.speed *= 1 - KERB.scrub * hard * hit.square;
   // Sideways into it: the kerb stops the wheel, not the tyre.
@@ -137,9 +139,10 @@ export class KerbStrike {
    * After the car's own step: finds the kerbs its wheels crossed and lets the car answer.
    * @param {object} v the vehicle @param {object} s its table row @param {Kerbs|null} kerbs
    * @param {(x:number, z:number) => number} heightAt the bare ground, to tell a street from the one on a bridge over it
+   * @param {boolean} [body] false in a view from inside or on the car: its body stays level, so the picture does
    * @returns {number} the hardest of them, 0 to 1
    */
-  step(v, s, kerbs, heightAt) {
+  step(v, s, kerbs, heightAt, body = true) {
     const n = s.bike ? 2 : 4, fresh = this.car !== v, { was, at } = this;
     this.car = v;
     let worst = 0;
@@ -154,7 +157,7 @@ export class KerbStrike {
       const hit = kerbs.crossed(x, z, at[0], at[1]);
       if (!hit || Math.abs(heightAt(hit.x, hit.z) - v.y) > 1) continue;
       const hard = hit.lift / KERB.square * pace * (.3 + .7 * hit.square);
-      answer(v, s, i, hit, hard);
+      answer(v, s, i, hit, hard, body);
       if (hard > worst) worst = hard;
     }
     return worst;

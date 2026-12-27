@@ -193,12 +193,24 @@ function porch(ctx, f, s, elevation) {
   const box = flat(f);
   const posts = [[0, 0.52], [4.15, 0.52], [10.55, 0.52], [L - 0.52, 0.52]];
   // Cornice right round the street sides with the brick parapet above it.
-  const south = elevation(ctx, ctx.b.poly[4], ctx.b.poly[3]), sides = [f, south];
+  const south = elevation(ctx, ctx.b.poly[4], ctx.b.poly[3]), north = elevation(ctx, ctx.b.poly[2], ctx.b.poly[1]), sides = [f, south, north];
   for (const e of sides) {
     e.box(-0.75, 6.92, e.L + 1.5, 0.3, 0.8, 1.2, white, M.PLAIN, near);
-    e.box(0, 7.2, e.L, 0.75, 0.02, 0.32, s.tint, M.BRICK, near);
+    flat(e)(0, 7.2, e.L, 0.75, 0.02, 0.32, s.tint, M.BRICK, near);
     if (near) e.box(-0.02, soffit, e.L + 0.04, 0.28, 0.1, 0.5, pale);
   }
+  // Side wall over the drive (5449, May 2026, sharp at the Clay Street end; the rest from 6211): two rows of sashes with stone sills and
+  // lintels, the stone-framed side entrance with its steps, a basement light.
+  const bays = [[0.45, 0.85], [3.3, 0.85], [6.2, 0.85], [9, 0.85], [11.7, 0.85], [14.4, 0.85], [17.2, 0.85], [20, 0.85], [22.9, 0.85], [26.3, 1.05], [30.25, 1.55, 2]];
+  for (const [u, w, n = 1] of bays) for (const [y, h] of [[4.75, 1.45], [1.7, 1.5]]) {
+    if (y < 2 && u === 26.3) continue;
+    if (!near) { if (u < 24 && bays.findIndex((b) => b[0] === u) % 2 === 0) north.panel(u, y, w * 2, h, 0.03, dark); continue; } // from afar every other one, wider
+    north.window(u, y, w, h, 0.05, white, n, 2, 0.12); if (n > 1) north.panel(u + w / 2 - 0.05, y, 0.1, h, 0.085, white); north.panel(u - 0.12, y - 0.16, w + 0.24, 0.14, 0.06, 0xc9c5ba, M.STONE); north.panel(u - 0.12, y + h, w + 0.24, 0.24, 0.04, 0xc9c5ba, M.STONE);
+  }
+  if (near) {
+    north.panel(0, -0.7, north.L, 1.4, 0.04, 0xbdb8ac, M.CONCRETE); north.box(26, 0.25, 1.95, 3.25, 0.16, 0.16, 0xc9c5ba, M.STONE, true); north.door(26.4, 0.75, 1.15, 2.3, 0.18, dark);
+    for (let i = 0; i < 4; i++) north.box(25.9, -0.7, 2.15, 1.35 - i * 0.33, 0.45 + i * 0.32, 0.4 + i * 0.32, 0xb7b3a8, M.CONCRETE, true); north.window(30.7, 0.05, 0.8, 0.4, 0.06, white, 1, 1);
+  } else north.panel(26, 0.25, 1.95, 3.25, 0.03, 0xc9c5ba, M.STONE);
   // Porch floor on a lattice skirt, the brick wall behind it, and the upper floor carried by the posts.
   box(0, y0 - 0.16, L, 0.16, 0.12, PORCH + 0.1, pale, M.PLAIN, near);
   panel(0, -0.7, L, 0.95, 0.03, 0x9a5a46, M.BRICK); panel(0, 0.24, L, 0.82, 0.02, 0xdadad4);
@@ -234,7 +246,7 @@ function porch(ctx, f, s, elevation) {
   for (let i = 0; i < 6; i++) box(inner + 0.35 + i * 0.2, up + 0.95 + i * 0.27, 0.22, 0.05, 0.35 + i * 0.16, 0.05, 0xc8c4ba, M.METAL, true);
   const rail = (e, a, b, y, dd) => {
     for (const h of [0.12, 0.92]) e.box(a, y + h, b - a, 0.08, dd, 0.07, white, M.PLAIN, true);
-    for (let u = a + 0.12; u < b - 0.05; u += 0.24) e.box(u, y + 0.12, 0.04, 0.84, dd - 0.015, 0.04, white, M.PLAIN);
+    for (let u = a + 0.12; u < b - 0.05; u += 0.24) e.panel(u, y + 0.12, 0.05, 0.84, dd - 0.03, white, M.PLAIN);
   };
   rail(f, 0.52, 4.15, y0, 0.04); rail(f, 11.07, L - 0.52, y0, 0.04); rail(south, south.L - PORCH + 0.2, south.L - 0.5, y0, 0.05);
   // Broad white steps at the entrance, stringers with raked rails.

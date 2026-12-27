@@ -15,13 +15,13 @@ const plan = (more) => { const items = []; for (let x = 60; x < 200; x += 5) if 
 const height = () => 10;
 
 /** Drive kind over the street from the south at `speed`, `turn` radians off square, and say what happened. */
-function hop(kind, speed, { turn = 0, items = plan(), x = 100, fps = 60, lat = 0, seconds = 2.2, heightAt = height } = {}) {
+function hop(kind, speed, { turn = 0, items = plan(), x = 100, fps = 60, lat = 0, seconds = 2.2, heightAt = height, body = true } = {}) {
   const v = newVehicle(kind, [x, 100 + Math.max(8, speed * .4)], turn, { id: 'x' }), s = vehicleSpec(v), strike = new KerbStrike(), kerbs = new Kerbs(COURSE, items);
   v.y = 10; v.speed = speed; v.lat = lat; v.driver = 0;
   let hits = 0, worst = 0, pitch = 0, roll = 0, health = v.health;
   for (let t = 0; t < seconds; t += 1 / fps) {
     vehicleStep(v, { throttle: 0, steer: 0 }, flat, 1 / fps, { assist: true });
-    const hard = strike.step(v, s, kerbs, heightAt);
+    const hard = strike.step(v, s, kerbs, heightAt, body);
     if (hard) { hits++; worst = Math.max(worst, hard); }
     pitch = Math.max(pitch, Math.abs(v.pitch)); roll = Math.max(roll, Math.abs(v.roll - (s.bike ? v.lean || 0 : 0)));
     if (v.spill || v.fallen) return { fell: v.spill || 'down', hits };
@@ -74,6 +74,14 @@ test('every motorcycle and bicycle hops a kerb and stays up', () => {
     const over = hop(kind, speed, { turn });
     assert.equal(over.fell, undefined, `${kind} at ${speed}, ${turn}: ${over.fell}`);
     if (turn === 0 && speed > 5) assert.ok(over.pitch > .015 && over.pitch < .3, `${kind} at ${speed}: ${over.pitch}`);
+  }
+});
+
+test('from the driver\'s seat the picture stays level: only speed, grip and sound answer', () => {
+  for (const kind of ['car', 'pickup', 'sportbike']) {
+    const inside = hop(kind, 14, { body: false }), free = hop(kind, 14, { items: new Map() });
+    assert.ok(inside.hits > 0 && inside.pitch <= free.pitch + 1e-6 && inside.roll <= free.roll + 1e-6, `${kind} ${inside.pitch} ${free.pitch}`);
+    assert.ok(inside.v.speed < free.v.speed);
   }
 });
 
