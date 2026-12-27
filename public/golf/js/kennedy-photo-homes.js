@@ -30,10 +30,10 @@ kfkSurvey('North Broadway Street', [908.87, 1229.81], [
   // Broadway. Full-width shed porch with white posts, railings and a lattice
   // skirt; two upper sashes left of centre, a pair to the right.
   [612693807, [2575, 2571], {
-    style: { ...kfkSiding('#e4e1d2', '#99a3a3'), form: 'two-storey', storeys: 2 },
+    style: { ...kfkSiding('#e9e1cd', '#a5a199'), form: 'two-storey', storeys: 2 },
     fit: { ...kfkBase(.5, '#8f8c84'), parts: sections(-0.0108, 244.99, [892.23, 1202.43, 8, 10, 6.5, 9.2, 'hip'], [889.96, 1196.35, 5, 6.4, 3.1, 4.7]) },
     add: [kfkPorch(.01, .63, 2.3, 'shed', 5, { roofRise: 1.05, railing: true, postWidth: .14, colour: kfkWhite,
-        postColour: kfkWhite, roofColour: '#8f989a', deckColour: '#7d7468', skirtColour: '#e8e6df', hipped: true, eave: 2.8, datum: 244.99 }),
+        postColour: kfkWhite, roofColour: '#a5a199', deckColour: '#7d7468', skirtColour: '#e8e6df', hipped: true, eave: 2.8, datum: 244.99 }),
       kfkDoor(.45, kfkWhite, .5), kfkLamp(.52), kfkSash(.2, .9), kfkSash(.72, .9), kfkSash(.88, .9),
       
       

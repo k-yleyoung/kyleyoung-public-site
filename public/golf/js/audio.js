@@ -7,6 +7,7 @@ import { MIX, admit, createDesk } from './audio-mix.js';
 import { doorClose, doorOpen, starter } from './car-theft-audio.js';
 import { SURFACE } from './config.js';
 import { whiteNoise } from './engine-voice.js';
+import { airOf } from './flight-model.js';
 import { IndoorAudio, sceneOf } from './indoor-audio.js';
 import { pavingIndex } from './paving.js';
 import { RainAudio, wiperBeat, wipers } from './rain-audio.js';
@@ -433,6 +434,11 @@ export class Sound {
     this.noise(0.06, { type: 'lowpass', freq: 260, gain: beat === 'out' ? 0.1 : 0.17 });
   }
 
+  /** Something passed close beside the car being driven (drive-passes.js). */
+  passBy(side, strength) {
+    if (this.ctx && this.enabled) this.roadSound?.pass(side, strength);
+  }
+
   #road() {
     return this.roadSound ??= new VehicleAudio(this.ctx, this.own);
   }
@@ -449,9 +455,13 @@ export class Sound {
       update: (f) => {
         const run = f.engine ?? 1, power = (f.power ?? 0.74) * run;
         if (!this.enabled || !(run > 0)) { mixer.silence(); return; }
-        craft.speed = f.speed ?? 0;
+        // the wind is loudest at the type's own top speed; a propeller speeds up in a dive and labours in a hard pull
+        const v = f.speed ?? 0, quick = v / (f.spec ? airOf(f.spec).top : 100), flying = f.altitude > 0.3;
+        // and louder close to the ground, where it comes back from below; it reaches the mixer's limit only there or in a dive
+        const near = flying ? Math.max(0, Math.min(1, (60 - f.altitude) / 52)) * Math.min(1, quick) : 0;
+        craft.speed += ((flying ? 46 * Math.min(1.2, quick) * (1 + 0.14 * near) * (1 + 0.05 * Math.min(4, Math.abs((f.load ?? 1) - 1))) : v) - craft.speed) * (craft.speed ? 0.12 : 1);
         craft.air = f.altitude ?? 0;
-        craft.engineRate = 0.11 + 0.83 * Math.min(1, 0.12 + 0.88 * power);
+        craft.engineRate = 0.11 + 0.83 * Math.max(0, Math.min(1.06, 0.12 + power * (0.7 + 0.26 * quick) - (flying ? 0.035 * Math.max(0, (f.load ?? 1) - 1) : 0)));
         mixer.update(craft, power, SURFACE.ROAD, false, f.view === 1);
       },
       stop: () => { mixer.shutdown(); mixer.dispose(1.2); },

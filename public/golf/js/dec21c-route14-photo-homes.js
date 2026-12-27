@@ -354,7 +354,7 @@ P = lot(-1373.6, -585.61, 1.57, 232.18, 232.18, 20);
 picture(5736, 'MO 190', [-1320.73, -552.1], [], [
   // Light brown brick ranch under an orange-brown hip roof, a pale stone gable over the arched entry and a wide brick gable at
   // the right end.
-  [71505583, { wall: 'brick', wallColour: '#a5806c', roofColour: '#b07a55', trim: '#eceae2' }, { outline: P.outline([-13.6, -10.6], [12.6, -10.6], [12.6, 6.5], [3.3, 6.5], [3.3, .5], [-13.6, .5]).poly, parts: [P(-13.6, 12.6, -10.6, .5, 3.1, 6.7, 'hip', 'u'), P(3.3, 12.6, -10.6, 6.5, 3, 6.2, 'gable', 'v'), P(-5.4, -1.2, -4, 1.3, 3.7, 5.6, 'gable', 'v'), P(-13.6, -6.9, -6, 1.4, 3, 5.4, 'gable', 'v')] }],
+  [71505583, { wall: 'brick', wallColour: '#a98f7c', roofColour: '#987660', trim: '#eceae2' }, { outline: P.outline([-13.6, -10.6], [12.6, -10.6], [12.6, 6.5], [3.3, 6.5], [3.3, .5], [-13.6, .5]).poly, parts: [P(-13.6, 12.6, -10.6, .5, 3.1, 6.7, 'hip', 'u'), P(3.3, 12.6, -10.6, 6.5, 3, 6.2, 'gable', 'v'), P(-5.4, -1.2, -4, 1.3, 3.7, 5.6, 'gable', 'v'), P(-13.6, -6.9, -6, 1.4, 3, 5.4, 'gable', 'v')] }],
 ]);
 P = lot(886.1, 1180.45, 1.5647, 244.4, 244.4, 27);
 picture(5720, 'Broadway Street', [917.23, 1202.01], [], [

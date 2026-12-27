@@ -48,6 +48,7 @@ export class Rig {
     this.distance = 0; // metres rolled
     this.sag = 0; // metres the legs hang below where they stand on the ground
     this.spin = 0; this.blades = true;
+    this.lost = new Set(); // parts broken off (flight-damage.js lostParts)
     this.dirty = true;
   }
   /** The hinges of the level of detail now drawn. */
@@ -141,6 +142,7 @@ export class Rig {
       }
     }
     if (this.blades) this.props(this.spin, true);
+    for (const p of this.lost) this.hide(p, true);
   }
 }
 
@@ -179,9 +181,9 @@ export class FlightMotion {
     const gust = k * this.air * light * (0.55 + Math.min(1.2, wind / 11)) * (0.65 + 0.35 * Math.min(1, 160 / Math.max(60, f.altitude)));
     const t = this.t, rough = k * rolling * (0.4 + 0.6 * light);
     const shake = k * (f.phase === 'start' && f.startT > 0.5 && f.startT < 3.1 && spec.prop ? 1 : 0);
-    const slow = flying ? clamp((0.86 * spec.speed - f.speed) / (0.45 * spec.speed), 0, 1) * Math.min(1, f.altitude / 6) : 0;
+    const slow = flying && !f.air ? clamp((0.86 * spec.speed - f.speed) / (0.45 * spec.speed), 0, 1) * Math.min(1, f.altitude / 6) : 0;
     this.lean = ease(this.lean, flying || !(dt > 0) ? 0 : clamp((f.speed - last.speed) / dt, -9, 6), 3.5, dt);
-    const pitch = f.pitch + slow * 0.05 + Math.abs(Math.sin(bank)) * 0.02 + gust * 0.0075 * drift(t, 1.7) + rough * 0.0012 * drift(t * 6, 1.3) + this.lean * 0.0032 + this.h * 0.12;
+    const pitch = f.pitch + slow * 0.05 /* a hand-flown aircraft's own pitch has it already (flight-model.js) */ + Math.abs(Math.sin(bank)) * 0.02 + gust * 0.0075 * drift(t, 1.7) + rough * 0.0012 * drift(t * 6, 1.3) + this.lean * 0.0032 + this.h * 0.12;
     const roll = bank + gust * 0.021 * drift(t, 1.21) + rough * 0.0018 * drift(t * 7, 0.9) + shake * 0.006 * Math.sin(t * 43);
     const yaw = f.heading + gust * 0.006 * drift(t, 0.83);
     root.rotation.set(pitch, -yaw, -roll, 'YXZ');
@@ -192,7 +194,7 @@ export class FlightMotion {
     root.position.y += y + spec.height + gust * 0.16 * drift(t, 0.94) + rough * 0.006 * drift(t * 9, 1.1) + (flying ? 0 : this.h * give);
     root.position.z += f.z;
     // hands and feet
-    const [steer, lift] = f.stick ?? [0, 0], w = rig.want, rate = dt > 0 ? (f.bank - last.bank) / dt : 0;
+    const [steer, lift] = f.stick ?? [0, 0], w = rig.want, turned = f.bank - last.bank, rate = dt > 0 ? Math.atan2(Math.sin(turned), Math.cos(turned)) / dt : 0; // past upside down too
     const down = !flying || f.altitude < 42;
     w.roll = clamp((f.returning ? 0 : 0.6 * steer) + (flying ? 1.1 * rate : 0) + gust * 0.12 * drift(t, 1.9), -1, 1);
     w.pitch = clamp((flying ? 0.5 : 0.65) * lift * (flying || f.speed > 15 ? 1 : 0) + (f.phase === 'final' && f.altitude < 12 ? 0.35 : 0) + (flying ? 0.35 * Math.abs(Math.sin(f.bank)) : 0) + gust * 0.08 * drift(t, 2.3), -1, 1);

@@ -68,9 +68,9 @@ test('corrections apply only to the outline and kind they were written against',
     const moved = box(id, x + 5, z);
     assert.deepEqual(correctBuildings([moved]), [moved]);
   }
-  const shed = box(1583874202, -1192.93, 1889.79, 'shed');
+  const shed = box(1583874202, -1192.03, 1886.9, 'shed');
   assert.equal(correctBuildings([shed])[0].kind, 'house');
-  for (const other of [{ ...shed, kind: 'garage' }, box(1583874202, -1180, 1889.79, 'shed')])
+  for (const other of [{ ...shed, kind: 'garage' }, box(1583874202, -1180, 1886.9, 'shed')])
     assert.deepEqual(correctBuildings([other]), [other]);
 });
 

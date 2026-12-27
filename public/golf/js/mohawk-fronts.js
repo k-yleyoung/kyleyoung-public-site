@@ -26,8 +26,8 @@ const sites = new Map([
   }],
   [88012003,{
     anchor:[-187.56,-1038.17],kind:'shed',camera:[-176.79,-1066.93],views:[3577],
-    style:siding('#dad1be','#72675f'),fit:noGlass,
-    add:[door(.5,cream),garage(.5,2.95,'#6a5245','back'),drain(.94,'back')],
+    style:{...siding('#dad1be','#72675f'),trim:'#6a5245'},fit:noGlass,
+    add:[door(.5,cream),garage(.42,2.5,'#6a5245','back'),{kind:'cladding',face:'left',u0:.16,u1:.34,y0:0,y1:2.05,colour:'#ecebe6',material:'siding'},drain(.94,'back')],
   }],
   [41,{
     anchor:[-69.7,-1041.6],camera:[-67.62,-1070.45],views:[3584,3585,3583],

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import './three-register.mjs';
-import { loadCityWorld } from '../../public/golf/js/world.js';
+import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
 import { buildBuilding, MAT, GeoBuffer } from '../../public/golf/js/houses.js';
 import { neighborhoodGround } from '../../public/golf/js/lawn-profiles.js';
 import { approach } from '../../public/golf/js/neighborhood-yards.js';
@@ -42,7 +42,15 @@ test('southern storage courts use street-facing doors and graded gravel',()=>{
     const a=b.workshop.baySide*Math.PI/180;
     assert.ok(Math.abs(buf.nrm[i*3]*Math.sin(a)-buf.nrm[i*3+2]*Math.cos(a))>.91);
   }
-  assert.ok(courts>=2);
+  // The row on International Road has its photographed walls now (822): three overhead doors, on the yard the paving
+  // survey lays in gravel, so its building draws no court of its own.
+  const photographed=world.course.buildings.find(b=>b.id===422035745);
+  assert.equal(photographed.style.source,'seen');
+  assert.equal(photographed.fit.features.filter(f=>f.kind==='garage-door'&&f.face==='right').length,3);
+  assert.ok(!build(photographed).mat.includes(MAT.GRAVEL));
+  for(const [x,z] of [[848,3604],[858,3606],[870,3608]])
+    assert.ok(world.course.features.surveyedPavement.some(p=>p.material==='gravel'&&p.poly&&pointInPolygon(x,z,p.poly)),`${x},${z} gravel`);
+  assert.ok(courts>=1);
   const locked={kind:'house',id:422035745,fit:{features:[]}};
   assert.equal(workshopBuilding(locked),locked);
 });
@@ -103,10 +111,13 @@ test('inferred frontages render near, face up, and leave surveyed homes unchange
   assert.ok(complete/all>.35,`${complete} of ${all}`);
   // A drive traced by the paving survey is laid with the streets (driveways.js), so the house draws no second one, and
   // its yard still gets its beds.
-  const traced=world.course.buildings.filter(b=>b.kind==='house'&&b.driveway?.source==='paving-survey'&&!b.fit&&!b.door&&!b.style?.source).slice(0,150);
+  // Most of these homes have photographed walls by now: the drive rule holds for them too, the beds are for the others.
+  const traced=world.course.buildings.filter(b=>b.kind==='house'&&b.driveway?.source==='paving-survey'&&!b.fit&&!b.door);
   const yards=traced.map(b=>build(b).mat);
-  assert.ok(traced.length>100 && yards.every(mat=>!mat.includes(MAT.DRIVE_SLAB)));
-  assert.ok(yards.filter(mat=>mat.includes(MAT.MULCH)).length>traced.length*.3,`${yards.filter(mat=>mat.includes(MAT.MULCH)).length} beds`);
+  assert.ok(traced.length>200,`${traced.length} traced`);
+  assert.ok(yards.every(mat=>!mat.includes(MAT.DRIVE_SLAB)));
+  const inferred=yards.filter((_,i)=>!traced[i].style?.source),beds=inferred.filter(mat=>mat.includes(MAT.MULCH)).length;
+  assert.ok(inferred.length>50 && beds>inferred.length*.3,`${beds} beds of ${inferred.length}`);
 });
 
 test('a front walk cannot cross a trunk, another building, a drop or water',()=>{
