@@ -1,4 +1,4 @@
-// Original illustrations for the two painted side walls. Draw directly into
+// Original illustrations for the painted side walls of downtown. Draw directly into
 // the street lettering atlas. Coordinates are local to each painted panel.
 function tools(c, w, h, width, height) {
   c.scale(w / width, h / height);
@@ -35,154 +35,122 @@ function tools(c, w, h, width, height) {
   };
   return { rect, poly, disk, line, text };
 }
-const ink = '#28252a',
-  bone = '#ebdcc0',
-  gold = '#bc8950',
-  mahogany = '#653f2f',
-  sky = '#95bad6';
+const ink = '#28252a';
 
+/** The painted wall of the Palace of Fashion (2174, 2177, 5920): old brickwork, a shop front with hats and gowns, a passage, and
+ *  a popcorn wagon under a brick arch, with a painted gallery above. 18.36 m wide by 6.05 m high, 100 units to the metre. */
 export function fashion(c, w, h) {
-  const { rect, poly, disk, line, text } = tools(c, w, h, 1200, 512);
-  const person = (x, y, s, coat, skirt) => {
-    c.save();
-    c.translate(x, y);
-    c.scale(s, s);
-    rect(-11, -58, 8, 58, ink);
-    rect(4, -58, 8, 58, ink);
-    poly(
-      coat,
-      [-13, -86],
-      [11, -86],
-      [16, -76],
-      [12, -53],
-      [skirt ? 26 : 15, -7],
-      [-(skirt ? 26 : 15), -7],
-      [-11, -57],
-      [-15, -80],
-    );
-    for (let i = -2; i <= 2; i++) line(i * 4, -54, i * (skirt ? 9 : 5), -9, 1, '#ceb18d');
-    rect(-10, -60, 22, 4, ink);
-    poly(bone, [-8, -87], [0, -68], [8, -87]);
-    disk(0, -96, 9, '#e2bc98', 11);
-    disk(0, -104, 10, mahogany, 5);
-    disk(-1, -106, skirt ? 18 : 14, coat, 3);
-    rect(-8, -114, 16, 9, coat);
-    for (const s of [-1, 1]) {
-      line(13 * s, -81, 20 * s, -52, 7, coat);
-      disk(20 * s, -50, 3, bone);
-    }
-    c.restore();
+  const { rect, poly, disk, line, text } = tools(c, w, h, 1836, 605), Y = y => 605 - y * 100;
+  const person = (u, y, s, coat, skirt, hat = coat) => {
+    c.save(); c.translate(u * 100, Y(y)); c.scale(s * 1.55, s * 1.55);
+    if (skirt) poly(coat, [-6, -58], [6, -58], [17, 0], [-17, 0]); else { rect(-9, -52, 8, 52, ink); rect(2, -52, 8, 52, ink); }
+    poly(coat, [-12, -86], [12, -86], [15, -76], [9, -52], [-9, -52], [-15, -76]);
+    for (const k of [-1, 1]) line(12 * k, -82, 17 * k, -54, 6, coat);
+    disk(0, -95, 7, '#d9b392', 9); disk(0, -103, skirt ? 14 : 11, hat, 4); rect(-6, -109, 12, 7, hat); c.restore();
   };
-  // The exposed brick and the upper windows remain dimensional masonry.
-  rect(0, 160, 1200, 352, '#884434');
-  for (let y = 160; y < 511; y += 8)
-    for (let i = 0; i < 55; i++) {
-      const x = i * 23 - (y % 16 ? 11 : 0);
-      rect(
-        x,
-        y,
-        22,
-        7,
-        ['#b86746', '#8c3c2c', '#6d3930', '#a7553c', '#cb8058'][Math.floor((Math.sin(y * 3 + i * 17) + 1) * 2.49)],
-      );
-    }
-  rect(0, 156, 1200, 21, '#4e3024');
-  for (let i = 0; i < 36; i++) rect(i * 34, 157, 16, 5, '#b39b7a');
-  rect(292, 205, 536, 300, mahogany);
-  for (const x of [316, 632]) {
-    rect(x, 241, 173, 218, ink);
-    rect(x + 2, 243, 169, 62, sky);
-    for (let i = 0; i < 12; i++) disk(x + 10 + i * 14, 301 + Math.cos(i * 2) * 9, 13, '#1d302d', 18);
-    for (let i = 0; i < 8; i++) {
-      disk(x + 30 + i * 16, 391 + Math.sin(i * 2) * 34, 12, '#b3afa6');
-      disk(x + 30 + i * 16, 391 + Math.sin(i * 2) * 34, 8, ink);
-    }
-    for (let i = 0; i < 11; i++) rect(x + 6 + i * 15, 465, 6, 27, '#ad7651');
-    for (const y of [334, 458]) rect(x, y, 173, 5, '#a67a5b');
-  }
-  for (const x of [500, 562]) {
-    rect(x, 248, 54, 46, ink);
-    rect(x + 4, 253, 45, 37, sky);
-    rect(x, 299, 54, 189, ink);
-  }
-  for (let i = 0; i < 7; i++) disk(350 + i * 15, 438 + 2 * Math.sin(i), 9, '#d7c4aa');
-  poly('#c2a885', [310, 448], [361, 341], [399, 405], [429, 449]);
-  for (const x of [300, 827]) poly(bone, [x, 230], [x, 346], [x + (x === 300 ? 49 : -49), 239]);
-  rect(292, 178, 536, 60, gold);
-  rect(296, 181, 528, 53, '#15373b');
-  text(428, 210, 54, 'PALACE', bone, 244);
-  text(573, 210, 32, 'OF', bone, 45);
-  text(704, 210, 54, 'FASHION', bone, 204);
-  rect(280, 238, 562, 19, bone);
-  for (let i = 0; i < 47; i++) disk(286 + i * 12, 257, 6, bone);
-  person(488, 494, 1.14, '#875534', true);
-  person(547, 494, 0.79, '#d8d0c2', true);
-  person(606, 494, 1.16, '#577086', true);
-  person(235, 491, 1.3, '#664833', false);
-  for (const x of [130, 181]) {
-    disk(x, 460, 25, mahogany, 37);
-    rect(x - 23, 436, 46, 53, '#8f6744');
-    for (const y of [434, 448, 478, 488]) rect(x - 24, y, 48, 5, ink);
-  }
-  disk(1040, 315, 125, bone, 99);
-  rect(915, 316, 250, 196, bone);
-  disk(1040, 315, 118, ink, 92);
-  rect(922, 315, 236, 197, ink);
-  rect(941, 307, 192, 129, '#953e25');
-  rect(949, 314, 176, 73, '#3c2423');
-  for (let i = 0; i < 5; i++) {
-    rect(955 + 34 * i, 319, 27, 59, sky);
-    rect(951 + 34 * i, 300, 13, 17, bone);
-  }
-  for (const x of [987, 1097]) {
-    disk(x, 438, 37, gold);
-    disk(x, 438, 32, ink);
-    for (let i = 0; i < 8; i++) line(x, 438, x + 34 * Math.sin(i * 0.786), 438 + 34 * Math.cos(i * 0.786), 2, gold);
-  }
-  person(1121, 499, 1.05, '#48505b', false);
-  person(341, 150, 1.22, '#535565', false);
-  person(404, 150, 1.07, '#30333a', true);
-  person(925, 148, 0.89, '#425971', false);
-  rect(0, 145, 1200, 7, '#776f6c');
-  for (let x = 0; x < 1200; x += 30) rect(x, 87, 3, 62, '#bfae93');
-  rect(0, 85, 1200, 4, bone);
+  // Brickwork left of the shop, on the pier and round the arch: red, plum and slate bricks with pale joints.
+  rect(0, Y(4.1), 1836, 410, '#b58a7c');
+  for (let r = 0; r < 41; r++) for (let i = -1; i < 58; i++) { const x = i * 32 + (r % 2 ? 16 : 0); if (x > 915 && x < 1400) continue; rect(x, 195 + r * 10, 30, 8.4, ['#a5483a', '#8d3a31', '#b55644', '#3d3c4d', '#a04338'][Math.floor((Math.sin(r * 3 + i * 17) + 1) * 2.49)]); }
+  // The painted canvas shade and window at the Webster Street corner.
+  rect(12, Y(3.0), 176, 300, '#c9a46f'); rect(28, Y(2.9), 144, 250, '#3a3431'); poly('#7da7d9', [28, Y(2.45)], [172, Y(2.1)], [172, Y(1.75)], [28, Y(1.7)]);
+  for (let i = 0; i < 9; i++) disk(36 + i * 16, Y(1.66), 11, '#2f3a33', 14 + 5 * Math.sin(i * 2)); rect(0, 565, 196, 40, '#6b4a3a');
+  poly('#cdb58a', [0, Y(4.1)], [188, Y(4.1)], [222, Y(3.1)], [0, Y(3.1)]); for (let i = 0; i < 20; i++) rect(i * 11, Y(3.1), 6, 15, '#b39a70');
+  // Shop front.
+  rect(918, Y(4.1), 462, 410, '#40302b'); rect(918, Y(0.95), 440, 95, '#7b4a38'); for (let i = 0; i < 30; i++) rect(926 + i * 14, Y(0.85), 5, 60, '#94604a');
+  rect(946, Y(2.95), 92, 200, '#8a6a4d'); rect(1196, Y(2.95), 98, 205, '#8a6a4d');
+  for (const [x, a] of [[952, 80], [1202, 86]]) { rect(x, Y(2.88), a, 190, '#2b2d2f'); rect(x, Y(2.88), a, 62, '#7fa6d4'); for (let i = 0; i < 6; i++) disk(x + 8 + i * a / 6, Y(2.2), 11, '#27352f', 15 + 5 * Math.sin(i * 2)); }
+  for (let i = 0; i < 6; i++) poly('#c5b9ac', [956 + i * 12, Y(2.2)], [963 + i * 12, Y(2.2)], [961 + i * 11, Y(1.0)], [953 + i * 11, Y(1.0)]);
+  for (let i = 0; i < 9; i++) { const x = 1216 + (i % 3) * 27 + (i > 5 ? 6 : 0), y = Y(1.95 - Math.floor(i / 3) * 0.3); disk(x, y, 11, '#d7cfc0', 8); disk(x, y - 1, 6, '#4b4441', 4.5); }
+  for (const x of [1060, 1112, 1162]) rect(x, Y(3.05), 10, 220, '#7a5138'); rect(1072, Y(2.9), 88, 205, '#28211f'); for (const x of [1078, 1122]) rect(x, Y(2.88), 34, 30, '#86aede');
+  for (const x of [1084, 1124]) rect(x, Y(2.45), 26, 120, '#4d392f');
+  // Tied-back curtains, scalloped shade and the green name board.
+  for (const [x, k] of [[916, 1], [1342, -1]]) poly('#d6bfa0', [x, Y(3.15)], [x + k * 36, Y(3.15)], [x + k * 10, Y(1.9)], [x, Y(1.85)]);
+  poly('#e2d8c0', [908, Y(3.12)], [1348, Y(3.12)], [1334, Y(3.4)], [922, Y(3.4)]); for (let i = 0; i < 24; i++) disk(918 + i * 18.4, Y(3.1), 9, '#e2d8c0', 7);
+  rect(930, Y(4.06), 412, 66, '#8a4236'); rect(935, Y(4.02), 402, 58, '#1f4038');
+  c.textAlign = 'center'; c.textBaseline = 'middle'; text(1026, Y(3.72), 50, 'PALACE', '#ece2ca', 166); text(1132, Y(3.76), 28, 'OF', '#ece2ca', 36); text(1244, Y(3.72), 50, 'FASHION', '#ece2ca', 178);
+  person(10.68, 0.42, 0.82, '#7d5834', true); person(11.17, 0.42, 0.55, '#dcdcd6', true); person(11.5, 0.42, 0.8, '#71809a', true, '#9aa3b5'); person(8.7, 0.72, 0.74, '#5c3f34', false);
+  rect(840, Y(0.72), 60, 22, '#8a6a4b'); for (const x of [770, 806]) { disk(x, Y(0.75), 21, '#6f4a35', 33); rect(x - 21, Y(0.97), 42, 4, '#3a302b'); rect(x - 21, Y(0.57), 42, 4, '#3a302b'); }
+  // Passage beside the shop: a dark brick arch, ladder and tan name band.
+  rect(1346, Y(3.3), 66, 290, '#5f3a31'); disk(1379, Y(3.0), 36, '#7a4b3d', 34); disk(1379, Y(2.98), 27, '#2c2423', 27); rect(1352, Y(2.95), 54, 95, '#2c2423');
+  poly('#b58d5e', [1346, Y(2.36)], [1379, Y(2.5)], [1412, Y(2.36)], [1412, Y(2.24)], [1379, Y(2.38)], [1346, Y(2.24)]); line(1368, Y(2.1), 1406, Y(0.6), 4, '#8a6444'); for (let i = 0; i < 8; i++) line(1360 + i * 5, Y(1.9 - i * 0.17), 1384 + i * 4, Y(1.95 - i * 0.17), 2, '#8a6444');
+  // Popcorn wagon in its arch.
+  disk(1655, Y(2.2), 118, '#c56a52', 118); for (let i = 0; i <= 26; i++) { const t = Math.PI * i / 26; line(1655 - 98 * Math.cos(t), Y(2.2) - 98 * Math.sin(t), 1655 - 118 * Math.cos(t), Y(2.2) - 118 * Math.sin(t), 1.6, '#e3c8b8'); }
+  disk(1655, Y(2.2), 98, '#26232a', 98); rect(1557, Y(2.2), 196, 222, '#26232a');
+  poly('#b9b4ae', [1578, Y(2.62)], [1600, Y(2.72)], [1722, Y(2.72)], [1738, Y(2.6)], [1738, Y(2.52)], [1572, Y(2.5)]);
+  for (let i = 0; i < 12; i++) poly(i % 2 ? '#efe8dc' : '#b03a30', [1574 + i * 8.6, Y(2.5)], [1582.6 + i * 8.6, Y(2.5)], [1580 + i * 8.6, Y(2.32)], [1571 + i * 8.6, Y(2.32)]);
+  rect(1580, Y(2.36), 152, 142, '#8f3228'); rect(1690, Y(2.5), 44, 156, '#7a2a25'); for (const [x, y] of [[1590, 2.2], [1628, 2.2], [1662, 2.2], [1590, 1.72]]) rect(x, Y(y), 26, 34, '#3a2a2c');
+  for (const x of [1592, 1632, 1664]) rect(x + 4, Y(2.15), 14, 24, '#cfd6d9'); rect(1636, Y(1.55), 44, 18, '#efe8dc'); text(1658, Y(1.46), 11, 'POPCORN', '#7a2a25', 40);
+  for (const [x, r] of [[1650, 35], [1746, 30]]) { disk(x, Y(1.05), r, x > 1700 ? '#3c3030' : '#c9a548'); disk(x, Y(1.05), r - 5, '#2b2626'); for (let i = 0; i < 12; i++) line(x, Y(1.05), x + (r - 3) * Math.cos(i * Math.PI / 6), Y(1.05) - (r - 3) * Math.sin(i * Math.PI / 6), 2.6, x > 1700 ? '#5a4643' : '#d8b65c'); }
+  person(15.62, 0.45, 0.7, '#d9d2c4', true); person(17.3, 0.35, 0.62, '#9a9690', false, '#cbb58d');
+  // Grey stone course, the painted gallery rail and the people on it.
+  rect(0, Y(4.4), 1836, 32, '#4f4a50'); rect(0, Y(4.44), 1836, 6, '#8d878a'); rect(0, Y(5.02), 1836, 4, '#b8968f'); for (let i = 0; i < 108; i++) rect(i * 17, Y(5.02), 3, 60, '#b8968f');
+  person(1.55, 4.42, 0.88, '#cdb99a', false, '#8d6b52'); person(6.0, 4.42, 0.88, '#dcd6c8', false, '#b5ada0'); person(9.4, 4.42, 0.88, '#4c5160', true, '#33363f'); person(9.75, 4.42, 0.8, '#3a3538', true, '#c9c3bd'); person(14.25, 4.32, 0.55, '#5c7394', false, '#b08c5a');
+  rect(655, Y(5.85), 80, 46, '#2b4a42'); text(695, Y(5.62), 26, 'Rooms', '#d8d4c4', 70);
 }
 
-export function team(c, w, h) {
-  const { rect, poly, disk, line } = tools(c, w, h, 660, 250);
-  rect(0, 0, 660, 250, '#a64c31');
-  rect(5, 5, 650, 240, '#b6c4ca');
-  rect(5, 91, 650, 154, '#cab89a');
-  for (let i = 0; i < 27; i++) disk(16 + i * 24, 95, 14, '#768167', 16 + 11 * Math.sin(i));
-  for (let x = 0; x < 240; x++) rect(7 + ((x * 101) % 640), 139 + ((x * 39) % 104), 8, 2, '#a99578');
-  for (let x = 0; x < 4; x++) line(96 + x * 164, 44, 93 + x * 164, 135, 3, '#675849');
-  rect(362, 79, 179, 68, '#9b4934');
-  rect(506, 79, 30, 68, mahogany);
-  for (let y = 0; y < 8; y++) rect(363, 83 + 8 * y, 141, 2, '#773c2b');
-  poly('#964030', [343, 80], [372, 64], [521, 64], [559, 80]);
-  for (const x of [400, 498]) {
-    disk(x, 163, 33, ink);
-    disk(x, 163, 28, '#bfb398');
-    for (let i = 0; i < 10; i++) line(x, 163, x + 30 * Math.cos(i * 0.628), 163 + 30 * Math.sin(i * 0.628), 3, ink);
-  }
-  for (let i = 0; i < 3; i++) {
-    const x = 130 + i * 78,
-      y = 112 + i * 6,
-      coat = ['#d9d5c5', '#aca79a', '#666260'][i];
-    for (const k of [-1, 1]) {
-      line(x + k * 24, y + 18, x + k * 28, y + 93, 10, coat);
-      rect(x + k * 28 - 8, y + 90, 15, 7, ink);
-    }
-    disk(x, y + 6, 49, coat, 39);
-    line(x - 28, y + 4, x - 39, y - 48, 34, coat);
-    disk(x - 47, y - 42, 15, coat, 29);
-    disk(x - 54, y - 48, 3, ink);
-    disk(x - 47, y - 17, 11, ink, 7);
-    line(x - 19, y - 25, x - 2, y + 37, 6, ink);
-    line(x - 10, y + 18, 400, 145, 3, ink);
-    line(x - 41, y - 45, 358, 94, 2, ink);
-  }
-  for (let i = 0; i < 480; i++) rect(8 + ((i * 731) % 640), 8 + ((i * 239) % 232), 4, 1, '#f3e6cf');
+/** Milwaukee Road wall on Locust (2179, 5874): a grey wood-burning engine with its flared stack, a red baggage car and a pole in
+ *  a red painted frame. 9.15 m wide by 3.75 m high. The stack rises over the frame. */
+export function locomotive(c, w, h) {
+  const { rect, poly, disk, line } = tools(c, w, h, 915, 405), g0 = '#4d5157', g1 = '#74797f', g2 = '#a3a8ac', g3 = '#d2d5d6';
+  rect(0, 30, 915, 375, '#a8483c'); rect(7, 37, 901, 361, '#c9dcea');
+  for (const [x, y, r] of [[90, 72, 70], [330, 60, 80], [560, 66, 95], [760, 58, 60]]) disk(x, y, r, '#eef2f3', 16);
+  for (let i = 0; i < 34; i++) disk(8 + i * 27, 142 + 5 * Math.sin(i * 2.1), 15, i % 3 ? '#4f6766' : '#5f7468', 17 + 6 * Math.sin(i)); rect(7, 150, 901, 40, '#8fa07a'); rect(7, 176, 901, 222, '#d6c3a4');
+  rect(7, 178, 170, 16, '#9db08b'); poly('#c4ab88', [7, 300], [560, 236], [700, 214], [908, 206], [908, 232], [240, 398], [7, 398]);
+  // Red car behind the tender and the shed at the right.
+  poly('#b1432f', [560, 100], [600, 86], [770, 94], [770, 190], [560, 208]); poly('#8f3325', [560, 100], [600, 86], [770, 94], [770, 104], [560, 112]); for (let i = 0; i < 12; i++) line(572 + i * 17, 112, 572 + i * 17, 200, 1, '#93392a');
+  rect(772, 122, 36, 62, '#c9b172'); for (const x of [640, 672, 728, 752]) disk(x, 212, 13, g0);
+  // Tender and cab.
+  poly(g1, [470, 104], [560, 108], [560, 214], [470, 232]); poly(g2, [440, 78], [500, 84], [500, 96], [440, 92]); rect(446, 92, 46, 60, g0); rect(452, 98, 14, 26, g3); rect(474, 100, 12, 22, g3); for (const x of [508, 540]) { disk(x, 226, 18, g0); disk(x, 226, 11, g2); }
+  // Boiler, domes, bands and running board.
+  poly(g1, [222, 88], [445, 98], [445, 176], [222, 206]); poly(g2, [222, 92], [445, 101], [445, 122], [222, 122]); poly(g3, [222, 97], [445, 105], [445, 111], [222, 107]);
+  for (const x of [262, 306, 352, 400]) rect(x, 92, 4, 104, g0); for (const [x, a] of [[300, 40], [372, 34]]) { rect(x - a / 2, 58, a, 40, g2); disk(x, 58, a / 2, g3, 11); rect(x - a / 2 - 3, 90, a + 6, 7, g0); }
+  rect(338, 66, 10, 28, g0); disk(343, 62, 8, g2, 7); line(222, 178, 450, 160, 5, g0); line(222, 150, 446, 140, 2, g3);
+  // Smokebox front, lamp and the flared stack.
+  disk(214, 142, 62, g0, 70); disk(204, 142, 52, g1, 60); disk(202, 142, 36, g2, 43); disk(201, 142, 26, g1, 32); disk(201, 142, 6, g3); for (let i = 0; i < 12; i++) disk(203 + 46 * Math.cos(i * 0.5236), 142 + 54 * Math.sin(i * 0.5236), 2.4, g3);
+  rect(212, 34, 26, 52, g0); poly(g1, [194, 4], [256, 4], [238, 44], [212, 44]); rect(190, 0, 70, 7, g2); poly(g3, [200, 7], [214, 7], [220, 42], [215, 42]); rect(176, 46, 28, 30, g1); disk(188, 60, 11, '#eef0ec'); line(190, 90, 190, 76, 4, g0);
+  // Pilot, pony wheels, drivers and their rods.
+  poly(g0, [136, 218], [232, 200], [252, 286], [88, 306]); for (let i = 0; i < 9; i++) line(150 + i * 10, 218 - i * 1.6, 98 + i * 18, 304 - i * 2, 3.4, g2); rect(128, 204, 118, 14, g1);
+  for (const [x, y, r] of [[270, 272, 30], [312, 266, 28], [372, 222, 52], [444, 214, 48]]) { disk(x, y, r, g0); disk(x, y, r * 0.84, '#c0ae92'); for (let i = 0; i < 12; i++) line(x, y, x + r * 0.88 * Math.cos(i * Math.PI / 6), y + r * 0.88 * Math.sin(i * Math.PI / 6), 3, g2); disk(x, y, r * 0.2, g1); }
+  line(296, 236, 452, 220, 7, g3); rect(262, 208, 58, 30, g1); rect(266, 212, 50, 8, g2); line(88, 310, 560, 246, 5, g0); line(100, 326, 640, 246, 4, g1);
+  // Telegraph pole, scrub and sand.
+  rect(818, 44, 5, 216, '#6a5a4c'); rect(804, 58, 34, 4, '#6a5a4c'); for (const [x, y, r] of [[800, 302, 36], [860, 350, 30], [612, 330, 20]]) { disk(x, y, r, '#7d8a80', r * 0.28); disk(x + 6, y - 5, r * 0.6, '#9aa595', r * 0.2); }
+  // The coarse blocks show through the paint.
+  for (let y = 44; y < 398; y += 17) { rect(7, y, 901, 1.6, 'rgba(70,60,52,.16)'); for (let i = 0; i < 24; i++) rect(12 + i * 38 + (y % 2) * 19, y, 1.6, 17, 'rgba(70,60,52,.13)'); }
+}
+
+/** North wall of Krystal's (5873, 2182): the depot about 1910 with its tower, an open trolley under the trees, a green touring car
+ *  and a red one. The last 5 m at the back hide behind the next shop and are a plain continuation. 15.8 m wide by 9.7 m high. */
+export function trolleyDepot(c, w, h) {
+  const { rect, poly, disk, line } = tools(c, w, h, 948, 582), X = u => u * 60, Y = y => 582 - y * 60;
+  const day = c.createLinearGradient?.(0, 0, 0, 300); if (day?.addColorStop) { day.addColorStop(0, '#5c8fdc'); day.addColorStop(1, '#a9cdf2'); }
+  c.fillStyle = day?.addColorStop ? day : '#6b9ce0'; c.fillRect(0, 0, 948, 582);
+  for (const [u, y, a] of [[2.8, 8.55, 2.4], [8.4, 8.5, 1.5], [10.6, 8.7, 1], [2.6, 7.2, 1.9], [8.6, 7.25, 2.6], [12.8, 7.6, 1.8], [4.4, 6.75, 1.6], [13.6, 8.8, 1.4]]) for (let i = 0; i < 9; i++) { const x = X(u - a + (a * 2 * i) / 8), t = Y(y) + 5 * Math.sin(i * 1.9 + u); disk(x, t, 21, '#e6eefa', 8 + 5 * Math.sin(i * 0.4)); disk(x + 7, t + 8, 22, '#7484a6', 6); }
+  // Crowns are solid masses first, then small leaves scattered without a visible spiral.
+  const tree = (u, y, r, tones, n = 150) => {
+    const R = r * 60, noise = i => { const v = Math.sin(i * 127.1 + u * 311.7 + y * 74.7) * 43758.5; return v - Math.floor(v); };
+    for (let i = 0; i < 11; i++) { const t = (i * Math.PI * 2) / 10, k = i === 10 ? 0 : R * (0.45 + 0.18 * noise(i)); disk(X(u) + Math.cos(t) * k, Y(y) + Math.sin(t) * k * 0.85, R * 0.5, tones[i % 2 ? 2 : 0], R * 0.44); }
+    for (let i = 0; i < n * 2; i++) { const t = noise(i + 20) * Math.PI * 2, k = Math.sqrt(noise(i + 900)) * R * 1.08; disk(X(u) + Math.cos(t) * k, Y(y) + Math.sin(t) * k * 0.85, 3 + 2.5 * noise(i + 50), tones[Math.floor(noise(i + 400) * tones.length)], 2.4 + 1.6 * noise(i + 70)); }
+  };
+  rect(X(4.42), Y(6.3), 6, 90, '#5d4a3c'); tree(4.45, 6.35, 0.95, ['#8a7a3f', '#6d6236', '#a4854a', '#5d6a3c']); tree(6.6, 6.6, 0.95, ['#2f8f5f', '#48ab74', '#256f50', '#6cc08c']); tree(13.6, 6.2, 1.3, ['#2f8f5f', '#48ab74', '#256f50', '#5f9a5a']);
+  // Depot: dark red hip roof, gold tower on a white pediment, lit windows in a grey wall over a tan platform.
+  poly('#8f98a8', [X(3.2), Y(5.2)], [X(15.8), Y(5.2)], [X(15.8), Y(3.8)], [X(4.2), Y(3.8)]); poly('#6b2f30', [X(2.6), Y(5.2)], [X(5.0), Y(5.9)], [X(14.6), Y(5.9)], [X(15.8), Y(5.35)], [X(15.8), Y(5.12)]); rect(X(3.2), Y(5.16), X(12.6), 9, '#3d3644');
+  poly('#c4793c', [X(8.28), Y(6.2)], [X(8.35), Y(7.3)], [X(8.5), Y(7.6)], [X(8.65), Y(7.3)], [X(8.72), Y(6.2)]); disk(X(8.05), Y(6.25), 20, '#a13a30', 30); disk(X(8.95), Y(6.25), 20, '#a13a30', 30); rect(X(8.36), Y(7.1), 17, 50, '#d99a4c'); poly('#dfe2e4', [X(7.55), Y(5.6)], [X(7.7), Y(5.95)], [X(8.5), Y(6.25)], [X(9.3), Y(5.95)], [X(9.45), Y(5.6)]); disk(X(8.5), Y(5.8), 11, '#aeb6be', 8);
+  for (const u of [4.62, 4.92, 5.22, 6.7, 7.0, 7.3, 7.68, 8.02, 8.4, 8.72, 9.05, 9.4, 9.75, 10.6, 10.95, 11.3, 12.2, 12.55, 12.9, 13.7, 14.05, 14.4]) for (const y of [5.05, 4.62]) rect(X(u), Y(y), 14, 22, '#ecd592');
+  poly('#d9c39c', [X(3.6), Y(3.8)], [X(15.8), Y(3.8)], [X(15.8), Y(0.3)], [X(3.6), Y(0.3)]); for (let i = 0; i < 26; i++) line(X(6.3 + (i * 1.7) % 9), Y(3.5 - (i * 0.37) % 3), X(7.1 + (i * 1.7) % 9), Y(3.5 - (i * 0.37) % 3), 2, '#b99f78');
+  // Yellow coach at the left, the open grey trolley with its riders, the step and the rails.
+  rect(0, Y(4.75), X(1.7), 14, '#7f8f8c'); rect(0, Y(4.55), X(1.7), 46, '#c9c98a'); for (let i = 0; i < 6; i++) rect(6 + i * 16, Y(4.45), 10, 18, '#5f7466'); rect(0, Y(3.8), X(1.6), 40, '#7b4c39');
+  poly('#aab4bd', [X(1.1), Y(4.75)], [X(1.6), Y(5.0)], [X(4.2), Y(5.0)], [X(4.85), Y(4.6)], [X(4.85), Y(4.48)], [X(1.1), Y(4.62)]); rect(X(1.45), Y(4.62), X(2.95), 60, '#39404b'); for (const u of [1.45, 2.05, 2.7, 3.4, 3.95, 4.3]) rect(X(u), Y(4.65), 5, 110, '#8b97a3');
+  poly('#8794a1', [X(1.35), Y(3.7)], [X(4.0), Y(3.7)], [X(4.0), Y(2.75)], [X(1.5), Y(2.8)]); for (let i = 0; i < 15; i++) rect(X(1.5 + i * 0.165), Y(3.65), 2, 48, '#6b7783'); rect(X(1.5), Y(2.8), X(2.9), 7, '#454b52');
+  for (const [u, y, col] of [[2.45, 4.1, '#c9b7a0'], [3.25, 4.2, '#eceae2'], [4.3, 4.05, '#c98f86']]) { rect(X(u) - 7, Y(y), 14, 26, col); disk(X(u), Y(y) - 7, 6, '#c9a184', 7); disk(X(u), Y(y) - 13, 10, col, 3); }
+  // Lawn, brick walk and the dark street.
+  poly('#1f7a4b', [0, Y(3.05)], [X(1.4), Y(3.0)], [X(3.5), Y(2.65)], [X(4.0), Y(2.2)], [X(3.0), Y(1.75)], [0, Y(0.75)]); tree(1.4, 1.7, 1.1, ['#1b6440', '#2a8f58', '#175236'], 70); poly('#b3622f', [0, Y(0.75)], [X(3.0), Y(1.75)], [X(4.4), Y(1.9)], [X(4.4), Y(0.35)], [0, Y(0.3)]); line(0, Y(0.77), X(3.0), Y(1.77), 4, '#dcd3b2'); for (let i = 0; i < 40; i++) rect(X((i * 0.77) % 4), Y(0.35 + ((i * 0.23) % 0.9)), 13, 4, i % 2 ? '#8d4a28' : '#cf8a4e');
+  // The green touring car, nose to the street, and the red one with a tan top.
+  poly('#24443f', [X(4.4), Y(3.35)], [X(6.4), Y(3.45)], [X(6.4), Y(2.0)], [X(5.2), Y(1.3)], [X(4.2), Y(1.6)]); rect(X(4.45), Y(3.45), 82, 62, '#cfd3c9'); rect(X(4.52), Y(3.38), 72, 50, '#5a6a70'); poly('#33504b', [X(3.7), Y(2.3)], [X(5.0), Y(2.45)], [X(5.0), Y(0.95)], [X(3.8), Y(0.95)]); for (let i = 0; i < 12; i++) rect(X(4.08), Y(2.15) + i * 6, 50, 2.4, '#9aa6a8');
+  for (const u of [3.75, 5.2]) disk(X(u), Y(1.95), 11, '#d6dadb'); for (const [u, y, rx, ry] of [[3.42, 1.15, 17, 44], [5.45, 1.1, 16, 42], [6.45, 2.0, 15, 26]]) { disk(X(u), Y(y), rx, '#20242a', ry); disk(X(u), Y(y), rx * 0.6, '#b9ad8e', ry * 0.72); line(X(u), Y(y) - ry * 0.7, X(u), Y(y) + ry * 0.7, 3, '#4c4638'); }
+  poly('#dcb58f', [X(8.6), Y(3.75)], [X(9.8), Y(4.7)], [X(11.4), Y(4.6)], [X(11.4), Y(3.6)]); poly('#5c2f30', [X(8.0), Y(3.05)], [X(9.0), Y(3.55)], [X(11.4), Y(3.55)], [X(11.4), Y(2.4)], [X(8.0), Y(2.4)]); for (const u of [8.1, 9.4, 10.9]) { disk(X(u), Y(2.35), 24, '#2a2a30', 28); disk(X(u), Y(2.35), 17, '#a9b2bf', 20); disk(X(u), Y(2.35), 5, '#2a2a30'); }
+  rect(0, Y(0.32), 948, 24, '#343a46'); for (let i = 0; i < 40; i++) rect((i * 71) % 940, Y(0.26) + (i % 3) * 5, 16, 1.6, '#566072');
+  // Leaves hanging over the left edge.
+  for (const [u, y, r] of [[0.9, 9.2, 1.0], [1.9, 9.0, 0.9], [0.8, 7.9, 0.9], [1.9, 7.4, 0.8], [0.7, 6.4, 0.8], [2.3, 5.8, 0.75], [1.2, 5.7, 0.7]]) tree(u, y, r, ['#2f9a63', '#55b985', '#277a52', '#a5844c'], 60);
 }
 
 /** Edge-Mar Dairy wall on North Locust (2172): the old street under dark elms, brick fronts and red awnings, the grey
@@ -227,4 +195,46 @@ export function dairyStreet(c, w, h) {
   // The pale stone wall that runs down from the park to the kerb.
   poly('#d5cfbf', [0, 130], [470, 136], [700, 160], [700, 168], [0, 168]);
   for (let i = 0; i < 90; i++) line((i * 71) % 640, 142 + ((i * 13) % 24), ((i * 71) % 640) + 12, 142 + ((i * 13) % 24), 1, '#b3ab99');
+}
+
+/** Milbank Mills street scene on the brick wall beside the plaza (5073, 5822): storm clouds over the white mill, a brown and
+ *  a yellow barn, white sheds, wagons in the yard and a green strip in front. Drawn 15.1 m wide by 5.9 m high. */
+export function milbank(c, w, h) {
+  const { rect, poly, disk, line, text } = tools(c, w, h, 1000, 390);
+  const day = c.createLinearGradient?.(0, 0, 0, 260);
+  if (day?.addColorStop) { day.addColorStop(0, '#5f7fae'); day.addColorStop(0.55, '#5b82c0'); day.addColorStop(1, '#a9bfd8'); }
+  c.fillStyle = day?.addColorStop ? day : '#5f82b8'; c.fillRect(0, 0, 1000, 390);
+  // Rolling banks of cloud: slate undersides with white crests.
+  for (const [y, k, dark, pale] of [[26, 0, '#5d6573', '#8b95a3'], [62, 1.7, '#4e5663', '#eef0f1'], [108, 3.1, '#6a7484', '#f3f4f3']])
+    for (let i = 0; i < 26; i++) {
+      const x = i * 42 - 20, r = 17 + 8 * Math.sin(i * 1.9 + k), t = y + 11 * Math.sin(i * 0.55 + k);
+      if (y > 100 && i > 5 && i < 19) continue;
+      disk(x, t, r * 1.9, pale, r * 0.72); disk(x + 8, t + 9, r * 1.8, dark, r * 0.6);
+    }
+  // Far trees and the brown house at the left end.
+  for (let i = 0; i < 34; i++) disk(i * 31, 236 + 7 * Math.sin(i * 2.3), 21, i % 2 ? '#4f6250' : '#5f7159', 17 + 6 * Math.sin(i));
+  rect(128, 178, 90, 82, '#8a5a47'); poly('#6b463b', [118, 180], [150, 142], [200, 142], [228, 180]); rect(196, 120, 14, 40, '#9a5a45');
+  for (const x of [142, 170, 196]) { rect(x, 192, 11, 20, '#39404a'); rect(x, 226, 11, 20, '#39404a'); }
+  rect(218, 196, 122, 66, '#b7b9b8'); poly('#6d5a4e', [212, 198], [240, 166], [330, 166], [346, 198]); rect(212, 246, 132, 5, '#8d8f90');
+  // The mill: long wing with the name, tall gabled tower, brick chimney.
+  rect(352, 160, 124, 116, '#d9dcda'); poly('#c4c8c8', [345, 162], [372, 126], [478, 126], [478, 162]); rect(428, 74, 12, 44, '#a55643');
+  poly('#eef0ee', [474, 276], [474, 122], [522, 82], [572, 122], [572, 276]); line(468, 126, 522, 80, 5, '#6b625c'); line(522, 80, 578, 126, 5, '#6b625c');
+  for (const x of [492, 516, 542]) rect(x, 134, 11, 28, '#5d6a78');
+  rect(420, 138, 13, 22, '#5d6a78'); text(362, 200, 21, 'MILBANK MILLS', '#4b5a72', 110); text(376, 218, 10, 'FLOUR   MEAL   FEED', '#6a7687', 84); line(362, 224, 468, 224, 2, '#8b95a0');
+  for (const x of [366, 396, 440]) rect(x, 240, 15, 36, '#59636d');
+  poly('#f2f2ee', [540, 290], [540, 232], [590, 196], [640, 232], [640, 290]); poly('#7b6a5b', [484, 234], [536, 194], [592, 194], [540, 236]); rect(484, 234, 57, 56, '#d4d8d7'); rect(500, 246, 16, 40, '#4d5862'); rect(580, 238, 15, 22, '#6a7682');
+  // Yellow barn with its white lean-to.
+  poly('#d9a441', [672, 300], [672, 200], [716, 158], [762, 200], [762, 300]); line(666, 204, 716, 156, 5, '#6f5638'); line(716, 156, 768, 204, 5, '#6f5638'); rect(694, 240, 48, 60, '#5a4632');
+  poly('#e9e7dc', [762, 300], [762, 200], [742, 172], [830, 172], [858, 206], [858, 300]); poly('#c9c6ba', [716, 157], [812, 157], [860, 206], [764, 206]); for (const x of [782, 812, 838]) disk(x, 288, 9, '#5f7a4b', 14);
+  // Yard: pale sand, a green verge and a cream drive.
+  rect(0, 276, 1000, 114, '#d8d3c4'); poly('#7fa287', [0, 306], [330, 322], [420, 352], [0, 366]); poly('#e8dfc4', [560, 300], [1000, 284], [1000, 390], [500, 390]); poly('#b9b7ae', [0, 366], [420, 352], [500, 390], [0, 390]);
+  // Teams and loaded wagons before the mill, shapes only.
+  for (const [x, y, s] of [[470, 330, 1], [560, 326, 0.9]]) {
+    rect(x, y - 26 * s, 66 * s, 18 * s, '#8d7a66'); disk(x + 34 * s, y - 28 * s, 32 * s, '#c9a27a', 11 * s);
+    for (const k of [12, 54]) { disk(x + k * s, y, 13 * s, '#4d463f'); disk(x + k * s, y, 9 * s, '#c5bfae'); }
+    for (const k of [-20, -44]) { disk(x + k * s, y - 20 * s, 14 * s, '#5b4c42', 8 * s); line(x + (k - 9) * s, y - 18 * s, x + (k - 10) * s, y + 9 * s, 3, '#4a3d35'); line(x + (k + 8) * s, y - 18 * s, x + (k + 9) * s, y + 9 * s, 3, '#4a3d35'); line(x + (k - 12) * s, y - 24 * s, x + (k - 20) * s, y - 38 * s, 5, '#5b4c42'); }
+  }
+  for (let x = 640; x < 1000; x += 13) rect(x, 318, 3, 32, '#70675a'); rect(640, 324, 360, 3, '#70675a'); rect(640, 340, 360, 3, '#70675a');
+  // Coarse brick joints show through the paint.
+  for (let y = 0; y < 390; y += 9) rect(0, y, 1000, 1, 'rgba(60,50,48,.13)');
 }

@@ -11,6 +11,7 @@ import { CombatAudio } from './combat-audio.js';
 import { WEAPONS } from './combat.js';
 import { BlastView } from './combat-blast-view.js';
 import { RELOAD_STEPS } from './combat-gun-motion.js';
+import { Recoil } from './combat-handling.js';
 import { CHARGE, listenerBlast } from './combat-blast.js';
 
 /** Particle kinds (the shader switches on these). */
@@ -27,26 +28,25 @@ const TRACER_GUNS = new Set(['rifle', 'compact', 'smg', 'sniper', 'hunting', 'pi
 const NO_FLOOR = -1e5;
 
 /**
- * Per weapon: flash size, smoke, casing, recoil (camera rad, gun-arm rad), bloom per shot (rad),
+ * Per weapon: flash size, smoke, casing, gun-arm recoil (rad; the view's is combat-handling.js),
  * shake, hole size, the action cycled after the shot (`pump`/`bolt`: seconds until the casing
  * flies), `dump` (no ejection: the empties come out at the reload) and the tracer's look.
  */
 export const GUN_FEEL = Object.freeze({
-  pistol: { flash: 0.26, flame: 0.22, smoke: 0.5, casing: 'pistol', kick: 0.03, yaw: 0.008, arm: 0.2, bloom: 0.012, shake: 0.5, hole: 0.1 },
-  shotgun: { flash: 0.44, flame: 0.46, smoke: 1, casing: 'shell', kick: 0.075, yaw: 0.014, arm: 0.26, bloom: 0, shake: 1, hole: 0.06, pump: 0.36 },
-  rifle: { flash: 0.34, flame: 0.36, smoke: 0.55, casing: 'rifle', kick: 0.013, yaw: 0.006, arm: 0.075, bloom: 0.0055, shake: 0.42, hole: 0.09 },
-  revolver: { flash: 0.34, flame: 0.32, smoke: 0.75, casing: 'magnum', kick: 0.052, yaw: 0.012, arm: 0.3, bloom: 0.018, shake: 0.75, hole: 0.11, dump: true, gap: true },
-  smg: { flash: 0.22, flame: 0.2, smoke: 0.4, casing: 'pistol', kick: 0.011, yaw: 0.009, arm: 0.07, bloom: 0.0065, shake: 0.3, hole: 0.1, tracer: [340, 5] },
-  compact: { flash: 0.46, flame: 0.5, smoke: 0.6, casing: 'rifle', kick: 0.015, yaw: 0.008, arm: 0.08, bloom: 0.007, shake: 0.5, hole: 0.09 },
-  rimfire: { flash: 0.12, flame: 0.08, smoke: 0.25, casing: 'rim', kick: 0.006, yaw: 0.003, arm: 0.04, bloom: 0.003, shake: 0.12, hole: 0.06, tracer: [330, 4] },
-  hunting: { flash: 0.4, flame: 0.42, smoke: 0.8, casing: 'long', kick: 0.06, yaw: 0.01, arm: 0.2, bloom: 0, shake: 0.9, hole: 0.1, bolt: 0.5, tracer: [800, 12] },
-  sniper: { flash: 0.42, flame: 0.3, smoke: 0.9, casing: 'long', kick: 0.055, yaw: 0.008, arm: 0.18, bloom: 0, shake: 0.95, hole: 0.11, bolt: 0.55, brake: true, tracer: [820, 14] },
-  doublebarrel: { flash: 0.48, flame: 0.5, smoke: 1.1, casing: 'shell', kick: 0.085, yaw: 0.016, arm: 0.3, bloom: 0.01, shake: 1.1, hole: 0.06, dump: true },
+  pistol: { flash: 0.26, flame: 0.22, smoke: 0.5, casing: 'pistol', arm: 0.2, shake: 0.5, hole: 0.1 },
+  shotgun: { flash: 0.44, flame: 0.46, smoke: 1, casing: 'shell', arm: 0.26, shake: 1, hole: 0.06, pump: 0.36 },
+  rifle: { flash: 0.34, flame: 0.36, smoke: 0.55, casing: 'rifle', arm: 0.075, shake: 0.42, hole: 0.09 },
+  revolver: { flash: 0.34, flame: 0.32, smoke: 0.75, casing: 'magnum', arm: 0.3, shake: 0.75, hole: 0.11, dump: true, gap: true },
+  smg: { flash: 0.22, flame: 0.2, smoke: 0.4, casing: 'pistol', arm: 0.07, shake: 0.3, hole: 0.1, tracer: [340, 5] },
+  compact: { flash: 0.46, flame: 0.5, smoke: 0.6, casing: 'rifle', arm: 0.08, shake: 0.5, hole: 0.09 },
+  rimfire: { flash: 0.12, flame: 0.08, smoke: 0.25, casing: 'rim', arm: 0.04, shake: 0.12, hole: 0.06, tracer: [330, 4] },
+  hunting: { flash: 0.4, flame: 0.42, smoke: 0.8, casing: 'long', arm: 0.2, shake: 0.9, hole: 0.1, bolt: 0.5, tracer: [800, 12] },
+  sniper: { flash: 0.42, flame: 0.3, smoke: 0.9, casing: 'long', arm: 0.18, shake: 0.95, hole: 0.11, bolt: 0.55, brake: true, tracer: [820, 14] },
+  doublebarrel: { flash: 0.48, flame: 0.5, smoke: 1.1, casing: 'shell', arm: 0.3, shake: 1.1, hole: 0.06, dump: true },
 });
 /** Tracer speed (m/s, slowed to be seen) and streak length (m) when GUN_FEEL gives none. */
 const TRACER = { pistol: [330, 5], shotgun: [380, 5], rifle: [720, 9], revolver: [340, 5], compact: [700, 9], doublebarrel: [380, 5] };
 const pelletsOf = (weapon) => (WEAPONS[weapon]?.pellets ?? 1) > 1;
-const BLOOM_MAX = 0.035;
 
 /** Casing shapes: radius, length (m), colour. */
 // Drawn about 1.6 times life size so spent brass still reads from the third-person camera.
@@ -454,13 +454,11 @@ export class CombatFx {
     this.audio = new CombatAudio(sound);
     this.pending = [];
     this.scheduled = [];
-    this.recoilOwed = 0;
-    this.recoilPitch = 0;
-    this.recoilYaw = 0;
+    this.recoil = new Recoil();
+    this.seenPitch = this.seenYaw = null; // the view as the last step left it: what moved since is the player's hand
     this.shake = 0;
     this.shakeAt = -Infinity;
     this.gunKick = 0;
-    this.bloom = 0;
     this.last = null;
     this.reload = { weapon: null, at: 0 };
     this.lastWeapon = null;
@@ -490,21 +488,17 @@ export class CombatFx {
     this.pending.push(shot);
     if (this.pending.length > 12) this.pending.shift();
     if (shot.local) {
-      // Aimed shots kick less than hip fire, as with a braced stance.
-      const brace = shot.aiming ? 0.8 : 1.15;
-      this.recoilPitch += feel.kick * brace * (0.85 + 0.3 * this.random());
-      this.recoilYaw += feel.yaw * (this.random() * 2 - 1) * brace;
+      this.recoil.shot(shot.weapon, WEAPONS[shot.weapon]?.rate, { aim: shot.aim ?? (shot.aiming ? 1 : 0), crouch: shot.crouch ?? 0, device: shot.device }, this.random);
       this.shake = Math.min(1.5, this.shake * Math.exp(-(shot.time - this.shakeAt) * 22) + feel.shake);
       this.shakeAt = shot.time;
       this.gunKick = Math.min(0.42, this.gunKick + feel.arm);
-      this.bloom = Math.min(BLOOM_MAX, this.bloom + feel.bloom);
       this.lastShot = { weapon: shot.weapon, time: shot.time };
       this.heat = Math.min(8, this.heat + (pelletsOf(shot.weapon) ? 1.6 : 1) * (0.6 + feel.smoke));
     }
   }
 
   /** Extra cone (radians) the current bloom adds to the drawn weapon's spread. */
-  spread() { return this.bloom; }
+  spread() { return this.recoil.bloom; }
 
   /** The empty click of a dry trigger. */
   dry() { this.audio.dry(); }
@@ -605,10 +599,11 @@ export class CombatFx {
       }
     }
     if (reloading && this.reload.weapon !== w) {
-      this.reload = { weapon: w, at: time, until: time + l.reload, dropped: false };
-      this.audio.reload(w, l.reload, WEAPONS[w]?.perRound ?? 0);
+      const from = l.reloadTotal > 0 ? 1 - l.reload / l.reloadTotal : 0, out = !!l.out?.[w]; // a reload broken off earlier carries on
+      this.reload = { weapon: w, at: time, until: time + l.reload, dropped: out };
+      this.audio.reload(w, l.reloadTotal || l.reload, WEAPONS[w]?.perRound ?? 0, from);
       // A revolver's empties are punched out of the cylinder, a double's thrown by its extractors.
-      if (GUN_FEEL[w]?.dump && held?.weapon === w) {
+      if (GUN_FEEL[w]?.dump && !out && held?.weapon === w) {
         const spent = Math.max(0, (WEAPONS[w]?.clip ?? 0) - (l.clip?.[w] ?? 0));
         held.mesh.getMatrixAt(held.index, _m);
         const at = heldPoint(w, 'port', new THREE.Vector3()).applyMatrix4(_m);
@@ -624,22 +619,15 @@ export class CombatFx {
 
   stepRecoil(dt, cam, camera, time, reducedMotion) {
     if (cam && Number.isFinite(cam.pitch)) {
-      // The kick lands over a couple of frames, then about two thirds of it eases back.
-      const kick = this.recoilPitch * Math.min(1, dt * 40);
-      const turn = this.recoilYaw * Math.min(1, dt * 40);
-      this.recoilPitch -= kick;
-      this.recoilYaw -= turn;
-      cam.pitch = Math.max(-0.9, Math.min(1.35, cam.pitch - kick));
-      if (Number.isFinite(cam.yaw)) cam.yaw += turn;
-      this.recoilOwed += kick * 0.68;
-      const back = this.recoilOwed * (1 - Math.exp(-dt * 7.5));
-      this.recoilOwed -= back;
-      cam.pitch = Math.max(-0.9, Math.min(1.35, cam.pitch + back));
-    }
+      const known = this.seenPitch != null && dt > 0, turned = known && Number.isFinite(cam.yaw) ? cam.yaw - this.seenYaw : 0;
+      const [pitch, yaw] = this.recoil.step(dt, known ? cam.pitch - this.seenPitch : 0, Math.abs(turned) < 3 ? turned : 0);
+      cam.pitch = Math.max(-0.9, Math.min(1.35, cam.pitch + pitch));
+      if (Number.isFinite(cam.yaw)) cam.yaw += yaw;
+      this.seenPitch = cam.pitch;
+      this.seenYaw = cam.yaw ?? 0;
+    } else this.recoil.step(dt);
     this.gunKick *= Math.exp(-dt * 13);
     if (this.gunKick < 1e-4) this.gunKick = 0;
-    this.bloom *= Math.exp(-dt * 3.2);
-    if (this.bloom < 1e-5) this.bloom = 0;
     const age = time - this.shakeAt;
     if (camera && !reducedMotion && age >= 0 && age < 0.3 && this.shake > 0) {
       const amp = this.shake * Math.exp(-age * 22);
@@ -1187,19 +1175,19 @@ export class CombatFx {
   }
 
   /** A melee blow landing (flesh, or the surface it struck) and the swing's sound. */
-  blow(weapon, point, hit, time) {
+  blow(weapon, point, hit, time, heavy = false) {
     const listen = this.listener;
     const d = Array.isArray(point) ? Math.hypot(point[0] - listen[0], point[1] - listen[1], point[2] - listen[2]) : 0;
-    this.audio.effect('whoosh', 0, weapon === 'bat' ? 0.55 : 0.4);
+    this.audio.effect('whoosh', 0, weapon === 'bat' || heavy ? 0.55 : 0.4);
     if (!hit) return;
-    this.audio.effect(weapon === 'knife' ? 'impact-flesh' : weapon === 'crowbar' ? 'clang' : 'thud', d, weapon === 'knife' ? 0.45 : 0.6);
+    this.audio.effect(weapon === 'knife' ? 'impact-flesh' : weapon === 'crowbar' ? 'clang' : 'thud', d, (weapon === 'knife' ? 0.45 : 0.6) * (heavy ? 1.4 : 1));
     const t = Number.isFinite(time) ? time : this.lastTime;
-    const force = weapon === 'bat' || weapon === 'crowbar' ? 0.55 : weapon === 'knife' ? 0.3 : 0.38;
+    const force = (weapon === 'bat' || weapon === 'crowbar' ? 0.55 : weapon === 'knife' ? 0.3 : 0.38) * (heavy ? 1.7 : 1);
     this.shake = Math.min(1.5, this.shake * Math.exp(-(t - this.shakeAt) * 22) + force);
     this.shakeAt = t;
     if (Array.isArray(point) && (weapon === 'bat' || weapon === 'crowbar' || weapon === 'fist')) {
       const P = this.particles, rnd = this.random;
-      for (let i = 0; i < (weapon === 'fist' ? 2 : 4); i++) {
+      for (let i = 0; i < (weapon === 'fist' ? 2 : 4) * (heavy ? 2 : 1); i++) {
         P.emit(FX.PUFF, point[0], point[1], point[2], (rnd() - 0.5) * 1.4, 0.4 + rnd() * 0.8, (rnd() - 0.5) * 1.4,
           t, 0.25 + rnd() * 0.2, 0.04, 0.18, -0.2, 3, 0.72, 0.7, 0.68, 0.28, rnd());
       }

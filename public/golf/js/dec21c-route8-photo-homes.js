@@ -346,6 +346,11 @@ picture(5408, 'Sunset Avenue', [-1090.74, 1666.41], [
 
 P = lot(311.8, 1687.19, 1.5702, 240.15, 24, [310.3, 1684.6]);
 Q = lot(305.53, 1677.53, -.0019, 240.68, 30, [303.5, 1676]);
+// The screen beside the brick building behind: flat brown boards laid level between black posts, about two metres a bay, on its three open sides.
+const screen = [[[316.4, 1677.1], [327, 1677.1]], [[327, 1677.1], [326.15, 1671.2]], [[326.15, 1671.2], [316.4, 1671.3]]];
+const panels = ([a, b]) => { const f = wall(a, b), g = group({ near: true, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }), n = Math.max(1, Math.round(f.L / 1.98)), s = f.L / n, black = '#26272a';
+  for (let i = 0; i < n; i++) { g.quad(f, i * s, .06, s, 1.8, .1, '#5f4a39', 'PLAIN'); for (let k = 1; k < 9; k++) g.quad(f, i * s, .06 + k * .2, s, .014, .105, '#4a392c'); g.quad(f, i * s, 1.84, s, .05, .11, black, 'METAL'); }
+  for (let i = 0; i <= n; i++) g.box(f, i * s - .05, -.1, .1, 2.08, .14, .1, black, 'METAL'); return g.data(); };
 picture(5409, 'Elm Street', [339.81, 1690.28], [
   // Narrow two-storey red brick front: three tall dark upper windows over a white stone sill, corbelled brick bands, black
   // shopfront frames with transoms, a white dog-and-shop badge on the door and white-painted corner bases.
@@ -359,8 +364,8 @@ picture(5409, 'Elm Street', [339.81, 1690.28], [
   // Behind it a plain flat-topped red brick building with a dark coping line, a boarded opening (5852), a vine up its north-east corner and a screen of brown composite
   // boards on black posts in front.
   [153006745, {
-    kind: 'commercial', parts: [Q(-10.5, 10.5, -6.2, 6.2, 6.1, 6.1, 'flat', 'u')], style: brick('#8a4a3d', '#8d8b87', '#6d3a31'), fit: { ...inside(base(.1)), ...shop, streetDetails: [side(Q, 'left', -10.52, -6.2, 6.2, (g, f) => { g.quad(f, 0, 5.1, 12.4, .12, .03, '#74392f', 'BRICK'); for (const [u, y, w, h] of [[10.2, 0, 1.5, 2], [9.8, 1.8, 2.2, 1.6], [10.1, 3.2, 1.9, 1.5], [10.5, 4.5, 1.2, .9]]) g.box(f, u, y, w, h, .3, .3, '#5f7d3c', 'LEAF'); g.quad(f, 5.3, .35, 2.8, 2.85, .05, '#c49f69', 'WOOD').quad(f, 6.68, .35, .03, 2.85, .06, '#8f7145').quad(f, 5.3, 2.3, 2.8, .03, .06, '#8f7145'); })] }, maxDistance: 48,
-    add: [...[[[316.4, 1677.1], [327, 1677.1]], [[327, 1677.1], [326.15, 1671.2]], [[326.15, 1671.2], [316.4, 1671.3]]].map(p => fence(p, 1.95, '#5f4a39'))],
+    kind: 'commercial', parts: [Q(-10.5, 10.5, -6.2, 6.2, 6.1, 6.1, 'flat', 'u')], style: brick('#8a4a3d', '#8d8b87', '#6d3a31'), fit: { ...inside(base(.1)), ...shop, streetDetails: [side(Q, 'left', -10.52, -6.2, 6.2, (g, f) => { g.quad(f, 0, 5.1, 12.4, .12, .03, '#74392f', 'BRICK'); for (const [u, y, w, h] of [[10.2, 0, 1.5, 2], [9.8, 1.8, 2.2, 1.6], [10.1, 3.2, 1.9, 1.5], [10.5, 4.5, 1.2, .9]]) g.box(f, u, y, w, h, .3, .3, '#5f7d3c', 'LEAF'); g.quad(f, 5.3, .35, 2.8, 2.85, .05, '#c49f69', 'WOOD').quad(f, 6.68, .35, .03, 2.85, .06, '#8f7145').quad(f, 5.3, 2.3, 2.8, .03, .06, '#8f7145'); }), ...screen.map(panels), panels([[327.3, 1683.5], [327.3, 1682.2]])] }, maxDistance: 48,
+    add: screen.map(p => fence(p, 1.85, '#5f4a39', 'panel')),
   }, 4554],
 ]);
 
@@ -545,15 +550,18 @@ picture(5424, 'North Washington Street', [150.13, 1407.32], [
       ...[[-7.19, 6.48], [-13.42, 4.82, { openDepth: 6 }], [-17.62, 2.84]].map(([u, w, open]) => ({ ...overhead((15.8 - u) / 35.4, w, 3.2, 'back', '#f3efe2', open), wallAt: P.world(u, -23.6) }))],
     planting: [...[.525, .576, .655, .78, .842, .904, .977].map((u, i) => bush(u, 1.4, i % 2 ? .75 : .95, i % 2 ? '#7a5c4c' : '#4f6b33', 1.5)), ...[.616, .712, .746, .873, .944].map(u => bush(u, 1, .6, '#8b9a5a', 2.2))],
   }, 1108],
-  // Long low office in warm red brick with a flat parapet: a white ribbed canopy runs round it over the tall dark windows, a
-  // glass entry between brick piers faces the street.
+  // Municipal utilities office in warm red brick with a flat parapet: a white ribbed canopy runs round it, a glass entry beside a brick pier,
+  // a window over stone and a long stone wall with the name face the street; grey stone strips hold the paired windows of the north side.
   [505429226, {
     kind: 'commercial', from: 'house', parts: [Q(-23.3, 23.2, -13.6, 13.5, 4.6, 4.6, 'flat', 'u')], style: brick('#a9614c', '#bdbab1', '#e8e6df'), maxDistance: 60,
-    fit: { ...inside(base(.12)), ...shop, streetDetails: [side(Q, 'left', -23.34, -13.6, 13.5, (g, f) => { const w = '#e9e8e2'; g.box(f, -1, 3.72, f.L + 1, .3, 1.1, 1.1, w, 'METAL', { bottom: true }); g.quad(f, 0, 5.12, f.L, .2, .05, '#cfc8bb'); for (const u of [5.3, 11.6]) g.box(f, u, 0, 1.25, 3.72, 1, 1, '#a9614c', 'BRICK'); g.quad(f, 2.8, .1, 2.5, 1.5, .03, '#7f6a5c', 'STONE'); g.box(f, .05, 0, .1, 3.7, 1, .1, w); }),
+    fit: { ...inside(base(.12)), ...shop, streetDetails: [side(Q, 'left', -23.34, -13.6, 13.5, (g, f) => { const w = '#e9e8e2'; g.box(f, -1, 3.72, f.L + .3, .3, 1.1, 1.1, w, 'METAL', { bottom: true }); g.quad(f, 0, 5.12, f.L, .2, .05, '#cfc8bb'); g.box(f, 5.3, 0, 1.25, 3.72, 1, 1, '#a9614c', 'BRICK'); g.quad(f, 2.8, .1, 2.5, 1.5, .03, '#7f6a5c', 'STONE'); for (const u of [.05, 5, 11.4]) g.box(f, u, 0, .1, 3.7, 1, .1, w);
+      g.quad(f, 12.5, 0, 3.1, 1.45, .03, '#77695f', 'STONE'); g.box(f, 15.6, 0, 7.9, 3.72, .3, .3, '#8b7868', 'STONE'); g.quad(f, 22.4, .9, .8, .95, .32, w); g.quad(f, 22.48, .98, .64, .79, .34, '#2c3338', 'GLASS');
+      g.label(f, 18.1, 3, 2.9, .34, .32, 'CHILLICOTHE', '#eceae4'); g.label(f, 18.1, 2.52, 1.4, .56, .32, 'CMU', '#a8483f'); g.label(f, 18.1, 2.06, 3.3, .26, .32, 'MUNICIPAL UTILITIES', '#eceae4'); }),
+      front(Q, -23.3, 23.2, 13.54, (g, f) => { g.quad(f, 0, 5.12, f.L, .2, .05, '#cfc8bb'); for (let u = 4.3; u < 44; u += 5.2) { g.quad(f, u, 0, 2.3, 5.12, .03, '#75706c', 'STONE'); g.quad(f, u + .04, 1.72, 2.22, 1.62, .05, '#e9e8e2'); for (const a of [.12, 1.16]) g.quad(f, u + a, 1.8, .94, 1.46, .07, '#3a4449', 'GLASS'); g.quad(f, u + .04, 2.34, 2.22, .07, .08, '#e9e8e2'); } }),
       { ...front(Q, 23.2, -23.3, -13.62, (g, f) => { g.box(f, 0, 3.72, f.L, .3, 1.1, 1.1, '#e9e8e2', 'METAL', { bottom: true }); g.quad(f, 0, 5.12, f.L, .2, .05, '#cfc8bb'); for (const u of [6, 19, 32, 44.5]) g.box(f, u, 0, .1, 3.7, .12, .1, '#e9e8e2'); }) }] },
-    add: [glass('left', .149, 2.3, 1.7, 1.9, '#d9d4c8', [2, 1]), glass('left', .347, 5, .1, 3.4, '#dcdbd6', [4, 2]), ...[.59, .745, .893].map(v => glass('left', v, 2.3, 1.7, 1.9, '#d9d4c8', [2, 1])), glass('back', .916, 2.3, 1.7, 2, '#d9d4c8', [2, 1]), ...[.766, .692, .613, .535, .456, .37, .284, .198, .112].map(u => framed(sash(u, .95, null, 1.7, 1.5, 'back'), '#d9d4c8'))],
+    add: [glass('left', .149, 2.3, 1.7, 1.9, '#d9d4c8', [2, 1]), glass('left', .282, 2.1, .1, 3.4, '#4a4f52', [2, 2]), glass('left', .518, 3, 1.5, 1.85, '#d9d4c8', [3, 2]), glass('back', .916, 2.3, 1.7, 2, '#d9d4c8', [2, 1]), ...[.766, .692, .613, .535, .456, .37, .284, .198, .112].map(u => framed(sash(u, .95, null, 1.7, 1.5, 'back'), '#d9d4c8'))],
     planting: [bush(.074, 2, 1.1, '#9fc04a', 1, 'left'), bush(.125, 1.4, 1, '#a9c956', 1.1, 'left')],
-  }],
+  }, 6217],
 ]);
 
 // ================================================= The south works: warehouses and the mill on Mitchell Avenue

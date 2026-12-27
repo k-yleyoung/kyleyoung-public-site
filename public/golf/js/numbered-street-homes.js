@@ -74,7 +74,7 @@ export function numberedStreetHomes(block) {
   // along Third. The doorway faces west on both houses.
   block('3rd Street',[436.94,2152.53],[
     [846816451,[2124,2129,2130],{
-      front:west,style:{...cottage('#eeeae2','#ada38e'),form:'two-storey',storeys:2,roof:'hip',
+      front:west,style:{...cottage('#eeeae2','#867f77'),form:'two-storey',storeys:2,roof:'hip',
         wall2:{where:'upper',material:'siding',colour:'#ae9b84'}},
       fit:{...raised(240.37),parts:roof([454.83,2133.74],15.17,8.97,1.573,239.652,6.96,9.46,'hip')},
       add:[sash(.185,1.1,null,.64,1.62),door(.51,'#654f3e',.39),lamp(.602),sash(.814,1.03,null,.61,1.64),
@@ -107,7 +107,7 @@ export function numberedStreetHomes(block) {
         bush(.555,2.29,1.99,'#65733d',3.05),bush(.813,1.95,1.73,'#647736',3.13)],
     }],
     [486260990,[2126,2127,2132],{
-      style:cottage('#cbbfa5','#a26f57'),fit:{...raised(239.66),parts:roof([465.35,2170.23],18.8,6.81,.024,238.913,3.92,5.77)},
+      style:cottage('#cbbfa5','#887064'),fit:{...raised(239.66),parts:roof([465.35,2170.23],18.8,6.81,.024,238.913,3.92,5.77)},
       add:[sash(.137,.91),sash(.284,.93),door(.546,white),lamp(.45),sash(.774,1.81),drain(.855),
         porch(.026,.618,2.2,'gable',3,{roofRise:1.37,roofTieIn:1.82,gableColour:'#cfc5ac',gableMaterial:'siding',
           postBase:masonry('#a45742',.76,.44),postWidth:.146,screen:[.021,.676]}),
@@ -124,7 +124,7 @@ export function numberedStreetHomes(block) {
   ]);
   block('3rd Street',[385.97,2149.3],[
     [41584879,[2131,2139,2141,2142],{
-      style:cottage('#eaeae1','#b5ad9d'),fit:raised(240.11,'#515049','metal'),
+      style:cottage('#eaeae1','#878075'),fit:raised(240.11,'#515049','metal'),
       add:[sash(.168,.83),door(.445,'#373536',.32),lamp(.526),sash(.764,2.11),drain(.978),
         porch(.282,.57,1.47,'none',0,{deckColour:'#86614c',colour:'#86614c'}),sash(.713,.97,null,.77,1.13,'right')],
     }],
@@ -211,7 +211,7 @@ export function numberedStreetHomes(block) {
   // service door to the street. Its short return has a recessed entrance.
   block('2nd Street',[-202.95,2246.99],[
     [215055416,[1191,1193,1195],{
-      style:{...cottage('#aa3736','#dad8cc'),wall:'metal',roofMaterial:'metal'},
+      style:{...cottage('#d64b48','#dad8cc'),wall:'metal',roofMaterial:'metal'},
       fit:{blankFaces:['left']},
       add:[sash(.103,1.3,null,.97,.89),door(.504,'#e5e2d4',.87),lamp(.549),drain(.013),drain(.975),
         sash(.169,1.4,coal,1.01,.96,'right'),sash(.58,1.32,coal,.99,.96,'right'),door(.787,white,.41,'right'),
@@ -252,13 +252,14 @@ export function numberedStreetHomes(block) {
       planting:[...row([.089,.198,.308,.429,.552,.672,.791,.904],.93,.54,'#655738',.8)], fit: { parts: sections(1.5622, 232.42, [-65.67, 2229.72, 16.8, 6.7, 3.3, 4.95, 'hip'], [-61.04, 2226.88, 7.5, 12.3, 3.1, 5.05, 'gable', 'd'], [-69.46, 2225.15, 9.7, 3.3, 2.7, 3.5, 'shed', 'w', { eaves: [2.7, 3.5] }]) },
     }],
     [1067175828,[1277],{
-      style:cottage('#c9b196','#ac7d56'),fit:{blankFaces:['front','right','back']},
+      style:cottage('#c9b196','#ae8e74'),fit:{blankFaces:['front','right','back']},
       add:[{...garage(.341,4.9,'#ecebe4'),face:'left'},{...garage(.79,2.6,'#ecebe4'),face:'left'},drain(.037)],
+      driveway:drive([[-89.4, 2235.2],[-87.6, 2235],[-86.04, 2234.7]],[11.6,11,9],'concrete'),
     }],
   ]);
   block('2nd Street',[-36.7,2244.4],[
     [542254205,[1271,1310,1311],{
-      style:cottage('#eeebde','#b19674'),fit:raised(234.32,'#9b8f7b','stone'),
+      style:cottage('#eeebde','#897c6c'),fit:raised(234.32,'#9b8f7b','stone'),
       add:[sash(.086,.98),picture(.251,2.56),door(.364,'#d3bf9f',.81),lamp(.391),garage(.449,2.99,'#ebe4d2'),
         garage(.568,2.96,'#ebe4d2'),door(.649,'#d3bf9f',.82),lamp(.62),picture(.758,2.71),sash(.929,.99),
         drain(.012),drain(.986),sash(.162,.81,null,.92,1.1,'left'),sash(.623,.84,null,.96,1.12,'left')],
@@ -267,7 +268,7 @@ export function numberedStreetHomes(block) {
         ...row([.275,.328,.691,.753],1.39,.92,'#803f3e'),bush(.942,1.68,1.22,'#4e682d')],
     }],
     [1032404628,[1272,1312,1313],{
-      style:cottage('#ddd7c9','#998369'),fit:raised(236.27,'#969386','block'),
+      style:cottage('#ddd7c9','#89837b'),fit:raised(236.27,'#969386','block'),
       add:[{...garage(.219,2.81,'#77716a'),h:1.82},sash(.166,.87,null,1.08,.92),sash(.4,.96),sash(.549,.72),sash(.601,.72),sash(.651,.72),sash(.792,.92),
         porch(.502,.7,.67,'gable',0,{roofOnly:true,gableSiding:true,roofRise:.87,apron:.33}),drain(.062),drain(.937),
         door(.217,'#50443a',.62,'right'),lamp(.309,'right'),porch(.023,.602,1.79,'shed',3,

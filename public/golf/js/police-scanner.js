@@ -93,6 +93,7 @@ const LINES = Object.freeze({
   heliLost: ['Air 1: lost the vehicle under cover.', 'Air 1: no visual, holding over {street}.'],
   shots: ['{unit}: shots fired! Shots fired!', '{unit}: taking fire, {street}!'],
   weaponsFree: ['Dispatch: suspect is armed and dangerous. Use of force authorized.'],
+  officerHurt: ['{unit}: officer hit, we are pulling back at {place}. Send me another car!', '{unit}: officer hurt, falling back. I need help at {place}!'],
   officerDown: ['{unit}: officer down! Officer down, {place}!', 'Dispatch: officer down, all available units to {place}.'],
   escalate4: ['Dispatch: requesting highway patrol assistance.', 'Dispatch: highway patrol is joining the pursuit.'],
   escalate5: ['Dispatch: tactical team is rolling.', 'Dispatch: tactical units en route, all units hold a perimeter.'],
@@ -133,7 +134,7 @@ const FOLLOW = Object.freeze({
 });
 
 /** Lower is more urgent. */
-const PRIORITY = Object.freeze({ officerDown: 0, shots: 0, wasted: 0, busted: 0, weaponsFree: 1, call: 1, radioed: 1, alarm: 1,
+const PRIORITY = Object.freeze({ officerDown: 0, officerHurt: 0, shots: 0, wasted: 0, busted: 0, weaponsFree: 1, call: 1, radioed: 1, alarm: 1,
   callUrgent: 1, callCar: 1, radioedCar: 1, bolo: 1, describe: 2, pursuit: 2, stopped: 2, footPursuit: 2, pitDone: 2, spiked: 2, escalate4: 2, escalate5: 2, roadblock: 2, heli: 2, discovery: 2,
   ramCop: 2, callRoutine: 2, callTake: 2, lost: 3, lostAlley: 3, lostLot: 3, regained: 3, pit: 3, ram: 3, block: 3, box: 3, spikes: 3,
   heliLost: 3, reckless: 3, cleared: 3, update: 3, callOnScene: 3, callClear: 3, tow: 3, search: 4, respond: 4, onFoot: 4 });

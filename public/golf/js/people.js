@@ -18,7 +18,7 @@ import { advanceGait, ANKLE_Y, gaitState, HIP_X, HIP_Y, SEATING, SHIN, softMin, 
 import { skatePose } from './rink-stride.js';
 import { advanceMotion, applyMotion, motionState } from './human-motion.js';
 import { PoliceUniform, UNIFORM_CAP, UNIFORM_SHIRT, UNIFORM_TROUSERS, uniformColour } from './npc-uniform.js';
-import { bodyPose } from './human-body.js';
+import { bodyPose, crouchPose } from './human-body.js';
 import { hurtPose } from './gore-pose.js';
 import { UPPER_ARM, headGeometry, hairGeometry, cutGeometry, torsoGeometry, cigarette,
   upperArmGeometry, forearmGeometry, shoppingBag, thighGeometry, shinGeometry, shoeGeometry } from './person-shapes.js';
@@ -46,6 +46,7 @@ const SOCKS = new THREE.Color(0xe4e2dc);
 const UPRIGHT = new Set(['idle', 'walk', 'chat', 'browse', 'watch-traffic']);
 const TAU = Math.PI * 2;
 
+const LOOSE = Object.freeze({ reloadProgress: 0, gun: null }); // a weapon at rest (partPose)
 const ARMORY_MODELS = [...Object.keys(ARMORY_STYLES), ...ARMORY_PART_KEYS]; // guns, then their moving parts (slides, bolts, magazines)
 const NO_PARTS = [];
 const BODY_ATTRS = ['aBody', 'aCloth'];
@@ -147,7 +148,7 @@ function pick(list, idx) { return list[((Number.isInteger(idx) ? idx : 0) % list
 function pose(p, anim, t, look, carrying = false) {
   p.bodyY = 0; p.bodyRx = 0; p.torsoRx = 0; p.torsoRy = 0; p.headRx = 0; p.headRy = 0;
   p.roll = p.headRoll = 0; p.plant = null; p.phone = false;
-  p.bodyRy = p.twistL = p.twistR = 0; // the pelvis's own turn and the upper arms' roll (golfer.js)
+  p.bodyRy = p.twistL = p.twistR = 0; p.shift = p.legTwist = p.ankle = null; // the pelvis's own turn and the upper arms' roll (golfer.js)
   p.armL[0] = 0.02; p.armL[1] = -0.08; p.armR[0] = 0.02; p.armR[1] = 0.08; p.elbowL = 0.12; p.elbowR = 0.12;
   p.legL[0] = 0; p.legL[1] = -0.02; p.legR[0] = 0; p.legR[1] = 0.02; p.kneeL = 0.03; p.kneeR = 0.03;
   switch (anim) {
@@ -891,21 +892,28 @@ export class People {
         }
       }
     }
-    if (anim === 'down' && s.id != null && !s.staticPose) {
+    let lent = null; // a fallen body, on `s` for this pose only: callers keep and reuse theirs
+    if (anim === 'down' && s.id != null && !s.staticPose && !s.body) {
       let fall = this.falls.get(s.id);
       if (!fall || this.clock < fall.seen) {
-        fall = startFall(s, this.clock, heading);
+        // Near enough to see it, a body that meets the ground (tumble.js); farther off a formula.
+        fall = distance < 30 ? { seen: 0, body: { knocked: false } } : startFall(s, this.clock, heading);
         this.falls.set(s.id, fall);
       }
-      heading = fallPose(p, fall, s, this.clock, heading, k);
-    } else {
+      if (fall.body) { fall.seen = this.clock; s.body = lent = Object.assign(fall.body, { x, y, z }); }
+      else heading = fallPose(p, fall, s, this.clock, heading, k);
+    } else if (anim !== 'down') {
       this.falls.delete(s.id);
       if (anim === 'stagger') staggerPose(p, s.stagger ?? .25, s.id, s, heading);
       if (s.punch >= 0 && s.punch < 1) punchPose(p, s.punch, s.leftHand, s.blow);
       s.ringPose?.(p);
     }
     // A simulated avatar's whole-body state (jumps, landings, rolls, knockdowns) from human-body.js.
-    if (s.body && !s.staticPose) heading = bodyPose(p, s, heading, articulated);
+    if (s.body && !s.staticPose) {
+      heading = bodyPose(p, s, heading, articulated, k);
+      if (p.shift) { x += p.shift[0]; z += p.shift[1]; } // a body on the ground lies beside the spot it will stand on (tumble.js)
+      if (lent) s.body = undefined;
+    } else if (s.crouch > 0) crouchPose(p, s.crouch, articulated); // another player, low on their knees (roam-net.js)
     if (s.hurt && !s.staticPose) hurtPose(p, s.hurt, anim, t); // a hand to the wound, a limp (gore-pose.js)
 
     const build = Math.abs(look?.[2] | 0) % 3;
@@ -923,7 +931,7 @@ export class People {
     const armed = !s.board && Object.hasOwn(ARMORY_STYLES, s.weapon) && anim !== 'swim' && anim !== 'down' && anim !== 'sit' && anim !== 'passenger';
     const inFist = armed && ARMORY_STYLES[s.weapon].grip === 'hand'; // melee weapons and grenades ride in the right fist
     const reload = s.reloadProgress > 0 && s.reloadProgress < 1 ? 0.56 * Math.sin(Math.PI * s.reloadProgress) : 0;
-    const propPitch = Math.PI / 2 + pitch - p.torsoRx - reload;
+    const propPitch = Math.PI / 2 + pitch - p.torsoRx - (s.body?.slide ? p.bodyRx : 0) - reload;
     if (armed && !inFist) {
       // A short lowering of both hands gives the in-game reload timer a readable silhouette;
       // while walking or running un-aimed, relax into a natural low-ready stride cant.
@@ -963,6 +971,7 @@ export class People {
       const leg = side ? p.legR : p.legL;
       const j = i * 2 + side;
       this.#joint(this._upper, frame, side ? HIP_X : -HIP_X, HIP_Y, 0, leg[0], 0, leg[1], articulated ? 'ZXY' : 'XYZ');
+      if (p.legTwist) this._upper.multiply(this._tmp.makeRotationY(p.legTwist[side]));
       P.thigh.setMatrixAt(j, body ? this.#limb(this._upper, body.leg) : this._upper);
       this.#joint(this._lower, this._upper, 0, -THIGH, 0, -(side ? p.kneeR : p.kneeL), 0, 0);
       P.shin.setMatrixAt(j, body ? this.#limb(this._lower, body.shin) : this._lower);
@@ -974,6 +983,7 @@ export class People {
         if (articulated && !sk && !dancing) this._upper.multiply(this._tmp.makeRotationY(p.feet[side].shoeYaw || 0));
         this._upper.multiply(this._tmp.makeRotationX(articulated ? p.feet[side].shoePitch : p.plant[side]));
       }
+      if (p.legTwist) this._upper.multiply(this._tmp.makeRotationX(p.ankle[side]));
       if (body?.female) this._upper.multiply(this._scale.makeScale(.92, 1, .93)); // smaller feet
       P.shoe.setMatrixAt(j, this._upper);
       if (distance < 12 && (articulated || PLANTED.has(anim)))
@@ -1244,6 +1254,22 @@ export class People {
   /** this._ratio = a / b per channel (linear), for regions drawn in another colour. */
   #ratio(a, b) {
     this._ratio.setRGB(a.r / Math.max(b.r, .004), a.g / Math.max(b.g, .004), a.b / Math.max(b.b, .004));
+  }
+
+  /** A weapon nobody holds, drawn with the held ones: lying at (x, y, z), turned about the vertical, rolled onto its side. */
+  looseWeapon(id, x, y, z, turn = 0, roll = Math.PI / 2) {
+    const mesh = this.parts[id];
+    if (!mesh || !Object.hasOwn(this.n, id) || this.n[id] >= mesh.instanceMatrix.count) return;
+    (this._looseTurn ??= new THREE.Euler()).set(Math.PI / 2, turn, roll, 'YXZ');
+    this._q.setFromEuler(this._looseTurn);
+    mesh.setColorAt(this.n[id], this._c.setRGB(1, 1, 1));
+    mesh.setMatrixAt(this.n[id]++, this._tmp.compose(this._p.set(x, y, z), this._q, this._s.set(1, 1, 1)));
+    for (const part of ARMORY_PARTS[id] ?? NO_PARTS) {
+      const offset = partPose(part, LOOSE, this._tmp2);
+      if (!offset) continue;
+      this.parts[part.key].setColorAt(this.n[part.key], this._c.setRGB(1, 1, 1));
+      this.parts[part.key].setMatrixAt(this.n[part.key]++, this._lower.multiplyMatrices(this._tmp, offset));
+    }
   }
 
   /** Finish the frame: set instance counts and flag the buffers for upload. */

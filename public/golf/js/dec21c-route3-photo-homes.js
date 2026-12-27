@@ -921,7 +921,7 @@ picture(4926, 'Polk Street', [-1431.18, 1384.08], [
   // Cream vinyl ranch, brown shingles: two-window street gable whose garage door
   // faces the drive, dark red door in the corner, wine-brown shutters.
   [73257533, {
-    style: siding('#ebe7dc', '#93837b', trim), fit: base(.3), driveway: P.drive(4, 6, 6),
+    style: siding('#ebe7dc', '#645953', trim), fit: base(.3), driveway: P.drive(4, 6, 6),
     add: [shut(sash(.15, 1, null, 1, 1.05), '#77564f'), shut(sash(.36, 1, null, 1, 1.05), '#77564f'), overhead(.2, 4.9, 2.1, 'right'), man(.555, 'front', '#5a2f30'), shut(sash(.725, 1.05, null, 1.05, 1.05), '#77564f'), shut(sash(.9, 1.05, null, 1.05, 1.05), '#77564f'), stoop(.51, .6, 1.2), drain(.985)],
     planting: [bush(.02, 1.1, .7, '#4c6630', 1.3), bush(.17, 2.4, .8, '#7f9a5c', .7), bush(.38, 2.2, .8, '#7f9a5c', .7), bush(.47, 1, .7, '#4c6630', 1.4), bush(.68, 1.3, .8, '#54703a', .9), bush(.78, 1, .8, '#54703a', .7), bush(.88, 1.2, .8, '#6d8a45', .9)],
   }],
@@ -1298,13 +1298,16 @@ picture(4956, 'Locust Street', [240.93, 645.12], [
     planting: [bush(.55, 1.8, 1.2, '#6d8a45', .9), bush(.83, 2, 1.4, '#6d8a45', 1), bush(.16, 3.4, 1, '#9a9a4c', 1.2)],
   }],
 ]);
-picture(4954, 'Locust Street', [240.93, 645.12], [], [
-  // Ranch behind the tall board fence: cream siding, dark shutters, tan-brown roof.
-  [607, { wall: 'siding', wallColour: '#e6e0cc', roofColour: '#a18c7e', trim, shutters: '#4a4b50', details: ['brick-chimney'] }],
+// Split-level behind the tall board fence: dark brown brick to the street, white lap on the sides, two white overhead doors in the west end wall.
+picture(5981, 'Park Avenue', [247.05, 579.74], [
+  [607, {
+    keepFeatures: () => true, amend: f => f.kind === 'door' ? { colour: '#eeeeea' } : {}, style: siding('#e8e8e3', '#8b7a6e', trim),
+    add: [boards('front', 0, 1, -.3, 3.35, '#66503f', 'brick'), ...[.47, .8].map(u => overhead(u, 2.5, 2.1, 'right', '#efefeb', { sill: 229.85 })), ...[.44, .85].map(u => sash(u, .9, null, 2.13, 1.3, 'right'))],
+  }, 4954],
 ]);
 picture(4957, 'Locust Street', [240.93, 645.12], [], [
   // White cottage behind the maple and the blue tarpaulin.
-  [617, { wall: 'siding', wallColour: '#e3e7e2', roofColour: '#93928f', trim }],
+  [617, { wall: 'siding', wallColour: '#e3e7e2', roofColour: '#93928f', trim, shutters: '#2b2e31' }, null, 5981],
 ]);
 
 // ================================================= Oaklawn Drive
@@ -1494,14 +1497,9 @@ picture(4972, 'Vine Street', [429.77, 1285.33], [
     planting: [bush(.33, 2.6, 2.8, '#6f3f3e', 3.6), bush(.9, 2.2, 1.7, '#4c6630', 1.4)],
   }],
 ]);
-P = lot(402.46, 1323.88, 3.1416, 241.08, 241.08, 17.25); Q = lot(406.42, 1303.17, 1.598, 241.784, 241.71, 21.5);
+// The charcoal row of homes (823004367) is in dec21c-route18-photo-homes.js.
+Q = lot(406.42, 1303.17, 1.598, 241.784, 241.71, 21.5);
 picture(4973, 'Vine Street', [429.77, 1285.33], [
-  // Brown ribbed-steel workshop under a pale metal roof, white door and window on the yard side.
-  // Its photographed walls replace the inferred south-workshops model.
-  [823004367, {
-    extra: { workshop: undefined }, parts: [P(-12.5, 12.5, -5, 5, 3.1, 4.7, 'gable', 'u')], style: { ...steelRoof(siding('#655c58', '#bab7b2', '#4c4442'), .5), wall: 'wood' }, fit: base(.1),
-    add: [sash(.15, 1, null, 1, 1.1, 'back'), man(.32, 'back', white), overhead(.3, 3, 2.4), man(.55, 'front', white)],
-  }],
   // Grey Victorian cottage with a bright blue metal roof: steep street gable over a
   // wrap-round porch on round white columns, white balusters over lattice, gabled side wing.
   [223431392, {

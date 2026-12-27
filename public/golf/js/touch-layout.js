@@ -8,7 +8,7 @@ const GAP = 8;
 const SMALL_GAP = 6;
 const DASH = 3 * MIN_TOUCH + 5; // the narrowest dash: three signal switches and its border
 
-export const TOUCH_BUTTONS = Object.freeze(['interact', 'jump', 'run', 'gas', 'brake', 'handbrake', 'horn', 'camera',
+export const TOUCH_BUTTONS = Object.freeze(['interact', 'jump', 'run', 'crouch', 'gas', 'brake', 'handbrake', 'horn', 'camera',
   'beams', 'fire', 'aim', 'reload', 'weapon', 'emote']);
 
 /** What the player is doing, as far as the thumbs are concerned. */
@@ -27,13 +27,14 @@ export const steersOnly = (scheme) => scheme === 'drive' || scheme === 'boat' ||
  * Is this button useful now?
  * @param {string} name one of TOUCH_BUTTONS
  * @param {{scheme: string, prompt?: string|null, beams?: boolean, turbo?: boolean, fire?: boolean, guns?: boolean,
- *   drawn?: boolean, canReload?: boolean, seatGun?: boolean, aiming?: boolean, emotes?: boolean}} s
+ *   drawn?: boolean, canReload?: boolean, seatGun?: boolean, aiming?: boolean, emotes?: boolean, block?: boolean}} s
  */
 export function buttonShown(name, s) {
   const walk = s.scheme === 'foot' || s.scheme === 'interior';
   switch (name) {
     case 'interact': return !!s.prompt && s.scheme !== 'none';
     case 'jump': return walk;
+    case 'crouch': return s.scheme === 'foot';
     case 'run': return walk || s.scheme === 'plane' || (s.scheme === 'drive' && !!s.turbo);
     case 'gas': case 'brake': return drives(s.scheme);
     case 'handbrake': return s.scheme === 'drive' || s.scheme === 'plane';
@@ -41,10 +42,10 @@ export function buttonShown(name, s) {
     case 'camera': return s.scheme === 'interior' || s.scheme === 'rider' || steersOnly(s.scheme);
     case 'beams': return s.scheme === 'drive' && !!s.beams;
     case 'fire': return walk ? !!s.fire : s.scheme === 'drive' && !!s.seatGun && !!s.aiming;
-    case 'aim': return walk ? !!s.fire && !!s.guns && !!s.drawn : s.scheme === 'drive' && !!s.seatGun;
+    case 'aim': return walk ? !!s.fire && (!!s.block || (!!s.guns && !!s.drawn)) : s.scheme === 'drive' && !!s.seatGun; // the block, with fists or a melee weapon
     case 'reload': return walk && !!s.fire && !!s.guns && !!s.drawn && !!s.canReload;
     case 'weapon': return walk && !!s.guns;
-    case 'emote': return s.scheme === 'foot' && !!s.emotes && !s.drawn; // in the place of Aim and Reload
+    case 'emote': return s.scheme === 'foot' && !!s.emotes && !s.drawn && !s.block; // in the place of Aim and Reload
     default: return false;
   }
 }
@@ -95,9 +96,9 @@ export function touchLayout({ width: W, height: H, safe = {}, scheme, lefty = fa
     buttons.reload = onButtons(fire + aim + 2 * GAP, up, reload, unit);
     if (scheme === 'foot') buttons.emote = onButtons(fire + GAP, up, aim + GAP + reload, unit); // up while no weapon is
     const row = up + unit + GAP;
-    const inside = scheme === 'interior';
-    buttons.interact = onButtons(0, scheme === 'swim' ? 0 : row, inside ? 2 * unit + GAP : across, 50);
-    if (inside) buttons.camera = onButtons(col(2), row, unit, 50);
+    const swims = scheme === 'swim';
+    buttons.interact = onButtons(0, swims ? 0 : row, swims ? across : 2 * unit + GAP, 50);
+    if (!swims) buttons[scheme === 'interior' ? 'camera' : 'crouch'] = onButtons(col(2), row, unit, 50);
     top = row + 50;
   } else if (scheme === 'chute') {
     buttons.interact = onButtons(0, 0, across, 66);

@@ -156,7 +156,7 @@ swSurvey('Leeper Street', [95.03, 2575.11], [
   // boarded with white plywood, a white overhead door, an electrical box, a
   // narrow white door, a white-trimmed portal around a service bay and a
   // second overhead door, a tall narrow window and a white door at the east
-  // end. Two boarded windows in the west end; a dark sign board, a window and
+  // end. Two boarded windows in the west end; a tyre board (shop-photo-details.js), a window and
   // a shipping container (not modelled) on the white east end (1368, 1366).
   [753507150, [1368, 1366], {
     kind: 'industrial',
@@ -174,7 +174,7 @@ swSurvey('Leeper Street', [95.03, 2575.11], [
       swWindow(.895, .7, 1.0, 1.8, 'front', '#f2f2ee'), swMan(.963, 'front', '#efefec', .85, 2.15),
       swBoard('left', .57, .65, 1.1, 2.4, '#5d4c3d'), swBoard('left', .8, .87, 1.1, 2.4, '#5d4c3d'),
       swBand('right', 0, 1, 1.8, 4.9, '#efefea', 'block'),
-      swBoard('right', .233, .415, 3.5, 4.5, '#1f2a46'), swWindow(.1, 1.0, .85, 1.9, 'right', '#f2f2ee', [1, 2], 'double-hung'),
+      swWindow(.1, 1.0, .85, 1.9, 'right', '#f2f2ee', [1, 2], 'double-hung'),
       swDrain(.01), swDrain(.99)],
   }],
 ]);
@@ -277,7 +277,7 @@ swSurvey('Jameson Street', [25.53, 2857.89], [
   // gable end to the south with two side-by-side white flush overhead doors
   // (2049, 2047).
   [339927840, [2049, 2047], {
-    style: { wall: 'siding', wallColour: '#d6d3c8', roofColour: '#5a5b5c', trim: '#e2e0d8', roofMaterial: 'shingle' },
+    style: { wall: 'siding', wallColour: '#d6d3c8', roofColour: '#80807f', trim: '#e2e0d8', roofMaterial: 'shingle' },
     fit: { ...swBase(.1, '#9a978f') },
     add: [swOverhead(.266, 2.8, 2.0, 'front', '#e6e4dc', { panels: [1, 4] }),
       swOverhead(.753, 2.6, 2.0, 'front', '#e6e4dc', { panels: [1, 4] })],

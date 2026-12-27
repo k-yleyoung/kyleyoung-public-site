@@ -254,7 +254,7 @@ function oppositeHomes(rows) {
       fit:{floor,foundation:{height:.58},openings:'full',features,planting,
         streetReference:{street:'Green',views,camera}}};
   }
-  house(493870702,[1489,1492,1494],[-424.92,3401.68],215.47,'#e3ded4','#905b52',[
+  house(493870702,[1489,1492,1494],[-424.92,3401.68],215.47,'#e3ded4','#a78883',[
     window(.145,1.07),door(.478,'#56473c'),window(.759,1.21,'front',coal),light(.376),
     porch(.262,.936,2.39,{roof:'shed',columns:3,postWidth:.129,postTrim:false,postColour:coal,
       roofRise:.37,deckColour:wood,colour:wood,skirt:'lattice',railing:[.019,.976],railPattern:'open',

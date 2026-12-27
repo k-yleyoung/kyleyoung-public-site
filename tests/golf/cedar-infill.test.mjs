@@ -30,7 +30,9 @@ test('Cedar Crest and Arrowhead keep their measured outlines, entrances and olde
   for(const id of ids){
     const b=get(id),raw=get(id,original);
     assert.equal(get(id,copy),b);
-    for(const key of ['front','door','roofParts','poly','height','kind'])assert.deepEqual(b[key],raw[key],id+' '+key);
+    // Photo 5714 and the air show the east end of the stable, 43, some 1.8 m short of the mapped outline.
+    const measured=id===43?{...raw,poly:[[-403.81,-1022.03],[-431,-1021.43],[-431.19,-1029.88],[-404,-1030.48]]}:raw;
+    for(const key of ['front','door','roofParts','poly','height','kind'])assert.deepEqual(b[key],measured[key],id+' '+key);
     assert.ok(b.fit.cedarViews.length||b.fit.cedarAerial==='MSDIS 2023');
     const [x,z]=exteriorAccess(b,env);
     assert.ok(!env.blocked(x,z,.31),String(id));

@@ -342,6 +342,11 @@ void mfMetalRibs(inout vec3 col, vec3 base, vec2 uv) {
   mfF0 = 0.05;
 }
 
+// Roof colours were read off street photos by eye, mostly from the darker ones. Against lawn, road and walls of the
+// same photo a sunlit shingle roof is 0.4 stops brighter than its row (151 roofs in 100 photos, median error
+// 0.60 stops before and 0.43 after); pale roofs were read right.
+vec3 mfShingleBase(vec3 c) { return c * mix(1.32, 1.0, smoothstep(0.25, 0.5, dot(c, MF_LUMA))); }
+
 // ---- roofs ----
 void mfShingles(inout vec3 col, vec3 base, vec2 uv, vec3 N) {
   float seed = mfColourSeed(base);

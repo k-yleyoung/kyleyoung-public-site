@@ -1,6 +1,8 @@
 // Fair Street, Chillicothe Street References. Use the road-facing photos
 // to complete the aerial outlines and retain previously measured approaches.
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
+import { boards, stack } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const { brick, siding, sash, picture, door, porch, garage, drain, lamp,
   cladding, bush, bed, row, cream, white, coal } = frontage;
@@ -10,7 +12,7 @@ const gable = (a, b, rise, colour, material = 'siding') => porch(a, b, .52, 'gab
   roofRise: rise, roofOnly: true, gableFill: true, gableMaterial: material, gableColour: colour,
 });
 const darkSash = (u, w, face) => ({ ...sash(u, w, null, .89, 1.28, face), frame: '#302f2c', panes: [1, 1] });
-const sand = '#c8af86';
+const sand = '#a38d72';
 const stone = '#978773';
 const lots = new Map([
   // White farmhouse, charcoal shingles, timber portico and carriage door.
@@ -158,14 +160,14 @@ const lots = new Map([
     anchor: [-311.4, -385.3],
     streetReference: survey(-328.29, -413.73, 3493),
     style: siding('#e7e0cd', '#776555', '#e8e4d8'),
-    fit: { floor: 235.54, foundation: { height: .65, material: 'concrete', colour: '#ada693' } },
-    entry: [-311.97, -369.96, 1.555],
-    entryWalk: concrete([[-314.85, -379.08], [-314.1, -377.94], [-313.43, -373.96], [-313.07, -370.89],
-      [-311.26, -370.12]], [1.11, 1.06, 1.06, 1.15, 1.17]),
-    add: [garage(.203, 4.92, cream), sash(.131, .98, '#493830'), sash(.362, .93, '#493830'),
-      picture(.706, 2.67), door(.925, '#665039'), lamp(.876),
+    fit: { floor: 235.54, foundation: { height: .65, material: 'concrete', colour: '#ada693' }, parts: sections(3.1262, 235.54, [-306.37, -377.13, 16.5, 9.8, 2.4, 4.5, 'hip']) },
+    entry: [-311.8, -375.44, 1.555],
+    entryWalk: concrete([[-314.85, -379.08], [-314, -378.4], [-313.1, -377.2], [-312.3, -376], [-311.8, -375.5]], [1.11, 1.06, 1.06, 1.15, 1.17]),
+    add: [garage(.164, 2.65, cream), garage(.345, 2.65, cream), sash(.156, .98, '#493830'), sash(.395, .93, '#493830'),
+      { ...picture(.797, 2.5), shutters: '#493830' }, { ...door(.597, '#665039'), floorOffset: -.8 }, lamp(.555),
       sash(.19, 1.01, '#493830', .9, 1.13, 'left'), sash(.785, .98, '#493830', .87, 1.19, 'left'),
-      drain(.012), drain(.984), { kind: 'yard-ac', c: [-305.8, -386.32] }],
+      drain(.012), drain(.984), { kind: 'yard-ac', c: [-305.8, -386.32] },
+      boards('front', 0, 1, -2.4, .1, '#e7e0cd'), boards('right', .03, .24, -1.2, 2.4, '#8a5a45', 'brick'), stack([-309.17, -370.13], 235, 4.3, '#8a5a45', 1.6, .7)],
     planting: [bush(.025, 2.35, 1.94, '#673d40', 1.64)],
   }],
   [258, {

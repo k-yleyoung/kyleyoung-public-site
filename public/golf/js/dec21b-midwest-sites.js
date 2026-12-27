@@ -188,7 +188,8 @@ function blackShop() {
 
 // Ann Street auction house beside the alley (0419, 0418): red brick with a stepped parapet over a concrete base, two
 // steel windows, a white panel, a shingled hood over the door and a white overhead door; the white painted block west of
-// it with a blue mansard to the street. No photo faces the Washington Street side of the white block, so it stays plain.
+// it with a blue mansard to the street. The hearing clinic closes the Washington Street end (5847): brown brick under a blue
+// mansard, arched windows, and a brick tower with crossed gables in the inner corner, whose outline comes from the laser scan.
 function auctionHouse() {
   const g = three(), { both, far, near } = g;
   const brick = '#985b49', white = '#dfddd6', cap = '#5f4b3f', concrete = '#aca392';
@@ -217,10 +218,27 @@ function auctionHouse() {
   near.box(f, 3.62, 5.98, .42, .08, .07, .02, '#23282d').box(f, 3.66, 5.86, .3, .06, .07, .02, '#23282d');
   near.label(f, 3.46, 5.42, 2.28, .5, .065, 'Chillicothe Online', '#22262b').label(f, 3.46, 5.12, 2.28, .46, .065, 'Auction LLC', '#22262b');
   near.box(f, 6.75, 5.75, .3, .3, 1.15, .3, '#cfcfca', 'PLAIN', { bottom: true });
-  // White block, its higher rear part and the blue mansard on Ann Street.
-  const L = [[163.8, 1991.9], [181, 1991.9], [181, 2031], [171.5, 2031], [171.5, 2003.8], [163.8, 2003.8]];
-  both.walls(L, -1.8, 3.5, white, 'STUCCO').slab(L, 3.4, '#d9d8d2', 'MEMBRANE');
-  near.coping(L, 3.56, .16, '#f2f1ec');
+  // White block, the higher rear part and the blue mansard on Ann Street. The insurance office covers the north ends.
+  const L = [[171.5, 1991.9], [181, 1991.9], [181, 2031], [171.5, 2031]], blue = '#2f5595', dark = '#284a84', clinic = '#7c4a3c', rear = sides(L[0], L[2]);
+  for (const k of ['e', 's', 'w']) both.quad(rear[k], 0, -1.8, rear[k].L, 5.8, 0, white, 'STUCCO');
+  both.slab(L, 3.9, '#d9d8d2', 'MEMBRANE');
+  near.coping(L, 4.06, .16, '#f2f1ec');
+  // Hearing clinic: arched windows under the mansard, and the tower behind it.
+  const front = sides([163.8, 1991.9], [171.5, 2003.8]), w = front.w;
+  for (const k of ['w', 's']) both.quad(front[k], 0, -1.8, front[k].L, 5.9, 0, clinic, 'BRICK');
+  both.slab([[163.8, 1991.9], [171.5, 1991.9], [171.5, 2003.8], [163.8, 2003.8]], 4.1, '#d9d8d2', 'MEMBRANE');
+  both.face([w.p(-.05, 2.5, .5), w.p(w.L + .05, 2.5, .5), w.p(w.L + .05, 4.2, .05), w.p(-.05, 4.2, .05)], blue, 'METALROOF');
+  near.face([w.p(w.L + .05, 2.5, .5), w.p(w.L + .05, 2.5, 0), w.p(w.L + .05, 4.2, .05)], dark, 'PLAIN', [0, 0, 1]);
+  for (const u of [.7, 6.45]) {
+    sash(near, w, u + .08, .43, .92, 1.5, { trim: '#f0f0ec' });
+    near.face([w.p(u, 1.93, .04), w.p(u + 1.08, 1.93, .04), w.p(u + .86, 2.17, .04), w.p(u + .22, 2.17, .04)], '#f0f0ec');
+  }
+  near.box(w, 3.05, .65, 2.3, .9, .06, .05, '#f1f1ee').label(w, 3.1, 1.07, 2.2, .44, .075, 'WHCP', '#1f3f73').label(w, 3.1, .71, 2.2, .3, .075, 'HEARING CARE PARTNERS', '#2b8089');
+  both.prism([[169, 2001.5], [172.8, 2001.5], [172.8, 2005.1], [169, 2005.1]], 3.4, 6.65, clinic, 'BRICK', { top: false });
+  for (const [a, b] of [[[169, 2003.8], [169, 2005.1]], [[169, 2005.1], [171.5, 2005.1]]]) { const f = frame(a, b); near.quad(f, 0, -1.8, f.L, 5.3, 0, clinic, 'BRICK'); }
+  for (const run of ['x', 'z']) gable(both, [169, 2001.5], [172.8, 2005.1], 6.65, 8.28, run, { roof: blue, roofMat: 'METALROOF', wall: clinic, wallMat: 'BRICK', ov: .3 });
+  const tower = frame([169, 2001.5], [169, 2005.1]);
+  near.box(tower, .7, 5.65, 1.95, 1.25, .06, .05, '#f1f1ee').label(tower, .75, 6.2, 1.85, .62, .075, 'WHCP', '#1f3f73').label(tower, .75, 5.75, 1.85, .34, .075, 'HEARING CARE PARTNERS', '#2b8089');
   both.prism([[181, 1991.9], [198, 1991.9], [198, 1999.8], [181, 1999.8]], -1, 5.9, '#cbc6ba', 'BLOCK', { topColour: '#dcdbd5', topMat: 'MEMBRANE' });
   const s = frame([171.5, 2031], [181, 2031]);
   both.quad(s, 0, -1.8, s.L, 3.9, .03, '#7c4334', 'BRICK');
@@ -246,7 +264,7 @@ const ADDED = [
     poly: [[8, 2351.7], [36.3, 2351.7], [36.3, 2364], [8, 2364]],
     street: 'First Street', camera: [18.7, 2340.4], views: [1242, 1241, 1248, 1239, 1300] },
   { id: -2112124, kind: 'commercial', name: 'Chillicothe Online Auction', height: 5.2, ridge: 6.5, roof: 'flat', storeys: 1, front: Math.PI, build: auctionHouse,
-    poly: [[163.8, 1991.9], [198, 1991.9], [198, 1999.8], [181, 1999.8], [181, 2003.8], [197, 2003.8], [197, 2026.3], [181, 2026.3], [181, 2031], [171.5, 2031], [171.5, 2003.8], [163.8, 2003.8]],
+    poly: [[163.8, 1991.9], [198, 1991.9], [198, 1999.8], [181, 1999.8], [181, 2003.8], [197, 2003.8], [197, 2026.3], [181, 2026.3], [181, 2031], [171.5, 2031], [171.5, 2005.1], [169, 2005.1], [169, 2003.8], [163.8, 2003.8]],
     street: 'Ann Street', camera: [196.1, 2037.86], views: [419, 418] },
 ];
 export const MIDWEST_ADDED = ADDED.map(b => b.id);
@@ -287,6 +305,8 @@ export const MIDWEST_TREE_RETURNS = new Map([
   [104326408, [[286.5, 1848.5, 13.6026, 1.5, 1], [280.5, 1848.5, 13.6184, 1.5, 1], [275.5, 1848.5, 13.7107, 1.5, 1], [291.5, 1861.5, 13.8228, 3.5, 1],
     [291.5, 1866.5, 11.4674, 3, 0], [290.5, 1889.5, 12.2893, 2, 1], [257.5, 1859.5, 14.4611, 4.5, 1], [257.5, 1868.5, 14.4624, 3.5, 0],
     [257.5, 1874.5, 8.8234, 4, 0], [257.5, 1885.5, 10.2094, 3.5, 0], [256.5, 1907.5, 6.6739, 2.5, 0], [256.5, 1898.5, 8.541, 2.5, 0]]],
+  // The Gilt's brick front on Locust: its own parapet read as two 17 m trees; 5839 and 5257 (June 2026) show an open walk there.
+  [754552199, [[236.5, 1897.5, 16.7684, 4, 1], [236.5, 1907.5, 16.7097, 3.5, 1]]],
   // Library: the east wall (2166).
   [855101782, [[233.5, 1853.5, 14.5724, 2.5, 1], [233.5, 1859.5, 14.4573, 3.5, 1]]],
   // Ann and Cherry corner (1323): a wire over open lawn, the white house's roof, and the pole line down Cherry Street.
