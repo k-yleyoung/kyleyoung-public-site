@@ -207,8 +207,8 @@ export const FALSE_TREES = [
     [-172.5,1164.5,19.21,5], [-181.5,1163.5,13.15,5], [-185.5,1165.5,14.35,3.5], [-153.5,1160.5,19,5], [-149.5,1165.5,18.38,7],
     [-159.5,1159.5,13.92,3], [-24.5,1179.5,10.29,2],
   ]],
-  ["Elm St", [166, 2147, 2154, 2156, 2158, 2159], [
-    [332.5,1987.5,12.91,5], [336.5,1980.5,15.22,4.5], [331.5,1978.5,16.11,4], [374.5,697.5,16.09,6.5], [315.5,2076.5,8.44,3],
+  ["Elm St", [166, 2147, 2154, 2156, 2159], [
+    [332.5,1987.5,12.91,5], [336.5,1980.5,15.22,4.5], [331.5,1978.5,16.11,4], [374.5,697.5,16.09,6.5],
     [313.5,1968.5,5.91,4],
   ]],
   ["Curtis St", [1966, 1968, 2036, 2038], [
@@ -1090,9 +1090,33 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
     const t = Math.max(0, Math.min(1, ((x - s.ax) * s.dx + (z - s.az) * s.dz) / (s.dx * s.dx + s.dz * s.dz || 1)));
     return (s.w + (s.v - s.w) * t) / 2 - Math.hypot(x - s.ax - s.dx * t, z - s.az - s.dz * t);
   };
-  const walls = (x, z) => course.buildings.some(b => b.poly?.length && Math.abs(b.poly[0][0] - x) < 80 && Math.abs(b.poly[0][1] - z) < 80 && pointInPolygon(x, z, b.poly));
+  // The buildings by their first corner: only those within 80 m of a spot are asked.
+  let corners;
+  const walls = (x, z) => {
+    if (!corners) {
+      corners = new Map();
+      for (const b of course.buildings) if (b.poly?.length) {
+        const k = key(Math.floor(b.poly[0][0] / 80), Math.floor(b.poly[0][1] / 80)), list = corners.get(k);
+        if (list) list.push(b); else corners.set(k, [b]);
+      }
+    }
+    const i = Math.floor(x / 80), j = Math.floor(z / 80);
+    for (let p = i - 1; p <= i + 1; p++) for (let q = j - 1; q <= j + 1; q++) for (const b of corners.get(key(p, q)) ?? [])
+      if (Math.abs(b.poly[0][0] - x) < 80 && Math.abs(b.poly[0][1] - z) < 80 && pointInPolygon(x, z, b.poly)) return true;
+    return false;
+  };
   const moved = new Float32Array(trees), gone = new Set(), profiles = [], species = [];
-  let crowns;
+  // The first row of a table at a trunk.
+  const rowsAt = (rows) => {
+    const columns = new Map();
+    for (const row of rows ?? []) {
+      const a = Math.fround(row[0]), b = Math.fround(row[1]);
+      if (!columns.has(a)) columns.set(a, new Map());
+      if (!columns.get(a).has(b)) columns.get(a).set(b, row);
+    }
+    return (x, z) => columns.get(x)?.get(z);
+  };
+  let crowns, tables;
   for (let i = 0; i < trees.length; i += 5) {
     const x = trees[i], z = trees[i + 1], strips = cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!strips?.some(s => depth(s, x, z) > 0 && drawn(s))) continue;
@@ -1106,8 +1130,9 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
     }
     if (!to) { if (scanned) gone.add(i / 5); continue; }
     [moved[i], moved[i + 1]] = to;
-    for (const [rows, out] of [[course.treeCrownProfiles, profiles], [course.treeSpecies, species]]) {
-      const row = rows?.find(r => Math.fround(r[0]) === x && Math.fround(r[1]) === z);
+    tables ??= [[rowsAt(course.treeCrownProfiles), profiles], [rowsAt(course.treeSpecies), species]];
+    for (const [rowAt, out] of tables) {
+      const row = rowAt(x, z);
       if (row) out.push([moved[i], moved[i + 1], ...row.slice(2)]);
       else if (out === profiles) {
         // A crown measured in one of the scans' own tables goes along with its tree.
@@ -1118,7 +1143,15 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
   }
   if (profiles.length) course.treeCrownProfiles = [...(course.treeCrownProfiles ?? []), ...profiles];
   if (species.length) course.treeSpecies = [...course.treeSpecies, ...species];
-  return { ...vegetation, trees: moved.filter((_, i) => !gone.has(Math.floor(i / 5))), treeSourceIds: treeSourceIds.filter((_, i) => !gone.has(i)) };
+  // Without the trees that go (`gone` is in the order of the list): all that stands between two of them is copied in one piece.
+  const kept = (list, size) => {
+    const out = new list.constructor(list.length - size * gone.size);
+    let from = 0, to = 0;
+    for (const i of gone) { out.set(list.subarray(from, i * size), to); to += i * size - from; from = (i + 1) * size; }
+    out.set(list.subarray(from), to);
+    return out;
+  };
+  return { ...vegetation, trees: kept(moved, 5), treeSourceIds: kept(treeSourceIds, 1) };
 }
 
 /**

@@ -5,6 +5,7 @@ import './three-register.mjs';
 import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
 import { eleventhStreetFit } from '../../public/golf/js/eleventh-street-homes.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
+import { assertSameDrive } from './carried-drive.mjs';
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(root.href, null, async (url) => new Response(readFileSync(new URL(url))));
 const old = JSON.parse(readFileSync(new URL('course.json', root)));
@@ -16,7 +17,7 @@ test('new 11th Street elevations preserve mapped doors, roof measurements and ex
   for (const b of homes) {
     const source = old.buildings.find((s) => s.id === b.id);
     for (const key of ['door', 'roofParts', 'poly', 'entryWalks', 'front']) assert.deepEqual(b[key], source[key]);
-    if (source.driveway) assert.deepEqual(b.driveway, source.driveway);
+    if (source.driveway) assertSameDrive(b.driveway, source.driveway, b.id);
     for (const ref of b.fit.streetReference.views) photos.add(ref);
     assert.equal(b.style.source, 'seen');
     assert.equal(eleventhStreetFit(b), b);

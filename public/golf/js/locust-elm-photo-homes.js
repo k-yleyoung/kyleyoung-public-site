@@ -57,7 +57,7 @@ leSurvey('Asher Street', [378.37, 2457.5], [
   // wood deck, rails and steps, a dark lit door and shuttered windows (2093);
   // the Asher wall has paired windows and side steps at its south end (2094).
   [955991519, [2093, 2094, 1998], {
-    style: { ...leMetalRoof('siding', '#b7c2a2', '#7b8083'), shutters: null },
+    style: { ...leMetalRoof('siding', '#b1b9a5', '#7b8083'), shutters: null },
     fit: { ...leBase(.75, '#8f8a80', 'block'),
       parts: [leGable([367.2, 2478.3], 15.3, 9.1, 3.132, 233.828, 3.95, 6.1)] },
     add: [
@@ -460,7 +460,7 @@ leSurvey('Locust Street', [242.3, 1487.5], [
   // door; the Locust front is natural brick with an open bay, a window and a
   // glazed door (2184).
   [386013159, [2184, 2185], {
-    style: { wall: 'brick', wallColour: '#a4553f', roofColour: '#6c6c6a', trim: '#e6e6e1' },
+    style: { wall: 'brick', wallColour: '#bf7c62', roofColour: '#6c6c6a', trim: '#e6e6e1' },
     fit: { ...leBase(.05, '#a29f98'), blankFaces: ['right', 'back'] },
     add: [...[[0, .21], [.39, .545], [.775, 1]].map(([u0, u1]) => ({ ...leCladding(u0, u1, 'brick', '#8b2e2b', 4.2), face: 'left' })),
       leOverhead(.3, 3.4, 3.2, 'left', '#2b2b2b', { openDepth: 6, wallAt: [269.46, 1502.52] }),

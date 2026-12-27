@@ -12,6 +12,7 @@ import { holeList } from './rules.js';
 import { presentSheet, dismissSheet } from './hud-dialog.js';
 import { storefrontFor } from './storefronts.js';
 import { collectMapLabels, drawMenuMap, drawWorldMap, Radar } from './roam-map.js';
+import { staminaBar } from './stamina.js';
 import { categoryIcon } from './gta-icons.js';
 
 export function h(tag, props = {}, ...children) {
@@ -50,9 +51,13 @@ const CONTROL_DEVICES = { keys: 'Keyboard', pad: 'Controller', touch: 'Touch' };
 const CITY_CONTROLS = [
   ['Move', 'W A S D', 'Left stick', 'Left stick'],
   ['Look / zoom', 'Click the city, move the mouse and scroll to zoom', 'Right stick and D-pad', 'Drag the city and pinch to zoom'],
-  ['Say hello / get directions', 'H', 'Press left stick', 'Tap the greeting or route'],
+  ['Say hello / get directions', 'H', 'D-pad left', 'Tap the greeting or route'],
   ['Ask for another tip', 'J', 'D-pad right', 'Tap Ask again'],
   ['Sprint / walk / jump', 'Shift / Alt / Space', 'B / tilt the stick less / A', 'Sprint, or push the stick past its ring / tilt it less / Jump'],
+  ['Crouch / slide out of a sprint', 'C / C while sprinting', 'Press left stick / the same while sprinting', 'Crouch / the same while sprinting'],
+  ['Take cover / leave it', 'C beside a wall or car', 'Press left stick beside a wall or car', 'Cover / Leave'],
+  ['Vault or climb a fence, low wall or car', 'Space facing it', 'A facing it', 'Jump facing it'],
+  ['Roll aside', 'Space while aiming and moving', 'A while aiming and moving', 'Jump while aiming and moving'],
   ['Use / enter / exit', 'E', 'Y', 'Use the action button'],
   ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire. Slide your thumb on either to look around.'],
   ['Weapon wheel (opens unarmed too)', 'Hold Q, point with the mouse, then release', 'Hold LB, point with the right stick, then release', 'Tap Gear, then a weapon'],
@@ -64,6 +69,7 @@ const CITY_CONTROLS = [
   // Brett's Starship, car park, Twin Towers and Roadster (local-launch.js, local-tower.js, local-wtc.js, local-roadster.js).
   ['Starship (behind the Dale Drive house)', 'E to board, Space to launch; Space / Shift for height, W / S speed, A / D turn, J eject, K parachutes, L outside view', 'Keyboard or mouse', 'Board, Launch, then Up / Down, ◀ ▶ and Faster / Slower; Eject and parachute buttons'],
   ['Car park lift / Twin Towers elevator', 'G, then 1–3 for a floor, A / D to pick a car and Enter to drive it', 'Keyboard or mouse', 'Tap the prompt, then the floor and car buttons'],
+  ['September 11, 2001, at the Twin Towers', '9', 'Keyboard only', 'Keyboard only'],
   ['Roadster thrusters', 'Space lifts off, Shift holds height, X boost, 1 2 3 flips in the air', 'Keyboard only', 'Lift, Hold, Boost and Flip'],
   ['Drive', 'W and S, A and D to steer, Space for handbrake', 'RT and LT, left stick or D-pad to steer, A for handbrake', 'Pad to steer. Slide between Gas, Brake / Reverse and Handbrake. Hold Turbo with Gas.'],
   ["Driving view (chase, hood, driver's-eye)", 'V', 'Press right stick', 'View'],
@@ -249,12 +255,14 @@ export class RoamHud {
     if (this.replyRoute.disabled===!!ready) this.replyRoute.disabled=this.replyMore.disabled=!ready;
   }
 
-  showInstruments(vehicle,health,surface,signal) {
+  showInstruments(vehicle,health,surface,signal,stamina) {
     if (this.compactSpeed !== !!vehicle) this.speed.classList.toggle('rh-speed-compact', this.compactSpeed = !!vehicle);
     this.instruments.show(vehicle,health,surface,signal);
-    // The third bar under the radar: the turbo left in the car you are in.
-    const turbo = !vehicle || vehicle.wrecked ? -1 : Math.round(Math.max(0, Math.min(1, vehicle.boost ?? 1)) * 20) * 5;
-    if (turbo === this.lastTurbo) return;
+    // The third bar under the radar: the turbo left in the car you are in; on foot the breath left, once some is gone.
+    const turbo = !vehicle || vehicle.wrecked ? staminaBar(stamina) : Math.round(Math.max(0, Math.min(1, vehicle.boost ?? 1)) * 20) * 5;
+    const what = vehicle ? 'Turbo' : 'Stamina';
+    if (turbo === this.lastTurbo && what === this.lastSpecial) return;
+    if (what !== this.lastSpecial) this.special.setAttribute('aria-label', this.lastSpecial = what);
     this.lastTurbo = turbo;
     this.special.hidden = turbo < 0;
     if (turbo < 0) return;

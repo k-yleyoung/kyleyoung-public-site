@@ -64,7 +64,7 @@ import { southGroves } from './south-groves.js';
 import { mergeSouthArea } from './south-area.js';
 // Course data: loading, and height / surface queries shared by rendering and physics.
 import { buildingPavements, pavementStations } from './pavement.js';
-import { SURFACE } from './config.js';
+import { SURFACE, discard, ownGround } from './config.js';
 import { bridgeCoordinatesInto, bridgeFrame, bridgeSurface, PARAPET_WIDTH } from './bridge.js';
 import { civicTreeRecords, normalizeCivicPlaces } from './civic-geometry.js';
 import { pavilionGround } from './simpson-pavilions.js';
@@ -199,7 +199,8 @@ export class World {
       if (b.id === 924 && b.kind === 'school' && !b.campusExterior &&
           b.name === 'Bishop Hogan Memorial School' && b.poly?.length === 14 &&
           Math.hypot(b.poly[0][0]-403.4, b.poly[0][1]-1181.8) < .05)
-        return { ...b, campusExterior:'bishop hogan' };
+        // The scan's 5.8 m cuts the gym short: two June 2026 pictures from different spots (5626, 2345) put its coping at 7.2 m.
+        return { ...b, height: 7.2, ridge: 7.2, roofParts: b.roofParts?.map(p => p.eave === 5.8 ? { ...p, eave: 7.2, ridge: 7.2 } : p), campusExterior:'bishop hogan' };
       return nightBuilding(clubBuilding(b));
     });
     nightApproaches(this.course);
@@ -611,6 +612,7 @@ const mergers = {
 };
 
 export function assembleWorld({ data, inner, expansions, areas }) {
+  const downloaded = data;
   for (const [index, [key, manifest]] of expansions.entries()) {
     const merge = mergers[key];
     if (!areas[index]) continue;
@@ -622,7 +624,12 @@ export function assembleWorld({ data, inner, expansions, areas }) {
       const downtown = merge === mergeSouthArea;
       const survey = downtown ? withBlackwaterSite(withCulturalCornerSite(withWoodrowShed(area))) : area;
       const treesForArea = downtown ? filterCulturalCornerTrees(areaTrees) : areaTrees;
-      data = merge(data.course, data.heights, data.surface, data.trees, survey, elevation, land, treesForArea);
+      const joined = merge(data.course, data.heights, data.surface, data.trees, survey, elevation, land, treesForArea);
+      // The map grows area by area. The one before is of no use any more, and there are 370 MB of them.
+      for (const part of ['heights', 'surface', 'trees']) {
+        if (data[part].buffer !== joined[part].buffer && data[part] !== downloaded[part]) discard(data[part]);
+      }
+      data = joined;
     } catch (err) {
       if (merge === mergeAirportArea) { console.warn(new WorldLoadError(manifest, err)); continue; }
       throw new WorldLoadError(manifest, err);
@@ -632,5 +639,6 @@ export function assembleWorld({ data, inner, expansions, areas }) {
     data.course.parked = [...(data.course.parked ?? []), ...data.course.eastParked];
   }
   if (data.course.outerSouthAtlas) southWorkshops(data.course, data.surface, pointInPolygon);
+  if (data.surface !== downloaded.surface) ownGround(data.surface);
   return new World(data.course, data.heights, data.surface, data.trees, inner);
 }

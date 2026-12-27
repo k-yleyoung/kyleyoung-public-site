@@ -268,7 +268,7 @@ picture(5667, 'Hawthorne Avenue', [2666.05, 3509.18], [
   // Brown-orange brick ranch, light grey hips: picture windows between dark curtains, a pale stucco entry set back between the wings, a broad brick stack,
   // and three white doors in the garage end facing the drive.
   [2255464113, {
-    extra: { front: -.2631 }, parts: [P(-11.4, -1.9, -6.8, 7.6, 2.8, 4.7, 'hip', 'v'), P(2.5, 11.4, -6.5, 6.9, 2.8, 4.6, 'hip', 'v'), P(-6, 6.5, -5, 3.7, 2.68, 4.55, 'hip', 'u'), P(-5.2, 3.1, -9.8, -4, 2.7, 4, 'hip', 'v')], style: brick('#98735c', '#b0aaa1', trim), fit: { ...inside(base(.2)), blankFaces: ['front', 'right'] }, driveway: P.drive(16.5, 1.5, 7, undefined, 13),
+    extra: { front: -.2631 }, parts: [P(-11.4, -1.9, -6.8, 7.6, 2.8, 4.7, 'hip', 'v'), P(2.5, 11.4, -6.5, 6.9, 2.8, 4.6, 'hip', 'v'), P(-6, 6.5, -5, 3.7, 2.68, 4.55, 'hip', 'u'), P(-5.2, 3.1, -9.8, -4, 2.7, 4, 'hip', 'v')], style: brick('#98735c', '#b0aaa1', trim), fit: { ...inside(base(.2)), blankFaces: ['front', 'right'] }, driveway: { path: [[2671.5, 3508.3], [2676, 3519.6], [2681, 3529.6]], widths: [6.6, 6.6, 7], material: 'concrete' },
     add: [boards('front', .43, .59, -.1, 2.7, '#c9c9c3', 'stucco', { wallAt: P.world(.3, 3.7) }), framed(triple(.18, 2.4, .6, 1.5), '#d6cfc0'), framed(triple(.815, 2.6, .5, 1.65), '#d6cfc0'), door(.525, '#6d3f33', .5, 'front', { wallAt: P.world(.6, 3.7) }), overhead(.24, 4.7, 2.1, 'right', undefined, { sill: -.15 }), man(.46, 'right'), overhead(.645, 2.7, 2.1, 'right', undefined, { sill: -.3 }), P.chimney(1.4, 1, 5.3, '#86594a', 1.6, .7)],
     planting: [bush(.52, 1.2, .5, '#c08f5a', .7), bush(.46, 1.4, .6, '#6d8a45', 1)],
   }],
@@ -406,7 +406,7 @@ picture(5683, 'South Washington Street', [206.01, 3348.6], [
       };
       bay(1.2, 5.1, 4, 3.2); bay(6.3, 13.25, 6, 10.3);
       for (const [a, b] of [[0, 1.2], [5.1, 6.3], [13.25, 14.5]]) g.box(f, a, 0, b - a, 3.2, .14, .14, '#b3a08e', 'STONE').box(f, a - .03, 3.2, b - a + .06, .1, .2, .2, '#8d8780').box(f, (a + b) / 2 - .08, 2.2, .16, .45, .24, .1, '#c9c9c4');
-      g.box(f, 0, 5.7, 5.15, .22, .1, .1, '#55585a').box(f, 5.1, 6.05, 9.4, .22, .1, .1, '#55585a').box(f, 7.1, 3.85, 5.5, 1.35, .16, .16, '#c93a78', 'PLAIN').label(f, 7.35, 4.1, 5, .9, .17, 'T Mobile', '#f4f2f2');
+      g.box(f, 0, 5.7, 5.15, .22, .1, .1, '#55585a').box(f, 5.1, 6.05, 9.4, .22, .1, .1, '#55585a').box(f, 7.1, 3.85, 5.5, 1.35, .16, .16, '#c93a78', 'PLAIN').label(f, 7.2, 3.92, 5.3, 1.2, .17, 'T Mobile', '#f4f2f2');
     })] },
     add: [],
   }],
@@ -417,7 +417,7 @@ picture(5683, 'South Washington Street', [206.01, 3348.6], [
 P = lot(819.57, 3817.21, 6.2856, 222.15, 222.15, 20.25);
 picture(5684, 'International Road', [852.43, 3767.11], [], [
   // Health clinic below the road: grey-white steel boxes under white membrane roofs, dark corner trim, the left one set back and a little taller.
-  [328210160, steel('#cfcfc6', '#eceeee', '#66635c'), { extra: { front: 6.2856 }, from: 'house', kind: 'civic', parts: [P(-6, 16.5, -9.75, 9.75, 3.35, 3.35, 'flat', 'u'), P(-16.5, -5.95, -9.75, .15, 3.85, 3.85, 'flat', 'u')] }],
+  [328210160, steel('#cfcfc6', '#eceeee', '#66635c', { canopy: false }), { extra: { front: 6.2856 }, from: 'house', kind: 'civic', parts: [P(-6, 16.5, -9.75, 9.75, 3.35, 3.35, 'flat', 'u'), P(-16.5, -5.95, -9.75, .15, 3.85, 3.85, 'flat', 'u')] }],
 ]);
 
 // ================================================= South Washington Street, north of the highway

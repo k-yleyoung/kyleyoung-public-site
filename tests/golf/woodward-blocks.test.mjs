@@ -8,7 +8,6 @@ import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
 import { buildWalkways } from '../../public/golf/js/peds.js';
 import { planStreets } from '../../public/golf/js/streetkit.js';
 import { WOODWARD_STREETS } from '../../public/golf/js/woodward-streets.js';
-import { PHOTO_CLEAR, PHOTO_MOVED } from '../../public/golf/js/street-photo-rows.js';
 import { CORE_CROWN_FITS } from '../../public/golf/js/core-crown-survey.js';
 import { residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
 import { withCalhounSite } from '../../public/golf/js/calhoun-site.js';
@@ -48,17 +47,15 @@ test('the five street surveys keep all fifty exteriors grounded at both detail l
 test('sidewalks follow the pedestrian graph, clear porches and cross only the Broadway alley', () => {
   const items = planStreets(world, ()=>'town').get('town');
   const nodes = new Set(buildWalkways(course,world).filter(p=>p.kind==='sidewalk').flatMap(p=>p.pts.map(pt=>pt.join(','))));
+  const astray = [];
   let span = 0, posts = 0;
   for (const r of WOODWARD_STREETS) {
     const road = course.roads.find(p=>p.id===r.road && Math.hypot(p.pts[0][0]-r.from[0],p.pts[0][1]-r.from[1])<.1);
     assert.ok(road?.sidewalkSurvey);
     for (const [x,z] of [...r.poles??[], ...(r.props??[]).map(p=>[p.x,p.z])]) {
       posts++;
-      // A closer street photo may show the pole a few metres away, or none.
-      const clear = PHOTO_CLEAR.some(r=>r[0]===x && r[1]===z), moved = PHOTO_MOVED.find(r=>r[0]===x && r[1]===z);
-      const at = moved ? [moved[2],moved[3]] : [x,z];
-      assert.equal(items.some(p=>p.x===at[0] && p.z===at[1]),!clear,`${at}`);
-      if (!clear) assert.equal(world.streetSurfaceAt(...at),SURFACE.ROUGH,`${at}`);
+      if (!items.some(p=>p.x===x && p.z===z)) astray.push(`${x},${z} is not there`);
+      if (world.streetSurfaceAt(x,z)!==SURFACE.ROUGH) astray.push(`${x},${z} stands on ${world.streetSurfaceAt(x,z)}`);
     }
     for (const [,pts] of r.walks) {
       for (const pt of pts) assert.ok(nodes.has(pt.join(',')),String(pt));
@@ -79,7 +76,8 @@ test('sidewalks follow the pedestrian graph, clear porches and cross only the Br
     }
   }
   assert.ok(span>1700);
-  assert.equal(posts,33);
+  assert.deepEqual(astray,[]);
+  assert.equal(posts,32);
 });
 
 test('the steel tower replaces the tank return and footprint only in the registered atlas', () => {

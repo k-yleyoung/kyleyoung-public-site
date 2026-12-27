@@ -2,16 +2,16 @@
 // 39.794690, 39.794507 and 39.794250, checked against the city footprints.
 // Each pair of vertices orders an elevation from left to right as seen from
 // the sidewalk. Reject footprints whose anchor has since moved.
-import { SURFACE } from './config.js';
+import { SURFACE, groundCopy } from './config.js';
 const sites = new Map([
-  [564517815, ['hall', 1, 2, 168.56, 1563.1, 12.9, 0x5c4437, 'CHILLICOTHE CITY HALL']],
+  [564517815, ['hall', 1, 2, 168.56, 1563.1, 12.9, 0x755f51, 'CHILLICOTHE CITY HALL']],
   [68913671, ['warren', 1, 0, 162.66, 1595.55, 8.32, 0x87503f, 'WARREN']],
   [857651857, ['clipper', 5, 0, 162.64, 1601.31, 8.12, 0x7b5141, 'THE CLIPPER']],
-  [597931264, ['bread', 2, 3, 162.58, 1632.61, 8.12, 0x905c42, 'Home of Sliced Bread']],
-  [346465686, ['petals', 3, 0, 168.06, 1632.61, 8.09, 0x994d36, 'Petals & More']],
-  [229496300, ['ribbon', 4, 0, 174.26, 1632.6, 8.45, 0xaa533c, 'SENSENICH']],
-  [1014092373, ['north', 2, 1, 131.21, 1565.58, 9.48, 0xae5b44, null]],
-  [192479683, ['oriel', 3, 2, 131.24, 1571.29, 9.52, 0xe1d6bf, 'DOWNTOWN NUTRITION']],
+  [597931264, ['bread', 2, 3, 162.58, 1632.61, 8.7, 0x7d5c4a, 'Home of Sliced Bread']],
+  [346465686, ['petals', 3, 0, 168.06, 1632.61, 8.75, 0x7d5c4a, 'Petals & More']],
+  [229496300, ['ribbon', 4, 0, 174.26, 1632.6, 9.25, 0x8f4b3a, 'SENSENICH']],
+  [1014092373, ['north', 2, 1, 131.21, 1565.58, 10.15, 0xae5b44, null]],
+  [192479683, ['oriel', 3, 2, 131.24, 1571.29, 10.1, 0xe1d6bf, 'DOWNTOWN NUTRITION']],
   [310358329, ['pale', 3, 2, 131.28, 1578.27, 9.27, 0xb4b1ae, 'Livingston County Title Co.']],
   [628793519, ['college', 4, 3, 131.43, 1602.55, 9.13, 0x66808c, 'Chillicothe Business College']],
   [991893068, ['hoods', 4, 3, 131.48, 1610.1, 9.13, 0x66808c, 'CHIROPRACTOR']],
@@ -163,7 +163,7 @@ export function civicGround(grid, course, raw, contains) {
   const neighbours = course.buildings.filter(
     (v) => v !== b && v.poly?.some(([x, z]) => x >= 97 && x <= 133 && z >= 1609 && z <= 1635),
   );
-  const out = raw.slice();
+  const out = groundCopy(raw);
   const { x0, z0, cell, w, h } = grid;
   for (let j = Math.max(0, Math.floor((1610 - z0) / cell)); j < Math.min(h, Math.ceil((1634 - z0) / cell)); j++) {
     for (let i = Math.max(0, Math.floor((98 - x0) / cell)); i < Math.min(w, Math.ceil((132 - x0) / cell)); i++) {

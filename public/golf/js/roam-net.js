@@ -8,7 +8,8 @@ import { newVehicle, newHeli, VEHICLES } from './vehicle.js';
 import { pedestrianMover } from './peds.js';
 import { MatchSession, WORLD_PLAYER_LIMIT } from './net.js';
 import { canFight, noCombatZoneAt, WEAPONS } from './combat.js';
-import { poseClass, carrySlot, carriedBy } from './roam-combat.js';
+import { poseClass, carrySlot, carriedBy, crouchedBy, lowSlot } from './roam-combat.js';
+import { easeCrouch } from './foot-moves.js';
 import { PUNCH_SECONDS } from './street-encounters.js';
 import { roundLength } from './rules.js';
 import { cleanGolfPose } from './clubs.js';
@@ -578,7 +579,8 @@ export class RoamNet {
     const st = unpackPlayer(p, this.bounds, true, r.row ??= {});
     if (!st) return;
     r.guardOf = null;
-    const pose = st.mode === 0 && st.armed ? st.seat : null;
+    r.low = crouchedBy(st);
+    const pose = st.mode !== 0 || !st.armed ? null : !r.low ? st.seat : st.seat === 6 ? 0 : Math.max(1, HELD_WEAPONS.indexOf(poseClass(r.weapon)));
     if (pose !== r.weaponPose) r.reloadAt = this.roam.time;
     r.weaponPose = pose;
     r.carry = carriedBy(st); // a bat, knife, bar or grenade in hand (roam-combat.js CARRY)
@@ -945,6 +947,7 @@ export class RoamNet {
       if (slot >= 0) p[7] = slot + (roam.loadout.reload > 0 ? HELD_WEAPONS.length : 0);
       else if (carrySlot(roam.loadout) >= 0) p[7] = carrySlot(roam.loadout); // sent unarmed: old clients ignore the byte
     }
+    if (mode === 'foot' && roam.avatar?.crouch > 0.5 && p[5] < 4) p[7] = lowSlot(roam.loadout, roam.player.armed, p[7]);
     let v = null;
     if (mode === 'vehicle') {
       const w = roam.vehicleWire();
@@ -1233,7 +1236,7 @@ export class RoamNet {
           who.anim = 'sit';
           who.lowSeat = VEHICLES[v.kind].seatHeight < .4;
           who.t = t;
-          who.guard = who.leftHand = who.punch = who.weapon = who.reloadProgress = who.ringPose = undefined;
+          who.guard = who.leftHand = who.punch = who.weapon = who.reloadProgress = who.ringPose = who.crouch = undefined;
           people.add(who);
         } else {
           if (st.mode === 2) y = roam.world.waterAt?.(d.x, d.z)?.level ?? d.y;
@@ -1248,6 +1251,7 @@ export class RoamNet {
           const standing = st.mode === 0;
           place(who, d.x, y, d.z, d.heading);
           who.anim = anim;
+          who.crouch = easeCrouch(r, r.low && standing, t);
           who.lowSeat = undefined;
           who.t = t + r.seat * 0.41;
           who.guard = standing && !weapon && r.punchAt != null ? clamp((t - (r.guardAt ?? t)) / .12, 0, 1)

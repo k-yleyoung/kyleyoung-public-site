@@ -31,12 +31,13 @@ export function serviceLights(layout, venue) {
 }
 
 /** Fixtures drive a baked diffuse pool, with soft contact shadows under the built furniture. */
-export function bakeServiceLight(mesh, layout, fixtures) {
+export function* bakeServiceLight(mesh, layout, fixtures) {
   const { p, n, c } = mesh;
   const lights = [...fixtures.ceiling, ...fixtures.pendants];
   const furniture = layout.props.map(prop => [prop.x - prop.w / 2, prop.z - prop.d / 2,
     prop.x + prop.w / 2, prop.z + prop.d / 2]);
   for (let i = 0; i < p.length; i += 3) {
+    if (i % 6000 === 5997) yield;
     const x = p[i], y = p[i + 1], z = p[i + 2];
     let r = 0.56, g = 0.59, b = 0.63;
     for (const light of lights) {

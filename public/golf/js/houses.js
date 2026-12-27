@@ -365,6 +365,7 @@ export function resolveStyle(b, given = b.style, { roofColourAt } = {}) {
   out.doorPos = ['left', 'centre', 'right'].includes(s.doorPos) ? s.doorPos : null;
   out.bay = ['none', 'left', 'centre', 'right'].includes(s.bay) ? s.bay : out.windows === 'bay' ? 'left' : 'none';
   out.columns = Number.isFinite(s.columns) ? clamp(Math.round(s.columns), 0, 8) : null;
+  out.canopy = s.canopy !== false; // false: a photographed entrance without the canopy that public buildings get
   out.shrubs = ['none', 'few', 'row'].includes(s.shrubs) ? s.shrubs : residential ? pick(rng, ['none', 'few', 'few', 'row']) : 'none';
   out.details = Array.isArray(s.details) ? s.details.filter((d) => typeof d === 'string') : [];
   out.note = typeof s.note === 'string' ? s.note : '';
@@ -2030,8 +2031,9 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   const gref = clamp(Math.max(gdoor, gmed - 0.4), gmin, gmax);
   const floorOffset = (['commercial', 'school', 'hospital', 'civic', 'industrial'].includes(treat) ? 0.1 : 0.22) + raised;
   const surveyedFoundation = fit?.foundation?.height;
+  // `parkingBelow`: the photo shows a whole low storey under the house, with cars under its deck.
   const maximumFloor = gmax + (Number.isFinite(surveyedFoundation)
-    ? Math.max(floorOffset, clamp(surveyedFoundation, 0, 1.2)) : floorOffset);
+    ? Math.max(floorOffset, clamp(surveyedFoundation, 0, fit.foundation.parkingBelow ? 2.4 : 1.2)) : floorOffset);
   const floor = Number.isFinite(fit?.floor) ? clamp(fit.floor, gmin, maximumFloor) : gref + floorOffset;
   const base = gmin - 0.6;
 
@@ -2441,13 +2443,14 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     const postCol = isHex(b.coverPostColour) ? lin(b.coverPostColour) : trim;
     if (plane && isHex(b.coverCapColour)) planeCover(W, ring, { ...plane, elevation: plane.elevation + .1 }, { col, mat: roofMaterial, trim: lin(b.coverCapColour), thickness: .1 });
     if (detail) {
-      if (b.pavilion) furnishPavilion(W, fr, b.pavilion, ground, MAT.PLAIN, lin('#b88d5a'), lin('#555e58'), lin('#395f49'), lin('#b4ad99'));
+      if (b.pavilion) furnishPavilion(W, fr, b.pavilion, ground, MAT.PLAIN, lin('#b88d5a'), lin('#555e58'), lin('#395f49'), lin('#b4ad99'),
+        (u, v) => Math.max(...covers.map(r => (r.heightAt(u, v) ?? -Infinity) - r.thickness)));
       // Modeled posts stay at the recorded cover perimeter, clear of the central bay.
       const halfPost = Number.isFinite(b.coverPostWidth) ? clamp(b.coverPostWidth, 0.07, 0.45) / 2 : 0.05;
       for (const point of b.coverPosts ?? []) {
         if (!Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite)) continue;
         const [u, v] = fr.toLocal(...point);
-        const top = Math.max(...covers.map(r => (r.heightAt(u, v) ?? -Infinity) - r.thickness));
+        const top = Math.max(...covers.map(r => (r.heightAt(u, v) ?? -Infinity) - r.thickness)) - (b.pavilion?.look ? .06 : 0);
         const foot = ground(...point);
         if (top > foot + 0.1) W.box3(u - halfPost, u + halfPost, foot - 0.07, top, v - halfPost, v + halfPost, postCol, MAT.PLAIN, { top: false });
       }
@@ -3934,7 +3937,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
         const { P, s, dy } = d;
         const cw = Math.min(6, d.e.L * 0.6);
         const cy = dy + 3.0;
-        if (!b.serviceVenue && cy < eY + 0.3) {
+        if (!b.serviceVenue && S.canopy !== false && cy < eY + 0.3) {
           W.face([P(s - cw / 2, cy, 0), P(s - cw / 2, cy, 2.2), P(s + cw / 2, cy, 2.2), P(s + cw / 2, cy, 0)], lin('#d8d6d0'), MAT.PLAIN);
           W.face([P(s - cw / 2, cy - 0.35, 2.2), P(s + cw / 2, cy - 0.35, 2.2), P(s + cw / 2, cy, 2.2), P(s - cw / 2, cy, 2.2)], treat === 'school' || treat === 'hospital' ? lin('#2f4f7a') : lin('#8a2a24'), MAT.PLAIN);
           W.face([P(s + cw / 2, cy - 0.35, 0), P(s - cw / 2, cy - 0.35, 0), P(s - cw / 2, cy - 0.35, 2.2), P(s + cw / 2, cy - 0.35, 2.2)], lin('#bdbab2'), MAT.PLAIN);
@@ -5871,7 +5874,7 @@ export function allowanceOf(S, detail = true, fit) {
 export function buildingMaterial(street = null, canopyShadows = null, weather = null, reflected = null) {
   const b = street?.bounds;
   return new THREE.ShaderMaterial({
-    defines: { ...(reflected ? { STREET_REFLECTION: 1 } : {}), ...(street ? { STREET_PAVING: 1, ...(street.finish ? { STREET_FINISH: 1 } : {}) } : {}), ...(canopyShadows ? { CANOPY_SHADOWS: 1 } : {}), ...matFacadeDefines() },
+    defines: { ...(reflected ? { STREET_REFLECTION: 1 } : {}), ...(street ? { STREET_PAVING: 1, ...(street.finish ? { STREET_FINISH: 1 } : {}) } : {}), ...(canopyShadows ? { CANOPY_SHADOWS: 1 } : {}), ...(canopyShadows && !street ? { MAT_WALLS: 1 } : {}), ...matFacadeDefines() },
     uniforms: {
       ...reflected?.uniforms, ...canopyShadows?.uniforms,
       uSunDir: { value: sunDirection() }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },
@@ -5974,6 +5977,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       void main() {
         int m = int(vMat + 0.5);
         vec3 base = pavedBase(vCol, m);
+        if (m == 8) base = mfShingleBase(base);
         vec2 uv = vUv;
         float dist = distance(cameraPosition, vWorld);
         vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
@@ -6485,7 +6489,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           col += vec3(1.0, 0.96, 0.9) * spec * pow(max(dot(N, H), 0.0), 60.0) * direct * (1.0 - 0.82 * diffuse);
         }
         col = matFacadeSheen(col, N, V, direct, diffuse, skyOpen, dist);
-        float f = aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity);
+        vec3 f = aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity);
         gl_FragColor = vec4(mix(col + emission, uFogColor, f), 1.0);
         #include <colorspace_fragment>
       }`,

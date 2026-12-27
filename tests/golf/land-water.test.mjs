@@ -30,7 +30,7 @@ test('every pond and lake has a bed under its water and ground at its shore', ()
 
 test('the ponds seen on the photos and the old river channel are water', () => {
   for (const [x, z, level] of [[4337, 1517, 231.8], [5265, 964, 228.33], [4342, 1972, 231.36], [-1168, -1390, 235.31], [-499, -2477, 240.37],
-    [-2369, 1323, 220.42], [-804, -2579, 243.98], [-690, 4515, 207.39], [-754, 4302, 207.39]]) {
+    [-2369, 1323, 220.42], [-804, -2579, 243.98], [-690, 4515, 207.39], [-754, 4302, 207.39], [-840, 3560, 209.3], [-590, 3706, 209.02]]) {
     const water = w.waterAt(x, z);
     assert.equal(water?.level, level, `${x}, ${z}`);
     assert.ok(water.depth > 0.9);
@@ -41,7 +41,7 @@ test('the ponds seen on the photos and the old river channel are water', () => {
 });
 
 test('no road, building or new tree stands in the added water', () => {
-  const added = still.slice(-18);
+  const added = still.slice(-21);
   for (const { poly } of added) {
     for (const b of w.course.buildings) assert.ok(!b.poly.some(([x, z]) => pointInPolygon(x, z, poly)), `${b.kind} in the pond at ${poly[0]}`);
     for (const r of w.course.roads) assert.ok(!r.pts.some(([x, z]) => pointInPolygon(x, z, poly)), `${r.name || r.kind} runs into the pond at ${poly[0]}`);
@@ -58,7 +58,8 @@ test('no tree stands in water, and water past the playable land has a bed', () =
   assert.ok(trees > 50000);
   const bed = outerWaterBed(w);
   assert.ok(bed(-1206, 4340) < 206.2);
-  assert.equal(bed(-1206, 3700), Infinity);
+  assert.ok(Math.abs(bed(-1206, 3700) - 207.9) < 0.01, 'the pond west of the winding channel');
+  assert.equal(bed(-1206, 3500), Infinity);
   assert.equal(bed(4337, 1517), Infinity); // a pond on playable land has its bed in the ground itself
 });
 
@@ -144,4 +145,16 @@ test('water is fitted once, and never on incomplete data', () => {
 test('edge distance grows from the nearest open cell', () => {
   const d = edgeDistance(Uint8Array.from([0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0]), 5, 3, 2);
   assert.deepEqual([...d.slice(5, 10)], [0, 2, 4, 2, 0]);
+});
+
+test('edge distance is the shortest way over sides and corners, to the last bit of each step', () => {
+  let seed = 11;
+  const random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  for (const [w, h, open] of [[1, 9, .3], [9, 1, .3], [40, 31, .02], [23, 57, .2], [30, 30, 0]]) {
+    const mask = Uint8Array.from({ length: w * h }, () => random() < open ? 0 : 1), want = Float32Array.from(mask, v => v ? 1e9 : 0);
+    const near = (i, c, j, to, up, a) => { if (to < 0 || to >= w || up < 0 || up >= h) return; const v = want[up * w + to] + a; if (v < want[i]) want[i] = v; };
+    for (let j = 0, i = 0; j < h; j++) for (let c = 0; c < w; c++, i++) if (want[i]) { near(i, c, j, c - 1, j, 2); near(i, c, j, c, j - 1, 2); near(i, c, j, c - 1, j - 1, 2.8284); near(i, c, j, c + 1, j - 1, 2.8284); }
+    for (let j = h - 1, i = w * h - 1; j >= 0; j--) for (let c = w - 1; c >= 0; c--, i--) if (want[i]) { near(i, c, j, c + 1, j, 2); near(i, c, j, c, j + 1, 2); near(i, c, j, c + 1, j + 1, 2.8284); near(i, c, j, c - 1, j + 1, 2.8284); }
+    assert.deepEqual(edgeDistance(mask, w, h, 2), want, `${w} x ${h}`);
+  }
 });

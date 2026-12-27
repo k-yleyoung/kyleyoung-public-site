@@ -58,7 +58,7 @@ ncSurvey('10th Street', [866.5, 1116.0], [
   // right; a wood deck with railed steps at the east end, the whole front
   // behind a long clipped hedge.
   [417241531, [2662, 2664], {
-    style: ncSiding('#e3d8bf', '#6c5d55'),
+    style: ncSiding('#e3cfb5', '#90837e'),
     fit: ncBase(.45, '#a29d92'),
     add: [ncSash(.21, 1.15, null, .95, 1.3), ncDoor(.44, ncWhite, .55), ncLamp(.52),
       ncShut(ncSash(.755, 1.0, null, .95, 1.3), '#24252a'), ncDrain(.01), ncDrain(.99),
@@ -71,7 +71,7 @@ ncSurvey('10th Street', [866.5, 1116.0], [
   // upper sashes and a triple window below on the 10th Street wall, no door;
   // three upper and two lower sashes down the shaded west wall (2665).
   [176933146, [2665, 2664], {
-    style: { ...ncSiding('#adbd8a', '#767674'), form: 'two-storey' },
+    style: { ...ncSiding('#b3b993', '#767674'), form: 'two-storey' },
     // The mapped outline took in the side porch and sat two metres off the scanned walls.
     outline: [[882.39, 1092.93], [892.29, 1092.8], [892.41, 1102.4], [882.51, 1102.52]],
     fit: { ...ncBase(.5, '#6f6a63'), parts: [
@@ -126,7 +126,7 @@ ncSurvey('10th Street', [972.4, 1114.5], [
   // double entry door under a lantern, two shuttered pairs to the east;
   // clipped hedges and round shrubs along the front.
   [1046662557, [2680, 2687, 2684], {
-    style: { ...ncSiding('#eef0ec', '#5f8670'), roofMaterial: 'metal' },
+    style: { ...ncSiding('#eef0ec', '#8aa697'), roofMaterial: 'metal' },
     fit: ncBase(.35, '#a19e96'),
     add: [ncShut(ncSash(.245, 2.7, null, .95, 1.25), '#1e1f22'), ncLamp(.44), ncDoor(.49, ncWhite, .3),
       ncShut(ncSash(.69, 1.25, null, .95, 1.25), '#1e1f22'), ncShut(ncSash(.865, 1.1, null, .95, 1.25), '#1e1f22'),
@@ -166,7 +166,7 @@ ncSurvey('10th Street', [1012.5, 1113.1], [
     add: [shut(kitSash(.17, .85, null, .85, 1.25, 'left'), '#1c1d20'), shut(kitSash(.44, .9, null, .85, 1.25, 'left'), '#1c1d20'), kitDoor(.6, '#eeeeea', .5, 'left'), kitPorch(.33, .68, 1.2, 'none', 0, { face: 'left', railing: true, stepAt: .85, colour: '#8a7a64', deckColour: '#8d7c66' }), kitSash(.08, .6, null, 1, 1.1), shut(kitSash(.5, .85, null, .95, 1.2), '#1c1d20'), shut(kitSash(.82, .85, null, .95, 1.2), '#1c1d20'), ncDrain(.005), ncDrain(.995)],
   }],
   [935202380, [2689, 2687], {
-    style: ncSiding('#5f7488', '#6c6d6e'),
+    style: ncSiding('#5f7488', '#858588'),
     fit: { ...ncBase(.3, '#9b988f'), parts: sections(1.5616, 238.65, [1028.99, 1090.65, 12, 8.4, 3, 4.75], [1034.71, 1087.9, 8.1, 14, 3, 5.1, 'gable', 'd', { ridgeAt: [1034.86, 1087.7] }], [1036.51, 1093.48, 4.6, 5.6, 2.9, 4.15, 'gable', 'd', { gableMaterial: 'brick', gableColour: '#8d5d4a' }]), roofOutline: [[1028.99, 1080.45], [1029.05, 1086.15], [1022.55, 1086.21], [1022.63, 1095.31], [1033.73, 1095.21], [1033.74, 1096.61], [1039.14, 1096.56], [1038.99, 1080.36]] },
     add: [{ ...ncGarage(.223, 4.9, ncWhite, 'front', 2.4), wallAt: [1027.1, 1094.84] },
       ncSash(.57, 1.65, null, .95, 1.25), ncDoor(.7, ncWhite, .35), ncLamp(.742),
@@ -324,7 +324,7 @@ ncSurvey('Comstock Street', [1006.3, 1138.3], [
   // east end. Dark brown shingles, thin flue, no masonry chimney.
   [670675555, [2690, 2693, 2691], {
     roofType: 'gable',
-    style: ncSiding('#727c84', '#5a4f47'),
+    style: ncSiding('#727c84', '#a99a8f'),
     fit: ncBase(.35, '#8f8c86'),
     add: [ncSash(.37, .8, null, .95, 1.15), ncVent(.45, 2.95), ncDrain(.95),
       ncDoor(.74, ncWhite, .5, 'left'), ncLamp(.78, 'left'),
@@ -342,7 +342,7 @@ ncSurvey('Comstock Street', [1009.4, 1174.9], [
   // sash, a second door, then the forward garage wing whose two-car door
   // faces Comstock (2696).
   [514086819, [2692, 2696, 2700], {
-    style: { ...ncSiding('#e2e4df', '#58554f'), roof: 'gable', ridge: 'along-street' },
+    style: { ...ncSiding('#e2e4df', '#b0ada5'), roof: 'gable', ridge: 'along-street' },
     // No scanned roof: the house and the garage wing both carry ridges along
     // the street, so the wing shows a level eave over its door, not a gable.
     fit: { ...ncBase(.3, '#9a978f'), parts: [

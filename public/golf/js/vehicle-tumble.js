@@ -17,6 +17,7 @@
 // ground), `tip` (rad, positive with the right side down, like `roll`), `tipRate`, `airPitch` (rad, nose up, on top
 // of the ground's pitch while flying), `overturned` (1 on a side, 2 on the roof), `landed` (closing speed of the
 // last landing, m/s) and `rolled` (how many faces have landed). Private flight state lives in a WeakMap.
+import { hypot } from './object-shape.js';
 
 const G = 9.81;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -251,7 +252,7 @@ export function restingFace(v, s) {
  */
 export function flightStep(v, s, ground, groundPitch, groundRoll, along, h) {
   let f = flights.get(v);
-  const moved = f ? Math.hypot(v.x - f.x, v.z - f.z) : Infinity;
+  const moved = f ? hypot(v.x - f.x, v.z - f.z) : Infinity;
   if (!f || moved > Math.max(6, Math.abs(along) * h * 3 + 2) || !Number.isFinite(f.y)) {
     if (!f) { f = { x: 0, z: 0, y: 0, climb: 0, groundPitch: 0, pitchRate: 0, groundRoll: 0, rollRate: 0, edge: 0 }; flights.set(v, f); }
     f.x = v.x; f.z = v.z; f.y = ground; f.climb = 0;

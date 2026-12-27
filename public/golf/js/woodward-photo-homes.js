@@ -121,7 +121,7 @@ wdwSurvey('Woodward Street', [845.97, 1453.35], [
   // street. Glazed gabled porch with white sashes across the north part of
   // the front, white-railed steps; three windows on the north wall.
   [963980942, [2519, 2524, 2516], {
-    style: wdwMetal('#a9b98a', '#3f6b4c'),
+    style: wdwMetal('#a9b98a', '#4b6b5f'),
     fit: { ...wdwBase('concrete', '#9a978f', .35), parts: sections(-0.0028, 243.09, [830.02, 1464.14, 8.2, 12.9, 2.8, 5.4, 'gable', 'd'], [837.37, 1464.32, 6.8, 2.2, 2.3, 3.5, 'gable', 'd', { roofColour: '#6b6660' }]) },
     add: [{ ...wdwSash(.215, 2.3, null, .85, 1.15), layout: 'triple-vertical' }, wdwDoor(.47, wdwWhite, .8), wdwLamp(.56), { ...wdwSash(.715, 2.3, null, .85, 1.15), layout: 'triple-vertical' },
       { ...wdwSash(.067, 1.6, null, .85, 1.15, 'right'), panes: [2, 1] }, { ...wdwSash(.933, 1.6, null, .85, 1.15, 'left'), panes: [2, 1] },

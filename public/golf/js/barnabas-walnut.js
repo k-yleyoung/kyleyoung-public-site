@@ -1,7 +1,7 @@
 import { Color } from 'three';
 import { BARNABAS_FOOTPRINT, BARNABAS_HOME_ID } from './barnabas-home.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
-import { SURFACE } from './config.js';
+import { SURFACE, groundCopy } from './config.js';
 
 const WALNUT = 199051757;
 const WHITE_HOUSE = 851;
@@ -129,7 +129,7 @@ export function withBarnabasGround(grid, course, land, contains) {
   for (let j = minJ; j < maxJ; j++) for (let i = minI; i < maxI; i++) {
     const index = j * w + i, x = x0 + (i + .5) * cell, z = z0 + (j + .5) * cell;
     if (land[index] !== SURFACE.BUILDING || contains(x, z, building.poly) || !contains(x, z, building.oldBarnabasFootprint)) continue;
-    adjusted ??= land.slice();
+    adjusted ??= groundCopy(land);
     adjusted[index] = SURFACE.ROUGH;
   }
   return adjusted ?? land;

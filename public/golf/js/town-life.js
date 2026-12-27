@@ -237,11 +237,8 @@ export class TownLife {
     attachRetailDisplays(inside);
     const tenant = arcadeTenant(b);
     if (tenant) this.hud.showNotice(tenant.name + ' · Try on outfits at the rack or play ' + tenant.game + ' at the counter', 6);
-    if (keyIsGarage(b)) this.vehicleFloor(inside);
-    if (b.venue === 'showroom') this.vehicleFloor(inside, Object.values(DEALER_STOCK));
-    if (b.venue === 'auto parts showroom') this.vehicleFloor(inside, [
-      {kind:'pickup', colour:0xa24133, condition:100}, {kind:'suv', colour:0x597887, condition:100},
-    ], 'truck showroom');
+    const floor = this.floorOf(b);
+    if (floor) this.vehicleFloor(inside, ...floor);
     if (b.parkTenants) this.shopSigns(inside);
     if (b.venue === 'cinema') inside.projector = new CinemaProjector(inside);
     if (b.venue === 'bowling alley')
@@ -281,7 +278,35 @@ export class TownLife {
       group.add(sign);
     }
   }
-  vehicleFloor(inside, stock = null, roomName = stock ? 'showroom' : 'service bay') {
+  /** The room of a building that cars stand in, and which (null: the player's own), for vehicleFloor. */
+  floorOf(b) {
+    if (keyIsGarage(b)) return [null, 'service bay'];
+    if (b.venue === 'showroom') return [Object.values(DEALER_STOCK), 'showroom'];
+    if (b.venue === 'auto parts showroom') return [[
+      {kind:'pickup', colour:0xa24133, condition:100}, {kind:'suv', colour:0x597887, condition:100},
+    ], 'truck showroom'];
+    return null;
+  }
+  /** The models of those cars, one car's body a step (roam.js roomSteps); vehicleFloor parks them. */
+  *floorSteps(b, layout, group) {
+    const [stock, roomName] = this.floorOf(b) ?? [];
+    if (!layout.rooms.some((r) => r.name === roomName)) return null;
+    yield;
+    const models = new VehicleViews(VEHICLES, { max: 4, indoor: true });
+    group.add(models.group);
+    const cars = (stock ?? this.state.bays).filter(Boolean);
+    for (let n = 1; n <= cars.length; n++) {
+      yield;
+      models.begin();
+      for (const car of cars.slice(0, n)) models.add(this.floorModel(car, { x: 0, z: 0, heading: 0 }, n));
+      models.end(0);
+    }
+    return models;
+  }
+  floorModel(car, place, i) {
+    return { ...place, kind: car.kind, y: 0.025, id: 'display:' + i, trimId: car.id, colour: car.colour, health: car.condition, maxHealth: 100 };
+  }
+  vehicleFloor(inside, stock, roomName) {
     const room = inside.layout.rooms.find((r) => r.name === roomName);
     if (!room) return;
     const across = room.w >= room.d;
@@ -298,9 +323,8 @@ export class TownLife {
         lines.add(stripe);
       }
     }
-    const base = inside.env,
-      models = new VehicleViews(VEHICLES, { max: 4, indoor: true });
-    inside.group.add(lines, models.group);
+    const base = inside.env, models = inside.vehicles;
+    inside.group.add(lines);
     inside.bayObstacles = [];
     inside.env = {
       ...base,
@@ -321,16 +345,7 @@ export class TownLife {
         if (!car || (!stock && this.r.vehicles.has(this.privateId(i)))) return;
         const p = places[i],
           spec = VEHICLES[car.kind];
-        models.add({
-          ...p,
-          kind: car.kind,
-          y: 0.025,
-          id: 'display:' + i,
-          trimId: car.id,
-          colour: car.colour,
-          health: car.condition,
-          maxHealth: 100,
-        });
+        models.add(this.floorModel(car, p, i));
         obstacles.push({
           ...p,
           w: across ? spec.width : spec.length,
@@ -708,7 +723,7 @@ export class TownLife {
         h('p', { class:'town-hint', text:spec.note }),
         row(btn('Take off', () => this.r.flight.start(spec,true), !ready, true),
           btn('Fly over Chillicothe', () => this.r.flight.start(spec), !ready)),
-        h('p', {text:ready ? 'Take off for free flight or join the guided circuit over town. Bank with A / D and climb or descend with W / S. Drag to orbit. V changes view, L starts landing and E returns to town.' : 'Finish your activity and return on foot to board.'}),
+        h('p', {text:ready ? 'Take off for free flight or join the guided circuit over town. ' + (document.body.classList.contains('touch') ? 'Bank with the stick, climb and descend with Up and Down. Drag to orbit. View, Land and End flight are buttons in flight.' : 'Bank with A / D and climb or descend with W / S. Drag to orbit. V changes view, L starts landing and E returns to town.') : 'Finish your activity and return on foot to board.'}),
         h('p', {class:'town-hint',text:'Solo flight · Fictional visitor day at Chillicothe Municipal Airport. All aircraft fly unarmed.'}));
       return this.showModel('Town guide & jobs', content, 'Municipal airport', spec.name, 3,
         spec.id==='sky'?['Ramp','Side','Overhead','Tail','Hangar']:['Ramp','Side','Overhead','Tail'], (canvas,angle) => previewAircraft(canvas,angle,spec));

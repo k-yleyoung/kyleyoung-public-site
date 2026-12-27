@@ -597,7 +597,7 @@ function bubble(m, g, shape, z0, z1, tint, opacity, frame, seatZ, floor, bow) {
   if (!L) { m.with({ finish: F.GLASS, panel: 0 }, () => m.hull(shape, lines([z0, (z0 + z1) / 2, z1], 1.2), [0, 0.6, 1], () => tint.map((v) => v * 0.5))); return; }
   g.with({ finish: CLEAR.PANE, panel: 0, wear: opacity }, () => g.hull(shape, lines([z0, z1], g.pick(0.16, 0.5)), lines([0, 0.4, 0.75, 0.93, 1], g.pick(0.16, 0.4)), () => tint));
   m.with({ finish: F.PAINT, panel: 0 }, () => {
-    for (const z of bow) { shape(z, r); const [w, y, , h] = r, n = m.pick(18, 8); m.grid(n + 1, 2, (i, j) => { const a = (Math.PI * i) / n, q = 1.012; return [Math.cos(a) * w * q, y + Math.sin(a) * h * q, z + (j ? 0.035 : -0.035)]; }, frame, { out: 'away' }); }
+    for (const z of bow) { shape(z, r); const [w, y, , h] = r, n = m.pick(18, 8); for (const [q, up] of [[1.012, 1], [0.985, -1]]) m.grid(n + 1, 2, (i, j) => { const a = (Math.PI * i) / n; return [Math.cos(a) * w * q, y + Math.sin(a) * h * q, z + (j ? 0.035 : -0.035)]; }, frame, { out: [0, up, 0] }); }
     for (const s of [-1, 1]) m.grid(m.pick(20, 8), 2, (i, j) => { const z = z0 + ((z1 - z0) * i) / (m.pick(20, 8) - 1); shape(z, r); return [s * (r[0] * 1.02 + 0.006), r[1] + (j ? 0.035 : -0.05), z]; }, frame, { out: [s, 0, 0] });
   });
   m.with({ part: PART.DECK, finish: F.MATTE, panel: 0, ao: 0.55 }, () => { // makes room for the detailed cockpit (aircraft-cockpit.js)
@@ -636,7 +636,7 @@ function* falcon(m, g) {
     return [t < -0.35 ? C(0xa6b0b3) : body, F.STEALTH, z > 2 ? 0.16 : 0.06, P.FIGHTER];
   }, { holes: far ? [] : opening(FALCON, CANOPY, [-4.95, -4.4, -3.6, -2.7, -1.9, -1.6]) }));
   yield;
-  bubble(m, g, CANOPY, -5.35, -1.35, C(0x98613d), 0.34, body, -3.15, 1.75, L === 2 ? [-4.75, -1.95] : [-4.75]);
+  bubble(m, g, CANOPY, -5.35, -1.35, [0.2, 0.155, 0.08], 0.22, body, -3.15, 1.75, L === 2 ? [-4.75, -1.95] : [-4.75]);
   m.with(pen, () => m.hull(smoothTable([[-1.5, 0.3, 2.7, 0.2, 0.32, 2, 2], [0, 0.42, 2.66, 0.2, 0.42, 2, 2], [2.4, 0.38, 2.6, 0.2, 0.3, 2, 2], [4.8, 0.1, 2.55, 0.1, 0.1, 2, 2]]), lines([-1.5, 4.8], m.pick(0.4, 1.4, 3)), lines([0, 0.6, 1], m.pick(0.2, 0.5, 1)), () => body)); // spine
   yield;
   const wingRows = [section(0.9, 2.36, -1.0, 5.6, 0.045, 0.006), section(2.1, 2.34, -0.55, 4.8, 0.045, 0.006), section(6.42, 2.2, 2.35, 1.5, 0.045, 0.004)];

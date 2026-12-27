@@ -1,12 +1,13 @@
 // Ponds and river the map was missing, and the low ground south of town they lie in.
 //
 // The height survey records still water as dead-level ground. Sixteen farm ponds and the old
-// river channel west of US 65 show as such flats, and as water on the aerial photos, but were
-// not on the map: the player walked over them. Their shores here are the edges of those flats
-// (the river's upper arm is traced on the photo). Other ponds were on the map without a bed, so
-// their water lay on the ground like a film, and four were buried: the downtown survey was
-// stored with a floor of 213 m, up to five metres above the river bottom, which cut the lowland
-// off flat. Round the buildings there the laser scan gives the real ground; the rest is estimated. `fitLandWater` puts all of that right once, as the joined city loads.
+// river channel west of US 65 show as such flats, and as water on the aerial photos (three more on
+// the photos only), but were not on the map: the player walked over them. Their shores here are the
+// edges of those flats (the river's upper arm is traced on the photo). Other ponds were on the map
+// without a bed, so their water lay on the ground like a film, and four were buried: the downtown
+// survey was stored with a floor of 213 m, up to five metres above the river bottom, which cut the
+// lowland off flat. Round the buildings there the laser scan gives the real ground; the rest is
+// estimated. `fitLandWater` puts all of that right once, as the joined city loads.
 import { SURFACE } from './config.js';
 import { hasLandFields, rowSpans } from './land-fields.js';
 
@@ -30,6 +31,11 @@ const PONDS = [
   { level: 239.46, poly: [[-529.8, -2182.8], [-537.8, -2187.2], [-559.8, -2191.2], [-573.8, -2183.8], [-580.2, -2175.2], [-586.2, -2160.2], [-583.8, -2158.2], [-572.2, -2156.2], [-559.8, -2156.2], [-550.2, -2158.8], [-529.8, -2177.2]] },
   { level: 230.56, poly: [[3503.8, 1704.2], [3494.2, 1701.2], [3470.2, 1701.2], [3465.8, 1706.2], [3459.8, 1707.2], [3450.2, 1703.2], [3447.2, 1705.8], [3445.2, 1711.8], [3445.8, 1731.8], [3450.2, 1736.2], [3470.2, 1734.8], [3478.2, 1732.2], [3494.2, 1722.2], [3503.8, 1713.8]] },
   { level: 237.89, poly: [[3539.2, 1966.2], [3529.2, 1966.2], [3518.2, 1971.2], [3514.8, 1974.8], [3510.8, 1984.8], [3511.8, 1992.2], [3528.8, 1999.8], [3535.2, 1999.2], [3549.2, 1993.2], [3555.2, 1986.8], [3555.2, 1977.2], [3549.2, 1970.8]] },
+  // West of the Old Highway 36 bridge, traced on the photo, levels as in the pond between them: a winding
+  // channel, a pond of which the photo shows the east half, and the end of the known pond.
+  { level: 209.3, poly: [[-934.5, 3532.3], [-924.1, 3540.5], [-932.7, 3559.1], [-945.5, 3576.4], [-955.5, 3592.3], [-955.0, 3604.5], [-944.5, 3613.2], [-929.5, 3611.4], [-913.6, 3599.1], [-898.2, 3581.8], [-880.0, 3561.8], [-861.8, 3549.1], [-837.3, 3544.5], [-825.5, 3559.1], [-822.3, 3578.6], [-815.0, 3596.8], [-810.0, 3621.8], [-810.9, 3653.6], [-817.3, 3680.9], [-829.5, 3705.9], [-843.2, 3719.5], [-854.5, 3712.7], [-860.0, 3694.5], [-855.9, 3667.3], [-855.5, 3640.0], [-857.3, 3617.3], [-853.6, 3592.3], [-855.5, 3576.4], [-865.0, 3577.3], [-880.9, 3593.6], [-899.1, 3611.4], [-917.3, 3626.4], [-937.7, 3634.5], [-959.5, 3635.9], [-971.8, 3618.2], [-976.4, 3596.8], [-969.5, 3571.8], [-955.9, 3551.4], [-944.5, 3537.7]] },
+  { level: 209.2, poly: [[-1151.8, 3630.0], [-1130.9, 3633.2], [-1112.7, 3644.5], [-1098.2, 3662.7], [-1089.1, 3685.5], [-1087.3, 3708.2], [-1070.0, 3707.3], [-1071.4, 3724.1], [-1086.8, 3736.4], [-1090.0, 3753.6], [-1108.2, 3757.3], [-1130.9, 3761.8], [-1151.8, 3763.2], [-1174.1, 3760.9], [-1195.5, 3750.0], [-1209.1, 3727.3], [-1213.6, 3696.8], [-1204.5, 3665.0], [-1186.4, 3643.2], [-1168.2, 3632.7]] },
+  { level: 209.02, poly: [[-600.5, 3703.6], [-585.5, 3698.2], [-571.8, 3700.5], [-569.5, 3712.7], [-575.5, 3722.7], [-590.0, 3718.2], [-599.1, 3711.8]] },
 ];
 // The old Grand River channel round its island. The two parts share the shores between them.
 const RIVER = [
@@ -147,21 +153,29 @@ const BANK_FALL = 0.012, BANK_RUN = 160; // how a road comes down from a bridge:
 const TOE = 22; // metres over which the ground eases down from higher land to the river bottom
 const DEPTH = 1.55, SHELF = 0.21; // bed depth and its slope from the shore, as in the surveyed ponds
 
+// The loops over whole areas below go row by row through small functions: they run once, while the city loads, and
+// the browser makes a small function fast long before a large one.
+
+/** One row of edgeDistance: cells from `i` on, `on` (1 or -1) apart, against the one before and the row at `up`, if any. */
+function distanceRow(d, i, on, w, up, side, corner) {
+  for (let c = 0; c < w; c++, i += on) {
+    let v = d[i], a;
+    if (!v) continue;
+    if (c && (a = d[i - on] + side) < v) v = Math.fround(a);
+    if (up) {
+      if ((a = d[i + up] + side) < v) v = Math.fround(a);
+      if (c && (a = d[i + up - on] + corner) < v) v = Math.fround(a);
+      if (c < w - 1 && (a = d[i + up + on] + corner) < v) v = Math.fround(a);
+    }
+    d[i] = v;
+  }
+}
 /** City-block and diagonal distance (m) of every cell of a w x h mask to the nearest cell that is 0. */
 export function edgeDistance(mask, w, h, cell) {
   const d = new Float32Array(w * h), side = cell, corner = cell * 1.4142;
-  const near = (i, k, a) => { if (d[k] + a < d[i]) d[i] = d[k] + a; };
-  for (let i = 0; i < d.length; i++) d[i] = mask[i] ? 1e9 : 0;
-  for (let j = 0, i = 0; j < h; j++) for (let c = 0; c < w; c++, i++) {
-    if (!d[i]) continue;
-    if (c) near(i, i - 1, side);
-    if (j) { near(i, i - w, side); if (c) near(i, i - w - 1, corner); if (c < w - 1) near(i, i - w + 1, corner); }
-  }
-  for (let j = h - 1, i = d.length - 1; j >= 0; j--) for (let c = w - 1; c >= 0; c--, i--) {
-    if (!d[i]) continue;
-    if (c < w - 1) near(i, i + 1, side);
-    if (j < h - 1) { near(i, i + w, side); if (c < w - 1) near(i, i + w + 1, corner); if (c) near(i, i + w - 1, corner); }
-  }
+  for (let i = 0; i < d.length; i++) if (mask[i]) d[i] = 1e9;
+  for (let j = 0; j < h; j++) distanceRow(d, j * w, 1, w, j ? -w : 0, side, corner);
+  for (let j = h - 1; j >= 0; j--) distanceRow(d, j * w + w - 1, -1, w, j < h - 1 ? w : 0, side, corner);
   return d;
 }
 
@@ -175,24 +189,22 @@ export function scannedGround(c, r) {
  * The scan against an estimate of the ground: at every node how far the estimate is off, and how
  * sure that is. Both are exact on measured nodes and fade out smoothly beyond them.
  */
-function scanCorrection(estimate) {
+function scanCorrection(estimate, ground) {
   const { x0, z0, cell, w, h } = SCAN, off = new Float32Array(w * h), sure = new Float32Array(w * h);
+  const open = new Int32Array(w * h); // the nodes that were not measured
+  let n = 0;
   for (let r = 0, i = 0; r < h; r++) for (let c = 0; c < w; c++, i++) {
-    const y = scannedGround(c, r);
+    const y = ground[i];
     if (y === y) { off[i] = y - estimate(x0 + c * cell, z0 + r * cell); sure[i] = 1; }
+    else if (r && c && r < h - 1 && c < w - 1) open[n++] = i; // the outermost nodes stay at zero: there the estimate stands alone
   }
-  const fixed = sure.slice(), ease = 1 / (4 + (cell / REACH) ** 2);
-  const relax = i => {
-    if (fixed[i]) return;
-    off[i] = (off[i - 1] + off[i + 1] + off[i - w] + off[i + w]) * ease;
-    sure[i] = (sure[i - 1] + sure[i + 1] + sure[i - w] + sure[i + w]) * ease;
-  };
-  // The outermost nodes stay at zero: there the estimate stands alone.
-  for (let pass = 0; pass < 8; pass++) {
-    for (let r = 1; r < h - 1; r++) for (let c = 1; c < w - 1; c++) relax(r * w + c);
-    for (let r = h - 2; r > 0; r--) for (let c = w - 2; c > 0; c--) relax(r * w + c);
-  }
+  const ease = 1 / (4 + (cell / REACH) ** 2);
+  const nodes = open.subarray(0, n), back = nodes.slice().reverse();
+  for (let pass = 0; pass < 8; pass++) for (const list of [nodes, back]) { relax(off, list, w, ease); relax(sure, list, w, ease); }
   return { off, sure };
+}
+function relax(field, nodes, w, ease) {
+  for (let k = 0; k < nodes.length; k++) { const i = nodes[k]; field[i] = (field[i - 1] + field[i + 1] + field[i - w] + field[i + w]) * ease; }
 }
 
 /**
@@ -239,8 +251,10 @@ function lowerBottomland(course, grid, heights, code, metres) {
   const cut = code(FLOOR + 0.12); // street and lot grading left the flat a little uneven
   // The flat itself, and south of it the strip where it was blended into the next survey.
   const known = [...KNOWN], falls = [];
+  const ground = new Float64Array(SCAN.w * SCAN.h); // the scan, read once
+  for (let r = 0, i = 0; r < SCAN.h; r++) for (let c = 0; c < SCAN.w; c++, i++) ground[i] = scannedGround(c, r);
   for (let r = 0; r < SCAN.h; r += 8) for (let c = 0; c < SCAN.w; c += 8) {
-    const y = scannedGround(c, r);
+    const y = ground[r * SCAN.w + c];
     if (y < FLOOR) known.push([SCAN.x0 + c * SCAN.cell, SCAN.z0 + r * SCAN.cell, y]);
   }
   for (let x = minX; x < maxX; x += 32) {
@@ -249,8 +263,11 @@ function lowerBottomland(course, grid, heights, code, metres) {
     if (below < FLOOR - 1) known.push([x, maxZ, below]);
   }
   const step = 4, w = (maxX - minX) / step, h = (maxZ - minZ) / step, low = new Uint8Array(w * h);
-  for (let j = 0, i = 0; j < h; j++) for (let c = 0, k = index(minX, minZ + j * step); c < w; c++, i++, k += step / grid.cell) {
-    low[i] = heights[k] && heights[k] <= cut && (minZ + j * step < seam || falls[c >> 3]) ? 1 : 0;
+  // Where this block starts in the height grid, and how far one cell of it is along and down (all whole numbers: fitLandWater).
+  const first = index(minX, minZ) | 0, fine = step / grid.cell | 0, down = fine * grid.w | 0;
+  for (let j = 0; j < h; j++) {
+    const north = minZ + j * step < seam;
+    lowRow(low, j * w, w, heights, first + j * down, fine, cut, north ? null : falls);
   }
   for (const road of course.roads) {
     if (road.kind !== 'trunk' && road.kind !== 'trunk_link') continue;
@@ -280,21 +297,21 @@ function lowerBottomland(course, grid, heights, code, metres) {
     const u = (x - minX) / wide, v = (z - minZ) / wide, a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b, i = b * bw + a;
     return (bottom[i] * (1 - s) + bottom[i + 1] * s) * (1 - t) + (bottom[i + bw] * (1 - s) + bottom[i + bw + 1] * s) * t;
   };
-  const { off, sure } = scanCorrection(estimate);
+  const { off, sure } = scanCorrection(estimate, ground);
   // Lots and streets graded on the flat left ground that is neither: where the scan shows another height it goes too.
-  for (let r = 0; r < SCAN.h - 1; r++) for (let c = 0; c < SCAN.rows[r].length - 1; c++) {
-    const mean = (scannedGround(c, r) + scannedGround(c + 1, r) + scannedGround(c, r + 1) + scannedGround(c + 1, r + 1)) / 4;
+  for (let r = 0; r < SCAN.h - 1; r++) for (let c = 0, i = r * SCAN.w; c < SCAN.w - 1; c++, i++) {
+    const mean = (ground[i] + ground[i + 1] + ground[i + SCAN.w] + ground[i + SCAN.w + 1]) / 4;
     if (mean !== mean) continue; // not measured all round
     const j0 = (SCAN.z0 - minZ + r * SCAN.cell) / step, c0 = (SCAN.x0 - minX + c * SCAN.cell) / step;
     for (let j = j0; j < j0 + SCAN.cell / step; j++) for (let q = c0; q < c0 + SCAN.cell / step; q++) {
-      const y = metres(heights[index(minX + q * step, minZ + j * step)]);
+      const y = metres(heights[first + j * down + q * fine]);
       if (y < FLOOR + 1.2 && Math.abs(y - mean) > 0.35) low[j * w + q] = 1;
     }
   }
   const away = edgeDistance(low, w, h, step), bank = bridgeBanks(course, w, h, step);
   // How far each cell comes down, in steps of the height grid; one more row and column of zero.
   const drop = new Float32Array((w + 1) * (h + 1));
-  for (let j = 0; j < h; j++) for (let c = 0, k = index(minX, minZ + j * step); c < w; c++, k += step / grid.cell) {
+  for (let j = 0; j < h; j++) for (let c = 0, k = first + j * down; c < w; c++, k += fine) {
     const far = away[j * w + c];
     if (!far) continue;
     const x = minX + c * step, z = minZ + j * step, y = estimate(x, z), eased = 1 - Math.exp(-far / TOE);
@@ -312,14 +329,23 @@ function lowerBottomland(course, grid, heights, code, metres) {
     }
     drop[j * (w + 1) + c] = fall;
   }
-  const fine = step / grid.cell;
-  for (let j = 0; j < h; j++) for (let c = 0; c < w; c++) {
-    const i = j * (w + 1) + c, d0 = drop[i], d1 = drop[i + 1], d2 = drop[i + w + 1], d3 = drop[i + w + 2];
+  for (let j = 0; j < h; j++) dropRow(drop, j * (w + 1), w, heights, first + j * down, grid.w, fine);
+}
+/** Cells of a row that lie on the flat: up to `cut`, and where `falls` is given only in its stretches of 8 cells. */
+function lowRow(low, i, w, heights, k, fine, cut, falls) {
+  for (let c = 0; c < w; c++, i++, k += fine) {
+    const y = heights[k];
+    if (y && y <= cut && (!falls || falls[c >> 3])) low[i] = 1;
+  }
+}
+/** Take a row of drops, evened out between its corners, off the finer height grid. */
+function dropRow(drop, i, w, heights, first, across, fine) {
+  for (let c = 0; c < w; c++, i++) {
+    const d0 = drop[i], d1 = drop[i + 1], d2 = drop[i + w + 1], d3 = drop[i + w + 2];
     if (!(d0 || d1 || d2 || d3)) continue;
-    const first = index(minX + c * step, minZ + j * step);
-    for (let q = 0; q < fine; q++) for (let p = 0; p < fine; p++) {
-      const k = first + q * grid.w + p, s = p / fine, t = q / fine;
-      if (heights[k]) heights[k] -= Math.round((d0 * (1 - s) + d1 * s) * (1 - t) + (d2 * (1 - s) + d3 * s) * t);
+    for (let q = 0; q < fine; q++) for (let p = 0, k = first + c * fine + q * across; p < fine; p++, k++) {
+      const y = heights[k], s = p / fine, t = q / fine;
+      if (y) heights[k] = y - Math.round((d0 * (1 - s) + d1 * s) * (1 - t) + (d2 * (1 - s) + d3 * s) * t);
     }
   }
 }
@@ -340,26 +366,33 @@ function cutBed(polys, level, grid, heights, code, metres, land, surface) {
     }
   }
   const inward = edgeDistance(wet, w, h, cell), outward = edgeDistance(dry, w, h, cell);
-  for (let j = 0, i = 0; j < h; j++) for (let c = 0; c < w; c++, i++) {
-    const k = grid.offset + (z0 - grid.z0) / cell * grid.w + j * grid.w + (x0 - grid.x0) / cell + c;
-    if (!heights[k]) continue; // outside the surveyed land
-    if (wet[i]) heights[k] = Math.min(heights[k], code(level - Math.min(DEPTH, SHELF * inward[i])));
-    else if (outward[i] <= pad) {
-      const y = metres(heights[k]), d = outward[i];
-      heights[k] = code(Math.min(Math.max(y, d <= 4 ? level + 0.06 : y), level + 0.1 + 0.35 * d));
+  const first = grid.offset + (z0 - grid.z0) / cell * grid.w + (x0 - grid.x0) / cell | 0;
+  const row = (i, k) => {
+    for (let c = 0; c < w; c++, i++, k++) {
+      const d = outward[i];
+      if (d > pad || !heights[k]) continue; // beyond the bank, or outside the surveyed land
+      if (wet[i]) heights[k] = Math.min(heights[k], code(level - Math.min(DEPTH, SHELF * inward[i])));
+      else {
+        const y = metres(heights[k]);
+        heights[k] = code(Math.min(Math.max(y, d <= 4 ? level + 0.06 : y), level + 0.1 + 0.35 * d));
+      }
     }
-  }
+  };
+  for (let j = 0; j < h; j++) row(j * w, first + j * grid.w);
+  const west = surface.x0, east = surface.x0 + surface.w;
   for (const poly of polys) {
-    const pz = poly.map(p => p[1]);
-    for (let z = Math.max(surface.z0, Math.floor(Math.min(...pz))); z < Math.min(surface.z0 + surface.h, Math.max(...pz)); z++) {
-      const ends = rowSpans(poly, true, z + 0.5), row = (z - surface.z0) * surface.w - surface.x0;
+    const pz = poly.map(p => p[1]), end = Math.min(surface.z0 + surface.h, Math.max(...pz));
+    for (let z = Math.max(surface.z0, Math.floor(Math.min(...pz))); z < end; z++) {
+      const ends = rowSpans(poly, true, z + 0.5), row = (z - surface.z0) * surface.w - west;
       for (let e = 0; e + 1 < ends.length; e += 2) {
-        for (let x = Math.max(surface.x0, Math.ceil(ends[e] - 0.5)); x < Math.min(surface.x0 + surface.w, ends[e + 1] - 0.5); x++) {
-          if (land[row + x] === SURFACE.ROUGH || land[row + x] === SURFACE.OB) land[row + x] = SURFACE.WATER;
-        }
+        flood(land, row, Math.max(west, Math.ceil(ends[e] - 0.5)), Math.min(east, ends[e + 1] - 0.5));
       }
     }
   }
+}
+
+function flood(land, row, from, to) {
+  for (let x = from; x < to; x++) if (land[row + x] === SURFACE.ROUGH || land[row + x] === SURFACE.OB) land[row + x] = SURFACE.WATER;
 }
 
 /** Bed height of the water beyond the playable land at a point of the scenic ground, else Infinity. */

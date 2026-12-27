@@ -12,7 +12,7 @@ const gable = (a, b, rise, colour, material = 'siding') => porch(a, b, .52, 'gab
   roofRise: rise, roofOnly: true, gableFill: true, gableMaterial: material, gableColour: colour,
 });
 const darkSash = (u, w, face) => ({ ...sash(u, w, null, .89, 1.28, face), frame: '#302f2c', panes: [1, 1] });
-const sand = '#c8af86';
+const sand = '#a38d72';
 const stone = '#978773';
 const lots = new Map([
   // White farmhouse, charcoal shingles, timber portico and carriage door.
