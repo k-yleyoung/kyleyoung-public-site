@@ -554,6 +554,7 @@ export const CITY_MODULES = [
   './course-furniture.js',
   './park-surfaces.js',
   './pond-banks.js',
+  './water-reflection.js',
   './tree-foliage.js',
   './veg-tree-models.js',
   './veg-tree-impostors.js',

@@ -10,6 +10,7 @@ import { buildParkSurfaces } from './park-surfaces.js';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 import { buildStoneBank, stoneMaterial } from './pond-banks.js';
 import { pointInPolygon } from './world.js';
+import { WATER_BLOCK, WATER_REFLECTION_GLSL } from './water-reflection.js';
 import { CUP_RADIUS } from './physics.js';
 import { residentialCrownLookup } from './residential-photo-trees.js';
 import { crownColour, makeLeafTexture, nearCrownParts, normalizeCrownEnvelope, treeRandom } from './tree-foliage.js';
@@ -213,7 +214,7 @@ export function buildWater(world, tex, managedPools) {
       uWind: { value: wind }, uImpacts: { value: impacts },
       uTime: { value: 0 }, uSunDir: { value: sunDirection() }, uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() },
       uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },
-      tDepth: { value: atlas.texture }, tShade: { value: tex.shade },
+      tDepth: { value: atlas.texture }, tShade: { value: tex.shade }, ...WATER_BLOCK,
       uDeep: { value: new THREE.Color(0x3e5750) }, uShallow: { value: new THREE.Color(0x77755a) },
       uWorld: { value: new THREE.Vector4(world.bounds.minX, world.bounds.minZ, world.bounds.maxX - world.bounds.minX, world.bounds.maxZ - world.bounds.minZ) },
       uCloud: { value: 0 }, uRain: { value: 0 }, uNight: { value: 0 }, uTwilight:{ value:0 }, uLowSun:{ value:sunDirection() }, ...tex.weatherUniforms,
@@ -242,6 +243,7 @@ export function buildWater(world, tex, managedPools) {
       ${SKY_GLSL}
       ${CANOPY_SHADOW_GLSL}
       ${ATMOSPHERE_GLSL}
+      ${WATER_REFLECTION_GLSL}
       float wave(float phase) {
         return sin(phase) * (1.0 - smoothstep(0.72, 2.7, fwidth(phase)));
       }
@@ -300,6 +302,7 @@ export function buildWater(world, tex, managedPools) {
         vec3 sky = lowSky(R,skyColor(R, uZenith, uHorizon),uCloud);
         float reflectedCloud = smoothstep(0.57, 0.77, vnoise(R.xz / (R.y + 0.24) * 2.1 + uTime * 0.004));
         sky = mix(sky, vec3(0.83, 0.88, 0.93), reflectedCloud * 0.20 * (1.0 - uCloud) * (1.0 - uNight) * smoothstep(0.0, 0.22, R.y));
+        sky = waterBlock(vWorld, R, sky, dist);
         vec3 bed = mix(uShallow * (0.88 + 0.24 * bend), uDeep, shelf) * (1.0 - 0.84 * uNight);
         vec3 col = mix(bed * (0.62 + 0.38 * sh), sky * (0.62 + 0.38 * sh), fres);
         col += vec3(1.0, 0.95, 0.82) * pow(max(dot(R, uSunDir), 0.0), 170.0) * 0.8 * sh * (1.0 - 0.94 * uCloud) * (1.0 - uNight);
