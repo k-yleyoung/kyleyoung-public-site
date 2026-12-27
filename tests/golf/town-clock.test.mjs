@@ -57,6 +57,16 @@ test('quiet at 3 a.m., rushes round work and school, a busy Friday evening downt
   assert.ok(people(SUN, 10, SQUARE) < people(SAT, 10, SQUARE), 'shops shut on Sunday');
 });
 
+test('the level of a part of town is the same whoever asks first, and moves on with the clock', () => {
+  const noon = at(TUE, 12), night = at(TUE, 3), places = [SQUARE, HOME, SCHOOL, US36];
+  const alone = [noon, night].map((t) => places.map((p) => { crowdLevel(-1, 0, 0); return crowdLevel(t, ...p); }));
+  for (let n = 0; n < 3; n++) for (const [k, t] of [noon, night].entries()) {
+    assert.deepEqual([...places].reverse().map((p) => crowdLevel(t, ...p)).reverse(), alone[k]);
+    assert.equal(crowdLevel(t, ...HOME, true), alone[k][0], 'a storefront walk is as full as downtown');
+  }
+  assert.ok(alone[0][1] > alone[1][1] * 4);
+});
+
 test('levels stay in range and never jump', () => {
   for (const [x, z] of [SQUARE, HOME, SCHOOL, US36]) {
     let c = trafficLevel(0, x, z), p = crowdLevel(0, x, z);
