@@ -51,6 +51,29 @@ test('a pond has its bank in the field, and open cells never promise more room t
   assert.deepEqual(field([...poly].reverse()).filter((_, i) => i % 4 === 3 && _ === 200).length > 0, true, 'either way round');
 });
 
+test('in play the next block is drawn over several frames, and shown only when it is whole', (t) => {
+  const poly = Array.from({ length: 300 }, (_, i) => [90 * Math.cos(i * Math.PI / 150), 70 * Math.sin(i * Math.PI / 150)]);
+  const trees = new Float32Array(Array.from({ length: 800 }, (_, i) => [100 * Math.cos(i), 90 * Math.sin(i), 9, 4, 0]).flat());
+  const world = { heightAt: () => 100, trees, course: { water: [{ poly, level: 99.8 }] } };
+  const [grid, whole] = [0, 1].map(() => streetReflections(world, () => null));
+  t.after(() => { grid.texture.dispose(); whole.texture.dispose(); });
+  assert.equal(grid.update(0, 0, false, true), true, 'the first block at once');
+  const before = grid.texture.image.data.slice(), origin = grid.uniforms.uBlock.value.toArray(), version = grid.texture.version;
+  // A clock on which every look takes a tenth of a millisecond: the same number of frames on any computer.
+  let now = 0, frames = 1;
+  t.mock.method(performance, 'now', () => (now += .1));
+  while (!grid.update(20, 0, false, true)) {
+    assert.deepEqual(grid.uniforms.uBlock.value.toArray(), origin);
+    if (frames === 1) assert.deepEqual(grid.texture.image.data, before, 'the last block stands');
+    assert.equal(grid.texture.version, version);
+    assert.ok(++frames < 2000);
+  }
+  assert.ok(frames > 3);
+  whole.update(20, 0);
+  assert.deepEqual(grid.texture.image.data, whole.texture.image.data, 'the same block in the end');
+  assert.equal(grid.update(200, 0, false, true), true, 'a jump at once');
+});
+
 test('the water shader declares what the reflection needs before it', () => {
   const source = readFileSync(new URL('../../public/golf/js/scenery.js', import.meta.url), 'utf8');
   const water = source.slice(source.indexOf('export function buildWater'));

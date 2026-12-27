@@ -14,11 +14,13 @@ const pixel = (distance) => Math.max(0, Math.min(size, Math.ceil(distance / cell
 
 // Growth along a bank: its width (m), and its mark in the alpha channel (crowns are 255, both count as leaves).
 const SHORE = 5, BANK = 200;
+// Milliseconds of a frame of play that drawing the next block may take.
+const BUDGET = 0.4;
 // Blocks of cells for the distances over open water.
 const BLOCK = 4, COARSE = size / BLOCK;
 
 /** Outer edge of a pond in pieces of at most 4 m: ends, the way inland, and how high the land behind stands over the water. */
-function shorePieces({ poly, level }, grade) {
+function* shorePieces({ poly, level }, grade) {
   let area = 0;
   for (let i = 0, a = poly.at(-1); i < poly.length; a = poly[i++]) area += a[0] * poly[i][1] - poly[i][0] * a[1];
   const out = area > 0 ? 1 : -1, pieces = [];
@@ -32,6 +34,7 @@ function shorePieces({ poly, level }, grade) {
       // The bank as the water sees it, with knee-high grass and reeds on it.
       const rise = Math.max(0.2, Math.min(5, grade(middle[0] + nx * 4, middle[1] + nz * 4) - level)) + 0.6;
       pieces.push([...at(j), ...at(j + 1), nx, nz, rise]);
+      yield;
     }
   }
   return pieces;
@@ -46,7 +49,8 @@ export const PUDDLE_BLOCK = { tPuddleBlock: { value: emptyBlock }, uPuddleBlock:
 
 export function streetReflections(world, styleFor) {
   const values = new Uint8Array(size * size * 4);
-  const texture = new THREE.DataTexture(values, size, size);
+  const shown = new Uint8Array(values.length); // what the shaders see; `values` is the next block in the making
+  const texture = new THREE.DataTexture(shown, size, size);
   texture.name = 'Reflected block';
   const origin = new THREE.Vector4(0, 0, 0, 0);
   const uniforms = { tBlock: { value: texture }, uBlock: { value: origin } };
@@ -81,9 +85,9 @@ export function streetReflections(world, styleFor) {
   });
   const wet = new Uint8Array(size * size), room = new Uint8Array(COARSE * COARSE);
   let ox, oz, y0;
-  function drawShore(water) {
+  function* drawShore(water) {
     // Pieces of bank of at most 4 m, each with the height of the land behind it; measured once, on the first visit.
-    water.shore ??= shorePieces(water, grade);
+    if (!water.shore) water.shore = yield* shorePieces(water, grade);
     for (const [ax, az, bx, bz, nx, nz, rise] of water.shore) {
       const x0 = pixel(Math.min(ax, bx) - SHORE - ox), x1 = pixel(Math.max(ax, bx) + SHORE - ox);
       const z0 = pixel(Math.min(az, bz) - SHORE - oz), z1 = pixel(Math.max(az, bz) + SHORE - oz);
@@ -105,6 +109,7 @@ export function streetReflections(world, styleFor) {
           values[k + 3] = BANK;
         }
       }
+      yield;
     }
   }
   function fillWater({ poly, box }) {
@@ -125,13 +130,14 @@ export function streetReflections(world, styleFor) {
     }
   }
   /** Open cells: half metres to the nearest occupied one, never too many (the water's ray jumps that far). */
-  function measureRoom() {
+  function* measureRoom() {
     for (let z = 0, at = 0; z < COARSE; z++) for (let x = 0; x < COARSE; x++, at++) {
       let taken = 0;
       for (let row = z * BLOCK; row < (z + 1) * BLOCK && !taken; row++) {
         for (let k = (row * size + x * BLOCK) * 4 + 3, end = k + BLOCK * 4; k < end; k += 4) taken |= values[k];
       }
       room[at] = taken ? 0 : 255;
+      if (x === 0) yield;
     }
     const near = (at, other) => { if (room[other] + 1 < room[at]) room[at] = room[other] + 1; };
     for (let turn = 0; turn < 2; turn++) {
@@ -142,9 +148,11 @@ export function streetReflections(world, styleFor) {
         if (row) near(at, at + s * COARSE);
         if (row && side) near(at, at + s * COARSE + s);
         if (row && x - s >= 0 && x - s < COARSE) near(at, at + s * COARSE - s);
+        if (x === 0) yield;
       }
     }
     for (let z = 0, at = 0; z < COARSE; z++) for (let x = 0; x < COARSE; x++, at++) {
+      if (x === 0) yield;
       if (room[at] < 2) continue; // an occupied block, or one next to it
       const far = Math.min(255, (room[at] - 1) * BLOCK);
       for (let row = z * BLOCK; row < (z + 1) * BLOCK; row++) {
@@ -232,8 +240,8 @@ export function streetReflections(world, styleFor) {
       }
     }
   }
-  function update(x, z, force = false) {
-    if (!force && Math.abs(x - ox - span / 2) < 12 && Math.abs(z - oz - span / 2) < 12) return false;
+  /** Draws the block round a place into `values`, in pieces of a fraction of a millisecond, and shows it when it is whole. */
+  function* build(x, z) {
     ox = Math.round(x / 8) * 8 - span / 2;
     oz = Math.round(z / 8) * 8 - span / 2;
     y0 = Math.round(grade(x, z)) - 32;
@@ -244,20 +252,38 @@ export function streetReflections(world, styleFor) {
         const bucket = cells.get(index(i * chunk, j * chunk));
         if (!bucket) continue;
         for (const b of bucket.buildings) buildings.add(b);
-        for (const n of bucket.crowns) drawCrown(n);
+        for (const n of bucket.crowns) { drawCrown(n); yield; }
       }
     }
-    for (const b of buildings) drawBuilding(b);
+    for (const b of buildings) { drawBuilding(b); yield; }
     const ponds = waters.filter(({ box }) => box[0] < ox + span && box[2] > ox && box[1] < oz + span && box[3] > oz);
     if (ponds.length) {
       wet.fill(0);
-      ponds.forEach(fillWater);
-      ponds.forEach(drawShore);
-      measureRoom();
+      for (const pond of ponds) { fillWater(pond); yield; }
+      for (const pond of ponds) yield* drawShore(pond);
+      yield* measureRoom();
     }
+    shown.set(values);
     origin.set(ox, oz, y0, 1 / span);
     texture.needsUpdate = true;
-    return true;
+  }
+  let job = null;
+  /**
+   * Keeps the block round the player; true when a new one is shown. `spread` (every frame of play) spends at most
+   * BUDGET ms a call and leaves the last block standing until the next is whole; a first block or a jump is drawn at once.
+   */
+  function update(x, z, force = false, spread = false) {
+    const off = Math.max(Math.abs(x - ox - span / 2), Math.abs(z - oz - span / 2));
+    if (force || !(off < 48)) { job = build(x, z); spread = false; }
+    else if (!job) {
+      if (off < 12) return false;
+      job = build(x, z);
+    }
+    const until = spread ? performance.now() + BUDGET : Infinity;
+    for (;;) {
+      if (job.next().done) { job = null; return true; }
+      if (spread && performance.now() > until) return false;
+    }
   }
   return { uniforms, update, texture };
 }
