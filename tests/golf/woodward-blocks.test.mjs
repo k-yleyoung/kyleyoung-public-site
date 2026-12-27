@@ -214,7 +214,9 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   for (const [k,row] of [...rows]) {
     const [x,z,h,r,major,minor,angle,base] = row;
     if (fits(row,standing.get(k)) || fits(row,lists.get(k))) continue;
-    const beside = [...world.treesNear(x,z,DRIVE_RETURNS.reach+.01)].map(i=>world.trees.subarray(5*i,5*i+5)).find(t=>fits(row,t));
+    // (measured from where it stood before it stepped out of a street or a pole line's wires, at most 2.6 m)
+    const from = t => { const [a,b] = home(t[0],t[1]); return Math.hypot(a-x,b-z); };
+    const beside = [...world.treesNear(x,z,DRIVE_RETURNS.reach+2.6)].map(i=>world.trees.subarray(5*i,5*i+5)).find(t=>from(t)<=DRIVE_RETURNS.reach+.01 && fits(row,t));
     if (beside) {
       assert.notEqual(world.streetSurfaceAt(beside[0],beside[1]),SURFACE.PATH,k);
       const crown = lookup(...beside);

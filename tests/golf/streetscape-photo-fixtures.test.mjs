@@ -4,6 +4,7 @@ import test from 'node:test';
 import './three-register.mjs';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { fixtureType } from '../../public/golf/js/destruct-fixtures.js';
+import { FIXTURE } from '../../public/golf/js/destruct-state.js';
 import { GeoBuffer, MAT } from '../../public/golf/js/houses.js';
 import { ROAD_SIGNS, signPanels, signSize } from '../../public/golf/js/road-signs.js';
 import { planStreets, buildStreetItems, streetStopSigns } from '../../public/golf/js/streetkit.js';
@@ -111,8 +112,8 @@ test('photo-fitted fixtures reach the live street plan', () => {
   assert.ok(!mine.some(p => p.type === 'stop-fixture' && near(p, 2.8, 2967, 2)));
   // Walnut & Clay keeps its CLAY ST / WALNUT ST post beside the new stop.
   assert.ok(items.some(p => p.blades?.some(b => b.text === 'CLAY ST') && near(p, -50.5, 1832.3, 5)));
-  // Every fixture the destruction systems can break reads as a known type (the steel towers stand).
-  for (const p of mine) assert.equal(fixtureType(p) === null, p.type === 'steel-pole', p.id);
+  // Every fixture reads as a type the destruction systems know; the steel towers block the way and stand for good.
+  for (const p of mine) assert.ok(p.type === 'steel-pole' ? FIXTURE[fixtureType(p)].hp > 1e8 : fixtureType(p) !== null, p.id);
   assert.ok(mine.filter(p => p.type === 'road-sign').every(p => fixtureType(p) === 'sign'));
 });
 
