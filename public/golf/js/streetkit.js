@@ -46,6 +46,7 @@ import { buildSignalSpan, buildSteelPole } from './transmission-poles.js';
 import { buildSurveyedPavement, planSurveyedPavement } from './surveyed-pavement.js';
 import { buildLibraryLandmark, planLibraryLandmark } from './youth-library-landmark.js';
 import { buildSimpsonEntrance, buildSimpsonPlayground, planSimpsonPark } from './simpson-park.js';
+import { surveyedStop } from './surveyed-stops.js';
 
 const RANK = { primary: 4, trunk: 5, secondary: 3, primary_link: 3, secondary_link: 2, tertiary: 2, tertiary_link: 2, residential: 1, unclassified: 1, living_street: 1 };
 const _c = new THREE.Color();
@@ -142,7 +143,7 @@ function endpointArms(roads) {
 }
 
 /** The same roadside stops feed both the street mesh and the approaching drivers. */
-export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(course))) {
+export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(course)), seen = surveyedStop) {
   const signalSet = new Set(course.signals ?? []);
   const segmentOf = new Map(course.roads.map((road, index) => [road, index]));
   const signs = [];
@@ -152,10 +153,15 @@ export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(cou
     const priority = Math.max(...arms.map(({ road }) => RANK[road.kind] ?? 1));
     const back = Math.max(...arms.map(({ road }) => Math.max(road.width / 2, road.verge ?? 0))) + 2.5; // `verge`: a turning lane beside the street
     for (const { road, end, length, dir: [dx, dz] } of arms) {
-      if ((RANK[road.kind] ?? 1) >= priority || length < back + 2) continue;
-      // An on-ramp slides into the highway beside it: drivers merge there, nobody stops (traffic.js _buildMerges).
-      if (road.oneway && /_link$/.test(road.kind) && arms.some(({ road: r, dir: [ex, ez] }) => r !== road
-        && (RANK[r.kind] ?? 1) >= priority && ex * dx + ez * dz > 0.93)) continue;
+      // A street photo settles it where it shows the approach (surveyed-stops.js); elsewhere the smaller street stops.
+      const shown = seen(junction, dx, dz);
+      if (shown === false || length < back + 2) continue;
+      if (shown !== true) {
+        if ((RANK[road.kind] ?? 1) >= priority) continue;
+        // An on-ramp slides into the highway beside it: drivers merge there, nobody stops (traffic.js _buildMerges).
+        if (road.oneway && /_link$/.test(road.kind) && arms.some(({ road: r, dir: [ex, ez] }) => r !== road
+          && (RANK[r.kind] ?? 1) >= priority && ex * dx + ez * dz > 0.93)) continue;
+      }
       const verge = road.width / 2 + 1;
       // The driver arrives along [-dx, -dz]; the sign stands on the driver's right-hand verge
       // (MUTCD 2A.16), as in the photos (10th & Broadway 2665/2676, Samuel & South 1600).
