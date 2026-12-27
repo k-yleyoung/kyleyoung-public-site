@@ -41,7 +41,11 @@ test('every file of a start arrives whole from a server that drops every fiftiet
   const js = new URL('../../public/golf/js/', import.meta.url);
   const names = [...WORLD_MODULES, ...CITY_MODULES, ...ROOM_MODULES].filter((name) => name.startsWith('./')).map((name) => name.slice(2));
   const { base, count } = await serve(t, (url) => readFile(new URL('.' + url, js)), (n) => n % 50 === 0);
-  const bytes = await Promise.all(names.map(async (name) => Buffer.from(await (await steadyFetch(base + name)).arrayBuffer())));
+  // Six at a time, as a browser asks: the system itself refuses most of nine hundred connections made at once.
+  const bytes = [], next = names.entries();
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (const [i, name] of next) bytes[i] = Buffer.from(await (await steadyFetch(base + name)).arrayBuffer());
+  }));
   for (const [i, name] of names.entries()) assert.ok(bytes[i].equals(await readFile(new URL(name, js))), name);
   assert.ok(names.length > 800 && count().dropped >= 16, JSON.stringify(count()));
 });
