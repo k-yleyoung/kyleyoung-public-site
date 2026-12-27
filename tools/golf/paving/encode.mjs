@@ -14,6 +14,10 @@ if (lanes - D.lanes.length !== shade.length) throw Error(`shade.json is not of t
 // photocheck.py: what the street photos show to be grass
 const mid = r => { const k = r.inner.length >> 1, a = r.inner[k], b = r.outer[Math.min(k, r.outer.length - 1)]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }, at = { rows: r => r.poly[0], lanes: mid, drives: r => r.path[0], walks: r => r.path[0] };
 for (const [k, where] of Object.entries(at)) { const grass = JSON.parse(readFileSync(`${W}/photocheck.json`)).drop.filter(d => d.k === k), n = D[k].length; D[k] = D[k].filter(r => { const [x, z] = where(r); return !(r.m2 !== 0 && grass.some(({ at: [a, b] }) => Math.abs(a - x) < 1e-6 && Math.abs(b - z) < 1e-6)); }); if (n - D[k].length !== grass.length) throw Error(`photocheck.json is not of these ${k}: ${n - D[k].length} of ${grass.length}`); }
+// settlewalks.py: front walks the photos and the aerial show to be lawn go, others move onto the walk
+if (existsSync(`${W}/walkfix.json`)) { const fix = JSON.parse(readFileSync(`${W}/walkfix.json`)).filter(f => f.do !== 'keep'), n = D.walks.length; let moved = 0;
+  D.walks = D.walks.filter(r => { const f = fix.find(({ at: [a, b] }) => Math.abs(a - r.path[0][0]) < 1e-6 && Math.abs(b - r.path[0][1]) < 1e-6); if (f?.path) { r.path = f.path; moved++; } return f?.do !== 'out'; });
+  console.log('front walks: not there', n - D.walks.length, 'moved', moved); }
 if (!process.env.NO_WALKS) addWalks(D);
 // The ground map has cells of 1 m; a drive that stopped at one of them goes on to the street's true edge.
 const M = JSON.parse(readFileSync(`${W}/world.json`)), curbs = M.roads.flatMap(r => r.pts.slice(1).map((b, i) => [r.pts[i], b, r.width / 2]));
