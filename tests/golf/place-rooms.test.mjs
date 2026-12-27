@@ -6,7 +6,7 @@ import { loadCityWorld } from '../../public/golf/js/world.js';
 import { canEnter, exitPoint, interiorEnv, layoutFor } from '../../public/golf/js/interiors.js';
 import { buildInterior, disposeInterior, interiorSteps } from '../../public/golf/js/interior-view.js';
 import { buildInterior as enterRoom } from '../../public/golf/js/rooms.js';
-import { PLACE_KINDS, isMain, knownTrade, placeFor } from '../../public/golf/js/place-rooms.js';
+import { PLACE_KINDS, isMain, knownTrade, placeFor, tradeName } from '../../public/golf/js/place-rooms.js';
 import { SQUARE_VENUES } from '../../public/golf/js/square-venues.js';
 import { serviceVenue } from '../../public/golf/js/service-venues.js';
 import { newLook } from '../../public/golf/js/service-venue-menu.js';
@@ -74,11 +74,18 @@ test('a motel has a desk, keys, breakfast and guest rooms that can all be walked
     for (const look of ['motel-desk', 'key-rack', 'breakfast-bar']) assert.ok(looks.includes(look), `${b.name ?? b.id} has no ${look}`);
     while (queue.length) { const [i, j] = queue.pop(), k = i + ',' + j; if (seen.has(k) || Math.abs(i * step) > 16 || Math.abs(j * step) > 16 || env.blocked(i * step, j * step, 0.3)) continue; seen.add(k); queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); }
     assert.ok(guest.length >= 4, `${guest.length} guest rooms`);
+    assert.ok(guest.every((r) => r.w * r.d < 48), `${b.name ?? b.id}: a guest room is as big as a hall`);
+    const desk = l.props.find((p) => p.look === 'motel-desk'), rack = l.props.find((p) => p.look === 'key-rack'); assert.ok(Math.hypot(desk.x - rack.x, desk.z - rack.z) < 3, 'the keys hang behind the desk');
     for (const r of guest) {
       assert.equal(l.props.filter((p) => p.kind === 'bed' && Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.z - r.z) < r.d / 2).length, 2, `${b.name ?? b.id}: beds`);
       assert.ok([...seen].some((k) => { const [i, j] = k.split(',').map(Number); return Math.hypot(i * step - r.x, j * step - r.z) < 1.2; }), `${b.name ?? b.id}: a guest room is shut off`);
     }
   }
+});
+
+test('the steakhouse has its bar under the elk, clear of the kitchen door', () => {
+  const { l } = rooms.find(({ b }) => b.id === 6309284), looks = l.props.map((p) => p.look);
+  for (const look of ['elk-bar', 'pub-bar', 'half-wall', 'booth', 'four-top']) assert.ok(looks.includes(look), look);
 });
 
 test('one room of each kind builds whole, on two or three meshes, with sound numbers', () => {
