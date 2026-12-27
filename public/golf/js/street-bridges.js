@@ -19,7 +19,7 @@ export const STREET_BRIDGES = Object.freeze([
   { street: 'Polk Street over the creek west of town', road: 550186383, a: [-1681.5, 1390.3], b: [-1712.5, 1391.1], half: 5.5, approach: 10, rail: 'beam', piers: [],
     deck: deck([0, 26.18], [.5, 26.27], [1, 26.18]) },
   // Photos 6226, 6227 (June 2026): concrete deck and walls, a wire fence on the south side. Where the piers stand is a guess.
-  { street: 'West Polk Street over the railway', road: 550186575, whole: true, approaches: [550186573, 550186574], half: 5.2, approach: 14, rail: 'parapet', fence: 1, piers: [.3, .7],
+  { street: 'West Polk Street over the railway', road: 550186575, whole: true, approaches: [550186573, 550186574], half: 5.2, approach: 3, rail: 'parapet', fence: 1, piers: [.3, .7],
     deck: deck([0, 57.05], [.09, 57.4], [.18, 57.7], [.27, 57.97], [.36, 58.13], [.45, 58.23], [.535, 58.3], [.625, 58.22], [.715, 58.1], [.8, 57.9], [.89, 57.6], [.98, 57.25], [1, 57.17]) },
   // Photos 6000 to 6011: planks on a curb; east of the bridge the street has no centre line.
   { street: 'Old Highway 190', road: 18569633, a: [-703.4, 672.8], b: [-711.3, 659.4], half: 3.75, approach: 8, rail: 'boards', piers: [], before: { markings: 'none' },
@@ -72,4 +72,38 @@ export function withStreetBridges(course, table = STREET_BRIDGES) {
   course.roads = roads;
   course.drivableBridges = [...(course.drivableBridges ?? []), ...added];
   return course;
+}
+
+// Streets the terrain tiles put too low or too high: the tiles are smoothed, and lack the banks that carry a street up to
+// its bridge. `line` is the middle of the street, [x, z, height as in `deck`]; the ground is level for `crown` metres to
+// either side and then falls (or rises) by `slope` until it meets the land.
+export const STREET_BANKS = Object.freeze([
+  // West Polk Street, west ramp: scan, every 10 m, with the slopes to both sides. The last point is the foot of the abutment.
+  { street: 'West Polk Street', crown: 6, slope: .38, line: [[950, 1337.6, 53.4], [960, 1337.5, 53.8], [970, 1337.4, 54], [980, 1337.3, 54.5], [990, 1337.2, 55.1], [1000, 1337.1, 55.8], [1010, 1337, 56.6], [1016, 1337, 57.05], [1036, 1337, 48.6]] },
+  // East ramp: the scan is known from x 1260 on and at the bridge (57.17); in between it is an even grade, not measured.
+  { street: 'East Polk Street', crown: 6, slope: .38, line: [[1076, 1337, 48.4], [1087, 1337, 57.17], [1110, 1336.6, 55.85], [1140, 1336.1, 53.9], [1170, 1335.5, 51.9], [1200, 1335, 49.9], [1225, 1334.6, 48.3], [1245, 1334.2, 47.1], [1262, 1333.9, 46.4], [1280, 1333.6, 46.15], [1300, 1333.2, 46.05], [1318, 1333, 46]] },
+  // A drive behind the shops on the north highway: a mound of 2 m in the tiles, an even 56.0 to 56.6 in the scan.
+  { street: 'service', crown: 3.5, slope: .3, line: [[193, -1802.3, 56.1], [201, -1814.4, 56.2], [206, -1821.4, 56.4], [210.6, -1828, 56.6]] },
+]);
+
+/** Load hook, before anything stands on the ground: gives the height grid the banks. Changes `heights`. */
+export function bankStreets(course, heights, table = STREET_BANKS) {
+  const { min, scale, inner, outer } = course.height ?? {};
+  if (!heights || !outer) return;
+  for (const { line, crown, slope } of table) {
+    const xs = line.map(([x]) => x), zs = line.map(([, z]) => z), room = crown + 28;
+    for (const g of [inner, outer]) {
+      if (!g) continue;
+      const span = (low, high, start, count) => [Math.max(0, Math.ceil((low - room - start) / g.cell)), Math.min(count - 1, Math.floor((high + room - start) / g.cell))];
+      const [i0, i1] = span(Math.min(...xs), Math.max(...xs), g.x0, g.w), [j0, j1] = span(Math.min(...zs), Math.max(...zs), g.z0, g.h);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const at = onLine(line, [g.x0 + i * g.cell, g.z0 + j * g.cell]), n = (g.offset ?? 0) + j * g.w + i;
+        if (!heights[n]) continue; // beyond the surveyed land
+        const [a, , from] = line[at.k - 1], [b, , to] = line[at.k], t = Math.hypot(b - a, line[at.k][1] - line[at.k - 1][1]);
+        const top = DATUM + from + (to - from) * Math.hypot(at.p[0] - a, at.p[1] - line[at.k - 1][1]) / (t || 1), off = Math.max(0, at.d - crown) * slope;
+        const y = min + heights[n] * scale;
+        heights[n] = Math.max(1, Math.min(65535, Math.round((Math.max(top - off, Math.min(top + off, y)) - min) / scale)));
+      }
+    }
+  }
 }
