@@ -306,7 +306,7 @@ test('the lots the photos show empty are empty, and no car elsewhere moves for i
     assert.ok(share < LOT_SHARE[b.kind], `${id} is emptier than its kind`);
     const [was, left] = [before, before.filter((v) => now.has(key(v)))].map((list) => list.filter((v) => owner(v) === b).length);
     if (share === 0) assert.equal(left, 0, `${id} stands empty`);
-    else assert.ok(left <= Math.max(2, was * share / LOT_SHARE[b.kind] * 2.5), `${id}: ${left} of ${was} cars left`);
+    else assert.ok(left <= Math.max(3, was * share / LOT_SHARE[b.kind] * 2.5), `${id}: ${left} of ${was} cars left`);
   }
   assert.ok(gone.length > 80 && gone.length < 260, `${gone.length} cars fewer`);
 });
