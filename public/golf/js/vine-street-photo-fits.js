@@ -96,20 +96,19 @@ const WHITE_HOUSE = {
 const FOUR_BAY = {
   kind: 'industrial',
   poly: [[395.68, 2254.87], [409.36, 2255.07], [409.13, 2269.18], [395.46, 2268.96]],
-  front: EAST_FRONT, height: 4.45, ridge: 5.65, roof: 'gable',
+  front: EAST_FRONT, height: 4.85, ridge: 6.9, roof: 'gable',
   roofParts: [{
     c: [402.41, 2262.06], w: 14.6, d: 14.15, angle: .016, ridgeDir: .016,
-    datum: 236.40, eave: 4.45, ridge: 5.65, type: 'gable', continuous: true,
+    datum: 236.40, eave: 4.85, ridge: 6.9, type: 'gable', continuous: true,
   }],
-  style: { ...workshopStyle, roofColour: '#b4bec0', wallColour: '#e5e6e1', trim: '#78756a' },
+  style: { ...workshopStyle, roofColour: '#98a2a7', wallColour: '#e5e6e1', trim: '#565e62' },
   fit: {
     blankFaces: BLANK_FACES,
     foundation: { material: 'concrete', colour: '#aaa397' },
     features: [
-      { kind: 'cladding', face: 'front', u0: .01, u1: .99, y: .01, h: .63, material: 'metal', colour: '#737a79' },
       ...[2267.42, 2263.89, 2260.36, 2256.83].map((z, i) => ({
         kind: 'garage-door', face: 'front', u: (i + .5) / 4, wallAt: [409.25 + (.016 * (2262.06 - z)), z],
-        w: 3.08, h: 3.37, panel: 'sectional', colour: '#e8e8df',
+        w: 3.08, h: 3.7, panel: 'sectional', colour: '#e8e8df',
       })),
     ],
   },

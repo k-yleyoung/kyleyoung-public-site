@@ -618,7 +618,7 @@ function cenexCanopy() {
 function quonset() {
   const both = group(), far = group({ far: true }), near = group({ near: true });
   const x0 = 233.03, x1 = 279.36, z0 = 3484.5, z1 = 3505.8, zc = 3495.16, R = 9.4, yc = 0.8, UP = [0, 1, 0];
-  const lap = '#c6c2b8', cream = '#e0dcd1', steel = '#dadfe0', grey = '#a7adb1', brown = '#83492f', dark = '#23282a';
+  const lap = '#b4b0a6', cream = '#e0dcd1', steel = '#dadfe0', grey = '#a7adb1', brown = '#6d4f44', dark = '#23282a';
   const crownAt = h => yc + Math.sqrt(R * R - h * h);
   const front = frame([x0, z0], [x0, z1]), mid = zc - z0;
   // False front: a rectangle to 6.05 m and the arc over it.

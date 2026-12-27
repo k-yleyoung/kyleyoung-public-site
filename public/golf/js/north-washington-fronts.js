@@ -461,7 +461,7 @@ function hicks() {
 // front; two high windows, the carry-out door with its round logo and a
 // second door. The tilted domino-tile pole sign stands in the lot island.
 function dominos() {
-  const brick = '#8f4b3a', tan = '#b99d74', red = '#c22f2a', top = 4.1;
+  const brick = '#84503f', tan = '#b39a76', red = '#9c2f2b', top = 4.1;
   const poly = [[173.6, 992.9], [190.4, 992.9], [190.5, 1005.2], [173.6, 1005.2]];
   const shell = group(), far = group({ far: true }), near = group({ near: true });
   shell.slab(poly, top, '#8e8e8a', 'MEMBRANE');

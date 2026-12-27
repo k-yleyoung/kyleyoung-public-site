@@ -251,7 +251,7 @@ export function locustShed() {
 /** Concrete works on Vine Street (2095, 0564, 0565, 1042, 1043, May 2026; roofs from the scan): a two-storey block with a white-edged roof rising to
  *  the east, a long gabled hall whose gable is white steel over concrete, and white lean-tos along the north side. */
 export function concreteWorks() {
-  const both = group(), near = group({ near: true }), far = group({ far: true }), stone = '#b7b0a2', white = '#e9eae7', roof = '#c9cfce', dark = '#4c4a45', foot = -1.2, WC = 'WEATHERED_CONCRETE';
+  const both = group(), near = group({ near: true }), far = group({ far: true }), stone = '#bdb09d', white = '#e9eae7', roof = '#c9cfce', dark = '#4c4a45', foot = -1.2, WC = 'STUCCO';
   const s = frame([397.97, 2324.67], [424.71, 2325.09]), w = frame([398.19, 2310.72], [397.97, 2324.67]), e = frame([424.71, 2325.09], [425.1, 2299.6]), k = 10.45, P = (x, y, z) => [x, y, z];
   // Two-storey block: west eave 5.1, east edge 5.75.
   const A = [[398.19, 2310.72], [408.6, 2310.88], [408.4, 2324.83], [397.97, 2324.67]], top = [5.1, 5.75, 5.75, 5.1];

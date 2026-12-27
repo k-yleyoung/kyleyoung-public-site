@@ -35,8 +35,13 @@ function cfm(g) {
 // Four-bay garage, 2nd Street (0239): white steel with a charcoal wainscot and trim, a door and two windows at the street end.
 function fourBay(g) {
   const n = frame([409.36, 2255.07], [395.68, 2254.87]), w = frame([395.68, 2254.87], [395.46, 2268.96]), dark = '#454c50';
-  for (const f of [n, w]) g.quad(f, 0, -.1, f.L, 1.2, .03, dark, 'METAL').box(f, -.03, -.1, .14, 4.5, .05, .08, dark, 'METAL').box(f, f.L - .11, -.1, .14, 4.5, .05, .08, dark, 'METAL');
-  g.box(w, 0, 4.25, w.L, .18, .1, .1, dark, 'METAL'); g.quad(n, .36, 0, 1, 2.1, .06, '#f0f1ef', 'DOOR'); pane(g, n, 3.36, 1.35, 1.1, 1, '#50575b'); pane(g, n, 8.76, 1.35, 1.1, 1, '#50575b'); g.box(n, 6.1, .1, .9, .75, .45, .4, '#c6c8c3', 'METAL').box(n, 6.75, 4.85, .3, .2, .2, .15, '#2f3335', 'METAL');
+  for (const f of [n, w]) g.quad(f, 0, -.1, f.L, 1.2, .03, dark, 'METAL').box(f, -.03, -.1, .14, 4.9, .05, .08, dark, 'METAL').box(f, f.L - .11, -.1, .14, 4.9, .05, .08, dark, 'METAL');
+  // Vine Street side (1043, 1042): dark foot on the posts between the four white doors, a lamp over the first and third post.
+  const e = frame([409.13, 2269.18], [409.36, 2255.07]);
+  for (let i = 0; i < 5; i++) { const u = Math.min(e.L - .22, Math.max(0, e.L * i / 4 - .2)), k = i % 4 ? .4 : .22; g.quad(e, u, -.1, k, 1.05, .05, dark, 'METAL'); }
+  for (let i = 0; i < 4; i++) { const c = e.L * (i + .5) / 4; g.quad(e, c - 1.6, 0, .06, 3.42, .06, dark).quad(e, c + 1.54, 0, .06, 3.42, .06, dark).quad(e, c - 1.6, 3.4, 3.2, .06, .06, dark); }
+  for (const i of [1, 3]) g.box(e, e.L * i / 4 - .25, 4.1, .5, .14, .2, .2, '#4a4f50', 'METAL', { bottom: true });
+  g.box(w, 0, 4.65, w.L, .18, .1, .1, dark, 'METAL'); g.quad(n, .36, 0, 1, 2.1, .06, '#f0f1ef', 'DOOR'); pane(g, n, 3.36, 1.15, 1.1, 1, '#50575b'); pane(g, n, 8.76, 1.15, 1.1, 1, '#50575b'); g.box(n, 6.1, .1, .9, .75, .45, .4, '#c6c8c3', 'METAL').box(n, 6.75, 6.05, .3, .2, .2, .15, '#2f3335', 'METAL');
 }
 // Brick works west of it (0239): steel sash in both floors, a white coping and a pale overhead door.
 function brickWorks(g) {
@@ -150,7 +155,7 @@ export const SHOP_DETAILS = new Map([
   [773644965, [paintedShop, {}]], [314595090, [plazaWest, {}, { blankFaces: ['left'] }]], [307007300, [plazaMiddle, {}, { blankFaces: ['right'] }]],
   [691161548, [supplyCorner, {}]], [507083354, [supplyFront, {}]], [724276401, [paintedCorner, {}]], [894444114, [snapshots, {}]],
   [783359249, [clinic, { condition: 'excellent' }]], [86595394, [carrShoppe, { condition: 'good' }]], [261980550, [cfm, { condition: 'good' }]],
-  [1002702879, [fourBay, { condition: 'excellent' }]], [833098940, [brickWorks, {}]], [753507150, [tireBoard, {}]],
+  [1002702879, [fourBay, { condition: 'excellent' }, { eaveOverhang: .15 }]], [833098940, [brickWorks, {}]], [753507150, [tireBoard, {}]],
 ]);
 export function shopDetails(b) {
   const row = SHOP_DETAILS.get(b?.id); if (!row || b.industrialSite || b.fit?.shopDetails) return b; // drawn once; pieces a building already has stay
