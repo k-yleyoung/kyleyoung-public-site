@@ -2,7 +2,7 @@
 // open steel carports. Outlines are read from the pictures (the near corners on the ground, then the depth the roof
 // shows) and lie square to the lot. Each goes through photoPass like every other photographed building, so it is
 // drawn, lit and hit the same way. Flagpoles standing in photographed front yards are plantings of their house.
-import { photoPass, siding, steelRoof, sash } from './photo-kit.js';
+import { photoPass, siding, steelRoof, sash, pair, man, vent, sections } from './photo-kit.js';
 import { PHOTO_SHED_ROWS } from './street-photo-rows.js';
 
 const N = 0, S = Math.PI;
@@ -78,6 +78,22 @@ const base = ([id, kind, , , , rect, , front, height, ridge, run]) => {
 const parts = ([x0, z0, x1, z1], datum, eave, ridge, run) => [{ c: [(x0 + x1) / 2, (z0 + z1) / 2], angle: 0, w: z1 - z0, d: x1 - x0,
   datum, eave, ridge, type: 'gable', ridgeDir: run === 'ns' ? 0 : Math.PI / 2, heading: 'compass', continuous: true }];
 
+// A whole house the map lacks, south of 2nd Street (1276; the laser survey gives its walls and roofs): rose shingle walls, a
+// white steel hip roof with a dormer, a front gable and a long wing under grey shingles, a low white-roofed room at the west end.
+const ROSE = {
+  id: -2112315, kind: 'house', name: '', src: 'street-photos', closed: true, front: N, height: 3.2, ridge: 6.4, roof: 'gable', storeys: 1, style: {},
+  poly: [[-57, 2263.2], [-57, 2271.5], [-66, 2271.5], [-66, 2272.2], [-72, 2272.2], [-72, 2273.2], [-75.5, 2273.2], [-75.5, 2265.3], [-72, 2265.3], [-72, 2263.2],
+    [-67.8, 2263.2], [-67.8, 2262.8], [-63.6, 2262.8], [-63.6, 2263.2]], door: [-73.8, 2265, Math.PI],
+};
+const ROSE_ROW = [ROSE.id, { street: '2nd Street', camera: [-70.6, 2246.1], views: [1276],
+  parts: sections(0, 233.85, [-60.3, 2267.35, 8.3, 6.6, 3.1, 5, 'gable', 'd'], [-65.7, 2265.8, 6, 4.2, 3.1, 5.2, 'gable', 'w'],
+    [-69, 2267.7, 9, 6, 3.2, 6.4, 'hip', 'w', { roofColour: '#e3e6e6' }], [-73.75, 2269.25, 7.9, 3.5, 2.7, 3.2, 'gable', 'w', { roofColour: '#e3e6e6' }]),
+  style: { ...siding('#b4877c', '#77787a', '#e9e8e2'), roof: 'gable' },
+  fit: { foundation: { height: .3, material: 'concrete', colour: '#9a968d' } },
+  add: [sash(.26, .95, null, .8, 1.6), pair(.45, 1.7, .8, 1.6), vent(.46, 4), sash(.655, .85, null, .85, 1.6), sash(.73, .85, null, .85, 1.6), man(.91, 'front', '#e4e3dd'),
+    { kind: 'dormer', face: 'front', pos: [-69, 2263.9], w: 2.4, style: 'gable', wallHeight: 1.3, rise: .95, colour: '#e6e8e6', vent: true, windowWidth: .35, windowHeight: .35 },
+    ...[.32, .7, .9].map(u => sash(u, .9, null, .9, 1.4, 'back')), sash(.4, .9, null, .9, 1.4, 'left'), sash(.4, .8, null, .9, 1.1, 'right')] }];
+
 export const PHOTO_SHEDS = ROWS.map(row => ({ id: row[0], kind: row[1], photo: row[2], rect: row[5] }));
 
 const pass = photoPass({ name: 'Sheds and carports from the street photos', homes: ROWS.map(([id, kind, photo, street, camera, rect, datum, , eave, ridge, run, style, add]) => [id, {
@@ -85,7 +101,7 @@ const pass = photoPass({ name: 'Sheds and carports from the street photos', home
     style: { ...style, roof: 'gable', form: kind === 'carport' ? 'carport' : 'other' },
     fit: { mailbox: false, blankFaces: ['front', 'left', 'right', 'back'], ...(kind === 'carport' ? { continuousCover: true } : { foundation: { height: .08, material: 'concrete', colour: '#a09c93' } }) },
     add,
-  }]) });
+  }]).concat([ROSE_ROW]) });
 
 /** The buildings with the photographed sheds and carports added. */
 export function withPhotoSheds(buildings) {
@@ -97,5 +113,5 @@ export function withPhotoSheds(buildings) {
     if (pole && b.fit) return { ...b, fit: { ...b.fit, planting: [...(b.fit.planting ?? []), pole] } };
     return b;
   });
-  return [...next, ...ROWS.map(row => pass.fit(base(row)))];
+  return [...next, ...ROWS.map(row => pass.fit(base(row))), pass.fit(ROSE)];
 }

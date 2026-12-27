@@ -84,11 +84,19 @@ const WEST_GARDEN_HOUSE = {
     ridge: 'toward-street' },
   fit: {
     surveyedRoofOutline: true,
-    blankFaces,
+    blankFaces: ['front', 'left'],
     features: [
       { kind: 'window', face: 'left', u: .21, w: 1.02, h: .81, y: .96, style: 'picture', frame: '#4e4d47' },
       { kind: 'window', face: 'left', u: .37, w: 1.18, h: .85, y: .98, style: 'picture', frame: '#645e58' },
       { kind: 'window', face: 'left', u: .61, w: 1.01, h: .78, y: .99, style: 'picture', frame: '#5f5b53' },
+      // 0761: the street side stands a storey lower. Brick, a double door and the garage under white siding.
+      { kind: 'cladding', face: 'right', u0: .03, u1: .67, y0: -1.1, y1: 1.1, colour: '#8d5443', material: 'brick' },
+      { kind: 'cladding', face: 'right', u0: .7, u1: .97, y0: -1.1, y1: 1.12, colour: '#e4e4de', material: 'siding' },
+      { kind: 'window', face: 'right', u: .28, w: 1.5, h: 1.1, y: -.35, style: 'picture' },
+      { kind: 'door', face: 'right', u: .53, w: 1.7, h: 2.0, colour: '#ecece6', floorOffset: -1.0 },
+      ...[.2, .5, .7, .88].map((u, i) => ({ kind: 'window', face: 'right', u, w: i % 2 ? 1.5 : 1.9, h: 1.0, y: 1.75,
+        panes: [2, 1], frame: '#6a5a4c', shutters: '#5d5148' })),
+      ...[.27, .72].map(u => ({ kind: 'window', face: 'back', u, w: 1.3, h: .95, y: 1.75, panes: [2, 1], frame: '#6a5a4c' })),
     ],
   },
 };

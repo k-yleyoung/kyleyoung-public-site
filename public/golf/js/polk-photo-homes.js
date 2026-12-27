@@ -34,9 +34,9 @@ plkSurvey('Maple Street', [697.31, 1383.93], [
   [910308541, [2462, 2460, 2469], {
     style: plkSiding('#eef0ec', '#6b665c'),
     fit: { foundation: { height: .32, material: 'concrete', colour: '#9c998f' } },
-    add: [plkPorch(.06, .48, 1.8, 'gable', 2, { roofRise: .75, postWidth: .14, colour: plkCoal,
+    add: [plkPorch(.33, .73, 1.8, 'gable', 2, { roofRise: .75, postWidth: .14, colour: plkCoal,
         postColour: '#2e2d2c', deckColour: '#8f8b82', gableMaterial: 'siding', gableColour: '#eceee9', gableFill: true }),
-      plkDoor(.24, plkWhite, .3), plkLamp(.3), plkSash(.72, .86, plkCoal, .92, 1.2),
+      plkDoor(.45, plkWhite, .3), plkLamp(.55), plkSash(.16, .86, plkCoal, .92, 1.2), plkSash(.87, .86, plkCoal, .92, 1.2),
       plkGableLight(.5, .6, 3.55, .7, null, 'left'), plkVent(.5, 3.7, 'right'),
       plkDrain(.01), plkDrain(.99),
       ...plkLights('left', [.35, .72]), ...plkLights('right', [.405, .7])],

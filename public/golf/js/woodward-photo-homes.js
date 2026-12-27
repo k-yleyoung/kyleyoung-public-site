@@ -122,16 +122,14 @@ wdwSurvey('Woodward Street', [845.97, 1453.35], [
   // the front, white-railed steps; three windows on the north wall.
   [963980942, [2519, 2524, 2516], {
     style: wdwMetal('#a9b98a', '#4b6b5f'),
-    fit: wdwBase('concrete', '#9a978f', .35),
-    add: [wdwSash(.13, .8, null, .95, 1.2),
-      wdwPorch(.3, .98, 2.3, 'gable', 2, { railing: true, stepRails: true, postWidth: .14, roofRise: .8,
-        colour: wdwWhite, postColour: wdwWhite, roofColour: '#5f5c58', deckColour: '#8c887f',
-        gableMaterial: 'siding', gableColour: '#a9b98a', gableFill: true }),
-      wdwDoor(.55, wdwWhite, .5), wdwLamp(.62), wdwSash(.8, .9, null, .95, 1.2),
-      wdwVent(.5, 3.9), wdwDrain(.01), wdwDrain(.99),
-      ...wdwLights('right', [.38, .65, .84], .78, .95, 1.2), ...wdwLights('left', [.4, .7], .78, .95, 1.2)],
+    fit: { ...wdwBase('concrete', '#9a978f', .35), parts: sections(-0.0028, 243.09, [830.02, 1464.14, 8.2, 12.9, 2.8, 5.4, 'gable', 'd'], [837.37, 1464.32, 6.8, 2.2, 2.3, 3.5, 'gable', 'd', { roofColour: '#6b6660' }]) },
+    add: [{ ...wdwSash(.215, 2.3, null, .85, 1.15), layout: 'triple-vertical' }, wdwDoor(.47, wdwWhite, .8), wdwLamp(.56), { ...wdwSash(.715, 2.3, null, .85, 1.15), layout: 'triple-vertical' },
+      { ...wdwSash(.067, 1.6, null, .85, 1.15, 'right'), panes: [2, 1] }, { ...wdwSash(.933, 1.6, null, .85, 1.15, 'left'), panes: [2, 1] },
+      wdwDrain(.99),
+      ...wdwLights('right', [.45, .68, .85], .78, .95, 1.2), ...wdwLights('left', [.35, .6], .78, .95, 1.2)],
     planting: [wdwBush(.22, .8, .7, '#557236', .6), wdwBed(.1, 1.2, .5, 3, '#d8c95a', .45)],
     entryWalk: wdwFootpath([[838.9, 1463.7], [841.5, 1463.7], [844.4, 1463.7]]),
+    outline: [[836.48, 1468.22], [836.48, 1467.72], [838.48, 1467.72], [838.46, 1460.92], [836.46, 1460.92], [836.46, 1459.92], [823.56, 1460.06], [823.58, 1468.26]],
   }],
   // White 1.5-storey, gable to the street with a single upper sash; shed
   // porch across the front. Views 2518 and 2520 show the lattice panel
