@@ -16,7 +16,7 @@
 // Public state on the vehicle (all optional, absent on a car that has never left its wheels): `air` (m above the
 // ground), `tip` (rad, positive with the right side down, like `roll`), `tipRate`, `airPitch` (rad, nose up, on top
 // of the ground's pitch while flying), `overturned` (1 on a side, 2 on the roof), `landed` (closing speed of the
-// last landing, m/s) and `rolled` (how many faces have landed). Private flight state lives in a WeakMap.
+// last landing, m/s), `cleanly` (the player's own car: that landing was level and straight) and `rolled` (how many faces have landed). Private flight state lives in a WeakMap.
 import { hypot } from './object-shape.js';
 
 const G = 9.81;
@@ -44,9 +44,9 @@ export const TUMBLE = Object.freeze({
 const shapes = new WeakMap(); // spec -> geometry
 const flights = new WeakMap(); // vehicle -> { x, z, y, groundPitch, pitchRate, groundRoll, rollRate, face }
 
-/** Whether this kind of vehicle can fly and roll (not the golf cart, the tracked carrier or the helicopter). */
+/** Whether this kind of vehicle rolls over as a box (not a golf cart, tracked carrier, helicopter or bike: bike-dynamics.js). */
 export function tumbles(s) {
-  return !!s && !s.cart && !s.tracked && !s.rotorRadius;
+  return !!s && !s.cart && !s.tracked && !s.rotorRadius && !s.bike;
 }
 
 /**
@@ -308,8 +308,24 @@ export function flightStep(v, s, ground, groundPitch, groundRoll, along, h) {
   return landed;
 }
 
+// What a driver can do about it in the air (the player's own car): the throttle lifts the nose, the brakes drop it, the
+// wheel turns the car, and it levels itself out when left alone, so an ordinary jump lands on its wheels.
+export const AIR = Object.freeze({ up: 0.11, down: 0.17, stiff: 13, damp: 6.4, yaw: 1.9, yawMost: 1.15, level: 7, levelDamp: 3.4, flat: 0.13, straight: 0.2 });
+
+/** One substep of it. `drive` is the throttle (0..1) or, below zero, the brakes; `steer` -1..1. Turns only the body. */
+export function airControl(v, steer, drive, h) {
+  const nose = v.airPitch || 0, want = drive > 0 ? drive * AIR.up : drive * AIR.down;
+  v.airPitchRate = (v.airPitchRate || 0) + (AIR.stiff * (want - nose) - AIR.damp * (v.airPitchRate || 0)) * h;
+  v.yawRate = clamp((v.yawRate || 0) + steer * AIR.yaw * h, -AIR.yawMost, AIR.yawMost);
+  if (v.tip && Math.abs(v.tip) < 0.7) v.tipRate = (v.tipRate || 0) - (AIR.level * v.tip + AIR.levelDamp * (v.tipRate || 0)) * h;
+}
+
+/** Whether a car coming down like this lands clean: level with the ground, upright and pointing where it is going. */
+export const cleanLanding = (v) => Math.abs(v.airPitch || 0) < AIR.flat && Math.abs(v.tip || 0) < 0.22
+  && Math.abs(v.lat || 0) < Math.max(1, Math.abs(v.speed) * AIR.straight);
+
 /** Forget a vehicle's flight and roll (respawn, repair, teleport). */
 export function resetTumble(v) {
   flights.delete(v);
-  for (const k of ['air', 'tip', 'tipRate', 'airPitch', 'airPitchRate', 'overturned', 'landed', 'rolled']) if (v[k] !== undefined) v[k] = undefined;
+  for (const k of ['air', 'tip', 'tipRate', 'airPitch', 'airPitchRate', 'overturned', 'landed', 'cleanly', 'rolled']) if (v[k] !== undefined) v[k] = undefined;
 }

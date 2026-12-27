@@ -297,8 +297,34 @@ test('a unit drives the roads to a suspect on foot, leaves the road near them an
   });
   assert.ok(sirenSeen);
   assert.equal(offRoadFar, 0, 'cut across country while far away');
-  assert.ok(closest < 6, `closest ${closest.toFixed(1)}`);
+  assert.ok(closest < POLICE.footFrom + 1, `closest ${closest.toFixed(1)}`);
   assert.ok(arrestAt != null && arrestAt < 90, `arrest at ${arrestAt}`);
+});
+
+test('a police car stops a car length short of someone standing on foot, on a wet road too', () => {
+  for (const wetness of [0, 1]) {
+    const police = newPolice(), s = suspect();
+    let closest = Infinity;
+    for (let k = 0; k < 90 * 60; k++) {
+      police.step(1 / 60, { suspects: [s], wetness });
+      for (const u of police.units) closest = Math.min(closest, Math.hypot(u.vehicle.x - s.x, u.vehicle.z - s.z));
+    }
+    assert.ok(closest > 5 && closest < POLICE.footFrom + 3, `wetness ${wetness}: ${closest.toFixed(1)} m`);
+  }
+});
+
+test('a car stops short only where it sees someone on foot: with a house between them it keeps coming', () => {
+  const house = [{ id: 1, height: 6, poly: rect(-100, -20, -80, -12) }];
+  for (const [world, off] of [[plainWorld, POLICE.footFrom], [makeWorld({ buildings: house }), POLICE.stopFrom]]) {
+    const police = newPolice(world, 7, { vehicleApi: stationaryVehicles }), s = suspect({ x: -90, z: -35 });
+    police.applySnapshot([['police-1', -90, -70, 0, 0, 0, 'p1', 100]]);
+    assert.deepEqual(police.step(0.1, { suspects: [s] }).seen, ['p1']); // first seen from the open side
+    police.applySnapshot([['police-1', -90, 0, 0, 0, 0, 'p1', 100]]);
+    police.units[0].replanIn = 0;
+    police.step(0.1, { suspects: [s] });
+    const [x, z] = police.units[0].path.at(-1);
+    assert.ok(Math.abs(Math.hypot(x + 90, z + 35) - off) < 0.6, `${off} m: ${Math.hypot(x + 90, z + 35).toFixed(1)}`);
+  }
 });
 
 test('no arrest of a suspect who keeps moving on foot or in a vehicle', () => {
@@ -367,6 +393,8 @@ test('units give up when heat reaches 0 and are removed 250 m from every player'
   let gone = null;
   // 12 Dec 2026: nothing despawns in view (despawn-sight.js). These fake cars never move, so they stay beside the
   // player: given up after giveUpAfter, they wait to be out of sight, and go anyway at three times that.
+  // 27 Dec: units stop 9 m from someone on foot and can drive off from there, so the test puts them bumper to toe.
+  for (const [k, u] of police.units.entries()) Object.assign(u.vehicle, { x: s.x + (k ? 4 : -4), z: s.z, heading: k ? -Math.PI / 2 : Math.PI / 2, speed: 0 });
   run(police, [{ ...s, level: 0 }], 400, (r, t) => {
     assert.deepEqual(r.sirens, []);
     for (const u of police.units) assert.equal(u.state, 'leave');

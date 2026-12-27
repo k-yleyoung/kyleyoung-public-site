@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { SURFACE } from './config.js';
 import { newHeli } from './vehicle.js';
 import { ignoreKey, screenBusy, show } from './local-gate.js';
+import { joinStill } from './still-meshes.js';
 
 export const WTC = [-100, 600];
 const NORTH = [WTC[0] - 25, WTC[1]];
@@ -271,12 +272,15 @@ function buildComplex(base, low, world) {
       const cross = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.06, 0.9), barMat);
       cross.position.set(cx, base + height + 0.11, cz);
       tower.add(obs, circle, cross);
+      const corners = new THREE.Group();
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
         const b = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
         b.position.set(cx + sx * (HALF - 1.2), base + height + 0.6, cz + sz * (HALF - 1.2));
-        beacons.push(b);
-        tower.add(b);
+        corners.add(b);
       }
+      joinStill(corners); // the four blink together
+      beacons.push(corners);
+      tower.add(corners);
     }
 
     // Batch this tower's silver exterior mullions & Gothic arch columns into one InstancedMesh draw call.
@@ -291,6 +295,7 @@ function buildComplex(base, low, world) {
     }
     inst.instanceMatrix.needsUpdate = true;
     tower.add(inst);
+    joinStill(tower, beacons);
   }
   g.userData.beacons = beacons;
   g.userData.towers = towers;

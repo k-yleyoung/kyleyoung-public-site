@@ -11,6 +11,7 @@ import { streetJobCount } from './street-jobs.js';
 import { streetJobStop } from './street-job-plans.js';
 import { POSTCARDS } from './postcard-trail.js';
 import { start as MOONLIGHT } from './moonlight-run.js';
+import { SPOTS, placeAt, stuntCount, stuntName } from './stunt-jumps.js';
 
 const COLOUR = '#f2c46d';
 const POSTCARD_KEY = 'cta.postcard.v1.';
@@ -458,6 +459,23 @@ export class CityGoals {
     this.r.hud.toast('Tracking · ' + item.title);
   }
 
+  /** Stunt jumps: the town's own crests with a clue until they are found, then whatever else you have flown over. */
+  stunts(content) {
+    const { stunts } = this.town.state, roads = this.r.course?.roads;
+    const row = (id, title, text, found) => h('article', { class: 'town-row', 'data-stunt': id },
+      h('div', {}, h('strong', { text: title }), h('p', { text })),
+      found ? btn('Mark', () => {
+        this.town.waypoint = placeAt(id).slice();
+        this.town.close();
+        this.r.hud.toast('Marked · ' + stuntName(id, roads));
+      }) : null);
+    const best = (id) => 'Best ' + Math.round(stunts[id] * 3.28084) + ' ft';
+    content.push(h('h2', { text: 'Stunt jumps · ' + stuntCount(stunts).spots + ' / ' + SPOTS.length }),
+      h('p', { class: 'town-hint', text: 'Take a crest fast enough and land on your wheels. In the air the throttle lifts the nose, the brake drops it and steering turns the car.' }));
+    for (const s of SPOTS) content.push(stunts[s.id] ? row(s.id, '✓ ' + s.name, best(s.id), true) : row(s.id, '? Not found yet', s.clue, false));
+    for (const id of Object.keys(stunts)) if (!SPOTS.some((s) => s.id === id)) content.push(row(id, '✓ ' + stuntName(id, roads), 'Your own find. ' + best(id), true));
+  }
+
   /** The Goals tab of the town guide. */
   page(content) {
     const goals = this.state;
@@ -514,6 +532,7 @@ export class CityGoals {
           this.r.hud.toast('Marked · ' + l.name);
         }) : null));
     }
+    this.stunts(content);
     content.push(h('p', { class: 'town-hint', text: 'Ranks: ' + RANKS.map((x) => x.name).join(' → ') + '.' }));
     this.town.show('Goals & progress', content);
   }

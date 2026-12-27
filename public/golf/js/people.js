@@ -46,6 +46,7 @@ const SOCKS = new THREE.Color(0xe4e2dc);
 const UPRIGHT = new Set(['idle', 'walk', 'chat', 'browse', 'watch-traffic']);
 const TAU = Math.PI * 2;
 
+const LOOSE = Object.freeze({ reloadProgress: 0, gun: null }); // a weapon at rest (partPose)
 const ARMORY_MODELS = [...Object.keys(ARMORY_STYLES), ...ARMORY_PART_KEYS]; // guns, then their moving parts (slides, bolts, magazines)
 const NO_PARTS = [];
 const BODY_ATTRS = ['aBody', 'aCloth'];
@@ -85,7 +86,7 @@ const PLANTED = new Set(['chat', 'browse', 'idle', 'hands-up', 'gawk', 'phone-ca
 /** A pose: angles in radians, offsets in metres. Reused for every person. */
 function newPose() {
   return { bodyY: 0, bodyRx: 0, bodyRy: 0, twistL: 0, twistR: 0, torsoRx: 0, torsoRy: 0, headRx: 0, headRy: 0,
-    armL: [0, 0], armR: [0, 0], elbowL: 0, elbowR: 0, legL: [0, 0], legR: [0, 0], kneeL: 0, kneeR: 0,
+    armL: [0, 0], armR: [0, 0], elbowL: 0, elbowR: 0, legL: [0, 0, 0], legR: [0, 0, 0], kneeL: 0, kneeR: 0, bodyRz: 0, saddle: false,
     feet: [{}, {}] };
 }
 
@@ -150,6 +151,7 @@ function pose(p, anim, t, look, carrying = false) {
   p.bodyRy = p.twistL = p.twistR = 0; p.shift = p.legTwist = p.ankle = null; // the pelvis's own turn and the upper arms' roll (golfer.js)
   p.armL[0] = 0.02; p.armL[1] = -0.08; p.armR[0] = 0.02; p.armR[1] = 0.08; p.elbowL = 0.12; p.elbowR = 0.12;
   p.legL[0] = 0; p.legL[1] = -0.02; p.legR[0] = 0; p.legR[1] = 0.02; p.kneeL = 0.03; p.kneeR = 0.03;
+  p.legL[2] = p.legR[2] = p.bodyRz = 0; p.saddle = false; // astride a leaning bike (bike-pose.js)
   switch (anim) {
     case 'chat': {
       // Let speakers trade emphasis, with occasional nods and a weight shift.
@@ -956,12 +958,12 @@ export class People {
     }
 
     this._q.setFromAxisAngle(this._up, -heading);
-    const lift = anim === 'swim' || anim === 'jump' ? 0 : this.streetLift?.(x, z) ?? 0;
+    const lift = anim === 'swim' || anim === 'jump' ? 0 : s.swing?.lift ?? this.streetLift?.(x, z) ?? 0; // on a bike, as its wheels
     this._p.set(x + transfer * k * Math.sin(heading) + skateShift * Math.cos(heading), y + lift,
       z - transfer * k * Math.cos(heading) + skateShift * Math.sin(heading));
     const root = this._root.compose(this._p, this._q, this._s.set(k, k, k));
     // Body: rotate the whole figure about the hip centre (swim, down), then put the hips back.
-    this.#joint(this._tmp2, root, balance, HIP_Y + p.bodyY, 0, p.bodyRx, p.bodyRy, 0);
+    this.#joint(this._tmp2, root, balance, HIP_Y + p.bodyY, 0, p.bodyRx, p.bodyRy, p.bodyRz);
     this._tmp.makeTranslation(0, -HIP_Y, 0);
     const frame = this._body.multiplyMatrices(this._tmp2, this._tmp);
 
@@ -969,7 +971,7 @@ export class People {
     for (let side = 0; side < 2; side++) {
       const leg = side ? p.legR : p.legL;
       const j = i * 2 + side;
-      this.#joint(this._upper, frame, side ? HIP_X : -HIP_X, HIP_Y, 0, leg[0], 0, leg[1], articulated ? 'ZXY' : 'XYZ');
+      this.#joint(this._upper, frame, side ? HIP_X : -HIP_X, HIP_Y, 0, leg[0], leg[2] || 0, leg[1], articulated ? 'ZXY' : 'XYZ');
       if (p.legTwist) this._upper.multiply(this._tmp.makeRotationY(p.legTwist[side]));
       P.thigh.setMatrixAt(j, body ? this.#limb(this._upper, body.leg) : this._upper);
       this.#joint(this._lower, this._upper, 0, -THIGH, 0, -(side ? p.kneeR : p.kneeL), 0, 0);
@@ -978,7 +980,7 @@ export class People {
       this._upper.multiplyMatrices(this._lower, this._tmp);
       if (articulated || p.plant) {
         this._p.setFromMatrixPosition(this._upper);
-        this._upper.copy(root).setPosition(this._p);
+        this._upper.copy(p.saddle ? frame : root).setPosition(this._p); // boots on a bike's pegs lean with it
         if (articulated && !sk && !dancing) this._upper.multiply(this._tmp.makeRotationY(p.feet[side].shoeYaw || 0));
         this._upper.multiply(this._tmp.makeRotationX(articulated ? p.feet[side].shoePitch : p.plant[side]));
       }
@@ -1253,6 +1255,22 @@ export class People {
   /** this._ratio = a / b per channel (linear), for regions drawn in another colour. */
   #ratio(a, b) {
     this._ratio.setRGB(a.r / Math.max(b.r, .004), a.g / Math.max(b.g, .004), a.b / Math.max(b.b, .004));
+  }
+
+  /** A weapon nobody holds, drawn with the held ones: lying at (x, y, z), turned about the vertical, rolled onto its side. */
+  looseWeapon(id, x, y, z, turn = 0, roll = Math.PI / 2) {
+    const mesh = this.parts[id];
+    if (!mesh || !Object.hasOwn(this.n, id) || this.n[id] >= mesh.instanceMatrix.count) return;
+    (this._looseTurn ??= new THREE.Euler()).set(Math.PI / 2, turn, roll, 'YXZ');
+    this._q.setFromEuler(this._looseTurn);
+    mesh.setColorAt(this.n[id], this._c.setRGB(1, 1, 1));
+    mesh.setMatrixAt(this.n[id]++, this._tmp.compose(this._p.set(x, y, z), this._q, this._s.set(1, 1, 1)));
+    for (const part of ARMORY_PARTS[id] ?? NO_PARTS) {
+      const offset = partPose(part, LOOSE, this._tmp2);
+      if (!offset) continue;
+      this.parts[part.key].setColorAt(this.n[part.key], this._c.setRGB(1, 1, 1));
+      this.parts[part.key].setMatrixAt(this.n[part.key]++, this._lower.multiplyMatrices(this._tmp, offset));
+    }
   }
 
   /** Finish the frame: set instance counts and flag the buffers for upload. */

@@ -472,6 +472,8 @@ export const kerbFootprints = (cars) => cars.map((car) => ({ car, x: car.x, z: c
 /** Distance (m) a residential kerb car keeps from a junction's centre, and from the next one across the street. */
 export const HOME_KERB_CORNER = 14;
 export const HOME_KERB_OPPOSITE = 18;
+/** Room (m) a residential kerb car leaves between its side and the far edge of the street: a wide one stays off a narrow street. */
+export const HOME_KERB_PASS = 4.45;
 
 /** Cars the photos show at a residential kerb (world metres): one always stands within 28 m of these places. */
 const HOME_KERB_SEEN = [
@@ -584,6 +586,7 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
       const nx = -g.dz * sign, nz = g.dx * sign;
       // Against the kerb, or two wheels on the grass where the street has none.
       const off = r.width / 2 - spec.width / 2 + (r.kerb === 'none' ? .45 : -.18);
+      if (r.width / 2 + off - spec.width / 2 < HOME_KERB_PASS) continue;
       const heading = Math.atan2(g.dx * sign, -g.dz * sign);
       const cx = g.ax + s * g.dx, cz = g.az + s * g.dz, x = cx + nx * off, z = cz + nz * off;
       const y = world.heightAt(x, z);

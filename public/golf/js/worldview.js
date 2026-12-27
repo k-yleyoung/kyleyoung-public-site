@@ -1,5 +1,6 @@
 import { breather } from './breathe.js';
 import { addBatch, batchSteps, streetOrder } from './city-batches.js';
+import { hideBehindBuildings, wallSteps } from './behind-buildings.js';
 import { Lead, StreamJob, UploadFeed, finish as atOnce } from './stream-work.js';
 import { asBuilt, forgetGroup, releaseGeometry, releaseGroup, releasePicture, releaseTexture, restoreGraphics } from './gpu-release.js';
 // The rendered world: ground, roads, buildings, trees, water and street furniture, streamed by
@@ -682,7 +683,47 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const mesh = indexCount ? yield* meshSteps(list, nearMat, batches, `buildings near ${cell.key}`, true, true) : null;
     return [mesh, yield* signSteps(list.flatMap((p) => p.signs ?? []), makeCanvas)];
   }
+  // ---------- what can hide something (behind-buildings.js): the walls of the near buildings on screen ----------
+  const shownCells = new Set(), unread = new Set(); // unread: their walls have not been looked at yet
+  let wallsVersion = 0;
+  function forgetWalls(cell) {
+    if (cell.walls?.length) wallsVersion++;
+    cell.walls = null;
+    if (cell.shown) unread.add(cell);
+  }
+  function readWalls(deadline) {
+    for (const cell of unread) {
+      const walls = [];
+      for (const id of cell.ids) {
+        const part = cell.parts.get(id), b = byId.get(id);
+        if (!part) continue;
+        if (part.wall === undefined) {
+          part.reading ??= wallSteps(b, part, scenicBuildings.has(b) ? scenicGround : ground);
+          for (let step; ; ) {
+            if (performance.now() >= deadline) return;
+            if (!(step = part.reading.next()).done) continue;
+            part.wall = step.value;
+            part.reading = null;
+            break;
+          }
+        }
+        if (part.wall) walls.push(part.wall);
+      }
+      cell.walls = walls;
+      if (walls.length) wallsVersion++;
+      unread.delete(cell);
+    }
+  }
+  const wallsAround = []; // the same list each time: asked for in every second frame of a drive
+  function wallsNear(x, z, reach) {
+    wallsAround.length = 0;
+    for (const cell of shownCells) if (cell.walls && rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1) < reach) for (const wall of cell.walls) wallsAround.push(wall);
+    return wallsAround;
+  }
+  if (camera) hideBehindBuildings(scene, camera, () => wallsVersion, wallsNear);
+
   function clearCell(cell) {
+    forgetWalls(cell);
     feed.drop(cell.mesh, cell.signs);
     cell.mesh = release(group, cell.mesh);
     cell.signs = release(group, cell.signs);
@@ -719,6 +760,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   function showCell(cell, visible) {
     if (cell.shown === visible) return;
     cell.shown = visible;
+    if (visible) { shownCells.add(cell); if (!cell.walls) unread.add(cell); } else { shownCells.delete(cell); unread.delete(cell); }
+    if (cell.walls?.length) wallsVersion++;
     if (cell.mesh) cell.mesh.visible = visible;
     if (cell.signs) cell.signs.visible = visible;
     const tile = cell.tile;
@@ -968,6 +1011,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     // The frame that notices a jump has enough to do with leaving: 27 to 35 ms with some building as well.
     const left = lead.jumped && drawnBefore ? 1 : buildGeometry(lowEnd ? 4 : 6, spare);
     const quiet = trees.prepare?.(lead.x, lead.z, updatedAt + spare) !== false && !left;
+    if (unread.size) readWalls(performance.now() + (quiet ? 0.6 : 0.2));
     if (quiet && quietWork.length && quietWork[0](performance.now() + 1)) quietWork.shift();
     feed.step(filling ? 16 : updatedAt - arrivedAt < 3000 ? 4 : 1);
     filling &&= feed.waits(300);

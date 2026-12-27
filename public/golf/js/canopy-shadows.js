@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { bridgeFrame, bridgeSurface } from './bridge.js';
-import { residentialCrownLookup } from './residential-photo-trees.js';
+import { grownTree, residentialCrownLookup } from './residential-photo-trees.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { SPECIES, placeGrid, speciesFor, speciesHints, hintKey } from './veg-species.js';
@@ -181,13 +181,15 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
     return [px, y, pz];
   }));
   for (let i = 0; i < (trees?.length ?? 0); i += 5) {
-    const x = trees[i], z = trees[i + 1], h = trees[i + 2], measuredRadius = trees[i + 3];
-    if (!Number.isFinite(x + z + h + measuredRadius) || h < 1.5 || measuredRadius < 0.35) continue;
+    const x = trees[i], z = trees[i + 1], scannedH = trees[i + 2], scannedR = trees[i + 3];
+    if (!Number.isFinite(x + z + scannedH + scannedR) || scannedH < 1.5 || scannedR < 0.35) continue;
     const ground = terrain(x, z);
     if (!Number.isFinite(ground)) continue;
     const conifer = trees[i + 4] > 0.5;
-    const radius = conifer ? Math.min(measuredRadius, h * 0.26) : measuredRadius * 0.98;
-    const fit = crownLookup?.(x, z, h, measuredRadius, trees[i + 4]);
+    const measured = crownLookup?.(x, z, scannedH, scannedR, trees[i + 4]) ?? null;
+    // As tall and as wide as the tree model draws it (veg-trees.js).
+    const { h, r: grownR, fit } = grownTree(world.treeSourceIds?.[i / 5] ?? i / 5, scannedH, scannedR, trees[i + 4], measured);
+    const radius = conifer ? Math.min(grownR, h * 0.26) : grownR * 0.98;
     const major = fit?.major ?? radius, minor = fit?.minor ?? radius;
     const cosine = fit ? Math.cos(fit.angle) : 1, sine = fit ? Math.sin(fit.angle) : 0;
     const depth = fit ? (h - fit.base) * 0.5 : h * (conifer ? 0.39 : 0.34);
@@ -203,7 +205,7 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
     const ax = xx * sx + xz * sz, az = xz * sx + zz * sz;
     const lightRay = sx * ax + sz * az + 1 / depth ** 2;
     const index = i / 5;
-    const species = SPECIES[speciesFor(world.treeSourceIds?.[index] ?? index, h, measuredRadius, conifer, place(x, z), fit ?? null, hints.get(hintKey(x, z)))];
+    const species = SPECIES[speciesFor(world.treeSourceIds?.[index] ?? index, scannedH, scannedR, conifer, place(x, z), measured, hints.get(hintKey(x, z)))];
     const density = conifer ? 0.90 : Math.min(0.9, 0.83 * (species?.density ?? 0.82) / 0.82);
     crowns.push({ x: px, z: pz, y, rx, rz, xx, xz, zz, ax, az, lightRay, density, gaps: conifer ? 0 : (species?.gaps ?? 0.5), seed: index * 0.618 % 1 * 6.283 });
     minX = Math.min(minX, px - rx); maxX = Math.max(maxX, px + rx);

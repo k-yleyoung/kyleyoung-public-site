@@ -10,6 +10,7 @@ import { buildParkSurfaces } from './park-surfaces.js';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 import { buildStoneBank, stoneMaterial } from './pond-banks.js';
 import { pointInPolygon } from './world.js';
+import { WATER_BLOCK, WATER_REFLECTION_GLSL } from './water-reflection.js';
 import { CUP_RADIUS } from './physics.js';
 import { residentialCrownLookup } from './residential-photo-trees.js';
 import { crownColour, makeLeafTexture, nearCrownParts, normalizeCrownEnvelope, treeRandom } from './tree-foliage.js';
@@ -17,6 +18,7 @@ import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { directSun, weatherSurfaceLight } from './weather-light.js';
 import { buildSpeciesTrees } from './veg-trees.js';
+import { addBatch, batchCityMesh } from './city-batches.js';
 
 const SKY_GLSL = /* glsl */ `
 uniform float uTwilight;
@@ -213,7 +215,7 @@ export function buildWater(world, tex, managedPools) {
       uWind: { value: wind }, uImpacts: { value: impacts },
       uTime: { value: 0 }, uSunDir: { value: sunDirection() }, uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() },
       uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },
-      tDepth: { value: atlas.texture }, tShade: { value: tex.shade },
+      tDepth: { value: atlas.texture }, tShade: { value: tex.shade }, ...WATER_BLOCK,
       uDeep: { value: new THREE.Color(0x3e5750) }, uShallow: { value: new THREE.Color(0x77755a) },
       uWorld: { value: new THREE.Vector4(world.bounds.minX, world.bounds.minZ, world.bounds.maxX - world.bounds.minX, world.bounds.maxZ - world.bounds.minZ) },
       uCloud: { value: 0 }, uRain: { value: 0 }, uNight: { value: 0 }, uTwilight:{ value:0 }, uLowSun:{ value:sunDirection() }, ...tex.weatherUniforms,
@@ -242,6 +244,7 @@ export function buildWater(world, tex, managedPools) {
       ${SKY_GLSL}
       ${CANOPY_SHADOW_GLSL}
       ${ATMOSPHERE_GLSL}
+      ${WATER_REFLECTION_GLSL}
       float wave(float phase) {
         return sin(phase) * (1.0 - smoothstep(0.72, 2.7, fwidth(phase)));
       }
@@ -300,6 +303,7 @@ export function buildWater(world, tex, managedPools) {
         vec3 sky = lowSky(R,skyColor(R, uZenith, uHorizon),uCloud);
         float reflectedCloud = smoothstep(0.57, 0.77, vnoise(R.xz / (R.y + 0.24) * 2.1 + uTime * 0.004));
         sky = mix(sky, vec3(0.83, 0.88, 0.93), reflectedCloud * 0.20 * (1.0 - uCloud) * (1.0 - uNight) * smoothstep(0.0, 0.22, R.y));
+        sky = waterBlock(vWorld, R, sky, dist);
         vec3 bed = mix(uShallow * (0.88 + 0.24 * bend), uDeep, shelf) * (1.0 - 0.84 * uNight);
         vec3 col = mix(bed * (0.62 + 0.38 * sh), sky * (0.62 + 0.38 * sh), fres);
         col += vec3(1.0, 0.95, 0.82) * pow(max(dot(R, uSunDir), 0.0), 170.0) * 0.8 * sh * (1.0 - 0.94 * uCloud) * (1.0 - uNight);
@@ -327,24 +331,22 @@ export function buildWater(world, tex, managedPools) {
       group.add(buildStoneBank(world, ring, widths, bankMat));
     }
   }
-  // Keep separate culling bounds around each neighbourhood. These are disjoint
-  // horizontal surfaces. Bake the height into each island before concatenating
-  // its vertices, preserving its own depth-atlas coordinates and winding.
+  // One mesh per material, with a piece for each body of water (city-batches.js).
+  // These are disjoint horizontal surfaces. Bake the height into each before
+  // concatenating, preserving its own depth-atlas coordinates and winding.
   const batches = new Map();
-  const add = (geometry, mat, level, cell) => {
-    const key = mat.id + '/' + cell;
-    let batch = batches.get(key);
-    if (!batch) batches.set(key, batch = { mat, parts: [] });
-    batch.parts.push(level ? geometry.translate(0, level, 0) : geometry);
+  const add = (geometry, mat, level) => {
+    let parts = batches.get(mat);
+    if (!parts) batches.set(mat, parts = []);
+    parts.push(level ? geometry.translate(0, level, 0) : geometry);
   };
   for (const w of list) {
     if (!w.poly || w.poly.length < 3 || managedPools.has(w)) continue;
-    const cell = Math.floor(w.poly[0][0] / 1024) + ',' + Math.floor(w.poly[0][1] / 1024);
     if (w.kind === 'pool') {
       const level = w.level ?? Math.max(...w.poly.map((p) => world.heightAt(p[0], p[1]))) + 0.05;
       const surface = shapeGeometry(w.poly);
-      add(surface.clone(), floorMat, level - 1.2, cell);
-      add(surface, poolMat, level, cell);
+      add(surface.clone(), floorMat, level - 1.2);
+      add(surface, poolMat, level);
       if (w.coping === false) continue;
       // Coping around the edge so the basin reads from the side.
       const ring = new THREE.Shape(w.poly.map((p) => new THREE.Vector2(p[0], -p[1])));
@@ -353,7 +355,7 @@ export function buildWater(world, tex, managedPools) {
       const outer = w.poly.map((p) => { const dx = p[0] - cx; const dz = p[1] - cz; const l = Math.hypot(dx, dz) || 1; return [p[0] + (dx / l) * 1.2, p[1] + (dz / l) * 1.2]; });
       const deck = new THREE.Shape(outer.map((p) => new THREE.Vector2(p[0], -p[1])));
       deck.holes.push(ring);
-      add(new THREE.ShapeGeometry(deck).rotateX(-Math.PI / 2), deckMat, level + 0.12, cell);
+      add(new THREE.ShapeGeometry(deck).rotateX(-Math.PI / 2), deckMat, level + 0.12);
       const walls = [];
       for (let i = 0; i < w.poly.length; i++) {
         const p = w.poly[i];
@@ -363,7 +365,7 @@ export function buildWater(world, tex, managedPools) {
       const wg = new THREE.BufferGeometry();
       wg.setAttribute('position', new THREE.Float32BufferAttribute(walls, 3));
       wg.computeVertexNormals();
-      add(wg, wallMat, 0, cell);
+      add(wg, wallMat, 0);
       continue;
     }
     if (w.level == null) continue;
@@ -374,12 +376,20 @@ export function buildWater(world, tex, managedPools) {
       uv.setXY(i, (tile.x + (position.getX(i) - tile.x0) / atlas.dx) / atlas.width,
         (tile.y + (position.getZ(i) - tile.z0) / atlas.dz) / atlas.height);
     }
-    add(geometry, material, w.level, cell);
+    add(geometry, material, w.level);
   }
-  for (const { mat, parts } of batches.values()) {
+  for (const [mat, parts] of batches) {
     const names = mat === material ? ['position', 'uv'] : ['position', 'normal'];
     const mesh = new THREE.Mesh(mergeGeometries(parts, names), mat);
     mesh.matrixAutoUpdate = false;
+    const pieces = [];
+    for (const { index, attributes } of parts) addBatch(pieces, (pieces.at(-1)?.end ?? 0) + (index ?? attributes.position).count);
+    batchCityMesh(mesh, pieces);
+    if (mat === material) { // the shader lifts it by up to 5 m far below the camera
+      const { boundingBox, boundingSphere } = mesh.geometry;
+      for (const box of [boundingBox, ...pieces.map((p) => p.box)]) box.max.y += 5;
+      boundingBox.getBoundingSphere(boundingSphere);
+    }
     if (mat.transparent) mesh.renderOrder = 2;
     group.add(mesh);
   }

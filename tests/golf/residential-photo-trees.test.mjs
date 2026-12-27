@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import './three-register.mjs';
 import { Matrix4, Vector3 } from 'three';
 import { QUALITY } from '../../public/golf/js/config.js';
-import { applyResidentialPhotoTrees, residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
+import { applyResidentialPhotoTrees, grownTree, residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
 import { buildTrees } from '../../public/golf/js/scenery.js';
 import { SOUTHWEST_CROWN_FITS } from '../../public/golf/js/southwest-crown-survey.js';
 
@@ -76,7 +76,8 @@ test('surveyed crown bounds attach to existing tree records and preserve the tru
 
   const original = Float32Array.of(-1011.5, 1808.5, 21.01, 2, 0);
   const x = original[0], z = original[1];
-  const fit = lookup(...original);
+  // Drawn as tall and wide as the summers since the flight made it.
+  const { h: height, fit } = grownTree(0, original[2], original[3], 0, lookup(...original));
   assert.equal(lookup(x, z, 12, 2, 0), null);
   assert.equal(lookup(x, z, original[2], 2, 1), null);
   const scene = { course, bounds: { minX: x - 256, minZ: z - 256 }, heightAt: () => 225, trees: original };
@@ -95,7 +96,7 @@ test('surveyed crown bounds attach to existing tree records and preserve the tru
     assert.ok(Math.abs(scale.z - fit.minor) < 1e-5);
     const bounds = mesh.geometry.boundingBox;
     assert.ok(bounds.max.y <= 1);
-    assert.ok(reference.y + bounds.max.y * scale.y <= 225 + original[2] + 1e-5);
+    assert.ok(reference.y + bounds.max.y * scale.y <= 225 + height + 1e-5);
   };
   try {
     model.refill(x, z);
@@ -110,9 +111,12 @@ test('surveyed crown bounds attach to existing tree records and preserve the tru
     far.getMatrixAt(0, matrix);
     const base = new Vector3().setFromMatrixPosition(matrix);
     const size = new Vector3().setFromMatrixScale(matrix);
-    assert.deepEqual([base.x, base.y, base.z], [x, 225, z]);
+    // The top stands at the tree's height. The foot is on the ground, or under it where the crown hangs lower than the
+    // picture's own, never above it.
+    assert.deepEqual([base.x, base.z], [x, z]);
+    assert.ok(base.y <= 225 && base.y > 225 - height * .4, `foot at ${base.y}`);
     assert.ok(Math.abs(size.x - fit.major) < 1e-5 && Math.abs(size.z - fit.minor) < 1e-5);
-    assert.ok(Math.abs(size.y - original[2]) < 1e-4);
+    assert.ok(Math.abs(base.y + size.y - 225 - height) < 1e-3, `top at ${base.y + size.y}`);
     assert.equal(scene.trees[3], 2);
   } finally {
     model.dispose();

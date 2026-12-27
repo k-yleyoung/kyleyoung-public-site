@@ -23,7 +23,7 @@ export class TireHaze {
       vertexShader: /* glsl */ `
         attribute vec4 origin, drift;
         uniform float clock;
-        varying float density, seed;
+        varying float density, seed, above;
         varying vec2 uvLocal;
         void main() {
           float age = max(0.,clock-origin.w);
@@ -32,22 +32,25 @@ export class TireHaze {
           density = drift.z * (1.-t)*(1.-t) * smoothstep(0.,.084,t);
           vec3 center = origin.xyz;
           center.xz += drift.xy*(1.-exp(-3.*age));
-          center.y += .075 + t*(.62+.38*seed);
+          center.y += .075 + t*(.80+.42*seed);
           vec4 eye = modelViewMatrix*vec4(center,1.);
           float r = (.36 + t*1.24) * (.81+.46*seed);
-          eye.xy += position.xy*vec2(1.27,.83)*r;
+          vec2 off = position.xy*vec2(1.27,.83)*r;
+          eye.xy += off;
+          // Height over the road: the puff thins out toward it, or the road would slice the picture off in a hard line.
+          above = center.y - origin.y + off.x*modelViewMatrix[1][0] + off.y*modelViewMatrix[1][1];
           gl_Position = projectionMatrix*eye;
           uvLocal = position.xy;
         }`,
       fragmentShader: /* glsl */ `
-        varying float density, seed;
+        varying float density, seed, above;
         varying vec2 uvLocal;
         void main() {
           vec2 p=uvLocal;
           float d=dot(p,p) + .064*sin(12.3*p.x+seed*9.)*sin(9.7*p.y-3.*seed);
           float coverage=1.-smoothstep(.008,.94,d);
           float haze=density*coverage*(.90+.10*sin(6.7*p.y+seed*31.));
-          gl_FragColor=vec4(.70,.74,.76,.36*haze);
+          gl_FragColor=vec4(.70,.74,.76,.68*haze*smoothstep(-.07,.30,above));
           #include <colorspace_fragment>
         }`,
     }));

@@ -124,8 +124,16 @@ vec3 grade(vec3 colour, vec2 uv) {${GRADE_BODY
 }`;
 
 /**
+ * Film grain as a share of the display range in the darkest tones (the final passes use less of it in the
+ * highlights): very light by day, a little more at night. Only a frame whose weather carries `grain` gets any:
+ * the game sets it (camera-feel.js); review pages and picture comparisons leave it out and stay clean.
+ */
+export const GRAIN = Object.freeze({ day: .01, night: .022 });
+
+/**
  * Camera settings for the weather and the camera speed (m/s). `sunLight` is the sun's
- * colour relative to noon (uGfxSunLight), used for light shafts.
+ * colour relative to noon (uGfxSunLight), used for light shafts. `weather.grain` (0 to 1) and
+ * `weather.grainSeed` (a frame count) ask for film grain; `focus.near` keeps the blur to what is nearer.
  */
 export function postParameters(weather = {}, settings = {}, speed = 0, sunLight = null, focus = null) {
   const night = weather.night ?? 0, twilight = weather.twilight ?? 0;
@@ -154,6 +162,9 @@ export function postParameters(weather = {}, settings = {}, speed = 0, sunLight 
     1 + 1.1 * humid,
   ];
   const motion = settings.motionBlur ? .5 * smooth(12, 30, speed) : 0;
+  // Film grain: its strength rides in tone[3] and this frame's seed in tint[3], which nothing else reads.
+  const grain = weather.grain > 0 ? weather.grain * mix(GRAIN.day, GRAIN.night, dark) : 0;
+  tint[3] = grain > 0 ? ((weather.grainSeed ?? 0) * .6180339887) % 1 : 0;
   const s = sunLight ?? { x: 1, y: 1, z: 1 };
   const m = Math.max(s.x, s.y, s.z, 1e-3);
   const bias = DAY_GRADE.exposure;
@@ -166,10 +177,11 @@ export function postParameters(weather = {}, settings = {}, speed = 0, sunLight 
     // The unmetered WebGL frame: a fixed, mild night lift stands in for adaptation.
     exposure: bias * (1 + .1 * night),
     grade: [saturation, contrast, vignette, DAY_GRADE.pivot],
-    tone: [.03 * golden, .012 * golden, -.015 * golden + .006 * dark, 0],
+    tone: [.03 * golden, .012 * golden, -.015 * golden + .006 * dark, grain],
     bloom,
-    // Depth of field only when a cutscene or the phone camera sets a focus.
-    lens: [focus?.strength > 0 ? focus.strength : 0, motion, focus?.distance ?? 0, settings.taa ? .4 : 0],
+    // Depth of field only when something sets a focus (camera-feel.js: an aim, a selfie). A negative
+    // distance blurs only what is nearer than the focus.
+    lens: [focus?.strength > 0 ? focus.strength : 0, motion, (focus?.near ? -1 : 1) * (focus?.distance ?? 0), settings.taa ? .4 : 0],
     tint,
     // Golden-hour sun grade in the deferred pass: warm lit faces, sky-blue shade.
     golden: golden * (1 - .9 * grey),

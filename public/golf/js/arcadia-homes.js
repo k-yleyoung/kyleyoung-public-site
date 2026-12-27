@@ -1,6 +1,7 @@
 // West Arcadia and the north leg of Country Club Drive. Coordinates are
 // core-map metres. Views refer to the local Chillicothe Street References.
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white,cream,coal,brick,siding,sash,picture,door,garage,porch,lamp,drain,bed,bush,row,cladding } = frontage;
 const arcadia = 'Arcadia Road', country = 'Country Club Drive', fairview = 'Fairview Drive';
@@ -152,12 +153,12 @@ const homes = new Map([
     add:[
       {...picture(.155,2.36,.56,1.58),style:'bay'},door(.35175,'#364855',.76),lamp(.429),
       sash(.515,1.14,null,.92,1.03),sash(.86,1.17,null,1.21,.98),
-      porch(.289,.597,1.48,'flat',2,{stepAt:.224,postTrim:false}),
-      {kind:'gable-vent',face:'front',u:.291,y:4.41,w:.59,h:.59},
+      porch(.315,.585,1.4,'main',2,{stepAt:.224,postTrim:false}),
+      {kind:'gable-vent',face:'front',u:.328,y:4.3,w:.59,h:.59},
       garage(.50652,4.86,white,'right'),drain(.977),drain(.015),
     ],
     planting:[bed(.774,5.45,.98,5,'#dfc271'),...row([.678,.782,.914],.57,.47,'#546337')],
-    lawn:[-256.07,-503.39,-241.19,-488.82],
+    lawn:[-256.07,-503.39,-241.19,-488.82], fit: { parts: sections(0.0252, 234.44, [-261.6, -497.74, 16, 11.4, 2.9, 6.1, 'gable', 'w'], [-258.72, -494.92, 8.3, 8.3, 3, 5.8, 'gable', 'd']), roofOutline: [[-267.81, -489.6], [-255.71, -489.29], [-255.69, -490.39], [-254.49, -490.36], [-254.27, -499.16], [-255.47, -499.19], [-255.3, -505.88], [-267.39, -506.19]] },
   }],
   [202, {
     anchor:[-265.3,-524.3],street:country,camera:[-238.69,-525.56],views:[3313,3314],

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
 import { ignoreKey, screenBusy, show, typing } from './local-gate.js';
+import { joinStill } from './still-meshes.js';
 
 export const TOWER = [166, -474];
 const FLOOR = 4.4, RADIUS = 17, RING = 11.8, EXIT = [TOWER[0], TOWER[1] + RADIUS + 13];
@@ -110,6 +111,7 @@ function building(y, low, world) {
   }
   ramp.computeVertexNormals();
   g.add(new THREE.Mesh(ramp, new THREE.MeshLambertMaterial({ color: 0x8f9498, side: THREE.DoubleSide })));
+  joinStill(g, [car]);
   g.position.set(TOWER[0], y, TOWER[1]);
   return g;
 }
