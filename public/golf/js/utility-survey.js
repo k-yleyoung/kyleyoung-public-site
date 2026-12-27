@@ -183,6 +183,7 @@ export const UTILITY_SURVEY = [
 // (photos 418, 1337, 2156, 2174, 2178, 2183). On Calhoun the line comes in from the east as far as Elm (4769).
 export const NO_LINE_AREAS = [
   [135, 1530, 345, 1556], [135, 1556, 360, 2045],
+  [-670, -1108, -340, -1086], // Highway 190 beside Mohawk Road: the line stands between the two, along Mohawk (6014 to 6021)
 ];
 
 // Photos with no pole within 25 m of the camera, where the plan would stand one: [photo, x, z, view bearing].

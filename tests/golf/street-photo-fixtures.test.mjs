@@ -120,7 +120,7 @@ test('fences and walls stop a car or a person, and leave walks and drives open',
 test('no planned pole is left where a photo shows a street without one', () => {
   const roads = drawnRoads(world.course), none = new Set(UTILITY_SURVEY.filter(r => r[4] === 'A' || r[4] === '0').map(r => r[0]));
   const planned = items.filter(i => i.type === 'pole' && i.source === 'utility-lines' && i.survey !== PHOTO_SOURCE);
-  assert.ok(planned.length > 400 && none.size > 200); // fewer with each street whose poles are read from its photos
+  assert.ok(planned.length > 350 && none.size > 200); // fewer with each street whose poles are read from its photos
   const left = [];
   for (const s of surveySamples(roads, nearest)) if (none.has(s.photo) && s.road) {
     for (const p of planned) if (p.road === s.road.id && Math.hypot(p.x - s.x, p.z - s.z) < 24) left.push(`${s.photo} ${p.street} ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
