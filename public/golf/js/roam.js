@@ -75,7 +75,7 @@ import { buildVehicleCockpit, vehicleCockpitMount } from './vehicle-cockpit.js';
 import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
 import { finish } from './stream-work.js';
-import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } from './street-weather.js';
+import { automaticHeadlights, blendStreetWeather, streetWeatherAt, townWeatherAt, DAY_CYCLE } from './street-weather.js';
 import { buildInterior, createFray, disposeInterior, interiorRemote, interiorSteps, loadRooms, roomsReady } from './rooms.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
@@ -179,7 +179,7 @@ export class Systems {
   arrived() { this.traffic.arrived(); this.peds.arrived(); }
 
   sampleWeather() {
-    return streetWeatherAt(this.traffic.time, this.weather);
+    return townWeatherAt(this.traffic.time, this.weather);
   }
 
   /** Host: the state another client needs to carry on. */
@@ -2966,7 +2966,9 @@ export class Roam {
     const { mode } = this.player;
     const sky = mode==='golf'?'auto':this.sky;
     const weather = blendStreetWeather(this.visibleWeather, localForecast(this.systems.sampleWeather(),sky), dt);
-    weather.manualSky = sky !== 'auto';
+    // The town has one sky, the forecast's or the chosen one (Kyle, 27 Dec 2026: "just make it really nice weather"). The
+    // cloud banks of the photographs (outdoor-weather.js) stay with the picture comparisons in dev-world.js.
+    weather.manualSky = true;
     weather.morning = sky === 'dawn' || (sky === 'auto' && weather.time % DAY_CYCLE > DAY_CYCLE / 2);
     weather.snow = mode === 'golf' ? 0 : (this.roadSnow ?? 0);
     this.particles?.update(dt,mode!=='interior' && mode!=='golf');

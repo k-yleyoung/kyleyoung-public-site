@@ -31,7 +31,7 @@ test('sky=overcast is the shared forecast at its heaviest dry daylight overcast'
   assert.equal(w.rain, 0);
   assert.equal(w.wetness, 0);
   assert.equal(w.night, 0);
-  assert.equal(w.manualSky, false); // the regional cloud banks still apply, as in free roam
+  assert.equal(w.manualSky, false); // the cloud banks of the photographs apply: this page is compared with them
   assert.equal(w.morning, false);
   assert.equal(w.name, 'overcast');
   // No clock in the first three storm cycles is greyer while still dry.
