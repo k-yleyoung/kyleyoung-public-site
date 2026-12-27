@@ -259,7 +259,7 @@ const TRIED = [0, -1.7, 1.7, -3.2, 3.2, -4.8, 4.8]; // m beside the line
 const BEND = 1 / 45; // 1/m: a corner somebody can get wrong
 const TAIL = 24; // m: a player this close behind makes a driver nervous
 const PATIENCE = 0.4; // of the time held up by others counts as being stuck
-const YANK = 1; // s of handbrake in a spin of their own making
+const YANK = [0.8, 1.1]; // s of handbrake in a corner overdone, and up to so much more: a slide, or right round
 
 /** The sharpest the line turns between `s` and `reach` metres on, 1/m. */
 function bendWithin({ bends, step }, s, reach) {
@@ -321,7 +321,7 @@ export class Rival {
   #spins(dt, v, line, c) {
     if (!this.yank) {
       if (v.speed < 5.5 || bendWithin(line, this.s, 3) < BEND || Math.abs(c.steer) < 0.2) return;
-      this.yank = YANK;
+      this.yank = YANK[0] + YANK[1] * this.roll();
       this.yankSteer = Math.sign(c.steer);
     }
     this.yank -= dt;
