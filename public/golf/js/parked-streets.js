@@ -52,6 +52,25 @@ const CELL = 64;
  */
 export const LOT_SHARE = Object.freeze({ commercial: .38, church: .16, school: .05, civic: .34, hospital: .45, apartments: .76, industrial: .38, pavilion: .45 });
 const MOST_SHARE = Math.max(...Object.values(LOT_SHARE));
+/**
+ * Lots the street photos show emptier than their kind (building id, share taken; the photo in R/local/r5/photo-index.json), lowest first:
+ * self-storage rows, yards that keep machines and trailers, and shops with their goods on the lot.
+ */
+export const LOT_SHARES = new Map([
+  // Self-storage rows: nobody parked between the doors.
+  [428917596, 0], [823001474, 0], // 5950, July 2023
+  [518291269, 0], [703024851, 0], [820912169, 0], // 1359, 1360 and 5895, June 2026
+  [748493050, 0], // 0241, May 2026
+  [147519094, 0], // 4536, July 2023
+  [810000032, .02], [121910722, .04], // 1815, May 2026: one car
+  // Yards and lots that stand open.
+  [1055636405, 0], [1060487875, 0], // 1543, May 2026
+  [812593149, 0], [894444114, 0], [-2112124, 0], // 0417, June 2026
+  [582832985, .04], [794225726, .07], // 5306, May 2026: a dump truck, and two pickups behind
+  [1066146741, .06], // 1763, June 2026: one pickup
+  [849606175, .1], // 5949, June 2026: mowers in the rows, a lorry behind
+  [773644965, .12], // 4770, May 2026: one pickup
+]);
 /** First save id of lot cars: below the driveway range (park:1000000 + house id) that car-theft-play.js reads as a drive. */
 export const LOT_ID = 700000;
 const LOT_SLOTS = 60;
@@ -258,8 +277,9 @@ const LOT_REACH = 32;
  * stalls 2.8 m wide in double rows 5.5 m deep with 7 m aisles, laid out square to the building's longest wall in front of,
  * behind and beside it, then along the lots' aisles, and nose to the edge of the paved lots near it, kept where the paving, the streets and the doors allow.
  * `taken`: vehicles already placed ({x, z, heading, kind}), whose bodies stay 0.8 m away.
+ * `shares`: the lots emptier than their kind. Their other stalls are planned as before and stay empty, so no car elsewhere moves.
  */
-export function lotParking(world, env, taken = []) {
+export function lotParking(world, env, taken = [], shares = LOT_SHARES) {
   const course = world.course;
   if (!course?.outerEastAtlas || !world.streetSurfaceAt || !env) return [];
   const room = streetClearance((course.roads ?? []).filter(r => !['footway', 'path', 'steps', 'cycleway'].includes(r.kind)));
@@ -271,13 +291,13 @@ export function lotParking(world, env, taken = []) {
   const out = [];
   const paved = (x, z) => { const s = world.streetSurfaceAt(x, z); return s === SURFACE.PATH || s === SURFACE.ROAD; };
   /** The first of a stall's vehicles that fits there; `stand` gives its place. A truck needs more room than most stalls have. */
-  const park = (id, seed, kinds, stand) => {
+  const park = (id, seed, kinds, stand, owner) => {
     const first = pick(kinds, seed);
     for (const { kind, variant } of first.kind === 'truck' ? [first, { kind: 'pickup', variant: 'service' }] : [first]) {
       const { x, z, heading } = stand(kind), car = { x, z, heading, kind, lot: true };
       // Most stalls of the grid fall on lawn and fail at once.
       if (!paved(x, z) || meets(placed, car) || meets(ways, car, 0) || !lotFits(world, env, clear, room, kind, x, z, heading) || id >= LOT_ID && strip(x, z)) continue;
-      out.push(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: kind === 'truck' ? TRUCK_PAINTS[(seed >>> 4) % TRUCK_PAINTS.length] : PAINTS[(seed >>> 4) % PAINTS.length], variant: variant ?? localModel(kind, x, z, id) }));
+      if ((seed & 1023) < (shares.get(owner?.id) ?? 1) * 1024) out.push(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: kind === 'truck' ? TRUCK_PAINTS[(seed >>> 4) % TRUCK_PAINTS.length] : PAINTS[(seed >>> 4) % PAINTS.length], variant: variant ?? localModel(kind, x, z, id) }));
       placed.add(x, z, x, z, car);
       return car;
     }
@@ -335,7 +355,7 @@ export function lotParking(world, env, taken = []) {
       const [fx, fz] = along ? [ux, uz] : [vx, vz];
       const flip = seed & 0x100000 ? 1 : -1;
       const heading = Math.atan2(fx * flip, -fz * flip);
-      park(id, seed, kinds, () => ({ x, z, heading }));
+      park(id, seed, kinds, () => ({ x, z, heading }), b);
     };
     // Front and back: cars square to the long wall, stalls along it.
     for (const side of [1, -1]) {
@@ -388,7 +408,7 @@ function edgeParking(course, world, env, { paved, strip, park, ways, dealers, bl
         park(id, seed, owner.kind === 'industrial' ? PLANT_KINDS : LOT_KINDS, (kind) => {
           const d = edge + VEHICLES[kind].length / 2, flip = seed & 0x300000 ? 1 : -1;
           return { x: x + nx * d, z: z + nz * d, heading: Math.atan2(nx * flip, -nz * flip) };
-        });
+        }, owner);
       }
     }
   });
@@ -414,7 +434,7 @@ function edgeParking(course, world, env, { paved, strip, park, ways, dealers, bl
         const car = park(id, seed, owner.kind === 'industrial' ? PLANT_KINDS : LOT_KINDS, (kind) => {
           const d = .45 + VEHICLES[kind].length / 2, flip = seed & 0x300000 ? -1 : 1; // three in four nose to the edge
           return { x: ex + nx * d, z: ez + nz * d, heading: Math.atan2(nx * flip, -nz * flip) };
-        });
+        }, owner);
         if (car) { const w = way(car.kind); ways.add(w.x, w.z, w.x, w.z, w); }
       }
     }

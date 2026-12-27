@@ -25,7 +25,7 @@ import { HomeLife } from '../../public/golf/js/home-life.js';
 import { HOME_ID, buckets, carHouse } from '../../public/golf/js/driveway-parking.js';
 import {
   ParkedFleet, sidewalkStrip, PLAIN, WAKE, WAKE_NOW, WAKE_BATCH, SLEEP, DRAW, LOT_ID, MARKED_ID, EDGE_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
-  bodyDistance, bodiesOverlap, lotParking, SALES_ID, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
+  bodyDistance, bodiesOverlap, lotParking, lotDestinations, LOT_SHARE, LOT_SHARES, SALES_ID, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
 } from '../../public/golf/js/parked-streets.js';
 import { DEALER_ROWS } from '../../public/golf/js/dealer-rows.js';
 
@@ -287,6 +287,28 @@ test('the dealers\' cars stand in the rows of the aerial, and nowhere else on th
     assert.ok(own.length >= paved.length * .7 && own.length >= 12, `${building}: ${own.length} of ${paved.length} paved places, ${wanted} in the aerial`);
     for (const v of own) assert.ok(rows.some(([x0, z0, x1, z1]) => v.x > Math.min(x0, x1) - .1 && v.x < Math.max(x0, x1) + .1 && v.z > Math.min(z0, z1) - .1 && v.z < Math.max(z0, z1) + .1), v.id);
   });
+});
+
+test('the lots the photos show empty are empty, and no car elsewhere moves for it', () => {
+  const key = (v) => [v.id, v.kind, v.x, v.z, v.heading, v.colour, v.variant].join();
+  const before = lotParking(world, env, fixed, new Map()), now = new Set(lotParking(world, env, fixed).map(key)), gone = before.filter((v) => !now.has(key(v)));
+  assert.equal(before.length - gone.length, now.size, 'the table only takes cars away');
+  const destinations = lotDestinations(course), at = new Map(destinations.map((b, i) => [b.id, i]));
+  const owner = (v) => idNumber(v) >= LOT_ID && idNumber(v) < EDGE_ID ? destinations[Math.floor((idNumber(v) - LOT_ID) / 60)] : null;
+  for (const v of gone) {
+    const b = owner(v);
+    if (b) assert.ok(LOT_SHARES.has(b.id), `${v.id} left the lot of ${b.id}`);
+    else assert.ok([...LOT_SHARES.keys()].some((id) => destinations[at.get(id)].poly.some(([x, z]) => Math.hypot(x - v.x, z - v.z) < 60)), `${v.id} left a lot of its own`);
+  }
+  for (const [id, share] of LOT_SHARES) {
+    const b = destinations[at.get(id)];
+    assert.ok(b, `${id} has a lot`);
+    assert.ok(share < LOT_SHARE[b.kind], `${id} is emptier than its kind`);
+    const [was, left] = [before, before.filter((v) => now.has(key(v)))].map((list) => list.filter((v) => owner(v) === b).length);
+    if (share === 0) assert.equal(left, 0, `${id} stands empty`);
+    else assert.ok(left <= Math.max(2, was * share / LOT_SHARE[b.kind] * 2.5), `${id}: ${left} of ${was} cars left`);
+  }
+  assert.ok(gone.length > 80 && gone.length < 260, `${gone.length} cars fewer`);
 });
 
 test('no lot car stands on the sidewalk between the downtown shops and their street', () => {
