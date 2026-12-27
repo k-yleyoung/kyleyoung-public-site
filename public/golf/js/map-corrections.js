@@ -54,7 +54,7 @@ const GONE = new Map([
 // id -> { from, kind, views, seen, at: outline centre [x, z] }
 const REKIND = new Map([
   // A stone-fronted cottage with a porch under a hip roof, not a shed (May 2026).
-  [1583874202, { from: 'shed', kind: 'house', views: [429], seen: 'stone-front cottage on Clay Street', at: [-1192.93, 1889.79] }],
+  [1583874202, { from: 'shed', kind: 'house', views: [429], seen: 'stone-front cottage on Clay Street', at: [-1192.03, 1886.9] }],
   // The elevator leg among the grain bins on Industrial Road: a flat 13.6 m roof in the LiDAR, steel in the 2024 aerial.
   [352521364, { from: 'house', kind: 'industrial', views: [], seen: 'grain elevator building (aerial and LiDAR)', at: [1060.3, 3649.48] }],
 ]);

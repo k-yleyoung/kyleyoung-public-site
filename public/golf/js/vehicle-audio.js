@@ -228,6 +228,28 @@ export class VehicleAudio {
     source.onended = () => { source.disconnect(); level.disconnect(); };
   }
 
+  /** The rush of air off something passed close by: a car, a pole, a tree. `side` -1 left to 1 right, `strength` 0..1. */
+  pass(side, strength) {
+    const { ctx } = this, now = ctx.currentTime;
+    if (!this.vehicle || !(strength > 0.04) || now - (this.passedAt ?? -1) < 0.09) return;
+    const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), level = ctx.createGain(), pan = ctx.createStereoPanner?.();
+    if (!level.gain.linearRampToValueAtTime) return;
+    this.passedAt = now;
+    source.buffer = whiteNoise(ctx);
+    filter.type = 'bandpass';
+    filter.Q.value = 0.8;
+    filter.frequency.setValueAtTime(980, now);
+    filter.frequency.exponentialRampToValueAtTime(360, now + 0.3); // falling, as it goes by
+    level.gain.setValueAtTime(0, now);
+    level.gain.linearRampToValueAtTime(0.62 * strength * (this.cockpit ? 0.6 : 1), now + 0.05);
+    level.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
+    source.connect(filter).connect(level);
+    if (pan) { pan.pan.value = clamp(side, -1, 1) * 0.75; level.connect(pan).connect(this.output); } else level.connect(this.output);
+    source.start(now, Math.random() * 1.5);
+    source.stop(now + 0.35);
+    source.onended = () => { source.disconnect(); level.disconnect(); pan?.disconnect(); };
+  }
+
   /** Kerbs, potholes, landings and concrete joints, read from how the ground moves under the car. */
   #bumps(vehicle, speed, ground, interior) {
     const soft = interior ? 1.15 : 0.85;
@@ -387,7 +409,9 @@ export class VehicleAudio {
     this.scrub.level.gain.setTargetAtTime(4.8 * skid * (interior ? 0.55 : 1) * (1 - 0.5 * spray), now, 0.055);
     this.scrub.pan?.setTargetAtTime(drift > 0 ? clamp(vehicle.lat / 14, -0.35, 0.35) : 0, now, 0.09);
     // Wind noise power climbs with the fifth or sixth power of speed.
-    const rush = (speed / 42) ** 2.3 * (open ? 1.5 : 0.75);
+    // It gusts and buffets as well, and sounds rougher when the car goes through it sideways.
+    const gust = 1 + clamp((speed - 14) / 40, 0, 1) * (0.13 * Math.sin(now * 2.3) + 0.09 * Math.sin(now * 5.9 + 1)) + 0.25 * drift;
+    const rush = (speed / 42) ** 2.3 * (open ? 1.5 : 0.95) * gust;
     this.air.filter.frequency.setTargetAtTime((open ? 520 : 330) + 21 * speed, now, 0.11);
     this.air.level.gain.setTargetAtTime(Math.min(1.2, rush + (heli ? rotor * 0.2 : 0)) * (interior ? 0.5 : 1), now, 0.12);
   }

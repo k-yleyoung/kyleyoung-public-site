@@ -48,7 +48,7 @@ export class TouchControls {
     this.clickHeld = new Set(); // A click without a pointer applies a held control for one frame.
     this.pedalPointers = new Map();
     this.steerKeys = new Set();
-    this.state = { scheme: 'foot', prompt: null, beams: false, turbo: false, fire: false, guns: false, drawn: false, canReload: false, seatGun: false, aiming: false, emotes: false };
+    this.state = { scheme: 'foot', prompt: null, beams: false, turbo: false, fire: false, guns: false, drawn: false, canReload: false, seatGun: false, aiming: false, emotes: false, block: false };
     this.lefty = false;
     this.guard = false;
     this.reach = 46;
@@ -80,6 +80,7 @@ export class TouchControls {
       let since = 0;
       let timer = null;
       const slides = name === 'fire' || name === 'aim';
+      const flips = () => toggle && !(name === 'aim' && this.state.block); // a block is up only while the thumb is down
       let sx = 0;
       let sy = 0;
       const disarm = () => {
@@ -89,7 +90,7 @@ export class TouchControls {
         b.classList.remove('arming');
       };
       const press = () => {
-        if (toggle) {
+        if (flips()) {
           // Aim is a toggle on touch: one thumb looks and the other fires.
           const on = !this.held.has(name);
           if (on) this.held.add(name); else this.held.delete(name);
@@ -97,15 +98,15 @@ export class TouchControls {
           b.setAttribute('aria-pressed', String(on));
         } else {
           b.classList.add('on');
-          if (hold) this.held.add(name);
+          if (hold || toggle) this.held.add(name);
         }
         this.pressed.add(name);
       };
       const release = () => {
-        if (pointer != null || key != null || toggle) return;
+        if (pointer != null || key != null || flips()) return;
         this.held.delete(name);
         // A tap shorter than a frame still counts as held for the next take().
-        if (hold && this.pressed.has(name)) this.clickHeld.add(name);
+        if ((hold || toggle) && this.pressed.has(name)) this.clickHeld.add(name);
         disarm();
         if (pedal) this.paintPedals();
         else b.classList.remove('on');
@@ -168,9 +169,9 @@ export class TouchControls {
       b.addEventListener('click', (e) => {
         // Pointer activation already happened on contact. Keyboard and assistive clicks have no click count.
         if (e.detail !== 0) return;
-        if (toggle) press();
+        if (flips()) press();
         else {
-          if (hold) this.clickHeld.add(name);
+          if (hold || toggle) this.clickHeld.add(name);
           this.pressed.add(name);
         }
       });
@@ -436,17 +437,20 @@ export class TouchControls {
   /**
    * Combat buttons: fire whenever fighting is possible (it punches with fists); aim and reload only with a weapon
    * out that can use them; gear when there is something to choose. `label` is the fire button's text.
-   * @param {{show: boolean, guns?: boolean, label?: string, drawn?: boolean, canReload?: boolean, seatGun?: boolean}} c
-   *   seatGun: a handgun can be used from the driver's window
+   * @param {{show: boolean, guns?: boolean, label?: string, drawn?: boolean, canReload?: boolean, seatGun?: boolean, block?: boolean}} c
+   *   seatGun: a handgun can be used from the driver's window; block: the aim button blocks blows
    */
-  setCombat({ show, guns = false, label = 'Fire', drawn = guns, canReload = drawn, seatGun = false }) {
+  setCombat({ show, guns = false, label = 'Fire', drawn = guns, canReload = drawn, seatGun = false, block = false }) {
     const s = this.state;
     s.fire = show;
     s.guns = guns;
     s.drawn = drawn;
     s.canReload = canReload;
     s.seatGun = seatGun;
+    if (s.block !== block) this.resetButton.aim(); // a held block lets go when the button turns back into Aim, and the other way round
+    s.block = block;
     setLabel(this.buttons.fire, label);
+    setLabel(this.buttons.aim, block ? 'Block' : 'Aim');
     this.buttons.fire.classList.toggle('armed', drawn || seatGun);
     this.arrange();
   }

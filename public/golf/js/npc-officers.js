@@ -22,6 +22,8 @@
 
 import { SURFACE } from './config.js';
 import { unitType, UNIT_TYPES } from './wanted.js';
+import { REACTION, reactionTo } from './combat-reaction.js';
+import { HIDE, pickCover } from './combat-tactics.js';
 
 export const CREW = Object.freeze({
   dismountSpeed: 1.1, // m/s: the cruiser must be about this slow
@@ -44,7 +46,13 @@ export const CREW = Object.freeze({
   turn: 9, // rad/s
   health: 100, // an officer's health (body armour included)
   fallen: 90, // s a downed officer stays where they fell after their unit has gone
-  stagger: 0.45, // s a wounded officer pauses
+  rearm: 2.6, // s to draw the sidearm after losing the weapon in hand
+  limp: 0.45, // limping more than this, an officer no longer runs
+  shaken: 45, // health below this: back to the car, or to cover further off
+  move: [6, 11], // s in one place under fire before going round to another
+  blind: 2.5, // s without a line to the suspect before coming round
+  round: 0.3, // rad/s a flanker comes round while they have none, up to `farRound`
+  farRound: 2,
 });
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -74,7 +82,9 @@ function newOfficer(unitId, seat, type = 'patrol') {
     x: 0, y: 0, z: 0, heading: 0, speed: 0, visible: false, drawn: false, kneel: false,
     pitch: 0, look: officerLook(seed), face: 16 + (seed % 97), anim: 'idle', uniform: true, dept: type,
     type, gun: seat === 0 && type !== 'tactical' ? 'pistol' : spec.weapon, health: CREW.health, down: false,
-    stagger: 0, canShoot: false, reach: Infinity, unit: unitId,
+    reel: 0, reelFor: 0, reelAt: -Infinity, stagger: 0, // staggered: seconds left, how long, when it began, how far through (people.js)
+    fell: 0, rise: 0, vx: 0, vz: 0, slide: 0, // off their feet: seconds left, getting up 0..1, carried along the blow
+    limp: 0, rearm: 0, hurt: null, up: false, hid: false, spot: null, spotAt: 0, spotFor: null, reloadProgress: 0, blind: 0, round: 0, canShoot: false, reach: Infinity, unit: unitId,
   };
 }
 
@@ -101,6 +111,8 @@ export class PoliceCrews {
     this.fallen = [];
     /** Optional rule from the pursuit controller: may officers fire at this suspect? */
     this.shootAt = null;
+    /** Parked cars near the suspect ({x, z, heading, length, width}, from the pursuit controller): cover, and in the way. */
+    this.parked = null;
     /**
      * Optional `(unit) => {x, z, call: true, urgent, level} | null`: the scene of a call for
      * service (wanted.js respondTo) a unit is on. Its crew gets out and checks the area.
@@ -181,17 +193,35 @@ export class PoliceCrews {
   }
 
   /**
-   * An officer is hit (gunfire, a vehicle, a punch). Returns {down, killed} or null for an unknown id.
-   * Officers who go down stay down with a 'down' pose; a wound that does not drop them staggers them.
+   * An officer is hit (gunfire, a vehicle, a punch): combat-reaction.js decides whether they stagger,
+   * limp, lose their weapon, are knocked off their feet or go down for good. Returns {down, killed, hit,
+   * dropped: the weapon id they let go of, or null} or null for an unknown id.
    * @param {string} id officer id (`officer:<unit>:<seat>`)
    * @param {number} damage
-   * @param {{from?: [number, number]}} [opts]
+   * @param {{from?: [number, number], part?: string, weapon?: string, heavy?: boolean}} [opts]
    */
-  hit(id, damage, { from = null } = {}) {
+  hit(id, damage, { from = null, part = 'torso', weapon = null, heavy = false } = {}) {
     const o = this.find(id);
-    if (!o || o.down || !(damage > 0)) return o ? { down: o.down, killed: false } : null;
+    if (!o || o.down || !(damage > 0)) return o ? { down: o.down, killed: false, hit: false, dropped: null } : null;
+    const now = this.time ?? 0;
     o.health = Math.max(0, o.health - damage);
-    if (o.health <= 0) {
+    const r = reactionTo({ part, damage, health: o.health, max: CREW.health, speed: o.speed, weapon, heavy, tough: o.type === 'tactical', since: now - o.reelAt }, this._reaction ??= {});
+    const car = weapon === 'vehicle' && o.health > 0;
+    if (car) { r.act = 'fall'; r.seconds = 3.2; }
+    let dropped = null;
+    if (r.drop && o.drawn && o.state === 'engage') {
+      dropped = o.gun;
+      o.gun = 'pistol';
+      o.rearm = CREW.rearm;
+      o.drawn = false;
+      o.weapon = null;
+    }
+    if (from && finite(from[0]) && finite(from[1])) {
+      const dx = o.x - from[0], dz = o.z - from[1], l = Math.hypot(dx, dz) || 1;
+      o.vx = (dx / l) * r.push;
+      o.vz = (dz / l) * r.push;
+    } else o.vx = o.vz = 0;
+    if (r.act === 'down') {
       o.down = true;
       o.state = 'down';
       o.drawn = false;
@@ -199,12 +229,29 @@ export class PoliceCrews {
       o.kneel = false;
       o.speed = 0;
       o.canShoot = false;
+      o.fell = o.rise = o.reel = 0;
       o.anim = 'down';
-      if (from && finite(from[0]) && finite(from[1])) o.heading = headingTo(o.x - from[0], o.z - from[1]);
-      return { down: true, killed: true };
+      o.slide = 0.35;
+      return { down: true, killed: true, hit: true, dropped };
     }
-    o.stagger = CREW.stagger;
-    return { down: false, killed: false };
+    if (r.limp > o.limp) {
+      o.limp = r.limp;
+      o.hurt = { part: 'thigh', side: o.seed & 1 ? 1 : -1, lateral: 0, height: 0.5, weight: r.limp };
+    }
+    if (o.fell > 0) return { down: false, killed: false, hit: true, dropped };
+    if (r.act === 'fall') {
+      o.fell = r.seconds;
+      o.rise = o.reel = 0;
+      o.kneel = false;
+      o.canShoot = false;
+      o.slide = 0.35;
+    } else if (r.act === 'stagger') {
+      o.reel = o.reelFor = r.seconds;
+      o.reelAt = now;
+      o.stagger = 0.02;
+      o.slide = 0.2;
+    }
+    return { down: false, killed: false, hit: true, dropped };
   }
 
   /** The officer with this id, or null. */
@@ -248,7 +295,18 @@ export class PoliceCrews {
     o.t += dt;
     o.canShoot = false;
     o.reach = Infinity;
+    if (o.slide > 0) this._slide(o, dt, units, unit);
     if (o.down) return; // where they fell
+    if (o.rearm > 0) o.rearm = Math.max(0, o.rearm - dt);
+    if (o.fell > 0) {
+      // Off their feet: on the ground, then up again over the last second.
+      o.fell = Math.max(0, o.fell - dt);
+      o.rise = o.fell > 0 ? clamp(1 - o.fell / REACTION.getUp, 0, 1) : 0;
+      o.speed = 0;
+      o.weapon = null;
+      o.anim = o.fell > 0 ? 'down' : 'idle';
+      return;
+    }
     const hw = crew.hw ?? this.halfWidth;
     const door = this._door(v, o.seat, 0.55, { x: 0, z: 0 }, hw);
     if (o.state === 'seated') {
@@ -313,22 +371,36 @@ export class PoliceCrews {
         break;
       }
       default:
-        if (o.stagger > 0) { o.stagger = Math.max(0, o.stagger - dt); o.speed = 0; break; }
+        if (o.reel > 0) { o.reel = Math.max(0, o.reel - dt); o.speed = 0; break; }
         if (s?.call) { this._investigate(o, unit, s, dt, units); break; }
         this._engage(o, unit, s, level, crew.rank, dt, units, hw);
         if (s) {
           o.reach = Math.hypot(s.x - o.x, s.z - o.z);
           const free = s.shoot ?? this.shootAt?.(s) ?? false;
-          o.canShoot = o.drawn && !!free && !s.protected && !s.indoors;
+          o.canShoot = o.drawn && !!free && !s.protected && !s.indoors && o.speed < CREW.jog + 0.2; // not at a run
         }
     }
-    o.anim = o.kneel ? 'kneel' : o.speed > 2.6 ? 'run' : 'walk';
+    o.stagger = o.reel > 0 ? 1 - o.reel / o.reelFor : 0;
+    o.anim = o.reel > 0 ? 'stagger' : o.kneel ? 'kneel' : o.speed > 2.6 ? 'run' : 'walk';
+    if (o.rearm > 0) o.drawn = o.canShoot = false; // reaching for the sidearm
     o.weapon = o.drawn ? o.gun ?? 'pistol' : null;
     if (o.drawn && s && !s.call) {
       const sy = (this.world?.heightAt?.(s.x, s.z) ?? o.y) + (s.inVehicle ? 0.9 : 1.15);
       const dist = Math.max(0.5, Math.hypot(s.x - o.x, s.z - o.z));
       o.pitch = clamp(Math.atan2(sy - (o.y + (o.kneel ? 1.0 : 1.42)), dist), -0.9, 0.9);
     } else o.pitch = 0;
+  }
+
+  /** Carried a little along the blow, stopping at walls and cars. */
+  _slide(o, dt, units, unit) {
+    const k = o.slide / 0.35;
+    o.slide = Math.max(0, o.slide - dt);
+    const x = o.x + o.vx * k * dt, z = o.z + o.vz * k * dt;
+    if (this._blocked(x, z, units, unit)) { o.slide = 0; return; }
+    o.x = x;
+    o.z = z;
+    const h = this.world?.heightAt?.(x, z);
+    if (finite(h)) o.y = h;
   }
 
   _seat(o) {
@@ -354,10 +426,20 @@ export class PoliceCrews {
     else role = 'flank';
     // A chase never runs far from the car; a partner past the leash falls back to cover.
     if (role === 'chase' && fromCar > CREW.stay - 6) role = 'cover';
+    const fight = !!(s.shoot ?? this.shootAt?.(s)), shaken = o.health < CREW.shaken;
+    if (fight && shaken) role = 'cover';
     o.role = role;
-    o.drawn = role !== 'chase' || level > 1;
+    o.drawn = (role !== 'chase' || level > 1) && !s.calm;
+    o.hid = false;
+    if (!fight) o.blind = o.round = 0;
+    else if (role === 'flank' && o.blind > CREW.blind) o.round = Math.min(CREW.farRound, o.round + CREW.round * dt);
+    const spot = fight && onFoot && (role === 'flank' || shaken) ? this._hide(o, s, shaken, units, unit) : null;
     let tx = o.x, tz = o.z, pace = 0;
-    if (role === 'cover') {
+    if (spot) {
+      tx = spot.x;
+      tz = spot.z;
+      pace = Math.hypot(tx - o.x, tz - o.z) > 3 ? CREW.run : CREW.jog;
+    } else if (role === 'cover') {
       const spot = this._door(v, o.seat, 0.62, this._pt, hw);
       // Behind the open door: a little behind the hinge, toward the rear.
       const fx = Math.sin(v.heading), fz = -Math.cos(v.heading);
@@ -373,7 +455,7 @@ export class PoliceCrews {
       const base = headingTo(v.x - s.x, v.z - s.z);
       // Alternate sides crew by crew, each further round and further out.
       const side = (o.seed + rank) & 1 ? 1 : -1;
-      const a = base + side * CREW.flankAngle * (level > 2 ? 1.25 : 1) * (1 + 0.35 * Math.floor(rank / 2));
+      const a = base + side * CREW.flankAngle * (level > 2 ? 1.25 : 1) * (1 + 0.35 * Math.floor(rank / 2)) + side * o.round;
       const r = CREW.flank * (level > 2 ? 1.4 : 1) + 1.5 * rank;
       tx = s.x + Math.sin(a) * r;
       tz = s.z - Math.cos(a) * r;
@@ -394,7 +476,29 @@ export class PoliceCrews {
       o.speed = 0;
       this._turn(o, face, dt);
     }
-    o.kneel = role === 'cover' && level > 2 && gap < 0.3;
+    o.hid = !!spot && gap < 0.45;
+    o.kneel = o.hid ? !o.up : !spot && role === 'cover' && level > 2 && gap < 0.3;
+  }
+
+  /**
+   * A parked car to fight from behind, kept until the suspect has moved round it or a while has passed; then another
+   * one, on a different side when there is one: they come round while the others fire. Null when there is none.
+   */
+  _hide(o, s, shaken, units, unit) {
+    if (!this.parked?.length) { o.spot = null; return null; }
+    const now = this.time ?? 0, from = o.spotFor;
+    if (from && o.hid && o.blind > CREW.blind) { o.spotAt = Math.min(o.spotAt, now); o.blind = 0; }
+    if (from && now < o.spotAt && Math.hypot(s.x - from.x, s.z - from.z) < HIDE.keep) return o.spot;
+    const taken = this._taken ??= [];
+    taken.length = 0;
+    for (const q of this.list) if (q !== o && q.spot && !q.down) taken.push(q.spot);
+    if (o.spot && from && now >= o.spotAt) taken.push(o.spot);
+    const next = pickCover(o, s, this.parked, taken, { near: shaken ? 16 : HIDE.near, blocked: (x, z) => this._blocked(x, z, units, unit) });
+    o.spot = next ?? (from && Math.hypot(s.x - from.x, s.z - from.z) < HIDE.keep ? o.spot : null);
+    o.spotFor = { x: s.x, z: s.z };
+    const [lo, hi] = CREW.move;
+    o.spotAt = now + lo + (((o.seed + Math.floor(now)) % 7) / 6) * (hi - lo);
+    return o.spot;
   }
 
   /**
@@ -436,6 +540,12 @@ export class PoliceCrews {
       const along = dx * fx + dz * fz, side = dx * fz * -1 + dz * fx;
       if (Math.abs(along) < this.half + 0.2 && Math.abs(side) < this.halfWidth + 0.22) return true;
     }
+    for (const c of this.parked ?? []) {
+      const dx = x - c.x, dz = z - c.z;
+      if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
+      const fx = Math.sin(c.heading), fz = -Math.cos(c.heading);
+      if (Math.abs(dx * fx + dz * fz) < c.length / 2 + 0.25 && Math.abs(dz * fx - dx * fz) < c.width / 2 + 0.25) return true;
+    }
     return false;
   }
 
@@ -451,6 +561,7 @@ export class PoliceCrews {
       if (face !== null) this._turn(o, face, dt);
       return;
     }
+    if (o.limp > 0) speed = Math.min(speed * (1 - o.limp), o.limp > CREW.limp ? CREW.jog : Infinity);
     const step = Math.min(d, speed * dt);
     let want = headingTo(dx, dz);
     // Only check obstacles once clear of the car body (leaving or entering through the door).
