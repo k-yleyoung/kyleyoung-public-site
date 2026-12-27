@@ -29,7 +29,9 @@ const unfitted = id => {
 };
 const raw = new Map(dec21NorthSceneIds.map(id => [id, unfitted(id)]));
 const fitted = new Map(dec21NorthSceneIds.map(id => [id, dec21NorthPhotoFit(raw.get(id))]));
-const fit = id => fitted.get(id);
+// Two of its houses, on Asher and Calhoun Street, are in route 18's module now: they are read from the town itself.
+const MOVED = [553206425, 247699902];
+const fit = id => MOVED.includes(id) ? live.get(id) : fitted.get(id);
 const kinds = (id, kind) => (fit(id).fit.features ?? []).filter(f => f.kind === kind);
 
 test('the round-three north pass fits only its scene ids', () => {
