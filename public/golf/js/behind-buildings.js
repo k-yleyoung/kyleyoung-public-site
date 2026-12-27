@@ -22,14 +22,28 @@ const SPARE = 0.6;
 const DIRECTIONS = 18, SQUARE = 0.45, COLUMNS = 64, ROWS = 24;
 /** What may count as closed, best first: [drawn in at both ends (m), share of the height up to the lowest eaves]. */
 const TRIES = [[0.15, 1], [0.7, 1], [0.7, 0.7], [1.5, 0.7], [1.5, 0.45]];
+/** Between the ground and the foot of a wall: squares this high (m). */
+const FOOT = 0.15;
 
-const open = new Uint8Array(COLUMNS * ROWS);
-/** Whether no level line in direction `a` gets through the triangles between `lo` and `hi` across it, `y0` and `y1` up. */
-function closed(pos, idx, cx, cz, a, lo, hi, y0, y1) {
-  const nx = Math.cos(a), nz = Math.sin(a), columns = Math.min(COLUMNS, Math.ceil((hi - lo) / SQUARE)), rows = Math.min(ROWS, Math.ceil((y1 - y0) / SQUARE));
+const open = new Uint8Array(COLUMNS * ROWS), floor = new Float32Array(COLUMNS);
+/**
+ * Whether no level line in direction `a` gets through the triangles between `lo` and `hi` across it, `y0` and `y1` up.
+ * `rim`, the ground along the outline [x, y, z, ...], stops a line as well: under a wall that ends above it one looks through.
+ */
+function closed(pos, idx, cx, cz, a, lo, hi, y0, y1, rim = null) {
+  const nx = Math.cos(a), nz = Math.sin(a), columns = Math.min(COLUMNS, Math.ceil((hi - lo) / SQUARE)), rows = Math.min(ROWS, Math.ceil((y1 - y0) / (rim ? FOOT : SQUARE)));
   const w = (hi - lo) / columns, h = (y1 - y0) / rows;
   let left = columns * rows;
   open.fill(1, 0, left);
+  if (rim) {
+    floor.fill(-Infinity, 0, columns);
+    for (let i = 0; i < rim.length; i += 3) {
+      const c = Math.floor(((rim[i] - cx) * nx + (rim[i + 2] - cz) * nz - lo) / w);
+      if (c >= 0 && c < columns && rim[i + 1] > floor[c]) floor[c] = rim[i + 1];
+    }
+    for (let c = 0; c < columns; c++) for (let r = 0; r < rows && y0 + (r + 0.5) * h <= floor[c]; r++) { open[r * columns + c] = 0; left--; }
+    if (!left) return true;
+  }
   for (let i = 0; i < idx.length; i += 3) {
     const A = idx[i] * 3, B = idx[i + 1] * 3, C = idx[i + 2] * 3;
     // In squares, so that a square's middle is at a whole number.
@@ -60,6 +74,12 @@ export function* wallSteps(b, { pos, idx }, ground) {
   for (const [x, z] of poly) { const y = ground(x, z); base = Math.max(base, y); low = Math.min(low, y); cx += x / n; cz += z / n; }
   for (const part of b.roofParts ?? []) if (part.eave < high) high = part.eave;
   if (!(high > 2)) return null;
+  const rim = [];
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % n], steps = Math.ceil(Math.hypot(bx - ax, bz - az) / (SQUARE * 0.9)) || 1;
+    for (let k = 0; k < steps; k++) { const x = ax + (bx - ax) * k / steps, z = az + (bz - az) * k / steps, y = ground(x, z); rim.push(x, y, z); if (y < low) low = y; }
+  }
+  yield;
   tries: for (const [inset, share] of TRIES) {
     const top = low + high * share - 0.2;
     if (top < base + 1.2) continue;
@@ -68,7 +88,7 @@ export function* wallSteps(b, { pos, idx }, ground) {
       let lo = Infinity, hi = -Infinity;
       for (const [x, z] of poly) { const s = (x - cx) * nx + (z - cz) * nz; if (s < lo) lo = s; if (s > hi) hi = s; }
       if (hi - lo < 2 * inset + 1) continue tries;
-      if (!closed(pos, idx, cx, cz, a, lo + inset, hi - inset, base + 0.3, top)) { yield; continue tries; }
+      if (!closed(pos, idx, cx, cz, a, lo + inset, hi - inset, base + 0.3, top) || !closed(pos, idx, cx, cz, a, lo + inset, hi - inset, low, base + 0.3, rim)) { yield; continue tries; }
       yield;
     }
     return [top, inset, ...poly.flat()];

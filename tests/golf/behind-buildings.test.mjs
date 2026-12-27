@@ -79,6 +79,14 @@ test('a building one can see through hides nothing', () => {
   assert.ok(low === null || low[0] <= 5.6, 'walls that end below the roof hide no more than they cover');
 });
 
+test('a wall that ends above falling ground hides nothing: one looks through under it', () => {
+  const poly = rectangle(0, 60, 12, 8, .2), b = { poly, height: 5 }, slope = x => -Math.max(0, x) * .08; // the middle and the west side are level
+  const hung = house(poly, 5), down = { ...hung, pos: hung.pos.map((v, i) => i % 3 === 1 && !v ? -1.2 : v) };
+  assert.ok(wallOf(b, hung, level), 'closed on level ground');
+  assert.equal(wallOf(b, hung, slope), null, 'open under the east side');
+  assert.ok(wallOf(b, down, slope), 'closed again with a foundation');
+});
+
 test('the camera inside or right at a building sees everything', () => {
   const poly = rectangle(0, 0, 8, 6, 0), outlook = new Outlook(), wall = wallOf({ poly, height: 4 }, house(poly, 4), level);
   for (const z of [0, -5.9, -6.8]) { outlook.look(0, 2, z, z, () => [wall]); assert.equal(outlook.hides(-2, 100, 2, 104, 1), false); }
