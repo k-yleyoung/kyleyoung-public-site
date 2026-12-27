@@ -226,14 +226,17 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
   const heightRange = high - low;
   const level = (y) => Math.round(255 * (y - low) / heightRange);
 
+  const columnWave = new Float64Array(width);
   for (const crown of crowns) {
     const { xx, xz, zz, ax, az, lightRay: a } = crown;
     const left = Math.max(0, Math.floor((crown.x - crown.rx - x0) / cell));
     const right = Math.min(width, Math.ceil((crown.x + crown.rx - x0) / cell));
     const top = Math.max(0, Math.floor((crown.z - crown.rz - z0) / cell));
     const bottom = Math.min(height, Math.ceil((crown.z + crown.rz - z0) / cell));
+    for (let col = left; col < right; col++) columnWave[col] = 0.25 * Math.sin((x0 + (col + 0.5) * cell - crown.x) * 0.9 + crown.seed);
     for (let row = top; row < bottom; row++) {
       const dz = z0 + (row + 0.5) * cell - crown.z;
+      const rowWave = Math.sin(dz * 1.05 - crown.seed);
       const rowLight = dz * az;
       const rowEllipse = dz * dz * zz - 1;
       const rowCross = 2 * dz * xz;
@@ -247,7 +250,7 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
         const receiver = (row * width + col) * 4;
         const leafVariation = ((Math.imul(col, 73856093) ^ Math.imul(row, 19349663)) & 255) / 255;
         // Sub-crowns and openings a few metres across break up each crown's shade.
-        const clumps = 0.5 + 0.25 * Math.sin(dx * 0.9 + crown.seed) * Math.sin(dz * 1.05 - crown.seed) + 0.25 * Math.sin((dx + dz) * 0.55 + crown.seed * 2);
+        const clumps = 0.5 + columnWave[col] * rowWave + 0.25 * Math.sin((dx + dz) * 0.55 + crown.seed * 2);
         const open = 1 - crown.gaps * 0.55 * (1 - Math.min(1, Math.max(0, (clumps - 0.2) / 0.45)));
         const coverage = Math.round(255 * Math.min(d / a / 0.56, 1) * crown.density * open * (0.76 + 0.24 * leafVariation));
         if (!coverage) continue;
@@ -258,7 +261,8 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
     }
   }
   // Premultiplication keeps height stable as the linear filter crosses from a crown into open light.
-  for (let i = 0; i < values.length; i += 4) values[i] = Math.round(values[i] * values[i + 1] / 255);
+  const cells = new Uint32Array(values.buffer); // most of the map is open ground
+  for (let n = 0; n < cells.length; n++) if (cells[n]) values[4 * n] = Math.round(values[4 * n] * values[4 * n + 1] / 255);
   for (const [[ax, ay, az], [bx, by, bz], [cx, cy, cz]] of faces) {
     const abx = bx - ax, abz = bz - az, acx = cx - ax, acz = cz - az;
     const area = abx * acz - abz * acx;
