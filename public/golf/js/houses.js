@@ -2099,7 +2099,8 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   let pitch = clamp(rise / Math.max(1, span(mainAxis, main) / 2), plo, phi);
   if (!(rise > 0.2) && S.source !== 'seen') pitch = clamp(0.36, plo, phi);
   const roofType = S.roof === 'mixed' ? 'hip' : S.roof;
-  const o = roofType === 'flat' ? 0 : treat === 'residential' ? 0.5 : 0.4;
+  // `fit.eaveOverhang` (metres): steel halls whose photos show the roof cut close to the walls.
+  const o = roofType === 'flat' ? 0 : Number.isFinite(b.fit?.eaveOverhang) ? clamp(b.fit.eaveOverhang, 0, 0.8) : treat === 'residential' ? 0.5 : 0.4;
 
   // Massing rectangles from lidar fusion (roofParts) or a photo fit (fit.parts) replace the guessed wings.
   // The fuel site's single rectangular roof fit omits its mapped entry wing.

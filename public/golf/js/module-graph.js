@@ -282,6 +282,7 @@ export const WORLD_MODULES = [
   './venue-photo-fronts.js',
   './photo-halls.js',
   './photo-yards.js',
+  './photo-shops.js',
   './grain-yards.js',
   './liv-243-house.js',
   './courthouse-lawn.js',

@@ -58,28 +58,6 @@ const workshopStyle = {
   roof: 'gable', roofColour: '#a6aeb0', roofMaterial: 'metal', ridge: 'along-street',
 };
 
-const WEST_SHOP = {
-  kind: 'industrial',
-  front: EAST_FRONT,
-  style: {
-    ...workshopStyle, wall: 'weathered-concrete', wallColour: '#c0bcb2', trim: '#d4cfc3',
-    wall2: { where: 'gables', material: 'metal', colour: '#c4c8c6' },
-    roofColour: '#a6afaf', ridge: 'toward-street',
-  },
-  fit: {
-    blankFaces: BLANK_FACES,
-    foundation: { material: 'concrete', colour: '#aaa294' },
-    features: [
-      { kind: 'garage-door', face: 'front', u: .345, wallAt: [424.93, 2313.14], w: 3.18, h: 3.03, panel: 'flush', colour: '#d0cec4' },
-      { kind: 'door', face: 'front', u: .496, wallAt: [425.0, 2308.01], w: 0.95, h: 2.03, colour: '#35465a' },
-      { kind: 'window', face: 'front', u: .580, wallAt: [425.05, 2305.1], w: .94, h: 1.74, y: .68,
-        panes: [2, 4], frame: '#65625a' },
-      { kind: 'window', face: 'front', u: .656, wallAt: [425.08, 2302.52], w: .72, h: 1.32, y: .85,
-        panes: [2, 3], frame: '#625f56' },
-    ],
-  },
-};
-
 const WHITE_HOUSE = {
   front: EAST_FRONT, roof: 'gable',
   roofParts: [
@@ -118,34 +96,20 @@ const WHITE_HOUSE = {
 const FOUR_BAY = {
   kind: 'industrial',
   poly: [[395.68, 2254.87], [409.36, 2255.07], [409.13, 2269.18], [395.46, 2268.96]],
-  front: EAST_FRONT, height: 4.45, ridge: 5.65, roof: 'gable',
+  front: EAST_FRONT, height: 4.85, ridge: 6.9, roof: 'gable',
   roofParts: [{
     c: [402.41, 2262.06], w: 14.6, d: 14.15, angle: .016, ridgeDir: .016,
-    datum: 236.40, eave: 4.45, ridge: 5.65, type: 'gable', continuous: true,
+    datum: 236.40, eave: 4.85, ridge: 6.9, type: 'gable', continuous: true,
   }],
-  style: { ...workshopStyle, roofColour: '#b4bec0', wallColour: '#e5e6e1', trim: '#78756a' },
+  style: { ...workshopStyle, roofColour: '#98a2a7', wallColour: '#e5e6e1', trim: '#565e62' },
   fit: {
     blankFaces: BLANK_FACES,
     foundation: { material: 'concrete', colour: '#aaa397' },
     features: [
-      { kind: 'cladding', face: 'front', u0: .01, u1: .99, y: .01, h: .63, material: 'metal', colour: '#737a79' },
       ...[2267.42, 2263.89, 2260.36, 2256.83].map((z, i) => ({
         kind: 'garage-door', face: 'front', u: (i + .5) / 4, wallAt: [409.25 + (.016 * (2262.06 - z)), z],
-        w: 3.08, h: 3.37, panel: 'sectional', colour: '#e8e8df',
+        w: 3.08, h: 3.7, panel: 'sectional', colour: '#e8e8df',
       })),
-    ],
-  },
-};
-
-const EAST_SHOP = {
-  kind: 'industrial', front: EAST_FRONT + Math.PI,
-  style: { ...workshopStyle, roof: 'flat', wallColour: '#eef0f0', trim: '#e6e8e8', roofMaterial: 'membrane', condition: 'excellent' },
-  fit: {
-    blankFaces: BLANK_FACES,
-    foundation: { material: 'concrete', colour: '#aaa49a' },
-    features: [
-      ...['front', 'right', 'back', 'left'].map(face => ({ kind: 'cladding', face, u0: .005, u1: .995, y0: -.08, y1: .7, material: 'block', colour: '#6d7072' })),
-      { kind: 'garage-door', face: 'front', u: .43, w: 4.50, h: 3.74, panel: 'sectional', colour: '#e7e7dc' },
     ],
   },
 };
@@ -187,8 +151,8 @@ const BRICK_WORKS = {
   },
 };
 
-const BUILDINGS = new Map([[107453568, WEST_SHOP], [277388135, WHITE_HOUSE],
-  [VINE_FOUR_BAY_ID, FOUR_BAY], [256397749, EAST_SHOP], [833098940, BRICK_WORKS]]);
+// The concrete works (107453568) and the white bays (256397749) are drawn whole in photo-shops.js.
+const BUILDINGS = new Map([[277388135, WHITE_HOUSE], [VINE_FOUR_BAY_ID, FOUR_BAY], [833098940, BRICK_WORKS]]);
 
 // Old point returns on bare forecourts, under the new garage roof, and
 // at the utility pole are excluded by exact position, size and foliage type.
