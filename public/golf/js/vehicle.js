@@ -328,7 +328,8 @@ function vehicleRecord(id, kind, x, z, heading, health, colour, variant) {
     // Driving (vehicleStep).
     boosting: undefined, boost: undefined, wheelspin: undefined, axleLoad: undefined, shiftPulse: undefined, driveGear: undefined,
     engineRate: undefined, reverseHold: undefined, launchPull: undefined, launchCharge: undefined, pedal: undefined,
-    abs: undefined, absPhase: undefined, trackYaw: undefined, drift: undefined, meant: undefined, sway: undefined, thrown: undefined,
+    abs: undefined, absPhase: undefined, trackYaw: undefined, drift: undefined, meant: undefined, plough: undefined, sway: undefined,
+    thrown: undefined,
     // Knocks, flight and rolling over (vehicle-impact.js, vehicle-tumble.js).
     crashYaw: undefined, impactMotion: undefined, damageZone: undefined, lastHit: undefined, air: undefined, airPitch: undefined,
     airPitchRate: undefined, landed: undefined, cleanly: undefined, tip: undefined, tipRate: undefined, rolled: undefined,
