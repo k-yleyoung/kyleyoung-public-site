@@ -7,8 +7,10 @@ import { TownAmbience } from './ambient-audio.js';
 import { MIX, admit, createDesk } from './audio-mix.js';
 import { doorClose, doorOpen, starter } from './car-theft-audio.js';
 import { SURFACE } from './config.js';
+import { CrashAudio } from './crash-audio.js';
 import { whiteNoise } from './engine-voice.js';
 import { airOf } from './flight-model.js';
+import { HandAudio } from './hand-audio.js';
 import { IndoorAudio, sceneOf } from './indoor-audio.js';
 import { pavingIndex } from './paving.js';
 import { RainAudio, wiperBeat, wipers } from './rain-audio.js';
@@ -54,6 +56,9 @@ function stepSampler(ctx, [duration, pitch, weight, scuff, bandwidth, crunch]) {
 }
 
 const GESTURES = ['pointerup', 'touchend', 'click', 'keydown'];
+
+/** The golf ball's sounds (hand-audio.js) and how loud each is at full strength. */
+const GOLF = Object.freeze({ drive: 0.85, iron: 0.75, putt: 0.5, bounce: 0.42, tree: 0.5, wall: 0.5, cup: 0.5, splash: 0.4 });
 
 export class Sound {
   constructor() {
@@ -115,6 +120,8 @@ export class Sound {
     this.desk = createDesk(ctx);
     this.master = this.desk.master;
     this.master.gain.value = this.enabled ? MIX.master : 0;
+    this.hands = new HandAudio(ctx);
+    this.hands.warm();
   }
 
   #wake() {
@@ -236,28 +243,19 @@ export class Sound {
     o.onended = () => { o.disconnect(); g.disconnect(); };
   }
 
-  play(name, strength = 1) {
-    const s = Math.min(1, Math.max(0.15, strength));
-    if (name === 'drive') { this.noise(0.09, { freq: 2600, q: 0.7, gain: 0.9 * s }); this.tone(900, 0.06, { type: 'triangle', gain: 0.35 * s, slide: -500 }); this.#swish(0.16, s); }
-    else if (name === 'iron') { this.noise(0.08, { freq: 1700, q: 0.8, gain: 0.7 * s }); this.tone(520, 0.05, { type: 'triangle', gain: 0.25 * s, slide: -260 }); this.#swish(0.1, s); }
-    else if (name === 'putt') this.tone(1250, 0.045, { type: 'triangle', gain: 0.22 * s, slide: -500 });
-    else if (name === 'bounce') this.noise(0.07, { type: 'lowpass', freq: 380, gain: 0.5 * s });
-    else if (name === 'tree') { this.noise(0.12, { freq: 900, q: 2.5, gain: 0.6 * s }); this.noise(0.5, { type: 'highpass', freq: 2800, gain: 0.1 * s, attack: 0.04, when: 0.05 }); }
-    else if (name === 'wall') this.tone(240, 0.09, { type: 'square', gain: 0.18 * s, slide: -120 });
-    else if (name === 'splash') { this.noise(0.5, { type: 'highpass', freq: 900, gain: 0.5, attack: 0.03 }); this.tone(190, 0.16, { gain: 0.2, slide: 260, when: 0.05 }); }
-    else if (name === 'cup') { this.tone(520, 0.07, { type: 'triangle', gain: 0.3 }); this.tone(390, 0.12, { type: 'triangle', gain: 0.25, when: 0.07 }); }
-    else if (name === 'cheer') [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.22, { type: 'triangle', gain: 0.22, when: i * 0.09 }));
-    else if (name === 'city-complete') {
-      this.duck(0.5);
-      [[440, 0.13, 0.15], [587, 0.16, 0.14], [784, 0.24, 0.13]].forEach(([f, d, gain], i) => this.tone(f, d, { type: 'triangle', gain, when: i * 0.08, bus: this.alert }));
-    }
-    else if (name === 'tick') this.tone(880, 0.03, { type: 'square', gain: 0.07 });
-    else if (name === 'bad') this.tone(220, 0.3, { type: 'sawtooth', gain: 0.12, slide: -110 });
+  /** A sound of hand-audio.js, as loud as `gain`, at once or `when` seconds from now. */
+  handle(name, gain, { when = 0, bus = this.own, ...how } = {}) {
+    if (!this.ctx || !this.enabled || !(gain > 0.004)) return;
+    this.hands.play(name, gain, bus, { at: this.ctx.currentTime + when + this.delay, ...how });
   }
 
-  /** The club cutting the air as it follows through. */
-  #swish(gain, s) {
-    this.noise(0.24, { freq: 1500, q: 0.8, gain: gain * s, attack: 0.05 });
+  play(name, strength = 1) {
+    const s = Math.min(1, Math.max(0.15, strength));
+    if (GOLF[name]) { this.handle(name, GOLF[name] * (name === 'cup' || name === 'splash' ? 1 : s)); if (name === 'drive' || name === 'iron') this.handle('swing', 0.16 * s, { when: 0.03 }); }
+    else if (name === 'cheer') this.handle('cheer', 0.22);
+    else if (name === 'city-complete') { this.duck(0.5); this.handle('complete', 0.17, { bus: this.alert }); }
+    else if (name === 'tick') this.tone(880, 0.03, { type: 'square', gain: 0.07 });
+    else if (name === 'bad') this.handle('bad', 0.12);
   }
 
   /** The golf cart in a round; call every frame with its speed (0 silences it). In the city carts use drive(). */
@@ -480,9 +478,29 @@ export class Sound {
     this.drive(craft, push, SURFACE.WATER);
   }
 
+  #crashes() { return this.crashSound ??= new CrashAudio(this.ctx, this.master, this.desk); }
+
+  /** A blow of `force` 0 to 1: a car into something, or something coming down (crash-audio.js crashLayers). */
+  crash(force, what = {}) { if (this.ctx && this.enabled) this.#crashes().hit(force, what); }
+
+  /** A person run into at `speed` m/s. */
+  struck(speed, place) { if (this.ctx && this.enabled) this.#crashes().person(speed, place); }
+
+  /** A broken hydrant's water (crash-audio.js gush). */
+  gush(level, side) { if (this.ctx && this.enabled) this.#crashes().gush(level, side); }
+
+  /** Someone gets into or out of a car. */
+  door(gain = 0.8) {
+    if (!this.ctx || !this.enabled) return;
+    doorOpen(this, gain);
+    this.after(0.45, () => doorClose(this, gain));
+  }
+
   /** Getting in: the door, and the starter unless the engine is already running. */
   board(vehicle, running = false) {
     if (!this.ctx || !this.enabled || !vehicle) return;
+    this.#crashes().warm();
+    this.#crashes().know(vehicle);
     // Car theft has just played its own door, wires and starter for this seat.
     if (this.ctx.currentTime - (this.theftAt ?? -Infinity) < 4) return;
     const open = vehicle.kind === 'cart' || vehicle.kind === 'boat' || isPedalled(vehicle.kind);

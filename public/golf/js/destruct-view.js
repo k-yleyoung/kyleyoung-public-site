@@ -508,9 +508,11 @@ export class DestructionView {
     } else if (hit.kind === 'person' && energy > 900) {
       const p = hit.other?.ref;
       if (p === this.roam.player && this.roam.player.mode === 'foot') this.roam.damage?.(Math.min(70, energy / 120), 'debris', [b.x, b.y, b.z]);
-    } else if (hit.kind === 'ground' && b.m > 300 && hit.speed > 3) {
-      this.dust(hit.x, hit.y + 0.3, hit.z, Math.min(2, b.r / 2), 0.5);
-      this.sound([hit.x, hit.y, hit.z], Math.min(1, energy / 2e5), b.data?.kind === 'brick' ? 'stone' : 'timber');
+    } else if (hit.kind === 'ground' && hit.speed > 3 && (b.m > 300 || (b.data?.fixture != null && energy > 150))) {
+      if (b.m > 300) this.dust(hit.x, hit.y + 0.3, hit.z, Math.min(2, b.r / 2), 0.5);
+      const f = b.data?.fixture != null ? this.state.fixtures.get(b.data.fixture) : null; // a lamp, a pole or a tree lands
+      if (f) this.sound([hit.x, hit.y, hit.z], Math.min(1, Math.sqrt(energy / 6e4)), f.tree != null ? 'tree' : f.material === 'metal' ? 'metal' : b.m > 300 ? 'log' : 'timber');
+      else this.sound([hit.x, hit.y, hit.z], Math.min(1, energy / 2e5), b.data?.kind === 'brick' ? 'stone' : 'timber');
     }
   }
 
@@ -789,10 +791,9 @@ export class DestructionView {
     const cam = this.roam.camera?.position;
     if (!cam || !point) return;
     const d = hypot3(point[0] - cam.x, (point[1] ?? cam.y) - cam.y, point[2] - cam.z);
-    const gain = strength * clamp(1 - d / 120, 0, 1);
-    if (gain < 0.05 || this.time - (this.soundAt ?? -1) < 0.12) return;
+    if (strength * clamp(1 - d / 120, 0, 1) < 0.05 || this.time - (this.soundAt ?? -1) < 0.12) return;
     this.soundAt = this.time;
-    try { this.roam.sfx?.('impact', gain, { material }); } catch { /* sound is optional */ }
+    try { this.roam.sfx?.('impact', strength, { material, distance: d, car: false }); } catch { /* sound is optional */ }
   }
 
   // ---------- small debris and effects (destruct-effects.js) ----------

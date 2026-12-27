@@ -8,6 +8,7 @@ import { BLADES, ELECTRIC, ROTOR, TURBINE, engineRpm, engineWaves, firingRate, v
 
 const MIX_INTERVAL = 1 / 30;
 const JOINT = 4.6; // m between the joints of a concrete street
+const BRISK = 18; // m/s, 40 mph: up to here tyres get louder as they do in life
 const TRIM = 0.43; // the whole vehicle against the rest of the mix
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const magnitude = (value, max) => clamp(Number.isFinite(value) ? Math.abs(value) : 0, 0, max);
@@ -48,8 +49,13 @@ export function contact(surface, paving = null) {
   }
 }
 
-/** Rolling noise against speed: about 10 dB for each doubling, as measured beside real roads. */
-export const rollLoudness = (ground, speed) => (speed > 0.25 ? ground.low * Math.min(1, speed / 3) + ground.level * (Math.min(speed, 45) / 30) ** 1.65 : 0);
+/** Rolling noise against speed: about 10 dB for each doubling, as measured beside real roads, and less once it is brisk. */
+export const rollLoudness = (ground, speed) => {
+  if (!(speed > 0.25)) return 0;
+  // As in life to the end, tyres alone would drown a flat-out engine from 80 mph.
+  const town = Math.min(speed, BRISK), more = Math.min(Math.max(speed, BRISK), 60) / BRISK;
+  return ground.low * Math.min(1, speed / 3) + ground.level * (town / 30) ** 1.65 * more ** 0.6;
+};
 
 /**
  * How hard a wheel hits when the ground under the axles turns by `step` radians between two frames. Hills turn
@@ -300,12 +306,15 @@ export class VehicleAudio {
       this.load = 0;
       this.spool = 0;
       this.lastAt = now;
+      this.pace = { speed, at: now };
       this.#setVoice(vehicle);
     }
     if (wheels) this.#bumps(vehicle, speed, ground, interior);
     if (!fresh && this.cockpit === cockpit && now < this.nextMix) return;
     this.cockpit = cockpit;
     this.nextMix = now + MIX_INTERVAL;
+    const slowing = (this.pace.speed - speed) / Math.max(MIX_INTERVAL, now - this.pace.at); // m/s²
+    this.pace.speed = speed; this.pace.at = now;
 
     // A differential pivot still turns the belts at zero road speed.
     const tracked = Number.isFinite(vehicle.trackYaw);
@@ -397,9 +406,11 @@ export class VehicleAudio {
     const aloft = vehicle.air > 0 ? 0 : 1;
     const drift = clamp((slip - 0.7) / 4.2, 0, 1);
     const brakeScrub = braking ? 0.32 * clamp((speed - 3.5) / 9, 0, 1) : 0;
+    // Too fast into a corner, the front tyres plough the speed off (drive-character.js cornerHelp). Unheard, the car would seem to brake itself.
+    const ploughScrub = Math.abs(vehicle.plough || 0) > 0.1 ? 0.42 * clamp((slowing - 1) / 8, 0, 1) : 0;
     const launchScrub = 0.47 * magnitude(vehicle.launchPull, 1) * clamp(speed * 1.6, 0, 1);
     const skid = !wheels || tracked ? 0 : aloft * ground.scrub * Math.max(launchScrub,
-      Math.max(drift, brakeScrub) * clamp((speed - 1.2) / 4.5, 0, 1));
+      Math.max(drift, brakeScrub, ploughScrub) * clamp((speed - 1.2) / 4.5, 0, 1));
     // Moving tires lift a film of water off pavement, adding high-frequency noise to the rolling sound.
     const spray = !heli && ground.spray && Number.isFinite(wetness)
       ? ground.spray * clamp(wetness, 0, 1) * clamp((speed - 2) / 20, 0, 1) : 0;
@@ -415,12 +426,12 @@ export class VehicleAudio {
     this.scrub.filter.frequency.setTargetAtTime((760 + speed * 9 + (260 + 90 * Math.sin(now * 41)) * skid) * (interior ? 0.85 : 1), now, 0.065);
     this.scrub.level.gain.setTargetAtTime(4.8 * skid * (interior ? 0.55 : 1) * (1 - 0.5 * spray), now, 0.055);
     this.scrub.pan?.setTargetAtTime(drift > 0 ? clamp(vehicle.lat / 14, -0.35, 0.35) : 0, now, 0.09);
-    // Wind noise power climbs with the fifth or sixth power of speed.
+    // Wind noise power climbs with the fourth power of speed here (the fifth or sixth in life), so the engine stays with it.
     // It gusts and buffets as well, and sounds rougher when the car goes through it sideways.
     const gust = 1 + clamp((speed - 14) / 40, 0, 1) * (0.13 * Math.sin(now * 2.3) + 0.09 * Math.sin(now * 5.9 + 1)) + 0.25 * drift;
-    const rush = (speed / 42) ** 2.3 * (open ? 1.5 : 0.95) * gust;
+    const rush = (speed / 42) ** 2 * (open ? 0.8 : 0.72) * gust;
     this.air.filter.frequency.setTargetAtTime((open ? 520 : 330) + 21 * speed, now, 0.11);
-    this.air.level.gain.setTargetAtTime(Math.min(1.2, rush + (heli ? rotor * 0.2 : 0)) * (interior ? 0.5 : 1), now, 0.12);
+    this.air.level.gain.setTargetAtTime(Math.min(0.95, rush + (heli ? rotor * 0.2 : 0)) * (interior ? 0.5 : 1), now, 0.12);
   }
 
   /** Turbo, or the straight-cut gears of reverse. */

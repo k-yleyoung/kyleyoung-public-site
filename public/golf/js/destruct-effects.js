@@ -214,21 +214,8 @@ export class DestructionEffects {
     if (g < 0.04 || now - (this.soundAt.get(kind) ?? -1) < (kind === 'chip' ? 0.05 : 0.09)) return;
     this.soundAt.set(kind, now);
     try {
-      if (kind === 'glass') {
-        s.noise(0.32, { type: 'highpass', freq: 3800, gain: 0.55 * g });
-        s.tone(this.rand(3200, 5200), 0.07, { type: 'sine', gain: 0.06 * g });
-        s.tone(this.rand(2400, 4200), 0.11, { type: 'triangle', gain: 0.04 * g });
-      } else if (kind === 'arc') {
-        s.noise(0.14, { type: 'bandpass', freq: 3200, q: 1.5, gain: 0.5 * g });
-        s.tone(120, 0.16, { type: 'sawtooth', gain: 0.08 * g, slide: -20 });
-      } else if (kind === 'pop') {
-        s.noise(0.7, { type: 'lowpass', freq: 900, gain: 1 * g });
-        s.tone(75, 0.3, { type: 'square', gain: 0.14 * g, slide: -40 });
-      } else if (kind === 'crack') {
-        s.noise(0.1, { type: 'bandpass', freq: 1700, q: 0.8, gain: 0.45 * g });
-      } else if (kind === 'chip') {
-        s.noise(0.05, { type: 'bandpass', freq: 2600, q: 1, gain: 0.22 * g });
-      }
+      if (kind === 'glass') s.crash?.(0.75 * strength, { car: false, material: 'glass', distance: d }); // crash-audio.js
+      else s.handle?.(BREAKS[kind][0], BREAKS[kind][1] * g); // hand-audio.js
     } catch { /* sound is optional */ }
   }
 
@@ -370,3 +357,6 @@ export class DestructionEffects {
     this.group.removeFromParent();
   }
 }
+
+/** What play() asks hand-audio.js for, and how loud at arm's length. */
+const BREAKS = Object.freeze({ arc: ['arc', 0.3], pop: ['transformer', 0.8], crack: ['split', 0.4], chip: ['chip', 0.24] });

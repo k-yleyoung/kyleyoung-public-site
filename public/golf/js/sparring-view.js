@@ -47,7 +47,7 @@ function wins(i) {
   catch { return 0; }
 }
 function bell(s) {
-  for(const f of [791,1186,1816]) s?.tone(f,.79,{gain:.071,slide:-11});
+  s?.handle?.('bell',.2);
 }
 
 export function openSparring(town) {
@@ -191,8 +191,8 @@ class RingView {
       if(event==='bell') bell(this.sound);
       if(event==='hit'||event==='reply') this.town.r.sfx('punch');
       if(event==='swing') this.town.r.sfx('swing');
-      if(event==='block') this.sound?.noise(.09,{freq:600,gain:.34});
-      if(event==='parry') this.sound?.tone(670,.14,{type:'triangle',slide:320,gain:.2});
+      if(event==='block') this.sound?.handle?.('block',.4);
+      if(event==='parry') this.sound?.handle?.('parry',.22);
     }
     if(live && g.phase==='done') this.finish();
     this.update();

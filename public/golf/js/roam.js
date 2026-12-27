@@ -53,6 +53,8 @@ import { bikeHint, bikeWeight, drawRiders, onBike, rideCamera, throwRider, traff
 import { getIn, getOut, boardingPose, boardingDoor, stillOutside, lowSeat } from './vehicle-boarding.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { streetStopSigns } from './streetkit.js';
+import { physique } from './npc-wardrobe.js';
+import { streetSeed } from './street-gestures.js';
 import { buildWalkways, Peds, pedestrianAnimation, pedestrianLook, pedestrianMover, STAGGER_SECONDS } from './peds.js';
 import { layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess, roofOnly } from './interiors.js';
 import { tradeName } from './place-rooms.js';
@@ -265,6 +267,12 @@ function coastingVehicle(v) {
 /** "Days Inn" or "motel", where the map alone would say "shop" or "house". */
 const placeName = (b) => (!storefrontFor(b) && !b.venueName && !b.venue && tradeName(b)) || core.buildingLabel(b);
 const LATER = Symbol('set up in steps');
+
+/** Whether a townsperson's body (npc-wardrobe.js) is a woman's: their voice follows (street-voices.js). */
+const isWoman = (id) => physique(streetSeed(id)).female;
+
+/** How loud hand-audio.js's sounds of the body are. */
+const HANDS = Object.freeze({ punch: 0.55, swing: 0.14, landing: 0.5, vault: 0.26, climb: 0.22 });
 
 export class Roam {
   /**
@@ -847,6 +855,9 @@ export class Roam {
       if (floor !== this.inside.layout.floor) this.changeInteriorFloor(floor);
     }
     const dmg = core.landingDamage(a);
+    if (!glide && a.impact > 3) this.sfx('landing', a.impact / 10);
+    if (a.climb && a.climb !== this.climbing) this.sfx(a.climb.kind === 'vault' ? 'vault' : 'climb');
+    this.climbing = a.climb;
     this.syncFromAvatar();
     if (dmg > 0) this.damage(dmg, 'fall');
     const p = this.player;
@@ -947,6 +958,7 @@ export class Roam {
         // Thrown: up and along the car's path, the harder the hit the further.
         if (q) (this.flung ??= new Map()).set(q.id, { t: this.time, up: 2.5 + h.speed * .3,
           vx: (h.dir?.[0] ?? 0) * h.speed * .85, vz: (h.dir?.[1] ?? 0) * h.speed * .85, at: this.time });
+        this.sfx('person', 1, h);
         if (h.speed >= 12 || !this.streetEvents?.culprit(h.id)) this.reportHeat(h.speed >= 12 ? 'kill' : 'hitPed');
         // Contract fields (kind, damage, weapon, point, from) plus the collision details.
         this.emit('hit', { by: 'me', target: 'ped', id: h.id, speed: h.speed, vehicleId: v.id,
@@ -961,7 +973,7 @@ export class Roam {
     if (impact > 0 && this.time >= this.impactAt + 0.23) {
       this.impactAt = this.time;
       const strength = Math.min(1, impact / 14);
-      this.sfx('impact', strength, strongest);
+      this.sfx('impact', strength, { ...strongest, vehicle: v, mass: VEHICLES[v.kind].mass, side: ((strongest.x - v.x) * Math.cos(this.cam.yaw) + (strongest.z - v.z) * Math.sin(this.cam.yaw)) / 2 });
       this.crashEffects.hit(v, strongest, this.time, this.systems.weather.wetness);
       if (strength > .35 && this.systems.authority === 'host') this.systems.peds.witnessCrash(v.x, v.z); // onlookers (peds.js)
       this.crashKick = { strength, side: (strongest.nx ?? 0) * Math.cos(this.cam.yaw) + (strongest.nz ?? 0) * Math.sin(this.cam.yaw) };
@@ -1519,25 +1531,16 @@ export class Roam {
     if (name === 'pistol') { s.noise(0.14, { type: 'lowpass', freq: 2200, gain: 0.8 * g }); s.tone(160, 0.08, { type: 'square', gain: 0.12 * g, slide: -90 }); }
     else if (name === 'shotgun') { s.noise(0.3, { type: 'lowpass', freq: 1200, gain: 1 * g }); s.tone(90, 0.16, { type: 'square', gain: 0.16 * g, slide: -50 }); }
     else if (name === 'rifle') { s.noise(0.09, { type: 'bandpass', freq: 2600, q: 0.6, gain: 0.7 * g }); s.tone(220, 0.05, { type: 'square', gain: 0.1 * g, slide: -120 }); }
-    else if (name === 'punch') {
-      s.noise(.095, { type: 'lowpass', freq: 920, gain: .62 * g });
-      s.tone(122, .09, { gain: .15 * g, slide: -60 });
-      s.noise(.053, { freq: 2350, q: .66, gain: .18 * g });
-    }
-    else if (name === 'swing') s.noise(0.08, { type: 'highpass', freq: 1800, gain: 0.15 * g, attack: 0.03 });
+    else if (name === 'punch' || name === 'swing' || name === 'landing' || name === 'vault' || name === 'climb') s.handle?.(name, HANDS[name] * g); // hand-audio.js
     else if (name === 'empty') s.tone(1900, 0.025, { type: 'square', gain: 0.06 });
     else if (name === 'reload') { s.tone(700, 0.03, { type: 'square', gain: 0.06 }); setTimeout(() => s.tone(520, 0.04, { type: 'square', gain: 0.07 }), 90); }
-    else if (name === 'pickup') [660, 880].forEach((f, k) => s.tone(f, 0.08, { type: 'triangle', gain: 0.18, when: k * 0.07, bus: s.alert }));
+    else if (name === 'pickup') s.handle?.('pickup', 0.16 * g, { bus: s.alert }); // chime-audio.js, through hand-audio.js
     else if (name === 'siren') { s.tone(740, 0.4, { type: 'triangle', gain: 0.05 }); setTimeout(() => s.tone(560, 0.4, { type: 'triangle', gain: 0.05 }), 450); }
-    else if (name === 'busted') s.tone(330, 0.5, { type: 'sawtooth', gain: 0.1, slide: -160 });
-    else if (name === 'impact') {
-      const wood = contact?.material === 'timber' || contact?.material === 'bark';
-      s.noise(.22, { type: 'lowpass', freq: 690, gain: .58 * g });
-      s.tone(104, .17, { type: 'triangle', gain: .19 * g, slide: -70 });
-      s.noise(.13 + g * .23, { freq: wood ? 1120 : 1950, q: .74, gain: .42 * g, attack: .025 });
-      if (g > .36) s.noise(.4, { type: 'highpass', freq: wood ? 2100 : 4100, gain: .31 * g, attack: .09 });
-      if (contact?.scrape > 5) s.noise(.45, { freq: wood ? 560 : 2730, q: 3, gain: .26 * g, attack: .045 });
-    }
+    else if (name === 'busted') s.handle?.('busted', 0.3, { bus: s.alert });
+    else if (name === 'impact') s.crash?.(g, this.player?.mode === 'interior' ? { ...contact, inside: true } : { ...contact }); // crash-audio.js
+    else if (name === 'person') s.struck?.(contact?.speed ?? 0);
+    else if (name === 'door') s.door?.(g);
+    else if (name === 'horn') contact && s.listener && s.horn?.(contact, s.listener);
   }
 
   /** Sky light, wind and fog on smoke and dust (effect-particles.js surroundings). */
@@ -2991,7 +2994,7 @@ export class Roam {
     const vz = vehicle?.vz ?? (vehicle ? -Math.cos(heading) * forward + Math.sin(heading) * side : this.avatar.vz);
     const ear = this.cam.cockpitActive ? this.camera.position : null;
     const listener = {
-      ...(this.systems.peds ? { walkers: this.systems.peds.peds } : {}),
+      ...(this.systems.peds ? { walkers: this.systems.peds.peds, isWoman } : {}),
       x: ear?.x ?? p.x, y: ear?.y ?? p.y + (driving ? 0.7 : 1.55), z: ear?.z ?? p.z, yaw: this.cam.yaw, vx, vz,
       groundY: this.world.heightAt(p.x, p.z), cabin: driving && !VEHICLES[vehicle.kind]?.openCabin,
       weather: this.visibleWeather, world: this.world, // the town's birds, insects and bells (ambient-audio.js)
