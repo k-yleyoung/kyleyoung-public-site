@@ -58,6 +58,7 @@ const FALLEN_SHARE = 0.6; // share of roof bays down before the rest follows
 /** Fixture classes: energy (J) to snap or uproot, mass (kg) the car shoves, collision radius (m), height (m). */
 export const FIXTURE = Object.freeze({
   pole: { hp: 70e3, mass: 550, r: 0.15, height: 10.3, material: 'timber' },
+  'steel-pole': { hp: 1e9, mass: 6000, r: 0.36, height: 18, material: 'metal' }, // a transmission structure on its pier: nothing in town fells it
   light: { hp: 16e3, mass: 170, r: 0.1, height: 8.3, material: 'metal' },
   'lot-light': { hp: 24e3, mass: 260, r: 0.12, height: 8.8, material: 'metal' },
   'globe-light': { hp: 6e3, mass: 70, r: 0.09, height: 3.7, material: 'metal' },

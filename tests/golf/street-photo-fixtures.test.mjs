@@ -67,12 +67,12 @@ test('poles, signs, hydrants and boxes stand on open verge, clear of road, walk,
   }
 });
 
-test('the lines hang together: spans of 6 to 62 m, and nearly every pole carries one', () => {
+test('the lines hang together: spans of 6 to 62 m, on a country line up to its reach, and nearly every pole carries one', () => {
   const held = new Set(items.filter(i => i.type === 'pole' && i.prev).map(i => i.prev));
   const drawn = items.filter(i => i.type === 'pole' || i.type === 'steel-pole');
   for (const p of poles) if (p.prev) {
     const span = Math.hypot(p.x - p.prev.x, p.z - p.prev.z);
-    assert.ok(span >= 6 && span <= 62, `${where(p)} ${span}`);
+    assert.ok(span >= 6 && span <= (p.maxSpan ?? 62), `${where(p)} ${span}`);
     assert.ok(held.has(p.prev) && drawn.some(o => Math.hypot(o.x - p.prev.x, o.z - p.prev.z) < .7), `${where(p)} hangs on a pole that is there`);
   }
   assert.ok(poles.filter(p => !p.prev && !held.has(p)).length <= poles.length * .06);
@@ -222,12 +222,12 @@ test('wires to and from the photographed poles hang clear of the ground and pass
 
 test('each photographed pole wears the top its photo shows: a crossarm, one wire on a pin, or a low pole', () => {
   const at = new Map(poles.map(p => [p.id, p])), n = { arm: 0, pin: 0, low: 0 };
-  for (const [street, , , list] of rows.PHOTO_POLES) for (const [x, z, photo, marks = ''] of list) {
+  for (const [street, , , list, line] of rows.PHOTO_POLES) for (const [x, z, photo, marks = ''] of list) {
     const pole = at.get(`sp:pole:${x.toFixed(2)},${z.toFixed(2)}`); // it may have stepped aside from a street that is wider than on the road map
     assert.ok(pole, `${street} ${x},${z}`);
     assert.match(marks, /^[pb]?t?l?$/, `${photo} ${x},${z}`);
     if (marks.includes('b')) assert.ok(pole.profile === 'low' && pole.height >= 8 && pole.height <= 8.6, `${photo} ${x},${z}`);
-    else assert.ok(pole.height > 10 && (!marks.includes('p') || pole.profile === 'pin'), `${photo} ${x},${z}`);
+    else assert.ok(pole.height >= (line?.height ?? 10.6) && (!marks.includes('p') || pole.profile === 'pin'), `${photo} ${x},${z}`);
     assert.equal(!!pole.transformer, marks.includes('t'), `${photo} ${x},${z}`);
     n[pole.profile]++;
   }

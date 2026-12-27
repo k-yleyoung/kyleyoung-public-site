@@ -5,7 +5,7 @@
 // from its finish(), after the earlier fits it must leave alone.
 import { PHOTO_BEDS, withPhotoSheds } from './street-photo-sheds.js';
 import { PHOTO_CLEAR, PHOTO_FENCES, PHOTO_HOOPS, PHOTO_HYDRANTS, PHOTO_LAMPS, PHOTO_MAILBOXES, PHOTO_MOVED,
-  PHOTO_NAME_POSTS, PHOTO_NO_LAMPS, PHOTO_POLES, PHOTO_SIGNS, PHOTO_SPANS, PHOTO_STOPS, PHOTO_WALLS, PHOTO_YARD, NO_KERB_MAILBOX } from './street-photo-rows.js';
+  PHOTO_NAME_POSTS, PHOTO_NO_LAMPS, PHOTO_POLES, PHOTO_SIGNS, PHOTO_SPANS, PHOTO_STOPS, PHOTO_TOWERS, PHOTO_WALLS, PHOTO_YARD, NO_KERB_MAILBOX } from './street-photo-rows.js';
 
 export const PHOTO_SOURCE = 'street-photos';
 const SIDE = { N: 0, E: Math.PI / 2, S: Math.PI, W: -Math.PI / 2 };
@@ -29,14 +29,14 @@ function chance(x, z, k) {
  */
 export function photoPoles(standing = [], runs = []) {
   const poles = [], lights = [], byPlace = new Map(), links = [];
-  for (const [street, side, road, rows] of PHOTO_POLES) {
+  for (const [street, side, road, rows, line = {}] of PHOTO_POLES) {
     let last = null;
     for (const [x, z, photo, marks = '', px, pz] of rows) {
       const lean = chance(x, z, 3) * Math.PI * 2, tilt = 0.012 * chance(x, z, 4);
       const [ox, oz] = AWAY[side];
       const pole = { type: 'pole', source: 'utility-lines', survey: PHOTO_SOURCE, id: `sp:pole:${at(x, z)}`, photo, street, road, x, z,
-        heading: ox ? 0 : Math.PI / 2, prev: null, profile: 'arm', comm: true, height: TALL[at(x, z)] ?? 10.6 + chance(x, z, 1),
-        tone: chance(x, z, 2), lean: [Math.cos(lean) * tilt, Math.sin(lean) * tilt], toRoad: [-ox, -oz] };
+        heading: ox ? 0 : Math.PI / 2, prev: null, profile: 'arm', comm: line.comm ?? true, height: TALL[at(x, z)] ?? (line.height ?? 10.6) + chance(x, z, 1),
+        tone: chance(x, z, 2), lean: [Math.cos(lean) * tilt, Math.sin(lean) * tilt], toRoad: [-ox, -oz], ...(line.maxSpan && { maxSpan: line.maxSpan }) };
       if (marks.includes('t')) pole.transformer = true;
       if (marks.includes('p')) pole.profile = 'pin';
       if (marks.includes('b')) Object.assign(pole, { profile: 'low', height: 8 + 0.6 * chance(x, z, 1) });
@@ -82,6 +82,19 @@ export function photoPoles(standing = [], runs = []) {
     if (p.profile !== 'low' && p.prev && !next.has(p) && p.prev.toRoad && p.toRoad[0] * p.prev.toRoad[0] + p.toRoad[1] * p.prev.toRoad[1] < 0) p.profile = 'pin';
   }
   return { poles, lights };
+}
+
+/** The transmission line of PHOTO_TOWERS: three pairs of arms on dark poles, each hung on the one before. */
+export function photoTowers() {
+  const towers = PHOTO_TOWERS.map(([x, z, photo]) => ({ type: 'steel-pole', source: PHOTO_SOURCE, id: `sp:tower:${at(x, z)}`, photo, x, z,
+    kind: 'double-davit', height: 18.6 + chance(x, z, 1), colour: '#4a4642', prev: null }));
+  towers.forEach((tower, i) => {
+    const a = towers[i - 1] ?? tower, b = towers[i + 1] ?? tower;
+    tower.prev = towers[i - 1] ?? null;
+    tower.heading = Math.atan2(b.x - a.x, a.z - b.z);
+    tower.arm = tower.heading + Math.PI / 2;
+  });
+  return towers;
 }
 
 /** Lamps, signs, hydrants, mailboxes and hoops, one item each. */
@@ -143,7 +156,7 @@ export function applyStreetPhotos(course) {
   props = props.filter(p => p?.type !== 'light' || !course.noLamps(p.x, p.z, .1));
   const standing = props.filter(p => p?.type === 'pole');
   const { poles, lights } = photoPoles(standing, (course.roads ?? []).map(r => r.utilityPoles).filter(Boolean));
-  course.surveyedStreetProps = [...props, ...poles, ...lights, ...photoFixtures()];
+  course.surveyedStreetProps = [...props, ...poles, ...lights, ...photoTowers(), ...photoFixtures()];
   for (const [x, z, , junction] of PHOTO_NAME_POSTS) {
     const road = course.roads.find(r => r.name && (r.a === junction || r.b === junction));
     if (!road) continue;
