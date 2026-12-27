@@ -25,7 +25,7 @@ import { HomeLife } from '../../public/golf/js/home-life.js';
 import { HOME_ID, buckets, carHouse } from '../../public/golf/js/driveway-parking.js';
 import {
   ParkedFleet, sidewalkStrip, PLAIN, WAKE, WAKE_NOW, WAKE_BATCH, SLEEP, DRAW, LOT_ID, MARKED_ID, EDGE_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
-  bodyDistance, bodiesOverlap, lotParking, lotDestinations, LOT_SHARE, LOT_SHARES, SALES_ID, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
+  bodyDistance, bodiesOverlap, lotParking, lotDestinations, LOT_SHARE, LOT_SHARES, SHOP_WALKS, SALES_ID, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
 } from '../../public/golf/js/parked-streets.js';
 import { DEALER_ROWS } from '../../public/golf/js/dealer-rows.js';
 
@@ -309,6 +309,11 @@ test('the lots the photos show empty are empty, and no car elsewhere moves for i
     else assert.ok(left <= Math.max(3, was * share / LOT_SHARE[b.kind] * 2.5), `${id}: ${left} of ${was} cars left`);
   }
   assert.ok(gone.length > 80 && gone.length < 260, `${gone.length} cars fewer`);
+});
+
+test('no lot car stands on the walks under the shopping centre\'s canopies', () => {
+  const on = lotParking(world, env, fixed).filter((v) => SHOP_WALKS.some(([a, b, c, d]) => v.x > a && v.z > b && v.x < c && v.z < d));
+  assert.deepEqual(on.map((v) => v.id), []);
 });
 
 test('no lot car stands on the sidewalk between the downtown shops and their street', () => {
