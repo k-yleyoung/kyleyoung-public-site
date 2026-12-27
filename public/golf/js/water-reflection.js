@@ -1,4 +1,4 @@
-// What stands round a pond or along the river, mirrored in its water: crowns, houses and the dark line of the
+// What stands round a pond or lake, mirrored in its water: crowns, houses and the dark line of the
 // bank. The water shader (scenery.js) marches its reflected ray through the height field of the surrounding block
 // that puddles and window glass read already (street-reflections.js), so nothing is drawn a second time and no
 // program is added. Where that field is missing (Low and Medium) or ends, the water mirrors the sky alone, as before.
@@ -6,15 +6,21 @@
 // Host contract: include NOISE_GLSL first, declare uHorizon, and spread WATER_BLOCK into the uniforms.
 import { PUDDLE_BLOCK } from './street-reflections.js';
 
-/** The shared uniform objects of the block's height field; the newest field fills them. */
-export const WATER_BLOCK = PUDDLE_BLOCK;
+const mirror = { value: 1 };
+
+/** The shared uniform objects of the block's height field, which the newest field fills, and the mirror's switch. */
+export const WATER_BLOCK = { ...PUDDLE_BLOCK, uWaterMirror: mirror };
+
+/** A device that can't keep up (display-quality.js) gets the sky alone in its water; no program changes. */
+export function easeWater(rung) { mirror.value = rung > 0 ? 0 : 1; }
 
 export const WATER_REFLECTION_GLSL = /* glsl */ `
 uniform sampler2D tPuddleBlock;
 uniform vec4 uPuddleBlock;
+uniform float uWaterMirror;
 // 'sky' is what the ray shows if nothing stands in its way, 'dist' the distance from the camera to the water.
 vec3 waterBlock(vec3 start, vec3 ray, vec3 sky, float dist) {
-  float strength = (1. - smoothstep(48., 74., dist)) * step(1e-6, uPuddleBlock.w);
+  float strength = (1. - smoothstep(48., 74., dist)) * step(1e-6, uPuddleBlock.w) * uWaterMirror;
   if (strength <= 0. || ray.y > .93) return sky;
   vec3 light = clamp(uHorizon / .76, vec3(.015), vec3(1.15));
   // What the ray gathers front to back, how much of it still travels on, and how far it runs in the shade of crowns.
