@@ -1,7 +1,7 @@
 // The inside of buildings: interior-view.js, interior-fray.js and the thirty rooms they draw. A quarter of a megabyte that
 // nobody needs before the first door opens, so it loads once the city is on screen (city.js) instead of before it.
 import { ROOM_MODULES } from './module-graph.js';
-import { steadyFetch } from './steady-load.js';
+import { fetchAhead } from './steady-load.js';
 
 let rooms = null;
 let loading = null;
@@ -9,7 +9,7 @@ const early = new Map(); // another player -> their newest message, from before 
 
 export function loadRooms() {
   // The browser never asks again for a module that failed, and no door would open: so each file is fetched first, again if lost.
-  loading ??= Promise.all(import.meta.url.startsWith('http') ? ROOM_MODULES.map(name => steadyFetch(new URL(name, import.meta.url).href)) : [])
+  loading ??= fetchAhead(ROOM_MODULES.map(name => new URL(name, import.meta.url).href))
     .then(() => Promise.all([import('./interior-view.js'), import('./interior-fray.js')]))
     .then(([view, fray]) => {
       rooms = { ...view, ...fray };

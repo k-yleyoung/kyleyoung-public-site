@@ -8,7 +8,7 @@ import './three-register.mjs';
 import { dataFiles } from './helpers.mjs';
 import { readMapFiles } from '../../public/golf/js/map-files.js';
 import { CITY_MODULES, ROOM_MODULES, WORLD_MODULES } from '../../public/golf/js/module-graph.js';
-import { ModulesLost, ModuleWatch, heard, notDelivered, startOver, startedWell, steadyFetch, steadyPicture } from '../../public/golf/js/steady-load.js';
+import { ModulesLost, ModuleWatch, fetchAhead, heard, notDelivered, startOver, startedWell, steadyFetch, steadyPicture } from '../../public/golf/js/steady-load.js';
 
 /** Time by hand. The helper's own clock stops a second after its last watch, so it is let run out before and after. */
 async function byHand(t, work) {
@@ -171,4 +171,13 @@ test('only an import whose file did not come is worth another start', () => {
     assert.ok(notDelivered(new TypeError(words)), words);
   }
   assert.ok(!notDelivered(new TypeError('x is not a function')) && !notDelivered(new SyntaxError('module')));
+});
+
+test('modules that load during play are fetched first, again if lost; files on disk are left to the import', async (t) => {
+  let asked = 0;
+  const server = createServer((req, res) => { if (++asked === 1) { req.socket.destroy(); return; } res.setHeader('Content-Type', 'text/javascript'); res.end('export {}'); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  await fetchAhead([`http://127.0.0.1:${server.address().port}/late.js`, 'file:///nowhere.js']);
+  assert.equal(asked, 2);
 });
