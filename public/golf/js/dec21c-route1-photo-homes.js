@@ -2486,7 +2486,7 @@ P = lot(413.59, 1456.34, 1.566, 239.29, 239.29, 15);
 picture(4589, 'Vine Street', [429.87, 1492.9], [
   // Pale yellow cottage: green shingles run down over the front porch on white posts and tan stone piers, white rails and lattice; a board fence along the side.
   [726881499, {
-    parts: whole([P(-4.4, 4.4, -4.5, 4.7, 2.9, 5, 'gable', 'u')]), style: mainPorch(siding('#ece2a6', '#7f9a78', trim)), fit: inside(P.raise(.75, '#b9b2a2', 'stone')),
+    parts: whole([P(-4.4, 4.4, -4.5, 4.7, 2.9, 5, 'gable', 'u')]), style: mainPorch(siding('#ece2a6', '#73886d', trim)), fit: inside(P.raise(.75, '#b9b2a2', 'stone')),
     outline: [[-4.4, 4.7], [4.4, 4.7], [4.4, -4.5], [-4.4, -4.5]].map(p => P.world(...p)), entryWalk: P.walk(-1.6, 6),
     add: [under(0, 1, 2.2, 4, { eave: 2.9, datum: 239.29, postColour: '#eeeeea', postTrim: false, postWidth: .3, postBase: { colour: '#a8987e', material: 'stone', width: .5, height: .6, toGrade: true }, railing: true, stepAt: .32, skirt: 'lattice', deckColour: '#a9a69e' }),
       sash(.2, .9, null, .6, 1.4), door(.42, '#eeeeea', .5), sash(.72, 1.2, null, .6, 1.4), sash(.36, .9, null, .8, 1.3, 'right'), sash(.68, .9, null, .8, 1.3, 'right'), sash(.16, 1.1, null, .9, 1.2, 'left'), sash(.42, .8, null, 1, 1.15, 'left'), sash(.68, .8, null, 1, 1.15, 'left'), ...lights('back', [.3, .7]),
@@ -2643,7 +2643,7 @@ picture(4562, 'Jackson Street', [-326.72, 1743.29], [
 
 picture(5026, 'Dickinson Street', [-407.07, 1592.97], [
   // White bungalow on the corner: braced gables, clipped shingle roof, box bay between the small lights, columned porch on rough stone at the south end.
-  [94133477, { style: { ...plain, wall: 'siding', wallColour: white, trim, porch: 'full', porchPosts: trim }, parts: sections(3.1352, 234.12, [-387.51, 1622.21, 16.4, 9.9, 4.1, 8], [-387.7, 1622.81, 6, 10.7, 5.5, 7.95, 'gable', 'd']), fit: { ...base(1.1, '#a39c8c', 'stone'), floor: 235.17 },
+  [94133477, { style: { ...plain, roofColour: '#a3a6a8', wall: 'siding', wallColour: white, trim, porch: 'full', porchPosts: trim }, parts: sections(3.1352, 234.12, [-387.51, 1622.21, 16.4, 9.9, 4.1, 8], [-387.7, 1622.81, 6, 10.7, 5.5, 7.95, 'gable', 'd']), fit: { ...base(1.1, '#a39c8c', 'stone'), floor: 235.17 },
     add: [sash(.1, 1.2, null, .85, 1.35), { ...kitThree(.42, 2.8, .7, 1.5), style: 'bay' }, door(.66, '#eeeeea', .5), sash(.82, 1.2, null, .85, 1.35), gableLight(.46, .9, 3.6, 1.3), gableLight(.57, .9, 3.6, 1.3), sash(.2, .9, null, .85, 1.35, 'left'), sash(.5, .8, null, .85, 1.3, 'left'), kitPair(.78, 2, .7, 1.5, 'left'), gableLight(.3, .5, 4, .5, 'left'), gableLight(.43, .9, 3.8, 1.3, 'left'), gableLight(.6, .9, 3.8, 1.3, 'left'), gableLight(.74, .6, 3.95, .7, 'left'), kitBoards('front', 0, 1, 2.45, 2.62, '#f2f2ee', 'panel', { projection: .06 }), kitBoards('left', 0, 1, 2.45, 2.62, '#f2f2ee', 'panel', { projection: .06 }), kitBoards('right', 0, 1, 2.45, 2.62, '#f2f2ee', 'panel', { projection: .06 }), kitBoards('back', 0, 1, 2.45, 2.62, '#f2f2ee', 'panel', { projection: .06 }), ...lights('back', [.3, .5, .72, .9], .9, .85, 1.35), gableLight(.45, .9, 3.6, 1.3, 'back'), gableLight(.56, .9, 3.6, 1.3, 'back'), ...lights('right', [.25, .5], .9, .85, 1.35), porch(.6, 1, 1.8, 'shed', 3, { face: 'right', roofRise: .4, postWidth: .32, colour: '#eeeeea', railing: false, postBase: { colour: '#a39c8c', material: 'stone', width: .6, height: .9, toGrade: true } })],
     outline: [[-382.61, 1613.98], [-382.5, 1630.38], [-392.5, 1630.44], [-392.61, 1614.04]] }, 4632],
 ]);
