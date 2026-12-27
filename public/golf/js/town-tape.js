@@ -1,4 +1,6 @@
 // The story shares the town wallet, so a chapter and its payout are saved together.
+import { isLive } from './radio-dial.js';
+
 export const TAPE_TITLE = 'The Washington Street Tape';
 export const TAPE_CHAPTERS = ['deadAir', 'fieldRecording', 'signOn', 'townVoices', 'hotReel'];
 /** Chapters a rider brings you once they trust you (street-riders.js), told beside the tape's own order. */
@@ -200,7 +202,7 @@ export function chapterStep(id, index, side) {
   return CHAPTERS[id]?.steps[index];
 }
 export function canTuneRadio(station, tape) {
-  return station === 'off' || station === 'county' || (hasCut(station) && tape.aired.includes(station));
+  return station === 'off' || station === 'county' || isLive(station) || (hasCut(station) && tape.aired.includes(station));
 }
 export function matchesTake(side, take) {
   const pattern = CUTS[side]?.pattern;

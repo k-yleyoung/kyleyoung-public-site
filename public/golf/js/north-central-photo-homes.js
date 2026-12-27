@@ -97,9 +97,12 @@ ncSurvey('10th Street', [897.2, 1115.0], [
   // west half of that wall is behind the big walnut.
   [987212592, [2670, 2671], {
     style: { wall: 'brick', wallColour: '#e3e1d6', roofColour: '#77736d', trim: '#ecebe4', form: 'two-storey' },
-    fit: ncBase(.5, '#8f8a80', 'stone'),
-    add: [ncSash(.39, .95, null, 3.3, 1.4, 'right'), ncSash(.39, .95, null, .8, 1.55, 'right'),
-      ncDrain(.01, 'right'), ncDrain(.99, 'right')],
+    fit: { ...ncBase(.5, '#8f8a80', 'stone'), parts: sections(-0.0088, 244.21, [895.42, 1135.18, 6.1, 7.6, 5.5, 7.7, 'gable', 'd'], [894.85, 1139.19, 7.9, 5.8, 3.9, 6.4]) },
+    add: [ncSash(.69, .95, null, 3.5, 1.5), { ...ncSash(.69, 1.5, null, .8, 1.75), panes: [2, 2] }, ncDoor(.12, '#5a4a3c', .4), ncSash(.3, .9, null, .8, 1.5),
+      ncPorch(.01, .43, 1.9, 'shed', 3, { colour: '#8a7a62', roofColour: '#77736d', roofRise: .7, railing: true, balusterColour: '#8a7a62', deckColour: '#8d8878', stepAt: .15 }),
+      ncSash(.2, .9, null, 3.4, 1.4, 'right'), ncSash(.2, .9, null, .8, 1.6, 'right'), ncSash(.62, .9, null, 3.4, 1.4, 'right'), ncSash(.62, .9, null, .8, 1.6, 'right'),
+      ncSash(.3, .9, null, 3.4, 1.4, 'back'), ncDrain(.01, 'right'), ncDrain(.99, 'right')],
+    outline: [[891.99, 1143.16], [897.79, 1143.11], [897.75, 1138.21], [899.25, 1138.2], [899.19, 1132.1], [891.59, 1132.17], [891.65, 1138.27], [891.95, 1138.26]],
   }],
 ]);
 
@@ -164,12 +167,13 @@ ncSurvey('10th Street', [1012.5, 1113.1], [
   }],
   [935202380, [2689, 2687], {
     style: ncSiding('#5f7488', '#858588'),
-    fit: ncBase(.3, '#9b988f'),
-    add: [{ ...ncGarage(.235, 4.9, ncWhite, 'front', 2.4), wallAt: [1027.1, 1094.84] },
-      ncSash(.6, 1.65, null, .95, 1.25), ncEntryGable(.69, .79, .6), ncDoor(.72, ncWhite, .35), ncLamp(.765),
-      ncClad(.8, .998, 'brick', '#8d5d4a', 2.95), ncSash(.89, 1.4, null, .95, 1.25),
-      ncDrain(.005), ncDrain(.4), ncSash(.7, 1.1, null, 1.0, 1.0, 'left')],
+    fit: { ...ncBase(.3, '#9b988f'), parts: sections(1.5616, 238.65, [1028.99, 1090.65, 12, 8.4, 3, 4.75], [1034.71, 1087.9, 8.1, 14, 3, 5.1, 'gable', 'd', { ridgeAt: [1034.86, 1087.7] }], [1036.51, 1093.48, 4.6, 5.6, 2.9, 4.15, 'gable', 'd', { gableMaterial: 'brick', gableColour: '#8d5d4a' }]), roofOutline: [[1028.99, 1080.45], [1029.05, 1086.15], [1022.55, 1086.21], [1022.63, 1095.31], [1033.73, 1095.21], [1033.74, 1096.61], [1039.14, 1096.56], [1038.99, 1080.36]] },
+    add: [{ ...ncGarage(.223, 4.9, ncWhite, 'front', 2.4), wallAt: [1027.1, 1094.84] },
+      ncSash(.57, 1.65, null, .95, 1.25), ncDoor(.7, ncWhite, .35), ncLamp(.742),
+      ncClad(.758, .998, 'brick', '#8d5d4a', 2.95), ncSash(.88, 1.6, null, .95, 1.25),
+      ncDrain(.005),  ncSash(.7, 1.1, null, 1.0, 1.0, 'left')],
     planting: [ncBush(.86, 1.4, .9, '#4d6a33', .7)],
+    outline: [[1029.3, 1080.75], [1029.35, 1086.45], [1022.95, 1086.51], [1023.03, 1094.91], [1034.93, 1094.8], [1034.94, 1096.2], [1038.74, 1096.16], [1038.6, 1080.66]],
   }],
 ]);
 

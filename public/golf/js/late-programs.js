@@ -3,7 +3,9 @@
 // so three.js keeps their shader programs. Without them the frame that first shows the real thing waits for its program.
 import * as THREE from 'three';
 import { buildSigns } from './houses.js';
+import { FlightFx } from './airport-ground-flightfx.js';
 import { Trail } from './airport-air-view.js';
+import { jumperModel } from './parachute.js';
 import { PoliceView } from './police-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
 
@@ -28,5 +30,7 @@ export function latePrograms(world, tier, lighting) {
   // the police cars' light bars, door markings, flares and searchlight (police-chase.js, once the game is on).
   new StreetWeatherEffects(group, tier, world, lighting);
   new PoliceView({ scene: group });
+  add('parachutist', jumperModel()); // a bail-out must not wait
+  new FlightFx(group); // dust, spray and smoke around a flown aircraft (river-air.js makes them as the player boards)
   return group;
 }

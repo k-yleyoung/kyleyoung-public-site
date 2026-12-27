@@ -244,7 +244,7 @@ const homes = [
   // Greige lap house at the Webster corner: cross gables with attic sash, a hooded door in the angle, a low addition (4363, 4360).
   [108254123, full(eastonGreige, 'Easton Street', [593.97, 1607.88], [4360, 4363], { ...siding('#cfc9bb', '#8e8d89'), form: 'one-and-half' },
     on([eastonGreige(-6.06, 6.06, -4.6, .2, 3.6, 6.2, 'gable', 'u'), eastonGreige(-4.0, 1.3, -4.6, 4.6, 3.6, 6.6, 'gable', 'v'),
-      eastonGreige(1.3, 6.06, .2, 4.55, 3.4, 4.6, 'gable', 'v')], .35),
+      { ...eastonGreige(1.3, 6.06, .2, 4.55, 3.4, 4.6, 'shed', 'v'), eaves: [4.7, 3.75], continuous: true }], .35),
     [sash(.22, .75, null, .7, 1.95), sash(.36, .75, null, .7, 1.95), sash(.51, .75, null, .7, 1.95), gableLight(.39, .8, 4.6, 1.15), sash(.8, 1.0, null, .55, 2.2),
       grid(sash(.22, 1.5, null, .65, 1.85, LEFT), [2, 2]), vent(.26, 5.0, LEFT, .4, .45), man(.62, LEFT, W), grid(sash(.85, 1.45, null, .65, 1.85, LEFT), [2, 2]),
       porch(.53, .72, 1.1, 'shed', 0, { face: LEFT, roofColour: '#8e8d89', deckColour: '#8f5a48' }), sash(.22, .75, null, 1.0, 1.65, RIGHT), drain(.62), drain(.985)])],

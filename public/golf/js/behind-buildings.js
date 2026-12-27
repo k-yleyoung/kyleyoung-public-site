@@ -25,6 +25,9 @@ const TRIES = [[0.15, 1], [0.7, 1], [0.7, 0.7], [1.5, 0.7], [1.5, 0.45]];
 /** Between the ground and the foot of a wall: squares this high (m). */
 const FOOT = 0.15;
 
+/** Not Math.hypot: that packs every number it is given on the heap, a few hundred kB a frame here. */
+const length = (x, z) => Math.sqrt(x * x + z * z);
+
 const open = new Uint8Array(COLUMNS * ROWS), floor = new Float32Array(COLUMNS);
 /**
  * Whether no level line in direction `a` gets through the triangles between `lo` and `hi` across it, `y0` and `y1` up.
@@ -99,6 +102,8 @@ export function* wallSteps(b, { pos, idx }, ground) {
 /** The same at once. */
 export const wallOf = (b, drawn, ground) => finish(wallSteps(b, drawn, ground));
 
+const lot = new Float64Array(5); // the box being asked about
+
 export class Outlook {
   constructor() {
     this.slopes = RINGS.map(() => new Float32Array(BINS));
@@ -109,13 +114,15 @@ export class Outlook {
 
   /** Look from (x, y, z). `walls(x, z, reach)` lists what can hide something there; asked again when `version` changes. */
   look(x, y, z, version, walls) {
-    Object.assign(this.eye, { x, y, z });
+    const { eye } = this;
+    eye.x = x; eye.y = y; eye.z = z;
     const { at } = this;
-    if (version === this.version && Math.hypot(x - at.x, y - at.y, z - at.z) <= SLACK) return;
+    if (version === this.version && (x - at.x) ** 2 + (y - at.y) ** 2 + (z - at.z) ** 2 <= SLACK * SLACK) return;
     this.version = version;
-    Object.assign(at, { x, y, z });
+    at.x = x; at.y = y; at.z = z;
     for (const ring of this.slopes) ring.fill(-Infinity);
-    for (const wall of walls(x, z, RINGS.at(-1))) this.add(wall);
+    const near = walls(x, z, RINGS.at(-1));
+    for (let i = 0; i < near.length; i++) this.add(near[i]);
     for (let r = 1; r < RINGS.length; r++) {
       const inner = this.slopes[r - 1], ring = this.slopes[r];
       for (let k = 0; k < BINS; k++) if (inner[k] > ring[k]) ring[k] = inner[k];
@@ -126,11 +133,11 @@ export class Outlook {
     const { x, y, z } = this.at, n = wall.length;
     let far = 0, near = Infinity, first = 0, last = 0, lo = 0, hi = 0, turned = 0;
     for (let i = 2; i < n; i += 2) {
-      const dx = wall[i] - x, dz = wall[i + 1] - z, d = Math.hypot(dx, dz), a = Math.atan2(dx, -dz);
+      const dx = wall[i] - x, dz = wall[i + 1] - z, d = length(dx, dz), a = Math.atan2(dx, -dz);
       if (d > far) far = d;
       const j = i + 2 < n ? i + 2 : 2, ex = wall[j] - wall[i], ez = wall[j + 1] - wall[i + 1], l = ex * ex + ez * ez;
       const t = l ? Math.max(0, Math.min(1, -(dx * ex + dz * ez) / l)) : 0;
-      near = Math.min(near, Math.hypot(dx + ex * t, dz + ez * t));
+      near = Math.min(near, length(dx + ex * t, dz + ez * t));
       if (i === 2) first = last = a;
       let turn = a - last;
       if (turn > Math.PI) turn -= TURN; else if (turn < -Math.PI) turn += TURN;
@@ -139,8 +146,9 @@ export class Outlook {
       if (turned > hi) hi = turned;
     }
     if (near < TOO_CLOSE || hi - lo > 3.1) return; // hi - lo: a full turn when the camera is inside the outline
-    const r = RINGS.findIndex(end => far + SLACK <= end);
-    if (r < 0) return;
+    let r = 0; // no function here: it would keep `far` on the heap
+    while (r < RINGS.length && far + SLACK > RINGS[r]) r++;
+    if (r === RINGS.length) return;
     const drop = wall[0] - y - SLACK, slope = drop / (drop > 0 ? far + SLACK : near - SLACK);
     const off = Math.asin(Math.min(1, (SLACK + wall[1]) / near)), ring = this.slopes[r];
     const end = Math.floor((first + hi - off) / TURN * BINS);
@@ -149,12 +157,17 @@ export class Outlook {
 
   /** Whether nothing of the box (up to `y1`) can be seen. */
   hides(x0, z0, x1, z1, y1) {
-    const { x, y, z } = this.eye;
-    const near = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+    lot[0] = x0; lot[1] = z0; lot[2] = x1; lot[3] = z1; lot[4] = y1; // small enough to be compiled into its caller: no numbers on the heap
+    return this.hidesLot();
+  }
+
+  hidesLot() {
+    const x0 = lot[0], z0 = lot[1], x1 = lot[2], z1 = lot[3], y1 = lot[4], { x, y, z } = this.eye;
+    const near = length(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
     let r = RINGS.length - 1;
     while (r >= 0 && RINGS[r] > near) r--;
     if (r < 0) return false;
-    const up = y1 + SPARE - y, slope = up / (up > 0 ? near : Math.hypot(Math.max(x1 - x, x - x0), Math.max(z1 - z, z - z0)));
+    const up = y1 + SPARE - y, slope = up / (up > 0 ? near : length(Math.max(x1 - x, x - x0), Math.max(z1 - z, z - z0)));
     const ring = this.slopes[r], mid = Math.atan2((x0 + x1) / 2 - x, z - (z0 + z1) / 2);
     if (ring[Math.floor(mid / TURN * BINS) & BINS - 1] < slope) return false; // most of what is in sight ends here
     let lo = 0, hi = 0;

@@ -22,10 +22,12 @@ const BAY_LENGTH = 6.2;
 
 // Known showroom prices (game dollars; 1 game $ ~ US$100). New body types fall back to a
 // performance formula fitted to these, so a kind added to vehicle.js appears with a sensible price.
-const PRICES = { car: 140, suv: 190, pickup: 175, truck: 260, roadster: 240, coupe: 285, rally: 215 };
+const PRICES = { car: 140, suv: 190, pickup: 175, truck: 260, roadster: 240, coupe: 285, rally: 215,
+  cruiser: 120, dirtbike: 55, sportbike: 85, standard: 30, mountainbike: 8, bicycle: 3 };
 const CLASSES = {
   car: 'Sedan', suv: 'SUV', pickup: 'Pickup', truck: 'Box truck', roadster: 'Roadster', coupe: 'Sports coupe',
   rally: 'Rally hatch', vesper: 'Grand tourer', crawler: 'Expedition crawler',
+  cruiser: 'Cruiser', dirtbike: 'Dirt bike', sportbike: 'Sport bike', standard: 'Classic motorcycle', mountainbike: 'Mountain bike', bicycle: 'Bicycle',
 };
 const NAMES = {
   car: realCarName('compact', 'Honda Civic LX'), suv: realCarName('midsuv', 'Ford Explorer XLT'),
@@ -58,10 +60,10 @@ export function vehicleCatalogue(vehicles = VEHICLES) {
     const colours = [{ name: 'Factory', value: factory }, ...COLOURS.filter((c) => c.value !== factory)];
     out.push({
       model, kind, name, price, class: CLASSES[model] ?? CLASSES[kind] ?? 'Car',
-      seats: spec.seats ?? 4, topSpeedMph: Math.round((spec.topSpeed ?? 40) * 2.23694 * 1.4),
+      seats: spec.seats ?? 4, topSpeedMph: Math.round((spec.topSpeed ?? 40) * 2.23694 * (spec.bike ? 1.32 : 1.4)),
       length: spec.length, width: spec.width,
       colours,
-      parts: Object.keys(PART_PRICES).map((id) => ({ id, name: PART_NAMES[id], price: PART_PRICES[id] })),
+      parts: Object.keys(PART_PRICES).filter((id) => id !== 'tune' || !spec.pedals).map((id) => ({ id, name: PART_NAMES[id], price: PART_PRICES[id] })),
       curbDelivery: price <= CURB_DELIVERY_MAX,
       fitsGarage: (spec.length ?? 5) <= BAY_LENGTH,
     });
@@ -79,7 +81,8 @@ export function vehicleCatalogue(vehicles = VEHICLES) {
 }
 
 function defaultColour(kind) {
-  return { car: 0x6f7c86, suv: 0x597887, pickup: 0xa24133, truck: 0xe9e6dc, roadster: 0x439991, coupe: 0xbc5133, rally: 0x456e9b }[kind]
+  return { car: 0x6f7c86, suv: 0x597887, pickup: 0xa24133, truck: 0xe9e6dc, roadster: 0x439991, coupe: 0xbc5133, rally: 0x456e9b,
+    cruiser: 0x7a1220, dirtbike: 0xc8201c, sportbike: 0x2350a8, standard: 0x2f6b4a, mountainbike: 0x2b2f33, bicycle: 0xa8242a }[kind]
     ?? 0x8a8f94;
 }
 

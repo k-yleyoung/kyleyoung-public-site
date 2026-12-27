@@ -20,6 +20,8 @@ import { LOOSE, looseAt, looseGround } from './ground-grip.js';
 import { characterOf, playerHold } from './drive-character.js';
 import { rollGlass, wear, wheelsGone } from './crash-damage.js';
 import { hypot, settleShape } from './object-shape.js';
+import { BIKE_SEATS, BIKE_SPECS } from './bike-designs.js';
+import { balance, crashSpill, throwOff, leanSteer, ridden, settleBike, wheelPath } from './bike-dynamics.js';
 import { TUMBLE, airControl, cleanLanding, edgeTrip, flightStep, looseBody, restingFace, rollShape, rollStep, tipLift, tumbles } from './vehicle-tumble.js';
 
 const G = 9.81;
@@ -130,6 +132,7 @@ export const VEHICLES = Object.freeze({
     fade: 0.83, taper: 0.85, engineBrake: 0.92, steerLat: 12, steerRate: 2.8, steerReturn: 3.2,
     grip: 11, offroad: 1.52, seatHeight: 0.50,
   }),
+  ...BIKE_SPECS, // motorcycles and bicycles
 });
 
 export const PARKED_TRIMS = Object.freeze({
@@ -330,6 +333,10 @@ function vehicleRecord(id, kind, x, z, heading, health, colour, variant) {
     crashYaw: undefined, impactMotion: undefined, damageZone: undefined, lastHit: undefined, air: undefined, airPitch: undefined,
     airPitchRate: undefined, landed: undefined, cleanly: undefined, tip: undefined, tipRate: undefined, rolled: undefined,
     overturned: undefined,
+    // Two wheels (bike-dynamics.js).
+    lean: undefined, leanRate: undefined, wheelie: undefined, wheelieRate: undefined, foot: undefined, stand: undefined,
+    fork: undefined, shock: undefined, fallen: undefined, spill: undefined, flung: undefined, crank: undefined, cadence: undefined, unsettled: undefined, wash: undefined,
+    barTurn: undefined, hang: undefined, airEnd: undefined,
     // Tyres.
     punctured: undefined, deflation: undefined, onRim: undefined, rimScrape: undefined, rideDrop: undefined,
     // Other systems.
@@ -375,6 +382,7 @@ export function puncture(v, wheel, { blowout = false } = {}) {
   v.deflation ??= [0, 0, 0, 0];
   v.punctured[i] = true;
   if (blowout) v.deflation[i] = Math.max(1, v.deflation[i]);
+  if (s.bike) { v.punctured[i ^ 1] = true; if (blowout) v.deflation[i ^ 1] = 1; } // one wheel at each end
   return true;
 }
 
@@ -880,7 +888,7 @@ function handbrakeSlide(v, spec, held, dt, assist = false) {
   return v.rearLock * smoothstep(assist ? 3.2 : HANDBRAKE_SLIDE_START, assist ? 8.5 : HANDBRAKE_SLIDE_FULL, Math.abs(v.speed));
 }
 
-const halfTrack = (s) => Math.max(0.4, s.width / 2 - 0.15);
+const halfTrack = (s) => (s.bike ? 0 : Math.max(0.4, s.width / 2 - 0.15));
 const drivingSurface = (world, x, z) => world.streetSurfaceAt?.(x, z) ?? world.surfaceAt(x, z);
 
 // Loose road surfaces of each world's course, indexed once (ground-grip.js).
@@ -1265,8 +1273,8 @@ function substep(v, s, input, world, h, ctx, hits) {
   const flat = s.cart ? null : flats(v, h);
   if (flat && v.rimScrape && (v.air > 0 || traction.dig > 0.3)) v.rimScrape = 0; // sparks take a hard road under the rim
   // Off its wheels (flying, or on a side or the roof): no drive, steering or tyre forces (vehicle-tumble.js).
-  const tumble = tumbles(s);
-  const loose = tumble && looseBody(v, s);
+  const tumble = tumbles(s), bike = !!s.bike;
+  const loose = tumble ? looseBody(v, s) : bike && (v.air > 0 || !!v.fallen);
   const flying = loose && v.air > 0;
 
   // The player's own car has a character of its own (drive-character.js); everyone else drives the plain model.
@@ -1277,7 +1285,7 @@ function substep(v, s, input, world, h, ctx, hits) {
   v.speed = loose ? looseSlide(v, flying ? 0 : traction.dig > 0.3 ? TUMBLE.softFriction : TUMBLE.bodyFriction, h)
     : longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h, ctx.assist, feel);
   if (worn && worn.power < 1 && Math.abs(v.speed) > Math.abs(previousSpeed) && input.throttle) v.speed = previousSpeed + (v.speed - previousSpeed) * worn.power;
-  if (tumble) driveFeel(v, s, input, traction, wetness, loose, h);
+  if (tumble || bike) driveFeel(v, s, input, traction, wetness, loose, h);
   if (flat && flat.drag && !loose) {
     // Flat tyres and bare rims drag.
     const dv = flat.drag * h;
@@ -1299,6 +1307,11 @@ function substep(v, s, input, world, h, ctx, hits) {
     const limit = s.tracked ? s.maxSteer : Math.min(s.maxSteer, flick * steerLimit(s, Math.abs(v.speed), authority, ch));
     // The wheel is turned at the old pace: the understeer allowance takes a little longer to wind on.
     let target = steerIn * limit, reach = s.tracked ? limit : Math.min(limit, flick * steerLimit(s, Math.abs(v.speed), authority));
+    if (bike) {
+      // It turns by leaning; the front wheel follows (bike-dynamics.js).
+      target = ridden(v, input) && !v.fallen && !v.spill ? leanSteer(v, s, steerIn, limit, s.grip * TYRE_MU * traction.grip * gripRetention * (ctx.assist ? 1.15 : 1), h) : 0;
+      reach = s.maxSteer;
+    }
     steerCommand = target;
     if (dynamic && v.speed > 0) {
       // Caster turns the front wheels toward the direction of travel in a slide, and steering against the slide
@@ -1320,6 +1333,7 @@ function substep(v, s, input, world, h, ctx, hits) {
       const rise = ramp * clamp(2.2 / s.steerRate, .78, 1.28) * (s.power ? .5 : 1);
       rate = Math.min(rate, reach / Math.max(.01, high * rise));
     }
+    if (bike) rate = 9;
     v.steer += clamp(target - v.steer, -rate * h, rate * h);
   }
 
@@ -1557,15 +1571,24 @@ function substep(v, s, input, world, h, ctx, hits) {
     }
   }
   // Wheels on the ground, hanging off a crest or flying (vehicle-tumble.js).
-  if (tumble) {
+  if (tumble || bike) {
     const cfx = Math.sin(v.heading), cfz = -Math.cos(v.heading), ht = halfTrack(s);
     const front = world.heightAt(v.x + cfx * half, v.z + cfz * half, ctx.level);
     const rear = world.heightAt(v.x - cfx * half, v.z - cfz * half, ctx.level);
     const right = world.heightAt(v.x - cfz * ht, v.z + cfx * ht, ctx.level);
     const left = world.heightAt(v.x + cfz * ht, v.z - cfx * ht, ctx.level);
     const ground = world.heightAt(v.x, v.z, ctx.level);
-    const landed = flightStep(v, s, ground, Math.atan2(front - rear, s.wheelbase), Math.atan2(left - right, 2 * ht), v.speed, h);
-    if (landed > 0) touchdown(v, s, landed, hits, feel ? cleanLanding(v) : null);
+    const landed = flightStep(v, s, ground, bike ? wheelPath(v, s, front, rear, h) : Math.atan2(front - rear, s.wheelbase), ht ? Math.atan2(left - right, 2 * ht) : 0, v.speed, h);
+    if (landed > 0) { v.airEnd = v.airPitch; touchdown(v, s, landed, hits, feel ? cleanLanding(v) : null); }
+    if (bike) {
+      RIDE.mu = s.grip * TYRE_MU * surfaceMu;
+      RIDE.ay = k * TYRE_STATE.ay + (1 - k) * v.speed * yaw;
+      RIDE.accel = (v.speed - previousSpeed) / h;
+      RIDE.firm = 1 - traction.dig;
+      RIDE.landed = landed;
+      const fell = balance(v, s, input, RIDE, h);
+      if (fell > 0) dropped(v, s, fell, hits);
+    }
     if (loose && !flying && hypot(v.speed, v.lat) > 4 && traction.dig <= 0.3) {
       // Panels and roof grinding along the road: sparks and the scrape.
       addHit(hits, 'ground', 'scrape', 0.6, { absorbed: 0.6, scrape: hypot(v.speed, v.lat), x: v.x, z: v.z, nx: 0, nz: 0,
@@ -1576,6 +1599,7 @@ function substep(v, s, input, world, h, ctx, hits) {
 }
 
 const ROLL_OUT = { slide: 0, face: -1, rate: 0 };
+const RIDE = { mu: 1, ay: 0, accel: 0, firm: 1, landed: 0 };
 
 /** Off its wheels: the panels drag on the ground (mu, 0 in the air), and only the air slows a flying car. */
 function looseSlide(v, mu, h) {
@@ -1635,8 +1659,9 @@ function touchdown(v, s, landed, hits, clean = null) {
   const share = clean ? .5 : 1;
   const scrub = Math.min(Math.abs(v.speed), TUMBLE.landScrub * landed * share);
   v.speed -= Math.sign(v.speed) * scrub;
-  if (landed > TUMBLE.landHard && Number.isFinite(v.health)) {
-    const loss = TUMBLE.landDamage * share * (landed * landed - TUMBLE.landHard ** 2) * (s.health ?? 100) / 100;
+  const hard = s.landing ? s.landing * 0.75 : TUMBLE.landHard; // long springs take more
+  if (landed > hard && Number.isFinite(v.health)) {
+    const loss = TUMBLE.landDamage * share * (landed * landed - hard ** 2) * (s.health ?? 100) / 100;
     v.health = Math.max(0, v.health - loss);
     if (!v.health) v.wrecked = true;
   }
@@ -1644,6 +1669,19 @@ function touchdown(v, s, landed, hits, clean = null) {
     addHit(hits, 'ground', 'landing', landed, { absorbed: landed, scrape: scrub, x: v.x, z: v.z, nx: 0, nz: 0,
       material: 'metal', along: 0, across: 0, vehicleId: v.id ?? null, vehicleMass: s.mass });
   }
+}
+
+/** A bike came down on its side at `speed` m/s: bars, pegs and pipes take it. */
+function dropped(v, s, speed, hits) {
+  const across = Math.sign(v.lean) || 1, rx = Math.cos(v.heading), rz = Math.sin(v.heading);
+  if (Number.isFinite(v.health)) {
+    v.health = Math.max(0, v.health - 0.5 * speed * speed * (s.health ?? 100) / 100);
+    if (!v.health) v.wrecked = true;
+    const zones = v.damageZone ??= { front: 0, rear: 0, left: 0, right: 0 }, side = across > 0 ? 'right' : 'left';
+    zones[side] = Math.min(1, zones[side] + 0.05 * speed);
+  }
+  addHit(hits, 'ground', 'roll', speed, { absorbed: speed, scrape: hypot(v.speed, v.lat), x: v.x + rx * across * s.height / 2, z: v.z + rz * across * s.height / 2,
+    nx: -rx * across, nz: -rz * across, material: 'metal', along: 0, across: across * s.width / 2, vehicleId: v.id ?? null, vehicleMass: s.mass });
 }
 
 /** A face of the rolling body came down: panels crumple and it is reported as a hit on the ground. */
@@ -1681,6 +1719,7 @@ function settle(v, s, world, level, dt = 0) {
   const ht = halfTrack(s);
   const front = world.heightAt(v.x + fx * hw, v.z + fz * hw, level);
   const rear = world.heightAt(v.x - fx * hw, v.z - fz * hw, level);
+  if (s.bike) { settleBike(v, s, front, rear, world.heightAt(v.x, v.z, level), dt); return; }
   const right = world.heightAt(v.x - fz * ht, v.z + fx * ht, level);
   const left = world.heightAt(v.x + fz * ht, v.z - fx * ht, level);
   const ground = world.heightAt(v.x, v.z, level);
@@ -1760,6 +1799,9 @@ export function vehicleStep(v, input, world, dt,
   const hits = new Map();
   if (!Number.isFinite(v.lat)) v.lat = 0;
   if (!Number.isFinite(v.yawRate)) v.yawRate = 0;
+  if (v.spill) v.spill = v.flung = undefined;
+  const hadHealth = v.health;
+  const wasX = Math.sin(v.heading) * v.speed + Math.cos(v.heading) * v.lat, wasZ = Math.sin(v.heading) * v.lat - Math.cos(v.heading) * v.speed;
   if (v.damageZone && v.health >= s.health) {
     // Repaired: the glass and the wheels a crash took are back too.
     v.damageZone = v.lastHit = v.glassBroken = undefined;
@@ -1799,10 +1841,14 @@ export function vehicleStep(v, input, world, dt,
     for (let i = 0; i < n; i++) {
       substep(v, s, input ?? {}, world, h, ctx, hits);
       if (v.impactMotion) settleImpact(v, h);
-      if (!s.cart) driveGears(v, input ?? {}, h);
+      if (!s.cart && !s.pedals) driveGears(v, input ?? {}, h);
       ctx.level = world.heightAt(v.x, v.z, ctx.level);
     }
   }
+  if (s.bike && h > 0 && hits.size && ridden(v, input)) crashSpill(v, s, hits.values());
+  // A crash is over once the rider is off: the bike can be picked up and ridden again, until it is beaten to nothing.
+  if (v.spill && hadHealth > 0.16 * s.health) { v.health = Math.max(v.health, 0.6 * hadHealth); v.wrecked = false; }
+  if (v.spill) v.flung = throwOff(v, wasX, wasZ);
   if (h > 0 && (ctx.touching.size || !Array.isArray(v.touching) || v.touching.length)) v.touching = [...ctx.touching];
   // Test cars do not wear out; only deep water stops them.
   if (s.power) { v.health = s.health; v.wrecked = isDeepVehicleWater(world.waterAt(v.x, v.z)); }
@@ -1818,6 +1864,7 @@ export function vehicleStep(v, input, world, dt,
 const SEATS = {
   coupe: [[-0.12, -0.42], [-0.12, 0.42]],
   roadster: [[-0.25, -0.39], [-0.25, 0.39]],
+  ...BIKE_SEATS,
   rally: [[0.20, -0.4], [0.20, 0.4], [-0.62, -0.4], [-0.62, 0.4]],
   car: [[0.1, -0.4], [0.1, 0.4], [-0.85, -0.45], [-0.85, 0.45]],
   suv: [[0.25, -0.42], [0.25, 0.42], [-0.7, -0.45], [-0.7, 0.45], [-0.7, 0]],
@@ -1879,6 +1926,9 @@ const LAND_DAMAGE_FROM = 4;
 const LAND_K = 2;
 const STRIKE_K = 0.3;
 const STRIKE_FROM = 2;
+// With the pilot's assist (input.assist: the helicopter the player flies) it stays where it is let go, flares out of a
+// dash by itself, sets down softly and carves through turns, and tilts further and quicker when thrown about.
+const ASSIST = { tilt: 0.56, rate: 2.3, spin: 1 / 1.7, climb: 10.5, sink: 9.5, quick: 3.4, flare: 0.042, hold: 1.5, carve: 1.5, bank: 0.62, soft: 0.62 };
 
 const RING = [];
 for (let k = 0; k < 24; k++) RING.push([HELI_R * Math.cos((k * Math.PI) / 12), HELI_R * Math.sin((k * Math.PI) / 12)]);
@@ -1902,10 +1952,11 @@ export function newHeli([x, z], heading = 0, { id = null, colour = 0x2a4a6a } = 
 
 /**
  * What the helicopter would rest on at (x, z): the ground under its centre, and the highest roof or tree crown under
- * its footprint (`obstacle`, with what it is).
+ * its footprint (`top`, with what it is). Below a bridge deck the ground is the road down there and `over` its underside.
  */
-function heliFloor(world, x, z) {
-  const ground = world.heightAt(x, z);
+function heliFloor(world, x, z, y = Infinity) {
+  const ground = world.heightAt(x, z, y + 0.6);
+  const over = world.bridgeCeilingAt?.(x, z, y) ?? Infinity;
   let top = -Infinity;
   let kind = null;
   let id = null;
@@ -1928,14 +1979,15 @@ function heliFloor(world, x, z) {
       if (crown > top) { top = crown; kind = 'tree'; id = n; }
     }
   }
-  return { ground, top, kind, id };
+  return { ground, top, kind, id, over };
 }
 
 function heliSub(c, input, world, h, hits) {
   if (c.health <= 0) { c.health = 0; c.wrecked = true; }
   const alive = !c.wrecked;
   const engine = alive && input.engine !== false;
-  c.rotor = clamp(c.rotor + (engine ? SPIN_UP : -SPIN_DOWN) * h, 0, 1);
+  const easy = alive && !!input.assist;
+  c.rotor = clamp(c.rotor + (engine ? easy ? ASSIST.spin : SPIN_UP : -SPIN_DOWN) * h, 0, 1);
   const power = smoothstep(0.75, 1, c.rotor);
   const lift = alive ? clamp(num(input.lift), -1, 1) : -1;
   const pIn = alive ? clamp(num(input.pitch), -1, 1) : 0;
@@ -1944,17 +1996,34 @@ function heliSub(c, input, world, h, hits) {
 
   // Attitude follows the sticks in the air and levels itself when they are centred.
   const air = !c.landed;
-  const tp = air ? -pIn * MAX_TILT : 0;
-  const tr = air ? rIn * MAX_TILT : 0;
-  c.pitch += clamp(tp - c.pitch, -TILT_RATE * h, TILT_RATE * h);
-  c.roll += clamp(tr - c.roll, -TILT_RATE * h, TILT_RATE * h);
-  const yawTarget = air || power > 0.5 ? yIn * YAW_RATE * Math.max(power, 0.2) : 0;
+  const most = easy ? ASSIST.tilt : MAX_TILT, tilts = (easy ? ASSIST.rate : TILT_RATE) * h;
+  let tp = air ? -pIn * most : 0;
+  let tr = air ? rIn * most : 0;
+  let yawTarget = air || power > 0.5 ? yIn * YAW_RATE * Math.max(power, 0.2) : 0;
+  if (easy && air) {
+    // sticks let go: it leans against the way it is going until it stands still
+    const along = c.vx * Math.sin(c.heading) - c.vz * Math.cos(c.heading), across = c.vx * Math.cos(c.heading) + c.vz * Math.sin(c.heading);
+    if (pIn === 0) tp = clamp(along * ASSIST.flare, -most * 0.85, most * 0.85);
+    if (rIn === 0) tr = clamp(-across * ASSIST.flare, -most * 0.7, most * 0.7);
+    // a turn at speed is flown in a bank, and slower than one on the spot
+    const quick = smoothstep(9, 26, along);
+    yawTarget *= 1.5 - 0.72 * quick;
+    tr = clamp(tr + yIn * quick * ASSIST.bank, -ASSIST.bank, ASSIST.bank);
+  }
+  c.pitch += clamp(tp - c.pitch, -tilts, tilts);
+  c.roll += clamp(tr - c.roll, -tilts, tilts);
   c.yawRate += clamp(yawTarget - c.yawRate, -YAW_EASE * h, YAW_EASE * h);
   c.heading += c.yawRate * h;
 
   const fx = Math.sin(c.heading);
   const fz = -Math.cos(c.heading);
-  const thrust = power * G * (1 + LIFT_GAIN * lift);
+  let thrust = power * G * (1 + LIFT_GAIN * lift);
+  if (easy) {
+    // the collective asks for a rate of climb; near whatever is below it settles instead of dropping
+    const above = c.y - (c.floor ?? -Infinity);
+    const want = lift >= 0 ? lift * ASSIST.climb : Math.max(lift * ASSIST.sink, -(1.1 + ASSIST.soft * Math.max(0, above)));
+    thrust = power * (G + clamp((want - c.vy) * ASSIST.quick, -15, 9.5) + VERT_DRAG * c.vy);
+  }
   let ax = 0;
   let az = 0;
   const vh = hypot(c.vx, c.vz);
@@ -1963,7 +2032,7 @@ function heliSub(c, input, world, h, hits) {
     const ar = power * G * Math.sin(c.roll);
     ax = af * fx - ar * fz;
     az = af * fz + ar * fx;
-    const drag = LIN_DRAG + QUAD_DRAG * vh + (pIn === 0 && rIn === 0 ? HOVER_HOLD : 0);
+    const drag = LIN_DRAG + QUAD_DRAG * vh + (pIn === 0 && rIn === 0 ? easy ? 0.13 + ASSIST.hold * (1 - smoothstep(0, 9, vh)) : HOVER_HOLD : 0);
     ax -= drag * c.vx;
     az -= drag * c.vz;
     // Soft wall near the world edge.
@@ -1979,6 +2048,14 @@ function heliSub(c, input, world, h, hits) {
   }
   c.vx += ax * h;
   c.vz += az * h;
+  if (easy && air && vh > 6) { // where the nose goes it goes, without losing speed over it
+    const going = Math.atan2(c.vx, -c.vz), off = Math.atan2(Math.sin(c.heading - going), Math.cos(c.heading - going));
+    if (Math.abs(off) < 1.3 && rIn === 0) {
+      const turn = off * (1 - Math.exp(-ASSIST.carve * smoothstep(6, 18, vh) * h)), ct = Math.cos(turn), st = Math.sin(turn), vx = c.vx;
+      c.vx = vx * ct - c.vz * st;
+      c.vz = c.vz * ct + vx * st;
+    }
+  }
   c.vy += (thrust - G - VERT_DRAG * c.vy) * h;
 
   // Horizontal move: blocked by any roof or crown above the skids (beyond a small step up).
@@ -1988,14 +2065,14 @@ function heliSub(c, input, world, h, hits) {
   const m = HELI_R + 0.5;
   if (nx < b.minX + m || nx > b.maxX - m) { nx = clamp(nx, b.minX + m, b.maxX - m); c.vx = 0; }
   if (nz < b.minZ + m || nz > b.maxZ - m) { nz = clamp(nz, b.minZ + m, b.maxZ - m); c.vz = 0; }
-  let here = heliFloor(world, nx, nz);
-  if (here.top > c.y + STEP_UP) {
+  let here = heliFloor(world, nx, nz, c.y);
+  if (here.top > c.y + STEP_UP || here.over < c.y + HELI.height || here.ground > c.y + STEP_UP + 1) {
     const strike = hypot(c.vx, c.vz);
-    if (strike > HIT_REPORT) addHit(hits, here.kind, here.id, strike);
+    if (strike > HIT_REPORT) addHit(hits, here.top > c.y + STEP_UP ? here.kind : 'wall', here.top > c.y + STEP_UP ? here.id : null, strike);
     if (strike > STRIKE_FROM) c.health = Math.max(0, c.health - STRIKE_K * (strike * strike - STRIKE_FROM * STRIKE_FROM));
     c.vx *= -0.2;
     c.vz *= -0.2;
-    here = heliFloor(world, c.x, c.z);
+    here = heliFloor(world, c.x, c.z, c.y);
   } else {
     c.x = nx;
     c.z = nz;
@@ -2003,7 +2080,8 @@ function heliSub(c, input, world, h, hits) {
 
   // Vertical move: land on the ground, a roof or a crown, whichever is highest; never above the ceiling.
   c.y += c.vy * h;
-  const floor = Math.max(here.ground, here.top);
+  if (c.y + HELI.height > here.over) { c.y = Math.min(c.y, Math.max(here.ground, here.over - HELI.height)); c.vy = Math.min(c.vy, 0); }
+  const floor = (c.floor = Math.max(here.ground, here.top));
   if (c.y <= floor) {
     const impact = Math.max(0, -c.vy);
     if (impact > HIT_REPORT) addHit(hits, here.top > here.ground ? (here.kind === 'tree' ? 'tree' : 'ground') : 'ground', here.top > here.ground ? here.id : null, impact);
@@ -2028,10 +2106,10 @@ function heliSub(c, input, world, h, hits) {
  * `roll` +1 banks and slides right, `yaw` +1 turns right; with the sticks centred it levels itself and slows. It rests
  * on the ground, roofs (world.roofHeightAt) and tree crowns; flying into a building side or a crown stops it. Landing
  * faster than 4 m/s and strikes faster than 2 m/s cost health; at 0 it is `wrecked`, the rotor runs down and it falls.
- * It stays inside the world (soft push within 40 m of the edge) and at most 250 m above the ground.
+ * With `assist` it is easier to hold and quicker to throw about: see ASSIST. It stays inside the world (soft push within 40 m of the edge) and at most 250 m above the ground.
  *
  * @param {object} c from newHeli
- * @param {{lift?:number, pitch?:number, roll?:number, yaw?:number, engine?:boolean}} input each -1..1; `engine`
+ * @param {{lift?:number, pitch?:number, roll?:number, yaw?:number, engine?:boolean, assist?:boolean}} input each -1..1; `engine`
  *   false lets the rotor run down
  * @param {import('./world.js').World} world
  * @param {number} dt seconds; clamped to 0.25 and split into 1/60 s substeps

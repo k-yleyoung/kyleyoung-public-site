@@ -135,7 +135,7 @@ function promptFor(c) {
   switch (c.kind) {
     case 'vehicle': {
       const name = vehicleTrim(c.vehicleKind, c.trimId ?? c.id)?.name ?? VEHICLES[c.vehicleKind]?.name;
-      return name ? `Drive ${name}` : c.vehicleKind === 'heli' ? 'Fly' : 'Get in';
+      return name ? `${VEHICLES[c.vehicleKind].bike ? 'Ride' : 'Drive'} ${name}` : c.vehicleKind === 'heli' ? 'Fly' : 'Get in';
     }
     case 'door': return c.allowed === false ? `${cap(c.label ?? 'building')} is closed` : `Enter ${c.label ?? 'building'}`;
     case 'golf': return c.label ?? 'Play golf';
@@ -165,10 +165,11 @@ function promptFor(c) {
  * @param {Array<{kind: 'vehicle'|'door'|'golf'|'range'|'putting'|'exit'|'register'|'armory'|'mission'|'elevator'|'roadside'|'moonlight'|'boat', id: *, x: number, z: number, reach?: number,
  *   heading?: number, length?: number, width?: number, vehicleKind?: string, label?: string, allowed?: boolean}>} candidates
  * @param {number} [viewYaw] horizontal camera angle in radians
+ * @param {string} [leave] what leaving the vehicle is called: 'Get off' on a bike
  * @returns {{kind, id, prompt, allowed, target}|null}
  */
-export function pickInteraction(p, candidates, viewYaw) {
-  if (p.mode === 'vehicle') return { kind: 'exit-vehicle', id: p.vehicleId, prompt: 'Get out', allowed: true, target: null };
+export function pickInteraction(p, candidates, viewYaw, leave = 'Get out') {
+  if (p.mode === 'vehicle') return { kind: 'exit-vehicle', id: p.vehicleId, prompt: leave, allowed: true, target: null };
   if (p.mode !== 'foot' && p.mode !== 'interior') return null;
   const px = p.mode === 'interior' && p.local ? p.local[0] : p.x;
   const pz = p.mode === 'interior' && p.local ? p.local[1] : p.z;
@@ -375,6 +376,7 @@ export function heliControl(i) {
     pitch: clamp(i.forward, -1, 1),
     roll: clamp(i.roll, -1, 1),
     yaw: clamp(i.strafe, -1, 1),
+    assist: true, // vehicle.js ASSIST: it hovers when let go and sets down softly
   };
 }
 

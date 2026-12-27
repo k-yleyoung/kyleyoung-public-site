@@ -408,7 +408,7 @@ export function fightBlock(p, world, interior = null, vehicle = null, loadout = 
   if (p.mode === 'down') return { reason: 'down', text: '' };
   if (p.mode === 'vehicle') {
     const seat = Number.isInteger(p.seat) ? p.seat : 0;
-    if (!vehicle || drivebyBlock(vehicle.kind, seat, 'pistol') === 'pilot') return { reason: 'vehicle', text: '' };
+    if (!vehicle || ['pilot', 'both hands'].includes(drivebyBlock(vehicle.kind, seat, 'pistol'))) return { reason: 'vehicle', text: '' };
     if (!drivebyWeapon(loadout, vehicle.kind, seat)) {
       const armed = ARSENAL.some((w) => firearm(w) && loadout?.owned?.[w]);
       return { reason: 'vehicle', text: armed && !(seat > 0) ? 'Drivers can only shoot a handgun' : '' };

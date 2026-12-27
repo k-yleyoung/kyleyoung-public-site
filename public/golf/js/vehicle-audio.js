@@ -1,6 +1,7 @@
 // The vehicle the player drives: engine, exhaust, tyres on each surface, skids, wind, bumps, starting and stopping.
 // Everything is synthesised from two oscillators (the firing rate and the engine cycle, engine-voice.js) and one
 // loop of noise shared by all the noise lanes; bumps, joints and hisses are short one-shots.
+import { isBike, isPedalled } from './bike-designs.js';
 import { SURFACE } from './config.js';
 import { ROAD_ENGINES, forwardGear, revBand } from './drive-gears.js';
 import { BLADES, ELECTRIC, ROTOR, TURBINE, engineRpm, engineWaves, firingRate, voiceOf, waveFor, whiteNoise } from './engine-voice.js';
@@ -176,24 +177,25 @@ export class VehicleAudio {
   }
 
   #setVoice(vehicle) {
-    const heli = vehicle.kind === 'heli', cart = vehicle.kind === 'cart', jet = vehicle.kind === 'jet';
-    const voice = heli || cart || jet ? vehicle.kind : voiceOf(vehicle);
+    const heli = vehicle.kind === 'heli', cart = vehicle.kind === 'cart', jet = vehicle.kind === 'jet', pedals = isPedalled(vehicle.kind);
+    const voice = heli || cart || jet ? vehicle.kind : pedals ? 'pedals' : voiceOf(vehicle);
     if (this.voice === voice) return;
     this.voice = voice;
     const { ctx } = this;
     const { fire, lump } = heli ? { fire: waveFor(ctx, ROTOR), lump: waveFor(ctx, BLADES) }
+      : pedals ? { fire: waveFor(ctx, BLADES), lump: waveFor(ctx, BLADES) }
       : cart ? { fire: waveFor(ctx, ELECTRIC), lump: waveFor(ctx, BLADES) }
       : jet ? { fire: waveFor(ctx, TURBINE), lump: waveFor(ctx, BLADES) } : engineWaves(ctx, voice);
     this.pulse.setPeriodicWave(fire);
     this.body.setPeriodicWave(lump);
-    const pipes = heli ? [[62, 5, 1], [240, 4, 1]] : cart ? [[420, 3, 1], [1600, 3, 1]] : jet ? [[240, 5, 0.7], [1300, 4, 0.8]] : voice.pipe;
+    const pipes = heli ? [[62, 5, 1], [240, 4, 1]] : cart ? [[420, 3, 1], [1600, 3, 1]] : jet ? [[240, 5, 0.7], [1300, 4, 0.8]] : pedals ? [[900, 0, 1], [2400, 0, 1]] : voice.pipe;
     pipes.forEach(([hz, db, q], i) => {
       const pipe = this.pipes[i];
       pipe.frequency.value = hz;
       if (pipe.gain) pipe.gain.value = db;
       pipe.Q.value = q;
     });
-    this.breath.frequency.value = heli ? 260 : cart ? 900 : jet ? 520 : voice.breath;
+    this.breath.frequency.value = heli ? 260 : cart ? 900 : jet ? 520 : pedals ? 1400 : voice.breath;
   }
 
   /** A short sound from the car's own body: at most eight a second. */
@@ -286,7 +288,7 @@ export class VehicleAudio {
     const speed = magnitude(vehicle.speed, 62);
     const heli = vehicle.kind === 'heli', cart = vehicle.kind === 'cart', boat = vehicle.kind === 'boat', jet = vehicle.kind === 'jet';
     const wheels = !heli && !boat && !jet && vehicle.kind !== 'plane'; // skids, kerbs and gears
-    const open = heli || cart || boat || vehicle.kind === 'roadster';
+    const open = heli || cart || boat || vehicle.kind === 'roadster' || isBike(vehicle.kind), pedals = isPedalled(vehicle.kind);
     const interior = cockpit && !open;
     const ground = contact(surface, this.paving);
     const fresh = this.vehicle !== vehicle;
@@ -313,7 +315,7 @@ export class VehicleAudio {
     const profile = tracked ? ROAD_ENGINES.truck : ROAD_ENGINES[vehicle.kind] ?? ROAD_ENGINES.car;
     const powered = braking || (speed > 0.35 && vehicle.speed * throttle < 0) ? 0 : lift;
     const reverse = vehicle.speed < -0.1;
-    this.gear = reverse || cart || !wheels ? 0 : Number.isInteger(vehicle.driveGear) ? vehicle.driveGear - 1
+    this.gear = reverse || cart || pedals || !wheels ? 0 : Number.isInteger(vehicle.driveGear) ? vehicle.driveGear - 1
       : forwardGear(profile, speed, powered, this.gear);
     const rotor = magnitude(vehicle.rotor, 1);
     const stage = magnitude(vehicle.launchCharge, 1);
@@ -330,6 +332,11 @@ export class VehicleAudio {
       motorLevel = rotor * (0.36 + lift * 0.12);
       cutoff = 260 + rotor * 1100;
       lump = 0.34; rasp = 5 * rotor; unsteady = 200;
+    } else if (pedals) {
+      // Only the freewheel ticking while the rider coasts, 24 to a turn of the wheel.
+      pitch = 2 + speed * 11; turn = pitch;
+      motorLevel = powered < 0.05 && speed > 1 ? 0.014 : 0;
+      cutoff = 3200; lump = 0; rasp = 0; unsteady = 0;
     } else if (cart) {
       // An electric golf car: motor whine climbing with the wheels over a gear buzz.
       pitch = 48 + speed * 58 + powered * 10;

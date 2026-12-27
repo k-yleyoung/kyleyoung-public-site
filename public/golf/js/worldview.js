@@ -697,10 +697,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       unread.delete(cell);
     }
   }
+  const wallsAround = []; // the same list each time: asked for in every second frame of a drive
   function wallsNear(x, z, reach) {
-    const walls = [];
-    for (const cell of shownCells) if (cell.walls && rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1) < reach) walls.push(...cell.walls);
-    return walls;
+    wallsAround.length = 0;
+    for (const cell of shownCells) if (cell.walls && rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1) < reach) for (const wall of cell.walls) wallsAround.push(wall);
+    return wallsAround;
   }
   if (camera) hideBehindBuildings(scene, camera, () => wallsVersion, wallsNear);
 

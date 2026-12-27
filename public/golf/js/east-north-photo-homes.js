@@ -548,12 +548,11 @@ enSurvey('Trenton Road', [1065.72, 728.43], [
   // beside the downspout and one window in its east wall (304, 305).
   [183209199, [304, 305], {
     style: enMetalRoof('siding', '#eeeeea', '#c8cccb', '#f1f1ed'),
-    fit: { ...enBase(.6, '#6e7d92'), parts: [
-      enGable([1036.83, 755.6], 9.2, 5.15, 3.122, 237.722, 3.98, 6.1),
-      { ...enGable([1043.85, 755.6], 8.9, 9.2, 1.552, 237.722, 3.75, 4.7), roofColour: '#5f5e5a' }] },
-    add: [enSash(.815, .7, null, 1.55, 1.15, 'left'), enVent(.815, 4.1, 'left', .4, .4),
-      enSash(.573, .55, null, 1.95, .7, 'left'), enDrain(.63, 'left'),
+    fit: { ...enBase(.6, '#6e7d92'), parts: sections(3.0912, 238.07, [1043.85, 755.55, 9.2, 9, 3.4, 4.4, 'gable', 'd', { roofColour: '#5f5e5a' }], [1039.5, 755.57, 9.4, 5.1, 3.4, 5.7], [1035.86, 756.96, 6.6, 3.1, 2.7, 3.4, 'shed', 'w', { eaves: [3.4, 2.7] }]) },
+    add: [enSash(.7, .7, null, 1.2, 1.15, 'left'), enSash(.57, .5, null, 1.5, .6, 'left'), enVent(.625, 4.2, 'left', .4, .4),
+      enSash(.33, .55, null, 1.4, .8, 'left'), enDrain(.45, 'left'),
       enSash(.81, .72, null, 1.45, 1.2, 'back')],
+    outline: [[1034.47, 760.23], [1048.28, 760.03], [1048.12, 750.83], [1036.72, 751.11], [1036.84, 753.6], [1034.2, 753.74]],
   }],
   // Cream vinyl house, brown shingle gable: only the west gable end shows
   // past the big maple, with two sash and two small shrubs (304).

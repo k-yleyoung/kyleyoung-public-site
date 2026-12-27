@@ -844,9 +844,16 @@ picture(4584, 'Elm Street', [339.18, 1286.47], [
     add: [pair(.74, 1.6, 1, 1.35), porch(0, .43, 2.5, 'shed', 2, { roofRise: .4, postWidth: .12, colour: trim }), door(.2, white, .5), sash(.36, .8, null, .8, 1.3), ...lights('right', [.25, .55, .82])],
     planting: [bush(.08, 1.8, 1.4, '#7d9440', 3.4), bush(.36, 1.8, 1.4, '#7d9440', 3.4), bush(.92, 1.5, 1, '#5f7f35', .9)],
   }],
-], [
-  // Pale two-storey house, mauve-brown roof with dark fascia.
-  [848320704, { ...plain, wall: 'siding', wallColour: '#e9ebee', roofColour: '#a29594', trim: '#6b6265' }, { roofType: 'gable' }],
+  // Pale two-storey house, mauve-brown roof with dark fascia, a lower gabled wing and a porch round the corner (6206).
+  [848320704, {
+    storeys: 2, parts: sections(1.5602, 243.71, [317.89, 1323.79, 10.5, 9.2, 6.7, 8.2, 'gable', 'w', { gableColour: '#85888b', gableMaterial: 'siding' }], [309.74, 1323.67, 5.8, 9.2, 3.8, 8, 'gable', 'w'], [305.24, 1323.72, 3.2, 8, 2.7, 3.5, 'shed', 'd', { eaves: [2.7, 3.5] }]),
+    style: siding('#e9ebee', '#a29594', '#6b6265'), fit: inside(base(.5, '#b3aea4', 'block')),
+    add: [porch(.47, 1, 1.6, 'shed', 4, { roofRise: .55, colour: white, postWidth: .16, roofColour: '#a08a88', deckColour: '#8d8880', railing: [.6, 1], stepAt: .3 }),
+      porch(.02, .98, 1.6, 'shed', 4, { face: 'right', roofRise: .55, colour: white, postWidth: .16, roofColour: '#a08a88', deckColour: '#8d8880', railing: [.02, .42], stepAt: .55 }),
+      door(.62, white, .5), sash(.54, .9, null, .8, 1.5), sash(.75, .9, null, .8, 1.5), sash(.92, .9, null, .8, 1.5), sash(.3, 1, null, .8, 1.4), ...[.54, .73, .92].map(u => sash(u, .9, null, 3.95, 1.5)),
+      ...[.2, .48, .72].map(u => sash(u, .9, null, 3.95, 1.5, 'right')), door(.25, white, .5, 'right'), sash(.8, .95, null, .8, 1.3, 'right'),
+      sash(.14, .9, null, 3.95, 1.4, 'back'), sash(.4, .9, null, 3.95, 1.4, 'back'), sash(.14, .8, null, 1, 1, 'back'), sash(.45, .9, null, .9, 1.3, 'back'), sash(.8, .9, null, .9, 1.3, 'back'), sash(.5, .9, null, .8, 1.3, 'left')],
+  }],
 ]);
 
 // ================================================= Vine Street
@@ -1351,9 +1358,13 @@ picture(4616, 'Miller Street', [-504.75, 1263.71], [
   // Tall white Victorian on the corner: hipped roof, bay to the street, and a
   // corner porch in its notch with a shallow roof on clustered columns; dense shrubs round it.
   [103044196, {
-    storeys: 2, parts: [P(-6.4, 6.4, -6.6, 4.9, 7.4, 11, 'hip', 'v'), P(-3.1, 3, 2, 7.9, 7.3, 9.8, 'hip', 'v')],
-    style: siding(white, '#a3a3a2', trim), fit: inside(P.raise(.85, '#a9a499', 'stone')), entryWalk: P.walk(4.7, 8.4, 1.2),
+    storeys: 2, parts: [P(-4.9, 7.9, -9.2, 1, 7.4, 11.6, 'hip', 'u'), P(-1.6, 4.5, -1.6, 2.9, 7.3, 10.6, 'hip', 'v')],
+    style: siding(white, '#a3a3a2', trim), fit: inside(P.raise(.85, '#a9a499', 'stone')), entryWalk: P.walk(6.2, 8.4, 1.2),
+    // The house stands 2.6 m further from the street and 1.5 m south of its mapped outline (laser survey).
+    outline: [[-495.05, 1250.49], [-495.07, 1253.89], [-483.57, 1253.96], [-483.53, 1247.57], [-484.93, 1247.56], [-484.89, 1241.16], [-494.99, 1241.09], [-495.01, 1244.39], [-496.91, 1244.38], [-496.95, 1250.48]],
     add: [porch(.745, 1, 2.9, 'shed', 3, { roofRise: .6, colour: '#efeee8', postWidth: .24, postShape: 'round', postBase: { colour: '#c4beb1', material: 'stone', width: .5, height: .7, toGrade: true }, stepAt: .5 }), man(.86, 'front', '#6a5a50'),
+      // 5774: the porch on the kitchen side, three posts under a steel lean-to roof.
+      porch(.46, .855, 2.3, 'shed', 3, { face: 'left', roofRise: .8, colour: '#efeee8', postColour: '#8f7f68', postWidth: .13, roofColour: '#c9c8c2', deckColour: '#9a8b76', railing: [0, .35], stepAt: .3 }), man(.75, 'left', '#e8e6df'), sash(.55, .8, null, 1, 1, 'left'), sash(.78, .85, null, 4.3, 1.6, 'left'), sash(.3, .85, null, 4.3, 1.6, 'left'),
       ...[.33, .67].flatMap(u => [sash(u, .95, null, .8, 1.75), sash(u, .95, null, 4.3, 1.6)]), ...[.12, .88].map(u => sash(u, .9, null, 4.3, 1.6)), sash(.12, .9, null, .8, 1.75), sash(.27, 1, '#3a3a3d', .6, 1.9, 'right'), ...[.5, .8].map(u => sash(u, .95, null, .8, 1.75, 'right')), ...[.3, .55, .82].map(u => sash(u, .95, null, 4.3, 1.6, 'right'))],
     planting: [shrub(.32, 2.4, 1.5, 'right', '#35491f'), shrub(.48, 2.6, 1.7, 'right', '#35491f'), shrub(.65, 2.4, 1.6, 'right', '#3f5c2c'), bush(.6, 1.4, 1.3, '#4a6630', 1), bush(.93, 1.8, 1.5, '#35491f', 3.9)],
   }],
@@ -1364,10 +1375,11 @@ picture(4617, 'Miller Street', [-504.75, 1263.71], [
   // Blue-grey board-and-batten cottage on the corner: street gable with a
   // white-framed pair and round louvre, porch at the left on slim posts over white piers.
   [325485344, {
-    extra: { front: 6.263 }, parts: [P(-.4, 5.1, -9, 9, 3.6, 6.4, 'gable', 'v'), P(-5.1, -.4, -5, 6.2, 3.6, 5.8, 'gable', 'u', { annex: true })],
+    extra: { front: 6.263 }, parts: [P(-.4, 5.1, -5.2, 9, 3.6, 6.2, 'gable', 'v'), P(-5.1, -.4, -1, 6.2, 3.6, 5.9, 'gable', 'u', { annex: true }),
+      P(-5.1, -.4, -5.2, -1, 3.9, 4.4, 'shed', 'u', { eaves: [3.9, 4.4] }), P(-.4, 4.7, -7.8, -5.2, 2.9, 3.5, 'shed', 'u', { eaves: [2.9, 3.5] })], // the lean-to and the flat rear room of 5766
     style: siding('#a6afb6', '#ae9f94', trim), fit: inside(P.raise(.4, '#e4e3dd', 'block')), entryWalk: P.walk(-2.8, 9.4),
     add: [porch(0, .455, 2.8, 'shed', 3, { roofRise: .8, colour: trim, postWidth: .16, postBase: { colour: '#e9e8e2', material: 'brick', width: .5, height: .75, toGrade: true }, railing: [0, .4], stepAt: .62 }), door(.33, '#59636c', .7), sash(.14, .85, null, .6, 1.5),
-      pair(.74, 1.7, .75, 1.55), vent(.735, 4.7, 'front', .5, .5), ...[.17, .5, .76].map(u => sash(u, .75, null, .7, 1.6, 'right')), ...[.08, .25, .33, .42, .6, .68, .86].map(u => boards('right', u - .003, u + .003, 0, 3.2, '#7f8d99', 'panel', { out: .03 }))],
+      pair(.74, 1.7, .75, 1.55), vent(.735, 4.7, 'front', .5, .5), { ...pair(.33, 1.6, 1.05, .9, 'back'), wallAt: [-494.32, 1299.59] }, { ...sash(.88, .7, null, .8, 1.5, 'back'), wallAt: [-488.92, 1296.88] }, ...[.17, .5, .76].map(u => sash(u, .75, null, .7, 1.6, 'right')), ...[.08, .25, .33, .42, .6, .68, .86].map(u => boards('right', u - .003, u + .003, 0, 3.2, '#7f8d99', 'panel', { out: .03 }))],
     planting: [bush(.6, .8, .5, '#8aa04c', .7), bush(.95, .7, .9, '#4c6a40', .7)],
   }],
 ], [
