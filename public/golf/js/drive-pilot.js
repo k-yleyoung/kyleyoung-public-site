@@ -13,9 +13,9 @@ export const PILOT = Object.freeze({ margin: 0.8, brakeUse: 0.8, wet: 0.27, look
 
 /**
  * On two wheels. look: the same, not capped; upright: lean (rad) at which the brake is nearly let go; fast: m/s above which a
- * bend is taken with only `dare` of the speed the tyres would still allow.
+ * bend is taken with only `dare` of the speed the tyres would still allow; early: share of the brakes counted on beforehand.
  */
-const RIDER = Object.freeze({ lookMin: 4, lookTime: 0.55, upright: 1.2, fast: 24, dare: 0.25 });
+const RIDER = Object.freeze({ lookMin: 4, lookTime: 0.55, upright: 1.2, fast: 24, dare: 0.25, early: 0.7 });
 
 const specOf = (kind) => VEHICLES[kind] ?? VEHICLES.car;
 
@@ -126,15 +126,16 @@ export function pilot(v, path, { s = 0, speed = Infinity, wetness = 0, margin = 
   const { step, bends, hold } = path;
   const grip = margin * gripOf(v.kind, wetness);
   const brake = brakeUse * spec.brake * (1 - PILOT.wet * clamp01(wetness)) * (hold ? hold[Math.min(hold.length - 1, Math.round(progress / step))] : 1);
+  const ease = bike ? brake * RIDER.early : brake;
   let target = Math.min(speed, spec.topSpeed ?? Infinity);
-  const horizon = (vel * vel) / (2 * brake) + 25;
+  const horizon = (vel * vel) / (2 * ease) + 25;
   if (bends) {
     let most = target * target;
     for (let i = Math.ceil(progress / step), d = i * step - progress; d <= horizon && i < bends.length; i++, d += step) {
       if (bends[i] < (bike ? 2e-4 : 1e-3)) continue;
       let v2 = grip * (hold ? hold[i] : 1) / bends[i];
       if (bike && v2 > RIDER.fast ** 2) v2 = (RIDER.fast + (Math.sqrt(v2) - RIDER.fast) * RIDER.dare) ** 2; // it answers too slowly there for the last of its grip
-      most = Math.min(most, v2 + 2 * brake * d);
+      most = Math.min(most, v2 + 2 * ease * d);
     }
     target = Math.sqrt(most);
   } else for (let d = 0; d <= horizon && progress + d < total; d += 4) {
