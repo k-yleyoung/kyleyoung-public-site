@@ -253,7 +253,7 @@ export class RiverAir {
       const land = r.world.heightAt ? r.world.heightAt(x, z, y + 0.5) : r.world.terrainHeightAt(x, z), water = r.world.waterAt?.(x, z);
       return water && water.level > land ? water.level : land;
     };
-    this.fx = manual ? new FlightFx(r.scene, r.game.sound) : null;
+    this.fx = manual ? new FlightFx(r.scene, r.game.sound, r) : null;
     if (manual && r.scene) this.chute.person(); // ready before anybody jumps
     this.eye = new FlightEye();
     this.veil ??= new Veil();
@@ -622,6 +622,7 @@ export class RiverAir {
     r.contacts.begin(f.x, f.z);
     this.drawStreets(f.x, f.z, night);
     r.contacts.end();
+    r.awayEffects?.(r.scene);
     drawFrame(r.renderer, r.lighting, r.scene, camera, r.visibleWeather, r.weatherFrame.graphicsRung); // linear-frame.js
   }
 }

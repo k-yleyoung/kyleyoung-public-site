@@ -289,7 +289,8 @@ export class FireKit {
     this._arc = [0, 0, 0];
   }
 
-  render(fx, time) {
+  /** `burn`: who draws its flames (effect-recipes.js Burning); `fx` has the glow of the aiming arc. */
+  render(fx, time, burn) {
     const r = this.roam;
     const show = this.item && (r.player.mode === 'foot' || this.indoors);
     for (const [k, m] of Object.entries(this.held)) m.visible = !!show && k === this.item;
@@ -299,14 +300,11 @@ export class FireKit {
       m.position.set(hp[0], hp[1] + (this.item === 'gas' ? -0.12 : 0), hp[2]);
       m.rotation.set(this.pouring ? 0 : 0, -(r.avatar.heading ?? 0), this.pouring ? -1.1 : 0, 'YXZ');
       // The rag burns on a held Molotov; the lighter burns after a flick.
-      if (this.item === 'molotov') fx.spawnFlame(hp[0], hp[1] + 0.24, hp[2], 0.12, 0.08, time, 0.5);
-      if (this.item === 'lighter' && this.flame > 0) fx.spawnFlame(hp[0], hp[1] + 0.06, hp[2], 0.05, 0.04, time, 0.6);
+      if (this.item === 'molotov') burn.spawnFlame(hp[0], hp[1] + 0.24, hp[2], 0.12, 0.08, time, 0.5);
+      if (this.item === 'lighter' && this.flame > 0) burn.spawnFlame(hp[0], hp[1] + 0.06, hp[2], 0.05, 0.04, time, 0.6);
       if (this.pouring) {
         const sx = hp[0] + Math.sin(r.avatar.heading) * 0.22, sz = hp[2] - Math.cos(r.avatar.heading) * 0.22;
-        for (let i = 0; i < 2; i++) {
-          fx.water.spawn(sx, hp[1] - 0.05, sz, time - Math.random() * 0.016, Math.sin(r.avatar.heading) * 1.2 + (Math.random() - .5) * .2,
-            -0.4, -Math.cos(r.avatar.heading) * 1.2 + (Math.random() - .5) * .2, 0.45, 0.025, 0.02, Math.random(), 1);
-        }
+        burn.pour(sx, hp[1] - 0.05, sz, Math.sin(r.avatar.heading) * 1.2, -Math.cos(r.avatar.heading) * 1.2, time, this.indoors ? 0 : r.world.heightAt(sx, sz));
       }
       // The Molotov's arc while aiming.
       if (this.item === 'molotov' && this.aiming) {
@@ -328,8 +326,8 @@ export class FireKit {
       this._q.setFromEuler(this._e.set(p.t * 9 + p.spin, Math.atan2(p.vx, p.vz), 0));
       this._m.compose(this._p.set(p.x, p.y, p.z), this._q, this._s);
       fly.setMatrixAt(fly.count++, this._m);
-      fx.spawnFlame(p.x, p.y + 0.1, p.z, 0.22, 0.12, time, 0.8);
-      if (Math.random() < 0.3) fx.embers.spawn(p.x, p.y, p.z, time, (Math.random() - .5), 0.5, (Math.random() - .5), 0.8, 0.03, 0.015, Math.random(), 0);
+      burn.spawnFlame(p.x, p.y + 0.1, p.z, 0.22, 0.12, time, 0.8);
+      if (Math.random() < 0.3) burn.spawnEmber(p.x, p.y, p.z, time, 0.5, 1, 0.8);
     }
     fly.instanceMatrix.needsUpdate = true;
     if (this.hudDirty) { this.hudDirty = false; this.updateHud(); }

@@ -1,45 +1,22 @@
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
-import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { VEHICLES } from './vehicle.js';
-import { HEADLIGHT_GLSL } from './headlight-shader.js';
+import { PARTICLE_LIGHT_GLSL } from './particle-light.js';
 import { StreetSplashes, splashShader } from './street-splash.js';
+import { roadSpray } from './effect-recipes.js';
 
 const BUDGETS = {
-  low: { drops: 620, puffs: 48, sources: 2, range: 34, rate: 18 },
-  medium: { drops: 1150, puffs: 96, sources: 3, range: 44, rate: 23 },
-  high: { drops: 1920, puffs: 176, sources: 4, range: 54, rate: 28 },
+  low: { drops: 620, sources: 2, range: 40, rate: 13 },
+  medium: { drops: 1150, sources: 4, range: 70, rate: 19 },
+  high: { drops: 1920, sources: 6, range: 95, rate: 24 },
 };
 const DISPLAY_DENSITY = [1, 0.83, 0.62, 0.45];
 const FIELD_WIDTH = 40;
 const FIELD_HEIGHT = 20;
 const MAX_CARS_TO_CHECK = 64;
-const SPRAY_ATTRIBUTES = [['aOrigin', 3], ['aVelocity', 3], ['aPuff', 4]];
 const RAIN_COLOR = new THREE.Color('#d1e1e8');
-const SPRAY_COLOR = new THREE.Color('#c2d3d9');
 const clamp = THREE.MathUtils.clamp;
 const unit = value => Number.isFinite(value) ? clamp(value, 0, 1) : 0;
-
-const PARTICLE_LIGHT_GLSL = /* glsl */ `
-varying vec3 vExposure;
-#ifdef WEATHER_LIGHTING
-uniform float uNight;
-${STREET_LIGHT_GLSL}
-${HEADLIGHT_GLSL}
-vec3 particleLight(vec3 point) {
-  vec3 exposure = vec3(mix(1.0, 0.18, uNight));
-  if (uHeadlightCount > 0 || uStreetNight > 0.001) {
-    vec3 eye = cameraPosition - point;
-    vec3 viewer = eye * inversesqrt(max(0.001, dot(eye, eye)));
-    vec3 lamps = streetLightAt(point, vec3(0.0, 1.0, 0.0)) + headlightAt(point, viewer);
-    exposure += lamps * mix(0.16, 0.88, uNight);
-  }
-  return exposure;
-}
-#else
-vec3 particleLight(vec3 point) { return vec3(1.0); }
-#endif
-`;
 
 function quad(layers = 1) {
   const geometry = new THREE.InstancedBufferGeometry();
@@ -121,73 +98,13 @@ function rainBatch(capacity, random, lighting) {
   }, lighting);
 }
 
-function sprayBatch(capacity, range, lighting) {
-  const geometry = quad();
-  for (const [name, size] of SPRAY_ATTRIBUTES) {
-    geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size)
-      .setUsage(THREE.DynamicDrawUsage));
-  }
-  return batch(geometry, 'Tire spray', 30, {
-    uniforms: {
-      uTime: { value: 0 }, uRange: { value: range }, uColor: { value: SPRAY_COLOR.clone() },
-    },
-    vertexShader: /* glsl */ `
-      attribute vec3 aOrigin, aVelocity;
-      attribute vec4 aPuff;
-      uniform float uTime, uRange;
-      varying vec2 vCorner;
-      varying float vOpacity, vVariation;
-      ${PARTICLE_LIGHT_GLSL}
-      void main() {
-        vCorner = position.xy;
-        float age = uTime - aPuff.x;
-        float life = aPuff.y;
-        float phase = age / max(0.01, life);
-        vVariation = aPuff.z * 91.0;
-        vOpacity = 0.0;
-        if (age < 0.0 || age >= life) {
-          vExposure = vec3(0.0);
-          gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
-          return;
-        }
-        vec3 p = aOrigin + aVelocity * age;
-        p.y = aOrigin.y + max(-0.04, aVelocity.y * age - 3.9 * age * age);
-        vec4 center = viewMatrix * vec4(p, 1.0);
-        float distanceToEye = length(p - cameraPosition);
-        float distanceFade = smoothstep(0.8, 2.6, distanceToEye) * (1.0 - smoothstep(uRange * 0.65, uRange, distanceToEye));
-        vec2 travel = (viewMatrix * vec4(aVelocity.x, 0.0, aVelocity.z, 0.0)).xy;
-        float travelSize = length(travel);
-        vec2 along = travelSize > 0.05 ? travel / travelSize : vec2(0.0, -1.0);
-        vec2 across = vec2(along.y, -along.x);
-        float width = aPuff.z * 0.9 + age * 0.4;
-        float span = aPuff.z * 1.65 + age * 1.35;
-        center.xy += across * width * position.x + along * span * position.y;
-        vOpacity = distanceFade * aPuff.w * smoothstep(0.0, 0.065, age) * (1.0 - smoothstep(0.1, 1.0, phase));
-        vExposure = distanceFade > 0.0 ? particleLight(p) : vec3(0.0);
-        gl_Position = projectionMatrix * center;
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uColor;
-      varying vec2 vCorner;
-      varying float vOpacity, vVariation;
-      varying vec3 vExposure;
-      void main() {
-        float billow = dot(vCorner, vCorner) + 0.1 * sin(6.5 * vCorner.x + vVariation) * cos(7.0 * vCorner.y);
-        float body = 1.0 - smoothstep(0.1, 1.0, billow);
-        float alpha = vOpacity * body * body;
-        if (alpha < 0.004) discard;
-        gl_FragColor = vec4(uColor * vExposure, alpha);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  }, lighting);
-}
-
-/** A depth-tested rain field and a pooled wake from the nearest moving vehicles. */
+/** A depth-tested rain field, and the nearest moving cars' spray, which goes into the shared particles. */
 export class StreetWeatherEffects {
-  constructor(scene, tier, world = null, lighting = null) {
+  /** @param {() => import('./effect-particles.js').EffectParticles|null} particles */
+  constructor(scene, tier, world = null, lighting = null, particles = () => null) {
     this.scene = scene;
     this.world = world;
+    this.particles = particles;
     this.budget = BUDGETS[tier] ?? BUDGETS.medium;
     let seed = 0x563b4d91;
     this.random = () => {
@@ -195,7 +112,6 @@ export class StreetWeatherEffects {
       return seed / 0x100000000;
     };
     this.rain = rainBatch(this.budget.drops, this.random, lighting);
-    this.spray = sprayBatch(this.budget.puffs, this.budget.range, lighting);
     const impacts = batch(quad(4), 'Pavement rain impacts', 29,
       splashShader(PARTICLE_LIGHT_GLSL, this.rain.material.uniforms), lighting);
     this.splashes = new StreetSplashes(impacts, world, tier);
@@ -204,16 +120,7 @@ export class StreetWeatherEffects {
     this.distances = new Float64Array(this.budget.sources);
     this.previousTime = null;
     this.sprayCredit = 0;
-    this.clearSpray();
-    scene.add(this.spray, this.rain);
-  }
-
-  clearSpray() {
-    this.nextPuff = 0;
-    this.puffCount = 0;
-    this.sprayUntil = -Infinity;
-    this.spray.visible = false;
-    this.spray.geometry.instanceCount = 0;
+    scene.add(this.rain);
   }
 
   /** Intensities are 0–1, wind is m/s, and time is local simulation seconds. */
@@ -226,13 +133,11 @@ export class StreetWeatherEffects {
       this.rain.visible = false;
       this.rain.geometry.instanceCount = 0;
       this.splashes.clear();
-      this.clearSpray();
       this.sprayCredit = 0;
       return;
     }
     if (elapsed < 0 || elapsed > 0.3) {
       this.splashes.clear();
-      this.clearSpray();
       this.sprayCredit = 0;
     }
     const dt = clamp(elapsed, 0, 0.085);
@@ -245,10 +150,9 @@ export class StreetWeatherEffects {
     else this.splashes.update(camera, time, dt, unit(rain), dampness, density);
     if (reducedMotion || dampness <= 0.12) {
       this.sprayCredit = 0;
-      this.clearSpray();
       return;
     }
-    this.updateSpray(time, dt, eye, cars, vehicle, dampness, windEast, windSouth, density);
+    this.updateSpray(time, dt, eye, cars, vehicle, dampness, density);
   }
 
   updateRain(rain, dt, windX, windZ, density, reducedMotion) {
@@ -290,49 +194,34 @@ export class StreetWeatherEffects {
     this.sources[i] = car;
   }
 
-  updateSpray(time, dt, eye, cars, vehicle, wetness, windX, windZ, density) {
+  updateSpray(time, dt, eye, cars, vehicle, wetness, density) {
+    const P = this.particles();
+    if (!P) return;
     const rate = this.budget.rate * density;
     this.sprayCredit = Math.min(2 / rate, this.sprayCredit + dt);
     const pulses = Math.floor(this.sprayCredit * rate);
-    if (pulses > 0) {
-      this.sprayCredit -= pulses / rate;
-      this.sources.length = 0;
-      const limit = Math.max(1, Math.round(this.budget.sources * density));
-      this.selectCar(vehicle, eye, limit, true);
-      for (let i = 0; i < Math.min(cars?.length ?? 0, MAX_CARS_TO_CHECK); i++) {
-        if (cars[i] !== vehicle) this.selectCar(cars[i], eye, limit, false);
-      }
-      const first = this.nextPuff;
-      for (let pulse = 0; pulse < pulses; pulse++) {
-        const age = this.sprayCredit + (pulses - pulse - 1) / rate;
-        for (const car of this.sources) this.emitSpray(car, time, age, wetness, windX, windZ);
-      }
-      if (this.nextPuff !== first) {
-        const geometry = this.spray.geometry;
-        for (const [name] of SPRAY_ATTRIBUTES) geometry.getAttribute(name).needsUpdate = true;
-        geometry.instanceCount = this.puffCount;
-      }
+    if (!pulses) return;
+    this.sprayCredit -= pulses / rate;
+    this.sources.length = 0;
+    const limit = Math.max(1, Math.round(this.budget.sources * density));
+    this.selectCar(vehicle, eye, limit, true);
+    for (let i = 0; i < Math.min(cars?.length ?? 0, MAX_CARS_TO_CHECK); i++) {
+      if (cars[i] !== vehicle) this.selectCar(cars[i], eye, limit, false);
     }
-    if (time >= this.sprayUntil) {
-      if (this.puffCount) this.clearSpray();
-      return;
+    for (let pulse = 0; pulse < pulses; pulse++) {
+      const age = this.sprayCredit + (pulses - pulse - 1) / rate;
+      for (const car of this.sources) this.emitSpray(P, car, time, age, wetness);
     }
-    const u = this.spray.material.uniforms;
-    u.uTime.value = time;
-    if (this.scene.fog?.color) u.uColor.value.copy(SPRAY_COLOR).lerp(this.scene.fog.color, 0.27);
-    this.spray.visible = this.puffCount > 0;
   }
 
-  emitSpray(car, time, age, wetness, windX, windZ) {
+  emitSpray(P, car, time, age, wetness) {
     const spec = VEHICLES[car.kind] ?? VEHICLES.car;
     const speed = Math.abs(car.speed);
     const drive = Math.sign(car.speed);
     const sin = Math.sin(car.heading), cos = Math.cos(car.heading);
     const axle = -drive * (spec.wheelbase * 0.5 + 0.12);
     const track = (car.width ?? spec.width) * 0.41;
-    const alpha = clamp((speed - 2) / 13, 0.07, 1) * unit((wetness - 0.12) / 0.65) * 0.28;
-    const geometry = this.spray.geometry;
-    const origin = geometry.getAttribute('aOrigin'), velocity = geometry.getAttribute('aVelocity'), puff = geometry.getAttribute('aPuff');
+    const wet = unit((wetness - 0.12) / 0.65);
     const random = this.random;
     for (let side = -1; side <= 1; side += 2) {
       const trailAge = age + random() * 0.023;
@@ -343,23 +232,12 @@ export class StreetWeatherEffects {
       if (surface !== undefined && surface !== SURFACE.ROAD && surface !== SURFACE.PATH) continue;
       const ground = this.world?.heightAt?.(x, z, car.y) ?? car.y;
       if (!Number.isFinite(ground)) continue;
-      const drift = side * (0.38 + random() * 0.76) - (car.lat ?? 0) * 0.14;
-      const wake = -drive * (0.76 + speed * 0.105 + random() * 0.6);
-      const i = this.nextPuff;
-      origin.setXYZ(i, x, ground + 0.07, z);
-      velocity.setXYZ(i, sin * wake + cos * drift + windX * 0.19, 0.7 + speed * 0.044 + random() * 0.52,
-        -cos * wake + sin * drift + windZ * 0.19);
-      const born = time - trailAge;
-      const life = 0.36 + random() * 0.44;
-      puff.setXYZW(i, born, life, 0.115 + random() * 0.11, alpha * (0.7 + random() * 0.3));
-      this.nextPuff = (i + 1) % this.budget.puffs;
-      this.puffCount = Math.min(this.puffCount + 1, this.budget.puffs);
-      this.sprayUntil = Math.max(this.sprayUntil, born + life);
+      roadSpray(P, random, x, ground, z, sin * drive, cos * drive, side, speed, wet, time - trailAge);
     }
   }
 
   dispose() {
-    for (const mesh of [this.splashes.mesh, this.rain, this.spray]) {
+    for (const mesh of [this.splashes.mesh, this.rain]) {
       mesh.removeFromParent();
       mesh.geometry.dispose();
       mesh.material.dispose();

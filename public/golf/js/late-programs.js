@@ -3,11 +3,11 @@
 // so three.js keeps their shader programs. Without them the real thing is missing from its first frames, or they wait.
 import * as THREE from 'three';
 import { buildSigns } from './houses.js';
-import { FlightFx } from './airport-ground-flightfx.js';
 import { Trail } from './airport-air-view.js';
 import { jumperModel } from './parachute.js';
 import { PoliceView } from './police-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
+import { weatherParticles } from './seasonal-weather.js';
 
 const { DoubleSide, AdditiveBlending } = THREE;
 const PICTURE = {}; // stands for a texture of its own (standIn)
@@ -33,9 +33,6 @@ const ONCE_IT_HAPPENS = [
   ['MeshBasicMaterial', { toneMapped: false }], ['MeshStandardMaterial', { map: PICTURE, transparent: true, alphaTest: .25 }],
   ['MeshStandardMaterial', { side: DoubleSide }, { painted: true }], ['MeshBasicMaterial', { map: PICTURE, toneMapped: false }],
   ['MeshBasicMaterial', { map: PICTURE, transparent: true, blending: AdditiveBlending, toneMapped: false }],
-  // car-theft-view.js: the window's glass, sparks and mist
-  ['MeshBasicMaterial', { transparent: true, side: DoubleSide }, { many: true }], ['MeshBasicMaterial', { transparent: true }, { many: true }],
-  ['MeshBasicMaterial', { transparent: true, side: DoubleSide, forceSinglePass: true, blending: AdditiveBlending, toneMapped: false }, { many: true }],
 ];
 
 function standIn(shape, type, options, { many = false, painted = false, as = 'Mesh' } = {}) {
@@ -64,11 +61,11 @@ export function latePrograms(world, tier, lighting) {
   // Nothing but corners: the wires of a pole that was knocked over (destruct-fixtures.js).
   add('downed wires', new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', shape.attributes.position), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
   for (const [i, [type, options, more]] of ONCE_IT_HAPPENS.entries()) add('late ' + i, standIn(shape, type, options, more));
-  // The real ones for the rest: rain, its splashes and the wheels' spray (roam.js makes them when it first rains), and
+  // The real ones for the rest: rain and its splashes (roam.js makes them when it first rains), and
   // the police cars' light bars, door markings, flares and searchlight (police-chase.js, once the game is on).
   new StreetWeatherEffects(group, tier, world, lighting);
+  for (const funnel of [false, true]) weatherParticles({ tier: 'low', scene: group, view: { textures: { weatherUniforms: lighting } }, world, cam: { yaw: 0 }, focusXZ: () => [0, 0] }, funnel); // the sky menu's snow and tornado
   new PoliceView({ scene: group });
   add('parachutist', jumperModel()); // a bail-out must not wait
-  new FlightFx(group); // dust, spray and smoke around a flown aircraft (river-air.js makes them as the player boards)
   return group;
 }

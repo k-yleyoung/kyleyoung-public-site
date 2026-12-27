@@ -80,6 +80,8 @@ import { finish } from './stream-work.js';
 import { automaticHeadlights, blendStreetWeather, streetWeatherAt, townWeatherAt, DAY_CYCLE } from './street-weather.js';
 import { createFray, disposeInterior, interiorRemote, interiorSteps, loadRooms, roomsReady } from './rooms.js';
 import { CrashEffects } from './crash-effects.js';
+import { WheelDust } from './wheel-dust.js';
+import { WaterFx } from './water-fx.js';
 import { HitEffects } from './hit-effects.js';
 import { Arrival } from './arrival.js';
 import { CombatFx } from './combat-fx.js';
@@ -1142,10 +1144,13 @@ export class Roam {
       return water && water.level > height ? null : height;
     }, { host: this });
     this.systems.peds.hurtOf = (q) => this.hitEffects.hurtOf(q); // wounded pedestrians limp (peds.js)
-    this.crashEffects = new CrashEffects(g, surfaceHeight);
+    this.crashEffects = new CrashEffects(() => this.combatFx.outdoors, surfaceHeight);
     Object.assign(this.vviews, { groundAt: surfaceHeight, wallAt: (x, z) => !!this.world.buildingAt(x, z) }); // wheels that come off
     // Muzzle flash, smoke, tracers, casings, bullet impacts, recoil and gun sounds (combat-fx.js).
-    this.combatFx = new CombatFx(g, { world: this.world, floorAt: surfaceHeight, sound: () => this.game?.sound });
+    this.combatFx = new CombatFx(g, { world: this.world, floorAt: surfaceHeight, sound: () => this.game?.sound, tier: this.tier, lamps: this.view?.textures?.weatherUniforms });
+    this.vviews.effects = () => this.combatFx.outdoors; // what cars smoke and strike goes into the same particles
+    this.vviews.dust = this.tireTrails.dust = new WheelDust(this.world, this.vviews.effects);
+    this.waterFx = new WaterFx(this);
     this.scene.add(g);
     this.combatGroup = g;
   }
@@ -1535,11 +1540,26 @@ export class Roam {
     }
   }
 
+  /** Sky light, wind and fog on smoke and dust (effect-particles.js surroundings). */
+  effectLight() {
+    const w = this.visibleWeather, around = this.effectAround ??= {};
+    around.night = w?.night ?? 0; around.windX = w?.windX ?? 0; around.windZ = w?.windZ ?? 0; around.cloud = w?.cloud ?? 0;
+    around.sky = this.view?.textures?.weatherUniforms; around.fog = this.scene?.fog; around.camera = this.camera; around.height = this.drawnHeight;
+    return around;
+  }
+
+  /** The shared particles in a frame that is not the town's own: out on the water or in the air. */
+  awayEffects(scene) {
+    const P = this.combatFx.outdoors;
+    if (P.mesh.parent !== scene) scene.add(P.mesh);
+    P.surroundings(this.effectLight());
+    P.update(this.time, this.camera);
+  }
+
   /** Crates, tracers and muzzle flashes. */
   renderCombat() {
     this.arms?.frame(); // grenades, gas, the armour bar, the scope
     this.hitEffects.draw(this.time);
-    this.crashEffects.draw(this.time);
     const inside = this.player.mode === 'interior';
     this.combatGroup.visible = !inside;
     if (inside) return;
@@ -1552,6 +1572,8 @@ export class Roam {
       m.userData.crate.position.y = 0.75 + Math.sin(this.time * 2 + k) * 0.1;
       m.userData.crate.rotation.y = this.time * 1.1 + k;
     });
+    this.waterFx.update();
+    if (this.combatFx.outdoors.mesh.parent !== this.combatGroup) this.combatGroup.add(this.combatFx.outdoors.mesh); // back from awayEffects
     gunplay.frameGunfire(this);
     this.chase?.render();
   }
@@ -3002,7 +3024,7 @@ export class Roam {
     this.view.setWeather?.(weather, mode === 'golf', this.camera.position);
     this.cockpit.setCloud(weather.cloud, weather.night);
     if (!this.weatherEffects && (weather.rain > 0.02 || weather.wetness > 0.1)) {
-      this.weatherEffects = new StreetWeatherEffects(this.scene, this.tier, this.world, this.view.textures?.weatherUniforms);
+      this.weatherEffects = new StreetWeatherEffects(this.scene, this.tier, this.world, this.view.textures?.weatherUniforms, this.vviews.effects);
     }
     if (!this.weatherEffects) return;
     Object.assign(this.weatherFrame, weather);
@@ -3106,6 +3128,7 @@ export class Roam {
       inside.visitors?.draw(ip, a, contact, live ? dt : 0, this.reducedMotion?.matches);
       (inside.fray ??= createFray(this, inside)).frame(dt, live); // indoor gunfights and reactions (interior-fray.js)
       ip.end();
+      this.waterFx.update();
       gunplay.frameGunfire(this, inside);
       if (this.interiorWarmup?.show(inside.group) === false) return; // its programs are linking: the street stays on screen meanwhile
       if (this.interiorWarmup?.door) this.interiorWarmup.opening(); // the lift's next floor
@@ -3206,6 +3229,7 @@ export class Roam {
     // Vehicles.
     const vv = this.vviews;
     const tower = this.local?.extras?.tower;
+    vv.dust?.weather(this.time, this.systems.weather.wetness, this.roadSnow);
     vv.begin(this.camera.position, this.camera.quaternion, tower?.open ? tower.previewId : v?.id, inView);
     this.parkedFleet?.update(fx, fz);
     this.parkedFleet?.show(inView);

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { PARKED_TRIMS, VEHICLES } from '../../public/golf/js/vehicle.js';
 import { VEHICLE_BURNT, VEHICLE_FIRE, VEHICLE_LAMP, VEHICLE_TRIM } from '../../public/golf/js/vehicle-paint.js';
 import { VehicleViews, vehicleGeometry, wheelGeometry } from '../../public/golf/js/vehicles-view.js';
+import { EffectParticles, FX } from '../../public/golf/js/effect-particles.js';
 
 test('nearby traffic steers into its actual arc, holds at rest and unwinds on the straight', t => {
   const views = new VehicleViews(VEHICLES, { max: 4 });
@@ -213,7 +214,8 @@ test('crash and fire damage reach the paint shader and the lamp halos', () => {
 });
 
 test('turbo boost emits rear exhaust sparks and puffs without colliding with engine damage', () => {
-  const views = new VehicleViews(VEHICLES, { max: 4 });
+  const views = new VehicleViews(VEHICLES, { max: 4 }), P = new EffectParticles(256);
+  views.effects = () => P;
   const origin = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, wheelSpin: 0, speed: 24, boosting: true };
   views.begin(0.1);
   views.end(0.1);
@@ -223,8 +225,73 @@ test('turbo boost emits rear exhaust sparks and puffs without colliding with eng
   assert.equal(views.emitCount, 1);
   assert.ok(views.sparkEmit[2] > 1.5 && views.sparkEmit[4] > 10, 'sparks trail behind tailpipe');
   views.end(0.2);
-  assert.ok(views.sparks.visible && views.smoke.visible);
+  assert.ok(P.alive(0.2, FX.SPARK) > 0 && P.alive(0.2, FX.PUFF) > 0);
   views.dispose();
+  P.dispose();
+});
+
+test('a fallen motorcycle strikes sparks where it slides, beside a car that does too', () => {
+  const views = new VehicleViews(VEHICLES, { max: 4 }), P = new EffectParticles(256);
+  views.effects = () => P;
+  const slide = (id, x, more) => views.add({ id, x, y: 5, z: 0, heading: 0, pitch: 0, roll: 0, speed: 14, ...more });
+  for (let f = 1; f <= 12; f++) {
+    views.begin({ x: 0, y: 7, z: 9 });
+    slide('car', -4, { kind: 'car', boosting: true });
+    slide('bike', 4, { kind: 'cruiser', fallen: 1 });
+    views.end(f / 60);
+  }
+  const at = [];
+  for (let i = P.sharpStart; i < P.nextSharp; i++) if (P.store[i * 24 + 16] === FX.SPARK) at.push([P.store[i * 24], P.store[i * 24 + 1], P.store[i * 24 + 18]]);
+  const bike = at.filter(([x]) => x > 2);
+  assert.ok(bike.length > 4 && bike.length < at.length, `${bike.length} of ${at.length}`);
+  assert.ok(at.every(([x, y, floor]) => Math.abs(Math.abs(x) - 4) < 1.2 && y > 4.9 && y < 6 && Math.abs(floor - 5) < 0.1), JSON.stringify(at.slice(0, 3)));
+  views.dispose();
+  P.dispose();
+});
+
+test('a hurt engine steams, then smokes; a wreck smoulders; a burning car leaves its smoke to the fire', () => {
+  const smoke = (state, seconds = 4) => {
+    const views = new VehicleViews(VEHICLES, { max: 4 }), P = new EffectParticles(512);
+    views.effects = () => P;
+    for (let f = 0; f <= seconds * 30; f++) {
+      views.begin({ x: 0, y: 2, z: 20 });
+      views.add({ id: 'a', kind: 'car', x: 0, y: 0, z: 0, heading: 0, speed: 0, maxHealth: 100, health: 100, ...state });
+      views.end(f / 30);
+    }
+    let shade = 0;
+    for (let i = 0; i < P.nextSoft; i++) shade += P.store[i * 24 + 12] / P.nextSoft;
+    const out = { puffs: P.nextSoft, shade };
+    views.dispose();
+    P.dispose();
+    return out;
+  };
+  assert.equal(smoke({}).puffs, 0);
+  const steam = smoke({ health: 32 }), black = smoke({ health: 3 }), wreck = smoke({ health: 0, wrecked: true });
+  assert.ok(steam.puffs > 4 && steam.shade > 0.4, `steam ${steam.shade}`);
+  assert.ok(black.puffs > steam.puffs && black.shade < 0.2, `oil smoke ${black.shade}`);
+  assert.ok(wreck.puffs > 4 && wreck.shade < 0.1);
+  assert.equal(smoke({ health: 0, wrecked: true, burning: true }).puffs, 0);
+});
+
+test('an idling car breathes white in the snow, not in summer, empty, wrecked or at speed', () => {
+  const breath = (state = {}, snow = 0.6) => {
+    const views = new VehicleViews(VEHICLES, { max: 4 }), P = new EffectParticles('high');
+    views.effects = () => P;
+    views.dust = { snow, drive() {}, wash() {} };
+    for (let f = 0; f <= 60; f++) {
+      views.begin({ x: 0, y: 2, z: 20 });
+      views.add({ id: 'a', kind: 'car', x: 0, y: 0, z: 0, heading: 0, speed: 0, maxHealth: 100, health: 100, occupied: true, ...state });
+      views.end(f / 30);
+    }
+    const out = { puffs: P.nextSoft, z: P.store[2] };
+    views.dispose();
+    P.dispose();
+    return out;
+  };
+  const idle = breath();
+  assert.ok(idle.puffs > 6 && idle.puffs < 24, `${idle.puffs}`);
+  assert.ok(idle.z > 1.5, 'behind the car');
+  for (const still of [breath({}, 0), breath({ occupied: false }), breath({ health: 0, wrecked: true, burning: true }), breath({ speed: 15 }), breath({ z: -80 })]) assert.equal(still.puffs, 0);
 });
 
 test('an indoor view builds no distant bodies, and still paints every kind of vehicle', t => {

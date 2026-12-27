@@ -14,10 +14,10 @@ import { DestructionEffects } from './destruct-effects.js';
 import { edgeFrames, nearestEdge } from './destruct-collide.js';
 import { FixtureView } from './destruct-fixtures.js';
 import { inSight } from './despawn-sight.js';
+import { knockedDust } from './effect-recipes.js';
 import { hypot, hypot3 } from './object-shape.js';
 
 const BRICK_WALLS = new Set([MAT.BRICK, MAT.VARIEGATED_BRICK, MAT.BLENDED_BRICK]);
-const DUST_MAX = 120;
 const RUBBLE_PER_BUILDING = 520;
 const PILE_CELL = 0.5;
 const RESTORE_FAR = 600; // m: damage further than this from the player, out of view, is put back (restoreFar)
@@ -71,7 +71,6 @@ export class DestructionView {
     this.debris.frustumCulled = false;
     this.debris.name = 'building debris';
     this.group.add(this.debris);
-    this.initDust();
     this.effects = new DestructionEffects(this, { low });
     this.m4 = new THREE.Matrix4();
     this.v3 = new THREE.Vector3();
@@ -780,72 +779,10 @@ export class DestructionView {
 
   // ---------- dust ----------
 
-  initDust() {
-    // Camera-facing quads with a soft, lumpy round alpha (made here, no canvas), so a puff has no hard rim.
-    const N = 64, data = new Uint8Array(N * N * 4);
-    for (let j = 0; j < N; j++) {
-      for (let i = 0; i < N; i++) {
-        const u = (i + 0.5) / N * 2 - 1, v = (j + 0.5) / N * 2 - 1, a = Math.atan2(v, u);
-        const d = hypot(u, v) / (0.82 + 0.1 * Math.sin(a * 3 + 1) + 0.06 * Math.sin(a * 7));
-        const k = (j * N + i) * 4, alpha = Math.max(0, 1 - d) ** 1.6;
-        data[k] = data[k + 1] = data[k + 2] = data[k + 3] = Math.round(255 * alpha); // alphaMap reads green
-      }
-    }
-    const tex = new THREE.DataTexture(data, N, N);
-    tex.needsUpdate = true;
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.7, alphaMap: tex,
-      depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
-    // Normals up: a camera-facing puff is lit like the top of a cloud, not darker when the sun is behind it.
-    const quad = new THREE.PlaneGeometry(2, 2);
-    const up = quad.attributes.normal;
-    for (let i = 0; i < up.count; i++) up.setXYZ(i, 0, 1, 0);
-    this.dustMesh = new THREE.InstancedMesh(quad, mat, DUST_MAX);
-    this.dustMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(DUST_MAX * 3), 3);
-    this.dustMesh.count = 0;
-    this.dustMesh.frustumCulled = false;
-    this.dustMesh.name = 'destruction dust';
-    this.group.add(this.dustMesh);
-    this.puffs = Array.from({ length: DUST_MAX }, () => ({ life: 0 }));
-    this.puffAt = 0;
-  }
-
   /** A cloud of dust: size ~metres, amount ~1 per section, colour (linear rgb; DUST.*). */
   dust(x, y, z, size = 1, amount = 1, color = DUST.wall, life = 1) {
-    const n = Math.round(clamp(6 * amount * size, 3, 26));
-    for (let k = 0; k < n; k++) {
-      const p = this.puffs[this.puffAt++ % DUST_MAX];
-      const a = Math.random() * Math.PI * 2, s = (0.4 + Math.random() * 1.4) * size;
-      Object.assign(p, { x: x + Math.cos(a) * s * 0.6, y: y + (Math.random() - 0.3) * size, z: z + Math.sin(a) * s * 0.6,
-        vx: Math.cos(a) * s * 0.9, vy: 0.3 + Math.random() * 0.8, vz: Math.sin(a) * s * 0.9,
-        r: (0.3 + Math.random() * 0.5) * Math.sqrt(size), grow: (0.35 + Math.random() * 0.6 * size) * Math.min(1, size * 2), life: (2 + Math.random() * 3) * life, age: 0, color,
-        gy: this.world.heightAt(x, z) });
-    }
-  }
-
-  stepDust(dt) {
-    let n = 0;
-    const cam = this.roam.camera;
-    for (const p of this.puffs) {
-      if (!(p.life > 0)) continue;
-      p.age += dt;
-      if (p.age >= p.life) { p.life = 0; continue; }
-      const drag = Math.exp(-1.6 * dt);
-      p.vx *= drag; p.vz *= drag; p.vy = p.vy * drag + 0.05 * dt;
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      const t = p.age / p.life;
-      const s = Math.min(p.r + p.grow * p.age, 2.4) * (t < 0.1 ? t / 0.1 : 1) * (1 - Math.max(0, t - 0.6) / 0.4 * 0.85);
-      // Kept clear of the ground it rolls over (a quad cut by the terrain shows a hard edge).
-      if (p.y < p.gy + s * 0.6) p.y = p.gy + s * 0.6;
-      if (cam) this.q4.copy(cam.quaternion);
-      this.s3.set(s, s * 0.85, s);
-      this.v3.set(p.x, p.y, p.z);
-      this.m4.compose(this.v3, this.q4, this.s3);
-      const c = p.color ?? DUST.wall, shade = 0.92 + 0.08 * Math.sin(p.r * 40);
-      this.dustMesh.setColorAt(n, this.c3.setRGB(c[0] * shade, c[1] * shade, c[2] * shade));
-      this.dustMesh.setMatrixAt(n++, this.m4);
-    }
-    this.dustMesh.count = n;
-    if (n) { this.dustMesh.instanceMatrix.needsUpdate = true; this.dustMesh.instanceColor.needsUpdate = true; }
+    const P = this.roam.combatFx?.outdoors;
+    if (P) knockedDust(P, Math.random, x, y, z, this.world.heightAt(x, z), this.roam.time, size, amount, color, life);
   }
 
   sound(point, strength, material) {
@@ -1111,7 +1048,6 @@ export class DestructionView {
     this.draw();
     this.fixtures.update(dt, this.time);
     this.effects?.update(dt);
-    this.stepDust(dt);
     this.rubbleDrag(dt);
     this.rebuild();
     this.prepareNearby();
