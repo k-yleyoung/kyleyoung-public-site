@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { GeoBuffer, buildSigns } from '../../public/golf/js/houses.js';
 import { buildStreetItems, planStreets, streetStopSigns } from '../../public/golf/js/streetkit.js';
+import { PHOTO_NAME_POSTS } from '../../public/golf/js/street-photo-rows.js';
 import { loadWorld } from '../../public/golf/js/world.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { streetEdge } from '../../public/golf/js/drive-direction.js';
@@ -30,10 +31,13 @@ test('named crossings, curbside mounts and mailboxes clear surveyed paving and t
   assert.ok(posts.every(p => Math.hypot(p.x - 662.22, p.z - 2068.42) > 10), 'retain the Wise and Martin survey');
   const mail = items.filter(item => item.type === 'mailbox');
   assert.ok(mail.length > 650);
+  const photographed = new Set(PHOTO_NAME_POSTS.map(([x, z]) => `${x},${z}`));
   for (const { x, z, blades } of [...posts, ...mail]) {
     // This world ends before the far farm roads whose boxes 5514, 5757 and 5758 show; street-photo-fixtures checks those.
     if (world.streetSurfaceAt(x, z) === SURFACE.OB && x > 4500) continue;
-    assert.equal(world.streetSurfaceAt(x, z), SURFACE.ROUGH);
+    // A post read off a street photo stands where the photo has it, on a paved corner too, never in the road.
+    if (photographed.has(`${x},${z}`)) assert.notEqual(world.streetSurfaceAt(x, z), SURFACE.ROAD);
+    else assert.equal(world.streetSurfaceAt(x, z), SURFACE.ROUGH);
     assert.equal(world.buildingAt(x, z), null);
     assert.equal(world.treesNear(x, z, blades ? 1.25 : .55).length, 0);
   }

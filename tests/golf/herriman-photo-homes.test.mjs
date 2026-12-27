@@ -28,7 +28,8 @@ test('three Herriman cottage shells have separate collision with open paths betw
     assert.ok(features(id,'porch')[0].surveyedSupports);
     assert.equal(env.blocked(x,1980.16,.22),false);
   }
-  for (const x of [575.67,584.04]) for (let z=1969;z<1984;z+=.2) {
+  // As far as the front of the porches: the transformer of photo 5722 stands before the second gap, from z 1982.9.
+  for (const x of [575.67,584.04]) for (let z=1969;z<1982.4;z+=.2) {
     assert.ok(!world.buildingAt(x,z),[x,z].join());
     assert.equal(env.blocked(x,z,.35),false,[x,z].join());
   }

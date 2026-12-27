@@ -121,6 +121,43 @@ test('hand-laid paving wins over a traced lot, and is never laid twice', () => {
   assert.equal(clear(town({ rows: [hand] }), [], [drive([[30, 9], [30, 22]])]).specs[0], null);
 });
 
+test('a lot and a sidewalk end at a kerb-side bay and at the shoulder of a street, a drive runs across them', () => {
+  const w = town();
+  w.course.parkingBays = [{ pts: [[5, 2.2], [25, 2.2]], width: 2.4 }];
+  w.course.sidePaving = [{ pts: [[28, 1.5], [38, 1.5]], halves: [.5, 2] }]; // widens from 1 m to 4 m
+  const side = { poly: square(4, 2.6, 40, 1.35), material: 'concrete', traction: 'path', source: 'paving-survey' };
+  const { rows: [row, path], specs: [across] } = clear(w, [lot(), side], [drive([[15, -.4], [15, 12]])]);
+  for (const [x, z] of [[6, 1.2], [15, 2.2], [24.8, 3.3], [28.5, 1.4], [37, 3]]) assert.ok(!on(x, z, row), `lot at ${x},${z}`);
+  for (const [x, z] of [[2, 2.2], [15, 3.7], [26.5, 2], [28.5, 2.6], [39, 3]]) assert.ok(on(x, z, row), `no lot at ${x},${z}`);
+  assert.ok(!on(15, 3, path) && on(26.5, 3, path) && on(42, 3, path));
+  assert.ok(across.path[0][1] < 0 && across.path.at(-1)[1] > 11.9);
+});
+
+test('paving ends at a garden wall and at a fence a photo shows, and nothing else changes', () => {
+  const yard = features => [{ poly: square(60, 60, 5), kind: 'house', fit: { features } }];
+  const wall = { kind: 'site-wall', poly: [[10, 5], [14, 5], [14, 5.24], [10, 5.24]], height: .6 };
+  const fence = { kind: 'board-fence', path: [[20, 10], [20, 16]], height: 1.2, photo: 5026 };
+  const { rows: [row], specs } = clear(town({ buildings: yard([wall, fence]) }), [lot()], [walk([[45, 0], [45, 12]])]);
+  assert.ok(!on(12, 5.12, row) && !on(20, 13, row));
+  assert.ok(on(12, 4.8, row) && on(12, 5.5, row) && on(19.6, 13, row) && on(20.4, 13, row) && on(9.7, 5.12, row));
+  assert.deepEqual(specs[0].path, [[45, 0], [45, 12]]);
+  const pad = { kind: 'street-yard', variant: 'transformer', c: [30, 20], heading: 0, size: [1.2, 1, 1], photo: 5862 };
+  const { rows: [round] } = clear(town({ buildings: yard([pad]) }), [lot()]);
+  assert.ok(!on(30, 20, round) && !on(30.55, 20.4, round) && on(31, 20, round) && on(30, 20.8, round), 'ground stays open under a pad transformer');
+  const { rows: [touched] } = clear(town({ buildings: yard([{ ...pad, c: [40.58, 20] }]) }), [lot()]);
+  assert.ok(!on(39.99, 20, touched), 'and where only its edge reaches on to the paving');
+  const garden = { kind: 'house', id: 5, poly: square(80, 40, 4), fit: { gardenBeds: [{ cover: 'stone', poly: square(10, 10, 3), photo: 4673 }] } };
+  const { rows: [bedded] } = clear(town({ buildings: [garden] }), [lot()]);
+  assert.ok(!on(11.5, 11.5, bedded) && on(14, 11.5, bedded), 'a photographed garden bed stays a bed');
+  const kept = lot();
+  assert.equal(clear(town({ buildings: yard([{ ...fence, lot: true }]) }), [kept]).rows[0], kept, "a yard's own fence stands on its paving");
+  // a walk ends before the wall across it; a drive the aerial shows passes beside the wall's end
+  const across = { kind: 'site-wall', poly: [[40, 8], [45.4, 8], [45.4, 8.24], [40, 8.24]], height: .6 };
+  const cut = clear(town({ buildings: yard([across]) }), [], [walk([[45, 0], [45, 12]]), drive([[46.5, -.4], [46.5, 12]])]).specs;
+  assert.ok(cut[0] === null || cut[0].path.at(-1)[1] < 8);
+  assert.ok(cut[1].path.at(-1)[1] > 11 && cut[1].path[0][0] - cut[1].widths[0] / 2 > 45.4);
+});
+
 test('a drive reaches its road, stops short of walls and narrows past a trunk', () => {
   const at = (w, strip) => clear(w, [], [strip]).specs[0];
   // Two metres of verge between the traced mouth and the road.

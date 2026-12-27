@@ -2,6 +2,7 @@
 // map while the much larger city module graph is still in flight.
 import { inflate, mapUnpacker } from './map-unpack.js';
 import { PHONE, phonePicture, unpackHills } from './phone-map.js';
+import { steadyFetch } from './steady-load.js';
 
 export const AIRPORT = 'airport/area.json';
 export const DOWNTOWN = 'downtown/area.json';
@@ -24,7 +25,7 @@ export class WorldLoadError extends Error {
 async function fetchFile(baseUrl, file, fetchImpl) {
   let response;
   try {
-    response = await fetchImpl(baseUrl + file);
+    response = await steadyFetch(baseUrl + file, fetchImpl);
   } catch (err) {
     throw new WorldLoadError(file, err);
   }
@@ -133,7 +134,7 @@ export async function readMapFiles(baseUrl, onProgress, fetchImpl = globalThis.f
   });
   const loadArea = async (manifest) => {
     try {
-      const response = await fetchImpl(baseUrl + manifest);
+      const response = await steadyFetch(baseUrl + manifest, fetchImpl);
       if (response.status === 404) {
         total -= areaFiles;
         return tick(null);

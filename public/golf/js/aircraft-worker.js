@@ -2,6 +2,7 @@
 import { build } from './aircraft-designs.js';
 import { COCKPIT, buildCockpit } from './aircraft-cockpit.js';
 
+self.postMessage(null); // here
 self.onmessage = ({ data: { id, level } }) => {
   let done;
   const steps = level === COCKPIT ? buildCockpit(id) : build(id, level);

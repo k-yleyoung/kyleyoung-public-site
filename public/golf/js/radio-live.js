@@ -5,6 +5,8 @@ const LAP = 0.02; // seconds two pieces share: one fades out while the next fade
 const AHEAD = 5; // seconds kept ready
 const VOLUME = 0.75; // with the desk's own level as loud as the recorded programs at 0.3
 
+const AGAIN = 30000; // ms before a worker that failed is asked for once more
+
 /** Plays a live station: a worker makes the music piece by piece, and each piece is laid exactly after the last. */
 export class LiveRadio {
   /** @param {{ctx: AudioContext|null, own: AudioNode, noise?: Function}} sound where it plays: `own` is the way out */
@@ -44,7 +46,13 @@ export class LiveRadio {
     if (!this.worker) {
       try { this.worker = this.makeWorker(); } catch { this.failed = true; return; }
       this.worker.onmessage = ({ data }) => this.#lay(data);
-      this.worker.onerror = (event) => { event.preventDefault?.(); this.failed = true; this.stop(); };
+      this.worker.onerror = (event) => {
+        event.preventDefault?.();
+        this.failed = true;
+        this.stop();
+        this.worker = null;
+        setTimeout(() => { this.failed = false; }, AGAIN).unref?.(); // it may only have been a lost request (unref: Node)
+      };
     }
     const small = globalThis.navigator?.deviceMemory <= 4 || globalThis.matchMedia?.('(pointer: coarse)')?.matches;
     this.rate = small ? 24000 : 32000;
