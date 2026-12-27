@@ -67,12 +67,12 @@ test('poles, signs, hydrants and boxes stand on open verge, clear of road, walk,
   }
 });
 
-test('the lines hang together: spans of 6 to 62 m, and nearly every pole carries one', () => {
+test('the lines hang together: spans of 6 to 62 m, on a country line up to its reach, and nearly every pole carries one', () => {
   const held = new Set(items.filter(i => i.type === 'pole' && i.prev).map(i => i.prev));
   const drawn = items.filter(i => i.type === 'pole' || i.type === 'steel-pole');
   for (const p of poles) if (p.prev) {
     const span = Math.hypot(p.x - p.prev.x, p.z - p.prev.z);
-    assert.ok(span >= 6 && span <= 62, `${where(p)} ${span}`);
+    assert.ok(span >= 6 && span <= (p.maxSpan ?? 62), `${where(p)} ${span}`);
     assert.ok(held.has(p.prev) && drawn.some(o => Math.hypot(o.x - p.prev.x, o.z - p.prev.z) < .7), `${where(p)} hangs on a pole that is there`);
   }
   assert.ok(poles.filter(p => !p.prev && !held.has(p)).length <= poles.length * .06);
@@ -105,7 +105,8 @@ test('fences and walls stop a car or a person, and leave walks and drives open',
     for (let t = 0; t <= 1; t += .125) {
       const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
       // `lot`: round a paved yard the fence stands on its paving, well back from every road, so off walks and mouths of drives.
-      if (lot) for (const [dx, dz] of [[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]]) assert.notEqual(world.streetSurfaceAt(x + dx, z + dz), SURFACE.ROAD, `${photo} ${x},${z} at the road`);
+      if (lot === 'lot') for (const [dx, dz] of [[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]]) assert.notEqual(world.streetSurfaceAt(x + dx, z + dz), SURFACE.ROAD, `${photo} ${x},${z} at the road`);
+      else if (lot === 'edge') for (const d of [-.35, 0, .35]) assert.notEqual(world.streetSurfaceAt(x + d, z), SURFACE.ROAD, `${photo} ${x},${z} in the road`);
       else assert.ok(![SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(x, z)), `${photo} ${x},${z}`);
       assert.ok(!world.buildingAt(x, z), `${photo} ${x},${z}`);
     }
@@ -119,7 +120,7 @@ test('fences and walls stop a car or a person, and leave walks and drives open',
 test('no planned pole is left where a photo shows a street without one', () => {
   const roads = drawnRoads(world.course), none = new Set(UTILITY_SURVEY.filter(r => r[4] === 'A' || r[4] === '0').map(r => r[0]));
   const planned = items.filter(i => i.type === 'pole' && i.source === 'utility-lines' && i.survey !== PHOTO_SOURCE);
-  assert.ok(planned.length > 400 && none.size > 200); // fewer with each street whose poles are read from its photos
+  assert.ok(planned.length > 350 && none.size > 200); // fewer with each street whose poles are read from its photos
   const left = [];
   for (const s of surveySamples(roads, nearest)) if (none.has(s.photo) && s.road) {
     for (const p of planned) if (p.road === s.road.id && Math.hypot(p.x - s.x, p.z - s.z) < 24) left.push(`${s.photo} ${p.street} ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
@@ -221,12 +222,12 @@ test('wires to and from the photographed poles hang clear of the ground and pass
 
 test('each photographed pole wears the top its photo shows: a crossarm, one wire on a pin, or a low pole', () => {
   const at = new Map(poles.map(p => [p.id, p])), n = { arm: 0, pin: 0, low: 0 };
-  for (const [street, , , list] of rows.PHOTO_POLES) for (const [x, z, photo, marks = ''] of list) {
+  for (const [street, , , list, line] of rows.PHOTO_POLES) for (const [x, z, photo, marks = ''] of list) {
     const pole = at.get(`sp:pole:${x.toFixed(2)},${z.toFixed(2)}`); // it may have stepped aside from a street that is wider than on the road map
     assert.ok(pole, `${street} ${x},${z}`);
     assert.match(marks, /^[pb]?t?l?$/, `${photo} ${x},${z}`);
     if (marks.includes('b')) assert.ok(pole.profile === 'low' && pole.height >= 8 && pole.height <= 8.6, `${photo} ${x},${z}`);
-    else assert.ok(pole.height > 10 && (!marks.includes('p') || pole.profile === 'pin'), `${photo} ${x},${z}`);
+    else assert.ok(pole.height >= (line?.height ?? 10.6) && (!marks.includes('p') || pole.profile === 'pin'), `${photo} ${x},${z}`);
     assert.equal(!!pole.transformer, marks.includes('t'), `${photo} ${x},${z}`);
     n[pole.profile]++;
   }

@@ -40,6 +40,7 @@ export const FIXTURE_LAYERS = Object.freeze({
   post: Object.freeze({ wood: 10 }),
   bench: Object.freeze({ steel: 2.5 }),
   pole: Object.freeze({ wood: 30 }),
+  'steel-pole': Object.freeze({ steel: 20 }),
   light: Object.freeze({ steel: 8 }),
   'lot-light': Object.freeze({ steel: 9 }),
   'globe-light': Object.freeze({ steel: 6 }),

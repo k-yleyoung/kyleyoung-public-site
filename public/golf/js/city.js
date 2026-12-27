@@ -341,7 +341,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // keeps the street's last picture up meanwhile (interior-warmup.js show), and program-guard.js stays behind that.
     // The rooms themselves download then too (rooms.js); a door opened earlier fetches them itself.
     setTimeout(() => loadRooms().then(() => import('./interior-warmup.js')).then(({ warmInteriors }) => {
-      roam.interiorWarmup ??= warmInteriors(renderer, roam.interiorScene, camera, roam.interiorPeople);
+      roam.interiorWarmup ??= warmInteriors(renderer, roam.interiorScene, camera, roam.interiorPeople, roam.combatFx?.root);
       return roam.interiorWarmup?.ready;
     }).then(() => programs.useInSlices(), () => {}), ROOMS_AFTER_MS);
   } catch (cause) {

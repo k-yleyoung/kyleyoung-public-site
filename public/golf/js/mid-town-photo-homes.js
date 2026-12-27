@@ -218,15 +218,17 @@ mtSurvey('Ann Street', [196.1, 2037.86], [
       { ...mtCladding(.003, .423, 'stucco', '#5ba58b', 5.2, -.6), face: 'right' }, mtDrain(.012, 'right'),],
   }],
   // Long flat-roofed white painted block building on the south side of Ann
-  // Street: a wide dark double door under a small shingled gable hood near the
-  // east end, then two and five square dark windows (417).
+  // Street under a dark coping: a wide dark double door under a shingled hip
+  // hood on two dark posts near the east end, then two and five square dark
+  // windows (417). The hood at the far corner is in shop-photo-details.js.
   [812593149, [417], {
     kind: 'industrial',
     style: { wall: 'block', wallColour: '#f1f0ea', roofColour: '#8b8a86', trim: '#f1f0ea' },
     add: [
-      { kind: 'door', face: 'left', u: .126, w: 1.9, h: 2.15, colour: '#3b3b3b', plain: true, double: true },
-      mtPorch(.085, .197, 1.0, 'gable', 0, { face: 'left', roofRise: .55, colour: '#efefea', roofColour: '#8d8478' }),
-      ...[.278, .37, .549, .618, .689, .756, .825].map(u => ({ kind: 'window', face: 'left', u, w: 1.4, y: .7, h: 1.3,
+      { kind: 'door', face: 'left', u: .087, w: 1.8, h: 2.3, colour: '#3b3b3b', plain: true, double: true },
+      mtPorch(.043, .162, 1.3, 'hip', 2, { face: 'left', roofRise: .95, postWidth: .12, postColour: '#2f2f30', colour: '#3a3a3a', roofColour: '#9a8f80' }),
+      { kind: 'wall-trim', face: 'left', from: [.153, 4.08], to: [1, 4.08], w: .12, colour: '#3f4042' }, { kind: 'wall-trim', face: 'left', from: [0, 3.62], to: [.153, 3.62], w: .12, colour: '#3f4042' },
+      ...[.241, .331, .51, .582, .651, .723, .792].map(u => ({ kind: 'window', face: 'left', u, w: 1.5, y: .55, h: 1.3,
         style: 'picture-group', frame: '#2c2c2c' }))],
   }],
 ]);

@@ -110,3 +110,28 @@ test('the obstacle shortlist retains the exact radial boundary and excludes the 
   assert.deepEqual(traffic._near,obstacles.filter(o => o.owner !== car &&
     Math.hypot(o.x-car.x,o.z-car.z) < look+o.r+car.length+10));
 });
+
+test('things in the road use the same records step after step, except the one a driver is steering round', () => {
+  const lanes = graph();
+  const traffic = new Traffic(lanes,{maxCars:0,rng:seeded(5)});
+  const list = [{x:1,z:2,r:1,y:4},{x:30,z:2,r:2,heading:0,width:2,speed:9,empty:true},{x:NaN,z:0,r:1}];
+  traffic.setObstacles(list);
+  const [first,second] = traffic._obstacles, [mover] = traffic._fast;
+  assert.deepEqual([first.x,first.z,first.r,first.y,first.halfWidth,first.empty],[1,2,1,4,undefined,false]);
+  assert.deepEqual([second.halfWidth,second.fx,second.fz,second.empty],[1,0,-1,true]);
+  assert.deepEqual([mover.x,mover.vx,mover.vz,mover.half],[30,0,-9,1]);
+  traffic.setObstacles([list[1],list[0]]);
+  assert.equal(traffic._obstacles[0],first);
+  assert.deepEqual([first.x,first.halfWidth,first.empty,traffic._obstacles[1].halfWidth],[30,1,true,undefined]);
+  assert.ok(Number.isNaN(first.y), 'no height left over from the last step');
+  traffic.setObstacles(null);
+  assert.equal(traffic._obstacles.length+traffic._fast.length,0);
+  const car = traffic._newCar(lanes[6],20,8);
+  const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
+  traffic.setObstacles([{x:car.x+30*fx-0.9*fz,z:car.z+30*fz+0.9*fx,r:0.3}]); // on the right of the lane
+  const block = traffic._blockAhead(car,40,0);
+  assert.ok(block > 20 && block < 31, 'in the way');
+  traffic._evade(car,block,40,8,0,0);
+  assert.notEqual(car._evadeObs,traffic._obstacles[0]);
+  assert.equal(car._evadeObs?.x,traffic._obstacles[0].x);
+});
