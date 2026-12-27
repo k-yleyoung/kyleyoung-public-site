@@ -718,7 +718,6 @@ export class FixtureView {
       }
     }
     this.water = this.water.filter(w => w.time < 48);
-    this.hearWater();
     let n = 0;
     const m4 = this.m4;
     for (const d of this.drops) {
@@ -734,18 +733,6 @@ export class FixtureView {
     }
     this.waterMesh.count = n;
     if (n) this.waterMesh.instanceMatrix.needsUpdate = true;
-  }
-
-  /** The nearest jet is heard, up to 70 m away. */
-  hearWater() {
-    const sound = this.dv.roam?.game?.sound, cam = this.dv.roam?.camera?.position;
-    if (!sound?.gush || !cam) return;
-    let level = 0, side = 0;
-    for (const w of this.water) {
-      const dx = w.x - cam.x, dz = w.z - cam.z, d = Math.hypot(dx, w.y + 2 - cam.y, dz), near = Math.max(0, 1 - d / 70) ** 2 * Math.min(1, (48 - w.time) / 8);
-      if (near > level) { const yaw = this.dv.roam.cam?.yaw ?? 0; level = near; side = (dx * Math.cos(yaw) + dz * Math.sin(yaw)) / Math.max(6, d); }
-    }
-    sound.gush(level, side);
   }
 
   // ---------- per frame ----------
@@ -767,6 +754,20 @@ export class FixtureView {
       for (const tile of this.hidden.keys()) this.applyHides(tile);
     }
     this.hideTrees();
+    if (this.water.length || this.rushing) this.hearWater();
+  }
+
+  /** The nearest jet is heard, up to 70 m away. */
+  hearWater() {
+    const sound = this.dv.roam?.game?.sound, cam = this.dv.roam?.camera?.position;
+    if (!sound?.gush || !cam) return;
+    let level = 0, side = 0;
+    for (const w of this.water) {
+      const dx = w.x - cam.x, dz = w.z - cam.z, d = Math.hypot(dx, w.y + 2 - cam.y, dz), near = Math.max(0, 1 - d / 70) ** 2 * Math.min(1, (48 - w.time) / 8);
+      if (near > level) { const yaw = this.dv.roam.cam?.yaw ?? 0; level = near; side = (dx * Math.cos(yaw) + dz * Math.sin(yaw)) / Math.max(6, d); }
+    }
+    this.rushing = level > 0;
+    sound.gush(level, side);
   }
 
   dispose(fl) {
