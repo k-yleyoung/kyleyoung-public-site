@@ -311,6 +311,16 @@ export function gradeCrossings(world, path) {
   const roads = world.course?.roads ?? [];
   const found = [];
   const n = path.x.length, every = Math.max(1, Math.round(3 / path.step));
+  // The box of each stretch of 40 steps: nearly every street lies far from nearly all of the line.
+  const run = 40 * every, boxes = [];
+  for (let from = 0; from + every < n; from += run) {
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = from; i <= Math.min(n - 1, from + run); i += every) {
+      box[0] = Math.min(box[0], path.x[i]); box[1] = Math.min(box[1], path.z[i]);
+      box[2] = Math.max(box[2], path.x[i]); box[3] = Math.max(box[3], path.z[i]);
+    }
+    boxes.push(box);
+  }
   for (const road of roads) {
     const pts = road.pts ?? [];
     for (let j = 1; j < pts.length; j++) {
@@ -318,6 +328,10 @@ export function gradeCrossings(world, path) {
       const rx0 = Math.min(cx, dx) - 1, rx1 = Math.max(cx, dx) + 1, rz0 = Math.min(cz, dz) - 1, rz1 = Math.max(cz, dz) + 1;
       if (rx1 < path.bounds.x0 || rx0 > path.bounds.x1 || rz1 < path.bounds.z0 || rz0 > path.bounds.z1) continue;
       for (let i = 0; i + every < n; i += every) {
+        if (i % run === 0) {
+          const box = boxes[i / run];
+          if (box[2] < rx0 || box[0] > rx1 || box[3] < rz0 || box[1] > rz1) { i += run - every; continue; }
+        }
         const ax = path.x[i], az = path.z[i], bx = path.x[i + every], bz = path.z[i + every];
         if (Math.max(ax, bx) < rx0 || Math.min(ax, bx) > rx1 || Math.max(az, bz) < rz0 || Math.min(az, bz) > rz1) continue;
         const ex = bx - ax, ez = bz - az, fx = dx - cx, fz = dz - cz;
