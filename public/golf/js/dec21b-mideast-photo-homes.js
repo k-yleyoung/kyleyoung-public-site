@@ -1,5 +1,6 @@
 // Round four: mideast buildings matched to the street photos, one by one.
 import { photoPass, siding, brick, steelRoof, base, sash, door, man, overhead, lamp, drain, porch, bush, vent, stack, box, frame } from './photo-kit.js';
+import { at as spot, pair } from './photo-kit.js';
 
 const none = { type: 'none', doors: 0 };
 const white = '#f2f1ec';
@@ -35,6 +36,16 @@ const part = (a, b, datum, eave, ridge, type = 'gable', run = 'ns', extra = {}) 
 const mobile = frame(455.15, 2082.09, -1.482, 240.05), corner = frame(603.61, 1862.75, -.236, 232.1),
   cross = frame(831.7, 1816.54, 1.603, 234.39);
 const plant = (a, b, eave, ridge = eave, type = 'flat', extra = {}) => part(a, b, 235.69, eave, ridge, type, 'ns', { angle: .0138, ridgeDir: .0138, ...(type === 'flat' ? { annex: true } : {}), ...extra });
+
+// The frames of the rows redone in full from the street photos (27 Dec 2026).
+const facing = (...at) => (...part) => ({ ...frame(...at)(...part), heading: 'compass' });
+const office = facing(367.17, 1877.36, 4.712, 239.14), hipped = facing(411.36, 1899.24, 1.583, 238.202),
+  gabled = facing(511.84, 1860.82, 6.281, 234.058), sage = facing(629.92, 1816.93, 3.16, 232.23),
+  square = facing(316.27, 2168.76, 6.268, 239.813), row = facing(312.52, 2205.97, 1.564, 238.909),
+  tall = facing(691, 1886.75, 3.109, 232.144), rusty = facing(1189.37, 2098.27, 4.704, 237.134),
+  board = facing(1133.79, 2091.2, 1.563, 237.521);
+const gabledAt = spot(511.84, 1860.82, 6.281), rowAt = spot(312.52, 2205.97, 1.564), sageAt = spot(629.92, 1816.93, 3.16),
+  hippedAt = spot(411.36, 1899.24, 1.583), squareAt = spot(316.27, 2168.76, 6.268);
 
 const homes = [
   // ---- Vine Street ----
@@ -245,81 +256,192 @@ const homes = [
     style: { wall: 'wood', wallColour: '#aaa498', roofColour: '#8b9196', trim: '#a3b1aa', roof: 'gable' },
     add: [...[.22, .59, .9].map(u => sash(u, .72, null, 1.15, .95, left)), sash(.76, .7, null, 1.1, 1, front),
       { ...vent(.5, 2.72, front, .4, .3, '#a39d90'), shape: 'rect' }, stack([1195.9, 1833.6], 239.64, 3.55, '#5a5753', .14, .14, 'metal')] }],
+
+  // ---- Redone in full, 27 Dec 2026 ----
+  // White cottage under a green steel hip roof, a screened porch on rock-faced block across the Vine Street end.
+  [398366833, { street: 'Vine Street', camera: [432.3, 1920.5], views: [4181],
+    style: steelRoof({ ...siding('#eeeeea', '#3f7d68', white), roof: 'hip', form: 'bungalow', storeys: 1 }, .4),
+    fit: { ...base(.4, '#b9b2a2', 'stone'), outlineWalls: false },
+    parts: [hipped(-4.37, 4.37, -6.98, 2.5, 3.3, 5.7, 'gable', 'v', { ridgeAt: hippedAt(-1.2, 0) }),
+      hipped(-4.37, 4.37, 2.45, 6.98, 2.6, 3.5, 'shed', 'u', { eaves: [3.5, 2.6], continuous: true })],
+    add: [clad(front, .002, .998, -.08, .75, '#b9b2a2', 'stone'), clad(front, .002, .07, .75, 2.3, '#b9b2a2', 'stone'),
+      ...[.21, .46].map(u => ({ ...picture(u, 1.9, .8, 1.4), frame: '#8d8a80' })), door(.69, '#6b665c', .2), { ...picture(.87, 1.3, .8, 1.4), frame: '#8d8a80' },
+      { ...picture(.84, 2.6, .85, 1.35, left), frame: '#d9d8d0' }, sash(.52, .8, null, .8, 1.35, left), sash(.2, .8, null, .8, 1.35, left),
+      ...[.25, .55].map(u => sash(u, .8, null, .8, 1.35, right)), { ...at(vent(.36, 4.05, front, .55, .55), ...hippedAt(-1.2, 2.5)), shape: 'rect' },
+      porch(.6, .79, 1.1, 'none', 0, { deckColour: '#a39c90' })] }],
+
+  // Blue-grey hip-roofed garage behind the house on Ann Street, white overhead and a dark man door beside it.
+  [1024076525, { street: 'Ann Street', camera: [431.87, 2036.51], views: [4157, 4159], from: 'house', kind: 'garage',
+    style: { ...siding('#7f8d9a', '#5f6163', '#dfe2e2'), roof: 'hip' },
+    add: [overhead(.63, 2.5, 2.05, front, '#e9ebea'), man(.915, front, '#24272b', .8)] }],
+
+  // Pale sage cottage: a street gable at the right of a tall hip roof, white-railed porch in the angle.
+  [955416027, { street: 'Clay Street', camera: [660.13, 1839.43], views: [3197, 3192, 3193],
+    outline: [[4.83, 7.21], [-.2, 7.21], [-.2, 5], [-4.83, 5], [-4.83, -7.21], [4.83, -7.21]].map(p => sageAt(...p)),
+    style: { ...siding('#cdd8c4', '#857a6c', white), roof: 'hip', form: 'bungalow', storeys: 1 },
+    fit: { ...base(.6, '#a7a297', 'stone'), outlineWalls: false },
+    parts: [sage(-4.83, 4.83, -7.21, 5, 3.9, 7.2, 'hip', 'v'), sage(-.2, 4.83, .5, 5, 3.9, 6.2, 'gable', 'v'),
+      sage(-.2, 4.83, 4.95, 7.21, 3.9, 6.2, 'gable', 'v'), sage(-4.83, -.15, 2.5, 5, 3.88, 4.2, 'hip', 'u')],
+    add: [sash(.72, 1, null, .95, 1.6), at(door(.4, '#e4e2da', .3), ...sageAt(-.97, 5)), at(sash(.16, .95, null, .85, 1.55), ...sageAt(-3.28, 5)),
+      porch(.01, .47, 2, 'shed', 3, { roofRise: .6, postWidth: .12, railing: true, stepAt: .75, deckColour: '#8d8778' }),
+      sash(.195, .7, null, .9, 1.05, right), sash(.45, .85, null, .85, 1.5, right), sash(.75, .85, null, .85, 1.5, right),
+      sash(.3, .85, null, .85, 1.5, left), sash(.7, .85, null, .85, 1.5, left), drain(.985, right)] }],
+
+  // The foursquare's tall green garage: hip roof, a lamp and a small high light on the pool side.
+  [668357042, { street: 'Wise Street', camera: [442.01, 2063.97], views: [4153, 4156],
+    style: { ...siding('#a9c9b0', '#a5a39b', white), roof: 'hip' },
+    add: [overhead(.5, 3.4, 2.3, front, '#e4e6df'), { ...lamp(.78, left), y: 2.95 }, sash(.7, .45, null, 2.2, .5, left)] }],
+
+  // White two-storey under a brown hip roof, brick stack, a low hipped wing with the back door on the west.
+  [484841884, { street: '3rd Street', camera: [303.48, 2150.15], views: [5565, 2145, 2146],
+    style: { ...siding('#eeeeeb', '#7d5a4b', '#e9e6db'), roof: 'hip', form: 'two-storey', storeys: 2 },
+    fit: { ...base(.5, '#a7a297'), outlineWalls: false },
+    parts: [square(-7.94, 4.7, -4.63, 4.63, 6.5, 8.6, 'hip', 'u'), square(4.6, 7.94, -2.9, 3.6, 3.3, 4.5, 'hip', 'v')],
+    add: [...[[.23, 2.5], [.49, .1]].map(([u, v]) => at(sash(u, .75, null, 3.95, 1.45, right), ...squareAt(4.7, v))),
+      { ...pair(.29, .95, .95, 1.75, right), frame: '#7f8784' }, { ...pair(.885, .85, .95, 1.3), frame: '#d5d7d4' }, { ...man(.823, front, '#eeeeea', .85), glazedPanel: { sill: .3, tint: .2 } },
+      sash(.7, .9, null, .95, 1.5), sash(.12, .9, null, .95, 1.5), sash(.27, .9, null, .95, 1.5), door(.44, '#d9d6cc', .3),
+      ...[.12, .3, .47, .68].map(u => sash(u, .8, null, 3.95, 1.45)),
+      porch(.33, .55, 1.9, 'shed', 2, { roofRise: .5, postWidth: .13, railing: true, deckColour: '#7a5a44' }),
+      ...[.3, .7].flatMap(u => [.95, 3.95].map(y => sash(u, .8, null, y, 1.45, left))),
+      stack(squareAt(1.6, .3), 239.813, 9.5, '#7c5a49', .75, .6)] }],
+
+  // The long low row of flats on Elm Street: tan siding, brown roof, two sections standing forward with the garages.
+  [823556137, { street: '3rd Street', camera: [342.63, 2160.62], views: [2139, 2143, 2145, 240, 1348],
+    outline: [[-22.7, -7.7], [22.7, -7.7], [22.7, 7.7], [15.4, 7.7], [15.4, 9.6], [2.9, 9.6], [2.9, 7.7], [-9.7, 7.7], [-9.7, 9.6], [-22.7, 9.6]].map(p => rowAt(...p)),
+    style: { ...siding('#dcd4c0', '#a27d68', '#efece3'), roof: 'gable', form: 'ranch', storeys: 1 },
+    fit: { outlineWalls: false },
+    parts: [row(-22.7, 22.7, -7.7, 7.7, 2.7, 5.55, 'gable', 'u', { ridgeAt: rowAt(0, 0) }),
+      ...[[-22.7, -9.7], [2.9, 15.4]].flatMap(([a, b]) => [row(a, b, 0, 5.9, 3.75, 5.75, 'shed', 'u', { eaves: [5.75, 3.75], continuous: true }),
+        row(a, b, 5.85, 9.6, 2.5, 3.77, 'shed', 'u', { eaves: [3.77, 2.5], continuous: true })])],
+    add: [...[.115, .205, .655, .745].map(u => overhead(u, 3, 2.1, front, '#ebe6d9')), { ...picture(.04, 1.7, .9, 1.25), layout: 'double-vertical' },
+      ...[.355, .47, .82, .9].map(u => pair(u, 1.7, .9, 1.25)), door(.31, '#e4dfd2', .3), door(.525, '#e4dfd2', .3), door(.955, '#e4dfd2', .3)] }],
+
+  // Martin Street: the white steel carport behind the corner house, its gable ends edged in red.
+  [356414530, { street: 'Martin Street', camera: [673.07, 1903.94], views: [4493, 3085], from: 'garage', kind: 'carport',
+    extra: { ...cover([[685.75, 1932.6], [688.4, 1932.6], [691, 1932.5], [685.7, 1929.5], [691, 1929.4], [685.6, 1926.5], [691, 1926.4]]), coverPostColour: '#e4e5e1' },
+    style: { form: 'carport', roof: 'gable', roofColour: '#eceeed', trim: '#a5523f', ...metal(.25) },
+    fit: { surveyedRoofOutline: true }, add: [] }],
+
+  // The lean-to down the side of the house on Clay Street, falling away from it onto weathered posts.
+  [960957520, { street: 'Clay Street', camera: [797.55, 1838.51], views: [3164, 3168], from: 'shed', kind: 'carport',
+    extra: { ...cover([[810.75, 1814.7], [810.65, 1817.9], [810.55, 1821.2], [810.45, 1824.45]]), coverPostWidth: .13, coverPostColour: '#a9a497',
+      coverPlane: { origin: [807.8, 1819.5], elevation: 237.75, gradient: [-.24, 0] } },
+    style: { form: 'carport', roof: 'shed', roofColour: '#8b8f8c', trim: '#dcdad2', ...metal(.3) }, add: [] }],
+
+  // Paul Street back lots: weathered board garages.
+  [977091772, { street: 'Paul Street', camera: [1217.99, 1799.37], views: [2911, 2912, 2913, 2915, 2916, 2917, 2918],
+    style: { wall: 'wood', wallColour: '#a08f78', roofColour: '#83878a', trim: '#99907f', roof: 'gable' },
+    add: [{ ...sash(.62, .75, null, 1.05, 1.15, left), frame: '#e0e0da' }, man(.76, left, '#e6e8e4', .85), overhead(.5, 2.5, 2, front, '#99917f'),
+      stack([1180.2, 1806.9], 239.326, 3.75, '#7d7f80', .16, .16, 'metal'), stack([1178.1, 1805.5], 239.326, 3.5, '#4f4f50', .14, .14, 'metal')] }],
+
+  // Turner Street: grey tin garage under one rusted roof, tan boards across the overhead door, the lean-to down its south side.
+  [658238474, { street: 'Turner Street', camera: [1176.42, 2070.28], views: [818, 2961, 3002],
+    style: steelRoof({ wall: 'metal', wallColour: '#a5abab', roofColour: '#8f5d48', trim: '#b9b5aa', roof: 'gable' }, .5),
+    fit: { outlineWalls: false },
+    parts: [rusty(-3.16, 1, -3.93, 3.93, 3, 4.15, 'gable', 'v'),
+      rusty(1, 3.16, -3.93, 3.93, 2.05, 3, 'shed', 'v', { eaves: [3, 2.05], continuous: true })],
+    add: [overhead(.36, 2.75, 2.2, front, '#b7a78d')] }],
 ];
 
 
 const light = [
   // Clay Street, from the Vine Street end eastward.
-  [915356040, { street: 'Clay Street', camera: [312.04, 1836.86], views: [2168], from: 'house', kind: 'garage',
-    style: seen('metal', '#dcd9cc', '#7f9c83', '#4c6b53', metal(.3)) }],
-  // The red-brick office across the lot, white fascia band; its corner shows in 2168 beyond the stop sign.
-  [53483598, { street: 'Clay Street', camera: [312.04, 1836.86], views: [2168, 2165],
-    style: seen('brick', '#9a5440', '#dfdfdb', '#f1f0ec', { garage: none, chimney: 'none' }) }],
-  [403129592, { street: 'Clay Street', camera: [559.06, 1837.85], views: [3211, 4190],
-    style: seen('siding', '#eeeeea', '#8a8d8c', white, { form: 'two-storey', garage: none, porch: 'full', columns: 4, chimney: 'brick' }) }],
-  [955416027, { street: 'Clay Street', camera: [660.13, 1839.43], views: [3197],
-    style: seen('siding', '#cfd6c6', '#4a4d4c', white, { garage: none }) }],
-  [693524513, { street: 'Clay Street', camera: [670.07, 1842.61], views: [3191, 3194],
-    style: seen('siding', '#eeeeea', '#74797a', white, { garage: none, porch: 'full' }) }],
   [656931509, { street: 'Clay Street', camera: [797.55, 1838.51], views: [3168, 3169],
     style: seen('siding', '#eeeeea', '#7b7f7c', white) }],
-  // The lean-to on braced wood posts beside the long shed.
-  [960957520, { street: 'Clay Street', camera: [797.55, 1838.51], views: [3164, 3168], from: 'shed', kind: 'carport',
-    extra: cover([[808.1, 1814.5], [808, 1817.9], [807.9, 1821.2], [807.8, 1824.4], [810.7, 1814.6], [810.4, 1824.5]]),
-    style: { form: 'carport', roof: 'gable', roofColour: '#8b8f8c', trim: '#8d7a63', ...metal(.3) } }],
   // Paul Street back lots: weathered board garages.
-  [977091772, { street: 'Paul Street', camera: [1217.99, 1799.37], views: [2911, 2912, 2913],
-    style: seen('wood', '#a39c8f', '#83878a', '#99907f', plain('#99917f')) }],
-  [611314170, { street: 'Paul Street', camera: [1219.16, 1861.49], views: [2920, 2921],
-    style: seen('wood', '#a0988a', '#77695b', '#8f8776', plain('#958c7c')) }],
   // Vine Street.
-  [398366833, { street: 'Vine Street', camera: [432.3, 1920.5], views: [4181],
-    style: seen('siding', '#eeeeea', '#77756f', white, { garage: none, porch: 'full', columns: 4 }) }],
-  [714457759, { street: 'Vine Street', camera: [432.3, 1920.5], views: [4178],
-    style: seen('wood', '#aab0b2', '#7b7873', '#e4e4de', plain('#b4babb')) }],
   // Martin Street: the white steel cover behind the corner porch.
-  [356414530, { street: 'Martin Street', camera: [673.07, 1903.94], views: [4493], from: 'garage', kind: 'carport',
-    extra: cover([[685.7, 1932.7], [688.4, 1932.7], [691.1, 1932.6], [685.6, 1926.5], [688.3, 1926.4], [691, 1926.4]]),
-    style: { form: 'carport', roof: 'gable', roofColour: '#eceeed', trim: '#e9e9e4', ...metal(.25) } }],
   // Reynard Street: corrugated metal behind the yard tree.
   [591530587, { street: 'Reynard Street', camera: [973.47, 1952.23], views: [3124],
     style: seen('metal', '#d3d6d4', '#5c6163', '#e6e6e1', { garage: none, porch: 'none', chimney: 'none', ...metal(.2) }) }],
   // Ann Street: grey-blue garage under a dark hip roof.
-  [1024076525, { street: 'Ann Street', camera: [431.87, 2036.51], views: [4157, 4159], from: 'house', kind: 'garage',
-    style: seen('siding', '#98a5af', '#565b5c', white, { garage: { type: 'detached', doors: 1, colour: '#f1f1ed' }, door: '#33363a' }) }],
   // Wise Street.
-  [890832679, { street: 'Wise Street', camera: [665.98, 2061.56], views: [1035, 1036], from: 'garage', kind: 'carport',
-    extra: cover([[646.9, 2109.7], [651.1, 2109.8], [655.4, 2109.8], [646.9, 2105.1], [651.2, 2105.1], [655.5, 2105.2]]),
-    style: { form: 'carport', roof: 'gable', roofColour: '#e9ebea', trim: '#efefea', ...metal(.25) } }],
-  [31802535, { street: 'Wise Street', camera: [637.87, 2062.38], views: [457, 458],
-    style: seen('siding', '#e3dcc6', '#75685a', '#efece2', { door: '#f0efea' }) }],
   // Edgerton and Turner Streets.
   [598658774, { street: 'Edgerton Street', camera: [905.12, 2112.58], views: [4524],
     style: seen('siding', '#bcb8ae', '#8d9294', white, { garage: { type: 'detached', doors: 1, colour: '#f3f2ee' }, ...metal(.4) }) }],
-  [658238474, { street: 'Turner Street', camera: [1176.42, 2070.28], views: [818, 2961],
-    style: seen('metal', '#d2d3ce', '#94725f', '#cfcbc0', metal(.6)) }],
   // 3rd Street.
-  [65134300, { street: '3rd Street', camera: [1128.12, 2138.9], views: [3002, 3005, 2958],
-    style: seen('wood', '#bdbab0', '#7d7a70', '#a8a498', plain('#b5b2a7')) }],
   [600437424, { street: '3rd Street', camera: [534.25, 2150.61], views: [2115],
     style: seen('siding', '#eeeeea', '#41453f', white, { garage: none }) }],
   [724466856, { street: '3rd Street', camera: [436.94, 2152.53], views: [2131],
     style: seen('metal', '#eceeec', '#e4e8e8', white, metal(.3)) }],
-  [484841884, { street: '3rd Street', camera: [342.63, 2160.62], views: [2145, 2146],
-    style: seen('siding', '#eeeeea', '#6a5a50', white, { garage: none, porch: 'stoop' }) }],
-  // The long low beige row, dark paired windows.
-  [823556137, { street: '3rd Street', camera: [342.63, 2160.62], views: [2145, 2146],
-    style: seen('siding', '#d8cfbd', '#97897a', '#f0eee6', { form: 'ranch' }) }],
-  // The foursquare's garage on Wise Street.
-  [668357042, { street: 'Wise Street', camera: [442.01, 2063.97], views: [4153, 4156],
-    style: seen('siding', '#b4cdb6', '#a5a39b', white, { roof: 'hip' }) }],
   // 2nd Street.
   [195817852, { street: '2nd Street', camera: [527.26, 2238.55], views: [725, 726], from: 'house', kind: 'shed',
     style: seen('wood', '#6d5c4e', '#b3cdbf', '#7b6a5a', metal(.4)) }],
+  // ---- Redone in full, 27 Dec 2026, from cameras past the 39 m reach of `homes` ----
+  // Cream steel shed behind the shop: pale green roof, dark green corners, a glazed door in the north side.
+  [915356040, { street: 'Clay Street', camera: [312.04, 1836.86], views: [2168], from: 'house', kind: 'garage',
+    style: steelRoof({ wall: 'metal', wallColour: '#cfccc0', roofColour: '#93ab95', trim: '#46614e', roof: 'gable' }, .3),
+    add: [{ ...door(.235, '#b9b3a4', .25, right), frame: '#5a4a3c' }, overhead(.5, 3, 2.5, front, '#d8d6cb')] }],
+  // White gabled block with the red-brick office built out toward the lot, posters between its two windows.
+  [53483598, { street: 'Clay Street', camera: [312.04, 1836.86], views: [2168],
+    style: { ...brick('#94503c', '#efefeb', '#f1f1ec'), roof: 'gable' },
+    fit: { noSign: true, outlineWalls: false },
+    parts: [office(-7.84, 7.84, -11.66, 6.05, 2.9, 4.3, 'gable', 'v', { roofColour: '#808381', gableColour: '#f1f1ec', gableMaterial: 'metal' }),
+      office(-.78, 7.84, 6, 11.66, 2.95, 3.15, 'hip', 'u'), office(-7.84, -.7, 6, 7.9, 2.85, 3, 'hip', 'u', { annex: true })],
+    add: [clad(left, .002, .998, -.08, 2.8, '#b4b8b4', 'metal'), clad(front, .002, .448, -.08, 2.8, '#ededea', 'metal'),
+      overhead(.24, 4.6, 2.35, front, '#f1f1ee'), ...[.505, .885].map(u => sash(u, .95, null, 1.05, 1.5)),
+      ...[.63, .76].map(u => ({ ...picture(u, 1.25, 1.2, 1.3), boarded: '#1f2620' })), drain(.455),
+      sash(.55, .9, null, 1.05, 1.4, right), man(.75, right, '#dcdcd6')] }],
+  // Blue-grey board garage at the back of the lawn, one white window toward the south drive.
+  [714457759, { street: 'Vine Street', camera: [432.3, 1920.5], views: [4178],
+    style: { wall: 'wood', wallColour: '#8796a0', roofColour: '#7b7873', trim: '#a9aca9', roof: 'gable' },
+    add: [{ ...sash(.68, .95, null, 1.1, 1.05, right), frame: '#eceee8' }, overhead(.5, 2.4, 2, front, '#98a5ac')] }],
+  // White two-storey, tall front gable and an east cross gable, the porch running round the corner on brick piers.
+  [403129592, { street: 'Clay Street', camera: [468.82, 1837.91], views: [3211, 4190],
+    style: { ...siding('#eeeeea', '#8a8a86', white), roof: 'gable', form: 'two-storey', storeys: 2 },
+    fit: { ...base(.6, '#a39d92', 'stone'), outlineWalls: false },
+    parts: [gabled(-3.6, 4.6, -1.2, 5.6, 6.2, 9, 'gable', 'v'), gabled(-5.4, 2.6, -5.3, -1, 6.1, 8.5, 'gable', 'u'),
+      gabled(-5.4, 4.6, -8.37, -5.2, 2.9, 3.9, 'shed', 'u', { eaves: [2.9, 3.9], continuous: true }),
+      gabled(2.5, 4.6, -5.25, -1.15, 3, 3.8, 'shed', 'v', { eaves: [3.8, 3], continuous: true })],
+    add: [...[[front, .18, .995, 2.6, 4, { stepAt: .7 }], [left, .53, .998, 1.9, 3, {}]].map(([face, u0, u1, depth, posts, more]) =>
+        porch(u0, u1, depth, 'shed', posts, { face, eave: 3.1, datum: 234.058, roofRise: .8, roofColour: '#7f817f', postWidth: .34, postShape: 'tapered', postTrim: false,
+          postBase: { colour: '#7a4a3b', width: .5, height: .85, toGrade: true }, colour: white, railing: true, deckColour: '#8d8778', ...more })),
+      // The hip where the two porch roofs meet, on the corner pier.
+      shade([[-3.5, 5.5], [-3.5, 8.35], [-5.65, 8.35]].map(p => gabledAt(...p)), gabledAt(0, 5.6), 238, [0, .31], '#7f817f', white, [gabledAt(-5.2, 8.1)]),
+      shade([[-3.5, 5.5], [-5.65, 8.35], [-5.65, 5.5]].map(p => gabledAt(...p)), gabledAt(-3.6, 0), 238, [-.42, 0], '#7f817f', white),
+      sash(.6, .9, null, 3.75, 1.5), sash(.32, .9, null, .7, 1.6), door(.62, '#6a5546', .3), sash(.85, .9, null, .7, 1.6),
+      sash(.78, .9, null, 3.75, 1.4, left), sash(.68, .9, null, .7, 1.6, left), sash(.36, .9, null, 3.75, 1.4, left), sash(.36, .9, null, .7, 1.5, left),
+      ...[.25].flatMap(u => [.75, 3.9].map(y => sash(u, .85, null, y, 1.35, right))), { ...pair(.62, 1.5, .8, 1.4, right) },
+      stack(gabledAt(.5, 1.5), 234.058, 9.9, '#8b6a59', .6, .6)] }],
+  // White two-storey end-on to Martin Street: hooded west light, porch under it, three vents along the ridge.
+  [693524513, { street: 'Clay Street', camera: [670.07, 1842.61], views: [3191, 3194],
+    style: { ...siding('#eeeeeb', '#74777a', white), roof: 'gable', form: 'two-storey', storeys: 2 },
+    fit: { ...base(.5, '#a7a297', 'stone'), outlineWalls: false },
+    parts: [tall(-5.3, 2.6, -4.8, 3.2, 5.1, 8, 'gable', 'u'), tall(2.55, 7.62, -4.6, 4.6, 3, 5.4, 'gable', 'u')],
+    add: [{ ...sash(.45, .85, '#e4e5e1', 3.2, 1.55, left) }, sash(.86, .75, null, 3.4, .95, back), sash(.6, .85, null, .85, 1.45, back), sash(.2, .85, null, .85, 1.3, back),
+      door(.35, '#8b8f8c', .3, left), sash(.68, 1.1, null, .8, 1.5, left),
+      porch(.03, .84, 2.3, 'shed', 4, { face: left, roofRise: .65, postWidth: .13, railing: true, railPattern: 'lattice', deckColour: '#a39d92' }),
+      ...[.25, .45].map(u => sash(u, .85, null, 3.4, 1.1)), sash(.25, .85, null, .85, 1.45), door(.47, '#d9d8d1', .3), sash(.82, .85, null, .85, 1.3), sash(.5, .85, null, .85, 1.3, right)] }],
+  // Wise Street: the white steel cover behind its weathered board fence.
+  [890832679, { street: 'Wise Street', camera: [665.98, 2061.56], views: [1035, 1036, 458], from: 'garage', kind: 'carport',
+    extra: cover([[646.9, 2109.7], [651.1, 2109.8], [655.4, 2109.8], [646.9, 2105.1], [651.2, 2105.1], [655.5, 2105.2]]),
+    style: { form: 'carport', roof: 'gable', roofColour: '#e4e2dc', trim: '#efefea', ...metal(.25) },
+    add: [{ kind: 'board-fence', path: [[658, 2104.6], [646.2, 2104.5], [642.6, 2104.5]], height: 1.75, colour: '#8f8675' }] }],
+  // Tan shed under a pinkish-brown roof: white door at the north corner, one small high light.
+  [31802535, { street: 'Wise Street', camera: [637.87, 2062.38], views: [457, 458],
+    style: { ...siding('#cbbfa9', '#8f7468', '#efece2'), roof: 'gable' },
+    add: [man(.14, front, '#f0efea', .85), { ...picture(.55, 1.15, 1.35, .5), frame: '#dedbd0' }] }],
+  // Paul Street: long board garage, three lights to the south, the last one boarded.
+  [611314170, { street: 'Paul Street', camera: [1219.16, 1861.49], views: [2920, 2921],
+    style: { wall: 'wood', wallColour: '#a3957d', roofColour: '#87694f', trim: '#8f8776', roof: 'gable' },
+    add: [...[.19, .55].map(u => ({ ...sash(u, .75, null, .95, 1.2, left), frame: '#77705f' })), { ...sash(.84, .75, null, 1, 1.1, left), boarded: '#aaa08a' },
+      overhead(.68, 2.1, 2, front, '#958c7c'), stack([1181.2, 1833.6], 239.292, 3.65, '#d5d3cb', .2, .2, 'metal')] }],
+  // Low plywood shed with battened joints under a single-slope roof, a stove pipe through it.
+  [65134300, { street: '3rd Street', camera: [1128.12, 2138.9], views: [3002, 3005, 2958],
+    outline: [[1129.9, 2094.28], [1137.47, 2094.53], [1137.68, 2088.12], [1130.11, 2087.88]],
+    style: { wall: 'wood', wallColour: '#b9b8ae', roofColour: '#7d7a70', trim: '#a8a498', roof: 'shed' },
+    fit: { outlineWalls: false },
+    parts: [board(-3.35, 3.35, -3.91, 3.91, 2.3, 3.05, 'shed', 'v', { eaves: [3.05, 2.3], continuous: true })],
+    add: [clad(left, .002, .998, 1.6, 1.8, '#8f8d84', 'wood'), overhead(.5, 2.5, 2, front, '#b5b2a7'),
+      stack([1134.4, 2093.4], 237.521, 3.7, '#6d6c68', .2, .2, 'metal')] }],
+  // The hedge hides the foot of this white ribbed steel shed; brown edge trim, no opening on the street side.
   [823001596, { street: '2nd Street', camera: [990.47, 2236.35], views: [4533],
-    style: seen('metal', '#eceeec', '#e6eae9', white, metal(.3)) }],
-  [986051914, { street: '2nd Street', camera: [1021.28, 2234.72], views: [4536, 4539], from: 'house', kind: 'garage',
-    style: seen('metal', '#eceeea', '#6d8f77', '#4d6b56', { ...metal(.3), ...plain('#eceeea') }) }],
+    style: steelRoof({ wall: 'metal', wallColour: '#eceeec', roofColour: '#eef0ef', trim: '#9a7f68', roof: 'gable' }, .3),
+    add: [overhead(.5, 2.6, 2.05, right, '#e9e9e4')] }],
+  // White steel storage building, green roof and corner trim, a meter by the north corner; blank to 2nd Street.
+  [986051914, { street: '2nd Street', camera: [1021.28, 2234.72], views: [4536, 4539, 4531], from: 'house', kind: 'garage', extra: { front: 4.698 }, fit: { blankFaces: [front] },
+    style: steelRoof({ wall: 'metal', wallColour: '#e9e9e5', roofColour: '#7ba084', trim: '#3f5f4b', roof: 'gable' }, .3),
+    add: [{ kind: 'service-meter', face: front, u: .055 }, { ...lamp(.62, left), y: 2.6 }, overhead(.5, 3.2, 2.6, right, '#eeeeea')] }],
 ];
 
 const gone = [
