@@ -15,8 +15,12 @@ test('homes mapped with their porch stand on the wall behind it, facing the stre
     assert.ok(b, 'still in town');
     const out = ([x, z]) => x * Math.sin(b.front) - z * Math.cos(b.front), edge = Math.max(...b.poly.map(out));
     const openings = b.fit.features.filter(f => f.wallAt && !f.face && ['door', 'window'].includes(f.kind));
-    assert.ok(openings.length >= 2, String(b.id));
-    assert.ok(Math.abs(edge - Math.max(...openings.map(f => out(f.wallAt)))) < .1, b.id + ' front wall');
+    // Two on Elm Street were rebuilt from photo 6207 on the cut outline: their openings sit on its walls, so their measured
+    // roofs have to end there.
+    const rebuilt = [28126706, 466345755].includes(b.id), roofs = b.fit.parts ?? [];
+    assert.ok(rebuilt ? !openings.length && roofs.length >= 4 && roofs.every(p => Math.abs(p.angle - b.front) < .001) : openings.length >= 2, String(b.id));
+    const wall = Math.max(...rebuilt ? roofs.map(p => out(p.c) + p.w / 2) : openings.map(f => out(f.wallAt)));
+    assert.ok(Math.abs(edge - wall) < .1, b.id + ' front wall');
     const turn = b.door[2] + Math.PI - b.front;
     assert.ok(Math.cos(turn) > .999, b.id + ' faces its door');
     assert.equal(encloseHome(b).poly, b.poly, b.id + ' is only cut once');

@@ -1009,8 +1009,8 @@ picture(5200, 'Bryan Street', [-574.29, 1274.05], [
   // Worn taupe cottage under bleached shingles: a brown-shingled street gable with a square bay and its own little roof,
   // a low porch on timber posts, a brick chimney.
   [612045003, {
-    parts: [P(-6.4, 6.2, -2.2, 5.4, 3.5, 6, 'hip', 'u'), P(-6.4, -1.6, -2.2, 8.1, 3.5, 6.1, 'gable', 'v'), P(-1, 6.3, -8.1, -2.1, 3.3, 4.6, 'gable', 'u')], style: { ...siding('#b8ad9f', '#bab8b2', trim), condition: 'worn' }, fit: { ...inside(P.raise(.3, '#8f8a80', 'block')), streetDetails: [pediment(P, -6, -2, 8.12, 3.35, 5.9, '#85604f', 'SHINGLE')] },
-    add: [{ ...sash(.21, 1, null, .75, 1.55), style: 'bay', w: 2.2 }, porch(.5, 1, 2.5, 'shed', 3, { roofRise: .7, eave: 2.6, datum: 234.1, postColour: '#6b5140', postTrim: false, colour: trim, roofColour: '#c0beb8', deckColour: '#8f8a80' }), sash(.72, .8, null, .85, 1.3), door(.58, '#d8d4ca', .3), P.chimney(-4.2, 2, 6.9, '#96594a', .6, .6), { ...sash(.5, .6, null, .9, 1.3), face: 'left' }],
+    parts: [P(-6.4, 6.2, -2.2, 5.4, 3.5, 6, 'hip', 'u'), P(-3.9, -.1, -2.2, 8.1, 3.6, 5.7, 'gable', 'v'), P(-1, 6.3, -8.1, -2.1, 3.3, 4.6, 'gable', 'u')], style: { ...siding('#b8ad9f', '#bab8b2', trim), condition: 'worn' }, fit: { ...inside(P.raise(.3, '#8f8a80', 'block')), streetDetails: [pediment(P, -3.4, -.6, 8.12, 3.85, 5.45, '#85604f', 'SHINGLE')] },
+    add: [{ ...sash(.345, 1, null, .75, 1.55), style: 'bay', w: 2.2 }, porch(.51, 1, 2.5, 'shed', 3, { roofRise: .7, eave: 2.6, datum: 234.1, postColour: '#6b5140', postTrim: false, colour: trim, roofColour: '#c0beb8', deckColour: '#8f8a80' }), sash(.72, .8, null, .85, 1.3), door(.58, '#d8d4ca', .3), P.chimney(-2.6, 1, 6.9, '#96594a', .6, .6), { ...sash(.5, .6, null, .9, 1.3), face: 'left' }],
     planting: [bush(.1, 2, .7, '#6d8246', 1.6), bush(.4, 2.6, .8, '#7d9050', 2)],
   }],
 ]);

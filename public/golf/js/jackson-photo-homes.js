@@ -68,7 +68,8 @@ survey(148430443, 'East Jackson Street', [1456.97, 1736.67], [2845, 2844, 2848, 
     porch(.243, .56, 2.05, 'none', 0, { railing: true, stepRails: true, stepAt: .7, colour: '#9e6041', deckColour: cedar, skirtColour: '#845033' }),
     sash(.25, .47, null, 1.11, .81, 'left'), sash(.66, .47, null, 1.11, .81, 'left'),
     drain(.02), drain(.98), ...side('right', .28, .77), ...side('back', .21, .39, .64),
-    { kind: 'board-fence', path: [[1446.51,1761.44],[1452.19,1761.38],[1452.47,1777.8]], height: 1.57, colour: '#8e8571' }],
+    // Chain link from beside the drive back along the yard (2844, 2845).
+    { kind: 'board-fence', finish: 'woven-wire', path: [[1448.2,1747.3],[1449.5,1755.3],[1450.65,1768.6],[1451.75,1781.5]], height: .9, colour: '#969a97' }],
   driveway: { ...path([[1444.36,1741.14],[1444.19,1747.84],[1444.02,1752.34]]), widths: [4.19, 5.7, 3.73] },
   entryWalk: path([[1443.84,1748.84],[1438.21,1748.98],[1438.22,1750.53]]),
 });
@@ -143,7 +144,9 @@ survey(2311234958, 'Chicago Avenue', [1424.87, 1651.22], [2894, 2891], {
     porch(.655, .773, 1.22, 'shed', 2, { roofRise: .34, colour: white, postWidth: .122, concreteColour: '#988779' }),
     drain(.018), drain(.98), post([1449.45,1640.24], 237.07, 6.19),
     ...side('left', .23, .72), ...side('right', .21, .57), ...side('back', .13, .46, .83),
-    { kind: 'board-fence', path: [[1441.3,1667.1],[1458.89,1666.81],[1460.17,1663.5]], height: 1.72, colour: '#94846b' }],
+    // South of the gravel drive (2894), and round the back yard to the north (2891).
+    { kind: 'board-fence', path: [[1432.5,1671.2],[1462.8,1670]], height: 1.72, colour: '#94846b' },
+    { kind: 'board-fence', path: [[1450.5,1639.4],[1450.8,1625.6],[1470.6,1623.9]], height: 1.9, colour: '#938c82' }],
   driveway: path([[1428.3,1661.74],[1442.17,1661.76],[1455.1,1662.04],[1462.99,1663.05]], 3.44, 'gravel'),
   entryWalk: path([[1441.8,1661.76],[1441.92,1659.11],[1441.06,1654.32],[1442.23,1652.79]]),
   planting: [bed(.452, 6.42, .87, 7, '#d9955f'), bush(.941, 1.47, .92)],

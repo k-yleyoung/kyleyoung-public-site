@@ -8,7 +8,8 @@ import { WEAPONS, CATEGORIES, armorAbsorb, blastDamage, fire } from '../../publi
 import * as cmb from '../../public/golf/js/roam-combat.js';
 import { WHEEL, WheelState, sectorAt, wheelEntries } from '../../public/golf/js/combat-wheel.js';
 import { COMBO, nextBlow, swingFor } from '../../public/golf/js/combat-melee.js';
-import { GRENADE, launch, stepGrenade, blastHits, newCloud, stepCloud, cloudShape, gasAt } from '../../public/golf/js/combat-grenades.js';
+import { GRENADE, launch, stepGrenade, blastHits, newCloud, stepCloud, cloudShape, gasAt, zoneWithin } from '../../public/golf/js/combat-grenades.js';
+import { Shockwave } from '../../public/golf/js/combat-shockwave.js';
 import { CombatImpacts, ENERGY, bulletEnergy } from '../../public/golf/js/combat-impacts.js';
 import { COUNTER, GUN_PRICES, SUPPLIES, applyPurchase, counterBlock } from '../../public/golf/js/combat-shop.js';
 import { CombatArms, fireKitSources } from '../../public/golf/js/combat-arms.js';
@@ -420,4 +421,31 @@ test('the new guns, tools and grenades are modelled at real size', () => {
     g.dispose();
   }
   assert.ok(ARMORY_POINTS.hunting.eye && ARMORY_POINTS.sniper.eye, 'scopes have an eye point');
+});
+
+test('school grounds: a grenade there is a dud, gas is never let out near them, and a blast outside moves nobody inside', () => {
+  const world = combatWorld(); // the campus is x 60..100, z -20..20
+  assert.ok(zoneWithin(world, 70, 0) && zoneWithin(world, 53, 0, 8.5) && !zoneWithin(world, 53, 0) && !zoneWithin(world, 40, 0, 8.5));
+  const make = () => {
+    const seen = [];
+    const roam = { time: 0, world, player: { mode: 'foot', x: 58, z: 0 }, avatar: { x: 58, y: 10, z: 0 }, shotTargetsFor: () => [], applyMyHit: () => seen.push('hit'), emit: (n) => seen.push(n), damage: () => seen.push('hurt'),
+      reportHeat() {}, addThreat() {}, combatFx: { explosion: () => seen.push('bang'), audio: { effect() {} } } };
+    const arms = Object.assign(Object.create(CombatArms.prototype), { roam, clouds: [], impacts: { blast() {}, api: {} }, shock: { blast: () => seen.push('wave') } });
+    return { arms, seen };
+  };
+  const inside = make();
+  for (const kind of ['frag', 'gas']) inside.arms.detonate({ kind, x: 61, y: 10, z: 0 });
+  assert.deepEqual([inside.seen, inside.arms.clouds.length], [[], 0]);
+  const beside = make();
+  beside.arms.detonate({ kind: 'gas', x: 54, y: 10, z: 0 });
+  assert.equal(beside.arms.clouds.length, 0, 'gas would have drifted in');
+  beside.arms.detonate({ kind: 'frag', x: 56, y: 10, z: 0 });
+  assert.ok(beside.seen.includes('hurt') && beside.seen.includes('wave'), 'outside it goes off as ever');
+  const struck = [];
+  const people = [{ id: 1, x: 57, y: 10, z: 1, state: 'walk' }, { id: 2, x: 61, y: 10, z: 0, state: 'walk' }, { id: 3, x: 56, y: 10, z: 2, state: 'walk', child: true }];
+  const shock = new Shockwave({ world, rng: () => 0.5, vehicles: new Map(), player: { mode: 'foot' }, avatar: { x: 61, y: 10, z: 1 }, systems: { authority: 'host', peds: { peds: people, hit: (id) => struck.push(id) }, traffic: { cars: [] } } });
+  for (const k of ['findWindows', 'light', 'smoke']) shock[k] = () => {};
+  shock.knockMe = () => struck.push('me');
+  shock.blast('frag', [58, 10.1, 0], { local: true });
+  assert.deepEqual([...new Set(struck)], [1]);
 });
