@@ -440,6 +440,11 @@ export class Sound {
     if (this.ctx && this.enabled) this.roadSound?.pass(side, strength);
   }
 
+  /** A wheel of the car being driven went over a kerb (kerb-strike.js). */
+  kerb(hard) {
+    if (this.ctx && this.enabled) this.roadSound?.kerb(hard);
+  }
+
   #road() {
     return this.roadSound ??= new VehicleAudio(this.ctx, this.own);
   }
