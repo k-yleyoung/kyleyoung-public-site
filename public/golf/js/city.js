@@ -15,10 +15,11 @@ import { createWorldView } from './worldview.js';
 import { SKY } from './terrain.js';
 import { groundProgramBatch, prepareGroundPrograms } from './tiles.js';
 import { latePrograms } from './late-programs.js';
-import { warmPrograms, within } from './program-warmup.js';
+import { breather, inPauses } from './breathe.js';
+import { nearby, warmPrograms, warmRest, within } from './program-warmup.js';
 import { warmAudio } from './audio-warmup.js';
 import { guardPrograms } from './program-guard.js';
-import { linearFrameReady } from './linear-frame.js';
+import { linearFrameReady, samplePixel } from './linear-frame.js';
 import { makeFirelights } from './fire-fx.js';
 import { Hud } from './hud.js';
 import { focusSheet } from './hud-dialog.js';
@@ -37,13 +38,12 @@ import { NetHud, NameTags } from './hud-net.js';
 import { Together } from './together.js';
 
 const el = (id) => document.getElementById(id);
-// How long the loading screen waits for the frame pipeline, the shader programs and the first frame. Past these
-// the city opens anyway and the rest finishes during play, as before.
+// How long the loading screen waits for the frame pipeline, and then for everything in the first view to be drawn once
+// (on a first visit the driver has to build all of it). Past these the city opens anyway and the rest joins in play.
 const LIGHTING_WAIT_MS = 8000;
-const PROGRAM_WAIT_MS = 25000;
-const FIRST_FRAME_WAIT_MS = 15000;
-// After the first frame, how long the loading screen waits for the programs it left out to link (program-guard.js).
-const SETTLE_WAIT_MS = 8000;
+const GRAPHICS_WAIT_MS = 25000;
+// From when the loading screen says why this step takes long.
+const SLOW_GRAPHICS_MS = 2500;
 // When, after the reveal, the shop rooms' programs start (interior-warmup.js).
 const ROOMS_AFTER_MS = 2000;
 const LATE = Symbol('late');
@@ -110,10 +110,19 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     const before = scene.getObjectByName('daylight sky')?.material?.defines?.GFX_TAA;
     return skyTemporal(scene, true) && !before;
   };
-  // The last pass (the one the reveal waits for) also does the first frame's program set-up while the driver links.
-  const warmFor = (offscreen, useWhileWaiting = false) => warmPrograms(renderer, scene, camera, {
-    offscreen, extra: [groundProgramBatch(view.terrain.tiles), latePrograms(world, tier, view.textures?.weatherUniforms)], timeoutMs: PROGRAM_WAIT_MS, useWhileWaiting,
-  });
+  // Nobody waits for the links: program-guard.js draws with a program once it has linked, and makes the first pipelines
+  // of what is handed over here while the page goes on building.
+  let programs = null, pixel;
+  const pixelTarget = () => { // where the frames' own format is known; undefined until then
+    if (pixel === undefined && lightingSettled) pixel = lightingSettled.value ? samplePixel(lightingSettled.value) : null;
+    return pixel;
+  };
+  const warmFor = (offscreen, place, soon) => {
+    scene.updateMatrixWorld();
+    const objects = nearby(scene, place, soon);
+    warmPrograms(renderer, scene, camera, { offscreen, objects, extra: [groundProgramBatch(view.terrain.tiles)] });
+    programs.start(scene, objects, pixelTarget);
+  };
   try {
     onStage('Preparing streets and buildings…');
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -125,7 +134,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // transforms to be propagated every frame. Moving actors still update normally.
     scene.matrixAutoUpdate = false;
     camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 7000);
-    view = await createWorldView({ world, scene, renderer, camera, quality, dataUrl, onProgress: f => onProgress(0.4 + 0.48 * f) });
+    view = await createWorldView({ world, scene, renderer, camera, quality, dataUrl, onProgress: f => onProgress(.4 + .4 * f) });
     performance.mark('cta:view-built');
     if (!scene.background) scene.background = SKY.fog.clone();
     if (!scene.fog) scene.fog = new THREE.FogExp2(SKY.fog.getHex(), SKY.fogDensity * 0.85);
@@ -136,14 +145,15 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // built below. Light counts are part of every program key, so this pass has a dark pair of the firelights Roam
     // adds (fire-fx.js keeps them in the scene, dark, while nothing burns). Programs are made when warmFor is called.
     predicted = lightingSettled ? !!lightingSettled.value : gfxPath(tier, preferGPU(), location.search) !== null;
-    const firelights = makeFirelights();
-    scene.add(...firelights);
-    warmFor(predicted);
-    scene.remove(...firelights);
+    scene.userData.firelights = makeFirelights(); // fire-fx.js takes them over
+    scene.add(...scene.userData.firelights);
+    programs = guardPrograms(renderer);
+    warmFor(predicted, { x: sx, z: sz, radius: 400 });
     // Open the city once the starting blocks are built. More distant meshes stream during play.
-    await view.ready(sx, sz, 250, { farLimit: 350 });
+    await view.ready(sx, sz, 250, { farLimit: 350, pictures: false });
+    warmFor(predicted, { x: sx, z: sz, radius: 400 });
     performance.mark('cta:city-built');
-    onProgress(.92);
+    onProgress(.82);
   } catch (cause) {
     if (cause?.name === 'WorldLoadError') throw cause;
     throw new GraphicsError('Could not prepare the 3D city. Check your connection and try again.', cause);
@@ -157,6 +167,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       roam?.setPixelScale();
     };
     let roam = null;
+    const pause = breather(); // the loading screen goes on, and the driver gets the next pipelines
 
     const input = new Input(canvas);
     // A touchscreen does not make the primary pointer on a laptop a touch controller.
@@ -170,20 +181,30 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // later method added to the world throws away the optimised code of all its queries.
     towerBase(world);
     wtcGround(world);
+    await pause();
     const roamHud = new RoamHud(hudRoot, world.course, world);
+    await pause();
     const touch = touchWanted ? new TouchControls(hudRoot) : null;
     document.body.classList.toggle('touch', touchWanted);
     const game = new Game({
       world, scene, camera, scenery: view.scenery, hud: new Hud(el('hud'), input), input, sound: new Sound(), tier,
       embedded: { onExit: (message) => roam?.endGolf(message) },
     });
-    roam = new Roam({ world, scene, camera, renderer, view, input, hud: roamHud, touch, game, quality, tier, name: 'Guest' });
+    await pause();
+    let setUp = 0;
+    roam = await inPauses(Roam.inSteps({ world, scene, camera, renderer, view, input, hud: roamHud, touch, game, quality, tier, name: 'Guest' }), () => {
+      onProgress(.9 - .08 * .85 ** ++setUp); // the bar goes on moving on a slow phone
+      return pause();
+    });
     // Second pass, while the frame pipeline finishes starting: what Roam added (player, vehicles, people, effects).
     // The street's close-up people (hair cards, faces, outfits; people.js) are otherwise made in the first frame, whose
     // programs then link one by one there. Made now, they link in this pass with the rest.
     roam.people.enableDetail?.();
+    await pause();
     temporalSky(lightingSettled?.value);
-    let warming = warmFor(predicted, true);
+    const start = { x: roam.player.x, z: roam.player.z, radius: 150, yaw: roam.cam.yaw };
+    const soon = [roam.people.group, roam.vviews.group, roam.contacts.mesh];
+    warmFor(predicted, start, soon);
     // The city map image (hud-roam.js, about 0.1 s) is drawn while the driver links, before the first frame needs it.
     setTimeout(() => roamHud.worldMap, 0);
     // While the driver links them, start the browser's audio (audio-warmup.js; a first visit already did, while its
@@ -194,8 +215,6 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       skyChanged = temporalSky(lighting);
       roam.lighting = lighting;
       prepareGroundPrograms(scene, view.terrain.tiles);
-      // The copy pass of the frames that leave the pipeline (rung 2, the driver's-eye view) links now.
-      if (lighting) linearFrameReady(renderer, lighting);
     };
     // A slow graphics device joins later, as it always did, instead of holding the loading screen.
     const lighting = await within(lightingStart, LIGHTING_WAIT_MS, LATE);
@@ -204,11 +223,12 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     addEventListener('resize', resize);
     resize();
     // The pipeline started otherwise than expected (or is still starting): the first frames draw to the canvas.
-    if (!!roam.lighting !== predicted || skyChanged) warming = warmFor(!!roam.lighting, true);
-    // Wait until every program has linked (or the timeout), so the first frame draws without compiling.
-    const warm = await warming;
-    performance.mark('cta:programs-ready', { detail: warm });
-    onProgress(.98);
+    if (!!roam.lighting !== predicted || skyChanged) warmFor(!!roam.lighting, start, soon);
+    // From here on no frame waits for the driver, neither for a program's link nor for its pipeline (program-guard.js).
+    // The first frames are drawn behind the loading screen: a share of the city each, until everything in view has been
+    // drawn once, and then a whole one.
+    programs.load(camera);
+    let loading = true, drawnOnce = false;
 
     const net = new RoamNet(roam, { bounds: world.course.bounds ?? { minX: -960, maxX: 560, minZ: -1900, maxZ: 1240 }, tags: new NameTags(scene) });
     link.bind(net);
@@ -256,17 +276,12 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     const directFrames = renderer.getContextAttributes()?.antialias ? null : watchDirectFrames(renderer);
     const timer = new THREE.Timer();
     timer.connect(document);
-    // From the first frame on, no frame waits for the driver to link a shader program: a draw whose program is not
-    // ready is left out until it is (program-guard.js).
-    const programs = guardPrograms(renderer);
-    // The first frame still uploads the city's buffers and textures: draw it behind the loading screen.
-    let firstFrame;
-    const firstFrameDrawn = new Promise(resolve => { firstFrame = resolve; });
     renderer.setAnimationLoop(t => {
       timer.update(t);
       if (link.status !== 'online' || graphicsLost) return;
-      const seconds = timer.getDelta();
-      if (document.hidden || roam.paused || roam.arrival.dark || roamHud.overlayOpen || roam.homeAccountOpen) display.suspend();
+      if (!programs.turn()) return; // still loading, and the driver is busy with the last share
+      const seconds = loading ? 0 : timer.getDelta(); // the game's time starts when the city shows
+      if (loading || document.hidden || roam.paused || roam.arrival.dark || roamHud.overlayOpen || roam.homeAccountOpen) display.suspend();
       else {
         const previousRung = display.rung;
         const ratio = display.sample(seconds);
@@ -283,17 +298,17 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       directFrames?.begin();
       roam.frame(Math.max(0, Math.min(seconds, 0.1)));
       directFrames?.end(roam.lighting?.presented !== shown);
-      programs.endFrame();
-      if (firstFrame) {
-        firstFrame();
-        firstFrame = null;
-        performance.mark('cta:first-frame');
+      programs.endFrame(loading && view.uploading(300));
+      if (loading) {
+        onProgress(.9 + .09 * programs.progress);
+        if (programs.progress === 1 && !drawnOnce) performance.mark('cta:programs-ready');
+        drawnOnce = programs.progress === 1;
       }
     });
     warmClubTables();
 
     if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) window.__golf = {
-      world, scene, camera, renderer, view, game, roam, input, quality, tier,
+      world, scene, camera, renderer, view, game, roam, input, quality, tier, programs,
       display: () => ({ ratio: display.ratio, ceiling: display.ceiling, rung: display.rung }),
       displayQuality: display,
       net: {
@@ -306,14 +321,20 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
         stats: () => net.stats(),
       },
     };
-    await within(firstFrameDrawn, FIRST_FRAME_WAIT_MS);
-    // What the first frames left out (programs first needed there, or not linked when the wait above ended) links
-    // behind the loading screen; past the wait it appears in play once linked, without stopping a frame.
-    if (!firstFrame) await within(programs.settled(), SETTLE_WAIT_MS);
-    // The programs prepared for other frames (rung 2 and the driver's-eye view draw the sky without TAA, and the copy
-    // pass) take their first use now, behind the loading screen, not in the frame that first needs them.
-    const t0 = performance.now(), used = programs.firstUse();
-    performance.mark('cta:programs-used', { detail: { used, ms: Math.round(performance.now() - t0) } });
+    onStage('Preparing the graphics…');
+    const slow = setTimeout(onStage, SLOW_GRAPHICS_MS, 'Preparing the graphics for this device. The next visit starts faster…');
+    // Past the wait the city shows without what is left; that appears in play, a share at a time.
+    const whole = await within(programs.settled().then(() => true), GRAPHICS_WAIT_MS, false);
+    clearTimeout(slow);
+    performance.mark('cta:first-frame', { detail: { whole, pipelines: programs.made, frames: programs.frames } });
+    loading = false;
+    programs.play(camera);
+    pixel?.dispose();
+    // What the first view didn't need: the copy pass of the frames that leave the pipeline (rung 2, the driver's-eye
+    // view), the city further off, weather, fires, police. A few programs at a time, between frames.
+    if (roam.lighting) linearFrameReady(renderer, roam.lighting);
+    warmRest(renderer, scene, camera, { offscreen: !!roam.lighting, extra: [latePrograms(world, tier, view.textures?.weatherUniforms)] })
+      .then(() => programs.useInSlices());
     onProgress(1);
     // The shop rooms' programs (interior-warmup.js) are made once the city is showing, so they never hold up the
     // loading screen, then put to first use a slice at a time between frames. A room opened before they have linked

@@ -157,7 +157,19 @@ export class CameraFeel {
     this.r = r;
     this.shake = new CameraShake();
     this.focus = new PlayFocus();
-    this.pageGrain = grainOption(r.search ?? globalThis.location?.search ?? '');
+    const search = r.search ?? globalThis.location?.search ?? '';
+    this.pageGrain = grainOption(search);
+    // The look panel (look-panel.js): its settings go to the pipelines with the weather; null is the picture as
+    // designed. F8 or ?look=1 fetches the module; until then nothing of it is loaded.
+    this.look = null;
+    this.pageLook = new URLSearchParams(search).get('look') === '1';
+    this.panelLoad = null;
+    this.panelReady = null;
+    (r.keyTarget ?? globalThis).addEventListener?.('keydown', e => {
+      if (e.code !== 'F8' || e.repeat) return;
+      e.preventDefault?.();
+      this.openLook();
+    });
     this.frames = 0;
     this.near = 0;
     this.offset = null; // this frame's turn, or null where the camera is left alone
@@ -199,8 +211,19 @@ export class CameraFeel {
     if (weather) {
       weather.grain = this.pageGrain && r.comfort?.grain !== 'off' ? 1 : 0;
       weather.grainSeed = this.frames;
+      weather.look = this.look;
     }
+    if (this.pageLook) { this.pageLook = false; this.openLook(); }
   }
+
+  /** Open the look panel, or close it if it is open. */
+  openLook() {
+    this.panelLoad ??= this.loadPanel();
+    this.panelReady = this.panelLoad.then(panel => { panel.toggleLookPanel(this.r); }, () => { this.panelLoad = null; });
+    return this.panelReady;
+  }
+
+  loadPanel() { return import('./look-panel.js'); }
 
   /** Once the street camera is placed: turn it by this frame's shake. */
   turn() {

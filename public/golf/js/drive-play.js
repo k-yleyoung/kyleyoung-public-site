@@ -2,13 +2,12 @@
 // (stunt-jumps.js) and the small rewards for close passes and clean fast stretches (drive-rewards.js). One object on
 // Roam while the player is at the wheel, called once per step and once per drawn frame. The rules live in those pure
 // modules; this one joins them to the camera, the sound, the HUD and the wallet.
-import { ROUGH, RideMotion } from './drive-motion.js';
+import { RideMotion } from './drive-motion.js';
 import { passes, passLoudness } from './drive-passes.js';
 import { DriveRewards } from './drive-rewards.js';
 import { JUMP, isJump, stuntName } from './stunt-jumps.js';
 import { SURFACE } from './config.js';
-import { LOOSE } from './ground-grip.js';
-import { looseGroundAt, vehicleSpec } from './vehicle.js';
+import { vehicleSpec } from './vehicle.js';
 import { WHEEL_NAMES, panesGone, wheelsGone } from './crash-damage.js';
 
 const feet = (m) => Math.round(m * 3.28084);
@@ -35,18 +34,6 @@ export class DrivePlay {
   surface(v) {
     const { world } = this.r;
     return world.streetSurfaceAt?.(v.x, v.z) ?? world.surfaceAt(v.x, v.z);
-  }
-
-  /** How rough the ground under the car is (ROUGH). */
-  rough(v) {
-    const code = looseGroundAt(this.r.world, v.x, v.z);
-    if (code) return code === LOOSE.GRAVEL ? ROUGH.gravel : ROUGH.concrete;
-    switch (this.surface(v)) {
-      case SURFACE.ROAD: return ROUGH.asphalt;
-      case SURFACE.PATH: return ROUGH.path;
-      case SURFACE.SAND: return ROUGH.sand;
-      default: return ROUGH.grass;
-    }
   }
 
   /** After the car's own step. `cars` are the ones around it (roam.js othersNear), `hits` what it ran into. */
@@ -122,15 +109,16 @@ export class DrivePlay {
     return this.r.driftChain.view() ?? this.rewards.view();
   }
 
-  /** The small camera movements of the drive, on top of the placed camera. */
+  /** The lean into a fast bend and the drop of a landing, on top of the placed camera. Nothing shakes it. */
   frame(dt) {
     const { r } = this, v = r.player.mode === 'vehicle' ? r.seatedIn() : null;
     if (!v || v.kind === 'heli' || r.reducedMotion?.matches) { this.ride.still(); return; }
-    this.ride.step(v, dt, this.rough(v));
+    this.ride.step(v, dt);
     const { cockpitActive, hoodActive } = r.cam, share = r.aiming ? 0 : cockpitActive ? .55 : hoodActive ? .8 : 1;
     if (!share) return;
-    r.camera.rotateX(this.ride.pitch * share);
+    const { pitch, bank } = this.ride;
+    if (pitch !== 0) r.camera.rotateX(pitch * share);
     // The driver's-eye view already leans with the car (cockpit-view.js), and a rider's with the motorcycle.
-    r.camera.rotateZ(this.ride.roll * share - (cockpitActive || vehicleSpec(v)?.bike ? 0 : this.ride.bank * share));
+    if (bank !== 0 && !cockpitActive && !vehicleSpec(v)?.bike) r.camera.rotateZ(-bank * share);
   }
 }

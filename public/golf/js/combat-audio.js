@@ -48,10 +48,15 @@ const GUNSHOTS = {
   doublebarrel: { length: 0.95, crack: 0.5, crackTau: 0.0016, blast: 1, blastCut: 1400, blastTau: 0.045, body: 0.8, bodyCut: 400, bodyTau: 0.14,
     thump: 1, thumpFrom: 105, thumpTo: 36, thumpTau: 0.09, mech: 0, mechAt: 0, seed: 61 },
 };
+/**
+ * How hard each shot is pressed. A real one is far beyond what a speaker can do, and what tells it from a click is
+ * how long it stays at the top, not how high the top is.
+ */
+const PRESS = { pistol: 2.6, revolver: 3, smg: 2.2, shotgun: 3.6, doublebarrel: 3.8, rimfire: 1.4, rifle: 3, compact: 3.2, hunting: 3.4, sniper: 3.6 };
 /** Loudness of each gun's own shot (before distance). */
-const LOUD = { pistol: 0.82, revolver: 0.95, smg: 0.78, shotgun: 1, doublebarrel: 1, rimfire: 0.45, rifle: 0.95, compact: 1, hunting: 1, sniper: 1 };
+const LOUD = { pistol: 0.82, revolver: 0.95, smg: 0.78, shotgun: 1, doublebarrel: 1, rimfire: 0.55, rifle: 0.95, compact: 1, hunting: 1, sniper: 1 };
 
-function gunshotBuffer(ctx, spec) {
+function gunshotBuffer(ctx, spec, press = 1) {
   const rate = ctx.sampleRate;
   const n = Math.round(rate * spec.length);
   const buffer = ctx.createBuffer(1, n, rate);
@@ -87,7 +92,7 @@ function gunshotBuffer(ctx, spec) {
   }
   const fade = Math.round(rate * 0.02);
   for (let i = 0; i < n; i++) {
-    out[i] /= peak || 1;
+    out[i] = Math.tanh(press * out[i] / (peak || 1)) / Math.tanh(press);
     if (i > n - fade) out[i] *= (n - i) / fade;
   }
   return buffer;
@@ -298,7 +303,7 @@ export class CombatAudio {
   buffer(name) {
     let b = this.buffers.get(name);
     if (!b) {
-      b = GUNSHOTS[name] ? gunshotBuffer(this.ctx, GUNSHOTS[name]) : SOUNDS[name]?.(this.ctx);
+      b = GUNSHOTS[name] ? gunshotBuffer(this.ctx, GUNSHOTS[name], PRESS[name]) : SOUNDS[name]?.(this.ctx);
       if (!b) return null;
       this.buffers.set(name, b);
     }
@@ -339,8 +344,11 @@ export class CombatAudio {
     const d = Math.max(0, distance);
     const near = 1 / (1 + d / 14) ** 1.15;
     const loud = LOUD[weapon] ?? 0.82;
-    this.play(weapon, { gain: loud * Math.max(0.04, near), distance: d, wet: indoor ? 0.55 : 0.28 + 0.55 * Math.min(1, d / 90),
-      rate: 0.96 + Math.random() * 0.08, delay: d > 30 ? d / SPEED_OF_SOUND : 0, indoor });
+    const delay = d > 30 ? d / SPEED_OF_SOUND : 0;
+    this.play(weapon, { gain: loud * Math.max(0.04, near), distance: d, wet: indoor ? 0.55 : 0.34 + 0.49 * Math.min(1, d / 90),
+      rate: 0.96 + Math.random() * 0.08, delay, indoor });
+    // A .22 or a shot down the block dips nothing: it would take more away than it adds.
+    if (this.ctx && loud * near > 0.6) this.source()?.desk?.flinch((loud * near) ** 2, delay);
   }
 
   impact(material, distance = 0) {
@@ -369,6 +377,7 @@ export class CombatAudio {
     const delay = d / SPEED_OF_SOUND;
     this.play('boom', { gain: 1.25 / (1 + d / 25), distance: d * 0.6, wet: 0.45 + 0.4 * Math.min(1, d / 120), delay,
       rate: 0.92 + Math.random() * 0.1 });
+    if (this.ctx) this.source()?.desk?.flinch(Math.min(1, 1.25 / (1 + d / 25)) ** 2, delay);
     if (d < 45) this.play('debris', { gain: 0.32 / (1 + d / 10), distance: d, wet: 0.12, delay: delay + 0.35, rate: 0.9 + Math.random() * 0.2 });
     if (ring > 0.05) this.play('tinnitus', { gain: 0.05 * Math.min(1, ring), wet: 0, delay: delay + 0.05 });
   }

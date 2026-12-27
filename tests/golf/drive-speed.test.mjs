@@ -1,7 +1,8 @@
 // The feel of speed (drive-motion.js, drive-passes.js, drive-play.js): small, bounded, off with reduced motion.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ROUGH, RideMotion, roadCamera } from '../../public/golf/js/drive-motion.js';
+import * as motion from '../../public/golf/js/drive-motion.js';
+import { RideMotion, roadCamera } from '../../public/golf/js/drive-motion.js';
 import { PASS, passes, passLoudness } from '../../public/golf/js/drive-passes.js';
 import { DrivePlay } from '../../public/golf/js/drive-play.js';
 import { newVehicle, VEHICLES } from '../../public/golf/js/vehicle.js';
@@ -9,32 +10,33 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { makeWorld } from './helpers.mjs';
 
 const MPH = 0.44704;
-const peak = (car, rough, seconds = 4, dt = 1 / 60) => {
+const peak = (car, seconds = 4, dt = 1 / 60) => {
   const m = new RideMotion();
   let most = 0;
-  for (let t = 0; t < seconds; t += dt) { m.step(car, dt, rough); if (t > 1.5) most = Math.max(most, Math.abs(m.pitch), Math.abs(m.roll)); }
+  for (let t = 0; t < seconds; t += dt) { m.step(car, dt); most = Math.max(most, Math.abs(m.pitch), Math.abs(m.bank)); }
   return most;
 };
 
-test('the ride trembles more with speed and on gravel, never more than a few pixels, and not at all when parked', () => {
-  const at = (mph, rough = ROUGH.asphalt) => peak({ speed: mph * MPH, lat: 0, yawRate: 0 }, rough);
-  assert.equal(at(0), 0);
-  assert.ok(at(20) < .0006 && at(60) > at(30) && at(100) > at(60));
-  assert.ok(at(45, ROUGH.gravel) > 2.5 * at(45));
-  for (const rough of Object.values(ROUGH)) assert.ok(at(130, rough) < .0056, `${at(130, rough)}`); // 1 mrad is about a pixel
-  assert.ok(Math.abs(peak({ speed: 30, lat: 0 }, .3, 4, 1 / 30) / peak({ speed: 30, lat: 0 }, .3, 4, 1 / 144) - 1) < .2, 'the same at any frame rate');
-  assert.equal(peak({ speed: 30, lat: 0, wrecked: true }, 1), 0);
+// Kyle, 27 Dec 2026: "get rid of that camera shake when driving i dont like it".
+test('the picture does not shake while driving: steady at every speed, sliding or not, and there is no ground roughness left to shake it', () => {
+  for (const mph of [0, 20, 45, 60, 100, 130]) {
+    assert.equal(peak({ speed: mph * MPH, lat: 0, yawRate: 0 }), 0, `${mph} mph`);
+    assert.equal(peak({ speed: mph * MPH, lat: 9, yawRate: 0 }), 0, `${mph} mph, sliding`);
+  }
+  assert.equal(motion.ROUGH, undefined);
+  assert.equal(DrivePlay.prototype.rough, undefined);
+  assert.equal(new RideMotion().roll, undefined, 'nothing rolls the picture from side to side');
 });
 
 test('a landing drops the picture once and lets it settle; a bend leans it into the turn', () => {
   const m = new RideMotion(), car = { speed: 20, lat: 0, yawRate: 0, air: 1 };
-  for (let i = 0; i < 30; i++) m.step(car, 1 / 60, 0);
-  assert.ok(Math.abs(m.pitch) < 1e-6 + m.level * 2);
+  for (let i = 0; i < 30; i++) m.step(car, 1 / 60);
+  assert.equal(m.pitch, 0);
   car.air = 0; car.landed = 6;
   let low = 0;
-  for (let i = 0; i < 90; i++) { m.step(car, 1 / 60, 0); low = Math.min(low, m.dip); }
+  for (let i = 0; i < 90; i++) { m.step(car, 1 / 60); low = Math.min(low, m.pitch); }
   assert.ok(low < -.004 && low > -.02, `${low}`);
-  assert.ok(Math.abs(m.dip) < 2e-4);
+  assert.ok(Math.abs(m.pitch) < 2e-4, 'and it is level again');
   const bend = (yawRate) => { const b = new RideMotion(); for (let i = 0; i < 120; i++) b.step({ speed: 25, lat: 0, yawRate }, 1 / 60); return b.bank; };
   assert.ok(bend(.4) > .01 && bend(.4) < .022 && Math.abs(bend(.4) + bend(-.4)) < 1e-9);
 });
@@ -75,7 +77,7 @@ test('something passed is noticed once, on its side, with the gap and how fast i
   assert.equal(passes(v, 1 / 60, { cars }).length, 0);
 });
 
-test('reduced motion leaves the camera where it was placed; the sound of passing things stays', () => {
+test('a straight drive and reduced motion leave the camera where it was placed; a fast bend leans it; the sound of passing things stays', () => {
   const world = makeWorld({ paint: () => SURFACE.ROAD });
   const turned = [], heard = [];
   const r = { world, course: world.course, cam: {}, aiming: false, reducedMotion: { matches: true }, player: { mode: 'vehicle' }, game: { sound: { passBy: (...a) => heard.push(a) } },
@@ -91,5 +93,17 @@ test('reduced motion leaves the camera where it was placed; the sound of passing
   assert.ok(heard[0][0] === 1 && heard[0][1] > .2);
   r.reducedMotion.matches = false;
   drive();
-  assert.ok(turned.some((a) => a !== 0) && turned.every((a) => Math.abs(a) < .03));
+  assert.equal(turned.length, 0, 'straight down a road at 67 mph: not turned at all');
+  for (const ground of [SURFACE.ROUGH, SURFACE.SAND, SURFACE.PATH]) {
+    const rough = makeWorld({ paint: () => ground });
+    r.world = rough; r.course = rough.course;
+    drive();
+    assert.equal(turned.length, 0, `nor on ground ${ground}`);
+  }
+  v.yawRate = .4;
+  drive();
+  assert.ok(turned.length > 0 && turned.every((a) => Math.abs(a) < .03), 'the lean into a bend stays');
+  r.reducedMotion.matches = true; turned.length = 0;
+  drive();
+  assert.equal(turned.length, 0);
 });

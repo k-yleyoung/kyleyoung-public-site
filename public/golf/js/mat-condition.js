@@ -6,6 +6,7 @@
 // new), or one of the words in CONDITION_WORDS. Buildings without one get a stable value
 // from their id or footprint, so the same house always weathers the same way.
 import * as THREE from 'three';
+import { eachInside, rowCrossings } from './polygon-rows.js';
 
 export const CONDITION_WORDS = { new: 1, excellent: 0.9, good: 0.72, fair: 0.5, worn: 0.32, poor: 0.18, derelict: 0.05 };
 
@@ -62,7 +63,7 @@ export function matConditionMap(buildings, { maxSize = 2048, pad = 1.4 } = {}) {
   minX -= pad + 2; minZ -= pad + 2; maxX += pad + 2; maxZ += pad + 2;
   const cell = Math.max(1, (maxX - minX) / maxSize, (maxZ - minZ) / maxSize);
   const w = Math.ceil((maxX - minX) / cell), h = Math.ceil((maxZ - minZ) / cell);
-  const data = new Uint8Array(w * h);
+  const data = new Uint8Array(w * h), crossings = [];
   for (const b of list) {
     const value = 1 + Math.round(254 * buildingWear(b));
     const poly = b.poly;
@@ -71,20 +72,18 @@ export function matConditionMap(buildings, { maxSize = 2048, pad = 1.4 } = {}) {
     const i0 = Math.max(0, Math.floor((bx0 - pad - minX) / cell)), i1 = Math.min(w - 1, Math.ceil((bx1 + pad - minX) / cell));
     const j0 = Math.max(0, Math.floor((bz0 - pad - minZ) / cell)), j1 = Math.min(h - 1, Math.ceil((bz1 + pad - minZ) / cell));
     for (let j = j0; j <= j1; j++) {
-      const z = minZ + (j + 0.5) * cell;
+      const z = minZ + (j + 0.5) * cell, at = j * w;
+      eachInside(rowCrossings(poly, z, crossings), minX, cell, i0, i1 + 1, (i) => { data[at + i] = value; });
       for (let i = i0; i <= i1; i++) {
         const x = minX + (i + 0.5) * cell;
-        let inside = false, near = Infinity;
+        if (data[at + i] === value) continue; // inside, or a neighbour's of the same wear
         for (let k = 0, n = poly.length; k < n; k++) {
-          const [ax, az] = poly[k], [qx, qz] = poly[(k + 1) % n];
-          if ((az > z) !== (qz > z) && x < ax + ((z - az) * (qx - ax)) / (qz - az)) inside = !inside;
+          const ax = poly[k][0], az = poly[k][1], next = poly[k + 1 === n ? 0 : k + 1], qx = next[0], qz = next[1];
           const dx = qx - ax, dz = qz - az, L2 = dx * dx + dz * dz || 1e-9;
           const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
           const ex = x - ax - t * dx, ez = z - az - t * dz;
-          const d2 = ex * ex + ez * ez;
-          if (d2 < near) near = d2;
+          if (ex * ex + ez * ez <= pad * pad) { data[at + i] = value; break; }
         }
-        if (inside || near <= pad * pad) data[j * w + i] = value;
       }
     }
   }
