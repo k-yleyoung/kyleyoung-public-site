@@ -139,7 +139,7 @@ function treesOffWires(world, trees, stepped, open) {
     if (l > 2 && l <= reach) spans.push({ ax, az, u: (bx - ax) / l, v: (bz - az) / l, l, arm });
   };
   for (const p of world.course.surveyedStreetProps ?? []) if (p?.type === 'pole' && p.prev) add([p.prev.x, p.prev.z], [p.x, p.z], p.profile !== 'pin' && p.profile !== 'low', p.maxSpan);
-  for (const { utilityPoles: row = [] } of world.course.roads) row.forEach((p, i) => i && add(row[i - 1], p, true));
+  for (const { utilityPoles: row = [] } of world.course.roads) row.forEach((p, i) => i && add(row[i - 1], p, true, 80));
   // How far the tree (trunk radius as in avatar.js) is from the middle of a span; the wires hang within .2 m of it and, with a crossarm, at 1.02 m.
   const beside = ({ ax, az, u, v, l }, x, z) => { const t = (x - ax) * u + (z - az) * v; return t > -.2 && t < l + .2 ? (z - az) * u - (x - ax) * v : null; };
   const hit = (span, x, z, r) => { const d = beside(span, x, z); return d !== null && (Math.abs(d) < .25 + r || (span.arm && Math.abs(Math.abs(d) - 1.02) < .05 + r)); };
