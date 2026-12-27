@@ -208,6 +208,15 @@ const REVISED = new Map([
   [286, { views: [3909, 3906],
     keep: f => f.face !== 'left' || !['window', 'garage-door'].includes(f.kind),
     add: [{ kind: 'garage-door', face: 'left', u: .73, w: 4.9, h: 2.1, colour: '#7e878e', windows: true }, sash(.3, 1.28, '#dedbca', .79, 1.25, 'left')] }],
+  // The shop's entrance bay on the side street: white fascia on slim posts before a glazed front (5974).
+  [453, { views: [5974], keep: () => true, add: [
+    boards('left', 0.0563, 0.0932, 2.75, 5, '#e6e8e6', 'metal', { projection: .1 }),
+    ...[0.0581, 0.0666, 0.0829, 0.0914].map(u => boards('left', u - .0011, u + .0011, 0, 2.8, '#e6e8e6', 'metal', { projection: .18 })),
+    { ...glass('left', 0.0623, 1.7, .25, 2.2, '#e6e8e6') }, { ...glass('left', 0.0751, 1.6, .05, 2.4, '#e6e8e6', [2, 1]) }] }],
+  // Two storeys only across the street end; behind them a lower wing under a steep gable (5527).
+  [858714675, { views: [5527], outline: [[399.09, 1358.11], [399.23, 1368.61], [413.2, 1368.42], [413.06, 1357.92]],
+    parts: sections(-0.0138, 241.56, [411.03, 1363.2, 10.5, 4.34, 5.9, 8.1, 'gable', 'w'], [404.16, 1363.44, 9, 10, 3.1, 5.4, 'gable', 'd']), fit: { wallEaves: 'split' },
+    keep: f => (f.face ?? 'front') === 'front', add: [...lights('right', [.5, .78], .85, .9, 1.4), ...lights('left', [.22, .5], .85, .9, 1.4), sash(.15, .85, null, 3.6, 1.4, 'right'), sash(.85, .85, null, 3.6, 1.4, 'left'), sash(.4, .9, null, .9, 1.3, 'back')] }],
   // The third window stands further left, and the railed deck is before the door and the second window.
   [275, { views: [3307, 3502],
     keep: f => !(f.kind === 'window' && f.u > .7) && f.kind !== 'porch',

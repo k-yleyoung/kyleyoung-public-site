@@ -419,7 +419,7 @@ block('Williams Street',[-1.73,2962.62],[
 ]);
 block('Williams Street',[-4.1,2997.66],[
   [69284126,[1413,1416],{
-    style:cottage('#ebe7d9','#a7937d'),add:[picture(.291,3.38,.82,1.23),slider('front',.659,1.02,coal,1.51,.49),sash(.825,.99,coal),
+    style:cottage('#ebe7d9','#938b80'),add:[picture(.291,3.38,.82,1.23),slider('front',.659,1.02,coal,1.51,.49),sash(.825,.99,coal),
       door(.177,'#64554a',.65,'left'),lamp(.256,'left'),drain(.029),slider('right',.323,1.46,coal),slider('right',.789,1.48,coal)],
     amend:f=>f.style==='picture-group'?{shutters:coal}:null,
     driveway:drive([[-1.06,2994.25],[13.19,2994.76],[29.61,2994.57]],[4.15,3.13,3.59],'concrete'),

@@ -399,14 +399,14 @@ survey('Atkins', [-495, 829.34], [
 
 survey('Bradley', [-660.31, 812.25], [
   [700, [997, 998], {
-    style: { ...siding('#b5c0c6', '#d1d1c7'), roofMaterial: 'metal', metalPanelWidth: .35 },
+    style: { ...siding('#b5c0c6', '#d1d1c7'), roofMaterial: 'metal', metalPanelWidth: .35 }, fit: { gutters: false },
     entry: [-669.58, 799.92, -1.535],
     add: [...[.118, .395].map(u => ({ ...sash(u, 1.63, null, 1.17, .83), panes: [2, 1] })),
       door(.582, '#bdbaa8'), lamp(.649), sash(.834, 1.93, '#4b535b'),
-      drain(.014), drain(.981), porch(.528, .649, .78, 'none', 0),
-      // The flat carport on the garage side (0997).
+      porch(.528, .649, .78, 'none', 0),
+      // No gutters or downspouts on the steel roof (0997). The flat carport on the garage side (0997).
       { kind: 'awning', roofColour: '#c9c6ba', trim: '#e6e5de', poly: [[-678.5, 810.16], [-678.4, 807.47], [-672.01, 807.7], [-672.1, 810.4]],
-        plane: { origin: [-675.25, 808.93], elevation: 223.79, gradient: [0.003, -0.074] }, supports: [[-678.29, 810.02], [-675.3, 810.13], [-672.3, 810.24]] }],
+        plane: { origin: [-675.25, 808.93], elevation: 223.79, gradient: [0.003, -0.074] }, supports: [[-678.29, 810.02], [-672.3, 810.24]] }],
   }],
   [710, [995, 998], {
     style: siding('#dedfd9', '#6d6560'),

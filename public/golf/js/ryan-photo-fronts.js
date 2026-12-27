@@ -107,11 +107,11 @@ survey(735503651,'West 2nd Street',[716.23,2236.93],[3044,3046,3047],{
 
 // Tall summer shrubs hide the window and the little deck in 3048–49.
 survey(206231188,'West 2nd Street',[673.03,2237.48],[3048,3049],{
-  front:Math.PI-.011, style:siding('#c6c694','#7c7365'),
+  front:Math.PI-.011, style:siding('#d3cfae','#7c7365'),
   fit:{ ...base(234.86,.49,...sections(1.5598, 234.86, [678.24, 2215.22, 6.5, 5.3, 2.2, 3.9, 'gable', 'd'], [677.44, 2219.88, 7.8, 5.4, 2.5, 4.7, 'gable', 'w'], [676.47, 2223.14, 5.4, 6.5, 2.4, 4.9, 'gable', 'd', { eaves: [2.4, 3.0] }], [680.29, 2224.35, 2.2, 4.2, 2.35, 2.75, 'shed', 'd', { eaves: [2.75, 2.35] }])), roofOutline: [[674.76, 2212.41], [674.81, 2217.01], [673.31, 2217.02], [673.41, 2226.72], [681.61, 2226.63], [681.45, 2212.33]] },
   add:[{...sash(.36,1.5,null,.55,1.3),style:'bay'},door(.86,'#655941',.74),lamp(.94),
-    porch(.735,.995,3.8,'main',3,{railing:true,deckColour:'#8c7862',stepRails:true,colour:'#d9d6bb',stepAt:.4}),
-    ...[.21,.47,.76].flatMap(u=>[sash(u,.93,null,.88,1.24,'left'),sash(u,.9,null,.92,1.15,'right')]),
+    porch(.735,.995,3.8,'main',3,{surveyedSupports:true,railing:true,deckColour:'#8c7862',stepRails:true,colour:'#d9d6bb',stepAt:.4}),
+    ...[.21,.47,.76].flatMap(u=>[sash(u>.7?.84:u,.93,null,.88,1.24,'left'),sash(u,.9,null,.92,1.15,'right')]),
     drain(.012),drain(.989),
     bushAt([675.1,2227.4],1.86,1.31,'#658235'),bushAt([678.28,2229.2],1.82,1.19,'#6b7e42'),
     bushAt([681.14,2228.46],2.65,2.43,'#51632d')],
