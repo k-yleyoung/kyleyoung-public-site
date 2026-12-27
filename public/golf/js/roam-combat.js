@@ -11,10 +11,13 @@ import { SURFACE } from './config.js';
 import { pointInPolygon } from './world.js';
 import { activePolice } from './wanted.js';
 import { throughWallsWorld } from './combat-penetration.js';
-import { COMBO } from './combat-melee.js';
+import { HARDEST_BLOW } from './combat-melee.js';
+import { RELOAD_STEPS } from './combat-gun-motion.js';
+import { drawTime } from './combat-handling.js';
+import { reactionTo } from './combat-reaction.js';
+import { AVATAR, bodyHeight } from './avatar.js';
 import { hypot, hypot3 } from './object-shape.js';
 
-const HARDEST_BLOW = Math.max(...COMBO.blows.map((b) => b.power));
 export { policeSees, newArrest, clearArrest, arrestStep } from './wanted.js';
 
 /** Every weapon in wheel order: by CATEGORIES, then as listed in WEAPONS. */
@@ -34,6 +37,11 @@ export const PED_HEALTH = 60;
 const PICKUP_ORDER = ['pistol', 'shotgun', 'rifle', 'smg', 'bat', 'compact', 'frag', 'sniper', 'knife', 'crowbar', 'revolver', 'gas'];
 /** Feeds that load a round at a time (a reload can be cut short by firing). */
 const PER_ROUND = new Set(['tube', 'internal']);
+/** A press this long (s) before the weapon is ready still counts, so a quick second click is not lost; blows less. */
+export const EARLY_PRESS = 0.2;
+const SETTLED = 0.3; // s into a reload before a press breaks it off (the last clicks of a string do not)
+const SHUT = 0.24; // s to snap an open cylinder or breech shut again and fire what is left in it
+const SEATED = 0.1; // share of a reload after the fresh magazine is in until the hand is back, a round still chambered
 /** Speed (m/s) at which a vehicle hitting someone on foot counts as a hit. */
 const STRIKE_SPEED = 3;
 
@@ -61,6 +69,9 @@ export function newLoadout() {
     reload: 0, // seconds left on a reload (0: not reloading)
     reloadTotal: 0, // the reload's whole length
     reloadPlan: 0, // rounds a round-at-a-time reload will load
+    reloadEnd: 1, // the share of the whole reload at which this one is done (a magazine swap with a round chambered needs no bolt work)
+    out: {}, // weapons whose magazine is out: their next reload starts with fetching a fresh one
+    early: 0, // seconds a press made too early still counts
     cooldown: 0, // seconds until the next shot
     holstered: false, // set by the controller where fighting is not allowed
     last: {}, // the weapon last drawn in each category
@@ -121,6 +132,7 @@ export function giveWeapon(l, weapon, rounds) {
     const take = Math.min(w.clip, l.ammo[w.cal]);
     l.clip[weapon] += take;
     l.ammo[w.cal] -= take;
+    l.out[weapon] = false;
   }
   if (first && l.weapon === 'fist') selectWeapon(l, weapon);
   return n;
@@ -134,14 +146,20 @@ export function setRounds(l, weapon, clip, reserve) {
   l.ammo[w.cal] = Math.max(l.ammo[w.cal] ?? 0, clamp(Math.floor(reserve) || 0, 0, AMMO_MAX[w.cal]));
 }
 
-/** Draw a weapon you own and can use; cancels a reload. Long guns take a moment longer to bring up. */
+/** Break off a reload where it is: a magazine already out stays out (see startReload). */
+export function stopReload(l) {
+  l.reload = l.reloadTotal = l.reloadPlan = 0;
+  l.early = 0;
+}
+
+/** Draw a weapon you own and can use; cancels a reload. Long guns take a moment longer to bring up (combat-handling.js). */
 export function selectWeapon(l, weapon) {
   if (!Object.hasOwn(l.owned, weapon) || !usable(l, weapon)) return false;
   if (l.weapon !== weapon) {
     const w = WEAPONS[weapon];
     l.weapon = weapon;
-    l.reload = l.reloadTotal = l.reloadPlan = 0;
-    l.cooldown = Math.max(l.cooldown, w.cat === 'rifle' || w.cat === 'sniper' || w.cat === 'shotgun' ? 0.15 : 0.09);
+    stopReload(l);
+    l.cooldown = Math.max(l.cooldown, drawTime(weapon));
     l.last[w.cat] = weapon;
     // A firearm drawn empty starts loading at once.
     if (firearm(weapon) && l.clip[weapon] === 0) startReload(l);
@@ -179,9 +197,11 @@ export function selectSlot(l, n) {
 }
 
 /**
- * Start reloading the drawn weapon: false for melee, a full weapon or an empty reserve. A
- * magazine, cylinder or break action reloads all at once; a tube or a bolt rifle's internal
- * magazine a round at a time, then the action closes.
+ * Start reloading the drawn weapon: false for melee, a full weapon or an empty reserve. A tube or a
+ * bolt rifle's internal magazine takes a round at a time, then the action closes. Everything else
+ * follows its steps (combat-gun-motion.js RELOAD_STEPS): the old magazine out, a fresh one in, and,
+ * only when the gun had run dry, the action worked. Broken off after the magazine is out, the next
+ * reload carries on from there.
  */
 export function startReload(l) {
   const id = l.weapon;
@@ -191,7 +211,15 @@ export function startReload(l) {
   if (l.clip[id] >= w.clip || pool <= 0) return false;
   const need = Math.min(w.clip - l.clip[id], pool);
   l.reloadPlan = need;
-  l.reload = l.reloadTotal = PER_ROUND.has(w.feed) ? need * w.perRound + 0.3 : w.reload;
+  if (PER_ROUND.has(w.feed)) {
+    l.reloadEnd = 1;
+    l.reload = l.reloadTotal = need * w.perRound + 0.3;
+    return true;
+  }
+  const steps = RELOAD_STEPS[id], from = l.out[id] && steps?.gone != null ? steps.gone : 0;
+  l.reloadEnd = steps?.gone != null && l.clip[id] > 0 ? steps.seat + SEATED : 1;
+  l.reloadTotal = w.reload;
+  l.reload = w.reload * (1 - from);
   return true;
 }
 
@@ -199,6 +227,9 @@ export function startReload(l) {
 export function reloadProgress(l) {
   return l.reload > 0 && l.reloadTotal > 0 ? clamp(1 - l.reload / l.reloadTotal, 0, 1) : 0;
 }
+
+/** Where in its reload a weapon's rounds go in. */
+const seatAt = (id) => { const s = RELOAD_STEPS[id]; return s?.seat ?? (s?.open ? s.load[1] : 1); };
 
 function loadRound(l, w, id) {
   if (l.clip[id] >= w.clip || !(l.ammo[w.cal] > 0)) return false;
@@ -214,6 +245,7 @@ function loadRound(l, w, id) {
 export function loadoutStep(l, dt) {
   const out = { reloaded: false, rounds: 0 };
   if (!(dt > 0)) return out;
+  l.early = Math.max(0, l.early - dt);
   // A little below zero so a held trigger keeps its rate across frame boundaries.
   l.cooldown = Math.max(-0.05, l.cooldown - dt);
   if (l.reload > 0) {
@@ -225,10 +257,23 @@ export function loadoutStep(l, dt) {
       const done0 = Math.floor((l.reloadTotal - before) / w.perRound + 1e-9);
       const done1 = Math.floor((l.reloadTotal - l.reload) / w.perRound + 1e-9);
       for (let k = done0; k < Math.min(done1, l.reloadPlan); k++) if (loadRound(l, w, id)) out.rounds++;
-    } else if (l.reload === 0 && w && !w.melee) {
-      const take = Math.min(w.clip - l.clip[id], l.ammo[w.cal] ?? 0);
-      l.clip[id] += take;
-      l.ammo[w.cal] -= take;
+    } else if (w && !w.melee && l.reloadTotal > 0) {
+      const was = 1 - before / l.reloadTotal, now = 1 - l.reload / l.reloadTotal, gone = RELOAD_STEPS[id]?.gone, seat = seatAt(id);
+      const opened = RELOAD_STEPS[id]?.open?.[1];
+      if (opened != null && was < opened && now >= opened) l.out[id] = true; // the empties are on the ground
+      if (gone != null && was < gone && now >= gone) {
+        // The magazine leaves the gun; what is in it goes back to the belt.
+        l.ammo[w.cal] = (l.ammo[w.cal] ?? 0) + l.clip[id];
+        l.clip[id] = 0;
+        l.out[id] = true;
+      }
+      if (was < seat && now >= seat) {
+        const take = Math.min(w.clip - l.clip[id], l.ammo[w.cal] ?? 0);
+        l.clip[id] += take;
+        l.ammo[w.cal] -= take;
+        l.out[id] = false;
+      }
+      if (now >= l.reloadEnd - 1e-9) l.reload = 0;
     }
     if (l.reload === 0) {
       l.reloadTotal = l.reloadPlan = 0;
@@ -240,19 +285,32 @@ export function loadoutStep(l, dt) {
 
 /**
  * The trigger this frame. Semi-automatic weapons fire on a press, automatic ones and fists while
- * held, each no faster than its rate. Uses a round; an empty weapon starts a reload. A shell or
- * cartridge already loaded can be fired in the middle of a round-at-a-time reload, which stops it.
+ * held, each no faster than its rate; a press a moment too early counts when the weapon is ready
+ * (EARLY_PRESS). Uses a round; an empty weapon starts a reload. A press breaks off a reload while
+ * there is a round to fire: at once with a tube, with the old magazine still in or a fresh one
+ * already seated on a chambered round, and after snapping a cylinder or breech shut.
  * @returns {{fired: boolean, empty: boolean}} empty: the trigger was pulled on an empty weapon
  */
 export function pullTrigger(l, { pressed = false, held = false } = {}) {
   const id = l.weapon;
   const w = WEAPONS[id];
-  const want = pressed || (held && !!w?.auto);
-  if (!w || !want || l.holstered || l.cooldown > 0) return { fired: false, empty: false };
+  const no = { fired: false, empty: false };
+  if (!w || l.holstered) { l.early = 0; return no; }
+  if (pressed) l.early = EARLY_PRESS;
+  if (!(pressed || l.early > 0 || (held && !!w.auto))) return no;
   if (l.reload > 0) {
-    if (!(pressed && PER_ROUND.has(w.feed) && l.clip[id] > 0)) return { fired: false, empty: false };
-    l.reload = l.reloadTotal = l.reloadPlan = 0;
+    const at = 1 - l.reload / l.reloadTotal, steps = RELOAD_STEPS[id];
+    if (!pressed || !(l.clip[id] > 0) || at * l.reloadTotal < SETTLED) return no;
+    if (!PER_ROUND.has(w.feed)) {
+      const open = steps?.open && at >= steps.open[0];
+      if (at >= seatAt(id) && l.reloadEnd === 1) return no; // the action still has to be worked or closed
+      if (open) { stopReload(l); l.cooldown = Math.max(l.cooldown, SHUT); l.early = SHUT + 0.02; return no; }
+    }
+    stopReload(l);
+    l.early = EARLY_PRESS;
   }
+  if (l.cooldown > 0) return no;
+  l.early = 0;
   if (!w.melee) {
     if (l.clip[id] <= 0) {
       startReload(l);
@@ -274,7 +332,8 @@ export function loseWeapons(l) {
   for (const cal of Object.keys(l.ammo)) l.ammo[cal] = 0;
   l.armor = 0;
   l.weapon = 'fist';
-  l.reload = l.reloadTotal = l.reloadPlan = 0;
+  l.out = {};
+  stopReload(l);
   l.cooldown = 0;
 }
 
@@ -435,16 +494,20 @@ export function groupHits(hits) {
 }
 
 /**
- * A pedestrian takes damage: every hit knocks them down (peds.js `hit` force under 1); reaching
- * zero is a knock-out (force 1 or more: down, then gone).
- * @returns {{health: number, force: number, kill: boolean}}
+ * A pedestrian takes damage: where and how hard decides whether they stagger or go down
+ * (combat-reaction.js); reaching zero is a knock-out (force 1 or more: down, then gone). `force` and
+ * `stagger` go to peds.js `hit`.
+ * @param {{part?: string, weapon?: string, speed?: number, heavy?: boolean}} [how] the body part, the weapon, how fast they were moving
+ * @returns {{health: number, force: number, kill: boolean, stagger: boolean}}
  */
-export function pedDamage(health, damage) {
-  if (!(damage > 0)) return { health, force: 0, kill: false };
+export function pedDamage(health, damage, how = null) {
+  if (!(damage > 0)) return { health, force: 0, kill: false, stagger: false };
   const h = Math.max(0, health - damage);
-  if (h <= 0) return { health: 0, force: 1.2, kill: true };
-  return { health: h, force: clamp(0.35 + damage / 60, 0.4, 0.9), kill: false };
+  if (h <= 0) return { health: 0, force: 1.2, kill: true, stagger: false };
+  const act = how ? reactionTo({ part: how.part, weapon: how.weapon, speed: how.speed, heavy: how.heavy, damage, health: h, max: PED_HEALTH }, _reaction).act : 'fall';
+  return { health: h, force: clamp(0.35 + damage / 60, 0.4, 0.9), kill: false, stagger: act !== 'fall' };
 }
+const _reaction = {};
 
 /** A vehicle takes damage (mutates); wrecked at zero. Protected vehicles take nothing. */
 export function vehicleDamage(v, damage) {
@@ -629,11 +692,11 @@ export function aimDir(yaw, pitch) {
   return [Math.sin(yaw) * c, -Math.sin(pitch), -Math.cos(yaw) * c];
 }
 
-/** The muzzle of a weapon held by someone standing at {x, y, z} facing `heading`: chest high, right hand. */
+/** The muzzle of a weapon held by someone standing at {x, y, z} facing `heading`: chest high (lower crouched), right hand. */
 export function muzzleFrom(a, heading) {
   const fx = Math.sin(heading);
   const fz = -Math.cos(heading);
-  return [a.x + fx * 0.45 + Math.cos(heading) * 0.22, a.y + 1.4, a.z + fz * 0.45 + Math.sin(heading) * 0.22];
+  return [a.x + fx * 0.45 + Math.cos(heading) * 0.22, a.y + 1.4 - (AVATAR.height - bodyHeight(a)), a.z + fz * 0.45 + Math.sin(heading) * 0.22];
 }
 
 /**

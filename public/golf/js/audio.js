@@ -433,6 +433,11 @@ export class Sound {
     this.noise(0.06, { type: 'lowpass', freq: 260, gain: beat === 'out' ? 0.1 : 0.17 });
   }
 
+  /** Something passed close beside the car being driven (drive-passes.js). */
+  passBy(side, strength) {
+    if (this.ctx && this.enabled) this.roadSound?.pass(side, strength);
+  }
+
   #road() {
     return this.roadSound ??= new VehicleAudio(this.ctx, this.own);
   }
