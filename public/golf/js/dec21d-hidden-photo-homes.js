@@ -3,6 +3,7 @@
 // the 2023 aerial and by the 2020 LiDAR, whose heights agree with those measured in the pictures to about 20 cm.
 // The Clay Street pictures date from May 2008; their roofs are the ones the aerial shows today.
 import { group } from './north-washington-fronts.js';
+import { word } from './shop-photo-details.js';
 import { photoPass, siding, brick, steelRoof, base, lights, overhead, man, vent, gableLight, sash, door, drain, porch, bush } from './photo-kit.js';
 import { trim, none, plain, triple, pair, glass, shut, framed, boards, shop, inside, steel, lot, front, side } from './dec21c-route6-photo-homes.js';
 
@@ -175,18 +176,18 @@ picture(4769, 'West Calhoun Street', [376.71, 1546.30], [
 P = lot(311.61, 1577.06, 1.5681, 240.889, 240.95, 20);
 picture(4769, 'West Calhoun Street', [376.71, 1546.30], [
   // The grey-painted grocery: a stepped parapet over a long red awning, dark shop windows framed in red, and a plain wall running south.
-  // Of the name over the awning only the end shows past another shop's sign, so only GROCERY is lettered.
+  // The first letters of the name stand behind another shop's sign: "..D-TOWN" shows, with room for two more.
   [125468624, {
     maxDistance: 58, storeys: 1,
     parts: [P(-18, -.3, -16.9, 16.9, 4.3, 4.3, 'flat', 'u', { roofColour: '#cfc8b8' }), P(-.3, 18, -16.9, -5.2, 5, 5, 'flat', 'u', { roofColour: '#3f4447' }), P(-.3, 18, -5.2, 16.9, 4.6, 4.6, 'flat', 'u', { roofColour: '#99a0a5' })],
     style: brick('#868a92', '#cfc8b8', '#6d727a', { roofMaterial: 'membrane', wall: 'block' }), extra: { workshop: null },
     fit: { ...inside(base(.08)), ...shop, noSign: true, streetDetails: [front(P, -.3, 18, 16.92, lifted(.6, (g, f) => {
       const grey = '#868a92', red = '#a2394a';
-      for (const [a, b, y0, y1] of [[6.1, 15.5, 5, 5.55], [8.9, 12.7, 5.55, 6.05]]) g.box(f, a, y0, b - a, y1 - y0, .02, .35, grey, 'BLOCK', { back: true });
+      for (const [a, b, y0, y1] of [[5.8, 13.8, 5, 5.55], [8.6, 11.1, 5.55, 6.05]]) g.box(f, a, y0, b - a, y1 - y0, .02, .35, grey, 'BLOCK', { back: true });
       g.box(f, 9.4, -.75, 2.1, .85, 1.1, 1.1, '#bdb8ae', 'CONCRETE');
       g.face([f.p(4, 3.3, .05), f.p(17, 3.3, .05), f.p(17, 2.35, 1.3), f.p(4, 2.35, 1.3)], red, 'FABRIC').quad(f, 4, 2.05, 13, .3, 1.3, red, 'FABRIC');
       g.quad(f, 4.3, .55, 4.4, 1.65, .03, red).quad(f, 4.4, .65, 4.2, 1.45, .05, DARK, 'GLASS').quad(f, 12.2, .55, 4.2, 1.65, .03, red).quad(f, 12.3, .65, 4, 1.45, .05, DARK, 'GLASS').quad(f, 9.6, .08, 1.7, 2.2, .03, red).quad(f, 9.7, .12, 1.5, 2.05, .05, DARK, 'GLASS');
-      g.label(f, 11.8, 3.6, 4.8, .65, .06, 'GROCERY', '#eceae4');
+      for (const [u, w, text] of [[1.85, 6.2, 'MID-TOWN'], [11.7, 4.95, 'GROCERY']]) { g.quad(f, u, 3.45, w, .75, .05, '#b9bcbe'); word(g, f, u + .1, 3.52, w - .2, .6, .065, text, '#2b2c30', h => `italic 900 ${h}px Arial, Helvetica, sans-serif`); }
     })), front(P, -18, -.3, 16.92, (g, f) => { g.quad(f, 4.2, .1, 1, 2.1, .03, '#5f636a'); })] },
     add: [],
   }],

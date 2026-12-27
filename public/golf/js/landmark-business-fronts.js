@@ -9,7 +9,7 @@ import { firstBaptist, morningside, careStore, columbanDetails } from './church-
 import { axiomFront, axiomEast, archedBrick, elkhorn } from './jackson-street-fronts.js';
 import { courtRow, EAST_ROW, WEST_ROW } from './third-street-court.js';
 import { ELEVATOR, LEG, elevator, mill, pumpHouse, grainLeg, office, steelStore } from './milbank-mills.js';
-import { V_PLAN, TALL_PLAN, PRESS_PLAN, vBillboard, century21, pressBillboard } from './washington-billboards.js';
+import { V_PLAN, TALL_PLAN, PRESS_PLAN, LOT_PLANS, vBillboard, century21, pressBillboard, powerBillboard, homesBillboard } from './washington-billboards.js';
 import { hospitalLink, technicalSchool, airfieldOffice, freeMethodist, youthHall, whiteShed } from './county-photo-fronts.js';
 import { SHOP_DETAILS, shopDetails, blueShed, washingtonStrip } from './shop-photo-details.js';
 import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
@@ -102,11 +102,22 @@ function woodys() {
   pole.post(209.4, 2526.3, .16, -.4, 6.7, '#3c4043', 'METAL');
   pole.box(pf, 0, 5.75, pf.L, .85, .12, .24, black, 'PLAIN', { back: true, bottom: true }); pole.box(pf, 0, 3.7, pf.L, 1.5, .12, .24, '#26292c', 'PLAIN', { back: true, bottom: true });
   for (const q of [pf, frame(pf.b, pf.a)]) pole.quad(q, .12, 3.8, pf.L - .24, .42, .13, '#d9a233');
+  // The lot (5949): tan and dark mowers along the front, two red rows, an orange one by the far posts; black posts with green caps, two flags.
   const rows = group({ near: true });
-  for (let i = 0; i < 11; i++) {
-    const u = .6 + i * 1.5, c = i % 4 === 3 ? '#3a3d3f' : '#c5442b';
-    rows.box(f, u, .22, .95, .34, 3.6, 1.35, c, 'PLAIN', { back: true }); rows.box(f, u + .22, .56, .5, .42, 2.9, .5, '#26282a', 'PLAIN', { back: true });
-    for (const du of [-.06, .84]) rows.box(f, u + du, 0, .18, .46, 2.75, .46, '#1c1d1e', 'PLAIN', { back: true });
+  const mower = (u, d, c, turn = 0) => { const k = turn ? .75 : .55, m = turn ? .55 : .75;
+    rows.box(f, u - k, 0, 2 * k, .3, d + m, 2 * m, '#1e1f21', 'PLAIN', { back: true }).box(f, u - k * .8, .3, 1.6 * k, .24, d + m * .9, 1.8 * m, c, 'PLAIN', { back: true }).box(f, u - .24, .54, .48, .5, d - .1, .42, '#26282a', 'PLAIN', { back: true }); };
+  for (let i = 0; i < 7; i++) mower(1.2 + i * 1.5, 2.7, i % 3 === 1 ? '#3f4346' : '#a59b84');
+  for (const d of [4.6, 6.3]) for (let i = 0; i < 9; i++) mower(3.4 + i * 1.32, d, i > 6 ? '#33363a' : '#c23a2b');
+  for (let i = 0; i < 5; i++) mower(2.4 + i * 1.6, 8.6, '#c9602a', 1);
+  const bollard = (u, d) => { const [x, , z] = f.p(u, 0, d); rows.post(x, z, .15, -.3, .86, '#25272a', 'PLAIN', false).post(x, z, .16, .86, .96, '#3f9a5c'); };
+  for (let d = .6; d < 10; d += 1.05) bollard(-1.2, d); for (let u = 0; u < 15; u += 1.3) bollard(u, 10);
+  for (const [u, d] of [[4.9, 3.6], [7.3, 9.5]]) {
+    const [x, , z] = f.p(u, 0, d); rows.post(x, z, .06, -.1, 3.1, '#3c3f42', 'METAL');
+    for (const [q, m] of [[frame([x - 1.45, z + .5], [x, z]), 0], [frame([x, z], [x - 1.45, z + .5]), 1]]) {
+      const at = (a, b, o = 0) => q.p(m ? (1 - a) * q.L : a * q.L, 1.85 + b * .95 - (1 - a) * .55, .01 + o); // a: 0 the fly, 1 the pole; the cloth hangs
+      const strip = (a0, a1, b0, b1, c, o) => rows.face([at(a0, b0, o), at(a1, b0, o), at(a1, b1, o), at(a0, b1, o)], c, 'FABRIC', q.n);
+      strip(0, 1, 0, 1, '#eeece8'); for (let i = 0; i < 7; i++) strip(0, 1, i * 2 / 13, (i * 2 + 1) / 13, '#b23a40', .004); strip(.58, 1, 6 / 13, 1, '#34416f', .008);
+    }
   }
   return { floorAt: [222.4, 2532], step: .05, groups: [shell, far, near, pole, rows].map(g => g.data()) };
 }
@@ -318,6 +329,11 @@ const ADDED = [
     ref: { street: 'Washington Street', camera: [164.62, 2414.09], views: [1359, 1358, 1299], maxDistance: 105 } },
   { id: -2112513, name: 'Billboard', poly: PRESS_PLAN, height: 10.1, ridge: 10.1, roof: 'flat', front: 0, by: 543097480, at: [126.7, 1305.4], reach: 5, model: 'billboard', build: pressBillboard,
     ref: { street: 'Washington Street', camera: [136.74, 1343.34], views: [6216, 6083, 1103] } },
+  // The pair of boards on dark posts behind Woody's, over the trees north of the overpass (5949 and 5950).
+  { id: -2112515, name: 'Billboard', poly: LOT_PLANS[0], height: 14.5, ridge: 14.5, roof: 'flat', front: 0, by: 849606175, at: [229.9, 2492.8], reach: 5, model: 'billboard', build: powerBillboard,
+    ref: { street: 'US 65', camera: [184.36, 2532.82], views: [5949, 5950], maxDistance: 75 } },
+  { id: -2112516, name: 'Billboard', poly: LOT_PLANS[1], height: 12.5, ridge: 12.5, roof: 'flat', front: 0, by: 849606175, at: [229.9, 2492.8], reach: 5, model: 'billboard', build: homesBillboard,
+    ref: { street: 'US 65', camera: [184.36, 2532.82], views: [5949, 5950], maxDistance: 75 } },
   // White garden barn with red-framed doors at the back of the Dickinson Street corner lot (4761, July 2023).
   { id: -2112012, poly: shedPlan(...BARN), height: 1.25, ridge: 2.65, roof: 'gable', front: Math.PI / 2, by: 781188528, at: [-442, 1684], model: 'yard-barn',
     build: () => yardShed(...BARN, { eave: 1.25, ridge: 2.65, knee: [.42, 2.0], wall: '#eceeed', roof: '#8f9192', trim: '#d8483f', crossed: true }),

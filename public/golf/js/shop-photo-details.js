@@ -68,10 +68,22 @@ function canted(g, f, u, w, sill, head, top) {
   g.face([f.p(u - .15, sill - .7, .06), f.p(u + w + .15, sill - .7, .06), f.p(u + w + .15, top - .5, .06), f.p(u + w - .35, top, .06), f.p(u + .35, top, .06), f.p(u - .15, top - .5, .06)], PANEL, 'STUCCO', f.n).quad(f, u, sill, w, head - sill, .075, '#3a3a3a');
   const n = Math.max(1, Math.round(w / 1.4)); for (let i = 0; i < n; i++) g.quad(f, u + .06 + i * (w - .06) / n, sill + .06, (w - .06) / n - .06, head - sill - .12, .09, [0, 0, .18], 'GLASS');
 }
-function supplyCorner(g) {
+function supplyCorner(g, all) {
   const w = frame([257.1, 2042.13], [257.19, 2051.62]), n = frame([280.52, 2041.91], [257.1, 2042.13]), a = n.L - 7.4;
   g.quad(w, 0, -1, w.L, 4.95, .04, SPLIT, 'STONE').quad(n, a, -1, n.L - a, 4.95, .04, SPLIT, 'STONE'); mansard(g, w, -.9, w.L, 3.95, 7.25); mansard(g, n, a, n.L + .9, 3.95, 7.25);
   canted(g, n, n.L - 3.6, 2.6, 1, 2.6, 3.6); for (const u of [1.2, 3.9, 6.7]) canted(g, w, u, 1.3, .5, 2.6, 3.4);
+  // The back toward the lane (4855): side walls climbing over a black eave strip, a chimney, a white downspout, the upper sash, timber brackets
+  // under the lean-to and the steel bin.
+  const e = frame([280.53, 2051.6], [280.52, 2041.91]), s = frame([257.19, 2051.62], [280.53, 2051.6]), back = '#97503f', up = [0, 1, 0];
+  for (const [f, u0, top, flip] of [[n, 0, 7.65, 1], [s, s.L, 7.2, -1]]) for (const [o, k] of [[.02, 1], [-.28, -1]]) {
+    g.face([f.p(u0, 6.6, o), f.p(u0 + flip * 7, 6.6, o), f.p(u0 + flip * 7, 6.95, o), f.p(u0 + flip * .6, top, o), f.p(u0, top, o)], back, 'BRICK', f.n.map(v => v * k));
+    if (k > 0) g.face([f.p(u0, top, .06), f.p(u0 + flip * .6, top, .06), f.p(u0 + flip * .6, top, -.32), f.p(u0, top, -.32)], '#6d625a', 'STONE', up).face([f.p(u0 + flip * .6, top, .06), f.p(u0 + flip * 7, 6.95, .06), f.p(u0 + flip * 7, 6.95, -.32), f.p(u0 + flip * .6, top, -.32)], '#6d625a', 'STONE', up).face([f.p(u0, 6.6, .02), f.p(u0, 6.6, -.28), f.p(u0, top, -.28), f.p(u0, top, .02)], back, 'BRICK', f.t.map(v => -v * flip));
+  }
+  all.quad(e, 0, 3.9, 5.95, 2.8, .01, back, 'BRICK');
+  g.box(e, .2, 6.58, e.L - .4, .16, .12, .3, '#34322f', 'METAL', { bottom: true }); g.post(277.9, 2042.5, .55, 6.6, 8.1, back, 'BRICK'); g.box(e, e.L - .22, .2, .11, 6.4, .12, .1, '#dfe0dc', 'METAL');
+  pane(g, e, 1, 4.2, .95, 1.7, '#cfccc0'); g.quad(e, 6.2, 4.05, 3.3, .1, .03, '#7c3f33', 'BRICK');
+  const lane = frame([286.47, 2051.38], [286.45, 2045.7]); for (const u of [1.3, 4.6]) g.face([lane.p(u, 2.5, 1.62), lane.p(u + .1, 2.5, 1.62), lane.p(u + .1, 3.5, 2.7), lane.p(u, 3.5, 2.7)], '#cfc6b2', 'WOOD', [1, -.6, 0]);
+  const bin = frame([290.7, 2051.4], [290.7, 2049.7]); g.box(bin, 0, .75, bin.L, 1.05, .1, 1.1, '#5a4236', 'METAL', { back: true }).box(bin, -.06, 1.8, bin.L + .12, .08, .16, 1.22, '#3d3029', 'METAL', { back: true });
 }
 function supplyFront(g) {
   const f = frame([257.19, 2051.62], [257.45, 2069.16]); g.quad(f, 0, -1, f.L, 4.05, .05, SPLIT, 'STONE'); mansard(g, f, 0, f.L, 3, 6);
@@ -84,6 +96,9 @@ function paintedCorner(g) {
   const f = frame([203.01, 1991.26], [237.12, 1990.97]);
   g.label(f, 0, -.02, f.L, 5.5, .05, 'Downtown mural', '#ffffff', { mural: true, drawLettering: downtownRow });
   g.quad(f, 13.45, 0, 1, 2.35, .07, '#1f2224', 'DOOR').quad(f, 13.57, 1.15, .76, 1.05, .085, [0, 0, .14], 'GLASS').quad(f, 13.57, .15, .76, .85, .085, [0, 0, .14], 'GLASS').box(f, 13.3, -.25, 1.3, .24, .5, .45, '#b4b1a8', 'CONCRETE');
+  // The street door's grey flower pot and the lamp over it (6202).
+  const e = frame([237.12, 1990.97], [237.01, 1977.36]); g.prism([[237.75, 1978.95], [238.2, 1978.95], [238.2, 1979.4], [237.75, 1979.4]], .1, .55, '#8d8c86', 'STONE').prism([[237.7, 1978.9], [238.25, 1978.9], [238.25, 1979.45], [237.7, 1979.45]], .55, .85, '#6f8a5a', 'LEAF', { topColour: '#d9c8d6' });
+  g.box(e, e.L - 1.25, 2.72, .55, .1, .42, .34, '#2b2c2e', 'METAL', { bottom: true });
 }
 /** The alley wall on Ann Street (0416, 0417, Jun 2026): painted snapshots on green, tan base, white gutter, three lamps on arms. */
 function snapshots(g) {
@@ -149,18 +164,86 @@ function southDoors(g) {
   g.quad(f, 6.25, 0, 2.85, 3.05, .04, edge).quad(f, 6.4, 0, 2.55, 2.92, .055, white, 'SECTIONAL_GARAGE'); for (const u of [6.65, 8]) g.quad(f, u, 1.42, .5, .1, .07, '#3a3e40', 'GLASS');
   g.box(f, 12.6, 3.02, .18, .2, .16, .16, '#7a7e7e', 'METAL', { bottom: true }).box(f, 12.6, 1, .16, .24, .1, .1, '#a7abab', 'METAL', { bottom: true });
 }
+// Casey's pole sign, West Calhoun Street (4769 and 4556, May 2026): a red house-shaped board on two dark posts over the price board, a rooster on top.
+function caseysPole(g) {
+  const z = 1562.95, [x0, x1] = [349.3, 352.25], n = frame([x1, z - .15], [x0, z - .15]), s = frame([x0, z + .15], [x1, z + .15]), red = '#b3353a', dark = '#4a4b4a', L = n.L, m = L / 2;
+  for (const x of [350.35, 351.5]) g.post(x, z, .24, -.4, 3.95, dark, 'METAL', false);
+  for (const f of [n, s]) {
+    g.face([f.p(0, 3.87), f.p(L, 3.87), f.p(L, 4.75), f.p(m, 5.68), f.p(0, 4.75)], red, 'PLAIN', f.n);
+    word(g, f, .22, 4.05, L - .44, .82, .015, "Casey's", '#f3f1ec', h => `italic 700 ${h}px 'Brush Script MT', 'Segoe Script', cursive`);
+    g.quad(f, .76, 2, 1.16, 1.6, -.09, '#3b3c3c').quad(f, .86, 3, .96, .38, -.075, '#c9473c').quad(f, .86, 2.5, .96, .3, -.075, '#3f7a55');
+  }
+  const top = [[x0 - .2, 4.68], [(x0 + x1) / 2, 5.78], [x1 + .2, 4.68]];
+  for (const [a, b] of [[top[0], top[1]], [top[1], top[2]]]) for (const [y, up] of [[.06, 1], [-.04, -1]])
+    g.face([[a[0], a[1] + y, z - .3], [b[0], b[1] + y, z - .3], [b[0], b[1] + y, z + .3], [a[0], a[1] + y, z + .3]], '#3a3b3c', 'PLAIN', [0, up, 0]);
+  for (const f of [n, s]) for (const [a, b] of [[-.2, m], [L + .2, m]]) g.face([f.p(a, 4.64, .15), f.p(b, 5.74, .15), f.p(b, 5.86, .15), f.p(a, 4.76, .15)], '#3a3b3c', 'PLAIN', f.n);
+  for (const [x, nx] of [[x0, -1], [x1, 1]]) g.face([[x, 3.87, z - .15], [x, 3.87, z + .15], [x, 4.75, z + .15], [x, 4.75, z - .15]], '#5a3033', 'PLAIN', [nx, 0, 0]);
+  g.slab([[x0, z - .15], [x1, z - .15], [x1, z + .15], [x0, z + .15]], 3.87, '#5a3033', 'PLAIN', [0, -1, 0]);
+  for (const f of [n, s]) { const bird = '#54474c', o = -.14; g.quad(f, m - .02, 5.8, .04, .35, o, bird).quad(f, m - .35, 5.95, .7, .04, o, bird)
+    .face([[-.3, 6.62], [-.12, 6.3], [.05, 6.32], [.12, 6.6], [.26, 6.52], [.18, 6.24], [.05, 6.08], [-.1, 6.08], [-.24, 6.26]].map(([u, y]) => f.p(m + u, y, o)), bird, 'PLAIN', f.n); }
+  g.box(frame([353.6, z - .6], [348.6, z - .6]), 0, -.45, 5, .35, 0, 1.2, '#6d6a66', 'STONE');
+}
+// White block on Ann Street (0417): the shingled hood that wraps its far corner, on dark posts.
+function cornerHood(g) {
+  const f = frame([198.38, 2062.56], [164.97, 2062.87]), u0 = 31.7, u1 = 34.9, lo = 2.62, hi = 4.15, d = 1.6, peak = f.p(f.L - .1, hi, .02), shingle = '#a59d91', dark = '#3a3a3b';
+  g.face([f.p(u0, lo, d), f.p(u1, lo, d), peak], shingle, 'SHINGLE', [f.n[0], .8, f.n[2]]).face([f.p(u0, lo, .02), f.p(u0, lo, d), peak], shingle, 'SHINGLE', [-f.t[0], .8, -f.t[2]])
+    .face([f.p(u1, lo, d), f.p(u1, lo, -2.6), f.p(f.L, hi, -2.6), peak], shingle, 'SHINGLE', [f.t[0], .8, f.t[2]]);
+  g.box(f, u0, lo - .2, u1 - u0, .2, d, d + .02, dark, 'PLAIN', { bottom: true }).box(f, f.L, lo - .2, u1 - f.L, .2, -.02, 2.6, dark, 'PLAIN', { bottom: true, back: true });
+  for (const u of [u0 + .15, u1 - .15]) { const [x, , z] = f.p(u, 0, d - .15); g.post(x, z, .13, -.3, lo - .2, dark, 'WOOD', false); }
+}
+// Blue restaurant, 2nd Street (1349, 5768): false front with a black awning, and the fenced patio with shade sails along the west wall.
+function bluePatio(g) {
+  const n = frame([292.48, 2252.75], [285.06, 2252.84]), w = frame([285.06, 2253.24], [285.25, 2269.15]), blue = '#3f5fae', white = '#eef0ee', black = '#26272a', wood = '#8b8175';
+  g.box(n, -.05, -.2, n.L + .1, 4.9, .14, .7, blue, 'SIDING', { back: true }); for (const u of [-.07, n.L - .1]) g.quad(n, u, -.2, .17, 4.9, .155, white); g.quad(w, 0, -.2, .16, 4.9, .02, white);
+  g.quad(n, .9, 0, 1.05, 2.15, .17, white, 'DOOR'); for (const [u, k] of [[2.5, 2.1], [4.9, 1.7]]) g.quad(n, u, .7, k, 1.45, .17, white).quad(n, u + .08, .78, k / 2 - .12, 1.29, .185, [0, 0, .15], 'GLASS').quad(n, u + k / 2 + .04, .78, k / 2 - .12, 1.29, .185, [0, 0, .15], 'GLASS');
+  const arc = Array.from({ length: 6 }, (_, i) => { const a = i / 5 * Math.PI / 2; return [.14 + 2.3 * Math.sin(a), 2.3 + 1.3 * Math.cos(a)]; });
+  arc.slice(1).forEach(([d1, y1], i) => { const [d0, y0] = arc[i]; g.face([n.p(.2, y0, d0), n.p(7.2, y0, d0), n.p(7.2, y1, d1), n.p(.2, y1, d1)], black, 'FABRIC', [n.n[0], 1, n.n[2]]); });
+  for (const [u, k] of [[.2, -1], [7.2, 1]]) g.face([n.p(u, 2.3, .14), ...arc.map(([d, y]) => n.p(u, y, d))], black, 'FABRIC', n.t.map(v => v * k)); g.quad(n, .2, 2.1, 7, .2, 2.44, black, 'FABRIC');
+  for (const u of [.3, 7.1]) { const [x, , z] = n.p(u, 0, 2.36); g.post(x, z, .09, -.2, 2.2, black, 'METAL', false); }
+  g.quad(w, 13.9, 0, 1.05, 2.1, .03, '#d9d3c4', 'DOOR');
+  // Board fence on three sides, dark poles with a string of lights, two grey sails, two closed umbrellas.
+  const D = 4.6, a = w.p(2.2, 0, 0), b = w.p(2.2, 0, D), c = w.p(14.5, 0, D), e = w.p(14.5, 0, 0), at = ([x, , z]) => [x, z];
+  for (const [p, q] of [[a, b], [b, c], [c, e]]) { const k = frame(at(p), at(q)); g.box(k, 0, -.1, k.L, 1.25, .03, .06, wood, 'WOOD', { back: true }); for (let u = 0; u <= k.L + .01; u += k.L / Math.max(2, Math.round(k.L / 2.4))) { const [x, , z] = k.p(u); g.post(x, z, .12, -.15, 1.3, '#756b60', 'WOOD'); } }
+  for (const u of [2.3, 6.4, 10.4, 14.4]) { const [x, , z] = w.p(u, 0, D - .1); g.post(x, z, .07, 0, 3.5, black, 'METAL'); }
+  const hi = [2.3, 6.4, 10.4, 14.4]; hi.slice(1).forEach((u, i) => g.quad(w, hi[i], 3.36, u - hi[i], .03, D - .1, black).quad(w, hi[i] + .9, 3.24, .08, .12, D - .1, '#f2e6bd').quad(w, hi[i] + 2.2, 3.2, .08, .12, D - .1, '#f2e6bd'));
+  for (const [u0, u1] of [[2.6, 8], [8.4, 14]]) for (const [o, up] of [[0, 1], [-.02, -1]]) g.face([w.p(u0, 2.75 + o, .15), w.p(u1, 3.3 + o, .15), w.p(u1 - .4, 2.8 + o, D - .4)], '#9a9d9f', 'FABRIC', [0, up, 0]).face([w.p(u0, 2.75 + o, .15), w.p(u1 - .4, 2.8 + o, D - .4), w.p(u0 + .4, 3.35 + o, D - .4)], '#9a9d9f', 'FABRIC', [0, up, 0]);
+  for (const u of [4.7, 7.6]) { const [x, , z] = w.p(u, 0, 2.6); g.post(x, z, .05, 0, 2.5, black, 'METAL', false).hipBand([[x - .17, z - .17], [x + .17, z - .17], [x + .17, z + .17], [x - .17, z + .17]], 1.25, [[x - .03, z - .03], [x + .03, z - .03], [x + .03, z + .03], [x - .03, z + .03]], 2.55, '#7d2c33', 'FABRIC'); }
+}
+// White shop beside it (1349): dark shed awning across the street front, a door and two windows under it.
+function darkAwning(g) {
+  const f = frame([303.3, 2252.95], [295.72, 2253.05]), dark = '#2d3442';
+  g.face([f.p(.15, 3.4, .06), f.p(f.L - .15, 3.4, .06), f.p(f.L - .15, 2.6, 1.35), f.p(.15, 2.6, 1.35)], dark, 'FABRIC', [f.n[0], 1, f.n[2]]).quad(f, .15, 2.4, f.L - .3, .2, 1.35, dark, 'FABRIC');
+  for (const [u, k] of [[.15, -1], [f.L - .15, 1]]) g.face([f.p(u, 2.6, .06), f.p(u, 2.6, 1.35), f.p(u, 3.4, .06)], dark, 'FABRIC', f.t.map(v => v * k));
+}
+// S&T Auto Sales, Washington Street (2232): the lettering of the orange lot board.
+function autoSales(g) {
+  const f = frame([178.31, 1075.55], [178.6, 1090.85]), u = 3.72, w = 2.36, d = .1;
+  g.face([f.p(u + w * .45, 1.98, d), f.p(u + w, 1.98, d), f.p(u + w, 1.42, d)], '#232326', 'PLAIN', f.n); word(g, f, u + .25, 1.36, 1.5, .55, d + .015, 'S&T', '#8a1f1f', block()); word(g, f, u + .12, .9, w - .24, .36, d + .015, 'AUTO SALES', '#f4efe4', block());
+}
+// Painted block building behind the brick works on Washington Street (5630): one small dark window in the south wall, a vent and a meter.
+function paintedBlock(g) {
+  const f = frame([86.42, 812.3], [100.02, 812.1]); g.quad(f, 11.4, 1.7, .8, .8, .02, '#31353b').quad(f, 11.35, 1.6, .9, .1, .05, '#8b94a1'); g.box(f, 10.9, 2.75, .32, .5, .2, .18, '#3c4046', 'METAL', { bottom: true }).box(f, 4.1, 2.9, .4, .5, .2, .18, '#7a5347', 'METAL', { bottom: true });
+}
+// Dark red steel shed west of Miller Street (5121): a grey foot band and a small cupola.
+function redShed(g) {
+  const at = [[-507.1, 1091.8], [-499.8, 1091.7], [-500.1, 1075], [-507.3, 1075.1]]; at.forEach((a, i) => { const f = frame(a, at[(i + 1) % 4]); g.quad(f, 0, -.1, f.L, 1, .03, '#53565a', 'METAL'); });
+  g.prism([[-503.95, 1083], [-503.2, 1083], [-503.2, 1083.8], [-503.95, 1083.8]], 4, 4.75, '#e4e2dc', 'PLAIN', { top: false }).hipBand([[-504.15, 1082.8], [-503, 1082.8], [-503, 1084], [-504.15, 1084]], 4.75, [[-503.6, 1083.38], [-503.55, 1083.38], [-503.55, 1083.42], [-503.6, 1083.42]], 5.25, '#7c3a35', 'METALROOF');
+}
+
 export const SHOP_DETAILS = new Map([
   [266463290, [cricket, {}]], [10121912, [storageBoard, {}, { eaveOverhang: .1 }]], [264941344, [blackTrim, {}, { eaveOverhang: .1 }, { fasciaColour: '#2b2d2e' }]],
   [573014743, [steppedGable, {}, { eaveOverhang: .2 }]], [1060487875, [southDoors, {}, { eaveOverhang: .12 }]],
   [773644965, [paintedShop, {}]], [314595090, [plazaWest, {}, { blankFaces: ['left'] }]], [307007300, [plazaMiddle, {}, { blankFaces: ['right'] }]],
   [691161548, [supplyCorner, {}]], [507083354, [supplyFront, {}]], [724276401, [paintedCorner, {}]], [894444114, [snapshots, {}]],
   [783359249, [clinic, { condition: 'excellent' }]], [86595394, [carrShoppe, { condition: 'good' }]], [261980550, [cfm, { condition: 'good' }]],
+  [421393203, [caseysPole, {}]], [812593149, [cornerHood, {}]], [1020800267, [bluePatio, { wallColour: '#3f5fae', roofColour: '#75665a' }]], [184998395, [darkAwning, {}]], [866, [autoSales, {}]],
+  [707, [paintedBlock, { wall: 'block', wallColour: '#838d9c', trim: '#838d9c', roofColour: '#d9d2bf' }, { blankFaces: ['front', 'back', 'left', 'right'], noSign: true }, { type: 'gable', eave: 4.3, ridge: 5.1 }]], [867, [redShed, { wall: 'metal', wallColour: '#7d3532', trim: '#6d302d', roofColour: '#87413a' }, { blankFaces: ['front', 'back', 'left', 'right'], noSign: true }, { colour: '#87413a' }]],
   [1002702879, [fourBay, { condition: 'excellent' }, { eaveOverhang: .15 }]], [833098940, [brickWorks, {}]], [753507150, [tireBoard, {}]],
 ]);
 export function shopDetails(b) {
   const row = SHOP_DETAILS.get(b?.id); if (!row || b.industrialSite || b.fit?.shopDetails) return b; // drawn once; pieces a building already has stay
-  const g = group({ near: true }); row[0](g);
-  return { ...b, ...(row[3] && b.roofParts ? { roofParts: b.roofParts.map(p => ({ ...p, ...row[3] })) } : {}), style: { ...b.style, ...row[1] }, fit: { ...b.fit, ...row[2], shopDetails: true, streetDetails: [...(b.fit?.streetDetails ?? []), g.data()] } };
+  const g = group({ near: true }), all = group(); row[0](g, all); // `all`: walls that must also stand in the far picture
+  return { ...b, ...(row[3] && b.roofParts ? { roofParts: b.roofParts.map(p => ({ ...p, ...row[3] })) } : {}), style: { ...b.style, ...row[1] }, fit: { ...b.fit, ...row[2], shopDetails: true, streetDetails: [...(b.fit?.streetDetails ?? []), g.data(), ...(all.faces.length ? [all.data()] : [])] } };
 }
 
 /** The tall white steel shed with a blue roof behind Anderson Monuments, open at its east gable (1370, 1373). */
