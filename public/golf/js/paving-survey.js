@@ -7,7 +7,7 @@ import { inside } from './kerb-parking.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
 import { SURFACE } from './config.js';
 import { onTracedLine, ownPieces, reversed, withPiece } from './paving-own.js';
-import { withoutLawn } from './paving-lawn.js';
+import { trimJoinedWalks, withoutLawn } from './paving-lawn.js';
 import { tracksOf, withTracks } from './drive-tracks.js';
 import { wheelTracks } from './pavement.js';
 import { washingtonCrosswalks } from './washington-crossings.js';
@@ -147,7 +147,12 @@ export function applyPavingSurvey(world, rows = pavingSurvey()) {
       ...(use === 'drive' ? { lift: 0.052, driveable: true } : { lift: 0.05, traction: 'path' }) });
   });
   for (const { index, house } of joins) course.buildings[index] = house;
-  for (const join of joins) { const spec = cleared.specs[strips.indexOf(join.strip)]; if (spec) course.buildings[join.index] = swap(course.buildings[join.index], join, join.turned ? reversed(spec) : spec); }
+  for (const join of joins) {
+    const spec = cleared.specs[strips.indexOf(join.strip)];
+    if (!spec) continue;
+    const house = swap(course.buildings[join.index], join, join.turned ? reversed(spec) : spec);
+    course.buildings[join.index] = join.strip.use === 'walk' ? trimJoinedWalks(house) : house;
+  }
   course.buildings = course.buildings.map(b => (laid.has(b.id) && b.kind === 'house' ? { ...b, ...laid.get(b.id) } : b)).map(withTracks);
   // Older rows that draw paving without saying so: feet, tyres and lawns read them as paving too. The edging of a
   // planted bed (chips laid over it) stays a bed.

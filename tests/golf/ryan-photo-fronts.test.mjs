@@ -103,10 +103,31 @@ test('the two lawns are clear and the shed, cottage, condensers and red fence ha
     assert.ok(env.blocked(x,z,.32));
   }
   for (const [x,z] of [[610.36,2180.35],[610.24,2188.51],[638,2228.8]]) assert.ok(env.blocked(x,z,.3));
-  for (const [x,z] of [[730.21,2210.1],[638,2231],[610.78,2184.55],[615.96,2142.45],
+  for (const [x,z] of [[730.21,2210.1],[638,2231],[610.78,2184.55],[617.64,2139.45],
     [614.86,2228.81],[628.15,2197.56],[695.4,2248.1],[598.44,2247.74]]) {
     assert.equal(w.streetSurfaceAt(x,z),SURFACE.PATH);
     assert.ok(!env.blocked(x,z,.35),[x,z].join());
+  }
+});
+
+test('the bent walk on West Third meets the sidewalk and leaves grass to the curb', () => {
+  const house = building(166970353);
+  assert.deepEqual(house.fit.streetReference.views, [3061,3063]);
+  const { path, widths, material } = house.entryWalk;
+  assert.equal(material, 'concrete');
+  assert.deepEqual(path.at(-1), [615.94,2137.04]);
+  assert.deepEqual(widths, [.9,.9,1.13,1.13]);
+  assert.ok(Math.hypot(path[0][0]-617.9,path[0][1]-2140.7) < .06);
+  for (const [x,z] of [[616.67,2138.45],[617.64,2139.45],[617.9,2140.7],
+    [614.96,2140.45],[616.96,2140.45],[618.96,2140.45]]) {
+    assert.equal(w.streetSurfaceAt(x,z), SURFACE.PATH, [x,z].join());
+    assert.ok(!env.blocked(x,z,.35), [x,z].join());
+  }
+  // The earlier straight line and the later survey trace must both stop short.
+  for (const x of [615.96,617.96,618.4]) {
+    assert.equal(w.streetSurfaceAt(x,2142.45), SURFACE.ROUGH);
+    assert.ok(!env.blocked(x,2142.45,.35));
+    assert.equal(w.streetSurfaceAt(x,2144.45), SURFACE.ROAD);
   }
 });
 
