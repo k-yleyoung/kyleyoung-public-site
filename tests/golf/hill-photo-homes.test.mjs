@@ -45,15 +45,27 @@ test('reverse views preserve the older bay and pier porch and reveal the two nor
   assert.equal(building(603609201).fit.parts[1].type,'shed');
 });
 
-test('Wise entries and the Hill gravel drive reach the road clear of buildings and trees', () => {
+test('Wise entries and the Hill gravel drive join the surveyed streets and sidewalk clear of buildings and trees', () => {
+  // View 3069 shows the front walk joining the public path and a grass
+  // verge before Wise Street. The separate driveway still meets the road.
+  const porch = building(80654899);
+  assert.ok(porch.fit.streetReference.views.includes(3069));
+  assert.deepEqual(porch.entryWalk.path[0],[601.2,2058.6]);
+  assert.deepEqual(porch.entryWalk.path.at(-1),[600.31,2054.14]);
+  assert.equal(porch.entryWalk.material,'concrete');
+  for (const x of [599.2,600.1,601.2,602,603.2]) assert.equal(world.streetSurfaceAt(x,2056.9),SURFACE.PATH);
+  assert.equal(world.streetSurfaceAt(601.2,2058.6),SURFACE.PATH);
+  assert.equal(world.streetSurfaceAt(601.2,2059.3),SURFACE.ROUGH);
+  assert.equal(world.streetSurfaceAt(601.2,2060.1),SURFACE.ROAD);
   for (const id of all) {
     const b = building(id);
     if (b.kind === 'garage') continue;
     assert.ok(b.entryWalk);
-    for (const [,spec,min] of buildingPavements(b)) {
+    for (const [type,spec,min] of buildingPavements(b)) {
       const [[x,z],[a,c]] = spec.path;
       const k = .5/Math.hypot(x-a,z-c);
-      assert.equal(world.streetSurfaceAt(x+(x-a)*k,z+(z-c)*k),SURFACE.ROAD,String(id));
+      const toVerge = id === 80654899 && type === 'entry-walk';
+      assert.equal(world.streetSurfaceAt(x+(x-a)*k,z+(z-c)*k),toVerge ? SURFACE.ROUGH : SURFACE.ROAD,String(id));
       const stations = pavementStations(spec,min);
       assert.ok(stations.length > 1);
       for (const [i,p] of stations.entries()) {
