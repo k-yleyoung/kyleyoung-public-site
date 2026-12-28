@@ -668,7 +668,9 @@ function indexExit(path, car) {
 // driver decisions. Only the paths in that collision query need live checks.
 function markImpactCandidate(car) {
   if (car._aside) return;
-  const p = car._route[0], turn = p.lane < 0 ? p : car._route[1];
+  const p = car._route?.[0];
+  if (!p) return;
+  const turn = p.lane < 0 ? p : car._route[1];
   if (p.lane >= 0) p.exitDirty = true;
   if (turn && turn.lane < 0) turn.moves.dirty |= turn.bit;
 }
