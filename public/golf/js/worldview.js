@@ -1030,7 +1030,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     streetLights.update(x, z, sharedSky.uNight.value);
     farLamps.update();
     grass?.update(x, z, camera ? camera.position.y - grade : 2);
-    reflected?.update(x, z);
+    reflected?.update(x, z, false, true);
     lead.update(x, z, dt);
     terrain.lookAhead(lead.x, lead.z);
     const up = camera ? viewHeight(camera.position.y, grade) : 0;
