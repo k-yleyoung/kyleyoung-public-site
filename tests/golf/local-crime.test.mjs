@@ -110,6 +110,24 @@ test("the five banks, the gun store and the weed shop keep Brett's room", () => 
   assert.equal(opens(crime, codes), 'game');
 });
 
+test('a name board stands on its building, and only where the building has no lettering of its own', () => {
+  const roam = fakeRoam(world), crime = make(roam), sites = crime.sites();
+  roam.scene.updateMatrixWorld(true);
+  const boards = roam.scene.children.filter(o => o.name.startsWith('name board '));
+  assert.deepEqual(boards.map(o => o.name).sort(), ['name board Grand River Outfitters', 'name board Locust Leaf Dispensary']);
+  assert.equal(roam.scene.children.length, boards.length); // a named bank is lettered by houses.js or its own row
+  for (const board of boards) {
+    const site = sites.find(s => board.name.endsWith(s.name)), b = buildings.find(q => q.poly === site.poly);
+    const box = new THREE.Box3().setFromObject(board), xs = b.poly.map(p => p[0]), zs = b.poly.map(p => p[1]);
+    const eave = world.heightAt(...site.pos) + b.height;
+    assert.ok(box.min.y < eave && box.min.y > eave - 1.5, `${site.name}: its posts reach the roof (${(box.min.y - eave).toFixed(2)} m)`);
+    assert.ok(box.max.y < eave + 2, `${site.name}: ${(box.max.y - eave).toFixed(2)} m above the eave`);
+    assert.ok(box.min.x > Math.min(...xs) && box.max.x < Math.max(...xs) && box.min.z > Math.min(...zs) && box.max.z < Math.max(...zs), `${site.name}: over its own roof`);
+  }
+  crime.places = null; crime.sites();
+  assert.equal(roam.scene.children.length, boards.length); // hung once
+});
+
 test("E walks into a bank unless the game has something of its own to use", () => {
   const roam = fakeRoam(world), crime = make(roam), b = named('Southern Bank');
   const [x, z] = exteriorAccess(b, env);

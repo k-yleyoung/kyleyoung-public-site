@@ -259,7 +259,10 @@ void matGroundWet(inout vec3 col, float hard, float dist) {
   #endif
   if (uWetness <= 0.001) return;
   float porosity = mix(0.22, 0.45, hard);
-  mtPuddle = matWetness(col, mtRough, mtF0, porosity, mtPool, dist);
+  // Water sinks in between the blades: a lawn darkens and gleams a little, it carries no film that mirrors the houses.
+  float grass = (1.0 - hard) * (1.0 - mtBare), matt = 0.62;
+  mtPuddle = matWetness(col, mtRough, mtF0, porosity, mtPool * (1.0 - 0.6 * grass), dist);
+  mtRough = mix(mtRough, max(mtRough, matt), grass * (1.0 - mtPuddle));
 }
 
 // Bumped normal and the ratio it puts on direct sun. Uniform control flow.

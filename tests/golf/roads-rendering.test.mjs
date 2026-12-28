@@ -198,3 +198,36 @@ test('a place marker has one readable outward face on each side', () => {
     }
   }
 });
+
+test('a highway ramp keeps its lines and its paving off the through lanes it leaves', () => {
+  for (const reversed of [false, true]) {
+    const world = { course: { buildings: [] }, heightAt: () => 220 }, ramp = [[0, 0], [60, 3], [120, 9], [200, 40]], turn = pts => (reversed ? pts.slice().reverse() : pts);
+    world.course.bounds = { minX: -200, maxX: 260, minZ: -40, maxZ: 80 };
+    world.course.junctions = [[-150, 0], [0, 0], [250, 0], [200, 40]];
+    const trunk = { id: 1, kind: 'trunk', width: 10.8, oneway: true, name: 'Expressway' };
+    world.course.roads = [
+      { ...trunk, a: 0, b: 1, pts: [[-150, 0], [0, 0]] }, { ...trunk, id: 2, a: 1, b: 2, pts: [[0, 0], [250, 0]] },
+      { id: 3, kind: 'trunk_link', width: 5.4, oneway: true, a: reversed ? 3 : 1, b: reversed ? 1 : 3, pts: turn(ramp) },
+    ];
+    const { group } = buildRoads(world, {});
+    let ramps = 0, painted = 0;
+    for (const { geometry } of group.children) {
+      const { position: p, aRoad: r, aStyle: s } = geometry.attributes;
+      for (let i = 0; i < p.count; i++) {
+        const style = Math.round(s.getX(i)), clear = Math.min(r.getZ(i), r.getW(i));
+        if (Math.abs(p.getX(i)) < 30) assert.notEqual(style, 4, 'no unmarked disc over the lane lines');
+        if (style === 5) assert.ok(clear > 2.5, `the through lines run on past the ramp (${p.getX(i)})`);
+        if (style !== 6 || p.getX(i) > 199) continue;
+        ramps++;
+        assert.ok(p.getZ(i) > 0.07, `the lane line at the middle stays uncovered (${p.getX(i)}, ${p.getZ(i)})`);
+        // Its two lines run between the outer pairs of columns, 1.82 m from its middle.
+        const x = r.getX(i);
+        if (clear <= 0 || Math.abs(x) < 1.3) continue;
+        painted++;
+        // The line lies 0.47 m outward of this column, so the column may be that much nearer to the lane's own edge line at 3.62 m.
+        if (Math.abs(x) < 1.4) assert.ok(p.getZ(i) > 3.1, `a ramp line inside the lane (${p.getX(i)}, ${p.getZ(i)})`);
+      }
+    }
+    assert.ok(ramps > 60 && painted > 40, `${ramps} ${painted}`);
+  }
+});

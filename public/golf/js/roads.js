@@ -161,6 +161,17 @@ function hiddenUnder(pts, half, over, margin) {
   return 0; // the whole road: leave it as it is
 }
 
+/** The first station from which both lines, `reach` either side of the middle, stay farther than `limit` from another road's middle. */
+function clearOf(pts, reach, over, limit) {
+  let within = 0, along = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], length = Math.hypot(pts[i][0] - ax, pts[i][1] - az) || 1, dx = (pts[i][0] - ax) / length, dz = (pts[i][1] - az) / length;
+    for (let s = 0; s < length; s += 0.5) for (const side of [-reach, reach]) if (onRibbon(over.pts, limit, ax + dx * s - dz * side, az + dz * s + dx * side)) within = along + s + 0.5;
+    along += length;
+  }
+  return within;
+}
+
 function buildRoadChunks(group, cells, material, attributes) {
   const remap = new Int32Array(attributes.position[0].length / 3).fill(-1);
   for (const { key, near, far } of cells.values()) {
@@ -310,10 +321,11 @@ export function buildRoads(world, tex) {
   const deckJoins = bridgeJoins(world.course, junctionRoads, signals);
   // Washington Street's lines run past the side streets that end at it: there it is drawn whole, without an infill, and
   // the side street begins at its edge. At a signal, and at a bend, the junction is paved as anywhere else.
+  // A highway's lanes run past its ramps in the same way.
   const through = new Map();
   for (const [j, arms] of junctionRoads) {
     const main = junctionWidth.get(j), own = arms.filter((road) => road.id === main.id || (main.name && road.name === main.name));
-    if (![0, 11].includes(styleOf(main)) || signals.has(j) || own.length !== 2 || own.some((road) => road.width !== main.width || surfaceOf(road) !== surfaceOf(main))) continue;
+    if (!([0, 11].includes(styleOf(main)) || (styleOf(main) === 5 && arms.some((road) => styleOf(road) === 6))) || signals.has(j) || own.length !== 2 || own.some((road) => road.width !== main.width || surfaceOf(road) !== surfaceOf(main))) continue;
     const away = own.map(({ a, pts }) => {
       const [p, q] = a === j ? [pts[0], pts[1]] : [pts.at(-1), pts.at(-2)], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
       return [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
@@ -352,8 +364,12 @@ export function buildRoads(world, tex) {
     // Where a street begins under Washington Street's lines, its hidden first metres are left out.
     const under = [road.a, road.b].map((j) => (through.has(j) && !through.get(j).arms.includes(road) ? through.get(j) : null));
     const whole = cumulativeLength(road.pts);
-    const cut = [under[0] ? hiddenUnder(road.pts, road.width / 2, under[0], 0.4) : 0,
-      whole - (under[1] ? hiddenUnder(road.pts.slice().reverse(), road.width / 2, under[1], 0.4) : 0)];
+    // A ramp is as wide as half the highway: it begins a little farther out, where it no longer covers the lane line in the middle.
+    const ramp = styleOf(road) === 6, margin = ramp ? -0.25 : 0.4;
+    const cut = [under[0] ? hiddenUnder(road.pts, road.width / 2, under[0], margin) : 0,
+      whole - (under[1] ? hiddenUnder(road.pts.slice().reverse(), road.width / 2, under[1], margin) : 0)];
+    // Its line on the highway's side begins where the two roads part; the outer one begins with the ramp.
+    const gore = ramp ? under.map((over, end) => (over ? clearOf(end ? road.pts.slice().reverse() : road.pts, 1.82, over, 3.75) : 0)) : [0, 0];
     const bay = bays.includes(road), stretches = bay ? [] : surveyedStretches(road); // the lanes street-lanes.js paints
     const drawn = cut[0] < cut[1] - 1 ? cut : [0, whole];
     const pts = resample(between(withStations(road.pts, stretches.flat()), ...drawn), 3);
@@ -378,6 +394,17 @@ export function buildRoads(world, tex) {
     // Different streets used to repeat the same patch and drain at identical
     // distances from each junction. Shift wear by whole 4.5 m pours, keeping
     // the same joint spacing, paint phase and brick bonds.
+    const rampClear = gore.map((at, end) => {
+      if (!at) return null;
+      const pts = end ? road.pts.slice().reverse() : road.pts, [px, pz] = between(pts, at, whole)[0], over = onRibbon(under[end].pts, Infinity, px, pz);
+      const [qx, qz] = between(pts, at + 1, whole)[0], a = [px - (qz - pz), pz + (qx - px)]; // a metre to the right of the way out
+      const right = Math.abs(onRibbon(under[end].pts, Infinity, ...a).across) > Math.abs(over.across) ? 1 : -1;
+      return { at, outer: end ? -right : right, from: end ? whole - cut[1] : cut[0] };
+    });
+    const clearance = (end, t, s) => {
+      const ramp = rampClear[end], from = ramp ? (t * ramp.outer > 0 ? ramp.from : ramp.at) : end ? clearEnd : clearStart;
+      return from ? (end ? length - s : s) - from : 4;
+    };
     const [ox, oz] = road.pts[0];
     const phase = st === 3 && surf <= 1
       ? 4.5 * ((Math.imul(Math.round(ox * 10), 31) ^ Math.round(oz * 10)) & 511) : 0;
@@ -430,7 +457,7 @@ export function buildRoads(world, tex) {
         const x = centerX + nx * across;
         const z = centerZ + nz * across;
         pos.push(x, roadHeight(x, z, join?.road ?? road.id) + lift + (road.raised ?? 0), z);
-        uv.push(across, along + phase, clearStart ? along - clearStart : 4, clearEnd ? length - along - clearEnd : 4);
+        uv.push(across, along + phase, clearance(0, t, along), clearance(1, t, along));
         style.push(st + surveyedHere, half, stone, concreteEdge);
         joinSurface.push(startSurface, endSurface, open[0], open[1]);
       }

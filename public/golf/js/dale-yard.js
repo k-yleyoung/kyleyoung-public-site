@@ -400,7 +400,31 @@ export function patioChair(W, project, width, height, covering, frame, material)
 }
 
 // Smooth normals give clipped foliage round shoulders with only three rings.
+/** A bush two metres wide or more, as it grows: narrow at the ground, lumpy, dark inside and below, lit on its shoulders. */
+function largeShrub(W, f, ground, material, shade) {
+  const [cx, cz] = f.c, floor = ground(cx, cz), radius = f.width / 2;
+  const sides = Math.max(9, Math.ceil(Math.PI * f.width / 0.95)), rows = Math.max(5, Math.ceil(f.height / 0.6));
+  const first = W.pos.length / 3, at = (row, side) => first + row * sides + side % sides;
+  const size = (y) => (y < 0.45 ? 0.62 + 0.38 * Math.sin(Math.max(0, y) / 0.45 * Math.PI / 2) : Math.sqrt(Math.max(0, 1 - ((y - 0.45) / 0.52) ** 2)));
+  for (let row = 0; row < rows; row++) {
+    const t = row / (rows - 1), y = row ? 0.95 * t * (1.35 - 0.35 * t) : -0.018, slope = (size(y - 0.04) - size(y + 0.04)) * radius / (0.08 * f.height);
+    for (let side = 0; side < sides; side++) {
+      const a = (side + (row % 2) / 2) / sides * Math.PI * 2;
+      const lump = 0.55 * Math.sin(a * 3 + row * 1.9 + cx) + 0.45 * Math.sin(a * 5 - row * 2.6 + cz); // -1 in a hollow, 1 on a branch
+      const r = radius * size(y) * (0.94 + 0.09 * lump), l = Math.hypot(1, slope), light = (0.42 + 0.72 * Math.sqrt(Math.max(0, y))) * (1 + 0.2 * lump);
+      W.vertex([cx + Math.cos(a) * r, floor + (y + (row ? 0.035 * lump / rows * 4 : 0)) * f.height, cz + Math.sin(a) * r],
+        Math.cos(a) / l, slope / l, Math.sin(a) / l, shade.map((c) => c * light), material);
+      if (!row) continue;
+      const [p, q, m, n] = [at(row - 1, side), at(row - 1, side + 1), at(row, side), at(row, side + 1)];
+      if (row % 2) W.idx.push(p, m, q, q, m, n); else W.idx.push(p, m, n, p, n, q);
+    }
+  }
+  W.vertex([cx, floor + f.height, cz], 0, 1, 0, shade.map((c) => c * 1.2), material);
+  for (let side = 0; side < sides; side++) W.idx.push(at(rows - 1, side), first + rows * sides, at(rows - 1, side + 1));
+}
+
 function yardShrub(W, f, ground, material, shade) {
+  if (!f.shape && f.width >= 2) return largeShrub(W, f, ground, material, shade);
   const [cx, cz] = f.c;
   const floor = ground(cx, cz);
   const radius = f.width / 2;
