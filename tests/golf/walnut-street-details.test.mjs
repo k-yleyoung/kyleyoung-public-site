@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import './three-register.mjs';
+import { streetProbe } from './street-probe.mjs';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { GeoBuffer, MAT } from '../../public/golf/js/houses.js';
 import { planStreets, buildStreetItems } from '../../public/golf/js/streetkit.js';
@@ -24,12 +25,13 @@ const mesh = list => {
 test('Walnut branches sit in grass and attach across Normal and Springhill without doubling the old poles', () => {
   const positions = WALNUT_SURVEY.flatMap(s => s.poles ?? []);
   assert.equal(positions.length, 9);
-  for (const [x, z] of [...positions, [-52.94, 1077.58]]) {
-    assert.equal(poles.filter(p => near(p, x, z)).length, 1, String([x, z]));
+  for (const [x, z] of [...positions, [-52.984, 1075.661]]) {
+    const count = poles.filter(p => near(p, x, z)).length;
+    assert.equal(count, 1, count === 1 ? String([x, z]) : streetProbe(world, x, z));
     assert.equal(world.streetSurfaceAt(x, z), SURFACE.ROUGH);
     assert.equal(world.treesNear(x, z, 1).length, 0);
   }
-  for (const [kind, x, z] of [['normal', -52.94, 1077.58], ['springhill', -53.42, 1165.5]]) {
+  for (const [kind, x, z] of [['normal', -52.984, 1075.661], ['springhill', -53.42, 1165.5]]) {
     const { buf } = mesh(props.filter(p => p.kind === kind));
     assert.ok(buf.mat.some((m, i) => m === MAT.PLAIN && Math.abs(buf.pos[3 * i] - x) < .01
       && Math.abs(buf.pos[3 * i + 2] - z) < .01 && buf.pos[3 * i + 1] - world.heightAt(x, z) > 7));

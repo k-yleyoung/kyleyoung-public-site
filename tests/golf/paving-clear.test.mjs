@@ -158,6 +158,21 @@ test('paving ends at a garden wall and at a fence a photo shows, and nothing els
   assert.ok(cut[1].path.at(-1)[1] > 11 && cut[1].path[0][0] - cut[1].widths[0] / 2 > 45.4);
 });
 
+test('a drive reaching its street clears the post and the end of a rail on the added section', () => {
+  const line = [[5, 3.5], [5, 14]];
+  const w = town({ props: [{ type: 'pole', x: 6.8, z: 1.25 }] });
+  const [past] = clear(w, [], [drive(line)]).specs;
+  assert.ok(past && past.path[0][1] < .5);
+  assert.ok(Math.min(...past.widths) >= 2.3 && Math.max(...past.widths) <= 2.7 + 1e-9);
+  const fence = { kind: 'board-fence', photo: 5711, path: [[6.5, 1], [6.5, 2]] };
+  const yard = { kind: 'house', poly: square(30, 30, 5), fit: { features: [fence] } };
+  const [beside] = clear(town({ buildings: [yard] }), [], [drive(line, [4, 4])]).specs;
+  assert.ok(beside && beside.path[0][1] < .5);
+  const poly = stripPolygon(beside.path, beside.widths);
+  for (const [x, z] of fence.path) assert.ok(!inside(x, z, poly));
+  assert.deepEqual(line, [[5, 3.5], [5, 14]]);
+});
+
 test('a drive reaches its road, stops short of walls and narrows past a trunk', () => {
   const at = (w, strip) => clear(w, [], [strip]).specs[0];
   // Two metres of verge between the traced mouth and the road.

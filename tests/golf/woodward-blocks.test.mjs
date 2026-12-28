@@ -2,11 +2,12 @@ import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import './three-register.mjs';
+import { streetProbe } from './street-probe.mjs';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
 import { buildWalkways } from '../../public/golf/js/peds.js';
-import { planStreets } from '../../public/golf/js/streetkit.js';
+import { planStreets, roadIndex } from '../../public/golf/js/streetkit.js';
 import { WOODWARD_STREETS } from '../../public/golf/js/woodward-streets.js';
 import { CORE_CROWN_FITS } from '../../public/golf/js/core-crown-survey.js';
 import { treeHome } from '../../public/golf/js/tree-steps.js';
@@ -49,6 +50,18 @@ test('the five street surveys keep all fifty exteriors grounded at both detail l
 test('sidewalks follow the pedestrian graph, clear porches and cross only the Broadway alley', () => {
   const items = planStreets(world, ()=>'town').get('town');
   const nodes = new Set(buildWalkways(course,world).filter(p=>p.kind==='sidewalk').flatMap(p=>p.pts.map(pt=>pt.join(','))));
+  // The crossing follows the measured alley after street realignment.
+  const atBroadway = roadIndex(course.roads.filter(r => r.id === 845657588 && r.kind === 'service'));
+  const centre = atBroadway(910.9, 1282.4, .25);
+  assert.ok(centre, 'Broadway alley meets the surveyed sidewalk');
+  assert.equal(centre.road.width, 4.5);
+  assert.equal(world.streetSurfaceAt(910.9, 1282.4), SURFACE.ROAD);
+  // Here surfaceAt reads a one-metre world cell. Its centre can lie in
+  // the alley even when the sampled sidewalk is just outside the edge.
+  const within = hit => hit?.road === centre.road && hit.d <= centre.road.width/2;
+  const g = course.surface;
+  const cellCentre = (n, origin) => origin + (Math.floor((n-origin)/g.cell)+.5)*g.cell;
+  let crossingSamples = 0;
   const astray = [];
   let span = 0, posts = 0;
   for (const r of WOODWARD_STREETS) {
@@ -73,13 +86,18 @@ test('sidewalks follow the pedestrian graph, clear porches and cross only the Br
           for (const offset of [-.45,0,.45])
             assert.ok(!world.buildingAt(a+offset*dz/distance,b-offset*dx/distance));
           if (!j || j===steps) continue;
-          const alley = Math.abs(a-911)<.4 && b>1281 && b<1285;
+          const alley = r.road === 550186376 && Math.abs(a-911)<.4 &&
+            (within(atBroadway(a,b,4)) || (world.surfaceAt(a,b) === SURFACE.ROAD &&
+              within(atBroadway(cellCentre(a,g.x0),cellCentre(b,g.z0),4))));
           const t = world.streetSurfaceAt(a,b);
-          assert.ok(t===SURFACE.PATH || (alley && t===SURFACE.ROAD),[a,b,t].join(','));
+          if (alley && t === SURFACE.ROAD) crossingSamples++;
+          const allowed = t===SURFACE.PATH || (alley && t===SURFACE.ROAD);
+          assert.ok(allowed, allowed ? undefined : streetProbe(world,a,b));
         }
       }
     }
   }
+  assert.ok(crossingSamples > 0, 'sidewalk still crosses Broadway alley');
   assert.ok(span>1700);
   assert.deepEqual(astray,[]);
   assert.equal(posts,30); // the two lamps of the overpass are rows of street-photo-rows.js now

@@ -195,7 +195,11 @@ csSurvey('Clay Street', [736.3, 1839.3], [
       { kind: 'window', u: .83, w: 1.7, y: .8, h: 1.25, face: 'front', style: 'picture-group' },
       csVent(.83, 3.7, 'front', .35, .3), csDrain(.29), csDrain(.62),
       csSash(.5, .55, null, .95, 1.2, 'left'), ...csLights('right', [.25, .6, .8], .75)],
-    driveway: csPave([[742.0, 1813.0], [742.0, 1826.0], [742.0, 1834.6]], 3.0, 'gravel'),
+    // Photo 3176. Keep the cottage approach unless the neighbouring tracks are resolved.
+    driveway: {
+      ...csPave([[742.0, 1813.0], [742.0, 1826.0], [742.0, 1834.6]], 3.0, 'gravel'),
+      overlapsDrive: 106251454,
+    },
     entryWalk: csWalk([[749.4, 1826.6], [749.4, 1830.5], [749.4, 1834.6]]),
   }],
 ]);

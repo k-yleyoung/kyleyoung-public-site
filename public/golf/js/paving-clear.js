@@ -254,7 +254,13 @@ function clearAt(strip, path, world, joined) {
     for (const p of along(path, widths, 1)) { all++; if (laid.some(ring => inside(p.x, p.z, ring))) on++; }
     if (on > all / 2) return null; // somebody laid it by hand already
   }
+  // The approach across the verge needs the same clearance as the rest of the drive.
+  if (strip.use === 'drive') path = reachRoad(path, world);
   const walled = () => {
+    if (walls.some(w => w.fence)) {
+      const outline = stripPolygon(path, widths);
+      if (walls.some(w => w.fence?.some(([x, z]) => inside(x, z, outline)))) return true;
+    }
     for (const p of along(path, widths, .5)) for (const f of [-.5, -.25, 0, .25, .5]) { const x = p.x + p.nx * p.w * f, z = p.z + p.nz * p.w * f; if (walls.some(wall => holds(wall.box, x, z) && inside(x, z, wall.ring))) return true; }
     return false;
   };
@@ -269,12 +275,17 @@ function clearAt(strip, path, world, joined) {
   const near = [...trunks, ...posts].filter(p => past(p, path[0], path[1]) < STRIP_ROOM + .2 && past(p, path.at(-1), path.at(-2)) < STRIP_ROOM + .2);
   if (near.length) {
     let most = Infinity;
-    for (const p of along(path, widths, .4)) for (const [x, z] of near) most = Math.min(most, 2 * (Math.hypot(x - p.x, z - p.z) - STRIP_ROOM));
+    for (let i = 1; i < path.length; i++) {
+      const [a, b] = path[i - 1], dx = path[i][0] - a, dz = path[i][1] - b;
+      for (const [x, z] of near) {
+        const t = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1)));
+        most = Math.min(most, 2 * (Math.hypot(x - a - t * dx, z - b - t * dz) - STRIP_ROOM));
+      }
+    }
     if (most < least) return null;
     widths = widths.map(w => Math.min(w, most));
   }
   if (strip.use === 'drive') {
-    path = reachRoad(path, world);
     if (!joined(path)) return null; // a drive from nowhere: the real way in is a lane the road map does not have
   }
   return { ...strip.spec, path, widths };
@@ -304,7 +315,11 @@ export function clearPaving(world, rows, strips, mine) {
   const course = world.course;
   const taken = () => ({ trunks: [], posts: [], walls: [], laid: [] });
   const pieces = rows.map(row => ({ row, poly: row.poly, holes: row.holes, box: boxOf(row.poly, .5), roads: new Map(), ...taken() }));
-  const specs = strips.map(s => ({ ...s, box: boxOf(s.poly, STRIP_ROOM + .2 + (s.use === 'drive' ? 1.6 : 0)), ...taken() }));
+  const specs = strips.map(s => {
+    // Include every permitted lateral move and the full possible extension to the road.
+    const room = STRIP_ROOM + .2 + (s.use === 'drive' ? 1.6 + VERGE + .05 : WALK_ASIDE);
+    return { ...s, box: boxOf(s.poly, room), ...taken() };
+  });
   const all = index([...pieces, ...specs]);
   const covers = (item, x, z, room) => item.spec || onPiece(x, z, item)
     || onPiece(x + room, z, item) || onPiece(x - room, z, item) || onPiece(x, z + room, item) || onPiece(x, z - room, item);
@@ -348,7 +363,8 @@ export function clearPaving(world, rows, strips, mine) {
     let line;
     for (const item of all.meeting(boxOf(ring, .3))) {
       const own = grow(ring, item.spec ? .3 : .06); // a strip is felt for every half metre
-      if (item.spec || (line ??= [...ring, ...rim(ring, .5)]).some(([x, z]) => onPiece(x, z, item))) item.walls.push({ ring: own, box: boxOf(own), yard: true });
+      const fence = f.path?.length === 2 && /fence/.test(f.kind) ? f.path : null;
+      if (item.spec || (line ??= [...ring, ...rim(ring, .5), ...(fence ?? [])]).some(([x, z]) => onPiece(x, z, item))) item.walls.push({ ring: own, box: boxOf(own), yard: true, fence });
     }
   }
   for (const road of course.roads ?? []) {

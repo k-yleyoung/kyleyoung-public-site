@@ -1306,7 +1306,7 @@ export function buildStreetItems(buf, world, items) {
           // An old kerb, sunk unevenly, chipped and here and there gone under the grass (photos 4692, 6231).
           const n = Math.max(1, Math.round(l / 1.3)), at = (p, q, t) => p + (q - p) * t;
           for (let i = 0; i < n; i++) {
-            const t = i / n, u = (i + .97) / n, wear = hash01(ax + (bx - ax) * t + side, az + (bz - az) * t), up = .02 + .075 * wear, tint = .7 + .25 * hash01(az * 3 + i, ax);
+            const t = i / n, u = (i + .97) / n, wear = hash01(ax + (bx - ax) * t + side, az + (bz - az) * t), up = .02 + .068 * wear, tint = .7 + .25 * hash01(az * 3 + i, ax);
             if (wear < .13) continue;
             const x0 = at(a0x, b0x, t), z0 = at(a0z, b0z, t), x1 = at(a0x, b0x, u), z1 = at(a0z, b0z, u), y0 = at(ya, yb, t), y1 = at(ya, yb, u), stone = C.kerb.map((c) => c * tint);
             buf.face([[x0, y0 - .02, z0], [x1, y1 - .02, z1], [x1, y1 + up, z1], [x0, y0 + up, z0]], stone, MAT.CONCRETE, [[0, 0], [l / n, 0], [l / n, .2], [0, .2]]);

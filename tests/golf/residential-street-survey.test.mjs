@@ -239,7 +239,8 @@ test('widened streets retain their junctions and classify the extra pavement as 
   const polk = world.course.roads.filter(road => road.id === 550186374 && road.width === 8.25);
   assert.equal(polk.length, 2);
   assert.ok(polk.every(road => road.oneway && road.markings === 'none'));
-  assert.equal(world.surfaceAt(-240, 1357.9), SURFACE.ROUGH);
+  // The wider carriageway is now painted into the ground grid as well as the street overlay.
+  assert.equal(world.surfaceAt(-240, 1357.9), SURFACE.ROAD);
   assert.equal(world.streetSurfaceAt(-240, 1357.9), SURFACE.ROAD);
   assert.equal(world.streetSurfaceAt(-240, 1361), SURFACE.ROUGH);
   const eleventh = world.course.roads.filter(road => road.id === 18569025 && road.width === 8);

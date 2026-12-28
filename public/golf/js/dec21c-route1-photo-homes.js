@@ -2989,7 +2989,8 @@ picture(4658, 'Jansen Street', [-1522.77, 1436.49], [
   // Long cream ranch, brown-grey shingles: white door, black-shuttered windows, open garage bay cut deep into the south end below a brick chimney.
   [2027753620, {
     parts: whole([P(-9.6, 9.6, -5.5, 5.6, 3.1, 4.6, 'gable', 'u')]),
-    outline: [[-9.63, -5.53], [9.63, -5.53], [9.63, 5.63], [-9.63, 5.63]].map(p => P.world(...p)), style: siding('#e6dfc9', '#938a80', trim), fit: inside(P.raise(.2, '#a7a298', 'block')), driveway: P.drive(7, 5.7, 5),
+    // 4658: keep the garage end and take the mouth south of the transformer pole.
+    outline: [[-9.63, -5.53], [9.63, -5.53], [9.63, 5.63], [-9.63, 5.63]].map(p => P.world(...p)), style: siding('#e6dfc9', '#938a80', trim), fit: inside(P.raise(.2, '#a7a298', 'block')), driveway: P.drive(7, 5.7, 5, 18.5, 8),
     add: [door(.2, '#eeeeea', .8), stoop(.16, .24, 1.2), sash(.08, .95, '#33363a', .75, 1.4), { ...pair(.36, 1.6, .7, 1.45), shutters: '#33363a' }, pair(.58, 1.6, .8, 1.3), { ...overhead(.85, 4.6, 2.25, 'front', '#3a322c'), panels: [1, 1] }, stack(P.world(8.1, .3), 217.71, 5.6, '#8c5546', 1.3, .7), ...lights('left', [.3, .7]), ...lights('back', [.15, .4, .65, .88])],
     planting: [bush(.45, 1.4, .7, '#5f7f3e', .8)],
   }],

@@ -113,7 +113,7 @@ export function buildWalnutFixture(buf, ground, { kind, x, z }, signs, box, MAT,
   };
   if (kind === 'normal') {
     // 1065, 1068: slim, unbraced service mast with a dark guy guard.
-    link([-52.94, 1077.58], normal);
+    link([-52.984, 1075.661], normal);
     box(buf, x, y - .12, z, .19, 7.72, .19, 0, lin('#827160'), MAT.WOOD);
     box(buf, x, y + 7.18, z, .23, .11, .23, 0, zinc, MAT.METAL);
     wire(normal, service, 7.25);

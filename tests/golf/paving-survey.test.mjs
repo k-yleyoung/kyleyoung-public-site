@@ -1,3 +1,4 @@
+import { reconcileTrackApproaches } from '../../public/golf/js/paving-survey.js';
 // The traced lots, lanes, sidewalks, drives and walks: the row format, the builder, and what paving must never cover.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +13,7 @@ import { planStreets } from '../../public/golf/js/streetkit.js';
 import { buildDrivewaySurface } from '../../public/golf/js/driveways.js';
 import { buildingPavements, pavementStations } from '../../public/golf/js/pavement.js';
 import { DRIVE_TRACKS } from '../../public/golf/js/drive-tracks.js';
+import { dec21cRoute1Pass } from '../../public/golf/js/dec21c-route1-photo-homes.js';
 import { LAWN, TO_SIDEWALK } from '../../public/golf/js/paving-lawn.js';
 import { PHOTO_FRONTS } from '../../tools/golf/paving/photo-fronts.mjs';
 import { GeoBuffer } from '../../public/golf/js/houses.js';
@@ -252,6 +254,18 @@ test('no mailbox stands in a drive or in front of its mouth', async () => {
   assert.deepEqual(blocked, []);
 });
 
+test('the fitted Jansen drive clears its transformer pole', () => {
+  const fit = (id, x, z) => dec21cRoute1Pass.fit({ id, kind: 'house',
+    poly: [[x, z], [x + 8, z], [x + 8, z + 8], [x, z + 8]] });
+  const { path, widths } = fit(2027753620, -1504, 1460).driveway;
+  assert.deepEqual(widths, [5, 5, 5]);
+  for (let i = 1; i < path.length; i++) {
+    const [x, z] = path[i - 1], dx = path[i][0] - x, dz = path[i][1] - z;
+    const t = Math.max(0, Math.min(1, ((-1514.1 - x) * dx + (1475.18 - z) * dz) / (dx * dx + dz * dz)));
+    assert.ok(Math.hypot(x + dx * t + 1514.1, z + dz * t - 1475.18) >= 2.5 + .45);
+  }
+});
+
 test('drives photographed as two wheel tracks have lawn between the tracks, and a slab at the street', async () => {
   const w = await world(), edge = streetEdge(w.course.roads), parts = [];
   for (const b of w.course.buildings) for (const [use, spec] of buildingPavements(b)) if (use === 'driveway') parts.push(spec);
@@ -287,4 +301,32 @@ test('where a photo shows lawn under a front walk there is lawn, and walks that 
   for (const [photo, id, x, z] of TO_SIDEWALK) { assert.ok(byId.has(id), `house ${id}`); if (w.streetSurfaceAt(x, z) !== SURFACE.PATH) open.push(`${photo} ${x},${z}`); }
   assert.ok(laid.length <= LAWN.length * .1, `${laid.length} still paved: ${laid.join('; ')}`);
   assert.ok(open.length <= TO_SIDEWALK.length * .1, `${open.length} without a walk: ${open.join('; ')}`);
+});
+
+test('a neighbouring photo cannot erase an approach without the matching tracks and both entries', () => {
+  const approach = { overlapsDrive:106251454 };
+  const cottage = { id:311626602, driveway:approach, entryWalk:{} };
+  const pair = photo => ({ path:[[0,0],[0,10]], widths:[3,3], tracks:{ from:3, gap:.75, photo } });
+  const neighbour = { id:106251454, driveway:pair(3176), entryWalk:{} };
+  for (const other of [null, { ...neighbour, id:1 }, { ...neighbour, entryWalk:null }, { ...neighbour, driveway:pair(3186) }]) {
+    const course = { buildings:[cottage, ...(other ? [other] : [])] };
+    reconcileTrackApproaches(course, []);
+    assert.equal(course.buildings[0].driveway, approach);
+  }
+  const course = { buildings:[cottage, neighbour] };
+  reconcileTrackApproaches(course, []);
+  assert.equal(course.buildings[0].overlappingApproach.original, approach);
+  assert.equal(course.buildings[0].driveway, undefined);
+  assert.equal(course.buildings[0].entryWalk, cottage.entryWalk);
+  const walk = { source:'paving-survey', traction:'path', path:[[-42.5,1199.3], [-25.7,1200.6]] };
+  const house = { id:950, driveway:pair(1102), entryWalk:{} };
+  for (const b of [{ ...house, id:1 }, { ...house, entryWalk:null }, { ...house, driveway:pair(3186) }]) {
+    const rows = [walk];
+    reconcileTrackApproaches({ buildings:[b] }, rows);
+    assert.deepEqual(rows, [walk]);
+  }
+  const drive = { ...walk, driveable:true }, separate = { ...walk, path:[[-42.5,1198], [-25.7,1200.6]] };
+  const rows = [drive, walk, separate];
+  reconcileTrackApproaches({ buildings:[house] }, rows);
+  assert.deepEqual(rows, [drive, separate]);
 });

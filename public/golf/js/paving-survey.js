@@ -154,7 +154,41 @@ export function applyPavingSurvey(world, rows = pavingSurvey()) {
   const older = course.features?.surveyedPavement ?? [], beds = older.filter(row => row.material === 'park-chips' && !row.traction && !row.driveable);
   const bed = ({ poly }) => beds.some(b => inside(poly.reduce((sum, p) => sum + p[0], 0) / poly.length, poly.reduce((sum, p) => sum + p[1], 0) / poly.length, b.poly));
   const drawn = older.map(row => row.driveable || row.traction || !['asphalt', 'concrete', 'gravel'].includes(row.material) || bed(row) ? row : { ...row, traction: 'path' });
+  reconcileTrackApproaches(course, cleared.rows);
   course.features = { ...course.features, surveyedPavement: [...drawn, ...cleared.rows] };
+}
+
+/** Reconcile measured tracks only where a later trace duplicates the same paving. */
+export function reconcileTrackApproaches(course, rows) {
+  const byId = id => course.buildings.find(b => b.id === id);
+  const hasTracks = (b, photo) => b && (b.driveways ?? [b.driveway]).some(d =>
+    d?.tracks?.photo === photo && wheelTracks(d).length === 3);
+
+  // Two adjacent Clay Street fits include the same gravel approach. Keep the
+  // original cottage fit available if the neighbouring survey is absent.
+  const clay = byId(106251454), cottage = byId(311626602);
+  if (hasTracks(clay, 3176) && cottage?.driveway?.overlapsDrive === clay.id &&
+      !cottage.driveways?.length && !cottage.driveway.branches?.length &&
+      !cottage.driveway.tracks && hasWalk(cottage) && hasWalk(clay)) {
+    const { driveway, ...rest } = cottage;
+    course.buildings[course.buildings.indexOf(cottage)] = {
+      ...rest, overlappingApproach: { neighbour: clay.id, photo: 3176, original: driveway },
+    };
+  }
+
+  // These long traces coincide with the grass between tracks. Check both the
+  // measured driveway and a separate entrance before dropping a duplicate.
+  const pairs = [
+    [3186, 1071439756, 713.4, 1836.3, 713.5, 1810.1],
+    [1102, 950, -42.5, 1199.3, -25.7, 1200.6],
+  ];
+  for (const [photo,id,x,z,u,v] of pairs) {
+    const house = byId(id);
+    if (!hasTracks(house, photo) || !hasWalk(house)) continue;
+    const index = rows.findIndex(r => r.source === SOURCE && r.traction === 'path' && !r.driveable &&
+      r.path?.length === 2 && Math.hypot(r.path[0][0]-x, r.path[0][1]-z, r.path[1][0]-u, r.path[1][1]-v) < .1);
+    if (index >= 0) rows.splice(index, 1);
+  }
 }
 
 /**

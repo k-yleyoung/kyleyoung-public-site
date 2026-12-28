@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import './three-register.mjs';
+import { streetProbe } from './street-probe.mjs';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { fixtureType } from '../../public/golf/js/destruct-fixtures.js';
 import { GeoBuffer } from '../../public/golf/js/houses.js';
@@ -55,7 +56,10 @@ test('poles, signs, hydrants and boxes stand on open verge, clear of road, walk,
       assert.ok(ring(.35).every(p => world.streetSurfaceAt(...p) !== SURFACE.ROAD) && ring(1.1).every(p => !world.buildingAt(...p)), where(i));
     } else if (['stop-fixture', 'hydrant'].includes(i.type) && i.x > 140 && i.x < 350 && i.z > 1620 && i.z < 1770 || ALLEY_POLES.has(i.id)) {
       assert.ok([SURFACE.ROUGH, SURFACE.PATH].includes(surface), where(i)); // there the walk runs from the kerb to the walls
-    } else assert.equal(surface, i.form === 'lot' && surface === SURFACE.PATH ? SURFACE.PATH : SURFACE.ROUGH, where(i));
+    } else {
+      const expected = i.form === 'lot' && surface === SURFACE.PATH ? SURFACE.PATH : SURFACE.ROUGH;
+      assert.equal(surface, expected, surface === expected ? where(i) : `${where(i)} ${streetProbe(world, i.x, i.z)}`);
+    }
     assert.ok(!world.buildingAt(i.x, i.z), where(i));
     assert.equal(world.treesNear(i.x, i.z, i.type === 'pole' ? .9 : .5).length, 0, where(i));
     const hit = nearest(i.x, i.z, 16);
@@ -107,7 +111,10 @@ test('fences and walls stop a car or a person, and leave walks and drives open',
       // `lot`: round a paved yard the fence stands on its paving, well back from every road, so off walks and mouths of drives.
       if (lot === 'lot') for (const [dx, dz] of [[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]]) assert.notEqual(world.streetSurfaceAt(x + dx, z + dz), SURFACE.ROAD, `${photo} ${x},${z} at the road`);
       else if (lot === 'edge') for (const d of [-.35, 0, .35]) assert.notEqual(world.streetSurfaceAt(x + d, z), SURFACE.ROAD, `${photo} ${x},${z} in the road`);
-      else assert.ok(![SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(x, z)), `${photo} ${x},${z}`);
+      else {
+        const clear = ![SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(x, z));
+        assert.ok(clear, clear ? undefined : `${photo} ${streetProbe(world, x, z)}`);
+      }
       assert.ok(!world.buildingAt(x, z), `${photo} ${x},${z}`);
     }
     if (list === rows.PHOTO_WALLS && height < .35) continue;
@@ -251,4 +258,15 @@ test('the added geometry stays small and merges into the tile meshes', () => {
   buildStreetItems(buf, world, [...poles, ...small, ...joined]);
   assert.ok(buf.pos.every(Number.isFinite));
   assert.ok(buf.triangles < poles.length * 190 + small.length * 420, `${buf.triangles} triangles for ${poles.length} poles and ${small.length} others`);
+});
+
+test('photo 5523 leaves the house entrance clear between solid pickets', () => {
+  const front = rows.PHOTO_FENCES.filter(r => r[1] === 5523 && Math.abs(r[6]-r[8]) < .5);
+  assert.equal(front.length, 2);
+  const entrance = -105.27;
+  assert.ok(front[0][7] < entrance - .7 && front[1][5] > entrance + .7);
+  assert.ok(front[1][5] - front[0][7] <= 2);
+  for (const offset of [-.45, 0, .45]) {
+    assert.equal(world.streetSurfaceAt(entrance + offset, 1346.38), SURFACE.PATH);
+  }
 });
