@@ -99,6 +99,12 @@ test('two Woodward entrances and the unmown corner retain separate paths and tre
   assert.equal(features(home.id,'porch').length,2);
   assert.equal(world.treesNear(839.5,1965.5,.1).length,0);
   assert.equal(world.treesNear(840.5,1962.5,.1).length,1);
+  // Views 4517 and 3110 both show concrete between the side steps and the street.
+  // Grass around it must not cause the lawn pass to remove the measured path.
+  assert.deepEqual(home.entryWalk?.path, [[850.08,1966.32],[845.6,1965.68],[840.17,1965.53]],
+    'preserve both ends and the bend in the Woodward approach');
+  assert.equal(home.entryWalk.material, 'concrete');
+  assert.equal(world.streetSurfaceAt(844.6,1965.7),SURFACE.PATH);
   for (const point of home.entryWalk.path) assert.ok(!env.blocked(...point,.39));
   assert.ok(world.course.unmownYards.some(([l,n,r,s])=>l<867 && n<1977 && r>877 && s>1977 && s<1980));
 });
