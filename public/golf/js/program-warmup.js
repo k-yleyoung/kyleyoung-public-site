@@ -46,26 +46,62 @@ const centre = new THREE.Vector3();
 const AHEAD = Math.cos(1); // a wide screen shows about 50 degrees to each side
 
 /**
+ * One compile per material and instanced shader variant, within a single lighting setup.
+ * People share a material across many separate parts. Three r187 also keys the shader on
+ * instance colour, normals, tangents and vertex alpha. Keep less common shapes and whole
+ * subtrees intact. These representatives are for compilation only, never for drawing.
+ */
+export function instancePrograms(objects) {
+  const seen = new Map();
+  return objects.filter((object) => {
+    const { material, geometry } = object;
+    if (!object.isInstancedMesh || object.children.length || Array.isArray(material) || object.morphTexture) return true;
+    const { attributes, morphAttributes } = geometry;
+    if (!attributes.position || morphAttributes.position || morphAttributes.normal || morphAttributes.color) return true;
+    const variant = (object.instanceColor ? 1 : 0) | (attributes.normal ? 2 : 0) | (attributes.tangent ? 4 : 0)
+      | (material.vertexColors && attributes.color?.itemSize === 4 ? 8 : 0);
+    const bit = 1 << variant, mask = seen.get(material) ?? 0;
+    if (mask & bit) return false;
+    seen.set(material, mask | bit);
+    return true;
+  });
+}
+
+/**
  * What the first view from (x, z) may draw: what is visible, has something to draw and stands within `radius`, or with
  * `yaw` (the way the view faces) also further off in that direction. Things without a known size count as near. In
- * `soon` (groups) empty instances count too: the first frame fills them.
+ * `soon` (groups) empty instances count too, even when hidden until the first frame fills them.
  */
 export function nearby(scene, { x, z, radius, yaw = null }, soon = []) {
-  const near = [], filling = new Set();
-  for (const group of soon) group?.traverseVisible((object) => filling.add(object));
-  scene.traverseVisible((object) => {
+  const near = [];
+  const inRange = (object) => {
     const { geometry, material } = object;
-    if (!material || !geometry) return;
-    if (object.isInstancedMesh && object.count === 0 && !filling.has(object)) return;
+    if (!material || !geometry) return false;
     const sphere = object.frustumCulled && (object.isInstancedMesh ? object.boundingSphere : geometry.boundingSphere);
     if (sphere) {
       centre.copy(sphere.center).applyMatrix4(object.matrixWorld);
       const dx = centre.x - x, dz = centre.z - z, away = Math.hypot(dx, dz) - sphere.radius * object.matrixWorld.getMaxScaleOnAxis();
       const ahead = yaw !== null && dx * Math.sin(yaw) - dz * Math.cos(yaw) > Math.hypot(dx, dz) * AHEAD;
-      if (away > radius && !ahead) return;
+      if (away > radius && !ahead) return false;
     }
-    near.push(object);
+    return true;
+  };
+  scene.traverseVisible((object) => {
+    if (object.isInstancedMesh && object.count === 0) return;
+    if (inRange(object)) near.push(object);
   });
+  // People.make hides each empty batch. Ignore only the batch's own visibility,
+  // keeping the scene, its parents and the same distance test in force.
+  if (soon.length && scene.visible) {
+    const filling = new Set();
+    for (const group of soon) group?.traverse((object) => {
+      if (!object.isInstancedMesh || object.count !== 0 || !inRange(object)) return;
+      let parent = object.parent;
+      while (parent && parent !== scene && parent.visible) parent = parent.parent;
+      if (parent === scene) filling.add(object);
+    });
+    near.push(...instancePrograms([...filling]));
+  }
   return near;
 }
 
