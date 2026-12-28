@@ -44,13 +44,14 @@ const lambert = (o) => new THREE.MeshLambertMaterial(o), basic = (o) => new THRE
 const vertexColors = true, clear = { transparent: true, depthWrite: false };
 const bulb = () => new THREE.PointLight(0xffffff, 0, 1, 2), spot = () => new THREE.SpotLight(0xffffff, 0);
 
-// Rows are [material, geometry, drawn as instances]. three.js keys a program on the normals and the alpha a
+// Rows are [material, geometry, drawn as instances ('coloured': each in a colour of its own)]. three.js keys a program on the normals and the alpha a
 // geometry carries as well: 'bare' has no normals (the baked rooms), 'fade' has four-part colours.
 /** What a player carries in from the street: the fire kit (fire-items.js). */
 const kitRows = () => [[lambert({})], [lambert({ ...clear })], [lambert({ ...clear }), 'full', true]];
 /** The photographed cafes, the rink, the library and the restaurants. */
 const lampRows = (map) => [[basic({ map })], [basic({ map, ...clear })], [basic({ ...clear })], [basic({ vertexColors, ...clear })], [basic({ vertexColors })], [basic({ vertexColors, side: DoubleSide })],
-  [lambert({ vertexColors })], [phong({ vertexColors })], [phong({ vertexColors, side: DoubleSide, ...clear })]];
+  [lambert({ vertexColors })], [phong({ vertexColors })], [phong({ vertexColors, side: DoubleSide, ...clear })],
+  [basic({ ...clear }), 'full', true], [basic({ vertexColors, ...clear }), 'fade', true], [lambert({ vertexColors }), 'full', true]]; // the shade under people, their badges
 
 /**
  * Each set: the lamps its rooms add to the ones the room scene always has, its own materials, and whether
@@ -68,13 +69,16 @@ const SETS = {
   // nightclub-view.js and revue.js, with the house lights interior-fray.js brings
   club: { lamps: () => [spot(), spot(), bulb(), new THREE.HemisphereLight(0xffffff, 0xffffff, 0)], people: true, rows: (map) => [
     [standard({ vertexColors })], [standard({ vertexColors, side: DoubleSide })], [standard({ map })], [standard({}), 'full', true], [standard({ ...clear }), 'full', true],
-    [basic({ vertexColors })], [basic({ map })], [basic({ map, ...clear })], [basic({ vertexColors, side: DoubleSide, ...clear })], [basic({ vertexColors, ...clear })]] },
+    [standard({ map, vertexColors })], [standard({ ...clear }), 'full', 'coloured'], // the walls, the glasses
+    [basic({ vertexColors })], [basic({ map })], [basic({ map, ...clear })], [basic({ vertexColors, side: DoubleSide, ...clear })], [basic({ vertexColors, ...clear })],
+    [basic({ vertexColors, side: DoubleSide, forceSinglePass: true, ...clear })], [basic({ vertexColors, ...clear }), 'bareFade'], [basic({ ...clear }), 'full', true]] }, // beams of light, the shade under things
   // supercenter-interior.js: the shelves, their labels and the sporting goods case
   market: { lamps: () => [], people: false, rows: (map) => [[roomMaterials().market], [basic({ map, alphaTest: 0.45 }), 'bare'], [standard({ vertexColors })], [standard({ ...clear })]] },
 };
 const SET_OF = new Map([[KINGDOM_ID, 'few'], [BOJI_ID, 'few'], [ROLLER_ID, 'few'], [MAIN_LIBRARY_ID, 'many'], [BLACKWATER_ID, 'many'], [MURRAYS_ID, 'many'], [CULTURAL_CORNER_ID, 'many']]);
 /** Which set a building's room is drawn with. */
-export const roomSet = (building) => building?.nightclub ? 'club' : building?.venue === 'supercenter' ? 'market' : SET_OF.get(building?.id) ?? 'common';
+/** A home the player owns has its lamps (home-decor.js); home-life.js says which those are. */
+export const roomSet = (building) => building?.lamplit ? 'few' : building?.nightclub ? 'club' : building?.venue === 'supercenter' ? 'market' : SET_OF.get(building?.id) ?? 'common';
 
 function geometry(normals, colours) {
   const g = new THREE.BufferGeometry();
@@ -127,7 +131,11 @@ export class RoomPrograms {
 
   meshes(rows) {
     this.shapes ??= { full: geometry(true, 3), fade: geometry(true, 4), bare: geometry(false, 3), bareFade: geometry(false, 4) };
-    return rows.map(([m, shape = 'full', many = false]) => many ? new THREE.InstancedMesh(this.shapes[shape], m, 1) : new THREE.Mesh(this.shapes[shape], m));
+    return rows.map(([m, shape = 'full', many = false]) => {
+      const mesh = many ? new THREE.InstancedMesh(this.shapes[shape], m, 1) : new THREE.Mesh(this.shapes[shape], m);
+      if (many === 'coloured') mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
+      return mesh;
+    });
   }
 
   begin(name) {
@@ -287,7 +295,8 @@ export class RoomPrograms {
     if (this.look++ % 15) return;
     if (!this.made('common')) return; // nearly every door needs that one
     this.special ??= doors.map((d) => ({ x: d.x, z: d.z, set: roomSet(d.b) })).filter((d) => d.set !== 'common');
-    this.making = this.special.find((d) => !this.sets[d.set] && Math.hypot(d.x - x, d.z - z) < NEAR)?.set ?? null;
+    const wants = (d) => !this.sets[d.set] && Math.hypot(d.x - x, d.z - z) < NEAR;
+    this.making = (this.special.find(wants) ?? this.homes?.find(wants))?.set ?? null; // `homes`: the player's own, from home-life.js
   }
 
   /**

@@ -94,6 +94,8 @@ export function decorateHome(inside, { styleId = 'midcentury', seed = 1 } = {}) 
     && Math.abs(rect.z - room.z) + rect.d / 2 <= room.d / 2 - WALL / 2 - inset;
   const free = (rect, room, gap = 0.06) => inRoom(rect, room) && !keep.some((k) => overlaps(rect, k)) && !props.some((q) => overlaps(rect, q, gap));
   const solid = (x, z, w, d, h) => props.push({ kind: 'decor', x, z, w, d, h, rot: 0 });
+  /** Within `m` of a window's edge: place-view.js notes where it drew them. */
+  const atWindow = (x, z, m) => (layout.windows ?? []).some((p) => Math.hypot(p.x - x, p.z - z) < p.w / 2 + m);
   const lights = [];
   const lamp = (x, y, z, power, colour = 0xffd29a) => { if (lights.length < 3) lights.push({ x, y, z, power, colour }); };
   const livingLamp = [];
@@ -317,7 +319,7 @@ export function decorateHome(inside, { styleId = 'midcentury', seed = 1 } = {}) 
     for (const side of [1, -1]) {
       const hx = wallX + tx * side * 1.05, hz = wallZ + tz * side * 1.05;
       const room = roomAt(hx + fx * 0.3, hz + fz * 0.3);
-      if (!room || props.some((q) => overlaps({ x: hx + fx * 0.25, z: hz + fz * 0.25, w: 0.7, d: 0.7 }, q))) continue;
+      if (!room || atWindow(hx, hz, 0.35) || props.some((q) => overlaps({ x: hx + fx * 0.25, z: hz + fz * 0.25, w: 0.7, d: 0.7 }, q))) continue;
       m.box(0.6, 0.05, 0.03, hx + fx * 0.02, 1.68, hz + fz * 0.02, C.dark, -eh);
       for (const [o, col] of [[-0.16, C.accent[2]], [0.14, C.fabric]]) {
         m.box(0.34, 0.78, 0.13, hx + tx * o + fx * 0.09, 1.25, hz + tz * o + fz * 0.09, col, -eh);
@@ -360,8 +362,11 @@ export function decorateHome(inside, { styleId = 'midcentury', seed = 1 } = {}) 
       [room.x, room.z + room.d / 2, 0, -1, room.w], [room.x, room.z - room.d / 2, 0, 1, room.w],
       [room.x + room.w / 2, room.z, -1, 0, room.d], [room.x - room.w / 2, room.z, 1, 0, room.d],
     ];
-    for (const [wx, wz, nx, nz, span] of edges) {
+    for (const [cx, cz, nx, nz, span] of edges) {
       if (hung >= 2 || span < 1.6) continue;
+      const spot = [0, 0.3, -0.3].map((k) => [cx + Math.abs(nz) * k * span, cz + Math.abs(nx) * k * span]).find(([u, v]) => !atWindow(u, v, 0.65));
+      if (!spot) continue;
+      const [wx, wz] = spot;
       const x = wx + nx * (WALL / 2 + 0.013), z = wz + nz * (WALL / 2 + 0.013);
       const nearDoor = (layout.doors ?? []).some((d) => Math.hypot(d.x - wx, d.z - wz) < 1.0)
         || (layout.entry && Math.hypot(layout.entry[0] - wx, layout.entry[1] - wz) < 1.4);

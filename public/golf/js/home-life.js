@@ -20,6 +20,7 @@ import { HomeScenery, interiorDetails } from './home-garage-view.js';
 import { HomePanels } from './home-view.js';
 import { buildInterior, disposeInterior } from './rooms.js';
 import { decorateHome } from './home-decor.js';
+import { evenLamps } from './interior-lights.js';
 import { STYLES, WALL_PAINTS, FLOORINGS, GARAGE_FLOORS, DECOR_PRICES, finishFor, styleOf, readDecor, decorCost } from './home-style.js';
 import { BUSINESSES, BUSINESS_TYPES, businessId, accrue, safeCap, paybackDays } from './home-business.js';
 import { HOME_EV, encodeHome, decodeHome, aliasNumber, isAlias, trimIdFor } from './home-net.js';
@@ -389,6 +390,7 @@ export class HomeLife {
       this.decor = decorateHome(inside, { styleId: styleOf(home.type, this.store.decor(home.id)), seed: home.buildingId >>> 0 });
       this.decor.home = home.id;
       this.decor.parent = inside.group;
+      evenLamps(inside.group);
       this.lightHome(true);
     } catch (error) {
       console.warn('Home decor failed', error);
@@ -408,11 +410,21 @@ export class HomeLife {
     if (!scene) return;
     if (!this.dimmed) {
       this.dimmed = [];
-      for (const light of scene.children) {
+      if (!this.r.inside?.group?.userData.baked) for (const light of scene.children) { // a baked room has its evening in its colours
         if (light.isHemisphereLight || light.isDirectionalLight) this.dimmed.push([light, light.intensity]);
       }
     }
     for (const [light, base] of this.dimmed) light.intensity = base * (1 - (light.isDirectionalLight ? 0.6 : 0.38) * level);
+  }
+  /** The homes you own have lamps of their own: interior-warmup.js makes their programs ready as you come near. */
+  lamplit() {
+    const lit = [];
+    for (const home of this.homes) {
+      const own = this.owns(home.id);
+      (home.type === 'loft' ? this.loftBuilding(home) : home.building).lamplit = own;
+      if (own) lit.push({ x: home.pos[0], z: home.pos[1], set: 'few' });
+    }
+    if (this.r.interiorWarmup) this.r.interiorWarmup.homes = lit;
   }
   leftHome() {
     if (this.dimmed) for (const [light, base] of this.dimmed) light.intensity = base;
@@ -425,7 +437,7 @@ export class HomeLife {
     if (!inside || inside.layout?.home !== homeId) return;
     const home = this.byId.get(homeId);
     const layout = this.homeLayout(home, inside.b);
-    const group = buildInterior(layout);
+    const group = buildInterior(layout, { world: this.world, exit: r.doorById.get(inside.b.id)?.exit, night: r.visibleWeather?.night ?? 0 });
     this.leftHome();
     r.interiorScene.remove(inside.group);
     disposeInterior(inside.group);
@@ -1157,6 +1169,7 @@ export class HomeLife {
     return this.vehiclePos(car);
   }
   refreshMarks() {
+    this.lamplit();
     const marks = this.hud?.marks;
     if (!marks) return;
     for (const m of this.markSet) {
@@ -1603,6 +1616,7 @@ function spotFor(p, id, label) {
 
 /** Wardrobe, gun safe and bed in a home layout, plus the spots you use them from. */
 export function furnishHome(layout) {
+  layout.props = layout.props.filter((p) => !p.extra); // an owned home has its owner's things instead (home-decor.js)
   const rooms = [...layout.rooms].sort((a, b) => b.w * b.d - a.w * a.d);
   const sleeping = rooms.filter((r) => r.name === 'bedroom' || r.name === 'flat');
   const living = rooms.filter((r) => r.name === 'living room' || r.name === 'flat' || r.name === 'hall');

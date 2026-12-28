@@ -11,6 +11,8 @@
 // Furniture is placed in the canonical frame of interiors.js: the way in is on the wall z = -B/2,
 // the room runs back along +z, and a prop with rot 0 faces the person coming in.
 
+import { reachOf } from './room-reach.js';
+
 /** Finishes. floor: [colour, pattern, second colour]; wains: a band round the lower wall. */
 const F = {
   shop: { wall: 0xe9e5da, floor: [0xd8d3c6, 'tile', 0xc9c3b4], ceiling: 'grid' },
@@ -53,7 +55,7 @@ export const PLACE_KINDS = {
   mexican: { room: 'dining room', back: 'kitchen', label: 'Mexican restaurant', finishes: [fin('shop', { wall: 0x7fa03c, upper: { y: 2.35, colour: 0xe9e6dc }, wains: { h: 1.0, colour: 0x9a6b4a, pattern: 'tiles', alt: 0x7d5a45, cap: 0x5b3324 }, accent: 0xe0b63c, floor: [0x5f4535, 'plank', 0x73553f], sponge: true, rear: false, tall: 3.4 })], sign: ['BIENVENIDOS', 'FAJITAS', 'CERVEZAS'] },
   buffet: { room: 'buffet floor', back: 'kitchen', label: 'buffet', finishes: [fin('shop', { wall: 0xe6d6b8, floor: [0x7c7f80, 'slate'], ceiling: 'tray', cove: [0xc8323a, 0x2f8f5e], trim: 0x5a2a22, tall: 3.1 })], sign: ['BUFFET', 'PLEASE TAKE A CLEAN PLATE', 'HIBACHI'] },
   grill: { room: 'dining room', back: 'kitchen', label: 'bar and grill', finishes: [fin('main', { wall: 0xd8c8a4, wains: { h: 1.1, colour: 0x23272b, pattern: 'bead', cap: 0x23272b }, ceiling: 'black', floor: [0x4b4540, 'slab'], tall: 3.4 }), fin('shop', { wall: 0xc9b48c, wains: { h: 1.05, colour: 0x5a3322, pattern: 'bead', cap: 0x3c2217 }, floor: [0x6a4a33, 'board'], tall: 3 })], sign: ['TONIGHT’S SPECIAL', 'WINGS', 'ON TAP'] },
-  cafe: { room: 'cafe floor', back: 'kitchen', label: 'café', finishes: [fin('main', { accent: 0x55706b }), fin('mainPlaster', { wall: 0xe9dcc6, floor: [0xd9d3c7, 'tile', 0x4a4d50], accent: 0xa3352e })], sign: ['TODAY’S SOUP', 'PIE', 'BREAKFAST ALL DAY'] },
+  cafe: { room: 'cafe floor', back: 'kitchen', label: 'café', finishes: [fin('main', { accent: 0x55706b }), fin('mainPlaster', { wall: 0xe9dcc6, floor: [0xd9d3c7, 'tile', 0x4a4d50], accent: 0xa3352e }), fin('mainPlaster', { wall: 0xe3e8df, floor: [0xe6e2d6, 'tile', 0x3f7f7c], accent: 0x2f7f7a })], sign: ['TODAY’S SOUP', 'PIE', 'BREAKFAST ALL DAY'] },
   donuts: { room: 'donut counter', back: 'bakery', label: 'donut shop', finishes: [fin('shop', { wall: 0xa9adae, floor: [0xc8c4ba, 'tile', 0xb9b5ab], accent: 0x8f9496, tall: 2.8 })], sign: ['DONUTS', 'KOLACHES', 'COFFEE'] },
   fuel: { room: 'shop floor', back: 'back room', label: 'fuel stop', finishes: [fin('vinyl', { accent: 0x1f7a4d }), fin('vinyl', { accent: 0xb23a2e })], goods: ['snacks', 'candy', 'auto', 'pantry'], sign: ['PAY HERE', 'HOT COFFEE', 'ATM INSIDE'] },
   grocery: { label: 'grocery', finishes: [fin('big', { wall: 0xf0efeb, floor: [0x9d9a95, 'plank', 0x8a8783], accent: 0xc02a2a, tall: 4.2 })], goods: ['pantry', 'pantry', 'snacks', 'household', 'care', 'candy'], sign: ['DAIRY', 'PRODUCE', 'MEAT'] },
@@ -137,6 +139,8 @@ const BY_FRONT = new Map(Object.entries({
   paint: [674446778], monuments: [880051900], billiards: [46801552], firehouse: [104748739],
 }).flatMap(([key, ids]) => ids.map((id) => [id, key])));
 
+/** Rooms furnished after a photograph of their own, in a kind most of which are invented: Images and City Hall. */
+const PHOTOGRAPHED = new Set([857651857, 564517815]);
 /** Chains whose own photographs differ: which of the kind's finishes each one has. */
 const FINISH = new Map([[831041775, 0], [1465172215, 1], [973222365, 2], [842972618, 2]]);
 BY_FRONT.set(1465172215, 'motel');
@@ -186,7 +190,7 @@ export function placeFor(building, { kind, store = null } = {}) {
     key = list[(seed + Math.floor(x / 9) * 5 + Math.floor(z / 7) * 3) % list.length];
   }
   const k = PLACE_KINDS[key], known = FINISH.get(building.id) ?? (building.serviceVenue || BY_ID.has(building.id) ? 0 : (seed >>> 3) % k.finishes.length); // a photographed place takes the first
-  return { key, seed, sells: !!building.serviceVenue, base: kind === 'civic' && !PUBLIC.has(key) ? 'commercial' : kind, title: name, sign: k.sign, goods: k.goods ?? null, finish: k.finishes[known] };
+  return { key, seed, photo: PHOTOGRAPHED.has(building.id), sells: !!building.serviceVenue, base: kind === 'civic' && !PUBLIC.has(key) ? 'commercial' : kind, title: name, sign: k.sign, goods: k.goods ?? null, finish: k.finishes[known] };
 }
 
 /** Finishes for buildings whose rooms interiors.js already plans by venue type. */
@@ -287,11 +291,13 @@ export function placeBands(place, A, B, doorX = 0) {
 
 const hit = (a, b, m = 0) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + m && Math.abs(a.z - b.z) < (a.d + b.d) / 2 + m;
 const EPS = 1e-6;
+/** The gap between two pieces. */
+const apart = (a, b) => Math.hypot(Math.max(0, Math.abs(a.x - b.x) - (a.w + b.w) / 2), Math.max(0, Math.abs(a.z - b.z) - (a.d + b.d) / 2));
 
 /** Puts furniture in one room, keeping doorways and the first steps from the entrance clear. */
 class Fit {
   constructor(room, keepOut, props, seed, exitX) {
-    Object.assign(this, { room, keepOut, props, exitX, s: (seed % 2147483646) + 1 });
+    Object.assign(this, { room, keepOut, props, exitX, s: (seed % 2147483646) + 1, loose: new Set() }); // loose: what stands free on the floor
     this.x0 = room.x - room.w / 2 + 0.11; this.x1 = room.x + room.w / 2 - 0.11;
     this.z0 = room.z - room.d / 2 + 0.11; this.z1 = room.z + room.d / 2 - 0.11;
     this.w = this.x1 - this.x0; this.d = this.z1 - this.z0;
@@ -351,10 +357,34 @@ class Fit {
     let n = 0;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx && n < max; i++) {
       const m = typeof more === 'function' ? more(i, j) : more;
-      if (this.at(kind, look, a + px + w / 2 + i * (w + gapX), c + pz + d / 2 + j * (d + gapZ), len, dep, h, rot, m)) n++;
+      const p = this.at(kind, look, a + px + w / 2 + i * (w + gapX), c + pz + d / 2 + j * (d + gapZ), len, dep, h, rot, m);
+      if (p) { this.loose.add(p); n++; }
     }
     return n;
   }
+  /** As `grid`, but each piece is two standing back to back. */
+  pairs(kind, look, len, dep, h, o = {}) {
+    const n = this.props.length;
+    this.grid(kind, look, len, dep * 2, h, o);
+    for (const p of this.props.splice(n)) for (const k of [0, 1]) {
+      const rot = p.rot + k * Math.PI, a = Math.sin(rot), b = -Math.cos(rot), side = Math.abs(a) > 0.5;
+      const half = { ...p, x: p.x + a * dep / 2, z: p.z + b * dep / 2, ...(side ? { w: dep } : { d: dep }), rot };
+      this.props.push(half); this.loose.add(half);
+    }
+  }
+  /** Takes back what stands free on the floor and shuts a door or a piece in, until everything can be walked up to. */
+  tidy(from, doors) {
+    const { room, props, loose } = this, gone = (p) => { loose.delete(p); props.splice(props.indexOf(p), 1); };
+    for (let round = 0; round < 12; round++) {
+      const here = props.slice(from), reach = reachOf(room, { x: this.exitX, z: this.z0 + 0.6 }, here, { step: 0.2, body: 0.34 }), shut = here.filter((p) => !reach?.beside(p, 0.6));
+      for (const d of doors) if (!reach?.beside({ x: d.x, z: d.z, w: 0.6, d: 0.6 }, 0.6)) shut.push({ x: d.x, z: d.z, w: d.h ? 1 : 0.2, d: d.h ? 0.2 : 1 });
+      const out = new Set(shut.map((p) => loose.has(p) ? p : here.filter((q) => loose.has(q)).sort((a, b) => apart(p, a) - apart(p, b)).find((q) => apart(p, q) < 0.9)).filter(Boolean));
+      if (!out.size) return;
+      out.forEach(gone);
+    }
+  }
+  /** How many of something belong here: `base` in an ordinary room, one for every `per` m² in a bigger one. */
+  many(base, per) { return clamp(Math.round(this.w * this.d / per), base, base * 4); }
   /** Shelving lines running away from the door, with a cross aisle every few metres. */
   aisles(place, h, { x = [0, 1], z = [0, 1], dep = 0.92, gap = 1.7, seg = 3.6, max = 14, dark = false } = {}) {
     const goods = place.goods ?? ['pantry'];
@@ -386,19 +416,58 @@ function till(f, look, { len = 2.4, dep = 0.7, h = 0.98, colour, deep = 0.3, cle
 
 const desks = (f, o = {}) => f.grid('table', 'desk', 1.6, 1.75, 0.76, { gapX: 1.3, gapZ: 1.1, max: 6, ...o });
 
+/**
+ * A café with the room of a small-town diner: a long counter with stools before the pass to the kitchen, booths back to
+ * back along the side walls and under the front windows, tables between, and the till by the way out.
+ */
+function diner(f, colour) {
+  const s = f.exitX > f.cx ? -1 : 1, deep = f.d > 7, vinyl = { colour, table: 0xd8d0be }, L = clamp(f.w * 0.36, 4.2, 9), mid = f.backSpot(L) ?? f.cx;
+  // The counter: 1.1 m for whoever is behind it, and an open end toward the till.
+  const bar = f.near('bar', 'diner-counter', mid, f.z1 - 1.98, L, 0.7, 1.0, 0, { colour });
+  if (bar) {
+    f.back('back-bar', 'pass-window', bar.x, 3.2, 0.34, 2.2, { colour });
+    f.nearBack('back-bar', 'coffee-bar', bar.x - 2.8, 2.2, 0.5, 2.1); f.nearBack('fridge', 'pie-case', bar.x + 2.1, 0.8, 0.66, 1.85);
+    const n = Math.floor((L - 0.3) / 0.72);
+    for (let i = 0; i < n; i++) f.at('bar-stool', 'diner-stool', bar.x + (i - (n - 1) / 2) * 0.72, bar.z - 0.72, 0.4, 0.4, 0.74, 0, { colour });
+  }
+  // The till stands on the freer side of the way out, or at the counter's end where the room is shallow.
+  const till = (...at) => f.at('counter', 'cafe-counter', at[0], at[1], 2.4, 0.76, 1.08, at[2], { colour });
+  if (!(deep && till(f.exitX + s * 3.1, f.z0 + 3.1, s * -Math.PI / 2))) for (const k of [-s, s]) if (till((bar?.x ?? f.cx) + k * (L / 2 + 2.3), f.z1 - 1.98, 0)) break;
+  f.front('shelf', 'jukebox', f.exitX + s * 1.95, 0.86, 0.58, 1.55); f.front('table', 'gumballs', f.exitX - s * 1.65, 0.56, 0.36, 1.2);
+  // Booths: the benches stand back to back, open to the aisle.
+  const booths = (n, put) => { for (let i = 0; i < n; i++) put(0.95 + i * 1.86); };
+  for (const x of [f.x0 + 0.7, f.x1 - 0.7]) booths(Math.floor((f.d - 1.6) / 1.86), (z) => f.at('booth', 'booth', x, f.z0 + 1.5 + z, 1.36, 1.84, 1.1, 0, vinyl));
+  booths(Math.floor((f.w - 3.1) / 1.86), (x) => f.at('booth', 'booth', f.x0 + 1.5 + x, f.z0 + 0.7, 1.36, 1.84, 1.1, Math.PI / 2, vinyl));
+  // Tables fill what is left between them, with room to pull a chair back.
+  const x = [2.4 / f.w, 1 - 2.4 / f.w], z0 = 2.5, z1 = f.d - 3.6;
+  if (z1 - z0 > 1.9) f.grid('dining-set', 'four-top', 1.15, 1.95, 0.76, { x, z: [z0 / f.d, z1 / f.d], gapX: 1.25, gapZ: 0.95, max: 14, more: { colour: 0x7a5636, table: 0xd8d0be } });
+}
+
+/** Images on Washington Street, as in its photograph. */
+function imagesSalon(f) {
+  const n = f.d > 8 ? 6 : 4;
+  till(f, 'desk-dark', { colour: 0x1f1d1c, len: 2.4, h: 1.08 });
+  f.run(f.d > f.w ? 'left' : 'back', 'vanity', 'styling', 1.7, 1.55, 2.1, { from: 0.14, gap: 0.25, max: n });
+  if (Math.min(f.w, f.d) > 9) f.run(f.d > f.w ? 'back' : 'left', 'vanity', 'styling', 1.7, 1.55, 2.1, { from: 0.3, gap: 0.3, max: 4 });
+  chairs(f, 'front', 0x1f1d1c); f.run('right', 'chair', 'dryer-chair', 0.8, 0.85, 1.5, { from: 0.55, to: 1, gap: 0.3, max: 3 });
+  f.run('right', 'shelf', 'slatwall', 1.6, 0.32, 2.1, { to: 0.4, max: 1, more: { goods: 'care' } });
+}
+
 const ROOMS = {
   gifts(f, p) {
     till(f, 'till', { colour: 0x7f9a8c });
     f.run('left', 'shelf', 'hutch', 1.5, 0.42, 2.0, { gap: 0.25 }); f.run('right', 'shelf', 'hutch', 1.5, 0.42, 2.0, { gap: 0.25 });
     f.run('back', 'shelf', 'hutch', 1.5, 0.42, 2.0, { gap: 0.2 });
-    f.grid('table', 'gift-table', 1.5, 0.85, 0.78, { x: [0.2, 0.8], z: [0.24, 0.92], gapX: 1.4, gapZ: 1.3, max: 8 });
+    const big = f.w * f.d > 200; if (big) f.pairs('shelf', 'hutch', 1.5, 0.42, 2.0, { x: [0.1, 0.9], z: [0.56, 0.88], gapX: 1.5, gapZ: 1.6, max: 14, more: (i, j) => ({ n: i + j }) });
+    f.grid('table', 'gift-table', 1.5, 0.85, 0.78, { x: big ? [0.1, 0.9] : [0.2, 0.8], z: [0.24, big ? 0.5 : 0.92], gapX: 1.4, gapZ: 1.3, max: f.many(8, 24) });
   },
   antiques(f, p) {
     till(f, 'till', { colour: 0x5a3a26 });
     f.run('left', 'shelf', 'cabinet', 1.3, 0.48, 2.05, { gap: 0.3 }); f.run('right', 'shelf', 'hutch', 1.5, 0.42, 2.0, { gap: 0.35 });
     f.run('back', 'shelf', 'cabinet', 1.3, 0.48, 2.05, { gap: 0.3 });
-    f.grid('table', 'gift-table', 1.5, 0.85, 0.78, { x: [0.2, 0.8], z: [0.25, 0.6], gapX: 1.4, gapZ: 1.3, max: 4 });
-    f.grid('chair', 'rocker', 0.72, 0.8, 1.05, { x: [0.22, 0.78], z: [0.66, 0.94], gapX: 1.2, gapZ: 1.2, max: 4 });
+    if (f.w * f.d > 150) f.pairs('shelf', 'cabinet', 1.3, 0.48, 2.05, { x: [0.1, 0.9], z: [0.44, 0.74], gapX: 1.6, gapZ: 1.7, max: 12, more: (i, j) => ({ n: i + j }) });
+    f.grid('table', 'gift-table', 1.5, 0.85, 0.78, { x: [0.14, 0.86], z: [0.22, 0.6], gapX: 1.4, gapZ: 1.3, max: f.many(4, 40) });
+    f.grid('chair', 'rocker', 0.72, 0.8, 1.05, { x: [0.22, 0.78], z: [0.66, 0.94], gapX: 1.2, gapZ: 1.2, max: f.many(4, 60) });
   },
   mall(f, p) {
     f.near('service counter', 'till', f.x0 + 1.15 + 0.38, f.z0 + Math.max(4.2, f.d * 0.2), 2.6, 0.76, 1.0, Math.PI / 2, { colour: 0x853235 });
@@ -412,7 +481,7 @@ const ROOMS = {
     till(f, 'till', { colour: 0x2b2e31 });
     f.run('left', 'dress-rail', 'wall-rail', 1.8, 0.5, 2.1, { gap: 0.15 }); f.run('right', 'shelf', 'slatwall', 1.8, 0.32, 2.2, { gap: 0.1 });
     f.run('back', 'fitting-mirror', 'fitting', 1.2, 0.5, 2.1, { gap: 0.4, max: 3 });
-    f.grid('dress-rail', 'rail', 1.5, 0.6, 1.45, { x: [0.2, 0.8], z: [0.24, 0.9], gapX: 1.3, gapZ: 1.35, max: 8 });
+    f.grid('dress-rail', 'rail', 1.5, 0.6, 1.45, { x: [0.2, 0.8], z: [0.24, 0.9], gapX: 1.3, gapZ: 1.35, max: f.many(8, 20) });
     f.front('gown-form', 'mannequin', f.x0 + 0.55, 0.5, 0.5, 1.7); f.front('gown-form', 'mannequin', f.x1 - 0.55, 0.5, 0.5, 1.7);
   },
   books(f) {
@@ -437,13 +506,16 @@ const ROOMS = {
     f.run('back', 'shelf', 'hutch', 1.5, 0.42, 2.0, { gap: 0.2 });
     f.grid('flower-stand', 'blooms', 1.5, 0.8, 1.0, { x: [0.25, 0.75], z: [0.3, 0.8], gapX: 1.3, gapZ: 1.3, max: 5 }); corners(f);
   },
-  salon(f) {
-    const n = f.d > 8 ? 6 : 4;
-    till(f, 'desk-dark', { colour: 0x1f1d1c, len: 2.4, h: 1.08 });
-    f.run(f.d > f.w ? 'left' : 'back', 'vanity', 'styling', 1.7, 1.55, 2.1, { from: 0.14, gap: 0.25, max: n });
-    if (Math.min(f.w, f.d) > 9) f.run(f.d > f.w ? 'back' : 'left', 'vanity', 'styling', 1.7, 1.55, 2.1, { from: 0.3, gap: 0.3, max: 4 });
-    chairs(f, 'front', 0x1f1d1c); f.run('right', 'chair', 'dryer-chair', 0.8, 0.85, 1.5, { from: 0.55, to: 1, gap: 0.3, max: 3 });
-    f.run('right', 'shelf', 'slatwall', 1.6, 0.32, 2.1, { to: 0.4, max: 1, more: { goods: 'care' } });
+  salon(f, p) {
+    if (p.photo) return imagesSalon(f);
+    // Reception by the way in, waiting chairs under the window, stations on the walls and in the middle, basins at the back.
+    const s = f.exitX > f.cx ? -1 : 1, desk = { colour: 0x1f1d1c }, station = [1.7, 1.55, 2.1];
+    if (f.d < 5 || !f.at('counter', 'desk-dark', f.exitX + s * 2.9, f.z0 + 2.7, 2.2, 0.7, 1.08, s * -Math.PI / 2, desk)) till(f, 'desk-dark', { ...desk, len: 2.4, h: 1.08 });
+    chairs(f, 'front', 0x1f1d1c, s > 0 ? { from: 0.5, to: 0.8 } : { from: 0.2, to: 0.5 }); f.front('shelf', 'slatwall', s > 0 ? f.x1 - 1.1 : f.x0 + 1.1, 1.6, 0.32, 2.1, { goods: 'care' });
+    f.run('back', 'vanity', 'basin-chair', 0.8, 1.35, 1.15, { ...(s > 0 ? { from: 0.68 } : { to: 0.32 }), gap: 0.3, max: 4 });
+    f.run('back', 'vanity', 'styling', ...station, { gap: 0.3, max: 6 }); for (const w of ['left', 'right']) f.run(w, 'vanity', 'styling', ...station, { from: 0.3, to: 0.96, gap: 0.3, max: 4 });
+    if (f.d > 7.2 && f.w > 9) f.pairs('vanity', 'styling', ...station, { x: [0.24, 0.76], z: [0.42, 0.72], gapX: 0.5, gapZ: 1.7, max: f.many(2, 60) });
+    f.run('front', 'chair', 'dryer-chair', 0.8, 0.85, 1.5, { ...(s > 0 ? { to: 0.4 } : { from: 0.6 }), gap: 0.3, max: 3 }); corners(f);
   },
   barber(f) {
     f.run(f.d > f.w ? 'left' : 'back', 'vanity', 'styling', 1.8, 1.55, 2.1, { from: 0.14, gap: 0.3, max: 4, more: { colour: 0x7a2f2b } });
@@ -468,7 +540,11 @@ const ROOMS = {
   clinic(f) {
     till(f, 'reception', { colour: 0x8fa9a3, len: 3.2, h: 1.1 });
     chairs(f, 'front', 0x476a74, { to: 0.45 }); chairs(f, 'front', 0x476a74, { from: 0.55 }); chairs(f, 'left', 0x476a74, { from: 0.1, to: 0.6 });
-    f.grid('chair', 'waiting', 0.62, 0.6, 0.86, { x: [0.2, 0.6], z: [0.4, 0.62], gapX: 0.04, gapZ: 1.5, max: 6, more: { colour: 0x476a74 } }); f.front('table', 'side-table', f.cx, 0.7, 0.6, 0.5); corners(f);
+    if (f.w * f.d > 60) {
+      const s = f.exitX > f.cx ? -1 : 1; f.nearBack('case', 'fish-tank', f.cx, 1.4, 0.46, 1.4); f.nearBack('shelf', 'water-cooler', f.cx + 2.2, 0.36, 0.36, 1.35); f.near('table', 'play-table', s > 0 ? f.x1 - 1.3 : f.x0 + 1.3, f.z0 + 2.2, 1.1, 1.1, 0.5);
+      for (const w of ['left', 'right']) f.side(w === 'left' ? -1 : 1, 'shelf', 'brochures', f.z0 + f.d * 0.74, 0.9, 0.4, 1.4);
+    }
+    f.pairs('chair', 'waiting', 0.62, 0.6, 0.86, { x: [0.2, 0.7], z: [0.36, 0.66], gapX: 0.04, gapZ: 1.7, max: f.many(6, 14), more: { colour: 0x476a74 } }); f.front('table', 'side-table', f.cx, 0.7, 0.6, 0.5); corners(f);
   },
   vet(f) {
     till(f, 'red-desk', { colour: 0x9d2b27, len: 3.4, h: 1.12, deep: 0.45 });
@@ -505,7 +581,12 @@ const ROOMS = {
   },
   phones(f) {
     f.run('left', 'shelf', 'slatwall', 1.8, 0.32, 2.1, { gap: 0.3, more: { goods: 'phones' } }); f.run('right', 'shelf', 'slatwall', 1.8, 0.32, 2.1, { gap: 0.3, more: { goods: 'phones' } });
-    f.grid('display-case', 'phone-table', 1.8, 0.8, 0.92, { x: [0.2, 0.8], z: [0.24, 0.68], gapX: 1.5, gapZ: 1.5, max: 6 }); till(f, 'till', { colour: 0xe8e6e1, len: 2.6 }); chairs(f, 'front', 0x35383b, { max: 3 });
+    till(f, 'till', { colour: 0xe8e6e1, len: 2.6 });
+    if (f.w * f.d > 160) { // a bigger store: accessories along the back, desks to sit down at, sofas for whoever waits
+      f.run('back', 'shelf', 'slatwall', 1.8, 0.32, 2.1, { gap: 0.4, more: { goods: 'phones' } }); f.grid('sales-desk', 'desk', 1.6, 1.75, 0.76, { x: [0.12, 0.88], z: [0.68, 0.94], gapX: 2.2, gapZ: 1.2, max: f.many(3, 90), more: (i) => ({ n: i }) });
+      f.pairs('sofa', 'sofa', 1.9, 0.85, 0.85, { x: [0.12, 0.88], z: [0.5, 0.66], gapX: 6, max: 3, more: { colour: 0x4b5258 } });
+    }
+    f.grid('display-case', 'phone-table', 1.8, 0.8, 0.92, { x: [0.12, 0.88], z: f.w * f.d > 160 ? [0.2, 0.5] : [0.24, 0.68], gapX: 1.7, gapZ: 1.5, max: f.many(6, 34) }); chairs(f, 'front', 0x35383b, { max: 3 });
   },
   furniture(f) { showroom(f, false); },
   carpet(f) { showroom(f, true); },
@@ -532,10 +613,12 @@ const ROOMS = {
     for (const s of ['left', 'right']) f.run(s, 'booth', 'booth', 1.35, 1.85, 1.1, { to: 0.72, gap: 0.1, more: { colour: 0x2b2f33 } });
     f.grid('dining-set', 'four-top', 1.15, 1.95, 0.76, { x: [0.16, 0.84], z: [0.16, 0.66], gapX: 1.0, gapZ: 0.8, max: 12, more: { colour: 0x1f2326 } });
   },
-  cafe(f) {
+  cafe(f, p) {
+    if (f.w > 13 && f.d > 5.4) return diner(f, p.finish.accent);
     till(f, 'cafe-counter', { colour: 0x55706b, len: 3.2, dep: 0.8, h: 1.1 }); f.run('back', 'back-bar', 'coffee-bar', 2.2, 0.5, 2.1, { gap: 0.1, max: 2 });
-    f.run(f.exitX > f.cx ? 'right' : 'left', 'booth', 'booth', 1.35, 1.85, 1.1, { from: 0.12, to: 0.8, gap: 0.12, max: 5, more: { colour: 0x7c2f2a } });
-    f.grid('dining-set', 'two-top', 0.75, 1.75, 0.76, { x: [0.2, 0.85], z: [0.2, 0.75], gapX: 1.0, gapZ: 0.8, max: 9, more: { colour: 0x7a5636 } }); corners(f);
+    const right = f.exitX > f.cx, aisle = 2.85 / f.w; // the booths' depth and a way along them
+    f.run(right ? 'right' : 'left', 'booth', 'booth', 1.35, 1.85, 1.1, { from: 0.12, to: 0.8, gap: 0.12, max: 5, more: { colour: 0x7c2f2a } });
+    f.grid('dining-set', 'two-top', 0.75, 1.75, 0.76, { x: right ? [0.12, 1 - aisle] : [aisle, 0.88], z: [0.2, 0.75], gapX: 1.0, gapZ: 0.8, max: 9, more: { colour: 0x7a5636 } }); corners(f);
   },
   donuts(f) {
     f.near('service counter', 'donut-case', f.cx, f.z0 + Math.min(4.9, f.d * 0.42), Math.min(5.2, f.w - 2.2), 0.86, 1.32, 0);
@@ -569,16 +652,24 @@ const ROOMS = {
   },
   storage(f) {
     f.run('left', 'locker', 'unit-door', 2.6, 0.12, 2.5, { gap: 0.25 }); f.run('right', 'locker', 'unit-door', 2.6, 0.12, 2.5, { gap: 0.25 }); f.run('back', 'locker', 'unit-door', 2.6, 0.12, 2.5, { gap: 0.25 });
-    till(f, 'till', { colour: 0x8c4a24, len: 1.9 }); f.grid('rack', 'pallet', 1.2, 1.1, 1.0, { x: [0.3, 0.7], z: [0.4, 0.85], gapX: 2, gapZ: 2, max: 5 });
+    till(f, 'till', { colour: 0x8c4a24, len: 1.9 });
+    // Rows of units with driveways between, as wide as the hall allows.
+    if (f.d > 7) f.grid('locker', 'unit-block', 5.6, 3, 2.5, { x: [2.2 / f.w, 1 - 2.2 / f.w], z: [Math.max(0.2, 3 / f.d), 1 - 2 / f.d], gapX: 2.2, gapZ: 2.3, max: 12, more: (i, j) => ({ n: 40 + (i + j * 6) * 4 }) });
+    f.grid('rack', 'pallet', 1.2, 1.1, 1.0, { x: [0.3, 0.7], z: [0.4, 0.85], gapX: 2, gapZ: 2, max: 5 });
   },
   depot(f) {
     till(f, 'reception', { colour: 0x55606a, len: 2.6, h: 1.08 }); chairs(f, 'front', 0x35506b, { max: 4 });
     f.run('left', 'rack', 'shelving', 1.9, 0.6, 2.1, { from: 0.3, gap: 0.05 }); f.run('right', 'rack', 'shelving', 1.9, 0.6, 2.1, { from: 0.3, gap: 0.05 });
     f.grid('rack', 'units', 1.2, 1.1, 1.25, { x: [0.2, 0.8], z: [0.36, 0.66], gapX: 1.6, gapZ: 1.6, max: 8 }); f.run('back', 'tool-bench', 'bench', 2.2, 0.72, 1.7, { gap: 0.4 });
   },
-  hall(f) {
-    f.near('service counter', 'reception', f.cx + (f.exitX > f.cx ? -1 : 1) * Math.min(5, f.w * 0.24), f.z1 - 1.75, 3.2, 0.75, 1.1, 0, { colour: 0x7a5232 });
-    chairs(f, 'front', 0x6b4a33, { to: 0.42 }); chairs(f, 'front', 0x6b4a33, { from: 0.58 }); f.side(-1, 'case', 'trophies', f.cz, 1.6, 0.4, 1.9); f.side(1, 'chair', 'oak-bench', f.cz, 2.1, 0.55, 0.95); corners(f);
+  hall(f, p) {
+    const s = f.exitX > f.cx ? -1 : 1, desk = f.near('service counter', 'reception', f.cx + s * Math.min(5, f.w * 0.24), f.z1 - 1.75, p.photo ? 3.2 : clamp(f.w * 0.2, 3.2, 6), 0.75, 1.1, 0, { colour: 0x7a5232 });
+    if (!p.photo && desk && f.d > 5.5) { f.at('rack', 'rope', desk.x, desk.z - 1.7, desk.w * 0.8, 0.3, 0.98); for (const k of [-1, 1]) f.at('flag', 'flag', desk.x + k * (desk.w / 2 + 0.5), f.z1 - 0.35, 0.4, 0.4, 2.1); }
+    chairs(f, 'front', 0x6b4a33, { to: 0.42 }); chairs(f, 'front', 0x6b4a33, { from: 0.58 }); f.side(-1, 'case', 'trophies', f.cz, 1.6, 0.4, 1.9); f.side(1, 'chair', 'oak-bench', f.cz, 2.1, 0.55, 0.95);
+    if (p.photo) return corners(f);
+    // Benches back to back for whoever waits, a stand to write at, leaflets and the water cooler.
+    f.pairs('chair', 'oak-bench', 2.1, 0.55, 0.95, { x: [0.12, 0.88], z: [0.3, 0.6], gapX: 1.8, gapZ: 1.8, max: f.many(2, 50) }); f.near('table', 'writing-stand', f.cx - s * Math.min(4, f.w * 0.2), f.z1 - 2.4, 1.3, 0.55, 1.12);
+    f.nearBack('shelf', 'brochures', f.cx - s * f.w * 0.3, 0.9, 0.4, 1.4); f.nearBack('shelf', 'water-cooler', f.cx - s * f.w * 0.38, 0.36, 0.36, 1.35); corners(f);
   },
   police(f) {
     f.near('counter', 'reception', f.cx, f.z1 - 1.7, 3.2, 0.75, 1.12, 0, { colour: 0x2b3e5c }); chairs(f, 'front', 0x2b3e5c, { to: 0.42 }); chairs(f, 'front', 0x2b3e5c, { from: 0.58 }); f.side(-1, 'shelf', 'brochures', f.cz, 0.8, 0.4, 1.4); f.side(1, 'case', 'trophies', f.cz, 1.6, 0.4, 1.9);
@@ -737,6 +828,9 @@ const BACK_OF = [[/exam/, 'exam'], [/office/, 'office'], [/kitchen|bakery/, 'kit
 /** The room the public walks into: where the counter is and what the place is known for. */
 export const isMain = (place, room, i) => (place.key === 'typed' ? i === 0 : room.use === (place.key === 'courthouse' ? 'entrance hall' : place.base === 'civic' ? 'lobby' : PLACE_KINDS[place.key].room));
 
+/** Invented rooms with a floor full of loose pieces, and the wall pieces they can do without: see Fit.tidy. */
+const TIDY = new Set(['salon', 'phones', 'clinic', 'hall', 'storage', 'gifts', 'antiques', 'boutique']), SPARE = new Set(['basin-chair', 'water-cooler', 'fish-tank', 'play-table', 'brochures', 'writing-stand', 'rope', 'waiting']);
+
 /**
  * Furniture for a place's rooms (canonical frame, before interiors.js turns it to the building).
  * @param {object} place placeFor's result
@@ -750,7 +844,14 @@ export function placeFurniture(place, rooms, doors) {
   keepOut.push({ x: exit.x, z: exit.z + 1.5, w: 1.5, d: 3 });
   rooms.forEach((room, i) => {
     const f = new Fit(room, keepOut, props, place.seed + i * 977, exit.x);
-    if (isMain(place, room, i)) return ROOMS[place.key](f, place);
+    if (isMain(place, room, i)) {
+      const from = props.length;
+      ROOMS[place.key](f, place);
+      if (!TIDY.has(place.key) || place.photo) return;
+      for (const p of props.slice(from)) if (SPARE.has(p.look)) f.loose.add(p); // not worth shutting anything in for
+      f.tidy(from, doors.filter((d) => Math.abs(d.x - room.x) < room.w / 2 + 0.05 && Math.abs(d.z - room.z) < room.d / 2 + 0.05));
+      return;
+    }
     const back = BACK_OF.find(([re]) => re.test(room.use));
     if (room.use === 'hallway') { f.run('back', 'chair', 'waiting', 0.62, 0.6, 0.86, { gap: 2.4, max: 5, more: { colour: 0x4f5f66 } }); return; }
     if (back) { if (back[1]) BACK[back[1]](f); else { f.run('back', 'locker', 'lockers', 1.8, 0.5, 1.9, { gap: 0.05 }); f.grid('chair', 'oak-bench', 1.8, 0.5, 0.5, { max: 2 }); } } else BACK.store(f);
