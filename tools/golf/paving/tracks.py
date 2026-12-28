@@ -39,7 +39,7 @@ def main():
     def one(m):
         p = photos[m]; im = None; out = []
         for i in jobs[m]:
-            s, q, n = F[i]; U, V, A = pc.project(p, q); 
+            s, q, n = F[i]; U, V, A = pc.project(p, q);
             if (np.isfinite(U) & (U > 0) & (U < p['vw']) & (A > 2) & (A < 24)).sum() < 12: continue
             if im is None: im = np.asarray(Image.open(p['path']).convert('RGB')).astype(np.float32); im = cv2.blur(im, (3, 3))
             a = flat(p, im, q, n)
