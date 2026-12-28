@@ -281,9 +281,26 @@ test('the closed Ryan Lane bridge detours to an open rail crossing', () => {
   const { roads, junctions, bounds } = city.course;
   const lanes = buildLanes(roads, junctions, bounds);
   assert.ok(!lanes.some(lane => lane.roadId === 18569634), 'the closed bridge has no traffic lanes');
-  for (const [access, x, z] of [[18569284, 1108.8, 2963.7], [315253669, 1149.7, 2963.5]]) {
-    const segment = roads.findIndex(road => road.id === access && road.pts.some(point => point[0] === x && point[1] === z));
-    assert.equal(lanes.filter(lane => lane.segment === segment).length, 2, 'local access remains open on both sides');
+  assert.ok(!city.course.drivableBridges.some(bridge => bridge.road === 18569634), 'Ryan Lane has no drivable deck');
+  // The 27 December line survey shifts the east end south by .5175 m at x = 1149.7.
+  for (const { side, access, x, z, connecting } of [
+    { side: 'west', access: 18569284, x: 1108.8, z: 2963.7, connecting: 18570535 }, // Industrial Road
+    { side: 'east', access: 315253669, x: 1149.7, z: 2964.0175, connecting: 550185228 }, // South Mitchell Avenue
+  ]) {
+    const segment = roads.findIndex(road => road.id === access && (road.pts[0][0] === x || road.pts.at(-1)[0] === x));
+    assert.ok(segment >= 0, `missing ${side} Ryan Lane approach`);
+    const { pts } = roads[segment];
+    const atStart = pts[0][0] === x;
+    assert.ok(Math.abs(pts.at(atStart ? 0 : -1)[1] - z) < 1e-6, `${side} approach ends on its surveyed line`);
+    const local = lanes.filter(lane => lane.segment === segment);
+    assert.equal(local.length, 2, `two local lanes on the ${side} approach`);
+    assert.ok(local.every(lane => lane.roadId === access), `both lanes belong to the ${side} approach`);
+    const toward = local.find(lane => lane.dir === (atStart ? -1 : 1));
+    const away = local.find(lane => lane.dir === (atStart ? 1 : -1));
+    assert.ok(toward && away, `traffic runs both ways on the ${side} approach`);
+    assert.ok(lanes.some(lane => lane.roadId === connecting && lane.next.includes(toward.id)), `traffic can enter from the ${side}`);
+    assert.deepEqual(toward.next, [away.id], `traffic must turn back at the ${side} end of the closure`);
+    assert.ok(away.next.some(id => lanes[id].roadId === connecting), `traffic can return to the ${side}`);
   }
   const navigation = new CityNavigation(roads);
   const west = [1106, 2963.7], east = [1151, 2963.5];
@@ -291,6 +308,16 @@ test('the closed Ryan Lane bridge detours to an open rail crossing', () => {
     const detour = navigation.between(start, end);
     assert.ok(detour?.distance > 2000 && detour.distance < 2700);
     assert.ok(detour.street.some(([, z]) => z > 3700), 'directions use the open crossing south of Ryan Lane');
+    const rail = city.course.railway.find(line => line.id === 116656860);
+    assert.ok(rail?.bridge && rail.pts.every(([, z]) => z > 3700));
+    const [c, d] = rail.pts;
+    const side = ([x, z], [u, v], [px, pz]) => (u - x) * (pz - z) - (v - z) * (px - x);
+    assert.ok(detour.streetNames.some((name, i) => {
+      if (name !== 'US 36 Business') return false;
+      const a = detour.street[i], b = detour.street[i + 1];
+      return (b[0] - a[0]) * (end[0] - start[0]) > 0
+        && side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+    }), 'the loaded street route passes beneath the US 36 Business rail bridge');
   }
 });
 
