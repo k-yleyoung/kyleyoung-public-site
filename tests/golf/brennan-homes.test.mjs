@@ -4,8 +4,10 @@ import { readFile } from 'node:fs/promises';
 import './three-register.mjs';
 import { fitBrennanHomes } from '../../public/golf/js/brennan-homes.js';
 import { GeoBuffer, buildBuilding, MAT } from '../../public/golf/js/houses.js';
-import { loadCityWorld } from '../../public/golf/js/world.js';
+import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
 import { pavementStations } from '../../public/golf/js/pavement.js';
+import { stripPolygon } from '../../public/golf/js/paving-survey.js';
+import { paving } from '../../public/golf/js/street-lines.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { assertSameDrive } from './carried-drive.mjs';
 
@@ -57,8 +59,47 @@ test('the garage eaves, gable windows and braced porch fit without clipping or e
   assert.equal(end[0].gable, true);
 });
 
+function checkApron(id, road, samples) {
+  const { path, widths } = home(id).driveway;
+  const apron = stripPolygon(path, widths), onRoad = paving([road]);
+  for (const [x, z, expected] of samples) {
+    const where = `${id} at (${x}, ${z})`;
+    assert.ok(pointInPolygon(x, z, apron), `outside driveway ${where}`);
+    assert.equal(onRoad(x, z), expected === SURFACE.ROAD, `road edge ${where}`);
+    assert.equal(world.streetSurfaceAt(x, z), expected, where);
+  }
+}
+
+test('Brennan takes precedence only up to the surveyed edge across the extended apron', () => {
+  const road = world.course.roads.find(r => r.id === 18570001 && r.a === 150);
+  assert.equal(road.width, 7);
+  assert.deepEqual(road.pts.slice(2, 4), [[-223.5, -369.7], [-182.2, -371]]);
+  const source = before.find(b => b.id === 246).driveway;
+  assert.deepEqual(home(246).driveway, { ...source, path: [[-208.04, -372.83], ...source.path.slice(1)] });
+
+  // At x = -208.1 the edge is z = -373.6865. Both sides fall in the same metre of rough.
+  assert.equal(world.surfaceAt(-208.1, -373.41), SURFACE.ROUGH);
+  checkApron(246, road, [
+    [-208.1, -373.41, SURFACE.ROAD],
+    [-208.1, -373.9, SURFACE.PATH],
+    [-208.85, -373.9, SURFACE.PATH],
+    [-207.35, -373.9, SURFACE.PATH],
+  ]);
+});
+
+test('Country Club stays road through the Brennan junction and gives way to the west drive', () => {
+  const club = world.course.roads.find(r => r.id === 845498175 && r.b === 150);
+  assert.equal(club.width, 8);
+  assert.deepEqual(club.pts.at(-1), [-236.1, -370]);
+  assert.equal(world.streetSurfaceAt(-236.1, -370), SURFACE.ROAD);
+  // The widened west edge crosses this driveway at x = -240.096.
+  checkApron(250, club, [
+    [-240.05, -367.93, SURFACE.ROAD],
+    [-240.45, -367.93, SURFACE.PATH],
+  ]);
+});
+
 test('the drive tracks, fences and condenser stay clear of trunks and one another', () => {
-  assert.equal(world.streetSurfaceAt(-208.1, -373.41), SURFACE.PATH);
   let panels = 0;
   for (const [id] of homes) {
     const b = home(id), stations = pavementStations(b.driveway, 1.6);

@@ -208,7 +208,8 @@ export function fitBrennanHomes(course) {
       widths[2] = 5.12;
       return applyStreetFit({ ...b, driveway: { ...b.driveway, path, widths } }, spec);
     }
-    // The old apron stopped 0.8 m short of Brennan's paved edge.
+    // Bridge the old grid gap to z = -373. The surveyed road takes precedence
+    // over the apron from its actual edge near z = -373.69.
     if (b.id === 246 && b.driveway?.path?.[0]?.[1] === -373.75) {
       const path = [[-208.04, -372.83], ...b.driveway.path.slice(1)];
       return applyStreetFit({ ...b, driveway: { ...b.driveway, path } }, spec);
