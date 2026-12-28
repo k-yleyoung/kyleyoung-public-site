@@ -189,7 +189,17 @@ export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(cou
       if (road.oneway && !end) continue; // No vehicle can arrive at this end.
       // A street photo settles it where it shows the approach (surveyed-stops.js); elsewhere the smaller street stops.
       const shown = seen(junction, dx, dz);
-      if (shown === false || length < back + 2) continue;
+      if (shown === false) continue;
+      if (length < back + 2) {
+        // A surveyed post must still fit on the first chord. Only its 2 m margin may
+        // extend onto the next chord of this road, counting forward progress within 10°.
+        if (shown !== true || length < back || road.pts.length < 3) continue;
+        const a = road.pts.at(end ? -2 : 1), b = road.pts.at(end ? -3 : 2);
+        const ex = b[0] - a[0], ez = b[1] - a[1];
+        const forward = ex * dx + ez * dz;
+        if (!Number.isFinite(forward) || length + forward < back + 2) continue;
+        if (forward < Math.cos(Math.PI / 18) * Math.hypot(ex, ez)) continue;
+      }
       if (shown !== true) {
         if ((RANK[road.kind] ?? 1) >= priority) continue;
         // An on-ramp slides into the highway beside it: drivers merge there, nobody stops (traffic.js _buildMerges).
