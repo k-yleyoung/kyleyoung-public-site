@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { StreetBuffer, wireMesh } from '../../public/golf/js/power-lines.js';
 import { buildStreetItems } from '../../public/golf/js/streetkit.js';
 import { FixtureView, poleLamps, wireAnchors } from '../../public/golf/js/destruct-fixtures.js';
+import { DestructionState, onDestruct } from '../../public/golf/js/destruct-state.js';
+import { streetscapeFixtures } from '../../public/golf/js/streetscape-photo-fixtures.js';
 
 const ground = () => 240;
 const POLE = { type: 'pole', x: 10, z: 20, heading: 0 };
@@ -44,13 +46,13 @@ test('with the surveyed lines present, the anchors are its poleAttachments', { s
 });
 
 /** A FixtureView on one tile with a stand-in for the destruction view around it. */
-function view(items) {
+function view(items, state) {
   const lights = { hidden: [], shown: [], hide(x, z) { this.hidden.push([x, z]); }, show(x, z) { this.shown.push([x, z]); } };
   const registered = [];
   const group = new THREE.Group();
   const dv = {
-    world: { heightAt: ground },
-    state: { registerFixtures: (list) => registered.push(...list), fixturesNear: () => [] },
+    world: state?.world ?? { heightAt: ground },
+    state: state ?? { registerFixtures: (list) => registered.push(...list), fixturesNear: () => [] },
     view: { streetItems: new Map([['0,0', items]]), streetLights: lights },
     scene: new THREE.Scene(),
     group,
@@ -105,16 +107,95 @@ test('downed wires are drawn once they hang, not before', () => {
   }
 });
 
-test('a felled pole takes its own two spans out of the street; the next span, from the same points, stays whole', () => {
-  const at = (z, prev) => ({ ...POLE, x: 10, z, prev }), one = at(20, null), two = at(60, one), three = at(100, two), four = at(140, three);
-  const { fv, registered } = view([one, two, three, four]);
+function streetMeshes(fv, items) {
   const buf = new StreetBuffer(), material = new THREE.MeshBasicMaterial(), group = new THREE.Group();
-  buildStreetItems(buf, { heightAt: ground }, [one, two, three, four]);
+  buildStreetItems(buf, fv.world, items);
   const kit = new THREE.Mesh(buf.toGeometry(), material);
   kit.name = 'street 0,0';
   const wires = wireMesh(buf, kit.geometry, material);
   group.add(kit, wires);
   fv.scene.add(group);
+  return { kit, wires };
+}
+
+// The damage key predates the verge correction and has more precision than the ss: survey ID.
+const vergePoles = [
+  ['pole:1181.60,2060.06', 1181.6, 2060.06, 1181.75, 2060.06],
+  ['pole:704.48,1983.65', 704.48, 1983.65, 704.48, 1984.5],
+  ['pole:677.14,2046.36', 677.14, 2046.36, 677.86, 2046.36],
+];
+
+test('unannotated poles and individual fence panels keep their coordinate keys', () => {
+  const old = vergePoles.map(([, x, z]) => ({ ...POLE, x, z }));
+  const panel = n => ({ type: 'surveyed-yard', x: 15, z: 25,
+    feature: { kind: 'board-fence', path: [[15, 25 + n], [15, 26 + n]], panel: n } });
+  const state = new DestructionState({ heightAt: ground });
+  const { fv } = view([...old, POLE, LAMP, panel(0), panel(1)], state);
+  const ids = [...vergePoles.map(([id]) => id), 'pole:10.00,20.00', 'surveyed-yard:15.00,25.00:0', 'surveyed-yard:15.00,25.00:1'];
+  assert.deepEqual([...fv.items.keys()], ids);
+  assert.deepEqual([...state.fixtures.keys()], ids);
+});
+
+test('a corrected record without the optional key falls back to its supplied coordinates', () => {
+  const item = { ...POLE, id: 'ss:pole:1181.6,2060.1', x: 1181.75, z: 2060.06 };
+  const state = new DestructionState({ heightAt: ground });
+  const { fv } = view([item], state);
+  assert.deepEqual([...fv.items.keys()], ['pole:1181.75,2060.06']);
+  assert.deepEqual([...state.fixtures.keys()], ['pole:1181.75,2060.06']);
+});
+
+test('the original damage key drops and restores each corrected pole with its wires and collision', t => {
+  const poles = streetscapeFixtures({}).filter(p => p.type === 'pole');
+  for (const [id, oldX, oldZ, x, z] of vergePoles) {
+    const pole = poles.find(p => p.x === x && p.z === z);
+    assert.ok(pole?.prev, id);
+    const next = poles.filter(p => p.prev === pole);
+    const run = [pole.prev, pole, ...next];
+    const state = new DestructionState({ heightAt: ground });
+    const { fv } = view([...run, { ...pole }], state);
+    t.after(onDestruct('fixture', e => { if (e.state === state) fv.onFixture(e); }));
+    const { kit, wires } = streetMeshes(fv, run);
+    const pos = kit.geometry.attributes.position.array, before = pos.slice();
+    fv.register();
+    assert.equal(fv.items.size, run.length);
+    assert.equal(state.fixtures.size, run.length);
+    assert.equal(fv.items.get(id)?.item, pole);
+    assert.equal(fv.items.get(id).tile, '0,0');
+    assert.deepEqual(fv.nextPoles.get(pole.prev), [pole]);
+    const f = state.fixture(id);
+    assert.deepEqual([f.x, f.z], [x, z]);
+    const collisions = () => fv.capsules(x, z, .01, []).map(c => [c.id, c.x1, c.z1]);
+    assert.deepEqual(collisions(), [[id, x, z]]);
+    assert.deepEqual(fv.capsules(oldX, oldZ, .01, []), []);
+
+    assert.ok(state.damageFixture(id, [x, ground(x, z), z], f.hp).broke);
+    assert.equal(state.fixtureState(id), 'down');
+    assert.deepEqual(collisions(), []);
+    assert.equal(fv.fallen.length, 1);
+    const [fallen] = fv.fallen;
+    assert.equal(fallen.item, pole);
+    assert.deepEqual([fallen.body.data.fixture, fallen.body.x, fallen.body.z], [id, x, z]);
+    assert.deepEqual(fallen.wires.ends, [pole.prev, ...next]);
+    assert.ok(wires.geometry.index.array.some(i => pos[i * 3 + 1] !== before[i * 3 + 1]), id);
+    // The same session can rebuild the street items while the pole is still down.
+    const rebuilt = view(structuredClone(run), state).fv;
+    assert.equal(rebuilt.items.get(id)?.item.id, pole.id);
+    assert.equal(state.fixtures.size, run.length);
+    assert.equal(state.fixture(id), f);
+    assert.equal(state.fixtureState(id), 'down');
+    assert.ok(state.resetFixture(id));
+    assert.equal(state.fixtureState(id), 'standing');
+    assert.equal(fv.fallen.length, 0);
+    assert.ok(!fv.hiddenById.has(id));
+    assert.deepEqual(pos, before);
+    assert.deepEqual(collisions(), [[id, x, z]]);
+  }
+});
+
+test('a felled pole takes its own two spans out of the street; the next span, from the same points, stays whole', () => {
+  const at = (z, prev) => ({ ...POLE, x: 10, z, prev }), one = at(20, null), two = at(60, one), three = at(100, two), four = at(140, three);
+  const { fv, registered } = view([one, two, three, four]);
+  const { kit, wires } = streetMeshes(fv, [one, two, three, four]);
   const pos = kit.geometry.attributes.position, before = pos.array.slice();
   fv.onFixture({ fixture: { ...registered[1], height: 10, r: .15, mass: 400, material: 'timber' }, condition: 'down', dir: [1, 0], speed: 10 });
   const spans = [0, 0, 0], left = [0, 0, 0], index = wires.geometry.index.array;

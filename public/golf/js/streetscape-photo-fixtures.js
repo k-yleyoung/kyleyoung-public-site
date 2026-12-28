@@ -9,8 +9,8 @@
 // planned fixtures. Surveyed STOPs use 'stop-fixture': drawn like a stop, but traffic, stop lines
 // and the street-name planner keep working from the generated junction stops. MUTCD panels are
 // 'road-sign' items (road-signs.js), the east Polk sub-transmission line 'steel-pole' items
-// (transmission-poles.js). Every record carries a stable `id` ('ss:<type>[-<sign>]:<x>,<z>') for the
-// destruction and save systems. finish() also adds the signalised junctions confirmed in the photos
+// (transmission-poles.js). Every record carries a stable `id` ('ss:<type>[-<sign>]:<x>,<z>') based on
+// its original survey position. finish() also adds the signalised junctions confirmed in the photos
 // to course.signals with their surveyed mast-arm / span-wire plans (course.signalPlans), and
 // trafficSignalList() hands traffic.js the same junctions with the downtown timing group.
 
@@ -82,7 +82,7 @@ const POLE_RUNS = [
   // Continue to the lamp at the bend by the red shed. Set the pole by the
   // white porch just south of the entry walk to clear both the walk and road.
   { street: 'Turner St', views: [2948, 2949, 2950, 2951, 2952, 2953, 2955],
-    from: [1182.4, 2092.35], poles: [[1181.6, 2060.06], [1181.7, 2018],
+    from: [1182.4, 2092.35], poles: [[1181.6, 2060.06, { verge: [1181.75, 2060.06] }], [1181.7, 2018],
       [1180.6, 1982.55, null, { arm: 2.65 }]] },
   // South side of Third over the tracks to Ashley. The two adjacent poles on
   // the west bank are visible from both the crossing and the workshop gate.
@@ -136,10 +136,10 @@ const POLE_RUNS = [
   // The opposite branch east of Hill is already wired by the Wise survey.
   { street: 'Wise St', views: [670, 3067, 3068],
     from: [581.82, 2058.07], poles: [[561.77, 2067.39]] },
-  // North verge of Herriman. Keep both poles from the previous 294–297
-  // survey at their original positions, now connected to the main line.
+  // North verge of Herriman, near the camera for views 3088 and 3089. At x = 704.48
+  // the 1.2 m walk's south edge is near z = 1984.06. Keep the .4 m post probe clear.
   { street: 'Herriman St', views: [294, 296, 297, 3085, 3088, 3089, 3092, 3096, 3102, 3103, 3106],
-    poles: [[677.6, 1983.69], [704.48, 1983.65], [742.08, 1982.52],
+    poles: [[677.6, 1983.69], [704.48, 1983.65, { verge: [704.48, 1984.5] }], [742.08, 1982.52],
       [774.5, 1981.9, null, { arm: Math.PI }], [810, 1981.7, 'transformers']] },
   { street: 'Herriman St', views: [294, 295, 3100, 3104, 3105],
     from: [810, 1981.7], poles: [[818.1, 1990.5]] },
@@ -149,8 +149,9 @@ const POLE_RUNS = [
   // Martin has two separate poles flanking the walk at its northeast corner.
   { street: 'Martin St', views: [3085, 3089],
     from: [677.6, 1983.69], poles: [[677.76, 1980.64, null, { arm: -Math.PI / 2 }], [677.96, 1958.6]] },
+  // The 1.1 m walk bends east here. Keep the last pole's .45 m clearance beyond the uncut edge.
   { street: 'Martin St', views: [3085, 3086],
-    from: [677.6, 1983.69], poles: [[677.38, 2028.27, 'transformers'], [677.14, 2046.36]] },
+    from: [677.6, 1983.69], poles: [[677.38, 2028.27, 'transformers'], [677.14, 2046.36, { verge: [677.86, 2046.36] }]] },
   { street: 'Woodward St', views: [3110, 3111],
     from: [843.84, 1981.28], poles: [[845.35, 1964.87], [845.65, 1946.8]] },
   // Extend the north verge past St Paul, the transformer opposite the shed and the
@@ -418,6 +419,10 @@ const nearest = (list, x, z, within) => {
   return best;
 };
 
+function fixtureId(type, x, z, sign) {
+  return `ss:${type}${sign ? '-' + sign : ''}:${x.toFixed(1)},${z.toFixed(1)}`;
+}
+
 // A pole entry is [x, z, ...extras]: a string detail ('service loops' and 'transformers' are drawn),
 // an arm bearing for a cobra head (a number, or { arm }), and { bare } for a pole with no wires.
 function poleEntry([x, z, ...extras]) {
@@ -428,6 +433,12 @@ function poleEntry([x, z, ...extras]) {
     else if (e && typeof e === 'object') {
       if (e.arm != null) entry.arm = e.arm;
       if (e.bare) entry.bare = true;
+      // Capture both keys before moving the footing. The survey ID loses
+      // the second decimal needed for damage and restoration.
+      if (e.verge) {
+        entry.ids = { id: fixtureId('pole', x, z), legacyDamageId: `pole:${x.toFixed(2)},${z.toFixed(2)}` };
+        [entry.x, entry.z] = e.verge;
+      }
     }
   }
   return entry;
@@ -440,7 +451,7 @@ function planRun(run, poles, out) {
   // A branch can leave a pole placed by an earlier run in the same survey.
   let previous = anchor ? nearest(poles, anchor[0], anchor[1], 1.5)
     ?? nearest(out.filter(p => p.type === 'pole'), anchor[0], anchor[1], 1.5) : null;
-  for (const [i, { x, z, detail, arm, bare }] of points.entries()) {
+  for (const [i, { x, z, detail, arm, bare, ids }] of points.entries()) {
     const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
     const heading = Math.atan2(b.x - a.x, a.z - b.z);
     const existing = nearest(poles, x, z, NEAR);
@@ -452,6 +463,7 @@ function planRun(run, poles, out) {
     const prev = bare ? null : previous?.type === 'pole' ? previous
       : previous ? { x: previous.x, z: previous.z, heading: previous.heading } : null;
     const pole = { type: 'pole', x, z, heading, prev, source: SOURCE, street: run.street, views: run.views };
+    if (ids) Object.assign(pole, ids);
     if (detail === 'service loops' || detail === 'transformers') pole.detail = detail;
     if (detail === 'transformers') pole.transformer = 1;
     out.push(pole);
@@ -479,11 +491,11 @@ function planSteel(run, poles, out) {
 
 const SAME = { 'stop-fixture': ['stop', 'stop-fixture'], 'road-sign': ['road-sign'] };
 
-/** A stable id the destruction and save systems can key on: type, position and, for signs, kind. */
+/** Keep survey IDs stable across verge corrections, including any duplicate suffix. */
 function stamp(items) {
   const seen = new Map();
   for (const it of items) {
-    const base = `ss:${it.type}${it.sign ? '-' + it.sign : ''}:${it.x.toFixed(1)},${it.z.toFixed(1)}`;
+    const base = it.id ?? fixtureId(it.type, it.x, it.z, it.sign);
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
     it.id = n ? `${base}#${n}` : base;

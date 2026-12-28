@@ -70,8 +70,10 @@ const streets = [
   { road: 18569418, from: [973.4, 1984.7], to: [903.9, 1985.3],
     ...vergeWalk('right', 1.04, [[937, 1978.97], [922.1, 1979.12], [903.9, 1979.31]]) },
   // The crossing blades face the T from the opposite verge in 3108, 3113 and 3115.
+  // Woodward (3108) was measured at [857.42, 1990.53]. Keep that position for damage
+  // and step .36 m south to stand at least .65 m behind the surveyed Herriman edge.
   { road: 18569267, from: [854.2, 1986], to: [850.2, 1942.4],
-    finish: { ...grassShoulder, bladePosts: [[857.42, 1990.53], null] } },
+    finish: { ...grassShoulder, bladePosts: [[857.42, 1990.89], null], bladePostOrigins: [[857.42, 1990.53], null] } },
   { road: 18569118, from: [904.5, 2080], to: [903.9, 1985.3],
     finish: { ...grassShoulder, bladePosts: [null, [903.86, 1980.46]] } },
   // The paired Wise walks resume west of Hill (670, 3067, 3071).
