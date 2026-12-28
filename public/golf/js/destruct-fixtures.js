@@ -147,7 +147,10 @@ export class FixtureView {
         const type = fixtureType(it);
         if (!type) continue;
         const spec = FIXTURE[type];
-        const id = `${it.type}:${it.x.toFixed(2)},${it.z.toFixed(2)}${it.feature?.panel != null ? ':' + it.feature.panel : ''}`;
+        // Relocated poles and street-name posts keep their key while collisions use the current footing.
+        const legacyId = it.type === 'pole' || it.type === 'street-name' ? it.legacyDamageId : null;
+        const base = legacyId || `${it.type}:${it.x.toFixed(2)},${it.z.toFixed(2)}`;
+        const id = it.feature?.panel != null ? `${base}:${it.feature.panel}` : base;
         if (this.items.has(id)) continue;
         if (it.type === 'pole' && it.prev) {
           if (!this.nextPoles.has(it.prev)) this.nextPoles.set(it.prev, []);

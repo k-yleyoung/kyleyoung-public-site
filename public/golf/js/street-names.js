@@ -94,6 +94,9 @@ export function planStreetNames(world, byJunction, nearest, items, add) {
         // At both surveyed T junctions the stem's blade sits above the through street.
         if (blades[0].dir === measured.dir) blades.reverse();
         const post = { type: 'street-name', x, z, blades, junction };
+        // Only the accepted survey post inherits the key from this end of the road.
+        const origin = measured.road.bladePostOrigins?.[measured.end];
+        if (origin) post.legacyDamageId = `street-name:${origin[0].toFixed(2)},${origin[1].toFixed(2)}`;
         reserve(post);
         add(post);
         continue;
