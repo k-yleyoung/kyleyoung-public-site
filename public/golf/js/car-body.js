@@ -151,7 +151,7 @@ function topSkin(B, cols) {
   const fs = near ? [0, .1, .34, .66, 1] : far ? [0, 1] : [0, .4, 1];
   const lidGrid = (lid, list, look) => {
     const P = list.map((c) => fs.map((f) => ({ p: lid.at(c.q, f, [0, 0, 0]), n: f ? lid.normal(c.q, f) : rimNormal(B, c.q), e: PLAIN })));
-    lid.net = { P, way: (q) => shell.way(q), A: list.map((c) => shell.way(c.q)), C: P.map(() => fs) };
+    B.nets.set(lid, { P, way: (q) => shell.way(q), A: list.map((c) => shell.way(c.q)), C: P.map(() => fs) });
     skin.grid(P, look);
   };
   const qh = shell.qz(S.hood.end, shell.edge(S.hood.end)), qd = S.deck ? shell.qz(S.deck.start, shell.edge(S.deck.start)) : 3;
@@ -311,7 +311,7 @@ function stripes(B) {
     // Surface coordinates of a point x metres off the middle.
     const at = (u, x) => { const z = lerp(z0, z1, u), q = shell.qz(z, shell.edge(z)); return [q, 1 - x / Math.max(.13, lid.edge(q, [0, 0, 0])[0])]; };
     if (far) skin.patch(lid, (u, v) => at(u, lerp(.026, .124, v)), n, 1, look, { lift: .016 });
-    else for (let k = 0; k < n; k++) skin.lay(lid.net, [at(k / n, .026), at((k + 1) / n, .026), at((k + 1) / n, .124), at(k / n, .124)], look, { lift: near ? .003 : .006 });
+    else for (let k = 0; k < n; k++) skin.lay(B.nets.get(lid), [at(k / n, .026), at((k + 1) / n, .026), at((k + 1) / n, .124), at(k / n, .124)], look, { lift: near ? .003 : .006 });
   }
 }
 
@@ -321,7 +321,7 @@ function shutLines(B) {
   const dz = (z, h) => (shell.qz(z + .01, h) - shell.qz(z - .01, h)) / .02;
   const vertical = (z0, z1, y0, y1, opt = {}) => shutLine(B, B.net, (u) => { const h = lerp(y0, y1, u); return [shell.qz(lerp(z0, z1, u), h), h]; }, 5, (u) => [dz(lerp(z0, z1, u), lerp(y0, y1, u)), 0], opt);
   const along2 = (z0, z1, y0, y1, n, opt = {}) => shutLine(B, B.net, (u) => { const h = lerp(y0, y1, u); return [shell.qz(lerp(z0, z1, u), h), h]; }, n, [0, 1], opt);
-  const over = (lid, q0, q1, f, n) => shutLine(B, lid.net, (u) => [lerp(q0, q1, u), f], n, (u) => [0, 1 / Math.max(.2, lid.edge(lerp(q0, q1, u), [0, 0, 0])[0])]);
+  const over = (lid, q0, q1, f, n) => shutLine(B, B.nets.get(lid), (u) => [lerp(q0, q1, u), f], n, (u) => [0, 1 / Math.max(.2, lid.edge(lerp(q0, q1, u), [0, 0, 0])[0])]);
   const qh = shell.qz(S.hood.end, shell.edge(S.hood.end));
   over(B.hood, L.hood ?? 0, qh, S.hood.cut ?? .1, 12);
   if (S.deck) over(B.deck, shell.qz(S.deck.start, shell.edge(S.deck.start)) + .03, 2.6, .1, 6);
@@ -507,7 +507,8 @@ export function buildCarBody(m, name, lod = 'near') {
 export function* carBodySteps(m, name, lod = 'near') {
   const S = MODELS[name], shape = shapeOf(S);
   const skin = new Skin(m, lod);
-  const B = { S, m, skin, ...shape, byY: byHeight(shape.shell), near: lod === 'near', far: lod === 'far' };
+  // `nets`: the hood's and deck's vertices, here and not on the lids: those stay, and would keep the whole builder with them.
+  const B = { S, m, skin, ...shape, nets: new Map(), byY: byHeight(shape.shell), near: lod === 'near', far: lod === 'far' };
   yield* buildBody(B);
   yield;
   dress(B);

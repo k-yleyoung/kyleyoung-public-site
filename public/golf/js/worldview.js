@@ -507,6 +507,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       releasePicture(texture, () => loadAtlasTexture(dataUrl, built, file, options).then(finish), () => surfaces.busy(texture));
     for (const [name, file, options] of files) atlas(tex[name], file, options, name === 'shade' ? redTexture : undefined);
     if (!grass) { atlas(cover, coverFile); atlas(finish, finishFile); }
+    trees.releasePixels?.();
     releasePicture(lawn, () => loadTexture(materialUrl, lawnFile));
     releasePicture(tex.scenic?.photo, () => loadScenicAtlas(dataUrl, course, scenicSize).then(({ photo }) => photo));
   }

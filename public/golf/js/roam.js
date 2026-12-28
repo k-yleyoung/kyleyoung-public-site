@@ -357,7 +357,7 @@ export class Roam {
       [course.start, ...course.holes[0].tees.map((tee) => tee.pos)].filter(Boolean)
         .map(([x, z]) => ({ kind: 'golf', id: course.id, courseId: course.id, x, z, label: `Play ${course.name}` })));
     this.golfPractice = practiceFacilities(world);
-    this.teePlan = firstTeeRoute(world);
+    this.teePlan = firstTeeRoute(world, this.env);
     this.teeFavor = this.teePlan ? new FirstTeeFavor(this.teePlan) : null;
     if (this.teeFavor && !this.teeFavor.unlocked) {
       const [x, z] = this.teePlan.board;
@@ -450,6 +450,7 @@ export class Roam {
     yield;
     try { this.trains = new TrainRoam(this); } catch (err) { console.error('Trains are off:', err); } // train-roam.js
     try { this.ambientLife = new AmbientLife(this); } catch (err) { console.error('Ambient life is off:', err); } // birds, fireflies, yards (ambient-life.js)
+    if (this.course.phone) this.systems.traffic.packLanes(); // after everything that looks at every lane
   }
 
   // ---------- events (seams for networking, weapons and police) ----------
@@ -3344,7 +3345,7 @@ export class Roam {
     hud.setFade(this.arrival?.dark ? 1 : p.mode === 'down' ? p.fade * 0.85 : 0);
     // Under a parachute parachute.js sets the buttons; a helicopter in the air has no way out to offer.
     if (!this.flight?.chute?.active) this.touch?.setMode(p.seat > 0 && v?.driver ? 'rider' : p.mode, this.paused || hud.overlayOpen || (exitHint && v.kind === 'heli') ? null : exitHint ? 'Exit' : this.target?.prompt || null,
-      v?.kind ?? null, highBeams, { turbo: !!driving && !v.wrecked && !VEHICLES[v.kind].tracked, test: !!driving && !!v.id?.startsWith('exotic:') });
+      v?.kind ?? null, highBeams, { turbo: !!driving && !v.wrecked && !VEHICLES[v.kind].tracked, leans: !!driving && VEHICLES[v.kind].wheelie > 0.3, test: !!driving && !!v.id?.startsWith('exotic:') });
     this.updateCombatHud();
     this.mapClock -= dt;
     if (this.mapClock <= 0) {

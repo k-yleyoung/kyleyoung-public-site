@@ -8,7 +8,8 @@
 // (worldEnv) and inside building interiors (an Env supplied by the interiors module).
 import { SURFACE } from './config.js';
 import { collisionBuildings } from './simpson-pavilions.js';
-import { pointInPolygon } from './world.js';
+import { World, pointInPolygon } from './world.js';
+import { SurfaceTiles } from './surface-tiles.js';
 import { hypot } from './object-shape.js';
 import { climbStep, planClimb } from './climb.js';
 import { coverStep, enterCover, findCover } from './cover.js';
@@ -316,7 +317,33 @@ function cellTest(world) {
     return (x, z, r) => isBuilding(x, z) || ring.some(([cx, cz]) => isBuilding(x + cx * r, z + cz * r));
   }
   const { x0, z0, cell } = fine;
+  const { surface: plain, surfaceInner: inner } = world.course;
+  // The square metres of the map itself, a quarter of the cells and no query, where the fine grid does not reach and no
+  // site has been laid over the map (world.reshaped).
+  let query = null, raster = false, boxes;
+  const onMap = (x, z, r) => {
+    if (query !== world.surfaceAt) { // at first, and when a site is laid over the map later
+      query = world.surfaceAt;
+      raster = !!plain && world instanceof World && (query === World.prototype.surfaceAt || query.pavedOver === true); // as vehicle.js rasterWorld
+      boxes = [inner && [inner.x0, inner.z0, inner.x0 + inner.w * inner.cell, inner.z0 + inner.h * inner.cell], ...world.reshaped ?? []].filter(Boolean);
+    }
+    if (!raster) return false;
+    const reach = r + 1;
+    for (let b = 0; b < boxes.length; b++) { const box = boxes[b]; if (x + reach > box[0] && x - reach < box[2] && z + reach > box[1] && z - reach < box[3]) return false; }
+    return x - reach > plain.x0 && z - reach > plain.z0 && x + reach < plain.x0 + plain.w * plain.cell && z + reach < plain.z0 + plain.h * plain.cell;
+  };
   return (x, z, r) => {
+    if (onMap(x, z, r)) {
+      const codes = world.surface, packed = codes instanceof SurfaceTiles, size = plain.cell;
+      const i1 = Math.floor((x + r - plain.x0) / size), j1 = Math.floor((z + r - plain.z0) / size);
+      for (let j = Math.floor((z - r - plain.z0) / size); j <= j1; j++) for (let i = Math.floor((x - r - plain.x0) / size); i <= i1; i++) {
+        if ((packed ? codes.at(i, j) : codes[j * plain.w + i]) !== SURFACE.BUILDING) continue;
+        const cx0 = plain.x0 + i * size, cz0 = plain.z0 + j * size;
+        const ex = x < cx0 ? cx0 - x : x > cx0 + size ? x - cx0 - size : 0, ez = z < cz0 ? cz0 - z : z > cz0 + size ? z - cz0 - size : 0;
+        if (ex * ex + ez * ez < r * r) return true;
+      }
+      return false;
+    }
     const i0 = Math.floor((x - r - x0) / cell);
     const i1 = Math.floor((x + r - x0) / cell);
     const j0 = Math.floor((z - r - z0) / cell);

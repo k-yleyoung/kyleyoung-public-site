@@ -11,7 +11,8 @@ import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { MAT_PBR_GLSL, matDefines, matEnvironmentGLSL } from './mat-pbr.js';
 import { MAT_WET_GLSL, matWetUniforms } from './mat-wet.js';
 import { MAT_GROUND_GLSL } from './mat-ground.js';
-import { matConditionMap } from './mat-condition.js';
+import { MAT_CONDITION, matConditionMap } from './mat-condition.js';
+import { releaseTexture } from './gpu-release.js';
 import { MAT_LIGHTS_GLSL, matLightUniforms } from './mat-lights.js';
 import { NOISE_LOOKUP_GLSL } from './noise-map.js';
 import { SUN } from './config.js';
@@ -843,7 +844,13 @@ export function groundUniforms(world, tex, normals) {
   // The building materials' per-building wear map, made once per world from its footprints.
   if (world?.course && !conditionMapped.has(world)) {
     conditionMapped.add(world);
-    matConditionMap(world.course.buildings);
+    // Only the graphics chip reads it; after a lost context the same footprints make the same map.
+    const buildings = world.course.buildings?.slice(), { tMatCondition } = MAT_CONDITION, map = matConditionMap(buildings);
+    releaseTexture(map, () => {
+      const again = matConditionMap(buildings);
+      tMatCondition.value = map;
+      return again.image.data;
+    });
   }
   const { bounds, inner } = world.course;
   const hi = world.course.height.inner;

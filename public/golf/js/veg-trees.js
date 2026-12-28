@@ -12,8 +12,9 @@ import { crownColour, readCrown, treeRandom } from './tree-foliage.js';
 import { crownStart, grownTree, residentialCrownLookup } from './residential-photo-trees.js';
 import { treeHome } from './tree-steps.js';
 import { SPECIES, BARK_STYLES, placeGrid, speciesFor, speciesHints, hintKey } from './veg-species.js';
-import { speciesTemplates, trunkGeometry, makeLeafDetailTexture, makeBarkTexture, shadowLeafData, ATLAS_SIZE } from './veg-tree-models.js';
-import { impostorGeometry, paintAtlases } from './veg-tree-impostors.js';
+import { speciesTemplates, trunkGeometry, makeLeafDetailTexture, makeBarkTexture, leafAtlasData, shadowLeafData, ATLAS_SIZE } from './veg-tree-models.js';
+import { impostorAtlas, impostorGeometry, paintAtlases } from './veg-tree-impostors.js';
+import { releaseTexture } from './gpu-release.js';
 import { treeMaterials } from './veg-tree-material.js';
 import { vegUniforms, applySeason, setVegWind, setVegCalendar } from './veg-uniforms.js';
 import { resolveSeason } from './veg-season.js';
@@ -99,9 +100,21 @@ const shared = new Map();
 export function speciesKit(lowDetail) {
   if (!shared.has(lowDetail)) {
     const templates = speciesTemplates(lowDetail);
-    shared.set(lowDetail, { templates, impostor: paintAtlases(templates) });
+    const impostor = paintAtlases(templates);
+    shared.set(lowDetail, { templates, impostor });
+    impostor.texture.addEventListener('dispose', () => { if (!impostor.texture.image.data) shared.delete(lowDetail); }); // see releasePixels
   }
   return shared.get(lowDetail);
+}
+
+// The city's woods and Medicine Creek's (medicine-creek.js) draw with the same pictures: the last one to go frees them.
+const users = new Map();
+const share = (texture) => { users.set(texture, (users.get(texture) ?? 0) + 1); };
+function leave(texture) {
+  const left = users.get(texture) - 1;
+  if (left > 0) { users.set(texture, left); return; }
+  users.delete(texture);
+  texture.dispose();
 }
 
 export function buildSpeciesTrees(world, quality, canopyShadows, weather = null, samplePhoto = null) {
@@ -123,11 +136,16 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
   const veg = vegUniforms();
   const leafAtlas = makeLeafDetailTexture();
   const bark = makeBarkTexture();
+  const pictures = [leafAtlas, bark, impostor.texture];
+  pictures.forEach(share);
   let shadowLeaf = veg.uVegSeason.value.y;
-  const shadowLeaves = new THREE.DataTexture(impostor.painted ? new Uint8Array(4 * ATLAS_SIZE ** 2) : shadowLeafData(shadowLeaf), ATLAS_SIZE, ATLAS_SIZE);
+  // Only the WebGPU sun pass asks for this one (sunlight.js), so it is made when it is first read: never on a phone.
+  let shadowPixels = null;
+  const shadowLeaves = new THREE.DataTexture(null, ATLAS_SIZE, ATLAS_SIZE);
+  Object.defineProperty(shadowLeaves.image, 'data', { get: () => shadowPixels ??= shadowLeafData(shadowLeaf), enumerable: true });
   shadowLeaves.needsUpdate = true;
   // The view waits for this before anything is uploaded.
-  const painted = impostor.painted?.then(() => { shadowLeafData(shadowLeaf, shadowLeaves.image.data); });
+  const painted = impostor.painted?.then(() => { shadowPixels = null; });
   const materials = treeMaterials({ shadowLeaves, leafAtlas, bark, impostor: { texture: impostor.texture, columns: templates.length },
     canopyShadows, weather, veg: { uVegWind: veg.uVegWind, uVegSeason: veg.uVegSeason, uVegTime: veg.uVegTime }, bands,
     sunDirection: sunDirection() });
@@ -451,7 +469,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
     // The WebGPU sun pass re-uploads when the array changes; do it only in clear steps.
     if (Math.abs(leaf - shadowLeaf) > 0.12 || (leaf === 0) !== (shadowLeaf === 0) || (leaf === 1) !== (shadowLeaf === 1)) {
       shadowLeaf = leaf;
-      shadowLeaves.image.data = shadowLeafData(leaf);
+      shadowPixels = null;
       shadowLeaves.needsUpdate = true;
     }
   }
@@ -607,8 +625,14 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
     setSeason(value) { setVegCalendar(resolveSeason(value)); lastSnow = -1; updateSeason(); },
     speciesOf: (i) => SPECIES[kinds[i]]?.id,
     speciesCounts,
+    /** Phones: the painted atlases leave main memory once the graphics chip has them. */
+    releasePixels() {
+      releaseTexture(leafAtlas, () => leafAtlasData());
+      releaseTexture(impostor.texture, () => impostorAtlas(templates).data);
+    },
     dispose() {
-      leafAtlas.dispose(); bark.dispose(); shadowLeaves.dispose(); impostor.texture.dispose();
+      pictures.forEach(leave);
+      shadowLeaves.dispose();
       for (const m of Object.values(materials)) m.dispose?.();
       for (const mesh of all) mesh.geometry.dispose();
       for (const tp of templates) { tp.mid.dispose(); tp.near.forEach(g => g.dispose()); }

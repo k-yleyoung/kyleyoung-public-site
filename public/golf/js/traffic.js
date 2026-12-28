@@ -3,6 +3,7 @@
 // Coordinates are metres, X east, Z south. A heading h points along [sin h, 0, -cos h]: 0 is north, +pi/2 east.
 // Traffic drives on the right.
 
+import { boxGrid, boxOf } from './box-grid.js';
 import { trafficRecoil } from './vehicle-impact.js';
 import { CLASS, idHash, lookOf, reactionTime, startIncident, stepIncident, doorPoint, temperOf } from './traffic-drivers.js';
 import { BIKES } from './bike-designs.js';
@@ -233,7 +234,14 @@ function dedupe(pts) {
 
 function cumulative(pts) {
   const cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  if (pts.length < 2) return cum;
+  let [x, z] = pts[0], along = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i];
+    cum.push(along += hypot(p[0] - x, p[1] - z));
+    x = p[0];
+    z = p[1];
+  }
   return cum;
 }
 
@@ -365,27 +373,41 @@ function roundCorners(pts) {
 /** Resample to about 1 m and relax the small kinks left by short segments; the ends stay put. */
 function smoothLine(pts) {
   if (pts.length < 3) return pts;
-  const line = [pts[0]];
-  for (let i = 1; i < pts.length; i++) {
+  let n = 1;
+  for (let i = 1; i < pts.length; i++) n += Math.max(1, Math.ceil(hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])));
+  const xs = new Float64Array(n), zs = new Float64Array(n);
+  xs[0] = pts[0][0];
+  zs[0] = pts[0][1];
+  for (let i = 1, at = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1];
     const [bx, bz] = pts[i];
-    const n = Math.max(1, Math.ceil(hypot(bx - ax, bz - az)));
-    for (let k = 1; k <= n; k++) line.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+    const steps = Math.max(1, Math.ceil(hypot(bx - ax, bz - az)));
+    for (let k = 1; k <= steps; k++, at++) {
+      xs[at] = ax + ((bx - ax) * k) / steps;
+      zs[at] = az + ((bz - az) * k) / steps;
+    }
   }
   // Save each point before smoothing it. The next point still needs
   // its left neighbour's position at the start of this pass.
   for (let it = 0; it < 6; it++) {
-    let x = line[0][0], z = line[0][1];
-    for (let i = 1; i + 1 < line.length; i++) {
-      const p = line[i], next = line[i + 1];
-      const px = p[0], pz = p[1];
-      p[0] = 0.25 * x + 0.5 * px + 0.25 * next[0];
-      p[1] = 0.25 * z + 0.5 * pz + 0.25 * next[1];
+    let x = xs[0], z = zs[0];
+    for (let i = 1; i + 1 < n; i++) {
+      const px = xs[i], pz = zs[i];
+      xs[i] = 0.25 * x + 0.5 * px + 0.25 * xs[i + 1];
+      zs[i] = 0.25 * z + 0.5 * pz + 0.25 * zs[i + 1];
       x = px;
       z = pz;
     }
   }
-  return dedupe(line.map(([x, z]) => [Math.round(x * 1000) / 1000, Math.round(z * 1000) / 1000]));
+  // Whole millimetres, without points that fall together.
+  const out = [];
+  let x = Infinity, z = Infinity;
+  for (let i = 0; i < n; i++) {
+    const nx = Math.round(xs[i] * 1000) / 1000, nz = Math.round(zs[i] * 1000) / 1000;
+    if (i && !(hypot(nx - x, nz - z) > 0.05)) continue;
+    out.push([x = nx, z = nz]);
+  }
+  return out;
 }
 
 // ---------- lanes ----------
@@ -567,9 +589,55 @@ export function buildLanes(roads, junctions, bounds) {
 
 /**
  * A drivable polyline with arc lengths and a speed limit at every point. The town has half a million of these points,
- * so a path keeps the points it was given (nobody moves a point in place) and makes only those in between.
+ * and cars drive only near the players: a path works its own out when it is first asked (25 MB and 0.1 s for all of
+ * them), keeps the points it was given (nobody moves a point in place) and makes only those in between.
  */
-function makePath(pts, speed) {
+/** A line of points in a row of whole millimetres shared by many (Traffic.packLanes), read like the lists it was. */
+class PackedLine {
+  constructor(mm, from, count) { this.mm = mm; this.from = from; this.count = count; }
+  x(i) { return this.mm[this.from + 2 * i] / 1000; }
+  z(i) { return this.mm[this.from + 2 * i + 1] / 1000; }
+  points() { return Array.from({ length: this.count }, (_, i) => [this.x(i), this.z(i)]); }
+}
+const PACKED = Symbol('packed line');
+const listed = { pts: null, get count() { return this.pts.length; }, x(i) { return this.pts[i][0]; }, z(i) { return this.pts[i][1]; } };
+/** A lane's points one by one, without making lists of a packed one. */
+const lineOf = (lane) => lane[PACKED] ?? (listed.pts = lane.pts, listed);
+
+const NOBODY = new Set(); // most of the 14,000 paths never see a car
+const hold = (path, car) => { if (path.holders === NOBODY) path.holders = new Set(); path.holders.add(car); };
+
+class Path {
+  constructor(line, speed) {
+    this.line = line; // as given, or packed
+    this.speed = speed;
+    this.cars = [];
+    this.approach = [];
+    this.holders = NOBODY;
+    this._pts = this._cum = this._vlim = null;
+    this._length = 0;
+  }
+  _measure() {
+    const { pts, cum, length, vlim } = measurePath(this.line instanceof PackedLine ? this.line.points() : this.line, this.speed);
+    this._pts = pts;
+    this._cum = cum;
+    this._length = length;
+    this._vlim = vlim;
+  }
+  get pts() { if (this._pts === null) this._measure(); return this._pts; }
+  get cum() { if (this._pts === null) this._measure(); return this._cum; }
+  get length() { if (this._pts === null) this._measure(); return this._length; }
+  get vlim() { if (this._pts === null) this._measure(); return this._vlim; }
+  /** Drive along another line (the end of an on-ramp). */
+  follow({ pts, cum, length, vlim }) {
+    this._pts = pts;
+    this._cum = cum;
+    this._length = length;
+    this._vlim = vlim;
+  }
+}
+
+function measurePath(pts, speed) {
   let dense = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1];
@@ -607,8 +675,26 @@ function makePath(pts, speed) {
     }
     vlim[i] = Math.min(speed, Math.sqrt(LAT_ACCEL * r));
   }
-  return { pts: dense, cum, length, speed, vlim, cars: [], approach: [], holders: new Set() };
+  return { pts: dense, cum, length, vlim };
 }
+
+/** May the line pass within a few metres of a box's middle? Asked every 8 m at most, so the boxes are larger than what is looked for. */
+function beside(near, line) {
+  const last = line.count - 1;
+  let ax = line.x(0), az = line.z(0);
+  if (near(ax, az).length) return true;
+  for (let i = 1; i <= last; i++) {
+    const dx = line.x(i) - ax, dz = line.z(i) - az, d2 = dx * dx + dz * dz;
+    if (d2 < 36 && i < last) continue;
+    const n = Math.max(1, Math.ceil(Math.sqrt(d2) / 8));
+    for (let k = 1; k <= n; k++) if (near(ax + dx * k / n, az + dz * k / n).length) return true;
+    ax += dx;
+    az += dz;
+  }
+  return false;
+}
+
+function unpacked() { return this[PACKED].points(); } // one for all lanes, so they keep one shape
 
 /** Project a roadside sign onto the last stretch of its approach lane. */
 function stopStation(path, sign) {
@@ -794,7 +880,7 @@ export class Traffic {
     this._id = 1;
     this._spawnClock = streetLife ? SPAWN_EVERY : 0;
     this._lastFocus = streetLife ? new Map() : null;
-    this._paths = lanes.map((l) => Object.assign(makePath(l.pts, l.speed), { lane: l.id, conn: null }));
+    this._paths = lanes.map((l) => Object.assign(new Path(l.pts, l.speed), { lane: l.id, conn: null }));
     this._links = new Map();
     this._conns = [];
     this._buildConnectors();
@@ -981,16 +1067,23 @@ export class Traffic {
     this._kerbOn = new Map();
     const cars = (Array.isArray(list) ? list : []).filter(v => v && Number.isFinite(v.x) && Number.isFinite(v.z) && Number.isFinite(v.heading) && v.width > 0 && v.length > 0 && v.car);
     if (!cars.length) return;
+    const near = boxGrid(cars.map(({ x, z }) => [x - 9, z - 9, x + 9, z + 9]));
     for (const lane of this.lanes) {
-      const { pts } = this._paths[lane.id];
+      const path = this._paths[lane.id];
+      const line = path.merge ? lineOf(path) : lineOf(lane); // an on-ramp ends beside the line it was given
+      if (!beside(near, line)) continue;
+      const n = line.count;
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      for (let i = 0; i < n; i++) {
+        const x = line.x(i), z = line.z(i);
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+      }
       for (const v of cars) {
         if (v.x < x0 - 3 || v.x > x1 + 3 || v.z < z0 - 3 || v.z > z1 + 3) continue;
         const reach = 1.1 + KERB_ROOM + v.width / 2; // to a passing car's side
         let on = false;
-        for (let i = 0; i + 1 < pts.length && !on; i++) {
-          const [ax, az] = pts[i], dx = pts[i + 1][0] - ax, dz = pts[i + 1][1] - az;
+        for (let i = 0; i + 1 < n && !on; i++) {
+          const ax = line.x(i), az = line.z(i), dx = line.x(i + 1) - ax, dz = line.z(i + 1) - az;
           const t = clamp(((v.x - ax) * dx + (v.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
           on = hypot(v.x - ax - t * dx, v.z - az - t * dz) < reach;
         }
@@ -999,6 +1092,31 @@ export class Traffic {
         this._kerbOn.get(lane.id).push(Object.assign(obstacle(v.x, undefined, v.z, v.length / 2), { halfWidth: v.width / 2,
           fx: Math.sin(v.heading), fz: -Math.cos(v.heading), kerb: v.car }));
       }
+    }
+  }
+
+  /**
+   * Phones, once the city stands: the lanes' points in one row of whole millimetres, which they were rounded to, a
+   * sixth of the memory. `lane.pts` makes the lists again for whoever asks, so ask once and not in a loop.
+   */
+  packLanes() {
+    this._spawnGrid ??= this._buildSpawnGrid(); // looks at every lane
+    const mm = new Int32Array(2 * this.lanes.reduce((n, lane) => n + (lane[PACKED] ? 0 : lane.pts.length), 0));
+    let at = 0;
+    for (const lane of this.lanes) {
+      if (lane[PACKED]) continue;
+      const { pts } = lane, from = at;
+      let whole = true;
+      for (const [x, z] of pts) {
+        mm[at] = Math.round(x * 1000);
+        mm[at + 1] = Math.round(z * 1000);
+        whole &&= mm[at] / 1000 === x && mm[at + 1] / 1000 === z;
+        at += 2;
+      }
+      if (!whole) { at = from; continue; } // the shortest lanes are as the map has them
+      const path = this._paths[lane.id], line = lane[PACKED] = new PackedLine(mm, from, pts.length);
+      if (path.line === pts) path.line = line;
+      Object.defineProperty(lane, 'pts', { get: unpacked, enumerable: true, configurable: true });
     }
   }
 
@@ -1349,8 +1467,8 @@ export class Traffic {
       const size = footprint(b.spec, b.id);
       const car = carRecord(b.id, b.spec.kind, b.color, size, 0, b.factor, b.route, b.s, b.back, b.speed);
       driverFields(car, this.drivers);
-      if (b.route[0].lane < 0) { b.route[0].holders.add(car); car._holds.add(b.route[0]); }
-      if (b.held && b.route[1] && b.route[1].lane < 0) { b.route[1].holders.add(car); car._holds.add(b.route[1]); }
+      if (b.route[0].lane < 0) { hold(b.route[0], car); car._holds.add(b.route[0]); }
+      if (b.held && b.route[1] && b.route[1].lane < 0) { hold(b.route[1], car); car._holds.add(b.route[1]); }
       const route = b.route[0];
       if (b.speed <= STOP_SPEED && route.lane >= 0 && b.route[1] && !b.held) {
         const sign = this._stopAt[route.lane];
@@ -1479,7 +1597,7 @@ export class Traffic {
         const p1 = [p0[0] + ta[0] * k, p0[1] + ta[1] * k];
         const p2 = [p3[0] - tb[0] * k, p3[1] - tb[1] * k];
         const pts = bezier(p0, p1, p2, p3, Math.max(6, Math.ceil(gap * 1.2)));
-        const path = makePath(pts, Math.min(a.speed, b.speed));
+        const path = new Path(pts, Math.min(a.speed, b.speed)); // its points lie closer than two metres: `pts` is `line`
         const junction = a.to >= 0 ? a.to : -1 - a.segment;
         Object.assign(path, {
           lane: -1, fromLane: a.id, toLane: b.id, junction, siblings: [], conflicts: [],
@@ -1505,11 +1623,11 @@ export class Traffic {
             continue;
           }
           let hit = a.toLane === b.toLane;
-          for (let p = 0; p < a.pts.length && !hit; p++) {
-            for (let q = 0; q < b.pts.length; q++) {
-              const dx = a.pts[p][0] - b.pts[q][0];
+          for (let p = 0; p < a.line.length && !hit; p++) {
+            for (let q = 0; q < b.line.length; q++) {
+              const dx = a.line[p][0] - b.line[q][0];
               if (Math.abs(dx) >= 2.8) continue;
-              const dz = a.pts[p][1] - b.pts[q][1];
+              const dz = a.line[p][1] - b.line[q][1];
               if (Math.abs(dz) < 2.8 && hypot(dx, dz) < 2.8) { hit = true; break; }
             }
           }
@@ -1546,15 +1664,15 @@ export class Traffic {
         if (len < MERGE_MIN) continue;
         // The ramp's line eases into the lane's own and leaves the junction along it.
         const glide = Math.min(len, 36);
-        ramp.pts = ramp.pts.map((p, i) => {
+        const pts = ramp.pts.map((p, i) => {
           const left = ramp.length - ramp.cum[i];
           if (left >= len) return p;
           const t = Math.min(1, (len - left) / glide), k = t * t * (3 - 2 * t), q = back(main, left);
           return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
         });
-        ramp.cum = cumulative(ramp.pts);
-        ramp.length = ramp.cum.at(-1);
-        for (const key of ['pts', 'cum', 'vlim', 'length']) x[key] = y[key];
+        const cum = cumulative(pts);
+        ramp.follow({ pts, cum, length: cum.at(-1), vlim: ramp.vlim });
+        x.follow(y);
         x.conn.pts = x.pts;
         ramp.merge = { other: main, len, ramp: true };
         main.merge = { other: ramp, len, ramp: false };
@@ -1665,7 +1783,7 @@ export class Traffic {
     if (!this._entries.length) return this._spawnAlong();
     if (this._taken.length) {
       const lane = pick(this.rng, this._entries, (l) => (ARRIVALS[l.kind] ?? 0)
-        * (this._taken.some((t) => hypot(t.x - l.pts[0][0], t.z - l.pts[0][1]) < TAKEN_CLEAR) ? 0 : 1));
+        * (this._taken.some((t) => hypot(t.x - lineOf(l).x(0), t.z - lineOf(l).z(0)) < TAKEN_CLEAR) ? 0 : 1));
       return lane ? this._enterAt(lane) : null;
     }
     const lane = pick(this.rng, this._entries, (l) => ARRIVALS[l.kind] ?? 0);
@@ -1783,26 +1901,40 @@ export class Traffic {
     return true;
   }
 
+  /** The places a car can start from, by cell: each cell's are worked out when a player first comes near it. */
   _buildSpawnGrid() {
-    const cells = new Map();
-    for (const lane of this.lanes) {
-      if (!EDGE_KINDS.has(lane.kind) || (!lane.next.length && !lane.exit)) continue;
-      const path = this._paths[lane.id];
-      if (path.length < 36) continue;
-      let station = Math.min(18, path.length * 0.31);
-      const end = path.length - Math.min(27, path.length * 0.43);
-      for (let i = firstStation(path.cum, station); i < path.cum.length && path.cum[i] <= end; i++) {
-        if (path.cum[i] < station) continue;
-        const [x, z] = path.pts[i];
-        const [bx, bz] = path.pts[i + 1];
-        const [fx, fz] = unit(bx - x, bz - z);
-        const key = (Math.floor(x / SPAWN_CELL) + 32768) * 65536 + Math.floor(z / SPAWN_CELL) + 32768;
-        if (!cells.has(key)) cells.set(key, []);
-        cells.get(key).push({ lane, x, z, fx, fz, s: path.cum[i], speed: path.vlim[i] });
-        station = path.cum[i] + SPAWN_SPACING;
+    const lanes = this.lanes.filter((lane) => EDGE_KINDS.has(lane.kind) && (lane.next.length || lane.exit));
+    // (An on-ramp ends a few metres beside the points it was given.)
+    const near = boxGrid(lanes.map((lane) => { const [a, b, c, d] = boxOf(lane.pts); return [a - 12, b - 12, c + 12, d + 12]; }), SPAWN_CELL);
+    const cells = new Map(), sites = new Map();
+    return { get: (key) => {
+      let list = cells.get(key);
+      if (list) return list;
+      cells.set(key, list = []);
+      const i = Math.floor(key / 65536) - 32768, j = key % 65536 - 32768;
+      for (const n of near((i + .5) * SPAWN_CELL, (j + .5) * SPAWN_CELL)) {
+        if (!sites.has(n)) sites.set(n, this._spawnSites(lanes[n]));
+        for (const site of sites.get(n)) if (site.key === key) list.push(site);
       }
+      return list;
+    } };
+  }
+
+  _spawnSites(lane) {
+    const path = this._paths[lane.id], out = [];
+    if (path.length < 36) return out;
+    let station = Math.min(18, path.length * 0.31);
+    const end = path.length - Math.min(27, path.length * 0.43);
+    for (let i = firstStation(path.cum, station); i < path.cum.length && path.cum[i] <= end; i++) {
+      if (path.cum[i] < station) continue;
+      const [x, z] = path.pts[i];
+      const [bx, bz] = path.pts[i + 1];
+      const [fx, fz] = unit(bx - x, bz - z);
+      const key = (Math.floor(x / SPAWN_CELL) + 32768) * 65536 + Math.floor(z / SPAWN_CELL) + 32768;
+      out.push({ key, lane, x, z, fx, fz, s: path.cum[i], speed: path.vlim[i] });
+      station = path.cum[i] + SPAWN_SPACING;
     }
-    return cells;
+    return out;
   }
 
   _spawnNear(anchor, players, cells, initial = false) {
@@ -1962,7 +2094,7 @@ export class Traffic {
     const target = this._paths[conn.toLane];
     const clearance = force ? 1.5 : 3.2;
     for (const o of target.cars) if (o._s < (o.length + car.length) / 2 + clearance && o.speed < 2) return false;
-    conn.holders.add(car);
+    hold(conn, car);
     car._holds.add(conn);
     return true;
   }
@@ -2436,7 +2568,7 @@ export class Traffic {
       if (left.lane < 0) { left.holders.delete(car); car._holds.delete(left); }
       else { car._rtor = 0; car._rtorGo = false; }
       const now = car._route[0];
-      if (now.lane < 0 && !now.holders.has(car)) { now.holders.add(car); car._holds.add(now); }
+      if (now.lane < 0 && !now.holders.has(car)) { hold(now, car); car._holds.add(now); }
       this._extend(car);
     }
   }

@@ -124,6 +124,7 @@ const STEP_RISE = 0.17;
 // How far past the kerb line to look for paving that a car can roll onto, in metres.
 const BEYOND_KERB = 0.4;
 const CELL = 16;
+const NONE = [];
 
 /** The parts of a kerb line that lie beyond the edge of every street: the street's own kerb runs along that edge. */
 function outsideStreet(a, b, inStreet) {
@@ -161,31 +162,34 @@ function openKerbs(course, keyOf, streetItems) {
     }
   };
   const near = (grid, a, b, reach) => {
-    const found = new Set();
+    let found = null; // most kerbs have no lot beside them
     for (let i = Math.floor((Math.min(a[0], b[0]) - reach) / CELL); i <= Math.floor((Math.max(a[0], b[0]) + reach) / CELL); i++) {
       for (let j = Math.floor((Math.min(a[1], b[1]) - reach) / CELL); j <= Math.floor((Math.max(a[1], b[1]) + reach) / CELL); j++) {
-        for (const value of grid.get(i * 100003 + j) ?? []) found.add(value);
+        const here = grid.get(i * 100003 + j);
+        if (here) for (const value of here) (found ??= new Set()).add(value);
       }
     }
-    return [...found];
+    return found ? [...found] : NONE;
   };
   for (const row of rows) put(lots, row.poly, row);
   const kerbed = new Set();
   for (const [key, items] of streetItems) {
-    streetItems.set(key, items.flatMap(item => {
-      if (item.type !== 'kerb' || !(item.half > 0)) return [item];
-      const beside = near(lots, item.a, item.b, item.half + 1);
+    const besides = items.map(item => item.type === 'kerb' && item.half > 0 ? near(lots, item.a, item.b, item.half + 1) : NONE);
+    if (besides.every(beside => !beside.length)) continue; // a tile without such a lot keeps its list
+    streetItems.set(key, items.flatMap((item, at) => {
+      const beside = besides[at];
       if (!beside.length) return [item];
       const whole = Math.hypot(item.b[0] - item.a[0], item.b[1] - item.a[1]);
-      let cut = false;
-      const pieces = (item.sides ?? [-1, 1]).flatMap(side => {
-        const runs = curbRuns(item.a, item.b, (item.half + BEYOND_KERB) * side, beside.map(row => row.poly));
-        if (runs.length === 1 && Math.hypot(runs[0][1][0] - runs[0][0][0], runs[0][1][1] - runs[0][0][1]) > whole - 0.03) return [{ ...item, sides: [side] }];
-        cut = true;
+      const sides = item.sides ?? [-1, 1], polys = beside.map(row => row.poly);
+      const cuts = sides.map(side => curbRuns(item.a, item.b, (item.half + BEYOND_KERB) * side, polys));
+      const isWhole = runs => runs.length === 1 && Math.hypot(runs[0][1][0] - runs[0][0][0], runs[0][1][1] - runs[0][0][1]) > whole - 0.03;
+      if (cuts.every(isWhole)) return [item];
+      return sides.flatMap((side, k) => {
+        const runs = cuts[k];
+        if (isWhole(runs)) return [{ ...item, sides: [side] }];
         for (const row of beside) if (row.lane) kerbed.add(row);
         return runs.map(([a, b]) => ({ ...item, a, b, x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, sides: [side] }));
       });
-      return cut ? pieces : [item];
     }));
   }
   if (!kerbed.size) return;

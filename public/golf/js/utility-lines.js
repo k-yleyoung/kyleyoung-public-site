@@ -302,7 +302,7 @@ function project(st, x, z) {
 class Grid {
   constructor(cell = 24) { this.cell = cell; this.map = new Map(); }
   add(item) {
-    const k = Math.floor(item.x / this.cell) + ',' + Math.floor(item.z / this.cell);
+    const k = Math.floor(item.x / this.cell) * 65536 + Math.floor(item.z / this.cell);
     if (!this.map.has(k)) this.map.set(k, []);
     this.map.get(k).push(item);
   }
@@ -310,7 +310,8 @@ class Grid {
     out.length = 0;
     for (let i = Math.floor((x - r) / this.cell); i <= Math.floor((x + r) / this.cell); i++) {
       for (let j = Math.floor((z - r) / this.cell); j <= Math.floor((z + r) / this.cell); j++) {
-        for (const item of this.map.get(i + ',' + j) ?? []) if (Math.hypot(item.x - x, item.z - z) <= r) out.push(item);
+        const here = this.map.get(i * 65536 + j);
+        if (here) for (const item of here) if (Math.hypot(item.x - x, item.z - z) <= r) out.push(item);
       }
     }
     return out;

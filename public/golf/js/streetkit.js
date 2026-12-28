@@ -630,9 +630,11 @@ export function planStreets(world, keyOf) {
   }
 
   // Place signs: a low monument sign near the road for places without a named building close by.
+  const byName = new Map();
+  for (const b of course.buildings ?? []) if (b.name) byName.set(b.name, [...(byName.get(b.name) ?? []), b]);
   for (const p of course.places ?? []) {
     if (!p.name || !Array.isArray(p.pos) || p.monument === false) continue;
-    const named = (course.buildings ?? []).some((b) => b.name === p.name && Math.hypot(b.poly[0][0] - p.pos[0], b.poly[0][1] - p.pos[1]) < 120);
+    const named = byName.get(p.name)?.some((b) => Math.hypot(b.poly[0][0] - p.pos[0], b.poly[0][1] - p.pos[1]) < 120);
     const hit = nearest(p.pos[0], p.pos[1], 90);
     if (!hit) continue;
     const nx = -hit.dir[1];

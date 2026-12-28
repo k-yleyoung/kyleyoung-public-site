@@ -20,6 +20,7 @@ import { thirdStreetGarage } from './east-side-fronts.js';
 import { cityFootprints } from './city-footprints.js';
 import { SURFACE, groundCopy } from './config.js';
 import { eachInside, rowCrossings } from './polygon-rows.js';
+import { boxOf } from './box-grid.js';
 
 function building(row, source) {
   const [key, kind, front, height, ridge, roof, tint, measured, poly, box] = row;
@@ -84,8 +85,8 @@ function separateHerriman(b, buildings, byId) {
 // A rectangle intersects an outline if it sits inside the polygon or a
 // boundary edge crosses the rectangle. Check each edge's separating axes.
 function overlapsLot(poly, west, north, east, south, contains) {
-  if (poly.every(([x]) => x < west) || poly.every(([x]) => x > east) ||
-      poly.every(([,z]) => z < north) || poly.every(([,z]) => z > south)) return false;
+  const [left, top, right, bottom] = boxOf(poly);
+  if (right < west || left > east || bottom < north || top > south) return false;
   if (contains(west,north,poly)) return true;
   const w = east-west, d = south-north;
   return poly.some(([x,z],i) => {

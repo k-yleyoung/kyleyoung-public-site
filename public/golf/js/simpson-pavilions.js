@@ -93,11 +93,17 @@ export function parkShelter(building) {
   };
 }
 
+const solidLists = new WeakMap();
+
 // Pedestrians and cars share the same furniture and cover post footprints.
 export function collisionBuildings(buildings) {
-  return buildings.flatMap((b) => (b.pavilion ? b.pavilion.solids
+  const known = solidLists.get(buildings);
+  if (known?.count === buildings.length) return known.solids; // the body check and the cars' index ask one after the other
+  const solids = buildings.flatMap((b) => (b.pavilion ? b.pavilion.solids
     : b.kind === 'carport' ? b.coverSolids ?? [] : hasCafe(b) ? [b, ...SQUARE_SOLIDS]
     : [b, ...(b.clubMarkerSolids ?? []), ...(b.venueSolids ?? []), ...surveyedYardSolids(b)]));
+  solidLists.set(buildings, { count: buildings.length, solids });
+  return solids;
 }
 
 // Painted cells under the four open roofs used to block movement. Keep other buildings' pixels intact.

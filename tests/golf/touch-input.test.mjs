@@ -32,7 +32,8 @@ Object.assign(globalThis, {
   getComputedStyle: () => ({ paddingTop: '47px', paddingRight: '0px', paddingBottom: '34px', paddingLeft: '0px' }),
 });
 const { TouchControls } = await import('../../public/golf/js/touch.js');
-const { intentFrom } = await import('../../public/golf/js/roam-core.js');
+const { intentFrom, driveControl } = await import('../../public/golf/js/roam-core.js');
+const { bikeWeight } = await import('../../public/golf/js/bike-ride.js');
 
 /** A pointer event on `target`, bubbling to its parents. */
 const fire = (target, type, { id = 1, x = 0, y = 0 } = {}) => {
@@ -177,4 +178,41 @@ test('a touch that began on a control never clicks the menu that opened under it
   const e = new Event('touchend', { cancelable: true });
   t.box.dispatchEvent(e);
   assert.equal(e.defaultPrevented, true);
+});
+
+test('on a motorcycle that lifts its wheel the stick also shifts the rider, and steers as in a car', () => {
+  const t = make(), c = middle(t.base), at = (dx, dy) => { fire(t.base, 'pointermove', { x: c.x + dx, y: c.y + dy }); return t.take(); };
+  const ride = (leans) => t.setMode('vehicle', 'Exit', leans ? 'dirtbike' : 'pickup', false, { turbo: true, leans });
+  ride(false);
+  fire(t.base, 'pointerdown', c);
+  const car = at(14, 0).stick.x;
+  assert.ok(car > 0.1);
+  assert.deepEqual(at(14, 60).stick, { x: car, y: 0 }, 'in a car up and down do nothing');
+  fire(t.base, 'pointerup', c);
+  ride(true);
+  assert.ok(t.box.classList.contains('tc-updown'));
+  Object.assign(c, middle(t.base));
+  fire(t.base, 'pointerdown', c);
+  const back = at(14, 60);
+  assert.equal(back.stick.x, car, 'the same steering');
+  assert.equal(bikeWeight({ touch: back }), -1, 'pulled back: the front wheel comes up');
+  assert.equal(bikeWeight({ touch: at(0, -60) }), 1);
+  assert.equal(bikeWeight({ touch: at(30, 12) }), 0, 'steering is not leaning');
+  const i = intentFrom({ touch: at(0, 60) });
+  assert.deepEqual([driveControl(i).throttle, i.run], [0, false], 'and it is neither gas nor brake nor turbo');
+});
+
+test('in full control of a plane the stick is round and flies the nose; simple flying only banks', () => {
+  const t = make(), fly = (fullFlight) => t.setMode('vehicle', 'Jump out', 'plane', null, { guard: true, fullFlight });
+  const pull = () => { const c = middle(t.base); fire(t.base, 'pointerdown', c); fire(t.base, 'pointermove', { x: c.x, y: c.y + 60 }); const i = intentFrom({ touch: t.take() }); fire(t.base, 'pointerup', c); return i; };
+  fly(false);
+  assert.ok(t.plan.stick.h < t.plan.stick.w);
+  assert.equal(pull().forward, 0);
+  fly(true);
+  assert.equal(t.plan.stick.h, t.plan.stick.w);
+  const i = pull();
+  assert.equal(i.forward, -1);
+  assert.equal(i.run, false, 'pushing past the ring is no boost here');
+  fly(false);
+  assert.ok(!t.box.classList.contains('tc-round') && t.plan.stick.h < t.plan.stick.w);
 });
