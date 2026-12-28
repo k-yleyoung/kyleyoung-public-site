@@ -6,6 +6,7 @@ import './three-register.mjs';
 import { Color } from 'three';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { treeHome } from '../../public/golf/js/tree-steps.js';
+import { residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
 
 const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const {
@@ -191,6 +192,23 @@ test('no tree stands on a surveyed drive or walk: low returns go, tall trees mov
   assert.deepEqual([...got.trees.slice(2, 5)], [15, 4, 0]);
   assert.deepEqual([...got.trees.slice(5)], far.map(Math.fround));
   assert.deepEqual([...given.trees.slice(5, 7)], [x, z].map(Math.fround), 'the input is not written to');
+});
+
+test('a driveway moves the measured crown, even when its summer foliage is wider', () => {
+  const x = -280.5, z = 1567.5;
+  const driveway = { material: 'concrete', path: [[x, z - 5], [x, z + 5]], widths: [3, 3] };
+  const course = { version: 2, origin: { e: 452450, n: 4406715, zone: 15 },
+    outerEastAtlas: {}, outerWestAtlas: {}, outerSouthAtlas: {}, buildings: [{ driveway }] };
+  const trees = Float32Array.of(x, z, 18.49, 2.5, 0);
+  const summer = residentialCrownLookup(course);
+  assert.ok(summer(...trees).major > 4.34);
+  const moved = clearSurveyedDrives(course, { trees, treeSourceIds: Uint32Array.of(42) });
+  assert.deepEqual([...moved.treeSourceIds], [42]);
+  assert.ok(Math.abs(moved.trees[0] - x) > 1.5);
+  const crown = residentialCrownLookup(course)(...moved.trees);
+  assert.deepEqual([crown.major, crown.minor, crown.base], [4.34, 2.79, 3.78]);
+  assert.ok(Math.abs(crown.angle - 137.7 * Math.PI / 180) < 1e-6);
+  assert.ok(summer(...trees).major > 4.34);
 });
 
 test('a second call changes nothing, and other maps and trees already settled are left alone', () => {

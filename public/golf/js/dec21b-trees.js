@@ -1169,7 +1169,7 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
       if (row) out.push([moved[i], moved[i + 1], ...row.slice(2)]);
       else if (out === profiles) {
         // A crown measured in one of the scans' own tables goes along with its tree.
-        const c = (crowns ??= residentialCrownLookup(course))?.(x, z, trees[i + 2], trees[i + 3], trees[i + 4]);
+        const c = (crowns ??= residentialCrownLookup(course, { measured: true }))?.(x, z, trees[i + 2], trees[i + 3], trees[i + 4]);
         if (c) out.push([moved[i], moved[i + 1], c.height, c.radius, c.major, c.minor, c.angle * 180 / Math.PI, c.base]);
       }
     }

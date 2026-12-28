@@ -43,10 +43,18 @@ export const LEAST_REACH = .23;
 export const crownStart = height => .7 + .125 * height;
 // One fitted crown in sixteen is thinner than that: the points of its outer branches were counted with a neighbour's.
 // It gets the least reach, in its own proportions, and starts as low as other crowns do.
-const whole = rows => rows.map(row => {
-  const [x, z, height, radius, major, minor, degrees, base] = row, short = LEAST_REACH * height / Math.sqrt(major * minor);
-  return height < 9 || short <= 1 ? row : [x, z, height, radius, major * short, minor * short, degrees, Math.min(base, crownStart(height))];
-});
+function surveyCrowns(rows, fixed = []) {
+  const thin = [];
+  const filled = rows.map(row => {
+    const [x, z, height, radius, major, minor, degrees, base] = row, short = LEAST_REACH * height / Math.sqrt(major * minor);
+    if (height < 9 || short <= 1) return row;
+    thin.push(row);
+    return [x, z, height, radius, major * short, minor * short, degrees, Math.min(base, crownStart(height))];
+  });
+  // Keep the measurements of thin crowns for trunk moves. Photo fits take precedence in both lookups.
+  const full = crownsAt(filled.concat(fixed)), original = crownsAt(thin.concat(fixed));
+  return { full, measured: (x, z) => original(x, z) ?? full(x, z) };
+}
 /** Crowns by trunk: columns by x, then by z, so that asking for every tree of the town makes no key strings. */
 function crownsAt(rows) {
   const columns = new Map();
@@ -61,7 +69,7 @@ function crownsAt(rows) {
   }
   return (x, z) => columns.get(x)?.get(z);
 }
-const crowns = crownsAt([WOODROW_CROWN, ...whole(SOUTHWEST_CROWN_FITS), ...FOREST_DRIVE_CROWNS]);
+const southwestCrowns = surveyCrowns(SOUTHWEST_CROWN_FITS, [WOODROW_CROWN, ...FOREST_DRIVE_CROWNS]);
 
 // Ground views 2909–2927 and 2966–2983 show utility hardware in the
 // open verge at these specific high returns. Match the original dimensions
@@ -85,16 +93,18 @@ function hasSurvey(course) {
 }
 
 /** Resolve the original tree record so an atlas update cannot attach a fit to another trunk. */
-export function residentialCrownLookup(course) {
+export function residentialCrownLookup(course, { measured = false } = {}) {
   if (!hasSurvey(course)) return null;
   const assembled = course.outerEastAtlas && course.outerWestAtlas && course.outerSouthAtlas;
-  if (assembled) coreCrowns ??= crownsAt(whole(CORE_CROWN_FITS));
+  if (assembled) coreCrowns ??= surveyCrowns(CORE_CROWN_FITS);
+  const mode = measured ? 'measured' : 'full';
+  const southwest = southwestCrowns[mode], core = assembled && coreCrowns[mode];
   const surveyed = crownsAt(course.treeCrownProfiles ?? []);
   const home = treeHome(course);
   return (atX, atZ, height, radius, kind) => {
     if (kind > 0.5) return null;
     const [x, z] = home(atX, atZ);
-    const crown = surveyed(x, z) ?? crowns(x, z) ?? (assembled && coreCrowns(x, z));
+    const crown = surveyed(x, z) ?? southwest(x, z) ?? (core && core(x, z));
     return crown && Math.abs(crown.height - height) < 0.05 && Math.abs(crown.radius - radius) < 0.05 ? crown : null;
   };
 }

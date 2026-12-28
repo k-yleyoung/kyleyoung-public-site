@@ -54,8 +54,11 @@ const onShopWalk = (x, z) => SHOP_WALKS.some(([a, b, c, d]) => x > a && z > b &&
  * photos of 2025 and 2026 do from the same places (R/local/next/cars/park counts them): 178 round shops, 91 at plants,
  * 40 at flats, 19 at public buildings, 11 at schools.
  */
-export const LOT_SHARE = Object.freeze({ commercial: .38, church: .16, school: .05, civic: .34, hospital: .45, apartments: .76, industrial: .38, pavilion: .45 });
-const MOST_SHARE = Math.max(...Object.values(LOT_SHARE));
+export const LOT_SHARE = Object.freeze({ commercial: .33, church: .16, school: .05, civic: .34, hospital: .45, apartments: .76, industrial: .34, pavilion: .45 });
+// Traced forecourts give shops and plants more usable stalls. Keep the old layout so an empty
+// stall cannot be taken by a later aisle or edge car. Apply the lower occupancy only in park().
+const LAYOUT_SHARE = { ...LOT_SHARE, commercial: .38, industrial: .38 };
+const MOST_SHARE = Math.max(...Object.values(LAYOUT_SHARE));
 /**
  * Lots the street photos show emptier than their kind (building id, share taken; the photo in R/local/r5/photo-index.json), lowest first:
  * self-storage rows, yards that keep machines and trailers, and shops with their goods on the lot.
@@ -301,7 +304,8 @@ export function lotParking(world, env, taken = [], shares = LOT_SHARES) {
       const { x, z, heading } = stand(kind), car = { x, z, heading, kind, lot: true };
       // Most stalls of the grid fall on lawn and fail at once.
       if (!paved(x, z) || meets(placed, car) || meets(ways, car, 0) || !lotFits(world, env, clear, room, kind, x, z, heading) || id >= LOT_ID && strip(x, z) || onShopWalk(x, z)) continue;
-      if ((seed & 1023) < (shares.get(owner?.id) ?? 1) * 1024) out.push(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: kind === 'truck' ? TRUCK_PAINTS[(seed >>> 4) % TRUCK_PAINTS.length] : PAINTS[(seed >>> 4) % PAINTS.length], variant: variant ?? localModel(kind, x, z, id) }));
+      const occupancy = shares.get(owner?.id) ?? LOT_SHARE[owner?.kind] ?? 1;
+      if ((seed & 1023) < occupancy * 1024) out.push(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: kind === 'truck' ? TRUCK_PAINTS[(seed >>> 4) % TRUCK_PAINTS.length] : PAINTS[(seed >>> 4) % PAINTS.length], variant: variant ?? localModel(kind, x, z, id) }));
       placed.add(x, z, x, z, car);
       return car;
     }
@@ -334,7 +338,7 @@ export function lotParking(world, env, taken = [], shares = LOT_SHARES) {
   for (const { x, z, heading } of stalls) if (!meets(placed, { x, z, heading, kind: 'car' }, 0)) placed.add(x, z, x, z, { x, z, heading, kind: 'car', lot: true });
   lotDestinations(course).forEach((b, index) => {
     if (dealers.has(b.id)) return;
-    const share = LOT_SHARE[b.kind], kinds = b.kind === 'industrial' ? PLANT_KINDS : LOT_KINDS;
+    const share = LAYOUT_SHARE[b.kind], kinds = b.kind === 'industrial' ? PLANT_KINDS : LOT_KINDS;
     // The longest wall sets the lot's grid.
     let ux = 1, uz = 0, best = 0;
     for (let i = 0; i < b.poly.length; i++) {
@@ -407,7 +411,7 @@ function edgeParking(course, world, env, { paved, strip, park, ways, dealers, bl
       for (const side of [1, -1]) for (let k = 0; k < count && slot < AISLE_SLOTS; k++) {
         const nx = -uz * side, nz = ux * side, at = len / 2 + (k - (count - 1) / 2) * 2.8, x = ax + ux * at, z = az + uz * at, edge = Math.max(road.width / 2 + .6, SERVICE_LANES) + .4;
         if (!paved(x + nx * (edge + 2.4), z + nz * (edge + 2.4))) continue;
-        const id = AISLE_ID + index * AISLE_SLOTS + slot++, seed = hash(id), owner = ownerOf(x, z), share = LOT_SHARE[owner?.kind];
+        const id = AISLE_ID + index * AISLE_SLOTS + slot++, seed = hash(id), owner = ownerOf(x, z), share = LAYOUT_SHARE[owner?.kind];
         if (!share || (seed & 1023) >= share * 1024 || strip(x + nx * (edge + 2.4), z + nz * (edge + 2.4))) continue;
         park(id, seed, owner.kind === 'industrial' ? PLANT_KINDS : LOT_KINDS, (kind) => {
           const d = edge + VEHICLES[kind].length / 2, flip = seed & 0x300000 ? 1 : -1;
@@ -429,7 +433,7 @@ function edgeParking(course, world, env, { paved, strip, park, ways, dealers, bl
       for (let k = 0; k < count && slot < EDGE_SLOTS; k++) {
         const at = len / 2 + (k - (count - 1) / 2) * 2.8, ex = ax + ux * at, ez = az + uz * at, id = EDGE_ID + index * EDGE_SLOTS + slot++, seed = hash(id);
         if ((seed & 1023) >= MOST_SHARE * 1024) continue;
-        const owner = ownerOf(ex, ez), share = LOT_SHARE[owner?.kind];
+        const owner = ownerOf(ex, ez), share = LAYOUT_SHARE[owner?.kind];
         // A joint with more paving is no edge.
         if (!share || (seed & 1023) >= share * 1024 || paved(ex - nx * .7, ez - nz * .7) || strip(ex, ez)) continue;
         const way = (kind) => { const d = .45 + VEHICLES[kind].length + 3; return { x: ex + nx * d, z: ez + nz * d, heading: Math.atan2(nx, -nz), kind: 'car' }; };

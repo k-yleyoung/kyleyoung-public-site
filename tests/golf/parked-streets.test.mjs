@@ -289,6 +289,23 @@ test('the dealers\' cars stand in the rows of the aerial, and nowhere else on th
   });
 });
 
+test('lower occupancy on shop and plant forecourts leaves the remaining stalls and save ids in place', () => {
+  const clear = { blocked: () => false };
+  for (const kind of ['commercial', 'industrial']) {
+    const buildings = Array.from({ length: 10 }, (_, i) => {
+      const x = 10000 + 100 * i;
+      return { id: i + 1, kind, poly: [[x, 0], [x + 30, 0], [x + 30, 10], [x, 10]] };
+    });
+    const town = { course: { outerEastAtlas: {}, buildings }, heightAt: () => 0, streetSurfaceAt: () => SURFACE.PATH };
+    const layout = lotParking(town, clear, [], new Map(buildings.map(b => [b.id, .38])));
+    const occupied = lotParking(town, clear);
+    assert.ok(occupied.length > 0 && occupied.length < layout.length, kind);
+    const ids = new Set(occupied.map(v => v.id));
+    const stall = v => [v.id, v.kind, v.x, v.z, v.heading];
+    assert.deepEqual(occupied.map(stall), layout.filter(v => ids.has(v.id)).map(stall));
+  }
+});
+
 test('the lots the photos show empty are empty, and no car elsewhere moves for it', () => {
   const key = (v) => [v.id, v.kind, v.x, v.z, v.heading, v.colour, v.variant].join();
   const before = lotParking(world, env, fixed, new Map()), now = new Set(lotParking(world, env, fixed).map(key)), gone = before.filter((v) => !now.has(key(v)));
