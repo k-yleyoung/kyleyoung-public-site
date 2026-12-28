@@ -63,14 +63,26 @@ test('reverse angles distinguish the brick-pier porches, three pairs of windows 
 });
 
 test('Herriman walks and drives reach their connections without crossing walls or trunks', () => {
+  // The gravel drive reaches the road. View 3096 shows a separate short
+  // concrete path from the porch to the sidewalk, with grass beyond.
+  const west = building(363929615);
+  assert.ok(west.fit.streetReference.views.includes(3096));
+  assert.equal(west.entryWalk?.material,'concrete');
+  const [joinX,joinZ] = west.entryWalk.path[0];
+  assert.ok(Math.hypot(joinX-740.8,joinZ-1981.27) < .02);
+  assert.deepEqual(west.entryWalk.path.at(-1),[740.83,1980.09]);
+  assert.equal(world.streetSurfaceAt(740.82,1980.42),SURFACE.PATH);
+  for (const x of [739.7,740.8,741.9]) assert.equal(world.streetSurfaceAt(x,1981.27),SURFACE.PATH);
+  assert.equal(world.streetSurfaceAt(740.8,1983.2),SURFACE.ROUGH);
+  assert.equal(world.streetSurfaceAt(740.8,1986.2),SURFACE.ROAD);
   let count = 0;
   for (const id of herrimanBungalowIds) for (const [type,spec,min] of buildingPavements(building(id))) {
     count++;
     const [[x,z],[a,c]] = spec.path;
     const k = .5/Math.hypot(x-a,z-c);
     // The side entry of the south ranch joins the gravel drive.
-    const side = id === 171197561 && type === 'entry-walk';
-    assert.equal(world.streetSurfaceAt(x+(x-a)*k,z+(z-c)*k),side ? SURFACE.PATH : SURFACE.ROAD,String(id));
+    const toPath = (id === 171197561 || id === 363929615) && type === 'entry-walk';
+    assert.equal(world.streetSurfaceAt(x+(x-a)*k,z+(z-c)*k),toPath ? SURFACE.PATH : SURFACE.ROAD,String(id));
     const stations = pavementStations(spec,min);
     assert.ok(stations.length > 1);
     for (const [i,p] of stations.entries()) {
