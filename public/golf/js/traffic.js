@@ -605,7 +605,73 @@ const listed = { pts: null, get count() { return this.pts.length; }, x(i) { retu
 const lineOf = (lane) => lane[PACKED] ?? (listed.pts = lane.pts, listed);
 
 const NOBODY = new Set(); // most of the 14,000 paths never see a car
-const hold = (path, car) => { if (path.holders === NOBODY) path.holders = new Set(); path.holders.add(car); };
+function hold(path, car) {
+  if (path.holders === NOBODY) path.holders = new Set();
+  path.holders.add(car);
+  path.moves.held |= path.bit;
+}
+
+function unhold(path, car) {
+  if (path.holders.delete(car) && !path.holders.size) path.moves.held &= ~path.bit;
+}
+
+// The turn reservations persist. The active drivers and approaching traffic are
+// rebuilt with the same lists they describe, including after a host handoff.
+function clearTraffic(p) {
+  drain(p.cars);
+  drain(p.approach);
+  if (p.lane >= 0) {
+    p.slow = null;
+    p.exitDirty = false;
+  } else {
+    p.activeCount = p.priorityCount = 0;
+    p.moves.active = p.moves.priority = p.moves.dirty = p.moves.zero;
+  }
+}
+
+function coming(o, drivers) {
+  if (o._redStop || (drivers && o.speed < 0.7 && (o._wait || o._stuck > 0.5 || o.incident))) return false;
+  const dEnd = o._route[0].length - o._s;
+  return dEnd < 15 || dEnd / Math.max(o.speed, 1) < YIELD_TIME;
+}
+
+function activeHolder(car) {
+  return !car._aside && !car.disabled && !car.wrecked && !car.abandoned && car._stuck < 3.5 && car._jam < 4.5;
+}
+
+// Multiple drivers can share a turn. Changing one driver's mind must not clear
+// the bit while another still holds the turn or approaches with priority.
+function indexTurn(conn, car, drivers, stops, before) {
+  const active = drivers && car._holds.size && activeHolder(car);
+  const priority = car._route[0] !== conn && !conn.yielding && stops[conn.fromLane] === null && coming(car, drivers);
+  const flags = (active ? 1 : 0) | (priority ? 2 : 0);
+  const changed = before ^ flags;
+  if (changed & 1) {
+    conn.activeCount += active ? 1 : -1;
+    if (conn.activeCount) conn.moves.active |= conn.bit;
+    else conn.moves.active &= ~conn.bit;
+  }
+  if (changed & 2) {
+    conn.priorityCount += priority ? 1 : -1;
+    if (conn.priorityCount) conn.moves.priority |= conn.bit;
+    else conn.moves.priority &= ~conn.bit;
+  }
+  car._turnFlags = flags;
+}
+
+function indexExit(path, car) {
+  const other = path.slow;
+  if (!other || car._s - car.length / 2 < other._s - other.length / 2) path.slow = car;
+}
+
+// A sliding body can change another car's speed or damage in the middle of
+// driver decisions. Only the paths in that collision query need live checks.
+function markImpactCandidate(car) {
+  if (car._aside) return;
+  const p = car._route[0], turn = p.lane < 0 ? p : car._route[1];
+  if (p.lane >= 0) p.exitDirty = true;
+  if (turn && turn.lane < 0) turn.moves.dirty |= turn.bit;
+}
 
 class Path {
   constructor(line, speed) {
@@ -613,6 +679,8 @@ class Path {
     this.speed = speed;
     this.cars = [];
     this.approach = [];
+    this.slow = null;
+    this.exitDirty = false;
     this.holders = NOBODY;
     this._pts = this._cum = this._vlim = null;
     this._length = 0;
@@ -799,7 +867,7 @@ function driverFields(car, drivers) {
 function carRecord(id, kind, color, size, lane, factor, route, s, back, speed) {
   return {
     id, x: 0, y: undefined, z: 0, heading: 0, speed, kind, color, length: size.length, width: size.width, lane, via: null,
-    _factor: factor, _route: route, _s: s, _back: back, _stuck: 0, _holds: new Set(),
+    _factor: factor, _route: route, _s: s, _back: back, _stuck: 0, _holds: new Set(), _turnFlags: 0,
     temperament: null, temper: '', health: undefined, maxHealth: undefined, _healthSeen: undefined,
     _speedSeen: speed, _latSeen: 0, _fleeUntil: -1, _limp: false, abandoned: false,
     _sirenUntil: -1, _shiftTo: 0, _latAccel: PASS_ACCEL, _aside: false, indicator: undefined,
@@ -813,7 +881,7 @@ function carRecord(id, kind, color, size, lane, factor, route, s, back, speed) {
     incident: null, driver: null, disabled: false, _parked: false,
     _body: null, sliding: false, _offroad: false, stranded: false, _yawBack: 0,
     _slideAt: 0, _slideReact: 1, _restFor: 0,
-    _redStop: false, _wait: false, _waitingRed: false, _waitingStop: false, _waitingPull: false,
+    _redStop: false, _wait: false, _junctionQueue: false, _waitingRed: false, _waitingStop: false, _waitingPull: false,
     braking: false, _brakeUntil: -Infinity, _jam: 0, _jWait: 0, _stopPath: null, _stopWait: 0,
     _obs: null, _round: null, _gives: -9, _spooked: 0, _swerveAt: -Infinity, _sideOffset: 0, _yawOffset: 0, _fit: undefined,
     lat: undefined, crashYaw: undefined, damageZone: undefined, lastHit: undefined, wrecked: undefined,
@@ -1461,7 +1529,7 @@ export class Traffic {
     }
     if (Number.isFinite(time)) { this.time = time; this._clock = time; }
     for (const c of this.cars) this._release(c);
-    for (const p of this._busy ?? []) { p.cars.length = 0; p.approach.length = 0; }
+    for (const p of this._busy ?? []) clearTraffic(p);
     this._busy = new Set();
     this.cars = built.map((b) => {
       const size = footprint(b.spec, b.id);
@@ -1611,8 +1679,21 @@ export class Traffic {
         byJunction.get(junction).push(path);
       }
     }
+    this._laneGroup = new Array(lanes.length);
     // Turns that cross, merge into the same lane, or pass close by each other may not be used at the same time.
     for (const group of byJunction.values()) {
+      // One bit per movement, local to this junction. Use wider masks only for
+      // unusually large groups so no pair of movements aliases the same bit.
+      const wide = group.length > 31, zero = wide ? 0n : 0;
+      const moves = { zero, held: zero, active: zero, priority: zero, dirty: zero };
+      for (let i = 0; i < group.length; i++) {
+        const turn = group[i];
+        this._laneGroup[turn.fromLane] = group;
+        turn.moves = moves;
+        turn.bit = wide ? 1n << BigInt(i) : 1 << i;
+        turn.crosses = zero;
+        turn.activeCount = turn.priorityCount = 0;
+      }
       for (let i = 0; i < group.length; i++) {
         for (let j = i + 1; j < group.length; j++) {
           const a = group[i];
@@ -1634,14 +1715,14 @@ export class Traffic {
           if (hit) {
             a.conflicts.push(b);
             b.conflicts.push(a);
+            a.crosses |= b.bit;
+            b.crosses |= a.bit;
           }
         }
       }
     }
     this._buildMerges();
     // Stop-line hold-backs are worked out per lane the first time a car needs one (`_holdBackOf`): nothing at load.
-    this._laneGroup = new Array(this.lanes.length);
-    for (const group of byJunction.values()) for (const c of group) this._laneGroup[c.fromLane] = group;
     this._holdBack = new Float32Array(this.lanes.length).fill(NaN);
   }
 
@@ -1678,6 +1759,8 @@ export class Traffic {
         main.merge = { other: ramp, len, ramp: false };
         x.conflicts.splice(x.conflicts.indexOf(y), 1);
         y.conflicts.splice(y.conflicts.indexOf(x), 1);
+        x.crosses &= ~y.bit;
+        y.crosses &= ~x.bit;
         x.siblings.push(y);
         y.siblings.push(x);
       }
@@ -2051,7 +2134,7 @@ export class Traffic {
   }
 
   _release(car) {
-    for (const c of car._holds) c.holders.delete(car);
+    for (const c of car._holds) unhold(c, car);
     car._holds.clear();
   }
 
@@ -2062,20 +2145,18 @@ export class Traffic {
   _tryHold(car, conn, yieldAll = false) {
     if (conn.holders.has(car)) return true;
     const force = this.drivers && (car._jWait ?? 0) > 2.8;
-    for (const x of conn.conflicts) {
-      if (!x.holders.size) continue;
+    const dirty = conn.crosses & conn.moves.dirty;
+    if (conn.crosses & conn.moves.held) {
       if (!force) return false;
-      let active = false;
-      for (const o of x.holders) {
-        if (!o._aside && !o.disabled && !o.wrecked && !o.abandoned && (o._stuck ?? 0) < 3.5 && (o._jam ?? 0) < 4.5) {
-          active = true;
-          break;
+      if (dirty) {
+        for (const x of conn.conflicts) {
+          if (!x.holders.size) continue;
+          for (const o of x.holders) if (activeHolder(o)) return false;
         }
-      }
-      if (active) return false;
+      } else if (conn.crosses & conn.moves.active) return false;
     }
     const atStopSign = this._stopAt[conn.fromLane] !== null;
-    if (conn.yielding || atStopSign || yieldAll) {
+    if (atStopSign || yieldAll || (conn.yielding && dirty)) {
       for (const x of conn.conflicts) {
         if (this._stopAt[x.fromLane] !== null) {
           // A four-way stop goes in the order drivers stopped; at the same moment, the one on the right goes first.
@@ -2083,17 +2164,15 @@ export class Traffic {
           continue;
         }
         if (!atStopSign && !yieldAll && x.yielding) continue;
-        for (const o of x.approach) {
-          if (o === car || o._redStop) continue; // held at a red light: not coming
-          if (this.drivers && o.speed < 0.7 && (o._wait || (o._stuck ?? 0) > 0.5 || o.incident)) continue;
-          const dEnd = o._route[0].length - o._s;
-          if (dEnd < 15 || dEnd / Math.max(o.speed, 1) < YIELD_TIME) return false;
-        }
+        for (const o of x.approach) if (o !== car && coming(o, this.drivers)) return false;
       }
-    }
-    const target = this._paths[conn.toLane];
+    } else if (conn.yielding && (conn.crosses & conn.moves.priority)) return false;
+    // Of the slow cars on the exit, the nearest rear bumper determines clearance.
+    const target = this._paths[conn.toLane], slow = target.slow;
     const clearance = force ? 1.5 : 3.2;
-    for (const o of target.cars) if (o._s < (o.length + car.length) / 2 + clearance && o.speed < 2) return false;
+    if (target.exitDirty) {
+      for (const o of target.cars) if (o._s < (o.length + car.length) / 2 + clearance && o.speed < 2) return false;
+    } else if (slow && slow._s < (slow.length + car.length) / 2 + clearance) return false;
     hold(conn, car);
     car._holds.add(conn);
     return true;
@@ -2146,7 +2225,7 @@ export class Traffic {
     const clock = this._clock;
     // Two sets of paths take turns: the last step's is emptied, then holds the next one's.
     const busy = this._idle ??= new Set();
-    if (this._busy) for (const p of this._busy) { drain(p.cars); drain(p.approach); }
+    if (this._busy) for (const p of this._busy) clearTraffic(p);
     busy.clear();
     this._idle = this._busy ?? new Set();
     // Cars pulled over or stopped after a crash, and drivers on foot, are things to pass rather than cars to follow.
@@ -2162,10 +2241,14 @@ export class Traffic {
       if (c._aside) extra.push(asideObstacle(c));
       if (c.driver) extra.push(walkerObstacle(c.driver, c));
       const p = c._route[0];
-      if (!c._aside) p.cars.push(c);
       busy.add(p);
+      if (c._aside) continue;
+      p.cars.push(c);
+      if (p.lane >= 0 && c.speed < 2) indexExit(p, c);
       const nxt = c._route[1];
-      if (p.lane >= 0 && nxt && nxt.lane < 0 && !c._aside) { nxt.approach.push(c); busy.add(nxt); }
+      if (p.lane >= 0 && nxt && nxt.lane < 0) { nxt.approach.push(c); busy.add(nxt); }
+      const turn = p.lane < 0 ? p : nxt;
+      if (turn?.crosses) indexTurn(turn, c, D, this._stopAt, 0);
     }
     for (const l of this._loose) extra.push(walkerObstacle(l.driver, null));
     this._busy = busy;
@@ -2176,6 +2259,12 @@ export class Traffic {
     for (const car of cars) {
       if (car._body || car._offroad || (D && this._phys && this._slideStart(car, clock, players))) this._offRoad(car, h, clock, players, wetness, gone);
       else this._drive(car, h, clock, wetness, players, gone);
+      // Later drivers in this very substep must see a new reservation, a driver
+      // stopping for red, or a holder letting go. Positions advance in the next pass.
+      if (!car._aside) {
+        const p = car._route[0], turn = p.lane < 0 ? p : car._route[1];
+        if (turn?.crosses) indexTurn(turn, car, D, this._stopAt, car._turnFlags);
+      }
     }
     for (const car of cars) if (!gone.has(car)) this._advance(car, h, players, gone);
     if (gone.size) {
@@ -2226,6 +2315,7 @@ export class Traffic {
     LIMIT[1] = 0;
     // What the car ahead and things in the road ask for: a driver needs time to notice when it is sudden.
     act.hazard = Infinity;
+    let behindQueue = false;
     if (lead) {
       const standstill = tp ? tp.standstill : STANDSTILL;
       const gap = lead.d - (car.length + lead.car.length) / 2;
@@ -2235,6 +2325,9 @@ export class Traffic {
       act.hazard = free - accel * (want / Math.max(gap, 0.1)) ** 2;
       LIMIT[0] = lead.d - Math.max(MIN_CENTRES, (car.length + lead.car.length) / 2 + 1.2);
       LIMIT[1] = v < 0.4 && lead.car.speed < 0.4 && gap < standstill + 0.5 ? 1 : 0;
+      // Use the stopped pair already found by the leader search. A crossing or
+      // merging driver is not part of this lane's queue.
+      behindQueue = !!LIMIT[1] && lead.car._junctionQueue && lead.car._route[0] === p0;
     }
     const frontBumper = car.length / 2;
     const toJunction = p0.length - car._s;
@@ -2275,12 +2368,18 @@ export class Traffic {
     // ---- A roadside stop applies before claiming a turn. The bumper stops beside the sign.
     const stop = next && p0.lane >= 0 ? this._stopAt[p0.lane] : null;
     const stopSign = stop !== null && !next.holders.has(car) && this._atSign(car, stop, h, clock, laneRoom, comfort);
+    const ownWait = act.wait;
     if (lead && lead.car._wait && lead.d < 60) act.wait = true;
     car._wait = act.wait;
     // Junctions: claim the turn ahead in good time, or stop at the end of the lane.
     const waitingJunction = !redStop && !stopSign && p0.lane >= 0 && !!next && next.lane < 0 && !next.holders.has(car)
       && this._atJunction(car, lead, laneRoom, comfort);
     if (D) {
+      // Pass on only a set-back junction wait, never a hold, siren or incident.
+      // Followers keep their place in the lane without inheriting the first
+      // driver's time towards a forced claim. No walk back through the queue.
+      car._junctionQueue = (behindQueue || (waitingJunction && car._wait && laneRoom <= STOP_WINDOW))
+        && !ownWait && !car._aside && !car.incident && !car.disabled && !car.wrecked && !car.abandoned;
       car._jWait = waitingJunction ? (car._jWait ?? 0) + h : 0;
       car._waitingRed = redStop;
       car._waitingStop = stopSign;
@@ -2400,7 +2499,7 @@ export class Traffic {
     if (rightOnRed || (reserved && (entering || canClear))) return false;
     ACT.wait = true;
     ACT.a = Math.min(ACT.a, stopIn(v, laneRoom, deceleration));
-    if (reserved) { next.holders.delete(car); car._holds.delete(next); }
+    if (reserved) { unhold(next, car); car._holds.delete(next); }
     return true;
   }
 
@@ -2463,12 +2562,27 @@ export class Traffic {
   /** Claim the turn ahead, or stop at the end of the lane: whether the car stands there waiting. */
   _atJunction(car, lead, laneRoom, comfort) {
     const p0 = car._route[0], next = car._route[1], v = car.speed, dEnd = p0.length - car._s;
-    // The first car claims the turn; with drivers, a car close behind one already going through follows it.
-    const front = isFirst(p0.cars, car)
-      || (this.drivers && !!lead && lead.d < v * 2.5 + 12 && commits(lead.car, p0.lane));
-    if (front && dEnd < (v * v) / (2 * comfort) + CLAIM_MARGIN && this._tryHold(car, next)) return false;
+    // On a skew junction the set-back line can stop the car's centre outside CLAIM_MARGIN.
+    // Anywhere stopIn can hold it still at the line, it must be able to claim and wait for a turn.
+    const atLine = laneRoom <= STOP_WINDOW;
+    const inReach = dEnd < (v * v) / (2 * comfort) + CLAIM_MARGIN;
+    if (atLine || inReach) {
+      // No leader on the plan also means nobody ahead on this lane.
+      const front = !lead || isFirst(p0.cars, car)
+        || (this.drivers && lead.d < v * 2.5 + 12 && commits(lead.car, p0.lane));
+      if (front) {
+        // A set-back start can wait for the next fresh index if a collision
+        // query just affected its crossing or exit. Ordinary claims still use
+        // the live checks in _tryHold in that case.
+        const pendingImpact = !inReach && ((next.crosses & next.moves.dirty) || this._paths[next.toLane].exitDirty);
+        if (!pendingImpact && this._tryHold(car, next)) return false;
+        // Waiting outside the normal claim range for a conflict to clear is
+        // intentional, even if it lasts longer than the gridlock safety net.
+        if (!inReach) car._wait = true;
+      }
+    }
     ACT.a = Math.min(ACT.a, stopIn(v, laneRoom, comfort));
-    return v < 0.5 && dEnd < 16;
+    return v < 0.5 && (atLine || dEnd < 16);
   }
 
   /**
@@ -2540,7 +2654,8 @@ export class Traffic {
     car._s += car._ds;
     car._stuck = nv < 0.2 && !car._wait ? car._stuck + h : 0;
     // Waiting for a gap at a junction is not a jam: such a car is in the queue, not parked in the way.
-    if (D) car._jam = nv < 0.2 && !car._waitingRed && !car._waitingStop && !car._waitingPull && !(car._jWait > 0) ? (car._jam ?? 0) + h : 0;
+    if (D) car._jam = nv < 0.2 && !car._waitingRed && !car._waitingStop && !car._waitingPull
+      && !car._junctionQueue && !(car._jWait > 0) ? (car._jam ?? 0) + h : 0;
     if (car._s > car._route[0].length) this._nextPath(car, gone);
     if ((car._stuck > STUCK_LIMIT || (D && players?.length && (car._jam ?? 0) > 18 && !someoneNear(players, car.x, car.z, 45)))
         && !gone.has(car) && (D && (car._jam ?? 0) > 18 || !inSight(players, car.x, car.z))) {
@@ -2565,7 +2680,7 @@ export class Traffic {
       const left = car._route.shift();
       car._back = left;
       if (left === car._stopPath) { car._stopPath = null; car._stopWait = 0; car._stopArrived = null; }
-      if (left.lane < 0) { left.holders.delete(car); car._holds.delete(left); }
+      if (left.lane < 0) { unhold(left, car); car._holds.delete(left); }
       else { car._rtor = 0; car._rtorGo = false; }
       const now = car._route[0];
       if (now.lane < 0 && !now.holders.has(car)) { hold(now, car); car._holds.add(now); }
@@ -2841,7 +2956,11 @@ export class Traffic {
     if (car.lastHit) b.lastHit = car.lastHit;
     const others = this._slideOthers;
     others.length = 0;
-    for (const o of this.cars) if (o !== car && Math.abs(o.x - car.x) < 16 && Math.abs(o.z - car.z) < 16) others.push(o);
+    markImpactCandidate(car);
+    for (const o of this.cars) if (o !== car && Math.abs(o.x - car.x) < 16 && Math.abs(o.z - car.z) < 16) {
+      others.push(o);
+      markImpactCandidate(o);
+    }
     const opts = this._slideOpts;
     opts.wetness = wetness;
     const me = this._local;
