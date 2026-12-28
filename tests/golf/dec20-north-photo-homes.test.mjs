@@ -7,6 +7,7 @@ const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const { buildBuilding, GeoBuffer } = await import('../../public/golf/js/houses.js');
 const { dec20NorthPass, dec20NorthPhotoFit, dec20NorthPhotoIds } =
   await import('../../public/golf/js/dec20-north-photo-homes.js');
+const { photoYards } = await import('../../public/golf/js/street-photo-fixtures.js');
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const w = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
 const ground = (x, z) => w.heightAt(x, z);
@@ -69,18 +70,56 @@ test('each north fit is photo-referenced inside the camera guard, keeps measured
   for (const id of Object.keys(REKINDED)) assert.equal(fit(+id).kind, 'garage', id);
 });
 
-test('the street-view hook applies every north fit in the loaded city', () => {
+const STANDPIPE = 328123465;
+// The streetscape finish appends these roadside runs after the north fit.
+// Keep the gap from x=600 to 632 and both adjacent spans recorded under 3702.
+const liv230Rails = [
+  [3828, [576, -1070.62], [600, -1070.97]],
+  [3825, [632, -1071.34], [668, -1071.71]],
+  [3823, [668, -1071.71], [704, -1072.08]],
+  [3700, [704, -1072.08], [740, -1072.45]],
+  [3702, [740, -1072.45], [776, -1072.83]],
+  [3702, [776, -1072.83], [812, -1073.2]],
+  [3706, [812, -1073.2], [850, -1073.59]],
+].map(([photo, start, end]) => ({
+  kind: 'board-fence', finish: 'rail', colour: '#f2f2ee', height: 1.2,
+  path: [start, end], photo, source: 'street-photos',
+}));
+
+test('the north pass gives the Liv 230 standpipe its arched door and three woven-wire runs', () => {
+  const tank = fit(STANDPIPE);
+  assert.equal(tank.style.wallColour, '#aec3cf');
+  const wire = { kind: 'board-fence', finish: 'woven-wire', height: 1.9, colour: '#a5a8a6' };
+  assert.deepEqual(tank.fit.features, [
+    { kind: 'door', face: 'front', u: .155, w: .9, h: 2.1, colour: '#aec3cf', style: 'round-arch',
+      archColour: '#aec3cf', plain: true, glazedPanel: { sill: .4, tint: .26 } },
+    { ...wire, path: [[603.5, -1116.5], [603.5, -1093.6]] },
+    { ...wire, path: [[603.5, -1093.6], [637.5, -1093.6]] },
+    { ...wire, path: [[637.5, -1093.6], [637.5, -1116.5]] },
+  ]);
+});
+
+test('street photo yards contribute only the seven Liv 230 rails to the north pass', () => {
+  const yards = photoYards();
+  assert.deepEqual(dec20NorthPhotoIds.filter(id => yards.has(id)), [STANDPIPE]);
+  assert.deepEqual(yards.get(STANDPIPE), liv230Rails);
+});
+
+test('the loaded city preserves every north fit and appends exactly the Liv 230 rails', () => {
   for (const id of dec20NorthPhotoIds) {
     const b = live.get(id);
     assert.ok(b, `${id} is in the loaded city`);
     assert.equal(b.style.source, 'seen', String(id));
     assert.deepEqual(b.fit.streetReference, fit(id).fit.streetReference, String(id));
-    assert.equal(b.fit.features.length, fit(id).fit.features.length, String(id));
+    const original = fit(id).fit.features;
+    const expected = id === STANDPIPE ? [...original, ...liv230Rails] : original;
+    assert.deepEqual(b.fit.features, expected, String(id));
     assert.equal(b.kind, fit(id).kind, String(id));
+    assert.equal(dec20NorthPass.fit(b, w.course), b, String(id));
   }
 });
 
-test('north photo details: garages, the villa row, the tank and the office strip', () => {
+test('north photo details: garages, the villa row and the office strip', () => {
   // Lakeview Village: four villas, each with its own garage gable and door.
   assert.equal(kinds(929684237, 'garage-door').length, 4);
   assert.ok(fit(929684237).fit.parts.length >= 6);
@@ -88,9 +127,6 @@ test('north photo details: garages, the villa row, the tank and the office strip
   // The duplex villa's two garage gables face the drive.
   assert.equal(kinds(106482103, 'garage-door').length, 4);
   assert.equal(kinds(106482103, 'porch').filter(p => p.roofOnly).length >= 2, true);
-  // The pale blue standpipe is ringed by chain-link fence runs.
-  assert.equal(fit(328123465).style.wallColour, '#aec3cf');
-  assert.ok(fit(328123465).fit.features.some(f => f.kind === 'board-fence' && f.finish === 'woven-wire'));
   // The North Washington office strip: gabled roof, entry gables and its walkway porches.
   assert.ok(fit(251).fit.parts.every(p => p.type === 'gable'));
   assert.ok(kinds(251, 'porch').filter(p => p.roofOnly).length >= 5);
