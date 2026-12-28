@@ -18,7 +18,7 @@ const ground = (x, z) => w.heightAt(x, z);
 const expected = new Map([
   [196821727, 'Elm Street'], [17212116, 'Waples Street'], [878723407, 'Herriford Street'],
   [947, 'John F Kennedy Avenue'], [672, 'Snow Street'], [788, 'Irving Avenue'],
-  [1071969586, 'Green Street'], [676049670, 'Green Street'],
+  [676049670, 'Green Street'],
   [87529062, 'Jackson Street'], [1041371776, 'Waples Street'], [653911667, 'Jameson Street'],
 ]);
 // Steeples are drawn as their own far-LOD spire and tower, splitting the
@@ -94,7 +94,6 @@ test('landmark details: steeples, porches, service doors and lots', () => {
   for (const id of [196821727, 878723407, 676049670]) assert.equal(kinds(id, 'porch').length, 1);
   assert.ok(kinds(1041371776, 'garage-door')[0].openDepth > 0);
   assert.equal(kinds(653911667, 'garage-door').length, 1);
-  assert.equal(kinds(1071969586, 'chimney').length, 1);
   assert.equal(kinds(676049670, 'wall-trim').length, 2);
   assert.equal(fit(17212116).driveway.material, 'asphalt');
   assert.equal(fit(653911667).driveway.material, 'gravel');
@@ -105,16 +104,20 @@ test('landmark details: steeples, porches, service doors and lots', () => {
   assert.equal(auto.industrialSite?.model, 'friendly-auto');
   assert.deepEqual(auto.fit.streetReference.views, [1762, 1763]);
   assert.ok(['FRIENDLY', 'AUTO CARE'].every(t => drawn.signs.some(s => s.text === t)));
+  // The LendNation block too: southtown-center.js draws the whole strip from 1761 (June 2026), both boards, the bolt shop's letters and the pole sign.
+  const strip = w.course.buildings.find(b => b.id === 1071969586), shops = buildBuilding(new GeoBuffer(), strip, { ground, lod: 'near' });
+  assert.equal(strip.industrialSite?.model, 'loan-strip');
+  assert.deepEqual(strip.fit.streetReference.views, [1761, 1759, 1760]);
+  assert.equal(shops.signs.filter(s => s.text === 'Nation').length, 4);
+  assert.equal(shops.signs.filter(s => s.text === 'FASTENAL').length, 3);
   // Photographed lettering, the square louvre under the church peak, and the police mansard band.
   assert.deepEqual(fit(196821727).fit.signText, ['CHURCH', 'OF', 'CHRIST']);
   assert.equal(kinds(196821727, 'gable-vent')[0].shape, 'rect');
-  assert.equal(fit(1071969586).fit.signText, 'LendNation');
-  assert.ok(fit(1071969586).fit.signAt.board);
   assert.ok(fit(87529062).fit.mansard.height > 1);
   assert.equal(kinds(87529062, 'cladding').length, 0);
   // Mount Zion's portico stands open on two posts in front of the door.
   assert.equal(fit(17212116).fit.parts.filter(p => p.open).length, 1);
-  for (const id of [196821727, 1071969586]) {
+  for (const id of [196821727]) {
     const built = buildBuilding(new GeoBuffer(), fit(id), { ground, lod: 'near' });
     assert.equal(built.signs.filter(s => s.text === [fit(id).fit.signText].flat().join(' ')).length, 1, String(id));
   }

@@ -11,11 +11,11 @@ import { courtRow, EAST_ROW, WEST_ROW } from './third-street-court.js';
 import { ELEVATOR, LEG, elevator, mill, pumpHouse, grainLeg, office, steelStore } from './milbank-mills.js';
 import { V_PLAN, TALL_PLAN, PRESS_PLAN, LOT_PLANS, vBillboard, century21, pressBillboard, powerBillboard, homesBillboard } from './washington-billboards.js';
 import { hospitalLink, technicalSchool, airfieldOffice, freeMethodist, youthHall, whiteShed } from './county-photo-fronts.js';
-import { SHOP_DETAILS, shopDetails, blueShed, washingtonStrip, BLACKWATER_HALL, blackwaterHall, YARD_BOXES, yardBox, STORAGE_SHED, storageShed } from './shop-photo-details.js';
+import { SHOP_DETAILS, shopDetails, blueShed, washingtonStrip, BLACKWATER_HALL, blackwaterHall, YARD_BOXES, yardBox, STORAGE_SHED, storageShed, TRAILERS, boxTrailer } from './shop-photo-details.js';
 import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
 import { PHOTO_HALLS, HALL_RETURNS } from './photo-halls.js';
 import { PHOTO_YARDS } from './photo-yards.js';
-import { SOUTHTOWN } from './southtown-center.js';
+import { SOUTHTOWN, BOOT_ANNEX, bootAnnex } from './southtown-center.js';
 import { PHOTO_SHOPS, LOCUST_SHED, locustShed } from './photo-shops.js';
 import { GRAIN_YARDS } from './grain-yards.js';
 import { LIV_243_DRIVE, LIV_243_HOUSE, porticoHouse } from './liv-243-house.js';
@@ -316,6 +316,11 @@ const ADDED = [
   ...YARD_BOXES.map((poly, i) => ({ id: -2112518 - i, poly, height: 2.6, ridge: 2.6, roof: 'flat', front: Math.PI / 2, by: 481137907, at: [276.7, 2364.4], reach: 25, model: 'shipping-box', build: () => yardBox(i),
     ref: { street: '1st Street', camera: [235.97, 2404.76], views: [6233] } })),
   // Closed carport in the storage yard on 2nd Street, with the yard's board (4536, 4531).
+  // Two box trailers with roll-up doors behind the tyre shop (2185).
+  ...TRAILERS.map((poly, i) => ({ id: -2112522 - i, poly, height: 3.95, ridge: 3.95, roof: 'flat', front: -Math.PI / 2, by: 386013159, at: [265, 1502.5], reach: 15, model: 'box-trailer', build: () => boxTrailer(i),
+    ref: { street: 'Locust Street', camera: [242.3, 1487.5], views: [2185], maxDistance: 45 } })),
+  // The boot shop's annex behind its hall (6612).
+  { id: -2112521, poly: BOOT_ANNEX, height: 2.75, ridge: 4.65, roof: 'gable', front: Math.PI / 2, by: 827499463, at: [160, 3237], reach: 15, model: 'boot-annex', build: bootAnnex, ref: { street: 'South Washington Street', camera: [204.83, 3230.2], views: [6612], maxDistance: 60 } },
   { id: -2112520, poly: STORAGE_SHED, height: 1.75, ridge: 2.45, roof: 'gable', front: Math.PI / 2, by: 986051914, at: [1057.2, 2267.3], reach: 12, model: 'closed-carport', build: storageShed,
     ref: { street: '2nd Street', camera: [1021.28, 2234.72], views: [4536, 4539, 4531] } },
   // A whole house on the way out of town, named by its only mapped neighbour.

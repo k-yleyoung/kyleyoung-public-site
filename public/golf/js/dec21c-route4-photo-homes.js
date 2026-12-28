@@ -73,9 +73,9 @@ picture(4999, 'South Washington Street', [205.36, 3273.58], [
       boards('front', .97, 1, -.1, 5, '#e4ddd2', 'stucco', { projection: .1 }), { ...man(.2, 'left', '#8f6b54', 1) }],
   }],
 ], [
-  // Solar canopy over the car lot: blue panels on grey posts, high along the north edge.
-  [988207874, { wall: 'metal', roofColour: '#50699a', roofMaterial: 'metal', trim: '#9b9fa3' }, { extra: { closed: true, coverThickness: .22, coverPostWidth: .2, coverPlane: { origin: [263.8, 3239], elevation: 229.55, gradient: [0, -.26] },
-    coverPosts: [3235, 3243.6].flatMap(z => [246, 253, 260, 267, 274, 281].map(x => [x, z])) } }],
+  // Solar canopy over the car lot: blue panels on near-black steel, high along the north edge, posts under both edges (6611, Jun 2026).
+  [988207874, { wall: 'metal', roofColour: '#50699a', roofMaterial: 'metal', trim: '#3c434c' }, { extra: { closed: true, coverThickness: .3, coverPostWidth: .34, coverPlane: { origin: [263.8, 3239], elevation: 229.65, gradient: [0, -.28] },
+    coverPosts: [3234.1, 3244.2].flatMap(z => [245.4, 252.7, 260, 267.4, 274.8, 282].map(x => [x, z])) } }],
 ]);
 picture(5000, 'South Washington Street', [205.36, 3273.58], [], [
   // Buffet: olive-tan steel sides under a grey hip roof, red trim.

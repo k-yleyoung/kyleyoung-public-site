@@ -344,7 +344,30 @@ function phoneShop(g, all) {
   }
 }
 
+// Brick warehouse, Locust and Calhoun (2185, 2181, 6223): the north hall is pale ribbed steel with red panels let in, the low brick wing beside it
+// has its windows boarded with ribbed sheets, and two stepped gables face Calhoun Street. Heights above the floor at 241.33.
+function warehouseBack(g, all) {
+  const W = frame([294.18, 1483.83], [294.48, 1539.12]), N = frame([328.11, 1483.64], [294.18, 1483.83]), S = frame([294.48, 1539.12], [328.41, 1538.93]), brick = '#7f5147', x = v => v - 294.48, z = v => v - 1483.83, pale = '#d8d3c3', rust = '#a04340', top = 6.8;
+  all.quad(W, -.03, -1.5, 18.78, top + 1.5, .05, pale, 'METAL').quad(N, 0, -1.5, N.L + .03, top + 1.5, .05, pale, 'METAL').quad(frame([294.3, 1502.62], [311, 1502.52]), 0, 4.6, 16.7, top - 4.6, 0, pale, 'METAL');
+  for (const [a, b, y0, y1] of [[1484.9, 1485.85, -.6, 6.6], [1487.6, 1488.55, -.6, 6.65], [1498.5, 1499.45, 6.15, 6.7]]) all.quad(W, z(a), y0, b - a, y1 - y0, .06, rust, 'METAL');
+  for (const [f, u, w] of [[W, -.05, 18.8], [N, 0, N.L]]) g.box(f, u, top, w, .12, .14, .3, '#e4e2da', 'METAL', { bottom: true });
+  for (const [a, b] of [[1503.6, 1505.5], [1506.3, 1508.2], [1509.6, 1511.3], [1512, 1513.9], [1515.6, 1517.3], [1518, 1519.8], [1521.7, 1523.6], [1524.3, 1526.1], [1527.8, 1529.6], [1530.3, 1532.2], [1534, 1535.7], [1536.4, 1538.3]]) {
+    all.quad(W, z(a), .75, b - a, 2.55, .04, '#b0ac94', 'METAL'); g.box(W, z(a) - .06, .64, b - a + .12, .11, .1, .1, '#8f7f72', 'CONCRETE', { bottom: true }).quad(W, z(a), 3.3, b - a, .05, .05, '#5e5149'); }
+  g.box(W, 18.8, 4.94, W.L - 19.3, .14, .42, .42, '#e1e4e4', 'METAL', { bottom: true }).quad(W, 18.8, 4.3, W.L - 18.8, .72, .02, '#5d3b34', 'BRICK').box(W, W.L - .55, -.8, .13, 5.6, .14, .13, '#e6e6e2', 'METAL', { top: false });
+  // Calhoun Street: [from x, to x, top] of the steps.
+  for (const [a, b, y] of [[294.48, 297, 5.05], [297, 298, 5.3], [298, 299.1, 5.62], [299.1, 300.5, 5.98], [300.5, 306.4, 6.38], [306.4, 307.5, 5.98], [307.5, 308.6, 5.62], [308.6, 309.8, 5.3], [309.8, 313.5, 5.02], [313.5, 315.2, 5.3], [315.2, 324, 7.1], [324, 326.4, 5.3], [326.4, 328.41, 4.98]]) {
+    all.quad(S, x(a), 4.2, b - a, y - 4.2, .06, brick, 'BRICK'); g.box(S, x(a), 4.2, b - a, y - 4.2, .06, .38, brick, 'BRICK', { back: true }).box(S, x(a) - .04, y, b - a + .08, .08, .1, .46, '#a8968c', 'CONCRETE', { bottom: true }); }
+  const boarded = (a, b, y0, y1, c = '#e6e2d8') => { all.quad(S, x(a), y0, b - a, y1 - y0, .04, c); g.box(S, x(a) - .06, y0 - .1, b - a + .12, .1, .1, .1, '#a08c80', 'CONCRETE', { bottom: true }); };
+  for (const [a, b] of [[297, 298.5], [299.7, 301.2]]) { boarded(a, b, .72, 2.97, '#91827a'); g.quad(S, x(a), 2.45, b - a, .52, .05, '#2b2727'); }
+  for (const [a, b] of [[306.9, 308.7], [309.4, 311]]) boarded(a, b, .78, 2.9); for (const [a, b] of [[318.1, 319.3], [320.5, 321.7]]) { boarded(a, b, 3.68, 5.5); boarded(a, b, .05, 2.03); }
+  all.quad(S, x(301.9), -1, 3.9, 4.2, .03, '#2d2826'); g.quad(S, x(302), -.6, 1.6, 2.8, .05, '#e9e7e1', 'DOOR').quad(S, x(304), -.6, 1.75, 3.75, .05, '#f0efeb', 'DOOR').quad(S, x(314.7), -.9, 1.35, 1.25, .04, '#e4e1da');
+  g.face([S.p(x(301), 4.75, .075), S.p(x(306.3), 4.75, .075), S.p(x(305.2), 5.65, .075), S.p(x(302.1), 5.65, .075)], '#95695d', 'BLENDED_BRICK', S.n).quad(S, x(317.9), 2.2, 4, 1.35, .05, '#97776b', 'BLENDED_BRICK');
+  for (const v of [302.6, 304.9]) g.box(S, x(v), 3.5, .28, .6, .32, .28, '#ece9e2', 'PLAIN', { bottom: true }).box(S, x(v) + .09, 4.1, .1, .8, .16, .1, '#3a3330', 'METAL');
+  { const u = x(325.6); g.quad(S, u, .42, 1.16, 2.5, .05, '#eceae5').quad(S, u + .13, .55, .9, 1.02, .065, [0, 0, .12], 'GLASS').quad(S, u + .13, 1.66, .9, .98, .065, [0, 0, .12], 'GLASS').box(S, u - .07, .34, 1.3, .09, .12, .12, '#dedbd3', 'CONCRETE', { bottom: true }); all.quad(S, u, .42, 1.16, 2.5, .03, '#3d4043'); }
+}
+
 export const SHOP_DETAILS = new Map([
+  [317086958, [warehouseBack, {}, fit => ({ streetDetails: fit.streetDetails.slice(0, 1), parts: fit.parts.map(p => p.w === 34 ? { ...p, eave: 6.72, ridge: 6.78 } : p.w === 17.2 ? { ...p, eave: 5.05, ridge: 5.95 } : p) })]],
   [954783660, [phoneShop, { wallColour: '#b4b3b1' }]],
   [147519094, [unitDoors([1080.32, 2235.57], [1080.48, 2260.27], [[.39, 3.95], [4.94, 8.5], [9.38, 12.94], [13.85, 17.41], [18.38, 21.94]], 3.65), ...STORAGE_LOOK]], [986051914, [gardenHall, ...STORAGE_LOOK]],
   [234574389, [unitDoors([1078.92, 2267.86], [1079.13, 2292.79], eight(24.9), 2.6), ...STORAGE_LOOK]], [659292343, [unitDoors([1079.33, 2306.24], [1079.3, 2330.93], eight(24.7), 2.7), ...STORAGE_LOOK]],
@@ -361,7 +384,8 @@ export const SHOP_DETAILS = new Map([
 export function shopDetails(b) {
   const row = SHOP_DETAILS.get(b?.id); if (!row || b.industrialSite || b.fit?.shopDetails) return b; // drawn once; pieces a building already has stay
   const g = group({ near: true }), all = group(); row[0](g, all); // `all`: walls that must also stand in the far picture
-  return { ...b, ...(row[3] && b.roofParts ? { roofParts: b.roofParts.map(p => ({ ...p, ...row[3] })) } : {}), style: { ...b.style, ...row[1] }, fit: { ...b.fit, ...row[2], shopDetails: true, streetDetails: [...(b.fit?.streetDetails ?? []), g.data(), ...(all.faces.length ? [all.data()] : [])] } };
+  const fit = { ...b.fit, ...(typeof row[2] === 'function' ? row[2](b.fit) : row[2]) };
+  return { ...b, ...(row[3] && b.roofParts ? { roofParts: b.roofParts.map(p => ({ ...p, ...row[3] })) } : {}), style: { ...b.style, ...row[1] }, fit: { ...fit, shopDetails: true, streetDetails: [...(fit.streetDetails ?? []), g.data(), ...(all.faces.length ? [all.data()] : [])] } };
 }
 
 /** The tall white steel shed with a blue roof behind Anderson Monuments, open at its east gable (1370, 1373). */
@@ -406,4 +430,17 @@ export function washingtonStrip() {
   for (const u of [37.6, 43.1]) near.quad(f, u, 2.02, 1.15, .22, .05, '#d8d2c2');
   for (const u of [21.5, 26.2]) near.box(f, u, 0, .1, 3.3, .1, .09, '#4c3a33', 'METAL', { top: false });
   return { floorAt: [114.6, 1970], step: 0, groups: [both, near, far].map(g => g.data()) };
+}
+
+/** The two box trailers behind the tyre shop, roll-up doors toward the street (2185; places from the aerial). `i`: 0 north, 1 south. */
+export const TRAILERS = [[[270.9, 1489.6], [286.1, 1489.4], [286.1, 1492], [270.9, 1492.2]], [[273.6, 1494], [287.6, 1493.6], [287.6, 1496.2], [273.6, 1496.6]]];
+export function boxTrailer(i) {
+  const both = group(), near = group({ near: true }), ring = TRAILERS[i], [a, b, c, d] = ring, y0 = 1.05, y1 = 3.95, side = i ? '#dfe1e2' : '#a9abb0';
+  both.walls([d, c, b, a], y0, y1, side, 'METAL').walls(ring, y0, y1, side, 'METAL').slab(ring, y1, '#e6e6e2', 'METALROOF').slab(ring, y0, '#4a4644', 'PLAIN', [0, -1, 0]);
+  const W = frame(a, d), n = frame(b, a), s = frame(d, c);
+  both.quad(W, .2, y0 + .02, W.L - .4, 2.45, .05, '#eceded', 'ROLL_UP'); if (i) for (const f of [n, s]) both.quad(f, 0, y0 + .35, f.L, .34, .02, '#c85a45').quad(f, 0, y0 + .18, f.L, .08, .02, '#c85a45');
+  for (const u of [0, W.L - .2]) near.box(W, u, y0 - .05, .2, y1 - y0 + .05, .1, .1, i ? '#8a4a32' : '#5a4338', 'METAL'); near.box(W, 0, y1 - (i ? .2 : .42), W.L, i ? .24 : .44, .12, .1, i ? '#e8e6e0' : '#8f857b', i ? 'METAL' : 'WOOD', { bottom: true }).box(W, 0, y0 - .22, W.L, .2, .1, .3, i ? '#8a4a32' : '#6b4a3c', 'METAL', { bottom: true });
+  for (const u of [1.2, 2.5]) for (const f of [n, s]) near.box(f, u, 0, .95, .95, -.05, .35, '#2a2b2d', 'PLAIN'); near.box(W, .5, 0, W.L - 1, .8, -.6, .8, '#b4afa6', 'CONCRETE').box(W, .3, 0, .2, 1, -.4, .2, '#6b4a3c', 'METAL').box(W, W.L - .5, 0, .2, 1, -.4, .2, '#6b4a3c', 'METAL');
+  if (i) { const D = frame([277.6, 1498.6], [277.6, 1500.6]); near.box(D, 0, .15, 2, 1.25, 0, 1.6, '#3d4144', 'METAL').box(D, -.06, 1.34, 2.12, .1, .06, 1.72, '#2c2f31', 'METAL'); }
+  return { floorAt: i ? [272.6, 1495.2] : [269.8, 1491], step: 0, groups: [both, near].map(g => g.data()) };
 }
