@@ -103,6 +103,18 @@ const UNPACK = ['UNPACK_ROW_LENGTH', 'UNPACK_IMAGE_HEIGHT', 'UNPACK_SKIP_PIXELS'
 const bytesOf = texture => (texture.image?.width * texture.image?.height * 4) || 0;
 const still = new THREE.Sphere(new THREE.Vector3(), 0), corner = new THREE.Vector2();
 
+function meshEntry(mesh, group, priority) {
+  const { index, attributes } = mesh.geometry;
+  const map = mesh.material.map;
+  return { mesh, group, priority, attributes: Object.values(attributes), sent: [], texture: map?.isCanvasTexture ? map : null, rest: index ? bytesIn(index) : 0 };
+}
+
+function unwatch(group) {
+  if (!group.onDispose) return;
+  for (const mesh of group.members) mesh.geometry.removeEventListener('dispose', group.onDispose);
+  group.onDispose = null;
+}
+
 /**
  * Hands finished meshes and textures to the graphics chip a portion per frame, whether or not the camera looks at them.
  * three.js uploads a mesh the first time it is in view: whole blocks at once at speed, and everything behind the player
@@ -118,7 +130,7 @@ export class UploadFeed {
     this.bytes = bytes; // per frame
     this.queue = [];
     this.primed = [];   // meshes whose empty draw is due in this frame
-    this.waiting = 0;   // attributes the carrier is taking up in this frame
+    this.carrying = new Map(); // attribute -> original upload hook, until uploaded or cancelled
     this.up = new WeakSet(); // attributes that are there: the wires of a street share those of its mesh
     this.pictures = new Map(); // textures painted here (addPicture)
     this.stalled = 0;   // frames in a row without a draw
@@ -131,6 +143,7 @@ export class UploadFeed {
   }
 
   get pending() { return this.queue.length + this.primed.length; }
+  get waiting() { return this.carrying.size; }
 
   /** Whether something with a priority under `limit` is still on its way. */
   waits(limit) { return this.queue.some(e => e.priority < limit) || this.primed.some(e => e.priority < limit); }
@@ -140,11 +153,14 @@ export class UploadFeed {
     const list = meshes.filter(Boolean);
     if (!this.renderer || !list.length) { done(); return; }
     const group = { left: list.length, done };
-    for (const mesh of list) {
-      const { index, attributes } = mesh.geometry;
-      const map = mesh.material.map;
-      this.push({ mesh, group, priority, attributes: Object.values(attributes), sent: [], texture: map?.isCanvasTexture ? map : null, rest: index ? bytesIn(index) : 0 });
+    if (list.length > 1) {
+      // The cell and its signs stay hidden together. A sibling can leave the queue long
+      // before the reveal, so keep the original order until the last empty draw retires.
+      group.members = list;
+      group.onDispose = () => { if (group.onDispose) this.drop(...list); };
+      for (const mesh of list) mesh.geometry.addEventListener('dispose', group.onDispose);
     }
+    for (const mesh of list) this.push(meshEntry(mesh, group, priority));
   }
 
   /** Take a loaded texture up in a frame of its own. */
@@ -229,29 +245,44 @@ export class UploadFeed {
     this.queue.splice(i, 0, entry);
   }
 
-  /** Give up on meshes or a texture that are no longer wanted. The caller disposes of them; `done` is not called. */
+  /** Dropping any member cancels its joint reveal, even if that member already drew. */
   drop(...items) {
-    for (const item of items) {
-      if (!item) continue;
-      for (const list of [this.queue, this.primed]) {
-        const i = list.findIndex(e => e.mesh === item || (!e.mesh && e.texture === item));
-        if (i < 0) continue;
-        const [entry] = list.splice(i, 1);
+    if (!items.some(Boolean)) return;
+    const dropped = item => items.includes(item);
+    for (const list of [this.queue, this.primed]) {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const entry = list[i], item = entry.mesh || entry.texture;
+        if (!item || (!dropped(item) && !entry.group.members?.some(dropped))) continue;
+        list.splice(i, 1);
+        unwatch(entry.group);
         entry.restore?.();
         if (!entry.drawn) this.free(entry.sent);
       }
     }
   }
 
+  forget(attribute) {
+    this.up.delete(attribute);
+    if (!this.carrying.has(attribute)) return;
+    attribute.onUpload(this.carrying.get(attribute));
+    this.carrying.delete(attribute);
+  }
+
+  clearCarrier() {
+    for (const attribute of this.carrying.keys()) this.forget(attribute);
+    this.mesh.geometry.attributes = {};
+  }
+
   // Attributes that are up but whose own mesh was never drawn: three.js frees them with the carrier's geometry.
   free(attributes) {
     if (!attributes.length) return;
-    for (const attribute of attributes) this.up.delete(attribute);
+    for (const attribute of attributes) this.forget(attribute);
     const { geometry } = this.mesh;
+    // A primed mesh can be dropped while the carrier already holds the next block.
+    const current = geometry.attributes;
     geometry.attributes = { ...attributes };
     geometry.dispose();
-    geometry.attributes = {};
-    this.waiting = 0;
+    geometry.attributes = this.waiting ? current : {};
   }
 
   /** Once per frame, before the scene is drawn. `rush` for an arrival: the whole view is new, so sooner beats smoother. */
@@ -265,7 +296,7 @@ export class UploadFeed {
     this.mesh.geometry.attributes = {};
     for (let i = this.primed.length - 1; i >= 0; i--) {
       const entry = this.primed[i];
-      if (!entry.drawn) continue;
+      if (!entry?.drawn) continue; // a preceding callback may have dropped a whole group
       this.primed.splice(i, 1);
       this.complete(entry);
     }
@@ -309,15 +340,19 @@ export class UploadFeed {
   }
 
   carry(attribute) {
+    if (this.carrying.has(attribute)) return;
     const { geometry } = this.mesh;
-    geometry.attributes['up' + this.waiting++] = attribute;
+    geometry.attributes['up' + this.waiting] = attribute;
     this.up.add(attribute);
     const { onUploadCallback } = attribute;
-    attribute.onUpload(() => {
-      this.waiting = Math.max(0, this.waiting - 1);
+    this.carrying.set(attribute, onUploadCallback);
+    const uploaded = () => {
+      if (attribute.onUploadCallback !== uploaded) return; // a cancelled or earlier attempt
+      this.carrying.delete(attribute);
       attribute.onUpload(onUploadCallback);
       onUploadCallback.call(attribute);
-    });
+    };
+    attribute.onUpload(uploaded);
   }
 
   // One draw of nothing: takes up the index and whatever is left, and sets up the material and vertex layout.
@@ -325,11 +360,13 @@ export class UploadFeed {
     const { mesh } = entry;
     const { onBeforeRender, onAfterRender, frustumCulled, castShadow, visible } = mesh;
     entry.restore = () => {
+      entry.restore = null;
       Object.assign(mesh, { onBeforeRender, onAfterRender, frustumCulled, castShadow, visible });
       mesh.geometry.setDrawRange(0, Infinity);
     };
-    mesh.onBeforeRender = () => { mesh.geometry.setDrawRange(0, 0); };
+    mesh.onBeforeRender = () => { if (entry.restore) mesh.geometry.setDrawRange(0, 0); };
     mesh.onAfterRender = () => {
+      if (!entry.restore) return; // a delayed callback must not mark a new context's buffers resident
       entry.drawn = true;
       for (const attribute of Object.values(mesh.geometry.attributes)) this.up.add(attribute);
     };
@@ -341,21 +378,37 @@ export class UploadFeed {
 
   complete(entry) {
     entry.restore?.();
-    if (--entry.group.left === 0) entry.group.done();
+    if (--entry.group.left === 0) {
+      unwatch(entry.group);
+      entry.group.done();
+    }
   }
 
   /** The graphics chip has forgotten everything: what was part way up starts again. */
   lost() {
+    this.clearCarrier();
     this.up = new WeakSet();
-    this.waiting = this.stalled = 0;
-    this.mesh.geometry.attributes = {};
-    this.queue = this.queue.filter(entry => !entry.picture);
-    for (const [texture, { pieces, priority }] of this.pictures) this.addPicture(texture, pieces, priority);
-    for (const entry of this.queue) {
-      if (entry.mesh) entry.attributes = Object.values(entry.mesh.geometry.attributes);
-      if (entry.mesh) entry.portions = null; // a half-sent sheet starts again
-      entry.sent = [];
+    this.stalled = 0;
+    // Empty draws, including those already retired from an unfinished group, belong
+    // to the old context. Rebuild each joint reveal once, in its original order.
+    const pending = this.primed.concat(this.queue);
+    const rebuilt = new Set();
+    this.primed.length = this.queue.length = 0;
+    for (const entry of pending) {
+      if (entry.picture) continue; // repainted below, including already finished pictures
+      entry.restore?.();
+      const { mesh, group, priority } = entry;
+      if (!group.members) {
+        this.queue.push(mesh ? meshEntry(mesh, group, priority) : entry);
+      } else if (!rebuilt.has(group)) {
+        rebuilt.add(group);
+        group.left = group.members.length;
+        for (const member of group.members) this.queue.push(meshEntry(member, group, priority));
+      }
     }
+    // No partial block needs to stay pinned in front of nearer arrivals now. Keep ties in order.
+    this.queue.sort((a, b) => a.priority - b.priority);
+    for (const [texture, { pieces, priority }] of this.pictures) this.addPicture(texture, pieces, priority);
   }
 
   /**
@@ -364,8 +417,8 @@ export class UploadFeed {
    * stay in line instead, a share for each of the frames to come (city.js draws some behind the loading screen).
    */
   flush(pictures = true) {
-    this.waiting = this.stalled = 0;
-    this.mesh.geometry.attributes = {};
+    this.clearCarrier();
+    this.stalled = 0;
     const entries = [...this.primed.splice(0), ...this.queue.splice(0)];
     for (const entry of entries) {
       if (!pictures && (entry.portions || entry.texture)) { this.queue.push(entry); continue; }
@@ -377,6 +430,11 @@ export class UploadFeed {
   }
 
   dispose() {
-    for (const entry of [...this.queue.splice(0), ...this.primed.splice(0)]) if (!entry.drawn) this.free(entry.sent);
+    this.clearCarrier();
+    for (const entry of [...this.queue.splice(0), ...this.primed.splice(0)]) {
+      unwatch(entry.group);
+      entry.restore?.();
+      if (!entry.drawn) this.free(entry.sent);
+    }
   }
 }
