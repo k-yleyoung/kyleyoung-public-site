@@ -42,7 +42,17 @@ const nearestWalk = (b, x, z) => ownOf(b, 'walk').map(spec => ({ spec, ...onPath
 export function withoutLawn(b) {
   lists ??= [LAWN, TO_SIDEWALK].map(rowsOf);
   for (const [x, z] of lists[0].get(b.id) ?? []) { const old = nearestWalk(b, x, z); if (old) b = withPiece(b, 'walk', old.spec, null); }
-  for (const [x, z] of lists[1].get(b.id) ?? []) {
+  return trimWalks(b, lists[1].get(b.id));
+}
+
+// A traced approach can move the connection to the sidewalk. Photos 3061 and 3063
+// show the verge on West Third after the walk bends over to the front steps.
+const JOINED_TO_SIDEWALK = rowsOf([[3063, 166970353, 617.9, 2140.7]]);
+export const trimJoinedWalks = b => trimWalks(b, JOINED_TO_SIDEWALK.get(b.id));
+
+function trimWalks(b, crossings) {
+  if (!crossings) return b;
+  for (const [x, z] of crossings) {
     const old = nearestWalk(b, x, z);
     if (!old) continue;
     const { path, width, widths = path.map(() => width) } = old.spec, { i, t, p } = old, w = widths[i - 1] + (widths[i] - widths[i - 1]) * t;
