@@ -332,6 +332,33 @@ function pieceIndex(pieces, cell = 24) {
 const MARK = { NONE: 0, LINE: 1, EDGED: 2, HOLD: 3, WHITE: 4, STAIN: 5, REPAIR: 6, CRACK: 7, SEAL: 8 };
 const NO_MARK = [0, 0, 0, 0];
 
+/** Visit clipped cells in mesh order. Return the number of candidate cells clipped. */
+export function visitPavingCells(poly, visit) {
+  const [x0, z0, x1, z1] = bbox(poly);
+  const firstX = Math.floor(x0 / CELL), firstZ = Math.floor(z0 / CELL), endZ = Math.ceil(z1 / CELL);
+  // A mark within a single column or row cannot benefit from tighter bounds.
+  const trimRows = (firstX + 1) * CELL < x1 && firstZ + 1 < endZ;
+  let candidates = 0;
+  for (let gx = firstX; gx * CELL < x1; gx++) {
+    const column = clip(clip(poly, 1, 0, (gx + 1) * CELL), -1, 0, -gx * CELL);
+    if (column.length < 3) continue;
+    let from = firstZ, to = endZ;
+    if (trimRows) {
+      // The diagonal runway spans only a few rows here. Both clip planes include
+      // equality, so retain even rows touching this column at a grid line.
+      const [, low, , high] = bbox(column);
+      from = Math.max(firstZ, Math.ceil(low / CELL) - 1);
+      to = Math.min(endZ, Math.floor(high / CELL) + 1);
+    }
+    for (let gz = from; gz < to; gz++) {
+      candidates++;
+      const cell = clip(clip(column, 0, 1, (gz + 1) * CELL), 0, -1, -gz * CELL);
+      if (cell.length >= 3) visit(gx, gz, cell);
+    }
+  }
+  return candidates;
+}
+
 /** World polygons in; local positions, surface (kind, along, across, half width) and mark (kind, u, v, half size) out. */
 class Drape {
   constructor(heightAt) {
@@ -368,27 +395,21 @@ class Drape {
    * the same lines, so nothing gaps where pieces meet and paint never sinks into its slab.
    */
   convex(poly, kind, markAt = null) {
-    const [x0, z0, x1, z1] = bbox(poly), lift = markAt ? MARK_LIFT : 0;
-    for (let gx = Math.floor(x0 / CELL); gx * CELL < x1; gx++) {
-      const column = clip(clip(poly, 1, 0, (gx + 1) * CELL), -1, 0, -gx * CELL);
-      if (column.length < 3) continue;
-      for (let gz = Math.floor(z0 / CELL); gz * CELL < z1; gz++) {
-        const cell = clip(clip(column, 0, 1, (gz + 1) * CELL), 0, -1, -gz * CELL);
-        if (cell.length < 3) continue;
-        const a = this.node(gx, gz), b = this.node(gx + 1, gz), c = this.node(gx, gz + 1), d = this.node(gx + 1, gz + 1);
-        const cut = (gx - gz) * CELL;
-        for (const side of [1, -1]) {
-          const p = clip(cell, side * Math.SQRT1_2, -side * Math.SQRT1_2, side * cut * Math.SQRT1_2);
-          if (p.length < 3) continue;
-          const v = p.map(([x, z]) => {
-            const surf = surfaceAt(kind, x, z), u = x / CELL - gx, w = z / CELL - gz;
-            const y = side > 0 ? a + (d - c) * u + (c - a) * w : a + (b - a) * u + (d - b) * w;
-            return [x - ORIGIN[0], y + lift, z - ORIGIN[1], kind, surf[0], surf[1], surf[2], ...(markAt ? markAt(x, z) : NO_MARK)];
-          });
-          for (let i = 1; i + 1 < v.length; i++) this.tri(v[0], v[i], v[i + 1]);
-        }
+    const lift = markAt ? MARK_LIFT : 0;
+    visitPavingCells(poly, (gx, gz, cell) => {
+      const a = this.node(gx, gz), b = this.node(gx + 1, gz), c = this.node(gx, gz + 1), d = this.node(gx + 1, gz + 1);
+      const cut = (gx - gz) * CELL;
+      for (const side of [1, -1]) {
+        const p = clip(cell, side * Math.SQRT1_2, -side * Math.SQRT1_2, side * cut * Math.SQRT1_2);
+        if (p.length < 3) continue;
+        const v = p.map(([x, z]) => {
+          const surf = surfaceAt(kind, x, z), u = x / CELL - gx, w = z / CELL - gz;
+          const y = side > 0 ? a + (d - c) * u + (c - a) * w : a + (b - a) * u + (d - b) * w;
+          return [x - ORIGIN[0], y + lift, z - ORIGIN[1], kind, surf[0], surf[1], surf[2], ...(markAt ? markAt(x, z) : NO_MARK)];
+        });
+        for (let i = 1; i + 1 < v.length; i++) this.tri(v[0], v[i], v[i + 1]);
       }
-    }
+    });
   }
   tri(a, b, c) {
     const cross = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
