@@ -34,12 +34,26 @@ function hash(id) {
  * house's place among the town's houses.
  */
 export const HOME_ID=750000, HOME_END=800000, HOME_SLOTS=8;
+// Leave the two former houses' places empty in each parking list. Drives and kerbs
+// have different eligibility rules, so adjust each list's own sorted index.
+export function homeParkingIndex(course) {
+  const yard=333828448, barn=2445131618;
+  const vacant=course.vacatedLots?.some(lot=>lot.id===yard);
+  const shed=course.buildings?.some(b=>b.id===barn && b.kind==='shed');
+  return (id,i)=>i+(vacant && id>yard ? 1 : 0)+(shed && id>barn ? 1 : 0);
+}
 const homeLists=new WeakMap();
 function homeList(course) {
   let list=homeLists.get(course);
   if(!list) {
-    const ids=(course.buildings??[]).filter(b=>b.kind==='house' && Number.isInteger(b.id) && b.id>=0).map(b=>b.id).sort((a,b)=>a-b);
-    homeLists.set(course,list={ids,at:new Map(ids.map((id,i)=>[id,i]))});
+    const ids=[], at=new Map(), index=homeParkingIndex(course);
+    const houses=(course.buildings??[]).filter(b=>b.kind==='house' && Number.isInteger(b.id) && b.id>=0);
+    houses.sort((a,b)=>a.id-b.id).forEach(({id},i)=>{
+      const slot=index(id,i);
+      ids[slot]=id;
+      at.set(id,slot);
+    });
+    homeLists.set(course,list={ids,at});
   }
   return list;
 }

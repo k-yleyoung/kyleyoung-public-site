@@ -22,8 +22,9 @@ import { DEALER_PLACE, bikeId, modelOf, ownedBike, parkedBikes, wireKind } from 
 import { parkedLock } from '../../public/golf/js/car-theft-rules.js';
 import { Roam } from '../../public/golf/js/roam.js';
 import { HomeLife } from '../../public/golf/js/home-life.js';
-import { HOME_ID, buckets, carHouse } from '../../public/golf/js/driveway-parking.js';
+import { HOME_ID, HOME_SLOTS, buckets, carHouse } from '../../public/golf/js/driveway-parking.js';
 import {
+  homeKerbParking,
   ParkedFleet, sidewalkStrip, PLAIN, WAKE, WAKE_NOW, WAKE_BATCH, SLEEP, DRAW, LOT_ID, MARKED_ID, EDGE_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
   bodyDistance, bodiesOverlap, lotParking, lotDestinations, LOT_SHARE, LOT_SHARES, SHOP_WALKS, SALES_ID, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
 } from '../../public/golf/js/parked-streets.js';
@@ -57,6 +58,26 @@ const isHome = (v) => carHouse(course, idNumber(v)) !== null; // on a drive, an 
 const isLot = (v) => idNumber(v) >= SALES_ID && idNumber(v) < HOME_ID || idNumber(v) >= EDGE_ID && idNumber(v) < 1000000;
 const isKerb = (v) => idNumber(v) >= KERB_ID && idNumber(v) < HOME_KERB_ID;
 const isHomeKerb = (v) => idNumber(v) >= HOME_KERB_ID && idNumber(v) < SALES_ID;
+
+test('the gravel yard and barn leave their old driveway and kerb numbers free', () => {
+  const yard = course.vacatedLots.find(b => b.id === 333828448);
+  const barn = course.buildings.find(b => b.id === 2445131618);
+  assert.ok(yard && !course.buildings.some(b => b.id === yard.id));
+  assert.equal(barn.kind, 'shed');
+  // One driveway-only record and one house by the photographed Burnam Road spot.
+  const middle = { id: 500000000, kind: 'house' };
+  const last = { id: 2500000000, kind: 'house', style: { garage: { type: 'none' } },
+    poly: [[540, 805], [546, 805], [546, 811], [540, 811]] };
+  const town = { outerEastAtlas: true, vacatedLots: [yard], buildings: [last, barn, middle],
+    roads: [{ kind: 'residential', width: 8, pts: [[483, 798.7], [603, 798.7]] }] };
+  assert.equal(carHouse(town, HOME_ID + 1), null);
+  assert.equal(carHouse(town, HOME_ID + HOME_SLOTS + 1), middle.id);
+  assert.equal(carHouse(town, HOME_ID + 2 * HOME_SLOTS), null);
+  assert.equal(carHouse(town, HOME_ID + 3 * HOME_SLOTS), last.id);
+  const street = { course: town, heightAt: () => 0,
+    streetSurfaceAt: (x, z) => Math.abs(z - 798.7) <= 4 ? SURFACE.ROAD : SURFACE.ROUGH };
+  assert.deepEqual(homeKerbParking(street, { blocked: () => false }).map(idNumber), [HOME_KERB_ID + 2]);
+});
 
 // Body outline, 0.1 m out: corners and mid-sides.
 function outline(v, out = 0.1) {

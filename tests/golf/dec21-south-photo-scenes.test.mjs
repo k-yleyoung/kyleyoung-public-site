@@ -184,6 +184,12 @@ test('paved lots and yards join the street mesh once, clear of roads, walls and 
   const seg = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz || 1; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz); };
   const rows = w.course.features.surveyedPavement.filter(r => r.source === 'dec21-south-photo-scenes');
   assert.equal(rows.length, DEC21_SOUTH_LOTS.length);
+  const hospital = rows.find(r => r.site === 591237501);
+  const wall = Math.max(...live.get(823002618).poly.map(p => p[1]));
+  for (const x of [528.5, 538.15, 547.8]) {
+    assert.ok(onLot(x, wall + .01, hospital), 'gap at ' + x);
+    assert.ok(!onLot(x, wall - .01, hospital), 'paving under shed at ' + x);
+  }
   for (const r of rows) {
     assert.ok(dec21SouthIds.includes(r.site) || DEC21_SOUTH_ADDED.includes(r.site), String(r.site));
     assert.ok(['concrete', 'gravel'].includes(r.material) && r.driveable === true, String(r.site));

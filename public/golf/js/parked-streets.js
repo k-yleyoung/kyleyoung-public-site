@@ -21,7 +21,7 @@
 import { DEALER_ROWS } from './dealer-rows.js';
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
-import { bodiesOverlap, bodyFree, buckets, carHouse, drivewayParking, openAlong, SERVICE_LANES, streetClearance } from './driveway-parking.js';
+import { bodiesOverlap, bodyFree, buckets, carHouse, drivewayParking, homeParkingIndex, openAlong, SERVICE_LANES, streetClearance } from './driveway-parking.js';
 export { bodiesOverlap, streetClearance };
 import { EMS, cumulative, pointAt, project } from './ems-core.js';
 import { newVehicle, vehicleSpec, vehicleStep, VEHICLES } from './vehicle.js';
@@ -618,8 +618,9 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
     for (let d = -24; d <= 24; d += 3) { const p = spot(d); if (env.blocked(p[0], p[1], 2.4)) return false; }
     return true;
   };
+  const parkingIndex = homeParkingIndex(course);
   houses.forEach((b, index) => {
-    const id = HOME_KERB_ID + index, seed = hash(id);
+    const id = HOME_KERB_ID + parkingIndex(b.id, index), seed = hash(id);
     const spot = seen.get(index);
     if (!spot && (seed & 1023) >= HOME_KERB_SHARE * 1024) return;
     const [hx, hz] = spot ?? middles[index], hit = nearest(hx, hz, 40);
