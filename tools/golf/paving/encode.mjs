@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { W } from './base.mjs';
 import { DROP, LAWN } from './hand.mjs';
 import { fewer } from './trim.mjs';
+import { PHOTO_FRONTS } from './photo-fronts.mjs';
 import { addWalks } from './walks.mjs';
 import { runThrough } from './through.mjs';
 const WT = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '');
@@ -33,9 +34,19 @@ for (const r of D.lanes) rows.push(`k${L[r.mat]}${r.shade}${encodeLine(r.inner)}
 D.sidewalks = D.sidewalks.map(r => (r.path ? r : { path: r })); console.log('sidewalks run through', JSON.stringify(runThrough(D.sidewalks, M)));
 for (const r of D.sidewalks) { const p = r.path ?? r; if (p.slice(1).reduce((l, q, i) => l + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0) < 1) throw Error(`sidewalk without length at ${p[0]}`); }
 for (const r of D.sidewalks) rows.push(`sc1${encodeLine(r.path ?? r)}${r.width ? ' ' + w10([r.width]) : ''}`);
+let beside = 0;
 for (const k of ['drives', 'walks']) D[k] = D[k].filter(r => !r.path.some(([x, z]) => DROP.some(([a, b]) => Math.hypot(x - a, z - b) < 1.5)));
 const off = ([x, z], p) => Math.min(...p.slice(1).map((b, i) => { const a = p[i], u = b[0] - a[0], v = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * u + (z - a[1]) * v) / (u * u + v * v || 1))); return Math.hypot(x - a[0] - u * t, z - a[1] - v * t); }));
 D.walks = D.walks.filter(r => !LAWN.walks.some(p => off(p, r.path) < .7));
+// photo-fronts.mjs: read off the street photos. The number of the house stays off a piece beside its own older one: they are joined in the game.
+for (const [use, , id, width, ...path] of PHOTO_FRONTS) {
+  const k = `${use}s`, near = use === 'walk' ? 2.2 : 3.2, b = M.buildings.find(b => +b.id === id); if (!b) throw Error(`no house ${id}`);
+  const n = D[k].length; D[k] = D[k].filter(r => r.photo || !((r.id === id && !b[k] && r.likely) || off(r.path[r.path.length >> 1], path) < near && off(path[1], r.path) < near * 2 || r.path.every(p => off(p, path) < 1.2))); beside += n - D[k].length;
+  // Seen from the sidewalk on: a drive goes on to the street's edge.
+  if (use === 'drive' && toStreet(path[0]) > .05) { const [p, q] = path, l = Math.hypot(p[0] - q[0], p[1] - q[1]); for (let e = .1; e <= 9; e += .1) { const at = [p[0] + (p[0] - q[0]) / l * (e + .05), p[1] + (p[1] - q[1]) / l * (e + .05)]; if (toStreet(at) <= 0) { path[0] = at; break; } } }
+  D[k].push({ path, widths: path.map(() => width), mat: 'concrete', shade: 1, photo: true, ...(b[k] || D[k].some(r => r.id === id) ? {} : { id }) });
+}
+console.log('from the photos', PHOTO_FRONTS.length, 'in place of', beside, 'traced ones');
 for (const r of D.drives) rows.push(`${r.likely ? 'D' : 'd'}${L[r.mat]}${r.shade}${encodeLine(r.path)} ${w10(r.widths)}${r.id >= 0 ? ' ' + encodeInts([r.id]) : ''}`);
 for (const r of D.walks) rows.push(`${r.likely ? 'W' : 'w'}c1${encodeLine(r.path)} ${w10(r.widths)}${r.id >= 0 ? ' ' + encodeInts([r.id]) : ''}`);
 // a crown the laser measured is a tree, not a roof edge

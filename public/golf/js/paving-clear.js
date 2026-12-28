@@ -14,6 +14,7 @@ const TRUNK_ROOM = .6, POST_ROOM = .17; // half the side of the square left open
 const STRIP_ROOM = .45; // from a trunk or post to the edge of a drive or front walk
 const LEAST = { drive: 2.3, walk: .8 }; // narrower than this is no drive, or no walk
 const ASIDE = [.2, -.2, .4, -.4, .6, -.6, .8, -.8, 1, -1, 1.2, -1.2, 1.4, -1.4, 1.6, -1.6]; // a drive with a trunk, post or wall in its way moves this far
+const WALK_ASIDE = .8; // a front walk that was seen, only this far
 const VERGE = 4; // a drive's mouth is carried this far to its road
 const UNDER = .12; // a lot may reach this far under a road's edge before it is cut along it
 const JOINED = 1.2; // and is joined to it when no further than this from its edge
@@ -239,8 +240,8 @@ function clearStrip(strip, world, joined) {
   const found = clearAt(strip, strip.spec.path, world, joined);
   // A drive ends at its house, but not at a garden wall that reaches into it: it passes beside that.
   const least = long(strip.spec.path) - 1.5, short = found && strip.walls.some(wall => wall.yard) && long(found.path) < least;
-  if ((found && !short) || strip.use !== 'drive' || strip.spec.likely) return found;
-  for (const by of ASIDE) { const moved = clearAt(strip, beside(strip.spec.path, by), world, joined); if (moved && (!short || long(moved.path) >= least)) return moved; }
+  if ((found && !short) || strip.spec.likely) return found;
+  for (const by of ASIDE) if (strip.use === 'drive' || Math.abs(by) <= WALK_ASIDE) { const moved = clearAt(strip, beside(strip.spec.path, by), world, joined); if (moved && (!short || long(moved.path) >= least)) return moved; }
   return found;
 }
 

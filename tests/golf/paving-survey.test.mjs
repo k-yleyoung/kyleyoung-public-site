@@ -10,7 +10,10 @@ import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { planStreets } from '../../public/golf/js/streetkit.js';
 import { buildDrivewaySurface } from '../../public/golf/js/driveways.js';
-import { pavementStations } from '../../public/golf/js/pavement.js';
+import { buildingPavements, pavementStations } from '../../public/golf/js/pavement.js';
+import { DRIVE_TRACKS } from '../../public/golf/js/drive-tracks.js';
+import { LAWN, TO_SIDEWALK } from '../../public/golf/js/paving-lawn.js';
+import { PHOTO_FRONTS } from '../../tools/golf/paving/photo-fronts.mjs';
 import { GeoBuffer } from '../../public/golf/js/houses.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -247,4 +250,41 @@ test('no mailbox stands in a drive or in front of its mouth', async () => {
     }
   }
   assert.deepEqual(blocked, []);
+});
+
+test('drives photographed as two wheel tracks have lawn between the tracks, and a slab at the street', async () => {
+  const w = await world(), edge = streetEdge(w.course.roads), parts = [];
+  for (const b of w.course.buildings) for (const [use, spec] of buildingPavements(b)) if (use === 'driveway') parts.push(spec);
+  for (const { path, widths, driveable } of w.course.features.surveyedPavement) if (driveable && path) parts.push({ path, widths });
+  for (const [photo, x, z, gap = .75] of DRIVE_TRACKS) {
+    const at = `photo ${photo} at ${x},${z}`;
+    const tracks = parts.filter(({ path: [[a, b]] }) => Math.abs(Math.hypot(a - x, b - z) - gap) < .35);
+    assert.equal(tracks.length, 2, at);
+    // Two metres on, in the middle and on either track; the drive leads away from the street.
+    const ahead = tracks.map(({ path: [[a, b], [c, d]] }) => { const l = Math.hypot(c - a, d - b), t = Math.min(1, 2 / l); return [a + (c - a) * t, b + (d - b) * t]; });
+    const middle = [0, 1].map(k => (ahead[0][k] + ahead[1][k]) / 2);
+    for (const p of ahead) assert.equal(w.streetSurfaceAt(...p), SURFACE.PATH, `${at}: a track`);
+    assert.equal(w.streetSurfaceAt(...middle), SURFACE.ROUGH, `${at}: the lawn between`);
+    assert.ok(edge([x, z]) < edge(middle) + .2, `${at}: from the street`);
+  }
+});
+
+test('front walks and drives read off the street photos are there to walk and drive on', async () => {
+  const w = await world(), missing = [];
+  for (const [use, photo, , width, [ax, az], [bx, bz]] of PHOTO_FRONTS) {
+    // A third of the way in: past the sidewalk, before the walk turns to the door. A track of a drive counts as the drive.
+    const l = Math.hypot(bx - ax, bz - az), x = ax + (bx - ax) / 3, z = az + (bz - az) / 3, nx = -(bz - az) / l, nz = (bx - ax) / l;
+    if (![0, -.4, .4, -.75, .75].some(d => w.streetSurfaceAt(x + nx * d, z + nz * d) === SURFACE.PATH)) missing.push(`${use} ${photo} ${x.toFixed(1)},${z.toFixed(1)}`);
+    assert.ok(width >= .9 && width <= 6 && l > 1 && l < 30, `${use} ${photo}`);
+  }
+  assert.ok(missing.length <= PHOTO_FRONTS.length * .03, missing.join('; ')); // a post or a trunk may leave no room
+});
+
+test('where a photo shows lawn under a front walk there is lawn, and walks that end at the sidewalk reach it', async () => {
+  const w = await world(), byId = new Map(w.course.buildings.map(b => [b.id, b])), laid = [], open = [];
+  // Some other paving may cross the point: a drive, a lot, or the walk's true line read off the photo.
+  for (const [photo, id, x, z] of LAWN) { assert.ok(byId.has(id), `house ${id}`); if (w.streetSurfaceAt(x, z) === SURFACE.PATH) laid.push(`${photo} ${x},${z}`); }
+  for (const [photo, id, x, z] of TO_SIDEWALK) { assert.ok(byId.has(id), `house ${id}`); if (w.streetSurfaceAt(x, z) !== SURFACE.PATH) open.push(`${photo} ${x},${z}`); }
+  assert.ok(laid.length <= LAWN.length * .1, `${laid.length} still paved: ${laid.join('; ')}`);
+  assert.ok(open.length <= TO_SIDEWALK.length * .1, `${open.length} without a walk: ${open.join('; ')}`);
 });
