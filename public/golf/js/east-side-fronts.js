@@ -57,6 +57,7 @@ survey('Chicago Avenue', [1424.93, 1682.51], [
     driveway: pavement([[1421, 1690.8], [1406, 1691.05], [1397, 1691.3]], 3.01, 'gravel'),
     entryWalk: pavement([[1413.1, 1682.45], [1408.9, 1682.55]]),
   }],
+  // View 2905 and the LAWN survey in paving-lawn.js show grass from the porch to Chicago Avenue.
   [799352141, [2905, 2895, 2904], {
     style: { ...metal('#ece9db', '#758573'), roofColour: '#c9ccc6' },
     fit: { ...base(.28), parts: sections(-1.5402, 238.1, [1406.27, 1668.25, 6.9, 8.49, 2.87, 4.15, 'gable', 'd']) },
@@ -65,7 +66,6 @@ survey('Chicago Avenue', [1424.93, 1682.51], [
       sash(.18, .92, wine), door(.416, white, .6), lamp(.485), picture(.726, 2.18),
       drain(.01), ...side('left', .27, .67), ...side('right', .21), ...side('back', .25, .74)],
     planting: [bush(.14, 1.15, .45, '#455d2a', 2.51)],
-    entryWalk: pavement([[1417.9, 1669.05], [1411.6, 1669.05]]),
   }],
 ]);
 
