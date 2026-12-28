@@ -639,6 +639,7 @@ export const CITY_MODULES = [
   './transmission-poles.js',
   './youth-library-landmark.js',
   './simpson-park.js',
+  './surveyed-stops.js',
   './paving-mesh.js',
   './vehicle-impact.js',
   './airport-buildings-geo.js',
