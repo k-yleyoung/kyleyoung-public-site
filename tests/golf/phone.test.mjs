@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  APPS, CONTACTS, DRIVING_LIMIT, PHONE_KEY, SITES, batteryStep, carQuote, classOf, gameClock, gridMove, ledgerEntry, money,
+  APPS, CONTACTS, DRIVING_LIMIT, PAD_HOLD, PHONE_KEY, SITES, batteryStep, carQuote, classOf, gameClock, gridMove, ledgerEntry, money,
   phoneAllowed, phoneIntent, pushMessage, signalBars, specSheet, taxiFare, threads, unreadCount,
 } from '../../public/golf/js/phone-core.js';
 import { PhoneHomes, polyArea, succeeded } from '../../public/golf/js/phone-homes.js';
+import { PhoneSystem } from '../../public/golf/js/phone-system.js';
+import { PadEdges } from '../../public/golf/js/gamepad.js';
+import { driveControl, intentFrom } from '../../public/golf/js/roam-core.js';
 import { LocalWallet } from '../../public/golf/js/roam-economy.js';
 import { DEALER_CATALOG } from '../../public/golf/js/town-progress.js';
 import { VEHICLES } from '../../public/golf/js/vehicle.js';
@@ -73,6 +76,122 @@ test('with the phone out you can walk and look but not run, fight, use, jump or 
   assert.equal(out.zoom, 0);
   assert.equal(out.lookX, 0.3, 'looking around is untouched');
   assert.equal(phoneIntent({ forward: 1, strafe: 0 }, { driving: true }).forward, 1, 'a slow driver keeps the pedal');
+});
+
+// Exercise the phone's input and open/close paths without constructing the browser UI.
+function phoneControls(mode = 'vehicle') {
+  const vehicle = { speed: 0 }, commands = [], edges = new PadEdges();
+  const noop = () => {};
+  const phone = Object.assign(Object.create(PhoneSystem.prototype), {
+    r: { player: { mode, seat: 0 }, myVehicle: () => vehicle },
+    isOpen: false, holdUp: 0, stack: [], cab: { filter: noop },
+    homes: { connect: noop }, watchWallet: noop, home: noop, browser: { cleanup: noop },
+    audio: { unlock: noop, lock: noop }, hand: { setUse: noop }, touchBtn: { setAttribute: noop }, setCameraMode: noop,
+    view: { setOpen: noop, showHint: noop, move: dir => commands.push(dir), activate: () => commands.push('select') },
+  });
+  function input(pad, keys = [], dt = 1 / 60) {
+    const padPressed = edges.update(pad).pressed;
+    const i = intentFrom({ pad, padPressed, keys: new Set(keys) }, dt);
+    return phone.intent(i, { pad, padPressed, dt }) ?? i;
+  }
+  const frame = (pad, keys, dt) => driveControl(input(pad, keys, dt));
+  return { vehicle, commands, phone, input, frame };
+}
+
+test('D-pad directions navigate once and never steer while the phone handles the frame', () => {
+  const { vehicle, commands, phone, frame } = phoneControls();
+  for (const [dir, steer] of [['left', -1], ['right', 1]]) {
+    const held = { [dir]: true };
+    vehicle.speed = steer * (DRIVING_LIMIT + 1);
+    assert.equal(phone.open(), false);
+    assert.equal(frame(held).steer, steer, 'full steering when opening is denied');
+    vehicle.speed = steer * DRIVING_LIMIT;
+    assert.equal(frame({ ...held, up: true }, [], PAD_HOLD).steer, 0, 'opening frame');
+    assert.equal(phone.isOpen, true);
+    assert.equal(frame({}).steer, 0, 'release');
+    assert.equal(frame(held).steer, 0, dir);
+    assert.equal(frame(held).steer, 0, 'held without a new press');
+    assert.equal(frame({ ...held, a: true }).steer, 0, 'select');
+    assert.equal(frame({ ...held, back: true }).steer, 0, 'closing frame');
+    assert.equal(phone.isOpen, false);
+    assert.equal(frame(held).steer, steer, 'steering resumes on the next closed frame');
+    assert.equal(frame({}).steer, 0, 'released after closing');
+  }
+  assert.deepEqual(commands, ['left', 'select', 'right', 'select']);
+});
+
+test('phone navigation preserves stick, keyboard and pedals through simultaneous inputs and releases', () => {
+  const { vehicle, phone, frame } = phoneControls();
+  for (const speed of [0, 2, -DRIVING_LIMIT]) {
+    vehicle.speed = speed;
+    assert.ok(phone.open());
+    const gas = { left: true, rt: 0.75 };
+    assert.deepEqual(frame({ ...gas, lx: 0.4 }), { steer: 0.4, throttle: 0.75, brake: false, handbrake: false });
+    assert.deepEqual(frame(gas), { steer: 0, throttle: 0.75, brake: false, handbrake: false }, 'stick centered');
+    assert.deepEqual(frame({ right: true }, ['KeyA', 'KeyW']), { steer: -1, throttle: 1, brake: false, handbrake: false });
+    assert.deepEqual(frame({ right: true, lt: 0.6 }), { steer: 0, throttle: -0.6, brake: false, handbrake: false });
+    assert.deepEqual(frame({ ...gas, lt: 0.6 }), { steer: 0, throttle: 0, brake: true, handbrake: false });
+    assert.equal(frame({ left: true, right: true }).steer, 0, 'opposing directions');
+    assert.equal(frame({ right: true }).steer, 0, 'releasing left while right stays held');
+    phone.close();
+  }
+});
+
+test('Start + Right + Y pauses without steering or interacting when the phone consumes the buttons', () => {
+  const { phone, commands, input } = phoneControls();
+  const buttons = { start: true, right: true, y: true, lx: 0 };
+  const closed = input(buttons);
+  assert.equal(driveControl(closed).steer, 1);
+  assert.equal(closed.interact, true);
+  assert.equal(closed.pause, true);
+  input({}); // release before pressing the same buttons with the phone open
+
+  assert.ok(phone.open());
+  phone.home = () => commands.push('home');
+  const start = input(buttons);
+  assert.deepEqual(commands, ['right', 'home']);
+  assert.equal(phone.isOpen, false);
+  assert.equal(start.pause, true);
+  assert.equal(start.interact, false);
+  assert.equal(start.dpadSteer, 0);
+  assert.equal(driveControl(start).steer, 0);
+});
+
+test('Start filters an already held Left when the stick centers and keeps the pedal', () => {
+  const { phone, commands, input } = phoneControls();
+  assert.ok(phone.open());
+  const held = { left: true, rt: 0.75 };
+  assert.equal(driveControl(input({ ...held, lx: 0.4 })).steer, 0.4);
+  const start = input({ ...held, lx: 0, start: true });
+  assert.deepEqual(commands, ['left']);
+  assert.equal(phone.isOpen, false);
+  assert.equal(start.pause, true);
+  assert.equal(start.interact, false);
+  assert.equal(start.dpadSteer, 0);
+  assert.deepEqual(driveControl(start), { steer: 0, throttle: 0.75, brake: false, handbrake: false });
+});
+
+test('Start keeps stick and keyboard driving intact and applies the phone walking limits on foot', () => {
+  const car = phoneControls();
+  assert.ok(car.phone.open());
+  const stick = car.input({ start: true, left: true, lx: 0.4, lt: 0.6 });
+  assert.equal(stick.pause, true);
+  assert.deepEqual(driveControl(stick), { steer: 0.4, throttle: -0.6, brake: false, handbrake: false });
+  car.input({});
+  assert.ok(car.phone.open());
+  const keys = car.input({ start: true, right: true }, ['KeyA', 'KeyW']);
+  assert.equal(keys.pause, true);
+  assert.equal(keys.dpadSteer, 0);
+  assert.deepEqual(driveControl(keys), { steer: -1, throttle: 1, brake: false, handbrake: false });
+
+  const foot = phoneControls('foot');
+  assert.ok(foot.phone.open());
+  const walking = foot.input({ start: true, y: true }, ['KeyD', 'KeyW', 'ShiftLeft']);
+  assert.equal(walking.pause, true);
+  assert.equal(walking.interact, false);
+  assert.equal(walking.run, false);
+  assert.equal(walking.forward, 0.6);
+  assert.equal(walking.strafe, 0.6);
 });
 
 test('home grid navigation wraps sideways and stops at the top and bottom rows', () => {
