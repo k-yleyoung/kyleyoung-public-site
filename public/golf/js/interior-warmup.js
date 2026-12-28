@@ -26,6 +26,7 @@ import { KINGDOM_ID } from './kingdom-interior.js';
 import { MAIN_LIBRARY_ID } from './main-library-interior.js';
 import { MURRAYS_ID } from './murrays-interior.js';
 import { placeMaterials } from './place-view.js';
+import { instancePrograms } from './program-warmup.js';
 import { ROLLER_ID } from './roller-interior.js';
 import { StreamJob } from './stream-work.js';
 
@@ -126,7 +127,8 @@ export class RoomPrograms {
       () => { const g = new THREE.Group(); new InteriorFx(g, {}); this.group.add(g); return drawn(g); },
       () => drawn(this.effects), // the street's own: they come along into the room (combat-fx.js space)
       () => { const g = new THREE.Group(); new HitEffects(g, () => 0, { people: this.people }); this.group.add(g); return drawn(g); },
-      () => [...drawn(this.people?.group), ...this.meshes(kitRows())],
+      // Keep one body part per shader variant. Each lamp set still compiles the list on its own stage.
+      () => [...instancePrograms(drawn(this.people?.group)), ...this.meshes(kitRows())],
     ][part]();
   }
 
