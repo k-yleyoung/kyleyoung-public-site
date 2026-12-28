@@ -35,6 +35,15 @@ function setLabel(button, label, name = label) {
   if (button.getAttribute('aria-label') !== name) button.setAttribute('aria-label', name);
 }
 
+// A rejected capture means the contact may already be gone, with no up event to follow.
+function capture(element, id) {
+  try { element.setPointerCapture?.(id); return true; } catch { return false; }
+}
+
+function clearSlide(slide) {
+  slide.dx = slide.dy = slide.beforeX = slide.beforeY = 0;
+}
+
 function putAt(element, box, height, tall = true) {
   const st = element.style;
   st.left = `${Math.round(box.x)}px`;
@@ -58,7 +67,10 @@ export class TouchControls {
     this.lefty = false;
     this.guard = false;
     this.reach = 46;
-    this.slide = { dx: 0, dy: 0 }; // view drag from a thumb sliding on Fire or Aim
+    // Either thumb can lose capture without cancelling the other one's camera movement.
+    this.slide = { fire: {}, aim: {} };
+    clearSlide(this.slide.fire);
+    clearSlide(this.slide.aim);
     this.sum = { dx: 0, dy: 0 };
     this.root = root;
     this.box = el('div', 'tc');
@@ -74,18 +86,17 @@ export class TouchControls {
     this.resetButton = {};
     const pad = this.pad = el('div', 'tc-pad');
     this.combat = el('div', 'tc-combat');
-    const add = (name, label, hold, parent = pad, toggle = false) => {
-      const b = el('button', `tc-btn tc-${name}`, label);
+    const bindButton = (b, name, hold, toggle = false) => {
       b.type = 'button';
-      b.setAttribute('aria-label', label);
       if (toggle) b.setAttribute('aria-pressed', 'false');
       const pedal = PEDALS.includes(name);
       if (pedal) b.dataset.pedal = name;
       let pointer = null;
+      let completed = false; // another owner may have finished a tap in this same frame
       let key = null;
       let since = 0;
       let timer = null;
-      const slides = name === 'fire' || name === 'aim';
+      const slide = this.slide[name];
       const flips = () => toggle && !(name === 'aim' && this.state.block); // a block is up only while the thumb is down
       let sx = 0;
       let sy = 0;
@@ -96,6 +107,7 @@ export class TouchControls {
         b.classList.remove('arming');
       };
       const press = () => {
+        if (!this.pressed.has(name)) completed = false;
         if (flips()) {
           // Aim is a toggle on touch: one thumb looks and the other fires.
           const on = !this.held.has(name);
@@ -108,11 +120,17 @@ export class TouchControls {
         }
         this.pressed.add(name);
       };
-      const release = () => {
-        if (pointer != null || key != null || flips()) return;
+      const release = (cancelled = false) => {
+        if (!cancelled) {
+          completed = true;
+          // A tap shorter than a frame still counts, even if a second owner cancels.
+          if ((hold || toggle) && !flips() && this.pressed.has(name)) this.clickHeld.add(name);
+        }
+        if (pointer != null || key != null) return;
+        if (cancelled && !completed && !pedal) this.pressed.delete(name);
+        if (flips() && !cancelled) return;
         this.held.delete(name);
-        // A tap shorter than a frame still counts as held for the next take().
-        if ((hold || toggle) && this.pressed.has(name)) this.clickHeld.add(name);
+        if (toggle) b.setAttribute('aria-pressed', 'false');
         disarm();
         if (pedal) this.paintPedals();
         else b.classList.remove('on');
@@ -121,38 +139,51 @@ export class TouchControls {
         b.addEventListener('pointerdown', (e) => {
           if (e.button !== 0 || pointer != null) return;
           e.preventDefault();
+          if (!capture(b, e.pointerId)) return;
           pointer = e.pointerId;
+          // Opening the menu on contact would consume Pause before cancellation can arrive.
+          if (name === 'pause') return;
           since = e.timeStamp;
           if (name === 'run') this.runHeld = true;
           sx = e.clientX;
           sy = e.clientY;
-          try { b.setPointerCapture?.(pointer); } catch { /* not a live pointer */ }
+          if (slide) {
+            // Another contact on this button may already have finished since look().
+            slide.beforeX = slide.dx;
+            slide.beforeY = slide.dy;
+          }
           if (name === 'interact' && this.guard) {
             b.classList.add('arming');
             timer = setTimeout(() => { disarm(); if (pointer != null && this.guard) press(); }, GUARD_MS);
           } else if (key == null) press();
         });
-        if (slides) {
+        if (slide) {
           b.addEventListener('pointermove', (e) => {
             if (e.pointerId !== pointer) return;
-            this.slide.dx += e.clientX - sx;
-            this.slide.dy += e.clientY - sy;
+            slide.dx += e.clientX - sx;
+            slide.dy += e.clientY - sy;
             sx = e.clientX;
             sy = e.clientY;
           });
         }
         const up = (e) => {
           if (e.pointerId !== pointer) return;
-          e.preventDefault();
+          const cancelled = e.type !== 'pointerup';
+          if (!cancelled) e.preventDefault();
           pointer = null;
+          if (name === 'pause' && !cancelled) this.pressed.add(name);
+          if (cancelled && slide) {
+            slide.dx = slide.beforeX;
+            slide.dy = slide.beforeY;
+          }
           if (name === 'run') {
             this.runHeld = false;
-            if (this.mode === 'vehicle' || e.timeStamp - since > HOLD_MS) {
+            if (!cancelled && (this.mode === 'vehicle' || e.timeStamp - since > HOLD_MS)) {
               if (this.held.has('run') && this.pressed.has('run')) this.clickHeld.add('run'); // keep sub-frame taps
               this.stopSprint();
             }
           }
-          release();
+          release(cancelled);
         };
         for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
       }
@@ -164,26 +195,32 @@ export class TouchControls {
           key = e.key;
           if (pointer == null) press();
         });
-        const releaseKey = () => { key = null; release(); };
         b.addEventListener('keyup', (e) => {
           if (e.key !== key) return;
           e.preventDefault();
-          releaseKey();
+          key = null;
+          release();
         });
-        b.addEventListener('blur', releaseKey);
+        b.addEventListener('blur', () => {
+          if (key == null) return;
+          key = null;
+          release(true);
+        });
       }
       b.addEventListener('click', (e) => {
-        // Pointer activation already happened on contact. Keyboard and assistive clicks have no click count.
+        // Pointer activation is handled above. Keyboard and assistive clicks have no click count.
         if (e.detail !== 0) return;
         if (flips()) press();
         else {
           if (hold || toggle) this.clickHeld.add(name);
           this.pressed.add(name);
         }
+        completed = true;
       });
       this.resetButton[name] = () => {
         const id = pointer;
         pointer = key = null;
+        if (slide) clearSlide(slide);
         if (name === 'run') this.runHeld = false;
         disarm();
         if (id != null && b.hasPointerCapture?.(id)) b.releasePointerCapture(id);
@@ -194,6 +231,11 @@ export class TouchControls {
         this.clickHeld.delete(name);
       };
       b.addEventListener('contextmenu', (e) => e.preventDefault());
+    };
+    const add = (name, label, hold, parent = pad, toggle = false) => {
+      const b = el('button', `tc-btn tc-${name}`, label);
+      b.setAttribute('aria-label', label);
+      bindButton(b, name, hold, toggle);
       this.buttons[name] = b;
       parent.append(b);
       return b;
@@ -216,14 +258,8 @@ export class TouchControls {
     add('reload', 'Reload', false, this.combat);
     add('weapon', 'Gear', false, this.combat).setAttribute('aria-label', 'Choose equipment');
     this.pauseBtn = el('button', 'tc-pause', 'II');
-    this.pauseBtn.type = 'button';
     this.pauseBtn.setAttribute('aria-label', 'Pause');
-    this.pauseBtn.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      this.pressed.add('pause');
-    });
-    this.pauseBtn.addEventListener('click', (e) => { if (e.detail === 0) this.pressed.add('pause'); });
+    bindButton(this.pauseBtn, 'pause', false);
     this.box.append(this.base, pad, this.combat, this.pauseBtn);
     // A press can open a menu before the finger lifts. The browser would then click whatever the menu put
     // under the finger, so a touch that began on a control never becomes a click.
@@ -244,7 +280,7 @@ export class TouchControls {
       this.refitTimer = setTimeout(() => this.place(), 350);
     };
     addEventListener('resize', refit);
-    addEventListener('orientationchange', refit);
+    addEventListener('orientationchange', () => { this.release(); refit(); });
     this.unplaced = true;
   }
 
@@ -300,7 +336,7 @@ export class TouchControls {
       const name = nameAt(e.target);
       if (!name || e.button !== 0) return;
       e.preventDefault();
-      try { this.pad.setPointerCapture?.(e.pointerId); } catch { /* not a live pointer */ }
+      if (!capture(this.pad, e.pointerId)) return;
       moveTo(e.pointerId, name);
     });
     this.pad.addEventListener('pointermove', (e) => {
@@ -310,7 +346,7 @@ export class TouchControls {
     const up = (e) => {
       const name = this.pedalPointers.get(e.pointerId);
       if (!this.pedalPointers.delete(e.pointerId)) return;
-      if (name && this.pressed.has(name)) this.clickHeld.add(name); // keep sub-frame taps
+      if (e.type === 'pointerup' && name && this.pressed.has(name)) this.clickHeld.add(name);
       this.paintPedals();
     };
     for (const ev of ['pointerup', 'pointercancel']) this.pad.addEventListener(ev, up);
@@ -319,7 +355,12 @@ export class TouchControls {
 
   paintPedals() {
     const active = Array.from(this.pedalPointers.values());
-    for (const name of PEDALS) this.buttons[name].classList.toggle('on', this.held.has(name) || active.includes(name));
+    for (const name of PEDALS) {
+      const on = this.held.has(name) || active.includes(name);
+      this.buttons[name].classList.toggle('on', on);
+      // Sliding off or losing capture retracts the edge only when the last owner leaves.
+      if (!on && !this.clickHeld.has(name)) this.pressed.delete(name);
+    }
   }
 
   // Let a keyboard user steer while keeping focus and Space/Enter on a pedal.
@@ -361,8 +402,8 @@ export class TouchControls {
     this.base.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || id != null) return;
       e.preventDefault();
+      if (!capture(this.base, e.pointerId)) return;
       id = e.pointerId;
-      try { this.base.setPointerCapture?.(id); } catch { /* not a live pointer */ }
       const b = this.base.getBoundingClientRect();
       cx = b.left + b.width / 2;
       cy = b.top + b.height / 2;
@@ -474,9 +515,11 @@ export class TouchControls {
   /** This frame's view drag: the 3D view plus a thumb sliding on Fire or Aim, and finer while aiming. */
   look(drag) {
     const k = this.held.has('aim') ? AIM_LOOK : 1;
-    this.sum.dx = (drag.dx + this.slide.dx) * k;
-    this.sum.dy = (drag.dy + this.slide.dy) * k;
-    this.slide.dx = this.slide.dy = 0;
+    const { fire, aim } = this.slide;
+    this.sum.dx = (drag.dx + fire.dx + aim.dx) * k;
+    this.sum.dy = (drag.dy + fire.dy + aim.dy) * k;
+    clearSlide(fire);
+    clearSlide(aim);
     return this.sum;
   }
 

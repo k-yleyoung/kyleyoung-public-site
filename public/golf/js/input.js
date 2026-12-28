@@ -52,10 +52,20 @@ export class Input {
     this.golfPad = null;
     if (!surface.hasAttribute('tabindex')) surface.tabIndex = 0;
     const pointers = new Map();
+    // Keep unpolled motion with its owners until a normal up. Completed drags and
+    // wheel zoom must survive cancellation of another contact in the same frame.
+    const gesture = this.gesture = { multi: false, dx: 0, dy: 0, pinch: 0 };
+    let dragOwner = null;
+    let pinchA = null, pinchB = null;
     let pinchDist = 0;
-    const gesture = { multi: false };
+    const pair = () => {
+      [pinchA, pinchB] = pointers.values();
+      pinchDist = Math.hypot(pinchA.x - pinchB.x, pinchA.y - pinchB.y);
+    };
     this.release = () => {
       gesture.multi = false;
+      gesture.dx = gesture.dy = gesture.pinch = 0;
+      dragOwner = pinchA = pinchB = null;
       this.keys.clear();
       this.pressed.clear();
       this.drag = { dx: 0, dy: 0 };
@@ -72,8 +82,10 @@ export class Input {
       pinchDist = 0;
     };
 
+    // The social panel stops polling input while open. Don't queue the next frame behind it.
+    const blocked = () => this.enabled === false || document.hidden || this.controlsBlocked?.();
     addEventListener('keydown', (e) => {
-      if (this.enabled === false || this.controlsBlocked?.() || e.defaultPrevented) return;
+      if (blocked() || e.defaultPrevented) return;
       const control = e.target instanceof Element && e.target.closest('button, input, select, textarea, summary, a[href], [contenteditable="true"]');
       if (control && e.code !== 'Escape') return;
       if (e.code === 'Tab' && (!this.scorecardAvailable?.() || e.shiftKey || (e.target !== surface && e.target !== document.body && !this.locked))) return;
@@ -95,46 +107,73 @@ export class Input {
     addEventListener('blur', this.release);
     addEventListener('pagehide', this.release);
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.release(); });
+    const rotated = () => { if (this.touch) this.release(); };
+    addEventListener('orientationchange', rotated);
+    matchMedia('(orientation: landscape)').addEventListener?.('change', rotated);
+
+    const releaseMouse = () => {
+      // Mouseup may already have cleared the button, leaving its shot queued until the next frame.
+      for (const k of this.keys) if (k.startsWith('Mouse')) this.keys.delete(k);
+      for (const k of this.pressed) if (k.startsWith('Mouse')) this.pressed.delete(k);
+      this.look.dx = this.look.dy = 0;
+    };
 
     surface.addEventListener('pointerdown', (e) => {
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (blocked()) return;
       // Chrome rejects explicit pointer capture while a mouse is already pointer-locked.
-      if (!this.locked) surface.setPointerCapture?.(e.pointerId);
-      if (pointers.size >= 2) gesture.multi = true;
+      if (!this.locked) {
+        try { surface.setPointerCapture?.(e.pointerId); } catch { return; }
+      }
+      const p = { x: e.clientX, y: e.clientY };
+      if (!pointers.size) dragOwner = p;
+      pointers.set(e.pointerId, p);
       if (pointers.size === 2) {
-        const [a, b] = [...pointers.values()];
-        pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+        gesture.multi = true;
+        pair();
       }
     });
     surface.addEventListener('pointermove', (e) => {
       const p = pointers.get(e.pointerId);
-      if (!p) return;
+      if (!p || blocked()) return;
       // After a pinch, the finger left behind would swing the camera; wait until all lift.
       if (pointers.size === 1 && !gesture.multi) {
-        this.drag.dx += e.clientX - p.x;
-        this.drag.dy += e.clientY - p.y;
+        gesture.dx += e.clientX - p.x;
+        gesture.dy += e.clientY - p.y;
       }
       p.x = e.clientX;
       p.y = e.clientY;
       if (pointers.size === 2) {
-        const [a, b] = [...pointers.values()];
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        this.pinch += d - pinchDist;
+        const d = Math.hypot(pinchA.x - pinchB.x, pinchA.y - pinchB.y);
+        gesture.pinch += d - pinchDist;
         pinchDist = d;
       }
     });
     const end = (e) => {
+      if (e.type === 'pointercancel' && e.pointerType === 'mouse') releaseMouse();
+      const p = pointers.get(e.pointerId);
+      if (!p) return; // includes lost capture after a successful up
       pointers.delete(e.pointerId);
-      if (pointers.size === 2) {
-        const [a, b] = [...pointers.values()];
-        pinchDist = Math.hypot(a.x - b.x, a.y - b.y); // a third finger lifted: no zoom jump
+      if (p === dragOwner) {
+        if (e.type === 'pointerup') {
+          this.drag.dx += gesture.dx;
+          this.drag.dy += gesture.dy;
+        }
+        gesture.dx = gesture.dy = 0;
+        dragOwner = null;
       }
+      if (p === pinchA || p === pinchB) {
+        if (e.type === 'pointerup') this.pinch += gesture.pinch;
+        gesture.pinch = 0;
+        pinchA = pinchB = null;
+      }
+      if (pointers.size === 2) pair(); // rebase after a third finger without a zoom jump
       if (!pointers.size) gesture.multi = false;
     };
     surface.addEventListener('pointerup', end);
     surface.addEventListener('pointercancel', end);
     surface.addEventListener('lostpointercapture', end);
     surface.addEventListener('wheel', (e) => {
+      if (blocked()) return;
       this.pinch -= e.deltaY * 0.4;
       // Also counted as notches for weapon switching (free roam decides which use applies).
       this.wheel.pixels += e.deltaY;
@@ -144,18 +183,17 @@ export class Input {
     }, { passive: false });
     // Mouse buttons count as keys 'Mouse0' (left) and 'Mouse2' (right), only while the pointer is captured.
     surface.addEventListener('mousedown', (e) => {
-      if (document.pointerLockElement !== surface) return;
+      if (document.pointerLockElement !== surface || blocked()) return;
       this.keys.add(`Mouse${e.button}`);
       this.pressed.add(`Mouse${e.button}`);
     });
     addEventListener('mouseup', (e) => this.keys.delete(`Mouse${e.button}`));
     document.addEventListener('pointerlockchange', () => {
-      if (document.pointerLockElement === surface) return;
-      for (const k of [...this.keys]) if (k.startsWith('Mouse')) this.keys.delete(k);
+      if (!this.locked) releaseMouse();
     });
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
-      if (document.pointerLockElement !== surface) return;
+      if (document.pointerLockElement !== surface || blocked()) return;
       this.look.dx += e.movementX || 0;
       this.look.dy += e.movementY || 0;
     });
@@ -199,6 +237,9 @@ export class Input {
   /** Drag since the last call, in pixels. */
   takeDrag() {
     const d = this.drag;
+    d.dx += this.gesture.dx;
+    d.dy += this.gesture.dy;
+    this.gesture.dx = this.gesture.dy = 0;
     this.drag = { dx: 0, dy: 0 };
     return d;
   }
@@ -212,8 +253,8 @@ export class Input {
   }
 
   takePinch() {
-    const p = this.pinch;
-    this.pinch = 0;
+    const p = this.pinch + this.gesture.pinch;
+    this.pinch = this.gesture.pinch = 0;
     return p;
   }
 
