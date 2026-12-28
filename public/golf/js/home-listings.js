@@ -86,7 +86,7 @@ export const LISTINGS = Object.freeze([
   { building: 728, near: [-26, 848], form: 'one-and-half', type: 'family', price: 1240, garage: 'double', site: [-0.8968, 857.8538, -0.9753, 0.2209],
     name: 'Story-and-a-half Cape Cod', beds: 3, baths: 2, sqft: 1780, acres: 0.28, built: 1950,
     blurb: 'Two bedrooms tucked under the roof, one down, and a two-car garage beside a hedged yard.' },
-  { building: 904651729, near: [747, 1918], form: 'two-storey', type: 'family', price: 1250, garage: 'double', site: [775.6621, 1916.8415, -0.0355, -0.9994],
+  { building: 904651729, near: [747, 1918], form: 'two-storey', type: 'family', price: 1250, garage: 'double', site: [767.8677, 1929.6362, -0.9994, 0.0355],
     name: 'Gable-front two-storey', beds: 3, baths: 2, sqft: 1790, acres: 0.24, built: 1908,
     blurb: 'A narrow old house with tall ceilings, a steep stair and a two-car garage off the back lot.' },
   { building: 559, near: [-300, 521], form: 'split-level', type: 'family', price: 1380, garage: 'double', site: [-278.3038, 502.0195, -0.9941, 0.1086],

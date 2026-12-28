@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { loadCityWorld } from '../../public/golf/js/world.js';
+import { SURFACE } from '../../public/golf/js/config.js';
 import { worldEnv } from '../../public/golf/js/avatar.js';
 import { canEnter, exteriorAccess, layoutFor, roofOnly } from '../../public/golf/js/interiors.js';
 import { knownTrade } from '../../public/golf/js/place-rooms.js';
@@ -35,7 +36,7 @@ test('the listings are a varied, fictional set of real Chillicothe houses', () =
   assert.ok(bays('farmhouse') >= 6 && bays('upscale') >= 6 && bays('trailer') <= 2 && bays('bungalow') <= 2);
 });
 
-test('every listing resolves to an enterable house with a clear garage, and furnishes as a safehouse', async () => {
+test('every listing resolves to an enterable house with a clear garage, and furnishes as a safehouse', async (t) => {
   const world = await load();
   const env = worldEnv(world);
   const before = world.course.buildings.length;
@@ -84,6 +85,57 @@ test('every listing resolves to an enterable house with a clear garage, and furn
       }
     }
   }
+  const gable = listings.find((l) => l.buildingId === 904651729);
+  assert.ok(gable, 'the gable-front house is still on the market');
+  await t.test('the gable-front double garage clears the trees and opens west onto pavement', () => {
+    const { site, garage } = gable;
+    assert.equal(site.spec, 'double');
+    assert.equal(garage.bays, 2);
+    assert.ok(site.nx < -0.99 && site.nz > 0, 'face the street along the side of the house');
+    for (const u of [-site.w / 2, site.w / 2]) for (const v of [0, site.d]) {
+      const [x, z] = siteToWorld(site, u, v);
+      assert.equal(env.blocked(x, z, 0.1), false, 'clear corner before adding garage walls');
+      assert.ok(![SURFACE.ROAD, SURFACE.WATER].includes(world.streetSurfaceAt(x, z)));
+      assert.ok(sites.every((other) => other === site || !insideSite(other, x, z, -1.2)));
+    }
+    // A trunk can fall between the floor samples. Check every tree centre in the footprint.
+    for (const n of world.treesNear(site.cx, site.cz, Math.hypot(site.w, site.d) / 2)) {
+      assert.equal(insideSite(site, world.trees[n * 5], world.trees[n * 5 + 1]), false, 'tree ' + n);
+    }
+    assert.ok(site.drive > 2.5 && site.drive <= 42);
+    const half = GARAGE_SPECS.double.doors[0].w / 2;
+    const paved = [-half, 0, half].filter((u) => {
+      const surface = world.streetSurfaceAt(...siteToWorld(site, u, -site.drive));
+      return surface === SURFACE.ROAD || surface === SURFACE.PATH;
+    });
+    assert.ok(paved.length >= 2, 'the drive reaches pavement across the opening');
+  });
+
+  await t.test('both bays of the gable-front garage can exit through the shared door', () => {
+    const { site } = gable;
+    const covered = worldEnv(world); // Include the garage solids added by resolveHomes.
+    const [door] = site.doorSolids;
+    const bays = [bayPose(site, 0), bayPose(site, 1)];
+    const blocked = () => bays.map(({ u }) => covered.blocked(...siteToWorld(site, u, 0.1), 0.3));
+    assert.deepEqual(blocked(), [true, true]);
+    setDoorSolid(door, true);
+    try {
+      assert.deepEqual(blocked(), [false, false]);
+      for (const { u, v } of bays) {
+        const steps = Math.ceil((v + site.drive) / 0.5);
+        for (let i = 0; i <= steps; i++) {
+          const depth = v - (v + site.drive) * i / steps;
+          const [x, z] = siteToWorld(site, u, depth);
+          assert.equal(covered.blocked(x, z, 0.3), false, `exit at ${u},${depth}`);
+          assert.notEqual(world.streetSurfaceAt(x, z), SURFACE.WATER);
+        }
+      }
+    } finally {
+      setDoorSolid(door, false);
+    }
+    assert.deepEqual(blocked(), [true, true]);
+  });
+
   // Sites never overlap each other, and the covers are added once.
   for (const a of sites) for (const b of sites) {
     if (a === b) continue;
