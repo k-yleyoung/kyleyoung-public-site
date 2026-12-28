@@ -571,6 +571,13 @@ body.touch:not(.ph-out):has(.nh :is(.nh-panel, .nh-card):not([hidden])) .city-ba
 @media (max-width: 999px) { body.ph-out:not(.touch) .city-banner { left: 24px !important; top: 140px !important; transform: none !important; max-width: calc(100vw - 24px - var(--ph-open)) !important; } } /* under the objective, left of the phone */
 @media (max-width: 700px) and (orientation: portrait) { body.ph-out:not(.touch) .city-banner { visibility: hidden; } } /* the phone fills the window: the banner waits */
 body:not(.touch):has(.city-banner.on) .rh-toasts { top: calc(max(15%, 104px) + 76px); }
+.nh-place[data-trend='up'] { background: #2f7d46; }
+.nh-place[data-trend='down'] { background: #9c3a2c; }
+.nh-finish strong, .nh-finish span { display: block; text-align: center; font-weight: inherit; }
+.nh-finish span { margin-top: 6px; font: 750 clamp(22px, 5vh, 38px) var(--mono); }
+.nh-finish[data-place='1'] strong { color: #ffd75e; }
+@media (prefers-reduced-motion: no-preference) { .nh-finish:not([hidden]) strong { animation: nh-finish .35s cubic-bezier(.2, 1.5, .5, 1); } }
+@keyframes nh-finish { from { transform: scale(2.2); opacity: 0; } }
 .nh-count-in { top: 26%; color: var(--cream); font: 800 clamp(72px, 16vh, 132px) / 1 system-ui, sans-serif; text-shadow: 0 3px 18px rgba(0, 0, 0, .55); pointer-events: none; }
 
 body:has(.rh-overlay:not([hidden]), #hud > .overlay:not([hidden])) :is(.nh, .nh-emotes, .nh-place, .nh-count-in, .ph-touch), body.touch:has(.nh-panel:not([hidden])) .ph-touch { display: none; }
