@@ -66,7 +66,7 @@ export function postsOffStreets(course, before) {
   course.changedStreets = changed.map(({ road }) => road);
   streetsBefore.set(course.changedStreets, changed.map(({ old, mapped }) => ({ old, mapped })));
   if (!changed.length) return;
-  // On the other streets only the poles read from photos step aside, those within .9 m of the paving or in an alley.
+  // On the other streets only what stands in the roadway steps aside, and poles read from photos within .9 m of the paving.
   course.roads.forEach((road) => {
     if (SMALL.has(road.kind) || !(road.pts?.length > 1) || course.changedStreets.includes(road)) return;
     const xs = road.pts.map(([x]) => x), zs = road.pts.map(([, z]) => z), room = road.width / 2 + 1;
@@ -76,9 +76,9 @@ export function postsOffStreets(course, before) {
   const to = (x, z, item) => {
     const pole = onPole(item);
     for (const { road, moved, still, old, mapped, box: [a, b, c, d] } of changed) {
-      if (x < a || x > c || z < b || z > d || (still && item.survey !== 'street-photos')) continue;
+      if (x < a || x > c || z < b || z > d) continue;
       const now = beside(road.pts, x, z), half = road.width / 2, near = road.kind === 'service' ? ALLEY : pole ? POLE : NEAR;
-      if (!now.on || now.d >= half + (still ? (near === ALLEY ? 0 : .9) : pole ? near : .35)) continue;
+      if (!now.on || now.d >= half + (item === NAMES ? .05 : still ? (near === ALLEY || item.survey !== 'street-photos' ? 0 : .9) : pole ? near : .35)) continue;
       const own = moved ? beside(old, x, z).d - mapped : 0; // it keeps its distance from the edge of a street that moved
       const gaps = [Math.max(near, Math.min(USUAL, own)), ...(near < POLE ? [POLE, .7, .5] : []), near, 2, 2.6];
       for (const [gap, room] of [...gaps.map((gap) => [gap, near - .05]), ...gaps.map((gap) => [gap, .1]), [.15, .1]]) {
@@ -89,9 +89,10 @@ export function postsOffStreets(course, before) {
     return null;
   };
   const POLES = { type: 'pole' };
+  const NAMES = { type: 'street-name' }; // read off a photo: it may stand on a paved corner, at the very edge, but not in the roadway
   if (course.surveyedStreetProps) course.surveyedStreetProps = movePosts(course.surveyedStreetProps, to);
   course.roads = course.roads.map((road) => {
-    if (road.bladePosts?.some((p) => p && to(...p, POLES))) road = { ...road, bladePosts: road.bladePosts.map((p) => (p && to(...p, POLES)) ?? p) }; // the post with the street names
+    if (road.bladePosts?.some((p) => p && to(...p, NAMES))) road = { ...road, bladePosts: road.bladePosts.map((p) => (p && to(...p, NAMES)) ?? p) }; // the post with the street names
     if (!road.utilityPoles?.some(([x, z]) => to(x, z, POLES))) return road;
     return { ...road, utilityPoles: road.utilityPoles.map(([x, z, ...detail]) => [...(to(x, z, POLES) ?? [x, z]), ...detail]) };
   });
@@ -163,6 +164,19 @@ function treesOffWires(world, trees, stepped, open) {
   return out;
 }
 
+/** A corner's surveyed kerb lay on the old edges of its two streets: it moves out with each of them that is wider now. */
+function returnToStreet(curb, streets) {
+  const shift = [0, 0], done = new Set();
+  for (const [x, z] of [curb.path[0], curb.path.at(-1)]) for (const { pts, half, before, box: [x0, z0, x1, z1] } of streets) {
+    if (!before || done.has(pts) || x < x0 || x > x1 || z < z0 || z > z1 || Math.abs(beside(before.old, x, z).d - before.mapped) > .8) continue;
+    const now = beside(pts, x, z), out = half - now.d;
+    if (!now.on || out < .3) continue;
+    done.add(pts);
+    shift[0] += now.nx * out; shift[1] += now.nz * out;
+  }
+  return done.size ? { ...curb, path: curb.path.map(([x, z]) => [x + shift[0], z + shift[1]]) } : curb;
+}
+
 /**
  * Drives, and front walks that ran to the street itself, were measured to its old edge: they go on to the new one. Along
  * the streets that stayed, a drive that ends a step short of the paving is taken up to it as well.
@@ -171,6 +185,7 @@ export function drivesToStreets(course) {
   const streets = streetsNear(course);
   if (!streets.length || !course.buildings) return;
   const edge = streetEdge(course.roads);
+  if (course.surveyedCurbReturns) course.surveyedCurbReturns = course.surveyedCurbReturns.map((curb) => returnToStreet(curb, streets));
   course.buildings = course.buildings.slice();
   turnDrives(course, edge); // the end that meets the street first, for the streets as they lie now
   const reach = (drive, walk = false) => {

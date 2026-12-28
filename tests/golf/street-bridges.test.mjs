@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import './three-register.mjs';
 import { STREET_BANKS, STREET_BRIDGES, bankStreets, withStreetBridges } from '../../public/golf/js/street-bridges.js';
+import { culvertFills } from '../../public/golf/js/road-culverts.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -59,4 +60,16 @@ test('the banks leave the land beside them alone, and a map without these street
   const elsewhere = { roads: [{ id: 1, pts: [[0, 0], [9, 0]], width: 7 }] };
   assert.equal(withStreetBridges(elsewhere), elsewhere);
   assert.equal(elsewhere.drivableBridges, undefined);
+});
+
+test('streets in town go straight on over a creek in a pipe', () => {
+  for (const [id, x, z] of [[18569392, -658, 27], [18568502, 45, 379], [1331559238, -813, -664]]) {
+    const road = world.course.roads.find((r) => r.id === id && r.pts.some(([a, b]) => Math.hypot(a - x, b - z) < 90)), line = [];
+    for (let i = 1; i < road.pts.length; i++) {
+      const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i], l = Math.hypot(bx - ax, bz - az);
+      for (let s = 0; s < l; s += 2) line.push([ax + (bx - ax) * s / l, az + (bz - az) * s / l]);
+    }
+    const fills = culvertFills(line.map(([a, b]) => world.heightAt(a, b)), 2);
+    assert.ok(Math.max(...fills) < .4, `${road.name ?? id}: ${Math.max(...fills)}`);
+  }
 });

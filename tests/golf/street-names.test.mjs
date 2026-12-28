@@ -6,6 +6,7 @@ import { buildStreetItems, planStreets, streetStopSigns } from '../../public/gol
 import { PHOTO_NAME_POSTS } from '../../public/golf/js/street-photo-rows.js';
 import { loadWorld } from '../../public/golf/js/world.js';
 import { SURFACE } from '../../public/golf/js/config.js';
+import { streetEdge } from '../../public/golf/js/drive-direction.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
 import { DOWNTOWN } from '../../public/golf/js/south-area.js';
 import { WEST_CHILLICOTHE } from '../../public/golf/js/west-area.js';
@@ -88,4 +89,26 @@ test('busy downtown tiles retain every label past 32 faces while sharing ink', (
     mesh.material.map.dispose();
     mesh.material.dispose();
   }
+});
+
+test('no pole, lamp, hydrant or sign stands on a carriageway', () => {
+  const posts = new Set(['pole', 'steel-pole', 'light', 'hydrant', 'road-sign', 'stop-fixture', 'mailbox', 'stop']);
+  const inRoad = items.filter(i => posts.has(i.type) && i.form !== 'lot' && world.streetSurfaceAt(i.x, i.z) === SURFACE.ROAD);
+  assert.ok(items.filter(i => i.type === 'stop').length > 150);
+  assert.deepEqual(inRoad.map(i => [i.type, i.x, i.z]), []);
+});
+
+test('kerbs stay on the edge of the streets and open at every drive', () => {
+  // Kerb pieces in the roadway were left where a street was measured wider than the kerb's own survey had it.
+  const streets = world.course.roads.filter(r => r.pts?.length > 1 && !['footway', 'path', 'steps', 'cycleway', 'service', 'track'].includes(r.kind));
+  const edge = streetEdge(streets), kerbs = items.filter(i => i.type === 'kerb' || i.type === 'kerb-return');
+  let inside = 0, all = 0;
+  for (const { a, b, half, sides } of kerbs) for (const side of sides) {
+    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
+    if (!l) continue;
+    all += l;
+    if (edge([(a[0] + b[0]) / 2 - dz / l * half * side, (a[1] + b[1]) / 2 + dx / l * half * side]) < -.35) inside += l;
+  }
+  assert.ok(all > 60000);
+  assert.ok(inside < all * .002, `${inside.toFixed(0)} m of ${all.toFixed(0)} m of kerb lie in a roadway`);
 });

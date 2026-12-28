@@ -85,9 +85,9 @@ test('trunks and surveyed posts keep open ground round them', () => {
   const w = town({ trees: [[20, 15], [90, 90]], props: [{ type: 'pole', x: 8, z: 8 }, { type: 'hydrant', x: -.2, z: 12 }, { type: 'parking-paint', x: 30, z: 20 }],
     roads: [{ kind: 'residential', width: 6, pts: [[0, -3], [50, -3]], utilityPoles: [[33, 9, 'transformer']] }] });
   const { rows: [row] } = clear(w, [lot()]);
-  for (const [x, z] of [[20, 15], [8, 8], [8.3, 8], [8, 7.7], [.1, 12], [33, 9]]) assert.ok(!on(x, z, row), `${x},${z}`);
-  assert.ok(on(30, 20, row) && on(21, 15, row) && on(9, 8, row));
-  assert.ok(Math.abs(drawn(w, row) - (1200 - 1.44 - 1 - 1 - .3)) < 1);
+  for (const [x, z] of [[20, 15], [8, 8], [8.1, 8], [8, 7.9], [-.1, 12], [33, 9]]) assert.ok(!on(x, z, row), `${x},${z}`);
+  assert.ok(on(30, 20, row) && on(21, 15, row) && on(8.3, 8, row));
+  assert.ok(Math.abs(drawn(w, row) - (1200 - 1.44 - .12 - .12)) < .5);
 });
 
 test('a lot ends at the road as it is drawn, also where the surface map has no road', () => {

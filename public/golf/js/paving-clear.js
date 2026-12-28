@@ -10,7 +10,7 @@ import { isStreetYard, streetYardSolid } from './street-photo-yard.js';
 const CELL = 24;
 const POSTS = new Set(['pole', 'steel-pole', 'light', 'hydrant', 'stop-fixture', 'mailbox', 'road-sign']);
 const PAVED = new Set(['asphalt', 'concrete', 'gravel', 'park-chips', 'park-rubber']);
-const TRUNK_ROOM = .6, POST_ROOM = .5; // half the side of the square left open round each
+const TRUNK_ROOM = .6, POST_ROOM = .17; // half the side of the square left open round each: concrete runs up to a post (photo 5601)
 const STRIP_ROOM = .45; // from a trunk or post to the edge of a drive or front walk
 const LEAST = { drive: 2.3, walk: .8 }; // narrower than this is no drive, or no walk
 const ASIDE = [.2, -.2, .4, -.4, .6, -.6, .8, -.8, 1, -1, 1.2, -1.2, 1.4, -1.4, 1.6, -1.6]; // a drive with a trunk, post or wall in its way moves this far
@@ -366,5 +366,17 @@ export function clearPaving(world, rows, strips, mine) {
     all.at(u, v, item => { if (item.row && onPiece(u, v, item)) met = true; });
     return met;
   };
-  return { rows: pieces.map(cutBack).filter(Boolean), specs: specs.map(s => clearStrip(s, world, joined)) };
+  // A drive or walk traced on a street the ground map had elsewhere: left out when most of it lies there, else it starts at the edge.
+  const offStreet = strip => {
+    let { path } = strip.spec;
+    if (!path.some(p => edge(p) < -.6)) return strip;
+    let under = 0, all = 0;
+    for (const { x, z } of along(path, strip.spec.widths, 1)) { all++; if (edge([x, z]) < -.6) under++; }
+    if (under > all / 2) return null;
+    const [[a, b], [c, d]] = path, l = Math.hypot(c - a, d - b);
+    let t = 0;
+    while (t < l && edge([a + (c - a) * t / l, b + (d - b) * t / l]) < -.2) t += .2;
+    return t && t < l - .5 ? { ...strip, spec: { ...strip.spec, path: [[a + (c - a) * t / l, b + (d - b) * t / l], ...path.slice(1)] } } : strip;
+  };
+  return { rows: pieces.map(cutBack).filter(Boolean), specs: specs.map(offStreet).map(s => s && clearStrip(s, world, joined)) };
 }

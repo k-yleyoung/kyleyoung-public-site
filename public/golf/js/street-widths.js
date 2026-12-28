@@ -81,6 +81,7 @@ export const WIDTH_SURVEY = Object.freeze([
   ['alley', 845356489, 3.6, [[810, 1593.1]]],
   ['alley', 845356501, 4, [[95, 1792]]],
   ['alley', 845356502, 4.2, [[292.4, 1600]]],
+  ['lane off Hornet Road', 1198464998, 3], // 3 m on the aerial and in photo 3602 (27 December)
   ['alley', 845356502, 3.4, [[294, 1900]]],
   ['alley', 845356502, 3, [[295.7, 2270]]],
   ['drive between the school bus sheds', 1198469039, 3.9],

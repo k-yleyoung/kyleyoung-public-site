@@ -279,16 +279,15 @@ export function surveyRoads(roads, survey = ROAD_SURVEY) {
 
 /**
  * Streets drawn narrower than the map has them: the ground beside the paving becomes lawn as beside a moved street, and the
- * two lanes share the paving there is, so cars stay on it. Changes `course.movedStreets` (street-lines.js) and the roads.
+ * two lanes of every narrow street share the paving there is, so cars stay on it. Changes `course.movedStreets` (street-lines.js) and the roads.
  */
 function narrowStreets(course, before) {
   const moved = new Map(course.movedStreets?.map((row) => [row.index, row]));
   course.roads = course.roads.map((road, index) => {
     const mapped = before[index].width, row = moved.get(index);
     if (row) row.width = mapped; // as wide as the ground map has it
-    if (!(road.width < mapped - .3)) return road;
-    if (!row) moved.set(index, { index, was: before[index].pts, width: mapped });
-    return road.width < 5.5 && road.lanes === 2 && !road.oneway && !road.laneCentres ? { ...road, laneWidth: Math.max(2.1, road.width / 2 - .2) } : road;
+    if (road.width < mapped - .3 && !row) moved.set(index, { index, was: before[index].pts, width: mapped });
+    return road.width < 5.5 && road.lanes === 2 && !road.oneway && !road.laneCentres && !road.laneWidth ? { ...road, laneWidth: Math.max(1.4, road.width / 2 - .2) } : road;
   });
   if (moved.size) course.movedStreets = [...moved.values()];
 }
