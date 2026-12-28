@@ -223,3 +223,19 @@ test('a second call changes nothing, and other maps and trees already settled ar
   correctPhotoTrees(other);
   assert.equal(other.photoTreeExclusions, undefined);
 });
+
+test('a trunk steps off a drive onto dry lawn, respecting another walk and its planting island', () => {
+  const x = -15.5, z = 16.5;
+  const driveway = { material:'concrete', path:[[x,z-5],[x,z+5]], widths:[3,3] };
+  const rectangle = (a,b) => [[a,z-6],[b,z-6],[b,z+6],[a,z+6]];
+  const move = holes => {
+    const course = { origin:{ e:452450, n:4406715 }, outerSouthAtlas:{}, buildings:[{ driveway }],
+      features:{ surveyedPavement:[{ traction:'path', poly:rectangle(x+1,x+6), holes }] } };
+    const input = { trees:Float32Array.of(x,z,14,3,0), treeSourceIds:Uint32Array.of(42) };
+    const result = clearSurveyedDrives(course,input);
+    assert.deepEqual([...result.treeSourceIds],[42]);
+    return result.trees[0];
+  };
+  assert.ok(move([]) < x-1.5);
+  assert.ok(move([rectangle(x+2,x+3)]) > x+2);
+});

@@ -1138,6 +1138,28 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
       if (Math.abs(b.poly[0][0] - x) < 80 && Math.abs(b.poly[0][1] - z) < 80 && pointInPolygon(x, z, b.poly)) return true;
     return false;
   };
+  // The final drive can point straight at another surveyed walk or car park.
+  // Index those surfaces only when a trunk actually needs a new position.
+  let pavement;
+  const paved = (x, z) => {
+    if (!pavement) {
+      pavement = new Map();
+      for (const row of course.features?.surveyedPavement ?? []) {
+        if (!row.poly?.length || !(row.driveable || row.traction === 'path')) continue;
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const [u,v] of row.poly) {
+          x0 = Math.min(x0,u); x1 = Math.max(x1,u);
+          z0 = Math.min(z0,v); z1 = Math.max(z1,v);
+        }
+        for (let i = Math.floor(x0/CELL); i <= x1/CELL; i++) for (let j = Math.floor(z0/CELL); j <= z1/CELL; j++) {
+          const k = key(i,j), list = pavement.get(k);
+          if (list) list.push(row); else pavement.set(k,[row]);
+        }
+      }
+    }
+    const contains = ring => pointInPolygon(x, z, ring);
+    return pavement.get(key(Math.floor(x/CELL), Math.floor(z/CELL)))?.some(r => contains(r.poly) && !r.holes?.some(contains));
+  };
   const moved = new Float32Array(trees), gone = new Set(), profiles = [], species = [];
   // The first row of a table at a trunk.
   const rowsAt = (rows) => {
@@ -1158,7 +1180,7 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
     if (!scanned || trees[i + 2] >= low) {
       for (let r = .25; r <= reach && !to; r += .25) for (let k = 0; k < 24 && !to; k++) {
         const px = x + r * Math.cos(k * Math.PI / 12), pz = z + r * Math.sin(k * Math.PI / 12);
-        if (strips.every(s => depth(s, px, pz) < -clear || !drawn(s)) && !walls(px, pz)) to = [px, pz];
+        if (strips.every(s => depth(s, px, pz) < -clear || !drawn(s)) && !walls(px, pz) && !paved(Math.fround(px), Math.fround(pz))) to = [px, pz];
       }
     }
     if (!to) { if (scanned) gone.add(i / 5); continue; }

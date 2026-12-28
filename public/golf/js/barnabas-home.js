@@ -80,7 +80,10 @@ export function buildBarnabasHome(W, { base, floor, ground, detail, mat, colour 
     panel(frame, a, b, eave - .13, eave, .055, white, mat.METAL);
   }
   // The south gable is a parapet with low curved shoulders and a raised middle (0929, 1067).
-  const crest = [[0, eave], [east - west, eave], [east - west, 245.05], [11.5, 245.05], [10.9, 244.95], [10.1, 245.4], [8.3, 247.5], [7.9, 248.4], [5.8, 248.4], [5.4, 247.5], [2.5, 245.4], [1.7, 244.95], [1.05, 245.05], [0, 245.05]];
+  const profile = [[0, eave], [east - west, eave], [east - west, 245.05], [11.5, 245.05], [10.9, 244.95], [10.1, 245.4], [8.3, 247.5], [7.9, 248.4], [5.8, 248.4], [5.4, 247.5], [2.5, 245.4], [1.7, 244.95], [1.05, 245.05], [0, 245.05]];
+  // Preserve both shoulders and the raised centre at distance. The six
+  // intermediate bends need only be drawn on the close mesh.
+  const crest = detail ? profile : [0, 1, 2, 5, 7, 8, 10, 13].map(i => profile[i]);
   const centre = [6.8, 246.2];
   for (let i = 0; i < crest.length; i++) {
     const p = crest[i], q = crest[(i + 1) % crest.length];

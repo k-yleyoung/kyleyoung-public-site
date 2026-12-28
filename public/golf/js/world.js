@@ -307,7 +307,10 @@ export class World {
     yield;
     // dec21b-trees.js: the survey called too many broadleaf trees conifers, and marked some on driveways.
     // veg-crown-survey.js: it took poles and roof edges for trees and gave many crowns too small a radius
-    const vegetation = trueCrowns(this.course, clearSurveyedDrives(this.course, settleUnseenConifers(this.course, planted)));
+    // The full town replaces and narrows approaches in applyPavingSurvey below.
+    // Clearing the provisional drives would drop trees that belong on the final lawn.
+    const species = settleUnseenConifers(this.course, planted);
+    const vegetation = trueCrowns(this.course, this.course.outerEastAtlas ? species : clearSurveyedDrives(this.course, species));
     this.trees = vegetation.trees;
     clearWetTrees(this.trees, this.course.surface, this.surface); // land-water.js
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
