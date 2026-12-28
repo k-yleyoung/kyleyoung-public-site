@@ -2,13 +2,20 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import './three-register.mjs';
+import { SURFACE } from '../../public/golf/js/config.js';
 import { GeoBuffer, MAT, buildBuilding } from '../../public/golf/js/houses.js';
 import { frontage, neighborhoodPhotoFit } from '../../public/golf/js/neighborhood-photo-fits.js';
-import { loadCityWorld } from '../../public/golf/js/world.js';
+import { buildingPavements, pavementStations } from '../../public/golf/js/pavement.js';
+import { ownPieces } from '../../public/golf/js/paving-own.js';
+import { pavingSurvey } from '../../public/golf/js/paving-survey.js';
+import { loadCityWorld, pavementPolygon, pointInPolygon } from '../../public/golf/js/world.js';
+import { AVATAR, worldEnv } from '../../public/golf/js/avatar.js';
+import { reconcileSurveyLots } from '../../public/golf/js/survey-alignment.js';
 import { assertSameDrive } from './carried-drive.mjs';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
+const env = worldEnv(world);
 const original = JSON.parse(await readFile(new URL('course.json', data)));
 const ground = (x, z) => world.heightAt(x, z);
 const ids = [61, 65, 68, 73, 76, 78, 87, 114, 124, 127, 128, 133, 134, 135, 136, 145, 146, 147, 172, 173,
@@ -18,10 +25,72 @@ const ids = [61, 65, 68, 73, 76, 78, 87, 114, 124, 127, 128, 133, 134, 135, 136,
 const houses = ids.map(id => world.course.buildings.find(b => b.id === id));
 const house = id => houses.find(b => b.id === id);
 
+// Only these two approaches share a concrete strip with an unowned aerial trace.
+// The home fit keeps the original drive. Paving follows the trace for turnAt metres
+// from the street, then returns to the measured garage line for the last 90 cm.
+const retraced = new Map([
+  [729, {
+    reference: { street: 'Oak', camera: [-466.38, 873.84], views: [1023, 1026] },
+    home: { material: 'concrete', widths: [3.15, 3.2, 3.25, 3.4],
+      path: [[-461.836, 853.003], [-456.7, 853.65], [-452.75, 853.85], [-448.172, 853.996]] },
+    trace: [[-461.8, 856], [-448, 856.3]], turnAt: 9.921565, stationCount: 17,
+    lastRoadSample: { raw: -.25, street: 0 },
+    westWall: [[-447.6, 840.1], [-448.1, 858.8]],
+    staleColumn: { x: -448.5, first: 850, last: 856 },
+  }],
+  [960, {
+    reference: { street: 'Edgewood', camera: [-716.31, 1195.55], views: [672, 914] },
+    home: { material: 'concrete', widths: [3.49, 3.1, 3.14, 3.05],
+      path: [[-709.05, 1217.59], [-706.22, 1217.51], [-702.38, 1217.29], [-698.11, 1216.84]] },
+    trace: [[-710.3, 1215.9], [-697.1, 1214.5]], turnAt: 8.459841, stationCount: 15,
+    lastRoadSample: { raw: .25, street: .25 },
+    westWall: [[-697.1, 1214], [-697.4, 1229.8]],
+    staleColumn: { x: -697.5, first: 1214, last: 1219 },
+  }],
+]);
+
+function along([x, z], [a, b], metres) {
+  const t = metres / Math.hypot(a - x, b - z);
+  return [x + t * (a - x), z + t * (b - z)];
+}
+
+function assertRetracedDrive(b, before, { reference, home, trace, turnAt }) {
+  assert.deepEqual(before.driveway, home);
+  assert.deepEqual(b.fit.streetReference, reference);
+  const rows = pavingSurvey().filter(r => (r.kind === 'd' || r.kind === 'D') &&
+    r.path[0][0] === trace[0][0] && r.path[0][1] === trace[0][1]);
+  assert.equal(rows.length, 1, b.id + ' traced entrance');
+  const [row] = rows;
+  assert.deepEqual([row.kind, row.id, row.likely, row.material], ['d', null, false, 'concrete']);
+  assert.deepEqual(row.path, trace);
+  assert.deepEqual(row.widths, [2.4, 2.4]);
+  const matches = ownPieces(original.buildings, [{ use: 'drive', spec: row }]);
+  assert.deepEqual(matches.map(({ index }) => original.buildings[index].id), [b.id]);
+
+  const { path, ...details } = b.driveway, width = home.widths.at(-1);
+  assert.deepEqual(details, { material: home.material, widths: [...row.widths, width, width] });
+  assert.equal(path.length, 4);
+  assert.deepEqual(path[0], trace[0]);
+  assert.deepEqual(path[3], home.path.at(-1));
+  const near = ([x, z], [a, c]) => Math.hypot(x - a, z - c) < 1e-6;
+  assert.ok(near(path[1], along(trace[0], trace[1], turnAt)), b.id + ' turn off the trace');
+  assert.ok(near(path[2], along(path[3], home.path.at(-2), .9)), b.id + ' return to the garage line');
+}
+
 test('neighborhood surveys retain 70 footprints and roof measurements on 23 streets', () => {
   const streets = new Set(), cameras = new Set(), photos = new Set();
+  assert.equal(new Set(ids).size, 70);
   for (const b of houses) {
     const before = original.buildings.find(o => o.id === b.id);
+    const fitted = neighborhoodPhotoFit(structuredClone(before));
+    assert.deepEqual(fitted.fit.streetReference, b.fit.streetReference, b.id + ' street reference');
+    // Park's measured approach comes from the home fit itself.
+    if (b.id === 610) {
+      assert.equal(before.driveway, undefined);
+      assert.deepEqual(fitted.driveway, { material: 'concrete', widths: [5.1, 4.81, 5.33, 6.24],
+        path: [[348.14, 586.93], [347.97, 590.21], [346.76, 594.54], [346.26, 598.84]] });
+    } else assert.deepEqual(fitted.driveway, before.driveway, b.id + ' pre-paving drive');
+    assert.deepEqual(fitted.driveways, before.driveways, b.id + ' pre-paving drives');
     const { street, views, camera: [x, z] } = b.fit.streetReference;
     streets.add(street);
     cameras.add(x + ',' + z);
@@ -36,12 +105,10 @@ test('neighborhood surveys retain 70 footprints and roof measurements on 23 stre
     assert.equal(b.driveways?.length, before.driveways?.length, b.id + ' driveways');
     before.driveways?.forEach((drive, i) => assertSameDrive(b.driveways[i], drive, `${b.id} driveways ${i}`));
     if (![124, 310, 653, 700].includes(b.id)) assert.deepEqual(b.door, before.door);
-    // A home whose survey has no drive may take one traced from the aerial (paving-survey.js); 670's runs to its white
-    // garage in photo 425.
-    if (b.id !== 610 && !(before.driveway === undefined && b.driveway?.source === 'paving-survey')) {
-      if (before.driveway) assertSameDrive(b.driveway, before.driveway, b.id);
-      else assert.equal(b.driveway, before.driveway);
-    }
+    if (retraced.has(b.id)) assertRetracedDrive(b, before, retraced.get(b.id));
+    else if (fitted.driveway) assertSameDrive(b.driveway, fitted.driveway, b.id);
+    // A home with no drive may take one traced from the aerial, as at 670's white garage in photo 425.
+    else if (fitted.driveway !== undefined || b.driveway?.source !== 'paving-survey') assert.equal(b.driveway, fitted.driveway);
     assert.ok(b.fit.features.some(f => f.kind === 'door'));
     assert.ok(b.fit.features.some(f => f.kind === 'window' && f.projectingCasing));
   }
@@ -59,6 +126,113 @@ test('neighborhood surveys retain 70 footprints and roof measurements on 23 stre
   const stale = { ...original.buildings.find(b => b.id === 653), entryWalks: [] };
   assert.equal(neighborhoodPhotoFit(stale), stale);
 });
+
+function assertClearance([x, z], wallDistance = Infinity) {
+  for (const radius of [.32, AVATAR.radius]) {
+    assert.equal(env.blocked(x, z, radius), wallDistance < radius, `collision at ${x},${z} with radius ${radius}`);
+  }
+}
+
+for (const [id, { reference, stationCount, lastRoadSample, westWall, staleColumn }] of retraced) {
+  test(`${reference.street} clears the stale grid column and keeps the measured garage wall solid`, () => {
+    const b = house(id), { x, first, last } = staleColumn;
+    assert.equal(AVATAR.radius, .35);
+    assert.deepEqual(b.poly.slice(1, 3), westWall);
+    // All probes here project onto the interior of the west wall segment.
+    const [[a, c], [u, v]] = westWall;
+    const gap = ([px, pz]) => Math.abs((u - a) * (pz - c) - (v - c) * (px - a)) / Math.hypot(u - a, v - c);
+    for (let row = first; row <= last; row++) {
+      const outside = [x, row + .5], inside = [x + 1, row + .5];
+      assert.equal(world.buildingAt(...outside), null);
+      assert.equal(world.surfaceAt(...outside), SURFACE.ROUGH, `stale building at ${outside}`);
+      assertClearance(outside, gap(outside));
+      assert.equal(world.buildingAt(...inside)?.id, id);
+      assert.equal(world.surfaceAt(...inside), SURFACE.BUILDING, `lost building at ${inside}`);
+      assert.equal(world.streetSurfaceAt(...inside), SURFACE.BUILDING);
+      assertClearance(inside, 0);
+    }
+
+    const end = b.driveway.path.at(-1);
+    assert.equal(world.buildingAt(...end), null);
+    assert.equal(world.surfaceAt(...end), SURFACE.ROUGH);
+    // Oak stops about 20 cm from the wall. Edgewood leaves nearly a metre.
+    assert.equal(gap(end) < AVATAR.radius, id === 729);
+    assertClearance(end, gap(end));
+    assert.equal(env.blocked(...end, .15), false, 'a smaller probe clears the wall');
+  });
+
+  test(`${reference.street} refresh requires the listed home and its street fit and preserves paving`, () => {
+    const { x, first } = staleColumn, { BUILDING, ROUGH, PATH, ROAD } = SURFACE;
+    // Three pairs of outside/inside cells at the measured wall, with paving controls.
+    const grid = { x0: x - .5, z0: first, w: 2, h: 3, cell: 1 };
+    const land = Uint8Array.of(BUILDING, BUILDING, PATH, BUILDING, ROAD, BUILDING);
+    const refresh = b => reconcileSurveyLots({ buildings: [b] }, grid, land, pointInPolygon);
+    assert.equal(refresh(original.buildings.find(b => b.id === id)), land);
+    assert.equal(refresh({ ...house(id), id: -1 }), land, 'an unlisted fit cannot clear the grid');
+    assert.deepEqual(refresh(house(id)), Uint8Array.of(ROUGH, BUILDING, PATH, BUILDING, ROAD, BUILDING));
+    assert.equal(land[0], BUILDING, 'the original grid stays intact');
+  });
+
+  test(`${reference.street} has one clear approach from the road to the original garage and entry walk`, () => {
+    const b = house(id), drive = b.driveway;
+    const drives = buildingPavements(b).filter(([kind]) => kind === 'driveway');
+    assert.deepEqual(drives.map(([, spec]) => spec), [drive]);
+    const stations = pavementStations(drive, drives[0][2]);
+    assert.equal(stations.length, stationCount);
+    const [mouth, turn, approach, end] = drive.path;
+    const checkAccess = (x, z, surface) => {
+      assert.equal(world.streetSurfaceAt(x, z), surface, `loaded surface at ${x},${z}`);
+      assertClearance([x, z]);
+    };
+    // Sample every 12.5 cm, positive towards the garage. Oak's surveyed road
+    // covers raw rough at the mouth. Edgewood's road extends into the apron.
+    for (let step = -4; step <= 4; step++) {
+      const metres = step / 8, [x, z] = along(mouth, turn, metres);
+      assert.equal(world.surfaceAt(x, z), metres <= lastRoadSample.raw ? SURFACE.ROAD : SURFACE.ROUGH,
+        `raw surface ${metres} m from the mouth`);
+      checkAccess(x, z, metres <= lastRoadSample.street ? SURFACE.ROAD : SURFACE.PATH);
+    }
+    // The cap can sit closer to the garage wall than the probe radius.
+    // Check every interior station and halfway along the final 90 cm.
+    for (const { x, z } of stations.slice(1, -1)) checkAccess(x, z, SURFACE.PATH);
+    checkAccess(...along(end, approach, .45), SURFACE.PATH);
+    const middle = along(mouth, turn, 5);
+    checkAccess(...middle, SURFACE.PATH);
+    assert.ok(!world.course.features.surveyedPavement.some(row => row.driveable && row.path &&
+      pointInPolygon(...middle, row.poly)), 'no second strip under the joined drive');
+
+    const boundary = margin => pavementPolygon(stations.map(({ x, z, nx, nz, width }) =>
+      [-1, 1].map(side => [x + nx * side * (width / 2 + margin), z + nz * side * (width / 2 + margin)])));
+    const outline = boundary(0);
+    for (const [x, z] of outline) assert.equal(world.buildingAt(x, z), null, `paving edge at ${x},${z}`);
+    for (const { x, z } of stations) assert.equal(world.buildingAt(x, z), null, `drive at ${x},${z}`);
+    assert.ok(pointInPolygon(...b.entryWalk.path[0], outline), 'the walk starts on the apron');
+    const walk = b.entryWalk.path;
+    for (let i = 1; i < walk.length; i++) {
+      const [x, z] = walk[i - 1], [u, v] = walk[i];
+      checkAccess(x, z, SURFACE.PATH);
+      checkAccess((x + u) / 2, (z + v) / 2, SURFACE.PATH);
+    }
+    assertClearance(walk.at(-1));
+    assertClearance(b.door);
+
+    const clear = boundary(.45); // paving-clear.js leaves 45 cm beside the strip
+    for (const i of world.treesNear(...middle, 12)) {
+      assert.ok(!pointInPolygon(world.trees[5 * i], world.trees[5 * i + 1], clear), 'trunk clearance');
+    }
+    for (const road of world.course.roads) for (const [x, z] of road.utilityPoles ?? []) {
+      assert.ok(!pointInPolygon(x, z, clear), `pole at ${x},${z}`);
+    }
+
+    // Both garage openings are measured along the west wall, from vertex 1 to 2.
+    assert.equal(world.buildingAt(...along(end, approach, -1.1))?.id, id, 'the final run faces its own house');
+    const garage = b.fit.features.find(f => f.kind === 'garage-door');
+    assert.equal(garage.face, id === 729 ? 'right' : 'front');
+    const [, [x, z], [a, c]] = b.poly, last = stations.at(-1);
+    const offset = (x + garage.u * (a - x) - last.x) * last.nx + (z + garage.u * (c - z) - last.z) * last.nz;
+    assert.ok(Math.abs(offset) + garage.w / 2 <= last.width / 2, 'the apron spans the garage opening');
+  });
+}
 
 test('neighborhood openings stay on their walls and the far meshes omit facade details', () => {
   let count = 0;
