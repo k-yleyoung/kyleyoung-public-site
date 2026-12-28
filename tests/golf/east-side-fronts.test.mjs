@@ -7,6 +7,7 @@ import { ownFeatures } from './photo-fence-helpers.mjs';
 const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const { GeoBuffer, buildBuilding } = await import('../../public/golf/js/houses.js');
 const { eastSideIds, fitEastSide, eastSideTrees } = await import('../../public/golf/js/east-side-fronts.js');
+const { LAWN } = await import('../../public/golf/js/paving-lawn.js');
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
@@ -29,7 +30,12 @@ test('east residential survey registers distinct fronts on the full atlas and pr
     assert.equal(fitted.roofParts, src.roofParts);
     assert.equal(fitted.front, src.front);
     assert.deepEqual(fitted.fit, { ...b.fit, features: ownFeatures(b) });
-    assert.ok(b.entryWalk || b.driveway);
+    if (id === 799352141) {
+      assert.equal(fitted.entryWalk, undefined, 'the Chicago Avenue fit must leave the front lawn clear');
+      assert.equal(b.entryWalk, undefined, 'the paving pass must keep the front lawn clear');
+    } else {
+      assert.ok(b.entryWalk || b.driveway, String(id));
+    }
     assert.equal(fitEastSide(b), b);
     for (const variant of [{ id: -1 }, { poly: [[0, 0], [0, 1], [1, 1]] }, { door: [0, 1] },
       { venue: 'store' }, { style: { source: 'seen' } }, { fit: {} }, { kind: 'garage' }]) {
@@ -38,6 +44,21 @@ test('east residential survey registers distinct fronts on the full atlas and pr
     }
   }
   assert.equal(streets.size, 8);
+});
+
+test('Chicago Avenue view 2905 keeps grass in front of the porch and paving next door', async () => {
+  const { SURFACE } = await import('../../public/golf/js/config.js');
+  const b = building(799352141);
+  const lawn = LAWN.find(([, id]) => id === b.id);
+  assert.deepEqual(lawn, [2905, b.id, 1414.4, 1669]);
+  assert.deepEqual(b.fit.streetReference.views, [2905, 2895, 2904]);
+  assert.equal(world.streetSurfaceAt(lawn[2], lawn[3]), SURFACE.ROUGH);
+  assert.equal(features(b.id, 'porch')[0].stepAt, .415);
+  assert.equal(features(b.id, 'door')[0].u, .416);
+
+  const neighbour = building(783041426);
+  assert.ok(neighbour.entryWalk && neighbour.driveway);
+  assert.equal(neighbour.driveway.material, 'gravel');
 });
 
 test('upper windows sit over a single garage, with the photographed split ridge and entry wing', () => {
