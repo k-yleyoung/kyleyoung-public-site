@@ -122,3 +122,29 @@ export function lampList() {
   }
   return { write };
 }
+
+// The shade pass lights surfaces up to this far in front of the camera (city-lighting.js `night`).
+const LIT_DEPTH = 90;
+/**
+ * Leaves out of a written list the lamps whose light ends before anything the camera sees, in place and in order,
+ * and returns how many stay: every pixel goes through the whole list.
+ */
+export function lampsInView(camera, data) {
+  const v = camera.matrixWorldInverse.elements, p = camera.projectionMatrix.elements;
+  const wide = Math.hypot(p[0], 1), high = Math.hypot(p[5], 1), colours = 4 * GFX_MAX_LAMPS;
+  let kept = 0;
+  for (let i = 0; i < data[4]; i++) {
+    const o = 8 + 4 * i, x = data[o], y = data[o + 1], z = data[o + 2];
+    const reach = data[o + colours + 3] + .5; // half a metre for rounding
+    const across = Math.abs(v[0] * x + v[4] * y + v[8] * z + v[12]);
+    const up = Math.abs(v[1] * x + v[5] * y + v[9] * z + v[13]);
+    const ahead = -(v[2] * x + v[6] * y + v[10] * z + v[14]);
+    if (ahead < -reach || ahead > LIT_DEPTH + reach) continue;
+    if (across * p[0] - ahead > reach * wide || up * p[5] - ahead > reach * high) continue;
+    const to = 8 + 4 * kept++;
+    if (to === o) continue;
+    data.copyWithin(to, o, o + 4);
+    data.copyWithin(to + colours, o + colours, o + colours + 4);
+  }
+  return data[4] = kept;
+}

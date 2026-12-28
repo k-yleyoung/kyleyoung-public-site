@@ -16,7 +16,7 @@ import { ACES_WGSL, AERIAL_EXTINCTION, GRADE_WGSL, lookCut, postParameters } fro
 import { FAR_LAND } from './terrain.js';
 import { webglPost } from './gfx-webgl-post.js';
 import { installSky, ringMean, scatterTable, skyTemporal } from './gfx-sky.js';
-import { GFX_MAX_LAMPS, LAMPS_WGSL, lampList } from './gfx-lights.js';
+import { GFX_MAX_LAMPS, LAMPS_WGSL, lampList, lampsInView } from './gfx-lights.js';
 import { CASCADE_REACH, CASCADE_REACH_M } from './canopy-shadows.js';
 
 const FULLSCREEN = /* wgsl */ `
@@ -355,8 +355,10 @@ fn rgb(c: vec3f) -> vec3f { return vec3f(c.x + c.y - c.z, c.x + c.z, c.x - c.y -
   let at = pos.xy * ratio - frame.info.zw;
   let p = clamp(vec2i(floor(at)), vec2i(0), limit);
   let closest = textureLoad(current, p, 0);
+  // At full size every pixel has its own sample: taking in the neighbours would only blur it.
+  let full = ratio.x > .999;
   var gathered = vec3f(0.);
-  var total = 0.;
+  var total = select(0., 1., full);
   var trust = 0.;
   var m1 = vec3f(0.);
   var m2 = vec3f(0.);
@@ -364,20 +366,20 @@ fn rgb(c: vec3f) -> vec3f { return vec3f(c.x + c.y - c.z, c.x + c.z, c.x - c.y -
   for (var y = -1; y <= 1; y++) {
     for (var x = -1; x <= 1; x++) {
       let t = textureLoad(current, clamp(p + vec2i(x, y), vec2i(0), limit), 0);
-      // Distance in pixels of the picture.
-      let off = (vec2f(p + vec2i(x, y)) + .5 - at) / ratio;
-      let near = exp(-2.3 * dot(off, off));
-      gathered += t.rgb * near;
-      total += near;
-      trust = max(trust, near);
+      if (!full) {
+        // Distance in pixels of the picture.
+        let off = (vec2f(p + vec2i(x, y)) + .5 - at) / ratio;
+        let near = exp(-2.3 * dot(off, off));
+        gathered += t.rgb * near;
+        total += near;
+        trust = max(trust, near);
+      }
       let c = ycocg(t.rgb);
       m1 += c;
       m2 += c * c;
       nearest = min(nearest, t.a);
     }
   }
-  // At full size every pixel has its own sample: taking in the neighbours would only blur it.
-  let full = ratio.x > .999;
   let here = vec4f(select(gathered / total, closest.rgb, full), closest.a);
   m1 /= 9.;
   let sigma = sqrt(max(m2 / 9. - m1 * m1, vec3f(0.)));
@@ -850,6 +852,7 @@ async function startLighting(renderer, settings) {
         airData[56] = lookCut(tune, 'ao'); airData[57] = lookCut(tune, 'shadows'); airData[58] = lookCut(tune, 'shafts'); airData[59] = lookCut(tune, 'reflections');
         device.queue.writeBuffer(airBuffer, 0, airData);
         nightLights.write(scene, camera, weather?.night ?? 0, lampData);
+        lampsInView(camera, lampData);
         device.queue.writeBuffer(lampBuffer, 0, lampData);
         // Reprojection from this frame's view space into the last frame's clip space.
         if (fresh) viewProjection.multiplyMatrices(unjittered, camera.matrixWorldInverse);
