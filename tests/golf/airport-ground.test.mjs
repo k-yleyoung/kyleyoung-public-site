@@ -11,10 +11,25 @@ import {
 } from '../../public/golf/js/airport-ground-view.js';
 import { airportObstacles, paintObstacle } from '../../public/golf/js/airport-ground-area.js';
 import { LIGHT_POLES, TIE_DOWNS, byId, openBays, toWorld } from '../../public/golf/js/airport-buildings-data.js';
-import { pavingGeometry } from '../../public/golf/js/airport-ground-paving.js';
+import { bbox, pavingGeometry, visitPavingCells } from '../../public/golf/js/airport-ground-paving.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
 const MAIN = runwayFrame('14', '32');
+
+// Both grids walk a column at a time. Keep bounds inclusive so only the original
+// ray test decides points on edges, including shared edges between materials.
+function pavementColumns(polys, contains = inside) {
+  const pieces = polys.map((poly) => ({ poly, box: bbox(poly) }));
+  return (x) => {
+    const column = pieces.filter(({ box }) => x >= box[0] && x <= box[2]);
+    return (z) => column.some(({ box, poly }) => z >= box[1] && z <= box[3] && contains(poly, x, z));
+  };
+}
+
+function pavementProbes(atX, x) {
+  const middle = atX(x), east = atX(x + 1.5), west = atX(x - 1.5);
+  return (z) => [middle(z), east(z), west(z), middle(z + 1.5), middle(z - 1.5)];
+}
 
 test('runway 14/32 matches the FAA 5010: 3899 x 75 ft on a 143.6 degree true heading, falling 5.9 m to the SE', () => {
   assert.ok(Math.abs(MAIN.length / 0.3048 - 3899) < 3);
@@ -32,10 +47,12 @@ test('pavement pieces cover the runway, taxiways and aprons once, by material', 
   assert.ok(total(plan.concrete) > apronArea * 0.9, 'aprons and pads are concrete');
   assert.ok(total(plan.asphalt) > 9000, 'taxiway A between the holds and the hangar taxilanes are asphalt');
   // No point is paved in two materials (pieces of one material may meet at joints; they draw identically).
+  const materials = ['runway', 'concrete', 'asphalt'].map((k) => pavementColumns(plan[k]));
   let doubled = 0;
   for (let x = 4700; x < 5470; x += 3.7) {
+    const columns = materials.map((atX) => atX(x));
     for (let z = 2520; z < 3600; z += 3.7) {
-      const n = ['runway', 'concrete', 'asphalt'].filter((k) => plan[k].some((p) => inside(p, x, z))).length;
+      const n = columns.filter((column) => column(z)).length;
       if (n > 1) doubled++;
     }
   }
@@ -140,6 +157,73 @@ test('small airport structures and the parked plane paint blocking cells, the ba
   for (const side of [-3.2, 3.2]) assert.equal(at(FAMILY_HANGAR.parked[0] + Math.cos(b) * side, FAMILY_HANGAR.parked[1] + Math.sin(b) * side), 0);
 });
 
+test('pavement bounds preserve exact vertices, edges and both sides of a seam', () => {
+  const square = [[0, 0], [6, 0], [6, 6], [0, 6]];
+  const atX = pavementColumns([square]);
+  for (const [x, z, hit] of [[0, 0, true], [0, 3, true], [3, 0, true], [6, 3, false], [3, 6, false],
+    [3, 3, true], [-1e-8, 3, false], [6 - 1e-8, 3, true], [6 + 1e-8, 3, false]]) {
+    assert.equal(atX(x)(z), hit, `square at ${x}, ${z}`);
+  }
+  // Check each piece alone so that a neighbouring slab cannot hide a missing hit.
+  for (const [piece, { poly }] of pavementPlan().pieces.entries()) {
+    const column = pavementColumns([poly]);
+    for (let i = 0; i < poly.length; i++) {
+      const [x, z] = poly[i], [u, v] = poly[(i + 1) % poly.length];
+      const mx = (x + u) / 2, mz = (z + v) / 2;
+      for (const [a, b] of [[x, z], [mx, mz], [mx - 1e-7, mz], [mx + 1e-7, mz], [mx, mz - 1e-7], [mx, mz + 1e-7]]) {
+        assert.equal(column(a)(b), inside(poly, a, b), `piece ${piece}, edge ${i} at ${a}, ${b}`);
+      }
+    }
+  }
+});
+
+// Independent horizontal scan. Pair crossings of every ring, without bounds or
+// inside(), and keep the original polygon order to recover the first hit of some().
+function referenceSpans(polys, z) {
+  const spans = [];
+  polys.forEach((poly, index) => {
+    const crossings = [];
+    let prev = poly[poly.length - 1];
+    for (const p of poly) {
+      if ((p[1] > z) !== (prev[1] > z)) {
+        crossings.push(p[0] + (prev[0] - p[0]) * (z - p[1]) / (prev[1] - p[1]));
+      }
+      prev = p;
+    }
+    if (!crossings.length) return;
+    crossings.sort((a, b) => a - b);
+    for (let i = 0; i < crossings.length; i += 2) spans.push({ lo: crossings[i], hi: crossings[i + 1], index });
+  });
+  return spans;
+}
+
+test('all five airport probes match unbounded scanlines with fewer point-in-polygon calls', (t) => {
+  const polys = pavementPlan().pieces.map((p) => p.poly), rows = new Map();
+  let calls = 0, original = 0, samples = 0;
+  const atX = pavementColumns(polys, (poly, x, z) => {
+    calls++;
+    return inside(poly, x, z);
+  });
+  const offsets = [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]];
+  for (let x = 4700; x < 5470; x += 3.3) {
+    const probe = pavementProbes(atX, x);
+    for (let z = 2520; z < 3620; z += 3.3) {
+      const hits = probe(z);
+      for (let i = 0; i < offsets.length; i++) {
+        const px = x + offsets[i][0], pz = z + offsets[i][1];
+        if (!rows.has(pz)) rows.set(pz, referenceSpans(polys, pz));
+        const first = rows.get(pz).find(({ lo, hi }) => lo <= px && px < hi);
+        original += first ? first.index + 1 : polys.length;
+        if (hits[i] !== !!first) assert.fail(`probe ${i} at ${px}, ${pz} returned ${hits[i]}, expected ${!!first}`);
+        samples++;
+      }
+    }
+  }
+  assert.equal(samples, 390780);
+  t.diagnostic(`For ${samples} samples, point-in-polygon calls went from ${original} to ${calls}`);
+  assert.ok(calls > 0 && calls * 10 < original);
+});
+
 test('the real map reaches the airport by road and paves, blocks and opens the right cells', async () => {
   const root = new URL('../../public/golf/data2/', import.meta.url);
   const disk = async (url) => new Response(readFileSync(new URL(url)));
@@ -156,11 +240,12 @@ test('the real map reaches the airport by road and paves, blocks and opens the r
   for (const z of [13, 9, 5, 0, -5]) assert.equal(world.surfaceAt(...toWorld(shop, 0, z)), SURFACE.PATH, `shop floor at ${z}`);
   for (const [x, z] of [[0, -12.3], [9.7, 2], [-9.7, -6], [0.6, -11.85]]) assert.equal(world.surfaceAt(...toWorld(shop, x, z)), SURFACE.BUILDING);
   // The walking surface and the drawn paving agree (cells astride an edge aside).
-  const plan = pavementPlan(), polys = plan.pieces.map((p) => p.poly);
+  const atX = pavementColumns(pavementPlan().pieces.map((p) => p.poly));
   let paved = 0, wrong = 0;
   for (let x = 4700; x < 5470; x += 3.3) {
+    const probe = pavementProbes(atX, x);
     for (let z = 2520; z < 3620; z += 3.3) {
-      const hits = [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].map(([i, j]) => polys.some((p) => inside(p, x + i, z + j)));
+      const hits = probe(z);
       if (!hits.every(Boolean)) continue;
       paved++;
       if (![SURFACE.PATH, SURFACE.ROAD, SURFACE.BUILDING].includes(world.surfaceAt(x, z))) wrong++;
@@ -187,6 +272,61 @@ test('the real map reaches the airport by road and paves, blocks and opens the r
   }
   const downtown = [...seen].some((i) => roads[i].pts.some(([x, z]) => Math.hypot(x - 168, z - 1730) < 250));
   assert.ok(downtown, `access road reaches downtown (${seen.size} roads connected)`);
+});
+
+// Reference the original full rectangle, clipping one axis at a time. Retain
+// vertex order and exact intersection coordinates for the downstream triangle fan.
+function fullPavingCells(poly) {
+  const clipAxis = (ring, axis, limit, keepLower) => {
+    const out = [];
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const u = a[axis] - limit, v = b[axis] - limit;
+      if (keepLower ? u <= 0 : u >= 0) out.push(a);
+      if (u * v < 0) {
+        const t = u / (u - v);
+        out.push(a.map((value, k) => value + (b[k] - value) * t));
+      }
+    }
+    return out;
+  };
+  const slice = (ring, axis, i) => clipAxis(clipAxis(ring, axis, (i + 1) * 6, true), axis, i * 6, false);
+  const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]), cells = [];
+  const x0 = Math.floor(Math.min(...xs) / 6), x1 = Math.max(...xs);
+  const z0 = Math.floor(Math.min(...zs) / 6), z1 = Math.max(...zs);
+  let candidates = 0;
+  for (let x = x0; x * 6 < x1; x++) {
+    const column = slice(poly, 0, x);
+    if (column.length < 3) continue;
+    for (let z = z0; z * 6 < z1; z++) {
+      candidates++;
+      const cell = slice(column, 1, z);
+      if (cell.length >= 3) cells.push([x, z, cell]);
+    }
+  }
+  return { cells, candidates };
+}
+
+test('column bounds preserve every clipped paving cell and cut runway clipping work', (t) => {
+  const { pieces, runway } = pavementPlan();
+  const check = (poly, name) => {
+    const { cells, candidates } = fullPavingCells(poly), actual = [];
+    const clipped = visitPavingCells(poly, (x, z, ring) => actual.push([x, z, ring]));
+    assert.deepEqual(actual, cells, name);
+    assert.ok(clipped >= cells.length && clipped <= candidates, name);
+    return { candidates, clipped };
+  };
+  const { candidates, clipped } = check(runway[0], 'runway 14/32');
+  t.diagnostic(`Runway cell clips went from ${candidates} to ${clipped}`);
+  assert.ok(clipped > 0 && clipped * 10 < candidates);
+  for (const [i, { poly }] of pieces.entries()) {
+    if (poly !== runway[0]) check(poly, `piece ${i}`);
+  }
+  check([[0, 6], [6, 0], [30, 24], [24, 30]], 'grid corners');
+  check([[6, 12 - 1e-9], [24, 12 - 1e-9], [24, 12 + 1e-9], [6, 12 + 1e-9]], 'thin mark');
+  check([[-18, -6], [-6, 12], [6, -6]], 'negative grid coordinates');
+  check([[1, 1], [5, 17], [5, 1]], 'single column');
+  check([[1, 1], [17, 5], [1, 5]], 'single row');
 });
 
 test('markings are part of the paving draw: a T at every tie-down, lines on the taxiways, bars at every hold', () => {
