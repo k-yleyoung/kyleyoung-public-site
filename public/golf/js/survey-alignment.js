@@ -180,6 +180,7 @@ export function alignSurvey(course, land, contains, heights) {
 
 const refreshedLots = new Set([...freightIds, ...edgertonPhotoIds, ...martinHerrimanPhotoIds, ...herrimanBungalowIds,
   ...hillPhotoIds, ...herrimanPhotoIds, ...ryanPhotoIds, ...brunswickPhotoIds, ...thirdWestPhotoIds,
+  577088407, 410061787, // Cooper Street, photo 4573: clear the old wall across the twin gravel tracks.
   366739833, 203597851, 810003043, 810003045, 810003056, 810003057]);
 
 // The old surface grid can retain entire demolished buildings or thin

@@ -97,7 +97,7 @@ export const LINE_SURVEY = Object.freeze([
   { street: 'Westview Avenue', ids: [18569174], across: 'x', near: -948, shift: [[1559, -1.1], [1579, -1.1], [1621, -1.1], [1681, 0]] },
   { street: 'Church Street', ids: [18569246], across: 'x', near: 298, shift: [[2512, 0], [2572, -1.2], [2620, -1.1], [2680, 0]] },
   { street: 'Ryan Lane', ids: [18569284], across: 'z', near: 2967, shift: [[827, 0], [887, -1.2], [995, -1.1], [1055, 0]] },
-  { street: 'East Ryan Lane', ids: [315253669], across: 'z', shift: [[1150, 0.5], [1165, 0.9], [1270, 2.0], [1340, 3.0]] }, // 27 December
+  { street: 'East Ryan Lane', ids: [315253669], across: 'z', shift: [[1149, 0.5], [1165, 0.9], [1270, 2.0], [1342, 3.0]] }, // 27 December
   { street: 'South Woodrow Street', ids: [18569305], across: 'x', near: -701, shift: [[2311, 0], [2371, -1.1], [2515, -1.1], [2535, -1.1]] },
   { street: 'Trenton Road', ids: [18569317, 845498162], across: 'z', near: 726, shift: [[1160, 0], [1220, -1.0], [1292, -1.2], [1352, 0]] },
   { street: 'Lakeview Drive', ids: [18569321], across: 'x', near: 948, shift: [[84, 0], [144, -1.6], [208, -1.2], [268, 0]] },

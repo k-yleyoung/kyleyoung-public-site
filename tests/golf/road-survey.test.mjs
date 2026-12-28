@@ -176,14 +176,14 @@ test('gravel lots are real outlines off the buildings, driveable and grip as pat
 });
 
 test('kerbs stand where the photos show them, block by block, and nowhere else', () => {
-  // [way, x, z, kerb, photo]
+  // [way, x, z, kerb, photo]. The December resurvey distinguishes low, worn kerbs from full-height ones.
   for (const [id, x, z, kerb, photo] of [
     [845498153, -1027, 2181, 'square', 5263], [845498153, -920, 2179, 'square', 4986], // 3rd Street west
     [550186380, -528, 1553, 'low', 4544], [550186380, -1026, 1565, 'low', 4777], [550186381, -1159, 1569, 'none', 5153], // Calhoun
-    [18570239, -268, 1645, 'square', 4632], [18570239, -588, 1647, 'none', 5230], [18570240, -1431, 1682, 'roll', 5240], // Webster
-    [199073874, -267, 1741, 'square', 4692], [845498160, -588, 1745, 'none', 5288], // Jackson
-    [550186374, -548, 1361, 'square', 4566], [550186375, 408, 1345, 'square', 5527], [550186574, 1200, 1335, 'none', 5462], // Polk
-    [18569507, 50, 1938, 'square', 4802], [18570366, -555, 845, 'none', 5716], [18569633, -780, 544, 'none', 5713], [18570074, -60, 325, 'none', 5799],
+    [18570239, -268, 1645, 'low', 4632], [18570239, -588, 1647, 'none', 5230], [18570240, -1431, 1682, 'roll', 5240], // Webster
+    [199073874, -267, 1741, 'low', 4692], [845498160, -588, 1745, 'none', 5288], // Jackson
+    [550186374, -548, 1361, 'low', 4566], [550186375, 408, 1345, 'square', 5527], [550186574, 1200, 1335, 'none', 5462], // Polk
+    [18569507, 50, 1938, 'low', 4802], [18570366, -555, 845, 'none', 5716], [18569633, -780, 544, 'none', 5713], [18570074, -60, 325, 'none', 5799],
   ]) assert.equal(nearest(id, x, z).kerb, kerb, `photo ${photo} at ${x},${z}`);
   // One side only: South Woodrow's west (6250, 6253) and the south of Liv 238 (6236).
   for (const [id, x, z, dx, dz] of [[18569305, -702, 2442, -1, 0], [18569142, 1390, 2958, 0, 1]]) {
