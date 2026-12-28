@@ -27,11 +27,17 @@ export function buildCherryExchange(W, { u0, u1, v0, v1, base, floor, roof, deta
     W.wall([a, front], [b, front], low, high, colour, material, a - u0, floor);
   };
 
-  W.wall([u0, v0], [u0, v1], base, roofEdge, cream, MAT.BRICK, 0, floor);
+  W.wall([u0, v0], [u0, v1], base, roofEdge, terracotta, MAT.BRICK, 0, floor);
   W.wall([u1, v1], [u1, v0], base, roofEdge, terracotta, MAT.BRICK, 0, floor);
   W.wall([u1, v0], [u0, v0], base, roofEdge, terracotta, MAT.BRICK, 0, floor);
   W.box3(u0 - 0.08, u1 + 0.08, roofEdge - 0.14, roofEdge, v0 - 0.08, v1 + 0.09, stone, MAT.CONCRETE, { top: false });
   W.face([[u0, roof, v0], [u0, roof, v1], [u1, roof, v1], [u1, roof, v0]], lin('#d9d7d1'), MAT.MEMBRANE);
+
+  if (detail) {
+    // Tall upper window in the red end wall, near the street corner (5896).
+    const high = floor + (roof - floor) * 0.56, side = (d, a, b, y0, y1, colour, material) => W.wall([u0 - d, v1 - a], [u0 - d, v1 - b], y0, y1, colour, material);
+    side(0.05, 2.5, 1.2, high, high + 2.1, lin('#ece7da'), MAT.PLAIN); side(0.07, 2.36, 1.34, high + 0.14, high + 1.96, lin('#4b5358'), MAT.PLAIN); side(0.09, 2.36, 1.34, high + 1.02, high + 1.09, lin('#ece7da'), MAT.PLAIN);
+  }
 
   // The red-brick wing projects over an open entry and a separate glazed room.
   band(head, roofEdge, entrance, u1);

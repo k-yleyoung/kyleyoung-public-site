@@ -159,7 +159,7 @@ picture(4713, 'Webster Street', [-271.24, 1645.06], [
   // White bungalow with a second gable over the porch, white posts on red
   // brick piers, white rails and steps up to a red door.
   [289635309, {
-    parts: [P(-5.6, 3.4, -7.8, 5, 4.2, 7.1, 'gable', 'v'), P(3.4, 5.6, -7.8, -.8, 3.4, 4.2, 'gable', 'v')],
+    parts: [P(-5.6, 3.4, -7.8, 5, 4.2, 7.1, 'gable', 'v'), P(3.4, 6.2, -7.8, -1.2, 3.2, 3.9, 'gable', 'v', open('#cbbd9c', 1, .1))],
     style: siding(white, '#9b938a', trim), fit: inside(P.raise(1.2, '#8f4b3a', 'brick')), entryWalk: P.walk(-1.6, 10.6, 1.6),
     add: [porch(.1, .7, 2.9, 'gable', 2, { roofRise: 1.75, gableSiding: true, postWidth: .24, postBase: { colour: '#a04c39', material: 'brick', width: .55, height: .75, toGrade: true }, railing: true, stepAt: .42, treadWidth: 1.5, stepRails: true, stepRailColour: trim, colour: trim, deckColour: '#dcdcd6', stepMaterial: 'wood', skirt: 'lattice' }),
       sash(.17, 1.1, null, .6, 1.4), door(.38, '#b2382c', 1.2), sash(.6, 1.1, null, .6, 1.4), vent(.4, 4.6, 'front', .5, .6, '#8b8d8e'), ...lights('left', [.25, .6])],
@@ -1015,9 +1015,20 @@ picture(4778, 'West Calhoun Street', [-999.23, 1566.19], [
     add: [shuttered(sash(.33, .9, null, .85, 1.3), '#4f5d78'), door(.47, white, .3), porch(.4, .6, 1.4, 'flat', 2, { colour: trim, postWidth: .2, roofRise: .25 }), shuttered(pair(.71, 1.6, .85, 1.3), '#4f5d78'), triple(.92, 1.8, .7, 1.4),
       ...[.4, .68].map(u => ({ kind: 'dormer', face: 'front', u, style: 'gable', w: 1.5, wallHeight: 1.2, rise: .7 }))],
   }],
-], [
-  // Sage blue-green siding, white trim.
-  [1622015623, { ...plain, wall: 'siding', wallColour: '#8fa89c', trim }],
+]);
+P = lot(-1038.84, 1541.07, 3.1416, 228.55, 228.55, 25);
+picture(6509, 'West Calhoun Street', [-1052.66, 1565.6], [
+  // Grey-green Cape Cod under a steep red-brown roof: two white gabled dormers, a brick stack at the ridge,
+  // a white-framed door between two sashes and a small east wing (6509 and 5796 of 2008, and the aerial).
+  [1622015623, {
+    extra: { front: 3.1416 }, parts: [P(-4.5, 4.5, -4.12, 4.12, 2.9, 7.2, 'gable', 'u'), P(4.5, 6.9, -2.2, 1.8, 2.5, 3.9, 'gable', 'u')],
+    style: siding('#75817c', '#6b4038', trim), fit: inside(P.raise(.45, '#8a8781', 'block')), entryWalk: P.walk(-.3, 5),
+    add: [sash(.17, 1.15, null, .75, 1.4), framed(door(.375, '#e4e2da', .35), trim), stoop(.31, .44, 1.2), sash(.57, 1.1, null, .75, 1.4), sash(.88, .9, null, .8, 1.2),
+      ...[-2.3, 2.1].map(u => ({ kind: 'dormer', face: 'front', pos: P.world(u, 2.5), style: 'gable', w: 1.45, wallHeight: 1.25, rise: .75 })),
+      sash(.3, .75, null, 1.25, .95, 'left'), sash(.68, .85, null, .85, 1.4, 'left'), { ...pair(.5, 1.5, 3.7, 1.2, 'left'), gable: true }, stack(P.world(.4, -.3), 235.2, 1.4, '#7d4437', .8, .6), ...lights('back', [.25, .7])],
+    outline: [[-1043.34, 1536.95], [-1034.34, 1536.95], [-1034.34, 1538.87], [-1031.94, 1538.87], [-1031.94, 1542.87], [-1034.34, 1542.87], [-1034.34, 1545.19], [-1043.34, 1545.19]],
+    planting: [bush(.2, 1.7, 1.4, '#3f5a2c', 1.1), bush(.72, 1.7, 1.3, '#3f5a2c', 1.1)],
+  }, 5796, 4778],
 ]);
 
 // ================================================= Southwest Drive

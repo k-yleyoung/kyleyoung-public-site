@@ -19,17 +19,21 @@ const EAST_BAYS = [
   [1069.49, [[234.68, .87, 1.03, 1], [237.19, .86, 1.07, 1], [240.10, .85, 1.08, 1], [242.68, .84, 1.08, 1]]],
 ];
 
+// Floors behind the three doors on the south stair.
+const DOOR_LEVELS = [236.2, 238.87, 241.62];
+
 function wallFrame(x, z, nx, nz) {
   return (along, y, depth = 0) => [x + along * nz + depth * nx, y, z - along * nx + depth * nz];
 }
 
 export function buildBarnabasHome(W, { base, floor, ground, detail, mat, colour }) {
   const { west, east, north, south, ridgeX, eave, ridge } = MAIN;
-  const block = colour('#8292a1');
+  const block = colour('#8d949b');
   const foundation = colour('#969792');
   const white = colour('#e9e7dd');
   const roof = colour('#958678');
-  const metal = colour('#777d79');
+  const metal = colour('#a3abb0');
+  const vents = colour('#777d79');
   const frameEast = wallFrame(east, 0, 1, 0);
   const frameWest = wallFrame(west, 0, -1, 0);
   const frameNorth = wallFrame(0, north, 0, -1);
@@ -71,15 +75,24 @@ export function buildBarnabasHome(W, { base, floor, ground, detail, mat, colour 
   const groundBand = 235.12;
   for (const [frame, a, b] of [[frameEast, -south, -north], [frameWest, north, south],
     [frameNorth, -east, -west], [frameSouth, west, east]]) {
-    panel(frame, a, b, base, groundBand, 0, foundation, mat.BLOCK);
+    panel(frame, a, b, base, groundBand, 0, block, mat.BLOCK);
     panel(frame, a, b, groundBand, eave, 0, block, mat.BLOCK);
     panel(frame, a, b, eave - .13, eave, .055, white, mat.METAL);
   }
-  face([[west, eave, south], [east, eave, south], [ridgeX, ridge, south]], block, mat.BLOCK,
-    [[0, 0], [east - west, 0], [ridgeX - west, ridge - eave]]);
+  // The south gable is a parapet with low curved shoulders and a raised middle (0929, 1067).
+  const crest = [[0, eave], [east - west, eave], [east - west, 245.05], [11.5, 245.05], [10.9, 244.95], [10.1, 245.4], [8.3, 247.5], [7.9, 248.4], [5.8, 248.4], [5.4, 247.5], [2.5, 245.4], [1.7, 244.95], [1.05, 245.05], [0, 245.05]];
+  const centre = [6.8, 246.2];
+  for (let i = 0; i < crest.length; i++) {
+    const p = crest[i], q = crest[(i + 1) % crest.length];
+    for (const [d, turn] of [[0, false], [-.35, true]]) {
+      const tri = [centre, p, q].map(([u, y]) => [west + u, y, south + d]), uv = [centre, p, q];
+      face(turn ? tri.reverse() : tri, block, mat.BLOCK, turn ? uv.reverse() : uv);
+    }
+    if (i > 0 && i < crest.length - 1) face([[west + p[0], p[1], south], [west + q[0], q[1], south], [west + q[0], q[1], south - .35], [west + p[0], p[1], south - .35]], block, mat.BLOCK);
+  }
   face([[east, eave, north], [west, eave, north], [ridgeX, ridge, north]], block, mat.BLOCK,
     [[0, 0], [east - west, 0], [east - ridgeX, ridge - eave]]);
-  const w = west - .33, e = east + .34, n = north - .37, s = south + .43;
+  const w = west - .33, e = east + .34, n = north - .37, s = south - .1;
   top([[w, eave, n], [w, eave, s], [ridgeX, ridge, s], [ridgeX, ridge, n]], roof, mat.SHINGLE);
   top([[ridgeX, ridge, n], [ridgeX, ridge, s], [e, eave, s], [e, eave, n]], roof, mat.SHINGLE);
 
@@ -94,52 +107,72 @@ export function buildBarnabasHome(W, { base, floor, ground, detail, mat, colour 
 
   if (detail) {
     for (const [z, openings] of EAST_BAYS) for (const dimensions of openings) window(frameEast, -z, ...dimensions);
-    for (const [x, heights] of [[-111.65, [237.25, 239.92, 242.70]], [-106.62, [235.05, 237.72, 240.49, 243.12]]]) {
-      for (const y of heights) window(frameSouth, x, y, .82, y < 236 ? .73 : 1.03, 1);
+    for (const x of [-111.35, -104.45]) for (const y of [234.95, 237.25, 239.92, 242.70]) window(frameSouth, x, y, .86, y < 236 ? .55 : 1.2, 1);
+    window(frameSouth, -107.95, 234.95, .86, .55, 1);
+    for (const y of DOOR_LEVELS) {
+      panel(frameSouth, -108.47, -107.43, y, y + 2.12, .03, white);
+      panel(frameSouth, -108.39, -107.51, y + .02, y + 2.04, .045, colour('#e4e6e6'), mat.DOOR);
+    }
+    // Two half-round attic vents.
+    for (const x of [-109.4, -105.7]) {
+      const half = Array.from({ length: 7 }, (_, k) => [x + .5 * Math.cos(k * Math.PI / 6), 245.75 + .72 * Math.sin(k * Math.PI / 6), south + .03]);
+      face(half, vents, mat.LOUVER, half.map(([u, y]) => [u - x, y - 245.75]));
+      box(x - .56, x + .56, 245.66, 245.75, south, south + .07, white);
     }
     for (const z of [1040.64, 1045.47, 1049.59, 1054.20, 1058.50, 1062.34, 1067.04]) {
-      box(ridgeX + .41, ridgeX + .70, ridge - .44, ridge - .24, z - .22, z + .22, metal);
+      box(ridgeX + .41, ridgeX + .70, ridge - .44, ridge - .24, z - .22, z + .22, vents);
     }
     for (const z of [1038.44, 1053.76, 1070.57]) {
       box(east + .02, east + .12, groundBand, eave, z - .053, z + .052, white);
     }
-    buildFireEscape({ box, face, ground, mat, metal });
+    buildFireEscape({ box, face, ground, mat, metal, slab: colour('#a8806a') });
   }
   return { eave: eave - floor, ridge: ridge - floor, allowance: 4.2 };
 }
 
-function buildFireEscape({ box, face, ground, mat, metal }) {
-  const x0 = -111.65, x1 = -105.17, z0 = 1071.40, z1 = 1074.44;
-  const bottom = ground(-109.02, 1074.07) + .24;
-  const platformHeights = [bottom, 236.87, 239.66, 242.44];
-  const platformWidth = .99;
+// Steel stair before the south wall (5921, 0929): a landing at each of the three white doors, two flights a storey meeting at a landing
+// toward the east corner, square posts, and a slab at its foot.
+function buildFireEscape({ box, face, ground, mat, metal, slab }) {
+  const doorA = -108.75, doorB = -107.2, midA = -104.4, midB = -103.2, z0 = 1071.42, z1 = 1074.4, lane = 1.0;
+  const foot = ground(-105.6, 1074) + .1;
   const rail = (a, b) => {
-    const sides = [a, b, [b[0], b[1] + .043, b[2]], [a[0], a[1] + .043, a[2]]];
+    const sides = [a, b, [b[0], b[1] + .05, b[2]], [a[0], a[1] + .05, a[2]]];
     face(sides, metal, mat.METAL);
     face(sides.reverse(), metal, mat.METAL);
   };
-  for (const x of [x0, x1]) for (const z of [z0 + .12, z1 - .07]) box(x - .045, x + .045, bottom - .27, 243.50,
-    z - .045, z + .045, metal);
-  for (const [index, y] of platformHeights.entries()) {
-    const end = index % 2 ? x1 : x0;
-    const start = end === x0 ? x0 : x1 - platformWidth;
-    box(start, start + platformWidth, y - .105, y, z0, z1, metal);
-    for (const rise of [.50, .99]) rail([start, y + rise, z1], [start + platformWidth, y + rise, z1]);
-    if (index === platformHeights.length - 1) break;
-    const rise = platformHeights[index + 1] - y;
-    const width = x1 - x0 - 2 * platformWidth;
-    const travel = end === x0 ? 1 : -1;
-    const first = end + travel * platformWidth;
-    const treadCount = 15;
-    for (let i = 0; i < treadCount; i++) {
-      const a = first + travel * width * (i / treadCount);
-      const b = a + travel * width / treadCount;
-      const level = y + rise * ((i + 1) / treadCount);
-      box(Math.min(a, b), Math.max(a, b), level - .062, level, z1 - 1.10, z1 - .11, metal);
-      if (i % 4 === 0) for (const z of [z1 - 1.10, z1 - .12]) box(a - .025, a + .025, level, level + .97, z - .024, z + .024, metal);
+  box(-109.1, -102.6, foot - .8, foot, z0, 1075.3, slab, mat.CONCRETE);
+  for (const x of [doorA, doorB, midA, midB]) for (const z of x === midB || x === midA ? [z1 - 2.2, z1] : [z1]) {
+    box(x - .07, x + .07, foot, x < -106 ? 242.75 : 241.35, z - .07, z + .07, metal);
+  }
+  const flight = (low, high, out) => {
+    const n = 8, z = out ? z1 - .05 : z1 - lane - .15, run = midA - doorB;
+    // Outer flights fall from a door to the landing at the east end, inner ones on from there back toward the wall.
+    const at = t => (out ? doorB + run * t : midA - run * t);
+    for (let i = 0; i < n; i++) {
+      const a = at(i / n), b = at((i + 1) / n), y = high - (high - low) * ((i + 1) / n);
+      box(Math.min(a, b), Math.max(a, b), y - .05, y, z - lane + .06, z - .06, metal);
     }
-    for (const z of [z1 - 1.10, z1 - .12]) for (const top of [.54, 1.00]) {
-      rail([first, y + top, z], [first + travel * width, y + rise + top, z]);
+    for (const side of [z - lane, z]) {
+      for (const h of [-.12, .5, .95]) rail([at(0), high + h, side], [at(1), low + h, side]);
     }
+  };
+  for (const [i, y] of DOOR_LEVELS.entries()) {
+    box(doorA, doorB, y - .22, y, z0, z1, metal);
+    for (const h of [.5, .95]) {
+      rail([doorA, y + h, z1], [doorB, y + h, z1]);
+      rail([doorA, y + h, z0], [doorA, y + h, z1]);
+    }
+    if (!i) {
+      flight(foot, y, true);
+      continue;
+    }
+    const middle = (y + DOOR_LEVELS[i - 1]) / 2;
+    box(midA, midB, middle - .22, middle, z1 - 2.2, z1, metal);
+    for (const h of [.5, .95]) {
+      rail([midA, middle + h, z1], [midB, middle + h, z1]);
+      rail([midB, middle + h, z1 - 2.2], [midB, middle + h, z1]);
+    }
+    flight(middle, y, true);
+    flight(DOOR_LEVELS[i - 1], middle, false);
   }
 }

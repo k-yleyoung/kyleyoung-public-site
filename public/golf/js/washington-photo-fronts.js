@@ -318,9 +318,11 @@ export function buildFire(ctx, elevation) {
   e.box(11.3, 1.12, 0.3, 0.24, 0.12, 0.12, black);
   // Landing, steps, rail and the block planter at the corner.
   e.box(8.6, -0.8, 3.1, 0.86, 1.7, 1.7, concrete, M.CONCRETE);
-  for (let i = 0; i < 2; i++) e.box(8.6, -0.8, 3.1, 0.6 - i * 0.22, 2.05 + i * 0.35, 0.36, concrete, M.CONCRETE);
+  for (let i = 0; i < 4; i++) e.box(8.6, -0.8, 3.1, 0.71 - i * 0.15, 2.0 + i * 0.3, 0.31, concrete, M.CONCRETE);
   for (const u of [11.62]) { post(e, u, 0, 0.95, 1.5, 0xb9bcbd, 0.05); post(e, u, -0.6, 0.55, 2.35, 0xb9bcbd, 0.05); e.face([e.p(u, 0.9, 1.5), e.p(u, 0.5, 2.4), e.p(u, 0.56, 2.4), e.p(u, 0.96, 1.5)], 0xb9bcbd); e.face([e.p(u, 0.96, 1.5), e.p(u, 0.56, 2.4), e.p(u, 0.5, 2.4), e.p(u, 0.9, 1.5)], 0xb9bcbd); }
-  e.box(11.9, -0.9, 5.4, 1.1, 2.1, 2.1, 0x8f7a68, M.BLOCK);
+  // Block planter: a tall front wall returning to the steps, bark inside, the low end stepping down along the wing.
+  e.box(11.95, -0.9, 5.6, 1.55, 3, 0.3, 0xa08a72, M.BLOCK, true); e.box(11.95, -0.9, 0.3, 1.55, 2.7, 2.7, 0xa08a72, M.BLOCK, true); e.box(17.25, -0.9, 0.3, 1.55, 2.7, 2.7, 0xa08a72, M.BLOCK, true);
+  e.box(12.2, -0.9, 5.1, 1.42, 2.72, 2.72, 0x5b4335, M.BLOCK); e.box(17.5, -0.9, 3.2, 1.2, 1.6, 1.6, 0xa08a72, M.BLOCK);
   // Engine bay details: gutter, spouts, concrete pier feet, wall lights, bollards, the plain west end and its door.
   s.box(-0.1, 3.58, s.L + 0.2, 0.2, 0.52, 0.12, 0x6a655f);
   s.panel(-0.1, 3.42, s.L + 0.2, 0.18, 0.03, eave);
