@@ -61,6 +61,14 @@ export function wheelPath(v, s, front, rear, h) {
   return Math.atan2(p.f - p.r, s.wheelbase);
 }
 
+/** A wheel meets a kerb `lift` m high, `hard` 0 to 1: it is thrown up and comes down again on its own (wheelPath). */
+export function kerbWheel(v, front, lift, hard) {
+  const p = paths.get(v);
+  if (!p) return;
+  const up = 0.75 * Math.sqrt(2 * G * lift) * (0.35 + 0.65 * hard);
+  if (front) { p.f += 0.01; p.fv = Math.max(p.fv, up); } else { p.r += 0.01; p.rv = Math.max(p.rv, up); }
+}
+
 /** Whether someone is on it: a driver, or whoever is working the controls. */
 export const ridden = (v, input) => v.driver != null || input?.throttle !== undefined || input?.brake !== undefined;
 

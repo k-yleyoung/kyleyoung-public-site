@@ -81,6 +81,12 @@ export function absorbTerrain(v, s, groundPitch, groundRoll, y, dt) {
   if (!Number.isFinite(last.load)) last.load = 1;
 }
 
+/** A wheel thrown up by a kerb: that share of the load is off the tyres until the springs have it back. */
+export function unloadTyres(v, share) {
+  const last = state.get(v);
+  if (last) last.load = Math.max(.2, last.load - share);
+}
+
 /** Lateral grip multiplier from tyre load; exactly 1 at low speed or with no history. */
 export function tyreLoad(v) {
   const last = state.get(v);

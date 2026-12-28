@@ -23,7 +23,7 @@ export const SPOTS = Object.freeze([
  * Where a street falls into a creek or a cutting that has a bridge or a culvert in life. A hole in the street is no
  * stunt: nothing counts within `r` m of these. Take one out when its street is mended.
  */
-export const HOLES = Object.freeze([[-1698, 1391, 60], [1062, 1337, 60], [-704, 670, 60], [-145, -2650, 45], [4002, 4040, 60], [206, -1821, 45], [-8, 494, 45]]);
+export const HOLES = Object.freeze([[206, -1821, 45]]);
 
 export const JUMP = Object.freeze({
   time: .42,     // s in the air...

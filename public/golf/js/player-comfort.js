@@ -45,3 +45,5 @@ export function tuneMovement(intent, mode, settings) {
 // Picture options (camera-feel.js). Unset means on, so they have no default and settings saved before stay valid.
 COMFORT_OPTIONS.grain = ['Film grain', { on:'On', off:'Off' }];
 COMFORT_OPTIONS.blur = ['Focus blur (aiming, selfies)', { on:'On', off:'Off' }];
+// The controller's motors while driving (pad-rumble.js). Unset means on, as above.
+COMFORT_OPTIONS.rumble = ['Controller vibration', { on:'On', off:'Off' }];

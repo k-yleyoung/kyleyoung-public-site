@@ -236,6 +236,11 @@ export class VehicleAudio {
     source.onended = () => { source.disconnect(); level.disconnect(); };
   }
 
+  /** A wheel over a kerb, 0..1: the tyre's thump, lower and louder the harder it was met. */
+  kerb(hard) {
+    if (this.vehicle) this.#shot((0.16 + 0.7 * hard) * (this.cockpit ? 1.15 : 0.85), 1.25 - 0.35 * hard);
+  }
+
   /** The rush of air off something passed close by: a car, a pole, a tree. `side` -1 left to 1 right, `strength` 0..1. */
   pass(side, strength) {
     const { ctx } = this, now = ctx.currentTime;

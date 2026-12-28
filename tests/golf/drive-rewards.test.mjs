@@ -56,3 +56,29 @@ test('the bonuses have a switch among the settings, on unless turned off', () =>
   assert.equal(comfortSettings({ bonus: 'off' }).bonus, 'off');
   assert.equal(comfortSettings({ bonus: 'loud' }).bonus, 'on');
 });
+
+test('a wheelie or a stoppie pays once it is down again, by its length, and not when the rider comes off', () => {
+  const ride = (r, wheelie, seconds, speed = 15, more = {}) => run(r, seconds, { speed, lat: 0, wheelie, ...more })[0] ?? null;
+  const r = new DriveRewards();
+  assert.equal(ride(r, .5, 4.1), null, 'nothing while it is up');
+  assert.deepEqual([r.view().text, r.view().sub], ['Wheelie', '202 ft']);
+  const won = ride(r, 0, 1);
+  assert.ok(won.type === 'lift' && won.way === 1 && Math.abs(won.metres - 61.5) < 1 && won.pay === 20 && !won.best && won.boost > .1, JSON.stringify(won));
+  assert.equal(r.view().text, 'Wheelie');
+  ride(r, .5, 6);
+  assert.ok(ride(r, 0, 1).best);
+  assert.equal(r.view().text, 'Best wheelie');
+  ride(r, .5, .5);
+  assert.equal(ride(r, 0, 1), null, 'too short');
+  ride(r, -.3, 1);
+  assert.equal(ride(r, 0, 1).way, -1);
+  ride(r, .5, 60);
+  assert.equal(ride(r, 0, 1).pay, 25, 'the most one pays');
+  for (const end of [{ spill: 'loop' }, { fallen: 1 }, { wrecked: true }]) {
+    ride(r, .5, 4);
+    ride(r, 0, .1, 15, end);
+    assert.equal(ride(r, 0, 1), null, Object.keys(end)[0]);
+  }
+  ride(r, .05, 4);
+  assert.equal(ride(r, 0, 1), null, 'a wheel barely off the road is no wheelie');
+});

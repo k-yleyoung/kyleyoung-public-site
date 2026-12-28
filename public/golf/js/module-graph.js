@@ -691,6 +691,8 @@ export const CITY_MODULES = [
   './garage-renderer.js',
   './drive-passes.js',
   './drive-rewards.js',
+  './kerb-strike.js',
+  './pad-rumble.js',
   './dealer-rows.js',
   './driveway-parking.js',
   './ems-core.js',
