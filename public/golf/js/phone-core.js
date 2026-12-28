@@ -128,7 +128,7 @@ export function gridMove(index, dir, cols, count) {
 }
 
 /**
- * With the phone in hand the player can still walk and look around, but not run, jump, fight, use or drive off.
+ * With the phone in hand the player can walk slowly and look around. Drivers keep the stick, WASD and pedals.
  * Mutates and returns the given intent (a fresh object from roam-core intentFrom each frame).
  */
 export function phoneIntent(i, { driving = false } = {}) {
@@ -137,7 +137,9 @@ export function phoneIntent(i, { driving = false } = {}) {
   i.driveAim = false; i.driveFire = false; i.driveFirePressed = false;
   i.horn = false; i.greet = false; i.camera = false; i.beams = false; i.anotherTip = false; i.signal = 0;
   i.zoom = 0;
-  if (!driving) { i.forward *= 0.6; i.strafe *= 0.6; }
+  // The phone uses left/right on press. Steering reads the held direction every frame.
+  if (driving) i.dpadSteer = 0;
+  else { i.forward *= 0.6; i.strafe *= 0.6; }
   return i;
 }
 

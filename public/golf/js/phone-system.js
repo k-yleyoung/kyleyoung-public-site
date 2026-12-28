@@ -386,7 +386,13 @@ export class PhoneSystem {
       if (padPressed.has('b')) this.back();
       if (padPressed.has('y')) this.home();
       if (padPressed.has('back')) this.close();
-      if (padPressed.has('start')) { this.close(); i.pause = true; return i; }
+      if (padPressed.has('start')) {
+        this.close();
+        // Roam steps the vehicle and checks interaction before applying pause.
+        const filtered = phoneIntent(i, { driving: this.r.player.mode === 'vehicle' });
+        filtered.pause = true;
+        return filtered;
+      }
     }
     if (!pad?.up) this.padOpened = false;
     return phoneIntent(i, { driving: this.r.player.mode === 'vehicle' });
