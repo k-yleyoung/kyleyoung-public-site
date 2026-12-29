@@ -1,6 +1,7 @@
 // Street-level frames chosen on CTA's actual walkable map. The game stores
 // player-made cards locally. It never needs access to Desktop photos.
 import { distanceText, drivingInstruction } from './city-navigation.js';
+import { readProgress, writeProgress } from './progress-session.js';
 
 const sites = [
   ['club','The clubhouse','Frame the white portico and the flag.',165.5,222,-.98,.06],
@@ -34,9 +35,9 @@ export function composition(site, player, cam) {
   return { close,ready,score,hint,distance };
 }
 
-function readCard(site) {
+function readCard(site, storage) {
   try {
-    const data=JSON.parse(localStorage.getItem(key(site)));
+    const data=JSON.parse(readProgress(storage(),key(site)));
     if (Number.isInteger(data?.score) && data.score>0 && data.score<=100 &&
         typeof data.photo==='string' && data.photo.startsWith('data:image/jpeg;base64,')) return data;
   } catch {}
@@ -68,9 +69,11 @@ function print(source, site, score) {
 }
 
 export class PostcardTrail {
-  constructor(roam, h) {
+  constructor(roam, h, storage = () => globalThis.localStorage, printCard = print) {
     this.h=h;
     this.r=roam;
+    this.storage=storage;
+    this.printCard=printCard;
     this.cards=new Map();
     this.site=null;
     this.lens=false;
@@ -143,18 +146,22 @@ export class PostcardTrail {
     let photo;
     try {
       const source=r.lighting?.canvas;
-      photo=print(source && !source.hidden && source.isConnected ? source : r.renderer.domElement,site,score);
+      photo=this.printCard(source && !source.hidden && source.isConnected ? source : r.renderer.domElement,site,score);
     } catch {
       r.hud.toast('Could not save that frame. Try again.');
       return;
     }
-    const prior=this.cards.get(site.id)??readCard(site);
+    const prior=this.cards.get(site.id)??readCard(site,this.storage);
     let status=site.title+' · '+score+' points';
     if (!prior || score>=prior.score) {
       const entry={score,photo};
       this.cards.set(site.id,entry);
-      try { localStorage.setItem(key(site),JSON.stringify(entry)); }
-      catch { status+=' · Saved for this session only'; }
+      let saved;
+      try {
+        const storage=this.storage();
+        saved=!!storage && writeProgress(storage,key(site),JSON.stringify(entry));
+      } catch { saved=false; }
+      if (!saved) status+=' · Saved for this session only';
     } else status+=' · Kept your best shot';
     this.lower();
     if (r.town.waypoint===site.pos) r.town.waypoint=null;
@@ -172,7 +179,7 @@ export class PostcardTrail {
     const blocked=r.town.state.active || r.town.heist?.run || r.teeFavor?.active || r.streetJobs?.active ||
       r.circuit?.active || !['foot','vehicle'].includes(r.player.mode);
     const cards=POSTCARDS.map(s=>{
-      const card=this.cards.get(s.id)??readCard(s);
+      const card=this.cards.get(s.id)??readCard(s,this.storage);
       if (card) this.cards.set(s.id,card);
       return {s,card,d:gap(r.player,s)};
     });

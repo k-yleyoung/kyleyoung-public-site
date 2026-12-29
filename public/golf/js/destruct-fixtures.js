@@ -127,6 +127,17 @@ export class FixtureView {
     this.kitGroup = null;
     this.material = null;
     this.checkAt = 0;
+    // buildingsNear indexes the building outline. Fixed yard parts can stand
+    // well outside it, such as the fence terminals 17 m from the Ann Street shed.
+    this.fixedYardParts = [];
+    for (const b of this.world?.course?.buildings ?? []) {
+      const parts = b.industrialSite?.yardSolids;
+      if (!parts) continue;
+      for (const { poly } of parts) {
+        const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);
+        this.fixedYardParts.push({ poly, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) });
+      }
+    }
     this.register();
   }
 
@@ -225,7 +236,7 @@ export class FixtureView {
 
   /**
    * world.footprintGapAt (avatar.js asks before a yard footprint blocks a body): true when the body at (x, z) only
-   * meets yard fence runs where their panels are down, and no standing panel or building wall.
+   * meets yard fence runs where their panels are down, clear of standing panels, fixed posts and walls.
    */
   gapAt(x, z, radius) {
     const near = this.state.fixturesNear(x, z, radius + 2.6, this.gapNear ?? (this.gapNear = []), true);
@@ -238,6 +249,10 @@ export class FixtureView {
       gap = true;
     }
     if (!gap) return false;
+    for (const p of this.fixedYardParts) {
+      if (x + radius < p.x0 || x - radius > p.x1 || z + radius < p.z0 || z - radius > p.z1) continue;
+      if (circleMeetsPolygon(x, z, radius, p.poly)) return false;
+    }
     for (const b of this.state.buildingsNear(x, z, radius + 0.5)) {
       if (Array.isArray(b.poly) && b.poly.length >= 3 && circleMeetsPolygon(x, z, radius, b.poly)) return false;
     }

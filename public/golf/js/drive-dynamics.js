@@ -2,6 +2,8 @@
 // drift chain. Pure state machines with no DOM or renderer access, so they are
 // cheap on mobile and identical under WebGL and WebGPU. Nothing here touches
 // the shared simulation, network snapshots or economy.
+import { readProgress, writeProgress } from './progress-session.js';
+
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const G=9.81;
@@ -93,11 +95,14 @@ export const DRIFT = Object.freeze({
   circle:7.5, round:.12, // rad turned one way in a chain before going round in circles scores this little
 });
 
-function defaultStore() {
+function defaultStore(storage) {
   try {
-    const s=globalThis.localStorage;
+    const s=storage===undefined?globalThis.localStorage:storage;
     if(!s) return null;
-    return {get:()=>Number(s.getItem(DRIFT.key))||0, set:value=>{try{s.setItem(DRIFT.key,String(value));}catch{}}};
+    return {
+      get:()=>Number(readProgress(s,DRIFT.key))||0,
+      set:value=>writeProgress(s,DRIFT.key,String(value)),
+    };
   } catch { return null; }
 }
 
@@ -109,7 +114,7 @@ function defaultStore() {
  * window closes, the chain banks into a local best.
  */
 export class DriftChain {
-  constructor({store=defaultStore()}={}) {
+  constructor({storage,store=defaultStore(storage)}={}) {
     this.store=store;
     let best=0;
     try { best=Math.max(0,Math.floor(store?.get?.()||0)); } catch {}
@@ -131,7 +136,7 @@ export class DriftChain {
    * @param {object} v the driven vehicle after vehicleStep
    * @param {number} dt seconds
    * @param {{impact?:number, kind?:string}} [events] strongest contact this frame
-   * @returns {null|{type:'bank',points:number,best:number,record:boolean}|{type:'fail',reason:string,points:number}}
+   * @returns {null|{type:'bank',points:number,best:number,record:boolean,saved?:false}|{type:'fail',reason:string,points:number}}
    */
   step(v,dt,{impact=0}={}) {
     if(!(dt>0) || !v) return null;
@@ -183,10 +188,15 @@ export class DriftChain {
   #bank() {
     const points=Math.round(this.points*this.multiplier);
     const record=points>this.best;
-    if(record) { this.best=points; try { this.store?.set?.(points); } catch {} }
+    let saved;
+    if(record) {
+      this.best=points;
+      try { saved=typeof this.store?.set==='function'?this.store.set(points):false; } catch { saved=false; }
+    }
     const best=this.best;
     this.reset(); this.best=best;
     this.result={type:'bank',points,best,record}; this.resultTime=2.6;
+    if(saved===false) this.result.saved=false;
     return this.result;
   }
   #fail(reason) {
@@ -207,7 +217,7 @@ export class DriftChain {
     const r=this.result;
     if(!r) return null;
     if(r.type==='bank') return {tone:r.record?'record':'bank', text:`+${r.points.toLocaleString('en-US')}`,
-      sub:r.record?'New best':`Best ${r.best.toLocaleString('en-US')}`, progress:0};
+      sub:r.saved===false?'New best (not saved)':r.record?'New best':`Best ${r.best.toLocaleString('en-US')}`, progress:0};
     return {tone:'fail', text:r.points>0?`Lost ${r.points.toLocaleString('en-US')}`:'Chain lost', sub:r.reason, progress:0};
   }
 }

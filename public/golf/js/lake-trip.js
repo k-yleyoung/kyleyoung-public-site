@@ -6,13 +6,14 @@ import { buildRunabout, buildWake } from './lake-craft.js';
 import { landing, buoys } from './waterfront.js';
 import { medicineCreek } from './medicine-creek.js';
 import { drawFrame } from './linear-frame.js';
+import { readProgress, writeProgress } from './progress-session.js';
 
 const button=(text,onclick,disabled=false)=>h('button',{class:'btn',type:'button',text,onclick,disabled});
 const row=(...children)=>h('div',{class:'town-actions'},...children);
 const clock=t=>Math.floor(Math.round(t*10)/600)+':'+(Math.round(t*10)%600/10).toFixed(1).padStart(4,'0');
 const key=route=>'cta.boat.'+route.id+'.v1';
-function best(route) {
-  try {return Number(localStorage.getItem(key(route)))||0;} catch {return 0;}
+function best(route, storage) {
+  try {return Number(readProgress(storage(),key(route)))||0;} catch {return 0;}
 }
 function ready(r) {
   return ['foot','interior'].includes(r.player.mode) && !r.town.state.active && !r.town.heist?.run &&
@@ -68,7 +69,7 @@ function instruments(trip,poly) {
     draw(b);
     const {route,r}=trip;
     if(b.finished) {
-      status.textContent=trip.record?'Personal best':'Course complete';
+      status.textContent=!trip.record?'Course complete':trip.recordSaved?'Personal best':'Course complete · Time not saved';
       back.textContent=route===LAKE?'Land at North Beach':'Return to dock';
     } else {
       const [x,z]=route.gates[b.next],a=Math.atan2(x-b.x,b.z-z)-b.heading;
@@ -81,8 +82,9 @@ function instruments(trip,poly) {
 }
 
 export class LakeTrip {
-  constructor(r) {
+  constructor(r, storage = () => globalThis.localStorage) {
     this.r=r;
+    this.storage=storage;
     this.active=false;
     this.lake=r.world.course?.water?.find(w=>w.kind==='lake'&&pointInPolygon(...LAKE.start,w.poly));
     this.available=!!this.lake && navigable(r.world,this.lake.level,...LAKE.start,LAKE.heading);
@@ -129,7 +131,7 @@ export class LakeTrip {
       h('p',{text:'Take the runabout through each pair of orange buoys. Follow the yellow marker or explore at your own pace.'}),
       h('p',{class:'town-hint',text:canGo?'Solo outing. Return to the dock at any time.':'Finish your activity and return on foot when the coast is clear.'}));
     for(const route of [LAKE,CREEK]) {
-      const time=best(route);
+      const time=best(route,this.storage);
       content.push(h('article',{class:'town-row'},
         h('strong',{text:route.label+(time?' · Best '+clock(time):'')}),
         h('p',{text:route===LAKE?'Five gates across the city lake. Finish to step onto the sand at the north landing.':
@@ -199,6 +201,18 @@ export class LakeTrip {
     r.hud.toast(state.finished?route.label+' · '+clock(state.elapsed):'Back at Waters Edge');
   }
 
+  finish() {
+    const {route,state}=this;
+    const time=best(route,this.storage);
+    this.record=!time||time>state.elapsed;
+    if(this.record) {
+      try {
+        const storage=this.storage();
+        this.recordSaved=!!storage && writeProgress(storage,key(route),String(state.elapsed));
+      } catch {this.recordSaved=false;}
+    }
+  }
+
   step(dt,i) {
     const {state:b,r,route}=this;
     // Esc / P pauses: the City menu opens and the runabout waits on the water until Resume (it used to put you back
@@ -211,11 +225,7 @@ export class LakeTrip {
     else this.orbit*=Math.exp(-dt*3);
     const done=b.finished;
     cruise(b,dt,i,route,this.world,this.level);
-    if(!done && b.finished) {
-      const time=best(route);
-      this.record=!time||time>b.elapsed;
-      if(this.record) try {localStorage.setItem(key(route),String(b.elapsed));} catch {}
-    }
+    if(!done && b.finished) this.finish();
     const sys=r.systems;
     sys.update(dt,sys.authority==='host'?r.systemsContext():{idle:r.vehicles.values()});
   }

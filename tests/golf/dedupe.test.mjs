@@ -7,7 +7,8 @@ import { LocalWallet, closeLegacyBank, LEGACY_BANK_KEY } from '../../public/golf
 import { MAX_CASH } from '../../public/golf/js/town-progress.js';
 import { PORTFOLIO_KEY, PRESETS, UNREACHABLE, MarketError, planTrade, quote, readPortfolio, search, trade } from '../../public/golf/js/phone-stocks.js';
 import { APPS } from '../../public/golf/js/phone-core.js';
-import { CLOUD_KEYS, CLOUD_MAX_KEYS, CLOUD_PREFIXES, RETIRED_KEYS, CODE_KEY, applySave, clearProgress, isCloudKey, normaliseCode, snapshot } from '../../public/golf/js/cloud-save.js';
+import { CLOUD_KEYS, CLOUD_MAX_KEYS, CLOUD_PREFIXES, RETIRED_KEYS, CODE_KEY, GENERATION, PREPARING, TRANSACTION,
+  JOURNAL, applySave, clearProgress, createCloud, isCloudKey, normaliseCode, snapshot } from '../../public/golf/js/cloud-save.js';
 import { HomeLife, SELL_SHARE, sellPrice } from '../../public/golf/js/home-life.js';
 import { HomeStore } from '../../public/golf/js/home-store.js';
 import { OwnedVehicles } from '../../public/golf/js/owned-vehicles.js';
@@ -154,86 +155,136 @@ test('without the price service, quotes and searches fail with a short message, 
 test('the online save syncs the game\'s real progress and none of the removed systems', () => {
   const settings = ['cta.mute', 'cta.night', 'cta.paint', 'cta.footsteps', 'cta.comfort.v1', 'cta.phone.photos.v1', 'cta.chop.v1'];
   for (const k of ['cta.wallet.v1', 'cta.homes.v1', 'cta.vehicles.v1', 'cta.appearance.v1', 'cta.wardrobe.v1', 'cta.phone.v1', 'cta.portfolio.v1', 'cta.arsenal.v1']) assert.ok(isCloudKey(k), k);
-  for (const k of [...settings, ...RETIRED_KEYS, CODE_KEY, 'cta.park-lane-circuit.v1.replay']) assert.equal(isCloudKey(k), false, k);
+  for (const k of [...settings, ...RETIRED_KEYS, CODE_KEY, GENERATION, PREPARING, TRANSACTION, JOURNAL,
+    'cta.park-lane-circuit.v1.replay']) assert.equal(isCloudKey(k), false, k);
   for (const k of ['cta.postcard.v1.courthouse', 'cta.sparring.wins.v1.2', 'cta.boat.best']) assert.ok(isCloudKey(k), k);
   assert.ok(RETIRED_KEYS.includes('cta.bank.v1') && RETIRED_KEYS.includes('cta.stations.v1'));
   // Every fixed key fits the server's key rule, and the save stays under its 64 values.
   for (const k of [...CLOUD_KEYS, ...CLOUD_PREFIXES.map((p) => p + 'x')]) assert.match(k, /^[A-Za-z0-9_.:-]{1,64}$/);
-  assert.ok(CLOUD_MAX_KEYS < 64 && CLOUD_KEYS.length < CLOUD_MAX_KEYS);
+  assert.equal(CLOUD_MAX_KEYS, 64);
+  assert.ok(CLOUD_KEYS.length < CLOUD_MAX_KEYS);
   // Every key here is one the game really writes.
   const source = readdirSync(JS).filter((f) => f.endsWith('.js') && f !== 'cloud-save.js').map((f) => readFileSync(new URL(f, JS), 'utf8')).join('\n');
   for (const k of CLOUD_KEYS) assert.ok(source.includes(`'${k}'`) || /^cta\.[a-z-]+\.v1$/.test(k) && source.includes("'cta.' + plan.id + '.v1'"), k);
 });
 
-test('a snapshot holds only synced keys; clearing removes the same keys and keeps settings', () => {
-  const store = new Memory({ 'cta.wallet.v1': '{"cash":5}', 'cta.homes.v1': '{}', 'cta.mute': '1', 'cta.bank.v1': '{"savings":3}', [CODE_KEY]: 'abcdefgh23456789',
-    'cta.postcard.v1.depot': '1', 'cta.park-lane-circuit.v1.replay': 'big', 'golf.sound': 'off' });
-  const snap = snapshot(store);
-  assert.deepEqual(Object.keys(snap), ['cta.homes.v1', 'cta.wallet.v1', 'cta.postcard.v1.depot']);
-  clearProgress(store);
-  assert.deepEqual([...store.map.keys()].sort(), [CODE_KEY, 'cta.mute', 'cta.park-lane-circuit.v1.replay', 'golf.sound'].sort());
-  // Loading a save replaces progress entirely and ignores anything it does not sync.
-  const target = new Memory({ 'cta.wallet.v1': 'old', 'cta.portfolio.v1': '{"X":1}', 'cta.mute': '1' });
-  applySave(target, { 'cta.wallet.v1': 'new', 'cta.mute': '0', 'cta.bank.v1': 'x', evil: 'y', 'cta.homes.v1': 3 });
-  assert.deepEqual(Object.fromEntries(target.map), { 'cta.wallet.v1': 'new', 'cta.mute': '1' });
+const example = {
+  'cta.wallet.v1': '{"cash":5}', 'cta.homes.v1': '{"owned":["home:1"]}',
+  'cta.postcard.v1.depot': JSON.stringify({ score: 80, photo: 'data:image/jpeg;base64,AA==' }),
+};
+const idle = store => {
+  for (const key of [PREPARING, TRANSACTION, JOURNAL]) assert.equal(store.getItem(key), null);
+};
+
+test('snapshot and awaited replacement preserve settings and reject an invalid envelope without changes', async () => {
+  const store = new Memory({ ...example, 'cta.mute': '1', 'cta.bank.v1': '{"savings":3}', [CODE_KEY]: 'fixture_a',
+    'cta.park-lane-circuit.v1.replay': 'big', 'golf.sound': 'off' });
+  assert.deepEqual(snapshot(store), example);
+  assert.equal(await clearProgress(store), undefined);
+  assert.deepEqual([...store.map.keys()].sort(), [CODE_KEY, GENERATION, 'cta.mute', 'cta.park-lane-circuit.v1.replay', 'golf.sound'].sort());
+  assert.equal(store.getItem(CODE_KEY), 'fixture_a');
+  idle(store);
+  const target = new Memory({ 'cta.wallet.v1': '{"cash":11}', [PORTFOLIO_KEY]: '{"AAA":{"shares":1,"cost":5}}', 'cta.mute': '1' });
+  const original = new Map(target.map);
+  for (const bad of [{ 'cta.mute': '0' }, { 'cta.bank.v1': 'broken' }, { 'cta.homes.v1': 3 }, { [TRANSACTION]: 'private' }]) {
+    assert.equal(await applySave(target, { ...example, ...bad }), 'malformed');
+    assert.deepEqual(target.map, original);
+  }
+  assert.equal(await applySave(target, { ...example, historical: 'unused' }), undefined);
+  assert.deepEqual(snapshot(target), example);
+  assert.equal(target.getItem('cta.mute'), '1');
+  assert.equal(target.getItem(PORTFOLIO_KEY), null);
+  idle(target);
   assert.equal(normaliseCode(' ABCD efgh 2345 6789 '), 'abcdefgh23456789');
   assert.equal(normaliseCode('1.2.3.4'), null, 'no lookup by internet address');
   assert.equal(normaliseCode('short'), null);
 });
 
-test('clear-save erases the same progress the cloud syncs, and forgets the private key', () => {
-  const text = readFileSync(new URL('clear-save.js', JS), 'utf8');
-  assert.match(text, /import \{[^}]*clearProgress[^}]*\} from '\.\/cloud-save\.js'/);
-  assert.match(text, /removeItem\(CODE_KEY\)/);
-  assert.match(text, /RETIRED_KEYS/);
+test('the 64th record survives, a 65th is neither installed nor silently dropped on upload', async () => {
+  const store = new Memory({ [CODE_KEY]: 'fixture_a' });
+  const full = Object.fromEntries(Array.from({ length: 64 }, (_, i) => ['cta.sparring.wins.v1.' + i, '1']));
+  const extra = { ...full, 'cta.boat.test.v1': '3' };
+  assert.equal(await applySave(store, full), undefined);
+  assert.deepEqual(snapshot(store), full);
+  const before = new Map(store.map);
+  assert.equal(await applySave(store, extra), 'malformed');
+  assert.deepEqual(store.map, before);
+  const calls = [];
+  const client = createCloud({ online: true, request: async (code, body) => { calls.push(JSON.parse(body)); return { code }; } });
+  assert.equal(await client.push(store), true);
+  store.setItem('cta.boat.test.v1', '3');
+  assert.equal(await client.push(store), false);
+  assert.deepEqual(calls, [full]);
+  assert.deepEqual(snapshot(store), extra);
 });
 
-test('new account uploads first, then clears exactly the synced keys; loading a key replaces them', async () => {
-  const urls = [];
-  let online = true;
-  globalThis.document = { querySelector: () => ({ content: '/golf/api/' }) };
-  globalThis.fetch = async (url, init = {}) => {
-    urls.push([init.method ?? 'GET', url]);
-    if (!online) throw new TypeError('offline');
-    if (init.method === 'PUT') return Response.json({ code: 'abcdefgh23456789' });
-    return Response.json({ code: 'zzzzzzzz23456789', data: { 'cta.wallet.v1': '{"cash":77}', 'cta.homes.v1': '{}' } });
+test('explicit clear removes retired progress and its key together, including a damaged key', async () => {
+  for (const code of ['fixture_a', '!']) {
+    const store = new Memory({ ...example, [CODE_KEY]: code, 'cta.bank.v1': '{}', 'cta.mute': '1' });
+    if (code === '!') {
+      const client = createCloud();
+      assert.equal(client.saveStatus(store), 'identity');
+      assert.equal(client.saveCode(store), null);
+      assert.equal(await clearProgress(store), 'identity');
+      const remove = store.removeItem;
+      store.removeItem = function (key) {
+        remove.call(this, key);
+        if (key === CODE_KEY) throw new Error('interrupted erase');
+      };
+      assert.equal(await clearProgress(store, { forget: true }), 'storage');
+      assert.equal(store.getItem(CODE_KEY), '!');
+      assert.deepEqual(snapshot(store), example);
+      assert.equal(store.getItem('cta.bank.v1'), '{}');
+      idle(store);
+      store.removeItem = remove;
+    }
+    assert.equal(await clearProgress(store, { forget: true }), undefined);
+    assert.deepEqual([...store.map.keys()].sort(), ['cta.mute', GENERATION].sort());
+    idle(store);
+  }
+});
+
+test('guest, unavailable server, keyed follow-up, acknowledged reset and reload use the actual client', async () => {
+  const calls = [];
+  let online = false, reloads = 0;
+  const reload = () => { reloads++; };
+  const request = async (code, body) => {
+    calls.push({ code, values: body && JSON.parse(body) });
+    if (!online) throw new Error('offline');
+    return body ? { code: code ?? 'fixture_a' } : { code, data: example };
   };
-  try {
-    const cloud = await import('../../public/golf/js/cloud-save.js?new-account');
-    assert.equal(cloud.SAVE_API, '/golf/api');
-    // Offline: nothing changes.
-    online = false;
-    const kept = new Memory({ 'cta.wallet.v1': '{"cash":5}' });
-    let reloads = 0;
-    assert.equal(await cloud.newAccount(kept, () => reloads++), false);
-    assert.equal(kept.getItem('cta.wallet.v1'), '{"cash":5}');
-    assert.equal(reloads, 0);
-    online = true;
-    const bad = await cloud.loadCode('not a key!', kept, () => reloads++);
-    assert.equal(bad.status, 'invalid');
-    assert.equal(urls.some(([m, u]) => m === 'GET' && !u.includes('?code=')), false, 'a save is never looked up without its key');
-    const store = new Memory({ 'cta.wallet.v1': '{"cash":5}', 'cta.arsenal.v1': '{}', 'cta.bank.v1': '{}', 'cta.mute': '1', 'cta.postcard.v1.depot': '1' });
-    assert.equal(await cloud.newAccount(store, () => reloads++), true);
-    assert.deepEqual(urls.at(-1), ['PUT', '/golf/api/save']);
-    assert.equal(reloads, 1);
-    assert.deepEqual([...store.map.keys()], ['cta.mute'], 'the synced keys and the private key are cleared; settings stay');
-    assert.equal(await cloud.push(store, { force: true }), false, 'nothing uploads over the old account before the reload');
-  } finally {
-    delete globalThis.document;
-  }
-  globalThis.document = { querySelector: () => ({ content: '/golf/api' }) };
-  try {
-    const cloud = await import('../../public/golf/js/cloud-save.js?load-code');
-    const store = new Memory({ 'cta.wallet.v1': '{"cash":5}', 'cta.portfolio.v1': '{"A":{}}', 'cta.mute': '1' });
-    let reloads = 0;
-    const res = await cloud.loadCode('ZZZZ ZZZZ 2345 6789', store, () => reloads++);
-    assert.deepEqual(res, { ok: true, status: 'loaded' });
-    assert.deepEqual(urls.at(-1), ['GET', '/golf/api/save?code=zzzzzzzz23456789']);
-    assert.deepEqual(Object.fromEntries(store.map), { 'cta.mute': '1', 'cta.wallet.v1': '{"cash":77}', 'cta.homes.v1': '{}', [CODE_KEY]: 'zzzzzzzz23456789' });
-    assert.equal(reloads, 1);
-  } finally {
-    delete globalThis.document;
-  }
+  const client = createCloud({ online: true, request });
+  const store = new Memory({ ...example, 'cta.mute': '1' });
+  assert.equal(await client.newAccount(store, reload), false);
+  assert.equal((await client.loadCode('!', store, reload)).status, 'invalid');
+  assert.equal(calls.length, 0);
+  online = true;
+  assert.equal(await client.makeKey(store), 'fixture_a');
+  assert.deepEqual(calls[0], { code: null, values: example });
+  store.setItem('cta.wallet.v1', '{"cash":77}');
+  const changed = { ...example, 'cta.wallet.v1': '{"cash":77}' };
+  assert.equal(await client.push(store), true);
+  assert.deepEqual(calls[1], { code: 'fixture_a', values: changed });
+  const before = new Map(store.map);
+  online = false;
+  assert.equal(await client.newAccount(store, reload, 'fixture_a'), false);
+  assert.deepEqual(calls[2], calls[1]);
+  assert.deepEqual(store.map, before);
+  assert.equal(reloads, 0);
+  online = true;
+  assert.equal(await client.newAccount(store, reload, 'fixture_a'), true);
+  assert.deepEqual(calls[3], calls[1]);
+  assert.equal(reloads, 1);
+  assert.deepEqual([...store.map.keys()].sort(), ['cta.mute', GENERATION].sort());
+  assert.equal(await client.push(store, { force: true }), false);
+  const next = createCloud({ online: true, request });
+  assert.deepEqual(await next.loadCode('FIXTURE_B', store, reload), { ok: true, status: 'loaded' });
+  assert.deepEqual(calls[4], { code: 'fixture_b', values: undefined });
+  assert.equal(store.getItem(CODE_KEY), 'fixture_b');
+  assert.deepEqual(snapshot(store), example);
+  assert.equal(store.getItem('cta.mute'), '1');
+  assert.equal(reloads, 2);
+  idle(store);
 });
 
 // ---------- money ----------

@@ -4,6 +4,7 @@
 // Holdings stay in cta.portfolio.v1 ({SYMBOL: {shares, cost}}), the same record players already have.
 import { SAVE_API } from './cloud-save.js';
 import { MAX_CASH } from './town-progress.js';
+import { readProgress, writeProgress } from './progress-session.js';
 
 export const PORTFOLIO_KEY = 'cta.portfolio.v1';
 /** [range id for the price service, tab label, words for the change line]. */
@@ -33,11 +34,19 @@ export function readPortfolio(text) {
 }
 
 export function loadPortfolio(storage) {
-  try { return readPortfolio(storage?.getItem(PORTFOLIO_KEY)); } catch { return {}; }
+  try { return readPortfolio(readProgress(storage, PORTFOLIO_KEY)); } catch { return {}; }
 }
 
-function savePortfolio(storage, book) {
-  try { storage?.setItem(PORTFOLIO_KEY, JSON.stringify(book)); return !!storage; } catch { return false; }
+// Only isolated adapters without a joint commit need a separate portfolio write.
+function saveAdapterPortfolio(storage, serialized) {
+  try { return writeProgress(storage, PORTFOLIO_KEY, serialized); } catch { return false; }
+}
+
+// A durable portfolio needs a durable wallet. A joint commit also needs both
+// records in the same store, since the wallet owns the transaction.
+function incompatibleStore(wallet, storage) {
+  return 'storage' in wallet && (wallet.storage == null ||
+    (typeof wallet.commit === 'function' && wallet.storage !== storage));
 }
 
 async function getJson(path, { api = SAVE_API, fetchFn = globalThis.fetch } = {}) {
@@ -141,7 +150,7 @@ export function planTrade({ side, amount, price, cash, holding }) {
 }
 
 /**
- * Run a trade under the wallet lock: the wallet and the holdings change together or not at all.
+ * Read both records and commit the trade under one wallet lock.
  * order = {symbol, side: 'buy'|'sell', amount: number|'all', price}. Never throws.
  */
 export async function trade(wallet, storage, order) {
@@ -149,17 +158,44 @@ export async function trade(wallet, storage, order) {
   if (!SYMBOL.test(symbol)) return { ok: false, status: 'symbol', message: 'Unknown symbol.' };
   if (!wallet) return { ok: false, status: 'unavailable', message: 'Your account is unavailable.' };
   const run = () => {
-    wallet.refresh();
-    const book = loadPortfolio(storage);
+    const failed = { ok: false, status: 'storage', message: 'This device could not save the trade.' };
+    if (!storage || wallet.refresh() === false || incompatibleStore(wallet, storage)) return failed;
+    let previous;
+    try { previous = readProgress(storage, PORTFOLIO_KEY) ?? null; } catch { return failed; }
+    const book = readPortfolio(previous);
     if (order.side === 'buy' && !book[symbol] && Object.keys(book).length >= MAX_HOLDINGS) {
       return { ok: false, status: 'full', message: 'You hold ' + MAX_HOLDINGS + ' stocks already. Sell one first.' };
     }
-    const plan = planTrade({ side: order.side, amount: order.amount, price: order.price, cash: wallet.cash, holding: book[symbol] });
+    const cash = wallet.cash;
+    const plan = planTrade({ side: order.side, amount: order.amount, price: order.price, cash, holding: book[symbol] });
     if (!plan.ok) return plan;
     if (plan.holding) book[symbol] = plan.holding; else delete book[symbol];
-    if (!savePortfolio(storage, book)) return { ok: false, status: 'storage', message: 'This device could not save the trade.' };
-    wallet.cash = Math.floor(wallet.cash) + (order.side === 'buy' ? -plan.dollars : plan.dollars);
-    wallet.save();
+    const next = JSON.stringify(book);
+    const balance = Math.floor(cash) + (order.side === 'buy' ? -plan.dollars : plan.dollars);
+    if (typeof wallet.commit === 'function') {
+      wallet.cash = balance;
+      let committed;
+      try { committed = wallet.commit([[PORTFOLIO_KEY, previous, next]]); } catch { committed = false; }
+      if (committed !== true) {
+        // A failed verification can follow a successful write. Only the transaction
+        // helper can reconcile the durable pair. Discard the draft before refreshing.
+        wallet.cash = cash;
+        wallet.refresh();
+        return failed;
+      }
+    } else {
+      if (!saveAdapterPortfolio(storage, next)) return failed;
+      wallet.cash = balance;
+      let saved;
+      try { saved = wallet.save(); } catch { saved = false; }
+      if (saved === false || incompatibleStore(wallet, storage)) {
+        wallet.cash = cash;
+        if (!saveAdapterPortfolio(storage, previous)) {
+          return { ...failed, message: 'Could not restore the portfolio. Reload before trading again.' };
+        }
+        return failed;
+      }
+    }
     const message = order.side === 'buy' ? 'Bought ' + dollars(plan.dollars) + ' of ' + symbol + '.' : 'Sold ' + dollars(plan.dollars) + ' of ' + symbol + '.';
     return { ...plan, symbol, cash: wallet.cash, message };
   };

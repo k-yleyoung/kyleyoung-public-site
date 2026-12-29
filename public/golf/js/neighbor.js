@@ -3,6 +3,7 @@
 import { streetSeed } from './street-gestures.js';
 import { VENUES } from './town-progress.js';
 import { phaseAt } from './street-rhythm.js';
+import { readProgress, writeProgress } from './progress-session.js';
 const names = [
   'Sam',
   'Lou',
@@ -113,9 +114,9 @@ function freeToRoute(r) {
 // Keep discoveries local, separate from the shared wallet and jobs.
 const stops = new Set(leads.map(([id]) => id));
 const stampKey = 'cta.localFavorites.v1';
-function readStops() {
+function readStops(storage) {
   try {
-    const list = JSON.parse(globalThis.localStorage?.getItem(stampKey) ?? '[]');
+    const list = JSON.parse(readProgress(storage(), stampKey) ?? '[]');
     if (Array.isArray(list)) return new Set(list.filter(id=>stops.has(id)));
   } catch { /* Browser storage is optional. */ }
   return new Set();
@@ -182,11 +183,12 @@ export function neighborInView(player, yaw, walkers, world) {
 
 const wave = (seconds) => Math.max(0, Math.min(1, seconds * 4, (1.36 - seconds) * 3));
 export class NeighborGreeting {
-  constructor() {
+  constructor(storage = () => globalThis.localStorage) {
+    this.storage = storage;
     this.start = -Infinity;
     this.elapsed = Infinity;
     this.visits = new Map();
-    this.visited = readStops();
+    this.visited = readStops(storage);
     this.route = null;
     this.choices = [];
   }
@@ -216,9 +218,13 @@ export class NeighborGreeting {
     if (this.visited.has(id)) return;
     if (speaker) speaker.followUp = id;
     this.visited.add(id);
-    try { globalThis.localStorage?.setItem(stampKey,JSON.stringify([...this.visited])); } catch { /* Keep the session. */ }
+    let saved;
+    try {
+      const storage = this.storage();
+      saved = !!storage && writeProgress(storage, stampKey, JSON.stringify([...this.visited]));
+    } catch { saved = false; }
     const prefix = this.visited.size === stops.size ? 'All local favorites found' : 'Local favorites ' + this.visited.size + '/' + stops.size;
-    roam.hud.toast(prefix + ' · ' + VENUES[id].name);
+    roam.hud.toast(prefix + ' · ' + VENUES[id].name + (saved ? '' : ' · This session only'));
   }
 
   // The current conversation is presentation only. Never take over the

@@ -100,6 +100,9 @@ function carport(W, f, ground, M, paint, box) {
 export function surveyedYardSolids(building) {
   const dale = building.fit?.interiorProfile === 'dale-drive';
   const solids = [];
+  // Ground-level parts of the Ann Street models, separate from the breakable wire.
+  const fixed = building.industrialSite?.yardSolids;
+  if (fixed) for (const part of fixed) solids.push({ ...part, id: building.id });
   for (const feature of building.fit?.features ?? []) {
     if (isCarport(feature)) for (const c of carportLegs(feature.c)) solids.push({id:building.id,poly:planterCorners(c,.087)});
     if (isTrailer(feature)) for (const poly of trailerOutlines(feature)) solids.push({id:building.id,poly});
@@ -174,11 +177,15 @@ export function planSurveyedYards(buildings, add) {
 // on a slope without drawing a solid panel (or a solid shadow).
 function wireFence(W,f,ground,material,colour,box) {
   const [[x,z],[a,b]]=f.path;
+  const start = f.fixedEnds ? W.pos?.length : undefined;
   const length=Math.hypot(a-x,b-z);
   const y0=ground(x,z), y1=ground(a,b);
   const point=(u,h)=>[x+(a-x)*u/length, y0+(y1-y0)*u/length+h,z+(b-z)*u/length];
   const h=f.height-.047;
-  for(const end of [0,length]){
+  // Ann Street has its own concrete terminals. Each intermediate post goes
+  // with just one breakable panel, so it is never drawn twice at a seam.
+  const posts = f.fixedEnds ? (f.panel > 0 ? [0] : []) : [0, length];
+  for(const end of posts){
     const [px,py,pz]=point(end,-.033);
     box(W,px,py,pz,.051,h+.136,.051,0,colour,material);
   }
@@ -193,6 +200,9 @@ function wireFence(W,f,ground,material,colour,box) {
       W.face([point(lo,y(lo)-.004),point(hi,y(hi)-.004),point(hi,y(hi)+.004),point(lo,y(lo)+.004)],mesh,material);
     }
   }
+  // FixtureView hides by rounded position. Use the tile's Float32 coordinates
+  // for the separate panel too, including wire vertices near a rounding boundary.
+  if (start != null) for (let i = start; i < W.pos.length; i++) W.pos[i] = Math.fround(W.pos[i]);
 }
 
 // One bay of a fence: a point a distance along it, a height above the ground and a little to one side.

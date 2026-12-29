@@ -2,6 +2,7 @@ import { h } from './hud-roam.js';
 import { galleryRenderer } from './gallery-renderer.js';
 import { Sparring, RIVALS, TARGET, PARRY_WINDOW } from './sparring.js';
 import { SparringStage } from './sparring-stage.js';
+import { readProgress, writeProgress } from './progress-session.js';
 
 const style = `
 .rh-sheet:has(.bs-ring){width:min(970px,100%);padding:clamp(8px,2vw,20px);background:#12242c}
@@ -42,9 +43,19 @@ const btn = (text,onclick,primary=false) => h('button',{text,onclick,type:'butto
 const keyMap = {KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyJ:'jab',KeyK:'cross',KeyL:'guard',Space:'guard'};
 const label = (element,text) => { if (element.textContent!==text) element.textContent=text; };
 const recordKey = i => 'cta.sparring.wins.v1.' + i;
-function wins(i) {
-  try { return Math.max(0,parseInt(localStorage.getItem(recordKey(i)),10)||0); }
+function browserStorage() {
+  try { return globalThis.localStorage; } catch { return null; }
+}
+function wins(i, storage = browserStorage()) {
+  try { return Math.max(0,parseInt(readProgress(storage,recordKey(i)),10)||0); }
   catch { return 0; }
+}
+export function recordWin(i, storage = browserStorage()) {
+  if (!storage) return false;
+  try {
+    const count=wins(i,storage);
+    return writeProgress(storage,recordKey(i),String(count+1));
+  } catch { return false; }
 }
 function bell(s) {
   s?.handle?.('bell',.2);
@@ -157,12 +168,14 @@ class RingView {
   }
   finish() {
     const g=this.game;
+    let saved;
     if(g.result==='Win'){
-      try { localStorage.setItem(recordKey(g.level),String(wins(g.level)+1)); } catch { /* Private browsing. */ }
+      saved=recordWin(g.level);
       this.sound?.play('cheer');
     }
     this.keys.clear();
     this.info.textContent = g.hits+' of '+g.attempts+' landed  ·  '+g.parries+' parries  ·  '+g.counters+' counters  ·  '+g.combos+' combinations';
+    if(saved===false) this.info.textContent+='  ·  Win could not be saved';
     this.play.textContent='Rematch';
     this.update();
     this.play.focus({preventScroll:true});

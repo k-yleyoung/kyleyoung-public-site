@@ -4,7 +4,7 @@
 // mesh and breaks, falls and blocks the way the same things do elsewhere. streetscape-photo-fixtures.js calls this
 // from its finish(), after the earlier fits it must leave alone.
 import { PHOTO_BEDS, withPhotoSheds } from './street-photo-sheds.js';
-import { PHOTO_CLEAR, PHOTO_FENCES, PHOTO_HOOPS, PHOTO_HYDRANTS, PHOTO_LAMPS, PHOTO_MAILBOXES, PHOTO_MOVED,
+import { ANN_FENCE, PHOTO_CLEAR, PHOTO_FENCES, PHOTO_HOOPS, PHOTO_HYDRANTS, PHOTO_LAMPS, PHOTO_MAILBOXES, PHOTO_MOVED,
   PHOTO_NAME_POSTS, PHOTO_NO_LAMPS, PHOTO_POLES, PHOTO_SIGNS, PHOTO_SPANS, PHOTO_STOPS, PHOTO_TOWERS, PHOTO_WALLS, PHOTO_YARD, NO_KERB_MAILBOX } from './street-photo-rows.js';
 
 export const PHOTO_SOURCE = 'street-photos';
@@ -117,6 +117,7 @@ export function photoYards() {
   const add = (id, feature) => { if (!yards.has(id)) yards.set(id, []); yards.get(id).push(feature); };
   for (const [id, photo, finish, colour, height, x0, z0, x1, z1, lot] of PHOTO_FENCES) {
     add(id, { kind: 'board-fence', path: [[x0, z0], [x1, z1]], height, colour, photo, source: PHOTO_SOURCE,
+      ...(id === ANN_FENCE.id && { fixedEnds: true }),
       ...(FINISH[finish] && { finish: FINISH[finish] }), ...(lot && { lot: true }) }); // lot: paving-clear.js leaves the yard's paving under it
   }
   for (const [id, photo, material, colour, height, x0, z0, x1, z1, lot] of PHOTO_WALLS) {
@@ -168,6 +169,8 @@ export function applyStreetPhotos(course) {
   course.buildings = course.buildings.map(b => {
     const features = yards.get(b.id), beds = PHOTO_BEDS.filter(([id]) => id === b.id);
     if (!b.fit || !(features || beds.length || bare.has(b.id))) return b;
+    // The Ann Street terminals belong to the shed model. Respect a skipped or superseded site fit.
+    if (b.id === ANN_FENCE.id && b.industrialSite?.model !== 'star-shed') return b;
     const next = { ...b, fit: { ...b.fit, ...(bare.has(b.id) && { mailbox: false }) } };
     if (beds.length) next.fit.gardenBeds = [...(b.fit.gardenBeds ?? []), ...beds.map(([, photo, cover, poly]) => ({ cover, poly, photo, source: PHOTO_SOURCE }))];
     if (features) {

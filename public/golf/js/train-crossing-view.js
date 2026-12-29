@@ -6,6 +6,7 @@ import { Geo } from './train-geometry.js';
 import { place } from './train-view.js';
 import { addBatch, batchCityMesh } from './city-batches.js';
 import { mergeGeometries } from './scenery.js';
+import { forgetGroup, releaseGroup } from './gpu-release.js';
 
 const paint = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b, 0]; };
 const GALV = paint(0xb9b8b1), WHITE = paint(0xf1f0ea), INK = paint(0x1d1e1f), BLACK = paint(0x161617);
@@ -91,7 +92,7 @@ function lampUnit(g, x, y, a, dir) {
 }
 
 /** The fixed parts of one device. Returns lamp spots [{x, y, a, dir}] in the device frame. */
-function device(g, protection, arm) {
+function device(g, protection) {
   const lamps = [];
   const mastTop = protection === 'gates' ? 4.7 : protection === 'flashers' ? 4.45 : 3.75;
   g.box(-0.45, 0.45, -0.3, 0.12, -0.45, 0.45, CONCRETE);
@@ -146,6 +147,61 @@ function armGeometry(length) {
   return g.geometry();
 }
 
+/** One local shape per protection per build. Arm length and placement belong to the individual device. */
+function mastType(types, protection) {
+  if (!types.has(protection)) {
+    const g = new Geo(), lamps = device(g, protection);
+    types.set(protection, { geometry: g.geometry(), lamps });
+  }
+  return types.get(protection);
+}
+
+/** A device's mast where it stands, with its own lamp spots for adoption. */
+function mastMesh(spot, y, { geometry, lamps }, material) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(spot.x, y, spot.z);
+  mesh.rotation.y = -spot.facing;
+  mesh.updateMatrix();
+  mesh.matrixAutoUpdate = false;
+  return { mesh, lamps: lamps.map(l => ({ ...l })) };
+}
+
+/** One mesh with a piece for each of `meshes` (city-batches.js). */
+function joinedMesh(meshes, material = meshes[0].material) {
+  // Transform only the final copies. Geo emits unindexed triangles, so vertex and index ranges coincide.
+  const geometry = mergeGeometries(meshes.map(m => m.geometry), ['position', 'normal', 'color']);
+  const { position, normal } = geometry.attributes, turn = new THREE.Matrix3(), pieces = [];
+  for (const m of meshes) {
+    const start = pieces.at(-1)?.end ?? 0, end = start + m.geometry.attributes.position.count;
+    const slice = a => new THREE.BufferAttribute(a.array.subarray(start * 3, end * 3), 3);
+    slice(position).applyMatrix4(m.matrix);
+    slice(normal).applyNormalMatrix(turn.getNormalMatrix(m.matrix));
+    addBatch(pieces, end, 0, 0, REACH);
+  }
+  const mesh = new THREE.Mesh(geometry, material);
+  batchCityMesh(mesh, pieces);
+  mesh.matrixAutoUpdate = false;
+  return { mesh, pieces };
+}
+
+/** Keep only the original placements, in batch order. Live spots can change after the boxes are measured. */
+function releaseMasts(mesh, plans) {
+  releaseGroup(mesh, () => {
+    const types = new Map();
+    const parts = plans.map(({ protection, matrix }) => ({ geometry: mastType(types, protection).geometry, matrix }));
+    const rebuilt = joinedMesh(parts, mesh.material);
+    for (const { geometry } of types.values()) geometry.dispose();
+    return rebuilt.mesh;
+  });
+}
+
+/** The view owns the geometry, even if drawn before join. TrainView owns the material. */
+function clearMeshes(group) {
+  const geometries = new Set(group.children.map(m => m.geometry));
+  group.clear();
+  for (const geometry of geometries) geometry.dispose();
+}
+
 export class CrossingView {
   /**
    * @param {THREE.Scene} scene
@@ -156,16 +212,10 @@ export class CrossingView {
     this.group = new THREE.Group();
     this.group.name = 'train-crossings';
     scene.add(this.group);
+    const types = new Map();
     this.sites = sites.map((site) => {
       const devices = site.spots.map((spot) => {
-        const g = new Geo();
-        const lamps = device(g, site.protection, spot.arm);
-        const mesh = new THREE.Mesh(g.geometry(), material);
-        const y = ground(spot.x, spot.z);
-        mesh.position.set(spot.x, y, spot.z);
-        mesh.rotation.y = -spot.facing;
-        mesh.updateMatrix();
-        mesh.matrixAutoUpdate = false;
+        const y = ground(spot.x, spot.z), { mesh, lamps } = mastMesh(spot, y, mastType(types, site.protection), material);
         this.group.add(mesh);
         const out = { spot, y, mesh, lamps, arm: null, angle: Math.PI / 2 - 0.02 };
         if (site.protection === 'gates') {
@@ -181,7 +231,7 @@ export class CrossingView {
     });
     this.B = new Float64Array(9);
     this.p = [0, 0, 0];
-    this.arms = null;
+    this.arms = this.masts = null;
   }
 
   /**
@@ -189,21 +239,22 @@ export class CrossingView {
    * (city-batches.js). An arm that moves writes its corners anew.
    */
   join() {
-    const devices = this.sites.flatMap((s) => s.devices), masts = devices.filter((d) => !d.adopted), arms = devices.filter((d) => d.arm);
-    const one = (meshes) => {
-      const pieces = [], mesh = new THREE.Mesh(mergeGeometries(meshes.map((m) => m.geometry.clone().applyMatrix4(m.matrix)), ['position', 'normal', 'color']), meshes[0].material);
-      for (const m of meshes) addBatch(pieces, (pieces.at(-1)?.end ?? 0) + m.geometry.attributes.position.count, 0, 0, REACH);
-      batchCityMesh(mesh, pieces);
-      mesh.matrixAutoUpdate = false;
-      this.group.add(mesh);
-      return { mesh, pieces };
-    };
-    if (masts.length) one(masts.map((d) => d.mesh));
-    for (const d of devices) d.mesh.removeFromParent();
-    if (!arms.length) return;
-    const { mesh, pieces } = one(arms.map((d) => d.arm)), { boundingBox, boundingSphere } = mesh.geometry;
+    const devices = this.sites.flatMap((s) => s.devices), arms = devices.filter((d) => d.arm);
+    if (!devices[0]?.mesh) return; // empty or already joined, including a fully adopted site
+    const masts = this.sites.flatMap(s => s.devices.filter(d => !d.adopted).map(d => ({ mesh: d.mesh, protection: s.protection })));
+    if (masts.length) {
+      this.masts = joinedMesh(masts.map((m) => m.mesh)).mesh;
+      releaseMasts(this.masts, masts.map(({ mesh, protection }) => ({ matrix: mesh.matrix.clone(), protection })));
+    }
+    const joined = arms.length ? joinedMesh(arms.map(d => d.arm)) : null;
+    // Detached arms still supply CPU positions and normals to place(), but need no GPU buffers of their own.
+    clearMeshes(this.group);
+    for (const d of devices) d.mesh = null;
+    if (this.masts) this.group.add(this.masts);
+    if (!joined) return;
+    const { mesh, pieces } = joined, { boundingBox, boundingSphere } = mesh.geometry;
+    this.group.add(mesh);
     arms.forEach((d, i) => {
-      d.arm.removeFromParent();
       d.at = pieces[i].start;
       const [x, y, z] = this.pivotOf(d), reach = d.spot.arm + 1.1; // wherever it turns
       pieces[i].box.set(new THREE.Vector3(x - reach, y - reach, z - reach), new THREE.Vector3(x + reach, y + reach, z + reach));
@@ -245,7 +296,7 @@ export class CrossingView {
    */
   adopt(siteIndex, deviceIndex, at) {
     const d = this.sites[siteIndex]?.devices[deviceIndex];
-    if (!d || d.adopted) return false;
+    if (!d?.mesh || d.adopted) return false; // or joined already
     d.adopted = true;
     d.mesh.visible = false;
     d.spot = { ...d.spot, x: at.x, z: at.z, facing: at.facing, arm: at.arm ?? d.spot.arm };
@@ -327,8 +378,11 @@ export class CrossingView {
   }
 
   dispose() {
-    this.group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+    if (this.masts) forgetGroup(this.masts);
+    clearMeshes(this.group);
     this.group.removeFromParent();
+    this.sites = [];
+    this.masts = this.arms = null;
   }
 }
 

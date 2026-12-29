@@ -3,6 +3,8 @@
 // Same kit and conventions as photo-halls.js: metres above the floor, u from the viewer's left.
 import { frame, grid, group, rectShop, windowOn, doorOn, fpost, site, glass, wallPoly, shrub, disk } from './corridor-photo-fronts.js';
 import { hall, pipe, plate, letters, leanTo } from './photo-halls.js';
+import { snapshots } from './shop-photo-details.js';
+import { ANN_FENCE } from './street-photo-rows.js';
 
 const UP = [0, 1, 0], xz = ([x, , z]) => [x, z], at = (f, u, d) => xz(f.p(u, 0, d));
 /** Hip roof over a plan rectangle, ridge along its longer side. */
@@ -151,7 +153,95 @@ export function redBlock() {
   for (const u of [1.35, 2.4]) low.near.box(n, u + .1, 1.02, .75, .06, .1, .05, '#8f9499');
   low.near.face([n.p(.55, 2.85, .95), n.p(4.4, 2.85, .95), n.p(4.4, 3.95, .08), n.p(.55, 3.95, .08)], '#c9cdcc', 'METALROOF', n.n); for (const [u, s] of [[.55, -1], [4.4, 1]]) low.near.face([n.p(u, 2.85, .95), n.p(u, 2.85, .08), n.p(u, 3.95, .08)], '#aeb3b2', 'METAL', n.t.map(v => v * s));
   low.near.quad(k, 9.4, .4, .35, 2, .06, [.1, .1, .15], 'GLASS').quad(k, 10, .4, .35, 2, .06, [.1, .1, .15], 'GLASS');
-  return site([238.6, 2065], o, low);
+  // Yard side (6606, Jun 2026): white boards above the brick's end, a gallery on the upper floor with its stair, white eaves; the ground lies .45 lower here.
+  const w = o.faces.w, v = low.faces.w, white = '#e3e4e2', rail = '#e9eae8', start = 3, end = 26.2;
+  const eave = o.yAt(0, 0);
+  for (const g of [o.near, o.far]) g.quad(w, 1.3, -1, w.L - 1.3, eave + 1, .04, white, 'SIDING').quad(w, 0, 4.4, 1.3, eave - 4.4, .04, white, 'SIDING')
+    .box(w, start, 2.1, end - start, .28, 1.5, 1.5, white, 'WOOD', { bottom: true }).box(w, 0, eave - .48, w.L, .44, .6, .6, '#dcdfdf', 'PLAIN', { bottom: true });
+  const near = o.near, post = .07;
+  for (let i = 0; i <= 10; i++) near.box(w, start + (end - start - post) * i / 10, 2.38, post, .86, 1.48, post, rail, 'WOOD', { back: true });
+  // Run both rails into the post at the stair landing. Inset them slightly to avoid coplanar faces.
+  for (const y of [3.2, 2.8]) near.box(w, start + post / 2, y, end - start - post, .07, 1.475, .06, rail, 'WOOD', { bottom: true, back: true });
+  const foot = .15, landing = start + .05, inner = .55, outer = 1.45, stringer = .2;
+  for (const d of [inner, outer]) {
+    strut(near, w.p(foot, -.4, d), w.p(landing, 2.3, d), stringer, rail, 'WOOD');
+    strut(near, w.p(foot, .5, d), w.p(landing, 3.2, d), .07, rail, 'WOOD');
+  }
+  for (let i = 0; i < 10; i++) near.box(w, .3 + i * .28, -.22 + i * .26, .27, .05, 1.42, .84, '#c9ccca', 'WOOD', { bottom: true, back: true });
+  near.box(w, 4.7, -.6, .95, 1.35, .95, .8, '#4b4f50', 'LOUVER').quad(w, 6.15, .02, .85, 1.95, .06, '#5a4a40', 'DOOR').quad(w, 2.35, 3.5, .6, .72, .06, '#eef0ef').quad(w, 2.42, 3.57, .46, .58, .075, [.05, .05, .12], 'GLASS');
+  for (const [a, b, y, h] of [[5.5, 7.3, 3.45, .5], [11.5, 13.3, 3.45, .98], [18.4, 19.9, 3.45, .6], [6.9, 7.6, .98, .72], [11.5, 13.1, 1.06, .44], [17.3, 18.9, 1.06, .44]]) { near.quad(w, a - .08, y - .08, b - a + .16, h + .16, .06, '#eef0ef').quad(w, a, y, b - a, h, .075, [.05, .05, .12], 'GLASS').quad(w, (a + b) / 2 - .03, y, .06, h, .085, '#eef0ef'); }
+  low.near.quad(v, 9.45, .74, 1.12, 1.26, .05, '#f0f1ef').quad(v, 9.55, .84, .92, .52, .065, [.05, .05, .1], 'GLASS').quad(v, 9.55, 1.4, .92, .52, .065, [.05, .05, .1], 'GLASS').box(v, 0, 4.36, v.L, .14, .08, .3, '#6e4638', 'BRICK', { back: true });
+  // Only the stair occupies the ground. Leave the passage under the gallery open.
+  const inside = inner - stringer / 2, outside = outer + stringer / 2;
+  const stair = [at(w, foot, inside), at(w, landing, inside), at(w, landing, outside), at(w, foot, outside)];
+  return { ...site([238.6, 2065], o, low), yardSolids: [{ poly: stair }] };
+}
+
+/** Timber shed on Ann Street (6606, 6607, Jun 2026; murals 0417): brick on three sides, the yard side open on two floors, with raking struts from the
+ *  upper floor's edge to the eaves. */
+export function timberShed() {
+  const all = group(), near = group({ near: true }), far = group({ far: true }), Z0 = 2042.46, Z1 = 2087.8, X0 = 203.55, X1 = 212, white = '#dddcd6', brick = '#83503f', dark = '#29241f', roof = '#77736c', top = 5.3;
+  const w = frame([X0 - .14, Z0], [X0 + .1, Z1]), e = frame([X1, Z1 - .08], [X1, Z0 + .08]);
+  const n = frame([X1 + .1, Z0], w.a), s = frame(w.b, [X1 + .1, Z1]);
+  const z = v => Z1 - .08 - v, P = (x, y, q) => [x, y, q];
+  for (const f of [n, s]) {
+    // Both storeys look onto the inside faces of the two brick ends.
+    all.box(f, 0, -.8, f.L, top + .8, 0, .36, brick, 'BRICK', { top: false, back: true });
+    near.box(f, -.05, top, f.L + .1, .1, .06, .46, '#6a4a40', 'CONCRETE', { bottom: true, back: true })
+      .box(f, 0, -.8, f.L, 1.02, .06, .06, '#aaa594', 'CONCRETE');
+  }
+  near.quad(n, 1.3, 3.4, 4.6, .62, .02, '#744538', 'BRICK').quad(n, 1.3, 1.5, 4.6, .42, .02, '#744538', 'BRICK'); for (const u of [1.3, 5.75]) near.quad(n, u, 1.9, .15, 1.5, .02, '#744538', 'BRICK');
+  all.quad(w, 0, -1, w.L, 5.45, 0, '#9a4c3c', 'BRICK').quad(w, .15, -.6, 19.05, 5, .03, '#5ba58b', 'STUCCO');
+  near.box(w, 0, 4.36, w.L, .12, .14, .14, '#e9e9e4', 'METAL', { bottom: true });
+  pipe(near, w, .5, 4.3, '#e9e9e4');
+  snapshots(near, w);
+  all.face([P(X0 - .3, 4.42, Z0 + .1), P(X0 - .3, 4.42, Z1 - .1), P(208.2, 5.22, Z1 - .1), P(208.2, 5.22, Z0 + .1)], roof, 'SHINGLE', [-.2, 1, 0]).face([P(212.95, 3.72, Z0 + .1), P(212.95, 3.72, Z1 - .1), P(208.2, 5.22, Z1 - .1), P(208.2, 5.22, Z0 + .1)], roof, 'SHINGLE', [.3, 1, 0]);
+  // The open side: a dark depth, the raised slab, the upper floor's white edge board, the rail and the eaves.
+  const backX = 206.6, depth = X1 - backX, back = frame([backX, Z1], [backX, Z0]);
+  all.quad(back, 0, 0, back.L, 4.9, 0, dark, 'WOOD')
+    .box(e, 0, 2.32, e.L, .22, .06, depth + .06, white, 'WOOD', { bottom: true })
+    .box(e, 0, 3.02, e.L, .13, .04, .06, white, 'WOOD', { bottom: true, back: true })
+    .box(e, 0, 3.5, e.L, .24, .96, .06, white, 'WOOD', { bottom: true, back: true });
+  near.box(e, 0, -.5, e.L, .68, .3, depth + .3, '#a7a396', 'CONCRETE');
+  far.quad(e, 0, -.5, e.L, .68, .3, '#a7a396', 'CONCRETE');
+  near.face([P(212.9, 3.7, Z0 + .3), P(212.9, 3.7, Z1 - .3), P(backX, 4.9, Z1 - .3), P(backX, 4.9, Z0 + .3)], '#4a4036', 'WOOD', [0, -1, 0]);
+  for (let i = 0; i <= 18; i++) {
+    const q = 2043.5 + 2.45 * i, a = P(212.05, 2.54, q), b = P(212.86, 3.62, q), m = P(212.6, 3.27, q);
+    near.box(e, z(q) - .06, .18, .12, 2.14, 0, .12, white, 'WOOD', { top: false });
+    if (i % 2) near.box(e, z(q) - .05, 2.54, .1, 1.4, 0, .1, white, 'WOOD', { top: false });
+    strut(near, a, b, .12, white, 'WOOD');
+    far.face([P(212.05, 2.54, q - .07), P(212.05, 2.54, q + .07), P(212.86, 3.62, q + .07), P(212.86, 3.62, q - .07)], white, 'WOOD', [1, -.5, 0]);
+    if (i && i < 18) for (const k of [-.62, .62]) near.face([m, P(212.6, 3.4, q), P(212.86, 3.68, q + k), P(212.86, 3.55, q + k)], white, 'WOOD', [1, -.3, 0]);
+  }
+  return { floorAt: [212, 2044], groups: [all, near, far].map(g => g.data()) };
+}
+/** The white shed with the red star in the middle of that yard, and the concrete posts and kerb of its street fence (6606). */
+export function starShed() {
+  const o = hall([216.85, 2060.15], [224.1, 2060.1], 18.25, { eave: 3, wall: '#dcdcd5', wallMat: 'SIDING', roofColour: '#857b73', roofMat: 'METALROOF', fascia: '#dcdcd6', ov: .2, roof: { type: 'gable', along: 'b', top: 4.25 } }), n = o.faces.n, x = v => 224.1 - v, g = o.near;
+  both(o, k => k.quad(n, 0, -.3, n.L, 3.3, .03, '#d9d9d2', 'METAL').quad(n, x(223.05), 2.02, 4.95, .8, .05, '#4d5357', 'PLAIN').quad(n, x(223.05), .3, 4.95, 1.66, .06, '#e6e5df', 'METAL'));
+  for (const [a, b, c] of [[221, 220.55, '#2f6a6c'], [220.5, 220.2, '#b23a35'], [220.15, 219.75, '#3d62b0']]) g.quad(n, x(a), 2.04, a - b, .76, .06, c); g.box(n, x(223.1), 1.94, 5.05, .09, .12, .1, '#efeee9', 'WOOD', { bottom: true }); for (const u of [0, 1, 6, n.L - .14]) g.box(n, u, -.2, .14, 3, .08, .06, '#cfcfc8', 'WOOD');
+  // The upper point is west of the ridge, where the gable is a little lower.
+  const c = [x(220.35), 3.48];
+  const at5 = (i, r) => {
+    const a = (i * 36 + 12) * Math.PI / 180;
+    return n.p(c[0] + Math.sin(a) * r, c[1] + Math.cos(a) * r, .06);
+  };
+  for (let i = 0; i < 10; i += 2) both(o, k => k.face([n.p(c[0], c[1], .06), at5(i - 1, .27), at5(i, .68), at5(i + 1, .27)], '#b5342f', 'PLAIN', n.n));
+  // The fence follows street grade, independently of the shed floor 17 m back.
+  const { wood, west, east, z } = ANN_FENCE;
+  const yardSolids = [];
+  const posts = [wood, west, east].map(px => {
+    const h = px === wood ? .11 : .17, top = px === wood ? 1.5 : 1.6;
+    const poly = [[px - h, z - h], [px - h, z + h], [px + h, z + h], [px + h, z - h]];
+    yardSolids.push({ poly, top });
+    return group({ near: true, at: [px, z] }).prism(poly, -.8, top,
+      px === wood ? '#aaa79c' : '#c9c6bd', px === wood ? 'WOOD' : 'CONCRETE');
+  });
+  const kerb = group({ near: true, at: [(west + east) / 2, z] });
+  kerb.box(frame([east, z], [west, z]), 0, -.8, east - west, .86, .11, .22, '#b5b1a5', 'CONCRETE', { back: true });
+  // Keep the measured southward correction formerly supplied by the aerial pass.
+  const { w, e } = o.faces;
+  return { ...site([220.4, 2060], o, ...posts, kerb), outline: [w.a, w.b, e.a, e.b], yardSolids };
 }
 
 /** Rows as in photo-halls.js. */
@@ -162,5 +252,7 @@ export const PHOTO_YARDS = [
   [240886953, 'Ryan Lane', [604.01, 2964.74], [5488], 'lumber-yard', lumberYard, 75],
   [89261869, 'US 65', [1111.61, -2576.55], [5317], 'truck-dealer', truckDealer, 75, 'commercial'],
   [674446778, 'Graves Street', [101.74, 3171.11], [4771], 'paint-centre', paintCentre, 75, 'commercial'],
-  [38482372, 'Locust Street', [244.35, 2118.02], [6203, 5181], 'red-block', redBlock, 75],
+  [38482372, 'Locust Street', [244.35, 2118.02], [6203, 5181, 6606], 'red-block', redBlock, 75],
+  [894444114, 'Ann Street', [216.4, 2038.4], [6607, 6606, 417], 'timber-shed', timberShed, 39, 'industrial'],
+  [ANN_FENCE.id, 'Ann Street', [216.4, 2038.4], [6606, 6607], 'star-shed', starShed],
 ];

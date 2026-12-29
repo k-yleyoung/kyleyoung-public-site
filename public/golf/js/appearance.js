@@ -1,4 +1,6 @@
 // The same four palette indices are used for the studio, play and guest events.
+import { readProgress, writeProgress } from './progress-session.js';
+
 const KEY = 'cta.appearance.v1', START_KEY = 'cta.starter-look.v1';
 export const DEFAULT_LOOK = [2, 5, 1, 3];
 export const VOLUNTEER_LOOK = [2, 8, 0, 3];
@@ -21,9 +23,13 @@ export function validLook(look) {
     CHOICES.every(([, , names], i) => Number.isInteger(look[i]) && look[i] >= 0 && look[i] < names.length);
 }
 
-export function savedLook() {
+function browserStorage() {
+  try { return globalThis.localStorage ?? null; } catch { return null; }
+}
+
+export function savedLook(storage = browserStorage()) {
   try {
-    const look = JSON.parse(localStorage.getItem(KEY));
+    const look = JSON.parse(readProgress(storage, KEY));
     if (validLook(look)) return look;
   } catch { /* Storage can be blocked. */ }
   return null;
@@ -43,11 +49,10 @@ export function starterLook(random = Math.random) {
   } catch { return DEFAULT_LOOK; }
 }
 
-export function saveLook(look) {
-  if (!validLook(look)) return false;
+export function saveLook(look, storage = browserStorage()) {
+  if (!storage || !validLook(look)) return false;
   try {
-    localStorage.setItem(KEY, JSON.stringify(look));
-    return true;
+    return writeProgress(storage, KEY, JSON.stringify(look));
   } catch { return false; }
 }
 
@@ -63,12 +68,12 @@ export function validStyle(style) {
 export function cleanStyle(style) {
   return validStyle(style) ? { face: style.face, outfit: style.outfit, pack: style.pack } : CLASSIC;
 }
-export function savedStyle() {
-  try { return cleanStyle(JSON.parse(localStorage.getItem(STYLE_KEY))); }
+export function savedStyle(storage = browserStorage()) {
+  try { return cleanStyle(JSON.parse(readProgress(storage, STYLE_KEY))); }
   catch { return CLASSIC; }
 }
-export function saveStyle(style) {
-  if (!validStyle(style)) return false;
-  try { localStorage.setItem(STYLE_KEY, JSON.stringify(cleanStyle(style))); return true; }
+export function saveStyle(style, storage = browserStorage()) {
+  if (!storage || !validStyle(style)) return false;
+  try { return writeProgress(storage, STYLE_KEY, JSON.stringify(cleanStyle(style))); }
   catch { return false; }
 }

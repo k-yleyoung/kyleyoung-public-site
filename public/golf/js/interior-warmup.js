@@ -220,20 +220,31 @@ export class RoomPrograms {
    * Open a building's door. `steps` builds the room (Roam.roomSteps) and `enter` puts the player in it. A small room is
    * entered at once. A bigger one is built over the next street frames, while the street goes on, and then drawn once
    * out of sight, so that neither building it nor its first picture is one long frame.
+   * A lift supplies its starting group as `from` even before show() has seen that floor. Street entries use null.
    */
-  open(building, steps, enter) {
-    if (this.door?.building === building) return true; // it is opening
-    this.door?.enter(null, this.door.room);
-    const door = this.door = { building, enter, room: null, left: null, waiting: new Set(), stage: null, until: 0 };
+  open(building, steps, enter, from = null) {
+    if (this.door) {
+      if (this.door.building === building && this.door.from === from) return true;
+      this.cancelDoor();
+    }
+    const door = this.door = { building, from, enter, room: null, left: null, waiting: new Set(), stage: null, until: 0 };
     door.job = new StreamJob('a room', function* () { door.room = yield* steps; });
     if (!door.job.run(performance.now() + AT_ONCE_MS)) return true;
     this.door = null;
     return !!door.room && enter(door.room);
   }
 
+  cancelDoor() {
+    const { door } = this;
+    this.door = null;
+    door.stage?.remove(door.room.group); // detach before Roam disposes the room
+    door.enter(null, door.room);
+  }
+
   /** A street frame's share of the door that is opening. */
   opening() {
     const { door } = this, end = performance.now() + WORK_MS;
+    if (door.from && door.from.parent !== this.scene) return this.cancelDoor();
     if (!door.stage) {
       if (!door.job.run(end)) return;
       if (!door.room) { this.door = null; return; } // it could not be built, and StreamJob has said why

@@ -1937,13 +1937,15 @@ export class Roam {
     this.armoryNotice = '';
     this.showArmory();
     try {
-      const result = await this.wallet.purchase(weapon, this.loadout, () => this.hud.shopOpen && this.atCheckout(checkout));
+      const { wallet, loadout, armoryGear } = this;
+      const result = await wallet.purchase(weapon, loadout, () => !!armoryGear && this.hud.shopOpen && this.atCheckout(checkout)
+        && this.wallet === wallet && this.loadout === loadout && this.armoryGear === armoryGear, armoryGear);
       this.hud.setCash(this.wallet.cash);
       if (result.status === 'bought') {
-        this.armoryGear.recordPurchase(result.item.weapon, this.loadout);
         this.armoryNotice = `${result.item.label} purchased`;
         this.sfx('pickup');
       } else if (result.status === 'unaffordable') this.armoryNotice = 'Cash balance is too low';
+      else if (result.status === 'unavailable') this.armoryNotice = 'Gear could not be saved. Reload before buying again.';
     } catch {
       this.armoryNotice = 'Purchase could not be completed';
     } finally {
@@ -2270,6 +2272,7 @@ export class Roam {
     const p = this.player;
     const v = c.traffic != null ? this.takeTraffic(c.traffic, true) : this.vehicles.get(c.id);
     if (!v || v.driver || p.mode !== 'foot') return false;
+    if (this.homes?.canBoardVehicle?.(v) === false) return false;
     if (!core.transition(p, 'vehicle', { vehicleId: v.id, seat: 0 })) return false;
     v.driver = 'me';
     this.highBeams = false;
@@ -2456,7 +2459,7 @@ export class Roam {
       if (room && Math.hypot(this.player.x - x, this.player.z - z) < 3 && this.enterInterior(b, room)) return true;
       if (dropped) disposeInterior(dropped.group);
       return false;
-    });
+    }, null);
   }
 
   /** In the first seconds of a visit the rooms can still be downloading (rooms.js): go in then, unless the player left. */
@@ -2489,7 +2492,7 @@ export class Roam {
       if (room && this.inside === inside && inside.layout === from && this.player.mode === 'interior') return go(room);
       if (dropped) disposeInterior(dropped.group); // the player left, fell or took the stairs meanwhile
       return false;
-    });
+    }, inside.group);
   }
 
   changeInteriorFloor(floor, landing, room = null) {

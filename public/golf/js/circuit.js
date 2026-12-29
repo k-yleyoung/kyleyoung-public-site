@@ -1,5 +1,6 @@
 import { appendReplayFrame, interpolatePose, readCircuitReplay, replayPose, replaySignature, roadVehicleKind } from './circuit-replay.js';
 import { circuitMedal, circuitTargets, nextCircuitMedal } from './circuit-awards.js';
+import { readProgress, writeProgress } from './progress-session.js';
 
 export const CIRCUIT_BEST_KEY = 'cta.park-lane-circuit.v1';
 
@@ -48,7 +49,7 @@ function gateCrossing(gate, previous, car) {
 
 function savedBest(storage, key) {
   try {
-    const ms = Number(storage()?.getItem(key));
+    const ms = Number(readProgress(storage(), key));
     return Number.isSafeInteger(ms) && ms > 0 ? ms : null;
   } catch {
     return null;
@@ -188,9 +189,10 @@ export class CircuitTrial {
     this.refreshRecords();
     const previousBestMs = this.bestMs;
     const record = previousBestMs === null || ms < previousBestMs;
+    let saved;
     if (record) {
       this.bestMs = ms;
-      this.save(this.bestKey, String(ms));
+      saved = this.save(this.bestKey, String(ms));
     }
     if (replay && (!this.replay || ms < this.replay.splits.at(-1))) {
       this.replay = replay;
@@ -200,12 +202,18 @@ export class CircuitTrial {
     this.result = { medal: circuitMedal(this.plan.id, ms), record, tied: ms === previousBestMs,
       bestDeltaMs: previousBestMs === null ? null : ms - previousBestMs,
       ghostDeltaMs: ghostMs === null ? null : ms - ghostMs };
+    if (saved === false) this.result.saved = false;
     return record ? 'record' : 'finish';
   }
 
   save(key, value) {
-    try { this.storage()?.setItem(key, value); }
-    catch { /* Keep records in the current session if storage is unavailable. */ }
+    try {
+      const storage = this.storage();
+      if (key !== this.replayKey) return !!storage && writeProgress(storage, key, value);
+      // Ghosts stay local to this browser, independent of the synced best time.
+      storage?.setItem(this.replayKey, value);
+      return true;
+    } catch { return false; } // Keep the session record.
   }
 
   status() {

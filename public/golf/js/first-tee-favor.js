@@ -1,5 +1,6 @@
 // First Tee Favor rules. The scene owns the board, the kit and the bay markers.
 import { VEHICLES } from './vehicle.js';
+import { readProgress, writeProgress } from './progress-session.js';
 
 export const FIRST_TEE_FAVOR_KEY = 'cta.first-tee-favor.v1';
 export const FIRST_TEE_FAVOR_REACH = 2.5;
@@ -10,9 +11,9 @@ function browserStorage() {
   try { return globalThis.localStorage ?? null; } catch { return null; }
 }
 
-function readProgress(storage) {
+function readFavor(storage) {
   let saved;
-  try { saved = JSON.parse(storage?.getItem(FIRST_TEE_FAVOR_KEY) ?? 'null'); }
+  try { saved = JSON.parse(readProgress(storage, FIRST_TEE_FAVOR_KEY) ?? 'null'); }
   catch { /* corrupt or unavailable storage */ }
   const seconds = saved?.bestSeconds;
   return {
@@ -44,7 +45,7 @@ export class FirstTeeFavor {
     this.storage = storage;
     this.stage = 'offer';
     this.elapsed = 0;
-    const saved = readProgress(storage);
+    const saved = readFavor(storage);
     this.bestSeconds = saved.bestSeconds;
     this.unlocked = saved.unlocked;
   }
@@ -103,18 +104,21 @@ export class FirstTeeFavor {
 
   #finish() {
     // Merge progress from a previously open tab before recording the new result.
-    const saved = readProgress(this.storage);
+    const saved = readFavor(this.storage);
     const previous = Math.min(this.bestSeconds ?? Infinity, saved.bestSeconds ?? Infinity);
     const newBest = this.elapsed < previous;
     const newlyUnlocked = !this.unlocked && !saved.unlocked;
     this.stage = 'complete';
     this.bestSeconds = Math.min(this.elapsed, previous);
     this.unlocked = true;
+    const result = { event: 'completed', elapsed: this.elapsed, bestSeconds: this.bestSeconds, newBest, newlyUnlocked };
     try {
-      this.storage?.setItem(FIRST_TEE_FAVOR_KEY, JSON.stringify({ bestSeconds: this.bestSeconds, unlocked: this.unlocked }));
+      const value = JSON.stringify({ bestSeconds: this.bestSeconds, unlocked: this.unlocked });
+      if (!this.storage || !writeProgress(this.storage, FIRST_TEE_FAVOR_KEY, value)) result.saved = false;
     } catch {
+      result.saved = false;
       this.storage = null;
     }
-    return { event: 'completed', elapsed: this.elapsed, bestSeconds: this.bestSeconds, newBest, newlyUnlocked };
+    return result;
   }
 }

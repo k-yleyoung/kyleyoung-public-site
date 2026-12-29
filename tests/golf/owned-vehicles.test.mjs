@@ -97,10 +97,19 @@ test('Prenger\'s bays import as owned cars, follow paint and parts, and a releas
   assert.equal(state.personal, 'dealer:homecar01');
 });
 
-test('the car store saves through storage, survives corrupt data and caps the fleet', () => {
+test('a refused add preserves malformed vehicle storage byte for byte', () => {
   const storage = memoryStorage({ [VEHICLES_KEY]: '{not json' });
   const store = new OwnedVehicles(storage);
   assert.equal(store.list().length, 0);
+  assert.equal(store.add(newRecord(catalogueModel('pickup'), { token: 'pickup01' })), false);
+  assert.equal(storage.getItem(VEHICLES_KEY), '{not json');
+  assert.deepEqual(store.list(), []);
+  assert.equal(store.personal, null);
+});
+
+test('healthy vehicle storage persists additions, updates, selection and removal and caps the fleet', () => {
+  const storage = memoryStorage();
+  const store = new OwnedVehicles(storage);
   const m = catalogueModel('pickup');
   const rec = newRecord(m, { colour: 0xe7e4d6, parts: { tires: true }, token: 'pickup01', now: 5 });
   assert.equal(store.add(rec), true);

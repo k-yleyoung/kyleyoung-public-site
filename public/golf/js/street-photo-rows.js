@@ -1914,6 +1914,10 @@ export const PHOTO_HOOPS = [
   [-572.38, 442.83, 6569, 'W'],
 ];
 
+// Ann Street: wire over the kerb between the two concrete posts. Neither driveway
+// is confirmed closed. The shed model supplies the posts at the same coordinates.
+export const ANN_FENCE = { id: 457343294, z: 2043.1, wood: 212.25, west: 216.75, east: 223.1 };
+
 // Yard fences: [house, photo, finish, colour, height, x0, z0, x1, z1]; `lot`: it stands on the paving of a yard.
 export const PHOTO_FENCES = [
   [338354512, 5497, 'wire', '#8f9494', 2.1, 1357.82, 3566.8, 1357.84, 3568.74],
@@ -2095,6 +2099,7 @@ export const PHOTO_FENCES = [
   [260776125, 6612, 'wire', '#5c8570', 1.9, 168.2, 3220.4, 183, 3219.2, 'lot'],
   [260776125, 6612, 'wire', '#5c8570', 1.9, 183, 3219.2, 192.6, 3217.2, 'lot'],
   [260776125, 6612, 'wire', '#5c8570', 1.9, 192.6, 3217.2, 192.2, 3210.6, 'lot'],
+  [ANN_FENCE.id, 6606, 'wire', '#a3a8a9', 1.45, ANN_FENCE.east, ANN_FENCE.z, ANN_FENCE.west, ANN_FENCE.z, 'lot'],
   [202676834, 5303, 'board', '#8b7d6c', 1.4, 215.2, 2369.1, 220.64, 2363.35],
   [1883302380, 5318, 'rail', '#e8e8e4', 1, -2419.45, 1423.83, -2420.66, 1426.2],
   [737856591, 2613, 'board', '#9a8c78', 1.5, 556.76, 1356.65, 552.29, 1354.54],

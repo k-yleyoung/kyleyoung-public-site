@@ -7,6 +7,7 @@ import { arcadeTenant } from './retail.js';
 import { selectWeapon } from './roam-combat.js';
 import { canDamage } from './combat.js';
 import { frontOf } from './houses.js';
+import { browserProgress, commitProgress, progressLocks, progressStatus, readProgress, writeProgress } from './progress-session.js';
 
 const KEY = 'cta.arsenal.v1';
 const BANKS = ['Southern Bank', 'Investors Community Bank', 'Bank Midwest', 'BTC Bank', 'State Bank'];
@@ -138,13 +139,105 @@ export function routePointer(button, s) {
   return s.armed && button === 0 && !s.panel && !s.wheel ? 'shoot' : null;
 }
 
+const DAMAGED_INVENTORY = 'Inventory data is damaged. Restore a valid save before making changes.';
+const arsenalFields = new Set(['owned', 'gun', 'rounds', 'stash']);
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const knownGun = id => typeof id === 'string' && Object.hasOwn(GUN, id);
+const count = value => Number.isSafeInteger(value) && value >= 0;
+
+// Older records can omit fields. Defaults apply only to missing data, never
+// to a present value with the wrong type or an unknown catalogue entry.
+function arsenal(saved) {
+  if (!record(saved)) return null;
+  let { owned = ['glock'] } = saved;
+  if (!Array.isArray(owned) || owned.length > GUNS.length || !owned.every(knownGun)
+    || new Set(owned).size !== owned.length) return null;
+  if (!owned.length) owned = ['glock'];
+  const starter = owned.includes('glock');
+  const { gun = starter ? 'glock' : owned[0], rounds = starter ? { glock: GUN.glock.mag } : {}, stash = 0 } = saved;
+  if (!owned.includes(gun) || !record(rounds) || !count(stash)) return null;
+  for (const [id, n] of Object.entries(rounds)) {
+    if (!owned.includes(id) || !count(n) || n > GUN[id].mag) return null;
+  }
+  return { owned, gun, rounds, stash };
+}
+
+function decodeArsenal(raw) {
+  try {
+    const saved = raw == null ? {} : JSON.parse(raw);
+    // Only persisted records have a closed set of fields. The live shop also
+    // carries rendering and input state used by storage-free guests.
+    if (!record(saved) || Object.keys(saved).some(key => !arsenalFields.has(key))) return null;
+    return arsenal(saved);
+  } catch { return null; }
+}
+
+// Both expected values are read inside the locks. Only the session transaction
+// may undo a durable write, including an uncertain read after the debit.
+function settlePurchase(shop, wallet, storage, price, gun) {
+  if (shop.roam.wallet !== wallet || wallet.storage !== storage || (shop.storage() ?? null) !== storage
+    || wallet.refresh() === false) return 'unavailable';
+  const prior = storage ? readProgress(storage, KEY) : null;
+  if (progressStatus(storage) !== 'ready') return 'unavailable';
+  const inventory = storage ? decodeArsenal(prior) : arsenal(shop);
+  if (!inventory) {
+    shop.inventoryInvalid = true;
+    return 'invalid';
+  }
+  const { owned, rounds, stash, gun: current } = inventory;
+  const have = gun && owned.includes(gun.id);
+  const cost = have ? 0 : Math.round(price);
+  if (!Number.isSafeInteger(cost) || cost < 0 || wallet.cash < cost) return 'unaffordable';
+  const next = { owned, gun: current, rounds, stash };
+  if (gun) {
+    next.gun = gun.id;
+    if (!have) {
+      next.owned = [...owned, gun.id];
+      next.rounds = { ...rounds, [gun.id]: gun.mag };
+    }
+  } else {
+    if (stash === Number.MAX_SAFE_INTEGER) return 'full';
+    next.stash = stash + 1;
+  }
+  if (!arsenal(next)) return 'unavailable';
+
+  const staged = JSON.stringify(next);
+  const cash = wallet.cash;
+  wallet.cash -= cost;
+  if (storage && (cost || prior !== staged)) {
+    const changes = [[KEY, prior, staged]];
+    let committed = false;
+    try {
+      committed = (cost ? wallet.commit(changes) : commitProgress(storage, changes)) === true;
+    } finally {
+      if (!committed) {
+        wallet.cash = cash;
+        if (wallet.refresh() !== false) shop.refreshInventory();
+      }
+    }
+    if (!committed) return 'failed';
+  }
+  Object.assign(shop, next);
+  shop.inventoryInvalid = false;
+  shop.inventoryRaw = staged;
+  return storage ? 'paid' : 'session';
+}
+
 export class Crime {
-  constructor(roam) {
+  constructor(roam, storage = browserProgress, locks) {
     this.roam = roam;
-    let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { saved = {}; }
-    this.owned = saved.owned?.length ? saved.owned : ['glock']; this.gun = saved.gun ?? 'glock'; this.rounds = saved.rounds ?? { glock: 15 }; this.fires = new Fires(roam); this.stash = saved.stash ?? 0;
+    this.storage = storage;
+    this.locks = locks;
+    this.inventoryInvalid = false;
+    Object.assign(this, arsenal({}));
+    this.refreshInventory();
     this.armed = false; this.room = null; this.look = { yaw: 0, pitch: 0 }; this.held = new Set();
     this.cool = 0; this.reloading = 0; this.kick = 0; this.trigger = false; this.drops = []; this.dead = new Set(); this.hp = new Map(); this.robbed = new Map(); this.tracers = [];
+    this.mount();
+  }
+
+  mount() {
+    this.fires = new Fires(this.roam);
     const ui = (css) => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:1006;display:none;font:600 14px system-ui;color:#fff;text-shadow:0 1px 3px #000;' + css; document.body.append(d); return d; };
     this.cross = ui('left:50%;top:50%;width:6px;height:6px;margin:-3px;background:#fff;border-radius:50%;box-shadow:0 0 0 1px #000;pointer-events:none');
     this.ammo = ui('right:18px;bottom:64px;text-align:right;font-size:18px;pointer-events:none');
@@ -154,16 +247,117 @@ export class Crime {
     this.listen();
   }
 
-  save() { localStorage.setItem(KEY, JSON.stringify({ owned: this.owned, gun: this.gun, rounds: this.rounds, stash: this.stash })); }
+  read(key) {
+    try { return JSON.parse(readProgress(this.storage(), key)) ?? {}; }
+    catch { return {}; }
+  }
+  refreshInventory({ forDisplay = false } = {}) {
+    try {
+      const storage = this.storage();
+      if (!storage) return forDisplay && !this.inventoryInvalid && !!arsenal(this);
+      const raw = readProgress(storage, KEY);
+      if (progressStatus(storage) !== 'ready') return false;
+      // Opening a panel must not undo a shot or reload still waiting for the wallet lock.
+      if (forDisplay && !this.inventoryInvalid && raw === this.inventoryRaw && arsenal(this)) return true;
+      const inventory = decodeArsenal(raw);
+      this.inventoryInvalid = !inventory;
+      // Keep the last usable state in memory. Never accept the damaged bytes
+      // as the basis for a later whole-record save.
+      if (!inventory) return false;
+      Object.assign(this, inventory);
+      this.inventoryRaw = raw;
+      return true;
+    } catch { return false; }
+  }
+  canOpenInventory() {
+    if (this.refreshInventory({ forDisplay: true })) return true;
+    this.roam.hud.toast(this.inventoryInvalid ? DAMAGED_INVENTORY : 'Inventory unavailable. Reload to continue.');
+    return false;
+  }
+  save() {
+    const storage = this.storage();
+    if (!storage) return false; // Storage-free guests keep their equipment in memory.
+    const { wallet, hud } = this.roam;
+    const failed = () => {
+      hud.toast('Inventory could not be saved. Reload to continue.');
+      return false;
+    };
+    // Equipment, shots, reloads and consumption share the purchase lock.
+    // Read the latest local state when admitted so queued shots coalesce.
+    // Reject a stale whole-record edit instead of restoring old ammo or gear.
+    const write = () => {
+      if (this.storage() !== storage || this.roam.wallet !== wallet) return failed();
+      if (this.inventoryInvalid) {
+        hud.toast(DAMAGED_INVENTORY);
+        return false;
+      }
+      const { owned, gun, rounds, stash } = this;
+      const next = JSON.stringify({ owned, gun, rounds, stash });
+      const raw = readProgress(storage, KEY);
+      if (progressStatus(storage) !== 'ready') return failed();
+      if (raw !== this.inventoryRaw) {
+        if (!this.refreshInventory()) return failed();
+        hud.toast('Inventory changed in another tab. Latest inventory loaded.');
+        return false;
+      }
+      if (!decodeArsenal(next)) return failed();
+      if (raw === next) return true;
+      if (!writeProgress(storage, KEY, next)) return failed();
+      // A silent refusal must leave the old baseline available for a retry.
+      // Verify the exact bytes before releasing the wallet lock.
+      let saved;
+      try { saved = readProgress(storage, KEY); } catch { return failed(); }
+      if (saved !== next || this.storage() !== storage || this.roam.wallet !== wallet
+        || progressStatus(storage) !== 'ready') return failed();
+      this.inventoryRaw = next;
+      return true;
+    };
+    const result = wallet?.lock ? wallet.lock(write) : write();
+    return result?.catch ? result.catch(failed) : result;
+  }
   pay(n) { const w = this.roam.wallet; Promise.resolve(w.awardCash(n)).then(() => this.roam.hud.setCash(w.cash), () => {}); }
-  // Shops take whole dollars from the game wallet, under its lock. Resolves true when paid.
-  spend(price) {
-    const w = this.roam.wallet;
-    return Promise.resolve(w.spend(price)).then(paid => {
-      this.roam.hud.setCash(w.cash);
-      if (paid !== 'paid') this.roam.hud.toast('Not enough cash.');
-      return paid === 'paid';
-    }, () => false);
+  async purchase(price, gun, show) {
+    if (this.purchasePending) {
+      this.roam.hud.toast('Purchase in progress.');
+      return false;
+    }
+    const { wallet, hud } = this.roam;
+    const panel = this.shop, content = panel?.firstChild, room = this.room;
+    const current = () => !panel || (this.shop === panel && panel.style.display === 'block'
+      && panel.firstChild === content && this.room === room);
+    this.purchasePending = true;
+    let result;
+    try {
+      const storage = this.storage() ?? null;
+      // Same outer lock as cloud replacement, then the wallet lock exactly
+      // once. spend() would acquire the wallet lock again and split the saves.
+      const buy = () => wallet.lock(() => current() ? settlePurchase(this, wallet, storage, price, gun) : 'closed');
+      const locks = storage && (this.locks === undefined ? progressLocks(storage) : this.locks);
+      if (!locks?.request) result = await buy();
+      else if (this.locks !== undefined) result = await locks.request('cta.save.v1', buy);
+      else result = await locks.request('cta.save.v1', { signal: AbortSignal.timeout(5000) }, buy);
+      if (progressStatus(storage) !== 'ready') result = 'interrupted';
+    } catch { result = 'failed'; }
+    finally { this.purchasePending = false; }
+    if (result === 'closed') return false;
+    hud.setCash(wallet.cash);
+    if (result !== 'paid' && result !== 'session') {
+      if (result === 'unaffordable') hud.toast('Not enough cash.');
+      else if (result === 'invalid') hud.toast(DAMAGED_INVENTORY);
+      else if (result === 'full') hud.toast('You cannot carry any more.');
+      else if (result === 'interrupted') hud.toast('Purchase interrupted. Reload and check your inventory.');
+      else if (result === 'unavailable') hud.toast('Purchase unavailable. Reload to continue.');
+      else hud.toast('Could not verify purchase. Check your balance and inventory before retrying.');
+      return false;
+    }
+    try {
+      if (current()) show();
+      else hud.toast('Purchase complete.');
+      if (result === 'session') hud.toast('Purchase kept for this session only.');
+    } catch {
+      hud.toast('Purchase complete. Reopen the shop to see your inventory.');
+    }
+    return true;
   }
   talk(text, s = 2.5) { this.say.textContent = text; this.say.style.display = 'block'; this.sayFor = s; }
 
@@ -216,13 +410,13 @@ export class Crime {
     addEventListener('blur', () => { this.held.clear(); this.trigger = false; });
   }
 
-  draw(on) {
+  draw(on, alreadySaved = false) {
     if (on && !this.owned.length) return this.roam.hud.toast('You have no gun. Grand River Outfitters sells them.');
     this.armed = on; this.trigger = false; this.armedIn = this.roam.player.mode;
     const cam = this.roam.camera;
     if (on) {
       this.look = { yaw: this.room ? this.look.yaw : this.roam.cam.yaw, pitch: 0 };
-      this.near ??= cam.near; this.equip(this.gun ?? this.owned[0]);
+      this.near ??= cam.near; this.equip(this.gun ?? this.owned[0], alreadySaved);
       this.holsterGame();
     } else {
       this.model?.removeFromParent(); this.model = null; this.ammo.style.display = 'none';
@@ -245,8 +439,9 @@ export class Crime {
     selectWeapon(l, 'fist');
   }
 
-  equip(id) {
-    this.gun = id; this.reloading = 0; this.save();
+  equip(id, alreadySaved = false) {
+    this.gun = id; this.reloading = 0;
+    if (!alreadySaved) this.save();
     this.model?.removeFromParent();
     this.model = gunModel(id);
     this.model.add(hands(!['glock', 'deagle', 'magnum'].includes(id)));
@@ -483,39 +678,43 @@ export class Crime {
   }
 
   showShop() {
-    document.exitPointerLock?.();
+    if (!this.canOpenInventory()) return;
+    const doc = this.shop.ownerDocument;
+    doc.exitPointerLock?.();
     this.roam.wallet.refresh();
     const s = this.shop; s.textContent = ''; s.style.display = 'block';
-    const line = (text, fn) => { const b = document.createElement(fn ? 'button' : 'div'); b.textContent = text; b.style.cssText = 'display:block;width:100%;text-align:left;margin:0 0 6px;padding:9px 12px;border:0;border-radius:8px;color:#fff;font:600 14px system-ui;' + (fn ? 'background:#2c3324;cursor:pointer' : 'font-size:17px'); if (fn) { b.type = 'button'; b.onclick = () => { fn(); b.blur(); }; } s.append(b); };
+    const line = (text, fn) => { const b = doc.createElement(fn ? 'button' : 'div'); b.textContent = text; b.style.cssText = 'display:block;width:100%;text-align:left;margin:0 0 6px;padding:9px 12px;border:0;border-radius:8px;color:#fff;font:600 14px system-ui;' + (fn ? 'background:#2c3324;cursor:pointer' : 'font-size:17px'); if (fn) { b.type = 'button'; b.onclick = () => { fn(); b.blur(); }; } s.append(b); };
     line(`Grand River Outfitters · cash ${money(this.roam.wallet.cash)}`);
     for (const g of GUNS) {
       const have = this.owned.includes(g.id);
-      line(`${g.name} — ${have ? 'owned (equip)' : money(g.price)}   ·  ${g.damage}${g.pellets > 1 ? '×' + g.pellets : ''} dmg, ${g.mag} rds${g.auto ? ', full auto' : ''}`, () => {
-        const equip = () => { this.gun = g.id; this.save(); this.draw(true); this.showShop(); };
-        if (have) return equip();
-        this.spend(g.price).then(ok => {
-          if (!ok) return;
-          if (!this.owned.includes(g.id)) { this.owned.push(g.id); this.rounds[g.id] = g.mag; }
-          equip();
-        });
-      });
+      line(`${g.name} — ${have ? 'owned (equip)' : money(g.price)}   ·  ${g.damage}${g.pellets > 1 ? '×' + g.pellets : ''} dmg, ${g.mag} rds${g.auto ? ', full auto' : ''}`, () => this.buyGun(g));
     }
     line('Done (E)', () => { s.style.display = 'none'; });
   }
 
   showWeed() {
+    if (!this.canOpenInventory()) return;
     document.exitPointerLock?.();
     this.roam.wallet.refresh();
     const s = this.shop; s.textContent = ''; s.style.display = 'block';
     const line = (text, fn) => { const b = document.createElement(fn ? 'button' : 'div'); b.textContent = text; b.style.cssText = 'display:block;width:100%;text-align:left;margin:0 0 6px;padding:9px 12px;border:0;border-radius:8px;color:#fff;font:600 14px system-ui;' + (fn ? 'background:#23402c;cursor:pointer' : 'font-size:17px'); if (fn) { b.type = 'button'; b.onclick = () => { fn(); b.blur(); }; } s.append(b); };
     line(`Locust Leaf · cash ${money(this.roam.wallet.cash)} · you have ${this.stash}`);
-    for (const [name, price] of STRAINS) line(`${name} — ${money(price)}`, () => {
-      this.spend(price).then(ok => {
-        if (!ok) return;
-        this.stash++; this.save(); this.roam.hud.toast(`${name} bought. Press ${CAP[KEYS.smoke]} to light up.`, 'good'); this.showWeed();
-      });
-    });
+    for (const [name, price] of STRAINS) line(`${name} — ${money(price)}`, () => this.buyStash(name, price));
     line('Done (E)', () => { s.style.display = 'none'; });
+  }
+
+  buyGun(g) {
+    return this.purchase(g.price, g, () => {
+      this.draw(true, true); // Equipment was saved in the transaction.
+      this.showShop();
+    });
+  }
+
+  buyStash(name, price) {
+    return this.purchase(price, null, () => {
+      this.roam.hud.toast(`${name} bought. Press ${CAP[KEYS.smoke]} to light up.`, 'good');
+      this.showWeed();
+    });
   }
 
   smoke() {
@@ -538,6 +737,7 @@ export class Crime {
   inventory() {
     const s = this.shop;
     if (s.style.display === 'block') { s.style.display = 'none'; return; }
+    if (!this.canOpenInventory()) return;
     document.exitPointerLock?.();
     this.roam.wallet.refresh();
     s.textContent = ''; s.style.display = 'block';
@@ -548,7 +748,7 @@ export class Crime {
     for (const id of this.owned) line(`${GUN[id].name} · ${this.rounds[id] ?? 0}/${GUN[id].mag}${this.gun === id ? '  ◀ in hand' : ''}`, () => { s.style.display = 'none'; this.gun = id; this.draw(true); });
     line('Weed');
     line(this.stash ? `${this.stash} to smoke (click or press ${CAP[KEYS.smoke]})` : 'None. Locust Leaf sells it.', this.stash ? () => { s.style.display = 'none'; this.smoke(); } : null);
-    let stocks = {}; try { stocks = JSON.parse(localStorage.getItem('cta.portfolio.v1')) ?? {}; } catch { stocks = {}; }
+    const stocks = this.read('cta.portfolio.v1');
     if (Object.keys(stocks).length) { line('Stocks'); line(Object.entries(stocks).map(([t, h]) => `${t} ${h.shares.toFixed(3)}`).join(' · ')); }
     line(`Close (${CAP[KEYS.stuff]})`, () => { s.style.display = 'none'; });
   }

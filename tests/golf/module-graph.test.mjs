@@ -3,13 +3,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { startupModules, source, OUT } from '../../tools/golf/module-graph.mjs';
+import { moduleOrder, startupModules, source, OUT } from '../../tools/golf/module-graph.mjs';
 import { WORLD_MODULES, CITY_MODULES, ROOM_MODULES } from '../../public/golf/js/module-graph.js';
 
 const JS = fileURLToPath(new URL('../../public/golf/js/', import.meta.url));
 const VENDOR = fileURLToPath(new URL('../../public/golf/vendor/', import.meta.url));
 const fileOf = name => name === 'three' ? VENDOR + 'three.module.js'
   : name.startsWith('three/addons/') ? VENDOR + name.slice('three/addons/'.length) : JS + name.slice(2);
+
+test('main.js keeps the renderer, map, world and gameplay out of its static imports before admission', () => {
+  // startupModules subtracts this entire graph before building the preload lists.
+  const boot = new Set(moduleOrder(['main.js']));
+  assert.ok(boot.has(fileOf('./progress-session.js')), 'progress checks load at startup');
+  for (const name of ['three', 'three/addons/three.core.js', './map-files.js', './world.js', './city.js',
+    './roam.js', './roam-economy.js', './combat.js', './town-progress.js']) {
+    assert.ok(!boot.has(fileOf(name)), `main.js statically reaches ${name} before admission`);
+  }
+});
 
 test('every preloaded module exists, so the list never asks for a missing file', () => {
   for (const name of [...WORLD_MODULES, ...CITY_MODULES, ...ROOM_MODULES]) assert.ok(existsSync(fileOf(name)), `${name} is listed but missing: run node tools/golf/module-graph.mjs`);

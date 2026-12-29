@@ -5,7 +5,7 @@ import { h } from './hud-roam.js';
 import { floorPlan } from './town-realty.js';
 import { previewCar } from './garage-model.js';
 import { WEAPONS } from './combat.js';
-import { giveWeapon, selectWeapon } from './roam-combat.js';
+import { progressStatus } from './progress-session.js';
 import { DOOR_COLOURS } from './home-store.js';
 import { quote, recoveryFee, PART_NAMES, PART_PRICES } from './owned-vehicles.js';
 
@@ -244,51 +244,43 @@ export class HomePanels {
   safe(home, message = '') {
     const life = this.life, t = this.t, r = life.r;
     if (!home || !t) return;
-    const l = r.loadout;
+    const l = r.loadout, inside = r.inside;
+    if (!life.store.refresh() || !life.owns(home.id)) {
+      t.show('Gun safe', [h('p', { role: 'status', text: 'That safe is unavailable.' }), btn('Close', () => t.close())], home.name);
+      return;
+    }
     const stash = { ...life.store.stash(home.id) };
+    const displayed = JSON.stringify(stash);
     const carried = Object.keys(l.owned).filter((id) => id !== 'fist' && l.owned[id]);
-    const store = (id) => {
-      const w = WEAPONS[id];
-      let rounds = 0;
-      if (!w.melee) {
-        // The magazine goes with the gun; spare rounds only when no other carried gun uses them.
-        rounds = l.clip[id] ?? 0;
-        if (!carried.some((o) => o !== id && WEAPONS[o].cal === w.cal)) { rounds += l.ammo[w.cal] ?? 0; l.ammo[w.cal] = 0; }
-        l.clip[id] = 0;
-      }
-      l.owned[id] = false;
-      if (l.weapon === id) selectWeapon(l, 'fist');
-      const had = stash[id] ?? [0, 0];
-      stash[id] = [had[0] + (w.melee ? 1 : 0), had[1] + rounds];
-      life.store.setStash(home.id, stash);
-      r.armoryGear?.save(l);
-      r.updateCombatHud?.();
-      this.safe(home, w.label + ' locked in the safe.');
-    };
-    const take = (id) => {
-      const w = WEAPONS[id];
-      const rounds = stash[id][1];
-      if (w.melee || rounds > 0) giveWeapon(l, id, w.melee ? 1 : rounds);
-      else { l.owned[id] = true; l.clip[id] = 0; }
-      delete stash[id];
-      life.store.setStash(home.id, stash);
-      r.armoryGear?.save(l);
-      r.updateCombatHud?.();
-      this.safe(home, w.label + ' taken.');
+    const here = () => panel === t.panel && panel?.isConnected && r.inside === inside && r.loadout === l
+      && progressStatus(life.store.storage) === 'ready';
+    const move = async (id, action) => {
+      if (!here() || panel.inert) return;
+      panel.inert = true;
+      let saved;
+      try {
+        saved = await life.moveSafe(home, id, action, () => here() && displayed === JSON.stringify(life.store.stash(home.id)));
+      } finally { panel.inert = false; }
+      if (!here()) return;
+      if (saved) r.updateCombatHud?.();
+      this.safe(home, saved
+        ? WEAPONS[id].label + (action === 'store' ? ' locked in the safe.' : ' taken.')
+        : 'That change could not be saved.');
     };
     const content = [
       h('p', { class: 'tg-status', role: 'status', text: message || 'Guns in the safe stay here between visits.' }),
       h('h3', { text: 'In the safe' }),
       Object.keys(stash).length
-        ? row(...Object.entries(stash).map(([id, [, rounds]]) => btn('Take ' + WEAPONS[id]?.label + (WEAPONS[id]?.melee ? '' : ' · ' + rounds + ' rds'), () => take(id), !WEAPONS[id] || l.owned[id])))
+        ? row(...Object.entries(stash).map(([id, [, rounds]]) => btn('Take ' + WEAPONS[id]?.label + (WEAPONS[id]?.melee ? '' : ' · ' + rounds + ' rds'), () => move(id, 'take'), !WEAPONS[id] || l.owned[id])))
         : h('p', { class: 'town-hint', text: 'Empty.' }),
       h('h3', { text: 'On you' }),
       carried.length
-        ? row(...carried.map((id) => btn('Store ' + WEAPONS[id].label, () => store(id))))
+        ? row(...carried.map((id) => btn('Store ' + WEAPONS[id].label, () => move(id, 'store'))))
         : h('p', { class: 'town-hint', text: 'You are not carrying anything to store.' }),
       row(btn('Close', () => t.close(), false, true)),
     ];
     t.show('Gun safe', content, home.name);
+    const panel = t.panel;
   }
 
   /** In-game version of the phone's car website (the phone calls the same purchaseVehicle). */

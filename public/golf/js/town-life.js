@@ -59,6 +59,10 @@ const health = (v) =>
   v.wrecked ? 0 : Math.max(0, Math.min(100, Math.round((v.health * 100) / VEHICLES[v.kind].health)));
 const xy = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const keyIsGarage = (b) => venueKey(b) === 'garage';
+// RoamNet.release leaves even a private garage:pN:slot in the host's world.
+// Neither leaving the driver's seat nor sending a pose retires that car.
+const roomActive = r => !!(r.net?.session || r.net?.online || r.net?.reconnecting);
+const ROOM_CHECK_IN = 'Car check-in is available only offline. This room can’t remove parked cars for every player.';
 const LOT_REACH = 2.4;
 const CHAPTER_THANKS = {
   sisterTape: 'June called. She CALLED. She said the pie part made her cry and I am not to let it go to my head. It has gone to my head. Thank you.',
@@ -174,23 +178,73 @@ export class TownLife {
     if (this.lastDriven === id) this.lastDriven = null;
     r.inside?.updateGarage?.();
   }
-  async keep(slot, v) {
-    const source = this.state.bays[slot]?.id ?? v.licence ?? v.id; // home-life.js: an owned car keeps its licence under a room alias
-    const car = { id: source, kind: v.kind, colour: v.colour, condition: health(v), tune: v.engineTune === true, tires: v.tires === true, brakes: v.brakes === true };
-    const result = await this.wallet.keepCar(slot, car, async () => {
-      if (!this.atGarage() || this.parkedCar() !== v) return false;
-      const net = this.r.net;
-      if (net?.session) return net.depositAtGarage(v.id);
-      this.depositVehicle(v.id);
-      return true;
-    });
+  checkInBlock(slot, v) {
+    if (roomActive(this.r)) return ROOM_CHECK_IN;
+    const bay = this.state.bays[slot];
+    if (!v || v.driver || v.remote || v.foreignOwner || v.ghostOf || this.r.vehicles.get(v.id) !== v)
+      return 'This car is unavailable or in use.';
+    if (v.id.startsWith('garage:')) {
+      if (!bay || this.issued.get(slot) !== v || this.privateId(slot, 'p1') !== v.id || v.kind !== bay.kind ||
+          (v.trimId != null && v.trimId !== bay.id) || (v.licence != null && v.licence !== bay.id))
+        return 'Only the car you took out of this bay can be checked back in.';
+    }
+    return '';
+  }
+
+  async keep(slot, v, retry) {
+    if (this.checkingIn || !this.atGarage()) return;
+    if (roomActive(this.r)) {
+      if (this.panel?.isConnected) this.openGarage(slot, ROOM_CHECK_IN);
+      return;
+    }
+    const pending = this.wallet.pendingCar?.(slot);
+    const confirmed = pending?.confirmed === 1;
+    if (!v && !confirmed) return;
+    const blocked = !confirmed && this.checkInBlock(slot, v);
+    if (blocked) {
+      if (this.panel?.isConnected) this.openGarage(slot, blocked);
+      return;
+    }
+    const net = this.r.net;
+    const stillSolo = () => this.r.net === net && !roomActive(this.r) && this.atGarage();
+    const worldId = confirmed ? pending.worldId : v.id;
+    const bay = this.state.bays[slot]?.id;
+    // An owned car keeps its licence under a room alias (home-life.js).
+    const source = bay ?? v?.licence ?? worldId;
+    const car = confirmed ? pending.car : {
+      id: source, kind: v.kind, colour: v.colour,
+      get condition() { return health(v); }, // Read when townAction stages the bay under the lock.
+      tune: v.engineTune === true, tires: v.tires === true, brakes: v.brakes === true,
+    };
+    const available = () => !confirmed && stillSolo() && this.parkedCar() === v &&
+      v.id === worldId && v.kind === car.kind &&
+      this.state.bays[slot]?.id === bay && !this.checkInBlock(slot, v) &&
+      (bay ? this.slotFor(worldId) === slot : this.slotFor(worldId) < 0 && (v.licence ?? worldId) === source);
+    let retired = false;
+    const retire = () => {
+      // A recovered receipt cannot identify a live vehicle by world id.
+      if (confirmed || retired || v.id !== worldId || this.r.vehicles.get(worldId) !== v ||
+          this.r.net !== net || roomActive(this.r) || v.driver) return;
+      retired = true;
+      this.depositVehicle(worldId);
+    };
+    this.checkingIn = true;
+    let result;
+    try {
+      result = await this.wallet.keepCar(slot, car, available, {
+        worldId, local: true, available: stillSolo, retry: retry ?? (confirmed ? pending.attempt : undefined), retire,
+      });
+      if (result.status === 'stored') retire(); // Three-argument wallet adapters.
+    } finally {
+      this.checkingIn = false;
+    }
     if (!this.panel?.isConnected || !this.atGarage()) return;
-    this.openGarage(
-      slot,
-      result.status === 'stored'
-        ? 'Car checked in.'
-        : 'Check-in unavailable. Bring the car to the workshop again.'
-    );
+    let notice = 'Check-in unavailable. Bring the car to the workshop again.';
+    if (result.status === 'stored') notice = 'Car checked in.';
+    else if (roomActive(this.r)) notice = ROOM_CHECK_IN;
+    else if (result.status === 'pending') notice = 'Check-in pending.';
+    else if (!confirmed) notice = this.checkInBlock(slot, v) || notice;
+    this.openGarage(slot, notice);
   }
   applyCar(v, car, condition = true) {
     if (!v || !car) return;
@@ -862,6 +916,7 @@ export class TownLife {
   }
   collection(content) {
     const bays = this.state.bays;
+    const inRoom = roomActive(this.r);
     const first = bays.findIndex(Boolean);
     const slot = bays[this.collectionSlot] ? this.collectionSlot : first;
     const car = bays[slot];
@@ -899,9 +954,11 @@ export class TownLife {
         if (this.r.vehicles.get(this.privateId(slot)) === issued) mark([issued.x, issued.z], carName(car));
       }, !!busy));
     } else {
-      content.push(h('p', { text: 'Start your collection with a road car or buy one at Randy’s Auto Sales.' }));
+      content.push(h('p', { text: inRoom ? 'Buy a car at Randy’s Auto Sales to start your collection.'
+        : 'Start your collection with a road car or buy one at Randy’s Auto Sales.' }));
     }
-    content.push(h('p', { class: 'town-hint', text: 'Park within 32 m of Prenger’s and use the workbench to store a car. Your collection saves in this browser.' }));
+    content.push(h('p', { class: 'town-hint', text: inRoom ? ROOM_CHECK_IN
+      : 'Park within 32 m of Prenger’s and use the workbench to store a car. Your collection saves in this browser.' }));
     for (const [key, name] of [['garage', 'Prenger’s garage'], ['dealer', 'Randy’s Auto Sales']]) {
       const door = this.doors[key];
       if (!door) continue;
@@ -1212,7 +1269,7 @@ export class TownLife {
     const offer = DEALER_CATALOG[kind],
       name = carName(offer),
       r = this.r;
-    const slot = this.state.bays.findIndex((b) => !b),
+    const slot = this.state.bays.findIndex((b, i) => !b && !this.wallet.pendingCar?.(i)),
       v = r.vehicles.get(tracked ? CRAWLER_DEMO_ID : DEMO_ID);
     const idle = v && !v.driver && Math.abs(v.speed) < 1.3;
     const onLot = idle && !v.wrecked && xy(v, this.doors.dealer) < 33;
@@ -1252,7 +1309,8 @@ export class TownLife {
       btn(
         slot < 0 ? 'Garage full' : 'Buy for $' + offer.price + ' · bay ' + (slot + 1),
         async () => {
-          const result = await this.update({ type: 'buy-car', slot, kind }, () => this.atDealer());
+          const result = await this.update({ type: 'buy-car', slot, kind },
+            () => this.atDealer() && !this.wallet.pendingCar?.(slot));
           if (this.panel?.isConnected && this.atDealer())
             this.showroom(
               kind,
@@ -1316,6 +1374,8 @@ export class TownLife {
   }
   openGarage(selected = this.selected ?? 0, notice = '') {
     if (!this.atGarage()) return;
+    const inRoom = roomActive(this.r);
+    if (inRoom && notice === ROOM_CHECK_IN) notice = '';
     this.r.inside.updateGarage?.();
     this.selected = selected;
     const bays = this.state.bays,
@@ -1326,7 +1386,9 @@ export class TownLife {
     const content = [
       h('p', {
         class: 'town-hint',
-        text: 'Park a road car within 32 m of the workshop and use the bench. Your bays and upgrades save in this browser.',
+        text: inRoom
+          ? ROOM_CHECK_IN
+          : 'Park a road car within 32 m of the workshop and use the bench. Your bays and upgrades save in this browser.',
       }),
       row(
         ...bays.map((c, i) =>
@@ -1340,10 +1402,26 @@ export class TownLife {
       ),
       h('p', { class: 'tg-status', role: 'status', text: notice || 'Wallet · $' + this.wallet.cash }),
     ];
+    const pending = this.wallet.pendingCar?.(selected);
+    if (pending && (!car || car.id === pending.car.id)) {
+      const confirmed = pending.confirmed === 1;
+      content.push(
+        h('p', { text: confirmed
+          ? 'Check-in confirmed. Finish saving this bay offline. Free up storage if needed.'
+          : 'This bay is waiting for room confirmation. Checking the status won’t send another request.' }),
+        confirmed ? btn('Finish saving bay', () => this.keep(selected, null, pending.attempt), inRoom, true)
+          : btn('Check confirmation', () => this.openGarage(selected))
+      );
+      if (!car) {
+        content.push(btn('Leave bench', () => this.close()));
+        return this.show('Personal garage', content, 'Chillicothe workshop');
+      }
+    }
     const operation = async (action, ok) => {
       const result = await this.update({ ...action, slot: selected }, () => {
         const current = this.r.vehicles.get(this.privateId(selected));
-        return this.atGarage() && !current?.driver && (action.type !== 'release' || !current);
+        return this.atGarage() && !current?.driver &&
+          (action.type !== 'release' || (!current && this.wallet.pendingCar?.(selected)?.car.id !== action.id));
       });
       const record = this.state.bays[selected];
       if (outside && !outside.driver && record && result.status === 'serviced')
@@ -1358,13 +1436,15 @@ export class TownLife {
               : 'That bay or car has changed.'
         );
     };
+    const blocked = inRoom ? ROOM_CHECK_IN : parked && this.checkInBlock(selected, parked);
     if (!car) {
-      const eligible = parked && parkedSlot < 0 && !bays.some((c) => c?.id === parked.id);
+      const eligible = parked && !blocked && parkedSlot < 0 && !bays.some((c) => c?.id === (parked.licence ?? parked.id));
+      if (blocked && !inRoom) content.push(h('p', { text: blocked }));
       content.push(
         btn(
           eligible
             ? 'Keep ' + carName(parked) + ' in bay ' + (selected + 1)
-            : 'Park a car to store it',
+            : blocked ? 'Check-in unavailable' : 'Park a car to store it',
           () => {
             if (eligible) void this.keep(selected, parked);
           },
@@ -1373,8 +1453,10 @@ export class TownLife {
         )
       );
     } else {
-      if (parkedSlot === selected)
-        content.push(btn('Check car back in', () => this.keep(selected, parked), false, true));
+      if (parkedSlot === selected && !pending) {
+        if (blocked && !inRoom) content.push(h('p', { text: blocked }));
+        content.push(btn('Check car back in', () => this.keep(selected, parked), !!blocked, true));
+      }
       content.push(
         h('h2', { text: carName(car) + (outside ? ' · checked out' : '') }),
         h('p', {
@@ -1438,7 +1520,7 @@ export class TownLife {
               ],
               'Personal garage'
             ),
-          !!outside
+          !!outside || pending?.car.id === car.id
         )
       );
     }

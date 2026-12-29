@@ -2,6 +2,7 @@
 // Keep purchases, ownership and multiplayer equipment slots exactly as they were.
 import * as THREE from 'three';
 import { armoryModel } from './armory-models.js';
+import { readProgress, writeProgress } from './progress-session.js';
 const KEY = 'cta.pawn-paint.v1';
 export const EDITIONS = [
   ['Original', '#cfdbdb', [1, 1, 1]],
@@ -21,7 +22,7 @@ export class Collection {
     this.selected = {};
     try {
       this.storage = storage ?? globalThis.localStorage;
-      const raw = JSON.parse(this.storage?.getItem(KEY) ?? 'null');
+      const raw = JSON.parse(readProgress(this.storage, KEY) ?? 'null');
       for (const key of names) this.selected[key] = EDITIONS.indexOf(edition(raw?.[key]));
     } catch {
       /* Available in memory if storage is off. */
@@ -29,12 +30,13 @@ export class Collection {
   }
   choose(key, index) {
     if (!names.includes(key) || EDITIONS.indexOf(edition(index)) !== index) return false;
-    this.selected[key] = index;
     try {
-      this.storage?.setItem(KEY, JSON.stringify(this.selected));
+      const next = { ...this.selected, [key]: index };
+      if (!writeProgress(this.storage, KEY, JSON.stringify(next))) return false;
     } catch {
-      /* Session only. */
+      return false;
     }
+    this.selected[key] = index;
     return true;
   }
   name(key, label) {

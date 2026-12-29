@@ -102,8 +102,7 @@ function paintedCorner(g) {
   g.box(e, e.L - 1.25, 2.72, .55, .1, .42, .34, '#2b2c2e', 'METAL', { bottom: true });
 }
 /** The alley wall on Ann Street (0416, 0417, Jun 2026): painted snapshots on green, tan base, white gutter, three lamps on arms. */
-function snapshots(g) {
-  const f = frame([203.41, 2042.47], [203.66, 2087.83]);
+export function snapshots(g, f) {
   g.label(f, .4, -.25, 18.8, 4.4, .06, 'Snapshot mural', '#ffffff', { mural: true, drawLettering: snapshotWall });
   g.box(f, .4, -1, 27, .75, .09, .08, '#b9ab93', 'CONCRETE'); g.box(f, 27.1, -.6, .6, 4.8, .12, .12, '#b8b4aa', 'CONCRETE'); for (const u of [4.4, 11.6, 18.6]) g.box(f, u, 4.35, .06, .06, 1, 1, '#4a4a48', 'METAL', { bottom: true }).box(f, u - .25, 4.3, .55, .1, 1.15, .3, '#3b3b3a', 'METAL', { bottom: true });
 }
@@ -375,7 +374,7 @@ export const SHOP_DETAILS = new Map([
   [266463290, [cricket, {}]], [10121912, [storageBoard, {}, { eaveOverhang: .1 }]], [264941344, [blackTrim, {}, { eaveOverhang: .1 }, { fasciaColour: '#2b2d2e' }]],
   [573014743, [steppedGable, {}, { eaveOverhang: .2 }]], [1060487875, [southDoors, {}, { eaveOverhang: .12 }]],
   [773644965, [paintedShop, {}]], [314595090, [plazaWest, {}, { blankFaces: ['left'] }]], [307007300, [plazaMiddle, {}, { blankFaces: ['right'] }]],
-  [691161548, [supplyCorner, {}]], [507083354, [supplyFront, {}]], [724276401, [paintedCorner, {}]], [894444114, [snapshots, {}]],
+  [691161548, [supplyCorner, {}]], [507083354, [supplyFront, {}]], [724276401, [paintedCorner, {}]],
   [783359249, [clinic, { condition: 'excellent' }]], [86595394, [carrShoppe, { condition: 'good' }]], [261980550, [cfm, { condition: 'good' }]],
   [421393203, [caseysPole, {}]], [812593149, [cornerHood, {}]], [1020800267, [bluePatio, { wallColour: '#3f5fae', roofColour: '#75665a' }]], [184998395, [darkAwning, {}]], [866, [autoSales, {}]],
   [707, [paintedBlock, { wall: 'block', wallColour: '#838d9c', trim: '#838d9c', roofColour: '#d9d2bf' }, { blankFaces: ['front', 'back', 'left', 'right'], noSign: true }, { type: 'gable', eave: 4.3, ridge: 5.1 }]], [867, [redShed, { wall: 'metal', wallColour: '#7d3532', trim: '#6d302d', roofColour: '#87413a' }, { blankFaces: ['front', 'back', 'left', 'right'], noSign: true }, { colour: '#87413a' }]],

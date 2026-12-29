@@ -1,6 +1,7 @@
 // Two invented tenants of previously unlabelled commercial lots. A renamed,
 // reclassified or moved lot must never silently inherit the arcade game.
 import { validLook, validStyle } from './appearance.js';
+import { readProgress, writeProgress } from './progress-session.js';
 
 export const TENANTS = [
   {
@@ -87,7 +88,7 @@ export class Hangers {
   }
   refresh() {
     try {
-      const raw = JSON.parse(this.storage?.getItem(HANGERS) || '[]');
+      const raw = JSON.parse(readProgress(this.storage, HANGERS) || '[]');
       this.slots = this.slots.map((_, i) => (valid(raw?.[i]) ? raw[i] : null));
     } catch {
       /* Malformed or inaccessible storage does not block a fitting. */
@@ -96,11 +97,13 @@ export class Hangers {
   save(slot, clothes) {
     if (!Number.isInteger(slot) || slot < 0 || slot > 2 || !valid(clothes)) return false;
     if (this.storage) this.refresh();
+    const previous = this.slots[slot];
     this.slots[slot] = clothes.slice();
     if (!this.storage) return false;
     try {
-      this.storage.setItem(HANGERS, JSON.stringify(this.slots));
-      return true;
+      if (writeProgress(this.storage, HANGERS, JSON.stringify(this.slots))) return true;
+      this.slots[slot] = previous;
+      return false;
     } catch {
       this.storage = null;
       return false;

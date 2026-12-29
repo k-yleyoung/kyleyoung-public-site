@@ -8,7 +8,8 @@ import { RINGTONE_NAMES } from './phone-audio.js';
 import { PROGRAMS } from './town-radio.js';
 import { canTuneRadio } from './town-tape.js';
 import { MAP_PX } from './roam-map.js';
-import { SAVE_API, saveCode, makeKey, loadCode, newAccount } from './cloud-save.js';
+import { SAVE_API, saveCode, makeKey, loadCode, newAccount, repairSave, saveStatus } from './cloud-save.js';
+import { browserProgress, localPaymentPending, progressLocks, settledProgressStatus } from './progress-session.js';
 import { PRESETS, POPULAR, RANGES, UNREACHABLE, loadPortfolio, quote, search, summary, move } from './phone-stocks.js';
 
 const btn = (cls, text, onclick, extra = {}) => h('button', { type: 'button', class: cls, tabindex: -1, text, onclick, ...extra });
@@ -521,7 +522,8 @@ export function settingsPage(ph) {
     homes.length ? h('div', { class: 'ph-section' }, [{ id: null, name: 'Hospital (default)' }, ...homes].map((l) => row({ title: l.name, chevron: false, meta: spawn === l.id ? '✓' : '',
       onclick: () => { ph.homes.api.setSpawnHome?.(l.id); ph.refresh(); } }))) : null,
     h('p', { class: 'ph-label', text: 'Online save' }),
-    h('div', { class: 'ph-section' }, row({ title: 'Private key', sub: !SAVE_API ? 'Not available in this copy of the game' : saveCode() ? 'Your progress is saved online' : 'Make a key to keep your progress online',
+    h('div', { class: 'ph-section' }, row({ title: 'Private key', sub: saveStatus() !== 'ready' ? 'Sync paused · Check your save'
+      : !SAVE_API ? 'Not available in this copy of the game' : saveCode() ? 'Manage your online save' : 'Make a key to keep your progress online',
       onclick: () => ph.push(() => accountPage(ph)) })),
     h('p', { class: 'ph-label', text: 'About' }),
     h('div', { class: 'ph-section' }, row({ title: 'Model', meta: 'Prairie 12 Pro', chevron: false }), row({ title: 'Carrier', meta: 'Bluestem Wireless', chevron: false }),
@@ -555,53 +557,145 @@ const sure = (button, text) => {
 const unsure = (button) => { if (button.dataset.label) button.textContent = button.dataset.label; button.dataset.sure = ''; button.disabled = false; };
 
 /** Pause the game, then reload: nothing may write the old progress back after the switch. */
-function restart(ph) {
+function restart(ph, status) {
   ph.savePending = false;
   try { if (ph.r) ph.r.paused = true; } catch { /* reloading anyway */ }
-  globalThis.location?.reload();
+  status.textContent = 'Save updated. Reload this page before playing if it does not restart.';
+  try { globalThis.location.reload(); }
+  catch { status.textContent = 'Save updated. Reload this page before playing.'; }
 }
 
 export function accountPage(ph) {
+  const state = saveStatus();
+  const key = saveCode();
+  const storage = browserProgress();
+  const checking = state === 'recovery' && !!progressLocks(storage);
+  function pause() {
+    ph.savePending = false;
+    if (ph.r) ph.r.paused = true;
+  }
+  if (state === 'restart' || (state === 'recovery' && !checking)) pause();
+  // The phone replaces whole pages. A retained button must not act on a later
+  // visit, even if it was already confirmed and the key happens to be the same.
+  const current = button => {
+    if (!button.isConnected || button.disabled) return false;
+    if (saveStatus() === state && saveCode() === key) return true;
+    ph.refresh();
+    return false;
+  };
+  const status = h('p', { class: 'ph-note', role: 'status' });
+  const reload = () => restart(ph, status);
+  if (state === 'recovery') {
+    const local = localPaymentPending(storage);
+    const message = local ? 'Close all other game tabs before recovering this older payment.'
+      : 'Sync paused. Restore your previous save before playing.';
+    status.textContent = message;
+    const repair = btn('ph-pill ph-wide', local ? 'Recover payment' : 'Restore previous account', async () => {
+      if (!current(repair)) return;
+      repair.disabled = true;
+      if (await repairSave(undefined, reload)) return;
+      repair.disabled = false;
+      if (!current(repair)) return;
+      status.textContent = 'Sync paused. Close other tabs, free up browser storage and retry.';
+    }, { 'data-primary': '' });
+    if (checking) {
+      status.textContent = 'Checking the wallet…';
+      repair.disabled = true;
+      settledProgressStatus(storage).then(result => {
+        if (!repair.isConnected) return;
+        if (result === 'busy') { status.textContent = 'Wallet busy. Reopen this page to retry.'; return; }
+        if (result !== 'recovery') { ph.refresh(); return; }
+        pause();
+        status.textContent = message;
+        repair.disabled = false;
+      });
+    }
+    return appPage(ph, 'Private key', [status, repair], { back: 'Settings' });
+  }
+  if (state === 'identity') {
+    status.textContent = 'The saved key is damaged. Local progress is still here. Only use Clear game data if you intend to erase this browser’s progress.';
+    return appPage(ph, 'Private key', [status], { back: 'Settings' });
+  }
+  if (state === 'restart' || state === 'storage' || state === 'unsupported') {
+    status.textContent = state === 'restart' ? 'Save changed. Close other game tabs and reload this page before playing.'
+      : state === 'unsupported' ? 'Local play is available. Purchases that change multiple records, online saves and account changes require browser Web Locks.'
+      : 'Saving is unavailable. Progress in memory lasts only until you reload or close this tab.';
+    const items = [status];
+    if (state === 'unsupported' && key) items.push(h('div', { class: 'ph-keybox', text: key.replace(/(.{4})(?=.)/g, '$1 ') }));
+    return appPage(ph, 'Private key', items, { back: 'Settings' });
+  }
   if (!SAVE_API) {
     return appPage(ph, 'Private key', [h('p', { class: 'ph-note', text: 'Online saves are not available in this copy of the game. Your progress stays on this browser.' })], { back: 'Settings' });
   }
-  const key = saveCode();
-  const status = h('p', { class: 'ph-note', role: 'status' });
   const box = h('div', { class: 'ph-keybox', text: key ? key.replace(/(.{4})(?=.)/g, '$1 ') : 'No key yet' });
-  const first = key
-    ? btn('ph-pill ph-wide', 'Copy my key', () => {
+  let first = null;
+  if (key) {
+    first = btn('ph-pill ph-wide', 'Copy my key', () => {
+      if (!current(first)) return;
       const copying = globalThis.navigator?.clipboard?.writeText?.(key);
       if (!copying) { status.textContent = 'Copying is not available here. Write the key down.'; return; }
       copying.then(() => { status.textContent = 'Key copied.'; }, () => { status.textContent = 'Could not copy. Write the key down.'; });
-    }, { 'data-primary': '' })
-    : btn('ph-pill ph-wide', 'Make my private key', async () => {
-      status.textContent = 'Saving…';
-      ph.save();
-      if (await makeKey()) ph.refresh();
-      else status.textContent = 'Could not reach the save server. Try again in a minute.';
     }, { 'data-primary': '' });
+  } else if (state === 'ready') {
+    first = btn('ph-pill ph-wide', 'Make my private key', async () => {
+      if (!current(first)) return;
+      first.disabled = true;
+      status.textContent = 'Saving…';
+      if (ph.save() === false) {
+        first.disabled = false;
+        if (current(first)) status.textContent = 'Could not save this phone. Check browser storage and retry.';
+        return;
+      }
+      const saved = await makeKey();
+      first.disabled = false;
+      if (!first.isConnected) return;
+      if (saved) ph.refresh();
+      else if (current(first)) status.textContent = 'Could not save. Check your connection and browser storage, then try again.';
+    }, { 'data-primary': '' });
+  }
+  if (state === 'full') {
+    status.textContent = 'Sync paused. This save exceeds the online limit. Keep this browser’s data.';
+    return appPage(ph, 'Private key', [status, box, first], { back: 'Settings' });
+  }
   const typed = field('Type or paste a private key', { onEnter: () => load.click() });
   const load = btn('ph-pill ph-wide ph-quiet', 'Load that save', async () => {
+    if (!current(load)) return;
     if (!typed.value.trim()) { status.textContent = 'Type the key first.'; return; }
     if (!sure(load, 'Tap again: it replaces the progress on this browser')) return;
     load.disabled = true;
     status.textContent = 'Loading…';
-    const res = await loadCode(typed.value, undefined, () => restart(ph));
-    if (res.ok) { status.textContent = 'Loaded. Restarting…'; return; }
+    const res = await loadCode(typed.value, undefined, reload, key);
+    if (res.ok) return;
     unsure(load);
+    if (!current(load)) return;
     status.textContent = { invalid: 'That is not a private key. Check it and try again.', missing: 'No save has that key.',
+      conflict: 'Your save changed. Close other game tabs and try again.',
+      malformed: 'That save looks damaged. Check the key or try a different save.',
+      storage: 'Could not load. Allow browser storage or free up space, then retry.',
       unreachable: 'Could not reach the save server. Try again in a minute.' }[res.status] ?? 'Could not load that save.';
   });
+  if (state === 'malformed') {
+    const notice = h('p', { class: 'ph-note', text: 'Sync paused. Local progress looks damaged. Load a known good save to replace it.' });
+    return appPage(ph, 'Private key', [notice, box, first, typed, load, status], { back: 'Settings' });
+  }
   const fresh = btn('ph-pill ph-wide ph-red', 'Start a new account', async () => {
+    if (!current(fresh)) return;
+    if (!key) { status.textContent = 'Make a private key and write it down first.'; return; }
     if (!sure(fresh, 'Tap again. Write your key down first!')) return;
     fresh.disabled = true;
     status.textContent = 'Saving your current account…';
-    ph.save();
-    if (await newAccount(undefined, () => restart(ph))) { status.textContent = 'Starting over…'; return; }
+    if (ph.save() === false) {
+      unsure(fresh);
+      if (current(fresh)) status.textContent = 'Could not save this phone. Check browser storage and retry.';
+      return;
+    }
+    if (await newAccount(undefined, reload, key)) return;
     unsure(fresh);
-    status.textContent = 'Could not save your current account online, so nothing was changed.';
+    if (!current(fresh)) return;
+    status.textContent = 'Could not start over. Check storage and connection, then retry.';
   });
   return appPage(ph, 'Private key', [
+    h('p', { class: 'ph-note', text: 'Close tabs running older versions before switching accounts. Those versions can still write old progress.' }),
     h('p', { class: 'ph-note', text: 'Your money, homes, cars, looks, stocks and unlocks are saved online under this key. Type it on another browser to play there. Keep it to yourself: anyone with the key gets your progress.' }),
     box, first,
     h('p', { class: 'ph-label', text: 'Playing on another browser?' }),

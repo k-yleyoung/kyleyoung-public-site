@@ -7,6 +7,9 @@
 import { VEHICLES, VESPER, PIONEER } from './vehicle.js';
 import { PERFORMANCE_PARTS } from './vehicle-parts.js';
 import { realCarName } from './car-models.js';
+import { browserProgress, commitProgress, progressLocks, progressStatus } from './progress-session.js';
+import { WALLET_KEY } from './roam-economy.js';
+import { readTown } from './town-progress.js';
 
 export const VEHICLES_KEY = 'cta.vehicles.v1';
 export const VEHICLES_VERSION = 1;
@@ -247,44 +250,172 @@ export function importBays(state, bays, outside = new Set()) {
   return changed;
 }
 
-function browserStorage() {
-  try { return globalThis.localStorage ?? null; } catch { return null; }
+// readProgress also returns null for an interrupted read. A replacement needs
+// proof of absence from getItem itself, with both session checks succeeding.
+export function verifiedRaw(storage, key) {
+  if (progressStatus(storage) !== 'ready') throw new Error('Save interrupted');
+  const raw = storage.getItem(key);
+  if ((raw !== null && typeof raw !== 'string') || progressStatus(storage) !== 'ready') throw new Error('Save interrupted');
+  return raw;
 }
 
-/** Browser-local store. Every write re-reads first, so two tabs never lose each other's cars. */
+const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// Optional legacy fields may be absent. A present field may not be
+// silently clamped, defaulted or discarded by the forgiving display reader.
+function retained(input, kept) {
+  return object(input) && Object.keys(kept).every(key => {
+    if (!Object.hasOwn(input, key)) return true;
+    const value = input[key];
+    if (key === 'damage' && kept.damage === null && object(value)) {
+      return DAMAGE_SIDES.every(side => !(side in value) || value[side] === 0);
+    }
+    return object(kept[key]) ? retained(value, kept[key]) : same(value, kept[key]);
+  });
+}
+
+function decodeFleet(raw) {
+  if (raw === null) return emptyVehicles();
+  const input = JSON.parse(raw), state = readVehicles(input);
+  if (!Array.isArray(input?.cars) || input.cars.length !== state.cars.length
+    || ('version' in input && input.version !== VEHICLES_VERSION)
+    || ('migrated' in input && input.migrated !== state.migrated)
+    || (input.personal != null && input.personal !== state.personal)
+    || !input.cars.every((car, i) => retained(car, state.cars[i]))) throw new Error('Invalid vehicle record');
+  return state;
+}
+
+// Preserve untouched cars exactly as supplied, including optional and
+// discontinued fields. A read-only dependency keeps even its original bytes.
+function encodeFleet(expected, state) {
+  const source = expected === null ? null : JSON.parse(expected);
+  const original = readVehicles(source);
+  if (same(original, state)) return expected;
+  const cars = state.cars.map(car => {
+    const index = original.cars.findIndex(c => c.id === car.id);
+    if (index < 0) return car;
+    const before = source.cars[index];
+    return same(car, original.cars[index]) ? before : { ...before, ...car };
+  });
+  const text = JSON.stringify({ ...source, ...state, cars });
+  decodeFleet(text);
+  return text;
+}
+
+// The wallet reader tolerates broken records for display. Do not interpret a
+// malformed wallet or a discarded bay as a workshop release.
+export function garageWallet(storage) {
+  const raw = verifiedRaw(storage, WALLET_KEY);
+  const saved = raw === null || /^\d+$/.test(raw) ? { cash: 0 } : JSON.parse(raw);
+  if (!object(saved) || !finite(saved.cash) || saved.cash < 0 || (saved.town != null && !object(saved.town)))
+    throw new Error('Invalid wallet');
+  const input = saved.town && 'bays' in saved.town ? saved.town.bays : [];
+  const bays = readTown(saved.town).bays;
+  const ids = new Set();
+  if (!Array.isArray(input) || input.length > bays.length || !input.every((car, i) => {
+    if (car === null) return true;
+    if (!bays[i] || ids.has(car.id) || !retained(car, bays[i])) return false;
+    ids.add(car.id);
+    return true;
+  })) throw new Error('Invalid workshop bays');
+  return { raw, bays };
+}
+
+/** Persistent edits run synchronously inside the wallet lock. Only the lock
+ * request can be asynchronous. Memory drafts never request another lock. */
 export class OwnedVehicles {
-  constructor(storage = browserStorage(), now = () => Date.now()) {
+  constructor(storage = browserProgress(), now = () => Date.now(), lock) {
     this.storage = storage;
+    this.memoryOnly = !storage?.setItem;
+    this.lock = lock;
     this.now = now;
     this.state = emptyVehicles();
     this.refresh();
   }
   refresh() {
-    let raw = null;
-    try { raw = JSON.parse(this.storage?.getItem(VEHICLES_KEY) ?? 'null'); } catch { raw = null; }
-    this.state = readVehicles(raw);
-    return this.state;
+    if (this.memoryOnly) return this.state;
+    try {
+      const raw = verifiedRaw(this.storage, VEHICLES_KEY);
+      this.state = decodeFleet(raw);
+      this.raw = raw;
+      return this.state;
+    } catch {
+      this.raw = undefined;
+      // A retired page may not expose another generation's collection.
+      return progressStatus(this.storage) === 'restart' ? emptyVehicles() : false;
+    }
   }
-  save() {
-    try { this.storage?.setItem(VEHICLES_KEY, JSON.stringify(this.state)); return true; }
-    catch { return false; }
+  stage() {
+    const expected = this.memoryOnly ? null : verifiedRaw(this.storage, VEHICLES_KEY);
+    const draft = new OwnedVehicles(null, this.now);
+    draft.state = this.memoryOnly ? readVehicles(this.state) : decodeFleet(expected);
+    return {
+      draft, expected,
+      encode: () => encodeFleet(expected, draft.state),
+      publish: raw => { this.raw = raw; this.state = draft.state; },
+    };
+  }
+  #write(work) {
+    if (progressStatus(this.storage) !== 'ready') return false;
+    try {
+      if (this.memoryOnly) return work();
+      const locks = progressLocks(this.storage);
+      const run = () => {
+        try { return work(); } catch { return false; }
+      };
+      const result = this.lock ? this.lock(run) : locks ? locks.request(WALLET_KEY, run) : run();
+      return result?.then ? result.then(ok => progressStatus(this.storage) === 'ready' && ok, () => false) : result;
+    } catch { return false; }
+  }
+  save(next = this.state) {
+    if (this.memoryOnly) { this.state = next; return true; }
+    const expected = this.raw;
+    if (expected === undefined) return false;
+    let snapshot;
+    try { snapshot = decodeFleet(JSON.stringify(next)); } catch { return false; }
+    return this.#write(() => {
+      const staged = this.stage();
+      if (staged.expected !== expected) return false;
+      staged.draft.state = snapshot;
+      const raw = staged.encode();
+      if (!commitProgress(this.storage, [[VEHICLES_KEY, expected, raw]]) || progressStatus(this.storage) !== 'ready') return false;
+      staged.publish(raw);
+      return true;
+    });
+  }
+  // A successful no-op is distinct from a refused edit for frame retries.
+  edit(prepare, published) {
+    return this.#write(() => {
+      const staged = this.stage(), checks = [];
+      if (prepare(staged.draft, checks) !== true) return false;
+      const next = staged.encode();
+      if (!this.memoryOnly) {
+        const changes = [[VEHICLES_KEY, staged.expected, next], ...checks];
+        if (next === staged.expected) {
+          if (!changes.every(([key, raw]) => verifiedRaw(this.storage, key) === raw)) return false;
+        } else if (!commitProgress(this.storage, changes) || progressStatus(this.storage) !== 'ready') return false;
+      }
+      staged.publish(next);
+      // Update the world observation from this exact draft, before a
+      // subsequent lock holder can publish a different fleet.
+      published?.(staged.draft);
+      return true;
+    });
   }
   /** Apply `fn(state)` to a fresh copy and save it when it returns true. */
   change(fn) {
-    this.refresh();
-    const changed = fn(this.state);
-    if (changed) this.save();
-    return changed;
+    return this.memoryOnly ? fn(this.state) : this.edit(draft => fn(draft.state));
   }
   list() { return this.state.cars; }
   get(id) { return this.state.cars.find((c) => c.id === id) ?? null; }
   get personal() { return this.get(this.state.personal); }
-  update(id, patch) {
+  update(id, patch, available = () => true) {
+    const before = this.get(id);
     return this.change((s) => {
       const car = s.cars.find((c) => c.id === id);
-      if (!car) return false;
+      if (!car || !same(before, car) || !available(car)) return false;
       const next = readRecord({ ...car, ...patch });
-      if (!next) return false;
+      if (!next || next.id !== id) return false;
       Object.assign(car, next);
       return true;
     });
@@ -314,11 +445,26 @@ export class OwnedVehicles {
     });
   }
   /** One-time import of the old save (Prenger's bays) plus the ongoing shop sync. */
-  syncBays(bays, outside) {
-    return this.change((s) => {
-      const first = !s.migrated;
-      s.migrated = true;
-      return importBays(s, bays, outside) || first;
+  syncBays(bays, outside, verified) {
+    let changed = false, walletRaw;
+    const result = this.edit((draft, checks) => {
+      if (!this.memoryOnly && (this.lock || progressLocks(this.storage) !== undefined || this.storage.removeItem)) {
+        const current = garageWallet(this.storage);
+        if (current.raw !== null || this.lock || progressLocks(this.storage) !== undefined) {
+          bays = current.bays;
+          walletRaw = current.raw;
+          checks.push([WALLET_KEY, current.raw, current.raw]);
+        }
+      }
+      if (typeof outside === 'function') outside = outside(bays, walletRaw);
+      changed = importBays(draft.state, bays, outside) || !draft.state.migrated;
+      draft.state.migrated = true;
+      return true;
     });
+    const done = ok => {
+      if (ok) verified?.(bays, outside, changed, walletRaw);
+      return ok && changed;
+    };
+    return result?.then ? result.then(done) : done(result);
   }
 }

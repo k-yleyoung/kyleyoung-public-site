@@ -1,7 +1,8 @@
 // Admit the guest before requesting the city, renderer or map.
 import { RoomSession, roomUrl } from './net.js';
 import { NetLink, WORLD_STATUS } from './city-link.js';
-import { startCloud } from './cloud-save.js';
+import * as cloud from './cloud-save.js';
+import { beginBrowserProgress, browserProgress, canSwitch, localPaymentPending, progressChanged, settledProgressStatus } from './progress-session.js';
 import { WORLD_MODULES, CITY_MODULES } from './module-graph.js';
 import { downloading, warmAudio } from './audio-warmup.js';
 import { ModuleWatch, ModulesLost, notDelivered, onTrouble, startedWell, startOver } from './steady-load.js';
@@ -22,10 +23,58 @@ let graphicsGone = false; // lost for longer than a phone needs to give it back
 let goneTimer = null;
 let stage = 'Loading the city map…';
 let startingOver = false;
+let recoverPayment = false;
 const modules = new ModuleWatch();
 const asksAgain = () => { stage = 'Part of the game did not arrive. Asking for it again…'; showStatus(); };
 onTrouble(asksAgain);
 const link = new NetLink(null, { url: roomUrl(), RoomSession, keyStore, onStatus: showStatus });
+
+function checkProgress(status) {
+  if (status === 'ready') return true;
+  if (link.net?.roam) link.net.roam.paused = true;
+  if (!link.stopped) link.stop();
+  gate.hidden = false;
+  gate.dataset.phase = 'connection';
+  label.textContent = status === 'recovery' ? 'Save recovery is pending. Close other game tabs, allow browser storage and reload. Account changes require Web Locks.'
+    : status === 'busy' ? 'The wallet is still busy. Close other game tabs, allow browser storage and reload.'
+    : status === 'storage' ? 'Could not check this save. Check browser storage and reload.'
+    : 'Saving paused. Close other game tabs and reload to continue.';
+  retry.hidden = false;
+  retry.textContent = 'Reload game';
+  recoverPayment = status === 'recovery' && localPaymentPending(browserProgress());
+  if (recoverPayment) {
+    label.textContent = 'An older payment was interrupted. Close all other game tabs before recovering it.';
+    retry.textContent = 'Recover payment';
+  }
+  return false;
+}
+
+async function enterCity() {
+  const recheck = async () => {
+    const status = await settledProgressStatus(browserProgress());
+    // A frozen wallet holder can outlast our wait. Writes and uploads are
+    // still fenced. Recheck on its next notification or return to the page.
+    if (status !== 'busy') checkProgress(status);
+  };
+  // Listen before waiting for admission. Even local-only games can be reset.
+  addEventListener('storage', event => {
+    const storage = browserProgress();
+    if (!storage || event.storageArea !== storage) return;
+    if (event.key === cloud.TRANSACTION || progressChanged(storage, event.key)) recheck();
+  });
+  // A restored or frozen document may have missed the storage event.
+  addEventListener('pageshow', recheck);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck(); });
+  const status = await beginBrowserProgress(() => checkProgress('restart'));
+  if (checkProgress(status)) link.start();
+  else if (status === 'recovery' && canSwitch(browserProgress())) {
+    // The save module reloads on success. Never hydrate the game on this page,
+    // even if repair fails, is unavailable or the browser blocks navigation.
+    try {
+      if (await cloud.repairSave()) checkProgress('restart');
+    } catch { /* keep the manual retry */ }
+  }
+}
 
 function showStatus() {
   if (link.stopped) return;
@@ -121,6 +170,7 @@ async function prepare() {
     // requests are out, rather than while the shader programs link.
     if (downloading(import.meta.url)) import('./map-files.js').then(() => setTimeout(warmAudio, 0), () => {});
     const [world, { startGame }] = await Promise.race([Promise.all([worldReady, city]), modules.silence(city)]);
+    if (!checkProgress(await settledProgressStatus(browserProgress()))) return;
     await startGame(link, {
       world, dataUrl, onProgress: progress,
       onStage(text) { stage = text; showStatus(); },
@@ -132,10 +182,12 @@ async function prepare() {
         showStatus();
       },
     });
+    if (!checkProgress(await settledProgressStatus(browserProgress()))) return;
     ready = true;
     startedWell();
     showStatus();
-    startCloud(); // the online save (cloud-save.js): uploads progress under this browser's private key
+    if (!browserProgress()) link.net?.roam?.hud?.toast?.('Storage is unavailable. Progress lasts only until you reload or close this tab.');
+    cloud.startCloud(); // the online save (cloud-save.js): uploads progress under this browser's private key
   } catch (err) {
     console.error(err);
     if (err instanceof ModulesLost) {
@@ -154,13 +206,22 @@ async function prepare() {
   }
 }
 
-retry.onclick = () => {
-  if (link.stopped || graphicsLost) { startedWell(); location.reload(); }
+retry.onclick = async () => {
+  if (recoverPayment && localPaymentPending(browserProgress())) {
+    recoverPayment = false;
+    retry.disabled = true;
+    try {
+      if (await cloud.repairSave()) { checkProgress('restart'); return; }
+    } catch { /* leave the recovery guard in place */ }
+    finally { retry.disabled = false; }
+    label.textContent = 'Could not finish recovery. Close other game tabs, allow browser storage and reload.';
+    retry.textContent = 'Reload game';
+  } else if (link.stopped || graphicsLost) { startedWell(); location.reload(); }
   else link.start();
 };
 if (typeof WebGL2RenderingContext === 'undefined') {
   gate.dataset.phase = 'connection';
   label.textContent = 'This game needs WebGL 2. Open it in a current version of Safari, Chrome or Firefox.';
 } else {
-  link.start();
+  enterCity();
 }

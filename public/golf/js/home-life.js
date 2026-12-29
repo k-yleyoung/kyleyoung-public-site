@@ -7,13 +7,15 @@ import { carHouse } from './driveway-parking.js';
 import { layoutFor as interiorLayout, INTERIOR } from './interiors.js';
 import { nearestRoadSpot, distToBox } from './roam-core.js';
 import { MAX_HEALTH, WEAPONS } from './combat.js';
-import { giveWeapon } from './roam-combat.js';
-import { MAX_CASH } from './town-progress.js';
+import { addAmmo, giveWeapon, selectWeapon } from './roam-combat.js';
+import { MAX_CASH, readTown, townAction } from './town-progress.js';
+import { LocalWallet, WALLET_KEY } from './roam-economy.js';
 import { DAY_CYCLE, streetWeatherAt } from './street-weather.js';
-import { HomeStore, DOOR_COLOURS } from './home-store.js';
+import { HomeStore, DOOR_COLOURS, HOMES_KEY, readHomes } from './home-store.js';
+import { commitProgress, progressStatus } from './progress-session.js';
 import {
   OwnedVehicles, vehicleCatalogue, catalogueModel, quote, newRecord, recoveryFee, licence, readRecord, plateFor,
-  COLOURS, MAX_OWNED, CURB_DELIVERY_MAX,
+  COLOURS, MAX_OWNED, CURB_DELIVERY_MAX, VEHICLES_KEY, verifiedRaw, garageWallet, validLicence,
 } from './owned-vehicles.js';
 import { GARAGE_SPECS, bayAt, bayPose, insideSite, setDoorSolid, siteToWorld, worldToSite } from './home-sites.js';
 import { HomeScenery, interiorDetails } from './home-garage-view.js';
@@ -32,6 +34,10 @@ const DOOR_OPEN = 10;
 const DOOR_HOLD = 14;
 const DOOR_SPEED = 0.55; // of full travel per second
 const TRUCK_ID = 'delivery:truck';
+// The shared city installs RoamNet before admission. A missing session can
+// also mean that the link is waiting to rejoin. Only solo play has no net.
+const roomGarageNotice = r => r.net == null ? '' :
+  'Workshop transfers and new car check-ins are available only offline. The room can’t remove the original car for everyone.';
 const BIZ_STEP = 10; // seconds of play between business takings updates
 const NET_HEARTBEAT = 15;
 const NET_STALE = 70;
@@ -41,7 +47,99 @@ const token = () => (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36
 /** Hearthline buys a home back for this share of its listed price. */
 export const SELL_SHARE = 0.7;
 export const sellPrice = (home) => Math.floor((home?.price ?? 0) * SELL_SHARE);
+const saleProceeds = (home, cash) => Math.max(0, Math.min(sellPrice(home), MAX_CASH - cash));
+const afterWrite = (result, done) => result?.then ? result.then(done) : done(result);
+const sameCar = (current, observed) => !!current && JSON.stringify(current) === JSON.stringify(observed);
 const healthOf = (v) => (v.wrecked ? 0 : Math.max(0, Math.min(100, Math.round((v.health * 100) / VEHICLES[v.kind].health))));
+
+// Keep the live store unchanged even when another tab has written since
+// this page opened. Never sell from a partially decoded safe or owner list.
+function stageHomes(store) {
+  const expected = store.memoryOnly ? null : verifiedRaw(store.storage, HOMES_KEY);
+  const input = store.memoryOnly ? store.state : expected === null ? null : JSON.parse(expected);
+  const draft = new HomeStore(null);
+  draft.state = readHomes(input);
+  if (expected !== null) {
+    if (!Array.isArray(input?.owned) || input.owned.length !== draft.state.owned.length
+      || ('version' in input && input.version !== draft.state.version)
+      || ('stash' in input && (!input.stash || typeof input.stash !== 'object' || Array.isArray(input.stash)))) return null;
+    for (const [id, safe] of Object.entries(input.stash ?? {})) {
+      if (!draft.owns(id) || !safe || Array.isArray(safe) || typeof safe !== 'object'
+        || Object.keys(safe).some(gun => !Object.hasOwn(draft.stash(id), gun))) return null;
+    }
+  }
+  return { draft, expected, publish: raw => { store.raw = raw; store.state = draft.state; } };
+}
+
+// Run the usual equip/reload rules on detached maps. In particular, another
+// carried weapon of the same calibre keeps its shared reserve.
+function moveItem(loadout, stash, id, action) {
+  if (typeof id !== 'string' || id === 'fist' || !Object.hasOwn(WEAPONS, id) || !Object.hasOwn(loadout.owned, id)) return null;
+  const w = WEAPONS[id];
+  const next = { ...loadout, owned: { ...loadout.owned }, clip: { ...loadout.clip },
+    ammo: { ...loadout.ammo }, out: { ...loadout.out }, last: { ...loadout.last } };
+  if (action === 'store' && next.owned[id]) {
+    let rounds = 0;
+    if (!w.melee) {
+      rounds = next.clip[id];
+      if (!Object.keys(next.owned).some(other => other !== id && next.owned[other] && WEAPONS[other]?.cal === w.cal)) {
+        rounds += next.ammo[w.cal];
+        next.ammo[w.cal] = 0;
+      }
+      next.clip[id] = 0;
+    }
+    next.owned[id] = false;
+    if (next.weapon === id && !selectWeapon(next, 'fist')) return null;
+    const had = stash[id] ?? [0, 0];
+    stash[id] = [had[0] + (w.melee ? 1 : 0), had[1] + rounds];
+  } else if (action === 'take' && !next.owned[id] && Object.hasOwn(stash, id)) {
+    const [count, rounds] = stash[id];
+    if (w.melee) giveWeapon(next, id, 1);
+    else if (rounds > 0) {
+      // giveWeapon caps the reserve before filling the clip. Use any space
+      // the clip just freed, or discard this draft if the rest won't fit.
+      const remaining = rounds - giveWeapon(next, id, rounds);
+      if (remaining > 0 && addAmmo(next, w.cal, remaining) !== remaining) return null;
+    } else { next.owned[id] = true; next.clip[id] = 0; }
+    // A sale can merge several tools. Only one fits in the loadout.
+    if (w.melee && count > 1) stash[id] = [count - 1, 0];
+    else delete stash[id];
+  } else return null;
+  return next;
+}
+
+// The home and safe buttons request an immediate redraw with a success
+// message. With Web Locks, wait for that write before offering the next move.
+class HomeMenus extends HomePanels {
+  // The original buttons call garage() immediately, including the one
+  // reading requestDelivery(...).message before a Web Lock can resolve.
+  garage(home, message) {
+    const pending = this.vehicleAction, panel = this.t?.panel;
+    message ||= roomGarageNotice(this.life.r);
+    if (!pending || !panel) return super.garage(home, message);
+    this.vehicleAction = null;
+    panel.inert = true;
+    return pending.then(result => {
+      panel.inert = false;
+      if (panel === this.t?.panel && panel.isConnected && progressStatus(this.life.cars.storage) === 'ready') {
+        super.garage(home, result?.message ?? (result ? message : 'That change could not be saved.'));
+      }
+    });
+  }
+  redraw(message, show) {
+    const store = this.life.store, panel = this.t?.panel;
+    if (!message || !panel || !store.pending) return show(message);
+    panel.inert = true;
+    return store.pending.then(saved => {
+      panel.inert = false;
+      if (panel === this.t?.panel && panel.isConnected && progressStatus(store.storage) === 'ready') {
+        show(saved ? message : 'That change could not be saved.');
+      }
+    });
+  }
+  home(home, message) { return this.redraw(message, text => super.home(home, text)); }
+  safe(home, message) { return this.redraw(message, text => super.safe(home, text)); }
+}
 
 export class HomeLife {
   constructor(roam) {
@@ -50,8 +148,8 @@ export class HomeLife {
     this.wallet = roam.wallet;
     this.hud = roam.hud;
     this.world = roam.world;
-    this.store = new HomeStore();
-    this.cars = new OwnedVehicles();
+    this.store = new HomeStore(this.wallet.storage ?? null, work => this.wallet.lock(work));
+    this.cars = new OwnedVehicles(this.store.storage, now, work => this.wallet.lock(work));
     const found = roam.world.homes ?? { listings: [], sites: [] };
     this.homes = found.listings;
     this.byId = new Map(this.homes.map((home) => [home.id, home]));
@@ -81,12 +179,13 @@ export class HomeLife {
     this.bayKey = '';
     this.scene = null;
     this.spots = new Map();
-    this.store.migrate(this.town?.state.property?.homes ?? [], this.homes.filter((h) => h.market).map((h) => h.id));
+    const migration = this.store.migrate(this.town?.state.property?.homes ?? [], this.homes.filter((h) => h.market).map((h) => h.id));
+    migration?.then?.(changed => { if (changed && progressStatus(this.store.storage) === 'ready') this.refreshMarks(); });
     this.syncShop(true);
     this.clearDriveways();
     for (const car of this.cars.list()) this.spawn(car);
     try { this.scenery = new HomeScenery(this); } catch (error) { console.warn('Home scenery is off', error); this.scenery = null; }
-    this.panels = new HomePanels(this);
+    this.panels = new HomeMenus(this);
     roam.on('tick', (dt) => this.tick(dt));
     roam.on('enter', (e) => this.onEnter(e));
     roam.on('exit', (e) => this.onExit(e));
@@ -117,19 +216,81 @@ export class HomeLife {
     if (r.heatState?.level) return 'Lose the police first.';
     return '';
   }
-  /** Take payment and apply the change under the wallet lock (phone, realty office and game never double-spend). */
-  async pay(price, apply) {
+  /** Prepare a signed cash delta or a refusal on a private draft. No awaits inside the lock. */
+  async settle(prepare, key = HOMES_KEY, includeCars = false, transfer = null) {
     const w = this.wallet;
-    const outcome = await w.lock(async () => {
-      w.refresh();
-      if (w.cash < price) return 'unaffordable';
-      if (apply() === false) return 'unavailable';
-      w.cash -= price;
-      w.save();
-      return 'paid';
-    });
-    this.hud.setCash?.(w.cash);
+    const { storage, memoryOnly } = this.store;
+    const garage = includeCars || key === VEHICLES_KEY;
+    const commit = () => {
+      const mock = !('storage' in w);
+      if (!mock && (storage !== w.storage || memoryOnly !== w.memoryOnly)) return 'unavailable';
+      if (garage && (this.cars.storage !== storage || this.cars.memoryOnly !== memoryOnly)) return 'unavailable';
+      // LocalWallet.refresh replaces the live town and clears raw on failure.
+      // Include that refresh in the rollback, even for a refused preparation.
+      const prior = mock ? { cash: w.cash } : { cash: w.cash, town: w.town, readyAt: w.readyAt, raw: w.raw };
+      let committed = false;
+      try {
+        if (transfer && !transfer.available()) return 'unavailable';
+        const wallet = garage && !memoryOnly && !mock ? garageWallet(storage) : null;
+        if (w.refresh() === false || progressStatus(storage) !== 'ready') return 'unavailable';
+        if (wallet && (wallet.raw !== w.raw || (wallet.raw === null && prior.raw != null))) return 'unavailable';
+        const before = w.cash;
+        const homes = stageHomes(this.store);
+        if (!homes) return 'unavailable';
+        const cars = garage ? this.cars.stage() : null;
+        const town = garage && w.town ? readTown(w.town) : null;
+        const delta = key === VEHICLES_KEY ? prepare(cars.draft, homes.draft, town)
+          : prepare(homes.draft, cars?.draft, town);
+        if (typeof delta === 'string' && delta !== 'paid') return delta;
+        if (!Number.isSafeInteger(delta) || !Number.isSafeInteger(before) || before + delta < 0
+          || before + delta > MAX_CASH) return 'unavailable';
+        // Orders and parking depend on ownership even when no house changes.
+        const next = key === HOMES_KEY ? JSON.stringify(homes.draft.state) : homes.expected;
+        const changes = [[HOMES_KEY, homes.expected, next]];
+        const fleet = cars?.encode();
+        if (cars) changes.push([VEHICLES_KEY, cars.expected, fleet]);
+        if (progressStatus(storage) !== 'ready' || (transfer && !transfer.available())) return 'unavailable';
+        w.cash = before + delta;
+        if (town) w.town = town;
+        if (!memoryOnly && typeof w.commit === 'function') {
+          committed = w.commit(changes) === true;
+        } else if (memoryOnly || mock) {
+          // A storage-less test wallet can have void refresh/save methods.
+          // A persistent wallet must never fall back to separate writes.
+          const saved = w.save();
+          committed = (saved === true || (mock && saved === undefined))
+            && progressStatus(storage) === 'ready' && (memoryOnly || commitProgress(storage, changes) === true);
+        }
+        if (!committed) return 'unavailable';
+        if (progressStatus(storage) !== 'ready') return 'unavailable';
+        homes.publish(next);
+        cars?.publish(fleet);
+        // Retire the solo identity before returning control to a joining room.
+        transfer?.retire();
+        return 'paid';
+      } catch {
+        // A delayed lock adapter may invoke this callback after returning
+        // its promise. A failed read is still a synchronous refusal.
+        return 'unavailable';
+      } finally {
+        if (!committed) Object.assign(w, prior);
+      }
+    };
+    let outcome;
+    try { outcome = await w.lock(commit); } catch { return 'unavailable'; }
+    if (outcome === 'paid') {
+      // The page may have been retired while the lock result was in flight.
+      if (progressStatus(storage) !== 'ready') return 'unavailable';
+      this.hud.setCash?.(w.cash);
+    }
     return outcome;
+  }
+  pay(price, apply, key = HOMES_KEY) {
+    return this.settle((draft, homes) => {
+      if (!Number.isSafeInteger(price) || price < 0) return 'unavailable';
+      if (this.wallet.cash < price) return 'unaffordable';
+      return apply(draft, homes) === true ? -price : 'unavailable';
+    }, key);
   }
 
   // ---------- homes ----------
@@ -154,7 +315,7 @@ export class HomeLife {
       id, buildingId, name, type, typeLabel, street, price, beds, baths, sqft, acres, built,
       garage: { ...home.garage }, blurb, features: this.features(home), pos: home.pos.slice(),
       status: this.owns(id) ? 'owned' : 'for-sale',
-      sellPrice: home.market && this.store.owns(id) ? sellPrice(home) : null,
+      sellPrice: home.market && this.store.owns(id) ? saleProceeds(home, this.wallet.cash) : null,
     };
   }
   listings() {
@@ -174,7 +335,7 @@ export class HomeLife {
     if (!home.market) return this.res(false, 'invalid', 'That home is not for sale.');
     const why = this.blocked();
     if (why) return this.res(false, 'unavailable', why);
-    const outcome = await this.pay(home.price, () => this.store.addOwned(id));
+    const outcome = await this.pay(home.price, homes => !this.blocked() && homes.addOwned(id));
     if (outcome !== 'paid') {
       return this.res(false, outcome, outcome === 'unaffordable' ? 'You need $' + home.price + ' to buy this home.' : 'That home is not available.');
     }
@@ -190,24 +351,78 @@ export class HomeLife {
     if (!home) return this.res(false, 'missing', 'That home is not listed.');
     if (!home.market) return this.res(false, 'invalid', 'This home cannot be sold.');
     if (!this.store.owns(id)) return this.res(false, 'invalid', 'You do not own this home.');
-    const why = this.blocked();
+    const saleBlock = () => this.blocked() || (this.r.player.mode === 'interior' && this.r.inside?.layout?.home === id
+      ? 'Step outside before you sell it.' : '');
+    const why = saleBlock();
     if (why) return this.res(false, 'unavailable', why);
-    if (this.r.player.mode === 'interior' && this.r.inside?.layout?.home === id) return this.res(false, 'unavailable', 'Step outside before you sell it.');
-    const price = sellPrice(home);
-    const w = this.wallet;
-    let removed = null, paid = 0;
-    const outcome = await w.lock(async () => {
-      w.refresh();
-      removed = this.store.removeOwned(id);
+    let removed, paid, blocked;
+    const moves = [];
+    const outcome = await this.settle((homes, cars) => {
+      blocked = saleBlock();
+      if (blocked || !homes.owns(id)) return 'unavailable';
+      paid = saleProceeds(home, this.wallet.cash);
+      if (!paid) return 'full';
+      removed = homes.removeOwned(id);
       if (!removed) return 'unavailable';
-      paid = Math.max(0, Math.min(price, MAX_CASH - w.cash));
-      w.cash += paid;
-      w.save();
-      return 'paid';
-    });
-    this.hud.setCash?.(w.cash);
-    if (outcome !== 'paid') return this.res(false, 'unavailable', 'That sale did not go through.');
-    const notes = this.afterSale(home, removed);
+      // Moving the safe between homes changes the same record as the sale.
+      // Include it in the commit so a restart cannot lose the contents.
+      const guns = Object.entries(removed.stash);
+      const other = guns.length && this.homes.find(x => x.id !== id && (!x.market || homes.owns(x.id)));
+      if (guns.length && !other) {
+        blocked = 'Empty the gun safe before selling your last home.';
+        return 'unavailable';
+      }
+      if (other) {
+        if (!homes.owns(other.id) && !homes.addOwned(other.id)) return 'unavailable';
+        const merged = { ...homes.stash(other.id) };
+        for (const [gun, [n, rounds]] of guns) {
+          const had = merged[gun] ?? [0, 0];
+          merged[gun] = [had[0] + n, had[1] + rounds];
+          if (merged[gun].some(value => value > 999999)) return 'unavailable';
+        }
+        if (!homes.setStash(other.id, merged)) return 'unavailable';
+        removed.movedTo = other;
+      }
+      // Assign as we go so subsequent cars see every reserved bay and curb.
+      // Nothing in the world moves until the wallet journal has committed.
+      const reserved = [];
+      for (const car of cars.list()) {
+        const pos = car.status === 'delivering' && car.home !== id ? car.drop
+          : ['street', 'driving'].includes(car.status) ? car.pos : null;
+        if (pos) reserved.push({ x: pos[0], z: pos[1] });
+      }
+      for (const car of cars.list()) {
+        if (car.home !== id || !['garage', 'delivering'].includes(car.status)) continue;
+        if (this.veh(car)?.driver) {
+          blocked = 'Wait until everyone is out of the car before selling.';
+          return 'unavailable';
+        }
+        const pending = car.status === 'delivering';
+        const patch = { home: null, bay: null, drop: null };
+        if (!pending) {
+          const dest = this.nearestHome(car.kind, cars, homes);
+          const bay = dest ? this.freeBay(dest, car.kind, car.id, -1, cars, homes) : -1;
+          if (bay >= 0) {
+            Object.assign(patch, { home: dest.id, bay, pos: null, via: 'garage' });
+          } else {
+            const spot = this.roadSpot(home.pos[0], home.pos[1], car.kind, 80, reserved);
+            if (spot && !reserved.some(o => o.x === spot[0] && o.z === spot[1])) {
+              reserved.push({ x: spot[0], z: spot[1] });
+              Object.assign(patch, { status: 'street', pos: [spot[0], spot[1]], heading: spot[2] });
+            } else {
+              Object.assign(patch, { status: 'delivering', via: 'mechanic', eta: now() + MECHANIC_ETA, pos: null });
+            }
+          }
+        }
+        if (!cars.update(car.id, patch)) return 'unavailable';
+        moves.push({ id: car.id, pending });
+      }
+      return paid;
+    }, HOMES_KEY, true);
+    if (outcome === 'full') return this.res(false, 'full', 'Your wallet is full. Make room before you sell.');
+    if (outcome !== 'paid' || progressStatus(this.store.storage) !== 'ready')
+      return this.res(false, 'unavailable', blocked || 'That sale did not go through.');
+    const notes = this.afterSale(home, removed, moves);
     this.scenery?.rebuild(id);
     this.r.sfx?.('pickup');
     this.hud.toast(home.name + ' sold · $' + paid.toLocaleString('en-US'), 'good');
@@ -215,54 +430,26 @@ export class HomeLife {
     return this.res(true, 'sold', [home.name + ' sold for $' + paid.toLocaleString('en-US') + '.', ...notes].join(' '), { paid, listing: this.publicListing(home) });
   }
   /** After a sale: the gun safe, the cars in its garage and curb deliveries to that address. Returns notes for the player. */
-  afterSale(home, removed) {
+  afterSale(home, removed, moves) {
     const notes = [];
     if (removed.spawn) notes.push('It was where you wake up; pick another home for that.');
-    const guns = Object.entries(removed.stash ?? {});
-    if (guns.length) {
-      // The movers take the safe to another home you own; with none left, you take the guns with you.
-      const other = this.ownedList().find((x) => x.id !== home.id);
-      if (other) {
-        if (!other.market && !this.store.owns(other.id)) this.store.addOwned(other.id); // as setSpawnHome does
-        const merged = { ...this.store.stash(other.id) };
-        for (const [gun, [n, rounds]] of guns) { const had = merged[gun] ?? [0, 0]; merged[gun] = [had[0] + n, had[1] + rounds]; }
-        this.store.setStash(other.id, merged);
-        notes.push('The movers took your gun safe to ' + other.name + '.');
-      } else if (this.r.loadout) {
-        const l = this.r.loadout;
-        for (const [gun, [, rounds]] of guns) {
-          const w = WEAPONS[gun];
-          if (!w) continue;
-          if (w.melee || rounds > 0) giveWeapon(l, gun, w.melee ? 1 : rounds);
-          else { l.owned[gun] = true; l.clip[gun] = l.clip[gun] ?? 0; }
-        }
-        this.r.armoryGear?.save(l);
-        this.r.updateCombatHud?.();
-        notes.push('You took the guns from its safe with you.');
-      }
-    }
+    if (removed.movedTo) notes.push('The movers took your gun safe to ' + removed.movedTo.name + '.');
     let rehomed = 0, outside = 0, coming = 0;
-    for (const car of this.cars.list()) {
-      if (car.status === 'delivering' && car.home === home.id) this.cars.update(car.id, { home: null });
-      if (car.status !== 'garage' || car.home !== home.id || this.veh(car)?.driver) continue;
-      this.despawn(car.id);
-      const dest = this.nearestHome(car.kind);
-      const bay = dest ? this.freeBay(dest, car.kind, car.id) : -1;
-      const spot = bay < 0 ? this.roadSpot(home.pos[0], home.pos[1], car.kind, 80) : null;
-      if (bay >= 0) {
-        this.cars.update(car.id, { status: 'garage', home: dest.id, bay, pos: null, via: 'garage' });
-        this.spawn(this.cars.get(car.id));
-        rehomed++;
-      } else if (spot) {
-        this.cars.update(car.id, { status: 'street', home: null, bay: null, pos: [spot[0], spot[1]], heading: spot[2] });
-        const v = this.spawn(this.cars.get(car.id), spot);
-        if (v) v.moved = true;
-        outside++;
+    for (const { id, pending } of moves) {
+      const car = this.cars.get(id);
+      if (pending) {
+        if (this.scene?.car === id) {
+          this.r.vehicles.delete(TRUCK_ID);
+          this.scene = null;
+        }
       } else {
-        this.cars.update(car.id, { status: 'delivering', via: 'mechanic', eta: now() + MECHANIC_ETA, home: null, bay: null, drop: null });
-        coming++;
+        this.despawn(id);
+        if (car.status !== 'delivering') this.spawn(car);
+        if (car.status === 'garage') rehomed++;
+        else if (car.status === 'street') outside++;
+        else coming++;
       }
-      this.changed('vehicle', car.id);
+      this.changed('vehicle', id);
     }
     if (rehomed) notes.push((rehomed > 1 ? 'Your cars were' : 'Your car was') + ' moved to the garage at another home you own.');
     if (outside) notes.push((outside > 1 ? 'Your cars are' : 'Your car is') + ' parked on the street outside.');
@@ -272,10 +459,14 @@ export class HomeLife {
   setSpawnHome(id) {
     if (id != null && !this.owns(id)) return false;
     const home = id == null ? null : this.byId.get(id);
-    if (home && !home.market && !this.store.owns(id)) this.store.addOwned(id);
-    this.store.setSpawn(id ?? null);
-    this.changed('home', id);
-    return this.store.state.spawn === (id ?? null);
+    const saved = this.store.edit(homes => {
+      if (home && !homes.owns(id) && (home.market || !homes.addOwned(id))) return false;
+      return homes.state.spawn === (id ?? null) || homes.setSpawn(id ?? null);
+    });
+    return afterWrite(saved, ok => {
+      if (ok) this.changed('home', id);
+      return ok;
+    });
   }
   spawnHome() {
     const id = this.store.state.spawn;
@@ -287,10 +478,14 @@ export class HomeLife {
   setDoorColour(id, colour) {
     if (!this.owns(id)) return false;
     const home = this.byId.get(id);
-    if (!home.market && !this.store.owns(id)) this.store.addOwned(id);
-    const ok = this.store.setDoor(id, colour);
-    if (ok) this.changed('home', id);
-    return ok;
+    const saved = this.store.edit(homes => {
+      if (!home.market && !homes.owns(id) && !homes.addOwned(id)) return false;
+      return homes.setDoor(id, colour);
+    });
+    return afterWrite(saved, ok => {
+      if (ok) this.changed('home', id);
+      return ok;
+    });
   }
   ownerName() {
     const name = this.r.player?.name;
@@ -546,6 +741,33 @@ export class HomeLife {
       default: return false;
     }
   }
+  async moveSafe(home, weapon, action, open = () => true) {
+    const { wallet, store, r } = this;
+    const { inside, loadout, armoryGear: gear } = r;
+    const id = home?.id, storage = store.storage, expected = store.raw;
+    const session = gear?.storage, gearRaw = gear?.raw;
+    if (!id || !loadout || !inside || expected === undefined) return false;
+    const inventory = () => JSON.stringify([loadout.owned, loadout.clip, loadout.ammo, loadout.weapon,
+      loadout.armor, [...(gear?.paid ?? [])]]);
+    const before = inventory();
+    const current = () => this.r === r && this.wallet === wallet && r.wallet === wallet && this.store === store
+      && wallet.storage === storage && store.storage === storage && store.raw === expected
+      && r.inside === inside && r.player.mode === 'interior' && inside.layout?.home === id
+      && home.id === id && this.byId.get(id) === home && this.owns(id)
+      && r.loadout === loadout && r.armoryGear === gear && gear?.storage === session && gear?.raw === gearRaw
+      && inventory() === before
+      && open() && progressStatus(storage) === 'ready';
+    try {
+      if (!current()) return false;
+      const saved = await wallet.lock(() => {
+        if (!current()) return false;
+        const staged = stageHomes(store);
+        return !!staged && store.moveSafe(staged, home, loadout, gear, weapon,
+          stash => moveItem(loadout, stash, weapon, action), current);
+      });
+      return saved === true && progressStatus(storage) === 'ready';
+    } catch { return false; }
+  }
   sleep(home) {
     const r = this.r;
     if (r.heatState?.level) {
@@ -562,13 +784,17 @@ export class HomeLife {
       sys.sampleWeather();
     }
     r.player.health = MAX_HEALTH;
-    this.flush(true);
-    this.store.markSlept(now());
+    const flushed = this.flush(true);
+    const saved = afterWrite(flushed, ok => ok && this.store.markSlept(now()));
     r.armoryGear?.save(r.loadout);
     this.hud.setFadeText?.(night ? 'Sleeping until morning' : 'Resting');
     this.hud.setFade(1);
     setTimeout(() => { this.hud.setFade(0); this.hud.setFadeText?.(''); }, 1300);
-    this.hud.showNotice('Game saved · ' + (host ? (night ? 'Good morning' : 'Six hours later') : 'Rested · the host keeps the clock in a shared room'), 5);
+    return afterWrite(saved, ok => {
+      if (progressStatus(this.store.storage) !== 'ready') return;
+      const message = host ? (night ? 'Good morning' : 'Six hours later') : 'Rested · the host keeps the clock in a shared room';
+      this.hud.showNotice(ok ? 'Game saved · ' + message : 'You rested, but the game could not be saved.', 5);
+    });
   }
 
   // ---------- cars ----------
@@ -577,6 +803,110 @@ export class HomeLife {
   veh(car) {
     if (!car) return null;
     return this.r.vehicles.get(this.worldIds.get(car.id) ?? car.id) ?? null;
+  }
+  // A personal-car change, shop sync or purchase can refresh the entire
+  // fleet without respawning any cars. A pose still belongs to the record
+  // that spawned it, or the last record saved by that particular live car.
+  observeCar(car) {
+    const v = this.veh(car);
+    const live = this.live?.get(car.id);
+    const record = live?.record ?? car;
+    return {
+      v, record, worldId: v?.id ?? this.worldIds.get(car.id) ?? car.id, net: this.r.net,
+      matches: current => (!v || !live?.vehicle || live.vehicle === v) && this.veh(car) === v && sameCar(current, record),
+      published: draft => {
+        const live = this.live?.get(car.id);
+        if (live && this.veh(car) === v) live.record = draft.get(car.id);
+      },
+    };
+  }
+  // A stale projection is safe to retire only if it is still the very
+  // same idle solo car. A new spawn, rider or room takes precedence.
+  idleCopy({ record, v, worldId, net }) {
+    const { r } = this;
+    const live = this.live?.get(record.id);
+    return net == null && r.net == null && r.systems?.authority !== 'client' && r.player.vehicleId !== worldId
+      && live?.record === record && this.veh(record) === v && (!v || !live.vehicle || live.vehicle === v)
+      && (this.worldIds.get(record.id) ?? record.id) === worldId
+      && (this.byWorld.get(worldId) ?? record.id) === record.id
+      && (!v || (v.id === worldId && v.licence === record.id && !v.driver && !v.remote && !v.foreignOwner && !v.ghostOf));
+  }
+  // Entry is synchronous. Only veto the original solo car, never a new
+  // instance with the same licence or a vehicle under room authority.
+  canBoardVehicle(v) {
+    const record = this.live?.get(v.licence)?.record;
+    if (!record) return true;
+    const source = this.observeCar(record);
+    if (source.v !== v || !this.idleCopy(source)) return true;
+    if (this.vehicleChecks?.has(v)) return false;
+    // Another tab can change just this car between ticks. This read can
+    // refuse entry, but only a fresh check under the lock can change the world.
+    let current = this.cars.get(record.id);
+    if (sameCar(current, record) && !this.cars.memoryOnly) {
+      try { current = this.cars.stage().draft.get(record.id); }
+      catch { return false; }
+    }
+    if (sameCar(current, record)) return ['garage', 'street', 'driving'].includes(record.status);
+    this.recheckIdle([source]);
+    return false;
+  }
+  guardBoarding(sources, result) {
+    if (!result?.then) return result;
+    const checks = this.vehicleChecks ??= new WeakMap();
+    for (const { v } of sources) if (v) checks.set(v, result);
+    return result.finally(() => {
+      for (const { v } of sources) if (v && checks.get(v) === result) checks.delete(v);
+    });
+  }
+  // Called under the wallet lock only after edit has verified the exact
+  // bytes (including a read-only rejection), never on a failed read/write.
+  reconcileCar(source) {
+    if (!this.idleCopy(source)) return;
+    const { record, worldId, v } = source;
+    const car = this.cars.get(record.id);
+    if (sameCar(car, record)) return;
+    if (car?.status === 'garage') {
+      // A sale can move a car to a home this page hasn't seen yet.
+      try {
+        const homes = stageHomes(this.store);
+        const destination = this.byId.get(car.home);
+        if (!homes || !destination?.site || (destination.market && !homes.draft.owns(car.home))) return;
+        if (!this.store.memoryOnly && verifiedRaw(this.store.storage, HOMES_KEY) !== homes.expected) return;
+        if (!this.idleCopy(source)) return;
+        homes.publish(homes.expected);
+      } catch { return; } // Retry on the next tick without failing an unrelated, already saved pose.
+    }
+    if (v) this.r.vehicles.delete(worldId);
+    this.live.delete(record.id);
+    this.dropWorld(record.id);
+    if (this.town?.lastDriven === worldId) this.town.lastDriven = null;
+    if (this.r.target?.target?.id === worldId) this.r.target = null;
+    if (car && ['garage', 'street', 'driving'].includes(car.status)) this.spawn(car);
+    this.refreshMarks();
+  }
+  recheckIdle(sources) {
+    const idle = sources.filter(source => !this.vehicleChecks?.has(source.v) && this.idleCopy(source));
+    if (!idle.length) return false;
+    const check = this.cars.edit(() => idle.some(source => this.idleCopy(source)), () => {
+      for (const source of idle) this.reconcileCar(source);
+    });
+    return this.guardBoarding(idle, check);
+  }
+  editObserved(source, apply) {
+    let stale = false;
+    const saved = this.cars.edit((draft, checks) => {
+      if (source.matches(draft.get(source.record.id))) return apply(draft, checks);
+      stale = true;
+      // Verify a read-only draft before using it to correct the world.
+      return this.idleCopy(source);
+    }, draft => {
+      if (stale) this.reconcileCar(source);
+      else source.published(draft);
+    });
+    return afterWrite(this.guardBoarding([source], saved), ok => ok && !stale);
+  }
+  updateLive(car, patch, available) {
+    return this.editObserved(this.observeCar(car), draft => available() && draft.update(car.id, patch));
   }
   /** The car record for a licence or a world id. */
   carOf(id) {
@@ -685,13 +1015,22 @@ export class HomeLife {
     const car = this.cars.personal;
     return car ? this.publicVehicle(car) : null;
   }
+  garageResult(result) {
+    if (this.panels?.stillOpen() && (result?.then || result === false)) {
+      const pending = this.panels.vehicleAction = Promise.resolve(result);
+      pending.then(() => { if (this.panels.vehicleAction === pending) this.panels.vehicleAction = null; });
+    }
+    return result;
+  }
   setPersonalVehicle(id) {
     const car = this.carOf(id);
-    if (!car) return false;
+    if (!car) return this.garageResult(false);
     id = car.id;
-    this.cars.setPersonal(id);
-    this.changed('vehicle', id);
-    return true;
+    if (this.cars.state.personal === id) return true;
+    return this.garageResult(afterWrite(this.cars.setPersonal(id), ok => {
+      if (ok) this.changed('vehicle', id);
+      return ok;
+    }));
   }
   garages() {
     return this.ownedList().filter((home) => home.site).map((home) => {
@@ -703,13 +1042,13 @@ export class HomeLife {
     });
   }
   /** Bays taken at a home (by stored records and by any vehicle standing in the bay). */
-  freeBay(home, kind, except = null, prefer = -1) {
+  freeBay(home, kind, except = null, prefer = -1, cars = this.cars, homes = this.store) {
     const site = home?.site;
-    if (!site || !this.owns(home.id)) return -1;
+    if (!site || (home.market && !homes.owns(home.id))) return -1;
     const spec = GARAGE_SPECS[site.spec];
     if ((VEHICLES[kind]?.length ?? 5) > site.d - 0.3) return -1;
     const taken = new Set();
-    for (const car of this.cars.list()) if (car.id !== except && car.status === 'garage' && car.home === home.id && car.bay != null) taken.add(car.bay);
+    for (const car of cars.list()) if (car.id !== except && car.status === 'garage' && car.home === home.id && car.bay != null) taken.add(car.bay);
     for (const v of this.r.vehicles.values()) {
       if ((v.licence ?? v.id) === except || !insideSite(site, v.x, v.z, -0.5)) continue;
       taken.add(bayAt(site, v.x, v.z, 0.5));
@@ -722,11 +1061,12 @@ export class HomeLife {
     }
     return best;
   }
-  nearestHome(withBay = null) {
+  nearestHome(withBay = null, cars = this.cars, homes = this.store) {
     const p = this.r.player;
     let best = null, bestD = Infinity;
-    for (const home of this.ownedList()) {
-      if (withBay && this.freeBay(home, withBay) < 0) continue;
+    for (const home of this.homes) {
+      if (home.market && !homes.owns(home.id)) continue;
+      if (withBay && this.freeBay(home, withBay, null, -1, cars, homes) < 0) continue;
       const d = Math.hypot(home.pos[0] - p.x, home.pos[1] - p.z);
       if (d < bestD) { bestD = d; best = home; }
     }
@@ -769,7 +1109,7 @@ export class HomeLife {
     vehicleStep(v, {}, this.world, 1 / 60);
     Object.assign(v, { speed: 0, moved: car.status !== 'garage' });
     r.addVehicle(v);
-    this.live.set(car.id, { x: v.x, z: v.z, heading: v.heading });
+    this.live.set(car.id, { x: v.x, z: v.z, heading: v.heading, record: car, vehicle: v });
     return v;
   }
   despawn(id) {
@@ -809,7 +1149,12 @@ export class HomeLife {
       const target = this.nearestHome();
       Object.assign(car, { status: 'delivering', via: 'curb', eta: now() + CURB_ETA, home: target?.id ?? null });
     }
-    const outcome = await this.pay(q.total, () => this.cars.add(car));
+    const outcome = await this.pay(q.total, (cars, homes) => {
+      if (this.blocked()) return false;
+      if (car.home && this.byId.get(car.home)?.market && !homes.owns(car.home)) return false;
+      if (via === 'garage' && this.freeBay(home, m.kind, null, bay, cars, homes) !== bay) return false;
+      return cars.add(car);
+    }, VEHICLES_KEY);
     if (outcome !== 'paid') return this.res(false, outcome, outcome === 'unaffordable' ? 'You need $' + q.total + ' for this order.' : 'The order did not go through.');
     const saved = this.cars.get(car.id);
     if (saved.status === 'garage') this.spawn(saved);
@@ -830,10 +1175,14 @@ export class HomeLife {
     const v = this.veh(car);
     if (v?.driver) return this.res(false, 'unavailable', 'You are driving it.');
     if (this.r.player.mode === 'golf') return this.res(false, 'unavailable', 'Finish your round first.');
-    if (v) this.despawn(id);
-    this.cars.update(id, { status: 'delivering', via: 'mechanic', eta: now() + MECHANIC_ETA, home: null, bay: null, drop: null });
-    this.changed('delivery', id);
-    return this.res(true, 'scheduled', 'Mechanic here. I’ll bring your ' + this.carName(car) + ' round to you. Give me thirty seconds.', { eta: MECHANIC_ETA / 1000 });
+    const saved = this.updateLive(car, { status: 'delivering', via: 'mechanic', eta: now() + MECHANIC_ETA, home: null, bay: null, drop: null },
+      () => !this.veh(car)?.driver && this.r.player.mode !== 'golf');
+    return this.garageResult(afterWrite(saved, ok => {
+      if (!ok) return this.res(false, 'unavailable', 'Delivery could not be scheduled.');
+      if (v) this.despawn(id);
+      this.changed('delivery', id);
+      return this.res(true, 'scheduled', 'Mechanic here. I’ll bring your ' + this.carName(car) + ' round to you. Give me thirty seconds.', { eta: MECHANIC_ETA / 1000 });
+    }));
   }
   async recoverVehicle(id) {
     const car = this.carOf(id);
@@ -847,7 +1196,12 @@ export class HomeLife {
       ? { status: 'garage', home: home.id, bay, pos: null, condition: 100, damage: null, eta: null, via: 'garage' }
       : { status: 'delivering', via: 'mechanic', eta: now() + MECHANIC_ETA, home: null, bay: null, condition: 100, damage: null, drop: null };
     const was = car.status;
-    const outcome = await this.pay(fee, () => this.cars.update(id, patch));
+    const outcome = await this.pay(fee, (cars, homes) => {
+      const current = cars.get(id);
+      if (current?.status !== was || recoveryFee(current) !== fee) return false;
+      if (bay >= 0 && this.freeBay(home, current.kind, id, bay, cars, homes) !== bay) return false;
+      return cars.update(id, patch);
+    }, VEHICLES_KEY);
     if (outcome !== 'paid') return this.res(false, outcome, outcome === 'unaffordable' ? 'The fee is $' + fee + '.' : 'Recovery failed.', { fee });
     this.despawn(id);
     const saved = this.cars.get(id);
@@ -863,11 +1217,15 @@ export class HomeLife {
     if (['impounded', 'destroyed', 'shop'].includes(car.status)) return this.res(false, 'invalid', 'This car cannot be towed now.');
     const v = this.veh(car);
     if (v?.driver) return this.res(false, 'unavailable', 'Someone is in the car.');
-    if (v) this.despawn(id);
-    this.cars.update(id, { status: 'impounded', home: null, bay: null, pos: IMPOUND_LOT.pos.slice(), eta: null });
-    this.changed('vehicle', id);
-    this.hud.showNotice('Your ' + this.carName(car) + ' was towed to the ' + IMPOUND_LOT.name + (reason ? ' · ' + reason : ''), 5);
-    return this.res(true, 'impounded', 'Towed to the ' + IMPOUND_LOT.name + '. Release fee $' + recoveryFee({ status: 'impounded' }) + '.');
+    const saved = this.updateLive(car, { status: 'impounded', home: null, bay: null, pos: IMPOUND_LOT.pos.slice(), eta: null },
+      () => !this.veh(car)?.driver);
+    return afterWrite(saved, ok => {
+      if (!ok) return this.res(false, 'unavailable', 'That car could not be towed.');
+      if (v) this.despawn(id);
+      this.changed('vehicle', id);
+      this.hud.showNotice('Your ' + this.carName(car) + ' was towed to the ' + IMPOUND_LOT.name + (reason ? ' · ' + reason : ''), 5);
+      return this.res(true, 'impounded', 'Towed to the ' + IMPOUND_LOT.name + '. Release fee $' + recoveryFee({ status: 'impounded' }) + '.');
+    });
   }
 
   // ---------- parking, tracking and Prenger's ----------
@@ -879,6 +1237,8 @@ export class HomeLife {
   onEnter(e) {
     if (e?.vehicleId) {
       const car = this.carOf(e.vehicleId);
+      const v = car && this.veh(car);
+      if (v && this.live && !this.live.has(car.id)) this.live.set(car.id, { x: v.x, z: v.z, heading: v.heading, record: car, vehicle: v });
       if (car && car.status === 'garage') this.dirty = true;
       return;
     }
@@ -896,98 +1256,196 @@ export class HomeLife {
     if (!v || v.kind === 'heli') return;
     const home = this.siteHomeAt(v.x, v.z);
     const car = this.carOf(v.id);
+    const last = this.live?.get(this.byWorld.get(v.id) ?? v.id)?.record;
+    if (last && !sameCar(car, last)) {
+      const check = this.recheckIdle([this.observeCar(last)]);
+      return afterWrite(check, () => false);
+    }
     if (!home) {
       if (car) {
-        this.cars.update(car.id, { status: v.wrecked ? 'destroyed' : 'street', home: null, bay: null, pos: [v.x, v.z], heading: v.heading, condition: healthOf(v), damage: v.damageZone ?? null });
-        this.changed('vehicle', car.id);
+        const saved = this.updateLive(car, { status: v.wrecked ? 'destroyed' : 'street', home: null, bay: null, pos: [v.x, v.z], heading: v.heading, condition: healthOf(v), damage: v.damageZone ?? null },
+          () => !v.driver && this.veh(car) === v && ['garage', 'street', 'driving'].includes(car.status));
+        return afterWrite(saved, ok => {
+          if (!ok) { this.dirty = true; return; }
+          this.changed('vehicle', car.id);
+        });
       }
       return;
     }
     if (v.wrecked) return;
-    void this.keepAtHome(v, home, car);
+    return this.keepAtHome(v, home, car);
   }
   /** Keep a car that stopped in one of your garages. */
   async keepAtHome(v, home, car) {
     const r = this.r;
+    const { id: old, kind, licence: previousLicence, trimId } = v;
+    // Parking an existing home car preserves its world id. Claiming any
+    // other vehicle would leave its old id on the host and other clients.
+    const net = r.net;
+    const needsTransfer = !car || car.status === 'shop' || old.startsWith('garage:');
+    const roomBlocked = () => needsTransfer && (r.net !== net || r.net != null);
+    const explain = () => {
+      if (progressStatus(this.store.storage) === 'ready')
+        this.hud.showNotice(roomGarageNotice(r) || 'The connection changed. Park again in solo play.', 5);
+    };
+    if (roomBlocked()) { explain(); return; }
+    // Checked-out bikes use park: ids, so consult the actual issued slot.
+    const slot = this.town?.slotFor?.(old) ?? -1;
+    const shop = slot >= 0 ? this.town.state.bays[slot] : null;
+    const source = shop?.id;
+    const observed = car && this.observeCar(car);
     const prefer = bayAt(home.site, v.x, v.z, 0.5);
-    const pose = { pos: [v.x, v.z], heading: v.heading, condition: healthOf(v), damage: v.damageZone ? { ...v.damageZone } : null };
-    if (car) {
-      const bay = this.freeBay(home, v.kind, car.id, prefer);
-      this.cars.update(car.id, { status: 'garage', home: home.id, bay: bay < 0 ? prefer : bay, ...pose });
-      v.moved = false;
-      this.changed('vehicle', car.id);
-      this.hud.showNotice(this.carName(car) + ' stored · ' + home.name, 3);
-      return;
-    }
-    const bay = this.freeBay(home, v.kind, v.id, prefer);
-    if (bay < 0) {
+    const parked = () => !roomBlocked() && !v.driver && !v.wrecked && !v.burnt && !v.remote && !v.foreignOwner && !v.ghostOf
+      && v.id === old && v.kind === kind && v.licence === previousLicence && v.trimId === trimId
+      && r.vehicles.get(old) === v && prefer >= 0 && bayAt(home.site, v.x, v.z, 0.5) === prefer
+      && (!shop || (this.town.issued.get(slot) === v && this.town.lastDriven === old && Math.abs(v.speed ?? 0) < 2));
+    const available = () => {
+      if (!parked() || (this.town?.slotFor?.(old) ?? -1) !== slot) return false;
+      if (shop) {
+        const bay = this.town.state.bays[slot];
+        return !car && bay?.id === source && bay.kind === kind && this.town.privateId(slot, 'p1') === old
+          && trimId === source && (previousLicence == null || previousLicence === source);
+      }
+      if (old.startsWith('garage:') || slot >= 0) return false;
+      if (car) return ['garage', 'street', 'driving'].includes(car.status) && this.carOf(old)?.id === car.id && this.veh(car) === v;
+      return !previousLicence && !v.garageFinish && !this.carOf(old);
+    };
+    if (!available()) return;
+    if (this.freeBay(home, v.kind, car?.id ?? v.licence ?? old, prefer) < 0) {
       this.hud.showNotice('Your ' + home.garage.label.toLowerCase() + ' is full.', 4);
       return;
     }
-    if (this.cars.list().length >= MAX_OWNED) {
+    if (!car && !this.cars.get(shop?.id) && this.cars.list().length >= MAX_OWNED) {
       this.hud.showNotice('You own ' + MAX_OWNED + ' cars already.', 4);
       return;
     }
-    // A car checked out of Prenger's: it becomes a home car and frees its workshop bay.
-    const slot = /^garage:/.test(v.id) ? this.town?.slotFor(v.id) ?? -1 : -1;
-    const shop = slot >= 0 ? this.town.state.bays[slot] : null;
-    if (!shop && !this.catalogue().some((m) => m.kind === v.kind)) {
+    if (!car && !shop && !this.catalogue().some((m) => m.kind === v.kind)) {
       this.hud.showNotice('This vehicle cannot be kept at home.', 3);
-      return;
-    }
-    if (!shop && r.net?.session && /^(park|traffic):/.test(v.id)) {
-      this.hud.showNotice('In a shared room, only cars you bought can be kept at home.', 4);
       return;
     }
     const trim = vehicleTrim(v.kind, v.trimId ?? v.id);
     const model = trim === VESPER ? 'vesper' : trim === PIONEER ? 'crawler' : v.kind;
-    const id = shop && /^dealer:[a-z0-9-]{6,48}$/.test(shop.id) && !this.veh({ id: shop.id }) ? shop.id : licence(model, token());
-    const known = this.cars.get(id);
-    const record = readRecord({
-      ...(known ?? {}), id, kind: v.kind, model, colour: v.colour ?? shop?.colour ?? 0x8a8f94,
-      parts: { tune: !!(shop?.tune ?? v.engineTune), brakes: !!(shop?.brakes ?? v.brakes), tires: !!(shop?.tires ?? v.tires) },
-      status: 'garage', home: home.id, bay, ...pose, price: known?.price ?? catalogueModel(model)?.price ?? 0,
-      purchased: known?.purchased ?? now(), plate: known?.plate ?? plateFor(id), slot: null,
-    });
-    if (known) this.cars.update(id, record); else if (!this.cars.add(record)) return;
-    const old = v.id;
-    if (shop) {
-      const result = await this.town.update({ type: 'release', slot, id: shop.id }, () => !v.driver && r.vehicles.get(old) === v);
-      if (result.status !== 'released') {
-        if (!known) this.cars.remove(id); else this.cars.update(id, { status: 'shop', slot, home: null, bay: null });
-        return;
+    const id = car?.id ?? (validLicence(source) ? source : licence(model, token()));
+    const park = (cars, homes, town) => {
+      if (!available()) return false;
+      const bay = this.freeBay(home, v.kind, car?.id ?? v.licence ?? old, prefer, cars, homes);
+      if (bay < 0) return false;
+      const known = cars.get(id);
+      const parking = { status: 'garage', home: home.id, bay, slot: null, pos: [v.x, v.z], heading: v.heading,
+        condition: healthOf(v), damage: v.damageZone ? { ...v.damageZone } : null };
+      if (car) return cars.update(id, parking);
+      const current = town?.bays[slot];
+      if (shop) {
+        if (current?.id !== source || current.kind !== v.kind || this.veh({ id })
+          || this.wallet.pendingCar?.(slot) || (known && (known.kind !== v.kind || known.status !== 'shop'
+            || (known.slot != null && known.slot !== slot))))
+          return false;
+      } else if (known) return false;
+      const record = readRecord({
+        ...known, id, kind: v.kind, model, colour: current?.colour ?? v.colour ?? 0x8a8f94,
+        parts: { tune: !!(current?.tune ?? v.engineTune), brakes: !!(current?.brakes ?? v.brakes), tires: !!(current?.tires ?? v.tires) },
+        ...parking, price: known?.price ?? catalogueModel(model)?.price ?? 0,
+        purchased: known?.purchased ?? now(), plate: known?.plate ?? plateFor(id),
+      });
+      if (!record || !(known ? cars.update(id, record) : cars.add(record))) return false;
+      return !shop || townAction(town, this.wallet.cash, { type: 'release', slot, id: source }).status === 'released';
+    };
+    const retire = () => {
+      if (!parked()) return;
+      if (shop) {
+        this.town.issued.delete(slot);
+        r.vehicles.delete(old);
+        r.mapClock = 0;
+      } else {
+        this.town?.depositVehicle(old); // a town car returns to its space; a traffic car retires
+        if (r.vehicles.get(old) === v) r.vehicles.delete(old);
       }
-      this.town.issued.delete(slot);
-      r.vehicles.delete(old);
-    } else {
-      this.town?.depositVehicle(old); // a town car returns to its space; a traffic car retires
-      if (r.vehicles.get(old) === v) r.vehicles.delete(old);
+      const saved = this.cars.get(id);
+      v.id = id;
+      this.dress(v, saved);
+      v.moved = false;
+      r.vehicles.set(id, v);
+      this.setWorld(id, id);
+      if (this.town?.lastDriven === old) this.town.lastDriven = id;
+      this.live.set(id, { x: v.x, z: v.z, heading: v.heading, record: saved, vehicle: v });
+      this.bayKey = '';
+    };
+    // A workshop release changes the wallet itself. Ordinary parking just
+    // depends on the exact owner list and does not need a cash operation.
+    const parkAtHome = (cars, checks) => {
+      if (this.cars.storage !== this.store.storage) return false;
+      const homes = stageHomes(this.store);
+      if (!homes) return false;
+      checks.push([HOMES_KEY, homes.expected, homes.expected]);
+      return park(cars, homes.draft);
+    };
+    const action = shop ? this.settle((cars, homes, town) => park(cars, homes, town) ? 0 : 'unavailable',
+      VEHICLES_KEY, false, { available, retire })
+      : observed ? this.editObserved(observed, parkAtHome) : this.cars.edit(parkAtHome);
+    const result = action?.then ? await action : action;
+    if (progressStatus(this.store.storage) !== 'ready') return;
+    if (shop ? result !== 'paid' : result !== true) {
+      if (roomBlocked()) explain();
+      return;
     }
-    const wid = this.wantId(this.cars.get(id));
-    v.id = wid;
-    this.dress(v, this.cars.get(id));
-    v.moved = false;
-    r.vehicles.set(wid, v);
-    this.setWorld(id, wid);
-    if (this.town?.lastDriven === old) this.town.lastDriven = wid;
-    this.live.set(id, { x: v.x, z: v.z, heading: v.heading });
-    this.syncShop(true);
+    if (!shop && !available()) return;
+    if (car) {
+      v.moved = false;
+      this.changed('vehicle', id);
+      this.hud.showNotice(this.carName(car) + ' stored · ' + home.name, 3);
+      return;
+    }
+    if (!shop) retire();
+    if (this.veh({ id }) !== v) return;
     this.changed('vehicle', id);
     this.hud.toast(this.carName(this.cars.get(id)) + ' is yours · stored at ' + home.name, 'good');
   }
   syncShop(force = false) {
+    if (this.syncingShop) return this.syncingShop;
+    if (this.wallet.storage !== this.cars.storage && !this.cars.memoryOnly) return false;
     const bays = this.town?.state.bays ?? [];
-    const outside = new Set();
-    bays.forEach((car, slot) => { if (car && this.r.vehicles.has(this.town.privateId(slot))) outside.add(car.id); });
-    const key = JSON.stringify(bays) + '|' + [...outside].join(',');
-    if (!force && key === this.bayKey) return;
-    this.bayKey = key;
-    // A car checked in at Prenger's leaves the street.
-    for (const bay of bays) {
-      const v = bay && this.veh({ id: bay.id });
-      if (v?.owned && !v.driver) this.despawn(bay.id);
+    const outside = current => {
+      const ids = new Set();
+      current.forEach((car, slot) => {
+        if (!car || !this.town) return;
+        const issued = this.town.issued?.get(slot);
+        const v = this.r.vehicles.get(issued?.id ?? this.town.privateId(slot));
+        if (v && (v.trimId ?? this.town.state.bays[slot]?.id) === car.id) ids.add(car.id);
+      });
+      return ids;
+    };
+    const key = (current, ids) => JSON.stringify(current) + '|' + [...ids].join(',');
+    if (!force && key(bays, outside(bays)) === this.bayKey) {
+      try {
+        if (this.cars.memoryOnly || verifiedRaw(this.cars.storage, WALLET_KEY) === this.bayWallet) return false;
+      } catch { return false; }
     }
-    if (this.cars.syncBays(bays, outside)) this.changed('vehicle', null);
+    this.bayKey = '';
+    let refreshed, previous;
+    const result = this.cars.syncBays(bays, (current, raw) => {
+      if (raw !== undefined && this.wallet.raw !== raw) {
+        // Refresh privately. A dropped fleet write must not change the
+        // workshop shown by this tab, and a later payment takes precedence.
+        previous = this.wallet.raw;
+        const wallet = new LocalWallet(this.wallet.storage);
+        if (wallet.raw !== raw) throw new Error('Workshop changed');
+        refreshed = { raw, cash: wallet.cash, readyAt: wallet.readyAt, town: wallet.town };
+      }
+      return outside(current);
+    }, (current, ids, changed, raw) => {
+      if (refreshed && this.wallet.raw === previous) Object.assign(this.wallet, refreshed);
+      this.bayKey = key(current, ids);
+      this.bayWallet = raw;
+      // A checked-in car leaves the street only after verified persistence.
+      for (const bay of current) {
+        const v = bay && this.veh({ id: bay.id });
+        if (v?.owned && !v.driver) this.despawn(bay.id);
+      }
+      if (changed) this.changed('vehicle', null);
+    });
+    if (!result?.then) return result;
+    this.syncingShop = result.finally(() => { this.syncingShop = null; });
+    return this.syncingShop;
   }
   /** Remove the occupants' cars parked on the drives and inside the garages of listed homes. */
   clearDriveways() {
@@ -1002,44 +1460,77 @@ export class HomeLife {
     }
   }
   flush(force = false) {
-    if (!this.dirty && !force) return;
+    if (!this.dirty && !force) return true;
     this.dirty = false;
-    const r = this.r;
-    this.cars.change((s) => {
-      let changed = false;
-      for (const car of s.cars) {
-        const v = this.veh(car);
-        if (!v || car.status === 'shop' || car.status === 'delivering') continue;
+    // A sale may publish records while this request waits, before its
+    // despawn/respawn runs. Bind each pose to the car it came from.
+    const observed = new Map();
+    for (const car of this.cars.list()) {
+      const source = this.observeCar(car);
+      if (source.v) observed.set(car.id, source);
+    }
+    const written = [], stale = [];
+    const saved = this.cars.edit(draft => {
+      for (const [id, source] of observed) {
+        const { v } = source;
+        const car = draft.get(id);
+        // Leave a newer record untouched, including when this page still
+        // has the previous car in its world. Other cars can save normally.
+        if (!source.matches(car)) { stale.push(source); continue; }
+        if (!['garage', 'street', 'driving'].includes(car.status) || v.wrecked || v.burnt) continue;
         const condition = healthOf(v);
         const status = v.driver === 'me' ? 'driving' : car.status === 'garage' && this.siteHomeAt(v.x, v.z)?.id === car.home ? 'garage' : 'street';
         if (Math.hypot((car.pos?.[0] ?? Infinity) - v.x, (car.pos?.[1] ?? Infinity) - v.z) > 0.3 || car.condition !== condition || car.status !== status) {
           const next = readRecord({ ...car, pos: [v.x, v.z], heading: v.heading, condition, status, damage: v.damageZone ?? null,
             ...(status === 'garage' ? {} : { home: null, bay: null }) });
-          if (next) { Object.assign(car, next); changed = true; }
+          if (!next) return false;
+          Object.assign(car, next);
+          written.push(source);
         }
       }
-      return changed;
+      return true;
+    }, draft => {
+      for (const source of written) source.published(draft);
+      for (const source of stale) this.reconcileCar(source);
+    });
+    return afterWrite(saved, ok => {
+      if (!ok) this.dirty = true;
+      return ok && (!observed.size || stale.length < observed.size);
     });
   }
   track() {
     const r = this.r;
     const p = r.player;
+    const stale = [];
+    for (const [id, live] of this.live) {
+      const car = this.cars.get(id);
+      if (live.record && car !== live.record && !sameCar(car, live.record)) stale.push(this.observeCar(live.record));
+    }
     for (const car of this.cars.list()) {
+      if (stale.some(source => source.record.id === car.id)) continue;
       const v = this.veh(car);
       if (!v) {
         if (this.live.has(car.id) && ['garage', 'street', 'driving'].includes(car.status)) {
           // Gone from the world without being stored anywhere: it was towed.
-          this.live.delete(car.id);
-          this.dropWorld(car.id);
-          this.cars.update(car.id, { status: 'impounded', home: null, bay: null, pos: IMPOUND_LOT.pos.slice() });
-          this.changed('vehicle', car.id);
+          const saved = this.updateLive(car, { status: 'impounded', home: null, bay: null, pos: IMPOUND_LOT.pos.slice() },
+            () => !this.veh(car) && this.live.has(car.id));
+          afterWrite(saved, ok => {
+            if (!ok) return;
+            this.live.delete(car.id);
+            this.dropWorld(car.id);
+            this.changed('vehicle', car.id);
+          });
         }
         continue;
       }
-      if ((v.wrecked || v.burnt) && car.status !== 'destroyed') {
-        this.cars.update(car.id, { status: 'destroyed', condition: 0, pos: [v.x, v.z], home: null, bay: null });
-        this.hud.showNotice('Your ' + this.carName(car) + ' was destroyed. Your insurer can replace it for $' + recoveryFee({ ...car, status: 'destroyed' }) + '.', 6);
-        this.changed('vehicle', car.id);
+      if ((v.wrecked || v.burnt) && ['garage', 'street', 'driving'].includes(car.status)) {
+        const saved = this.updateLive(car, { status: 'destroyed', condition: 0, pos: [v.x, v.z], home: null, bay: null },
+          () => this.veh(car) === v && (v.wrecked || v.burnt));
+        afterWrite(saved, ok => {
+          if (!ok) return;
+          this.hud.showNotice('Your ' + this.carName(car) + ' was destroyed. Your insurer can replace it for $' + recoveryFee({ ...car, status: 'destroyed' }) + '.', 6);
+          this.changed('vehicle', car.id);
+        });
         continue;
       }
       if (car.status === 'destroyed') {
@@ -1048,19 +1539,20 @@ export class HomeLife {
       }
       const last = this.live.get(car.id);
       if (!last || Math.hypot(last.x - v.x, last.z - v.z) > 0.3 || v.driver) {
-        this.live.set(car.id, { x: v.x, z: v.z, heading: v.heading });
+        this.live.set(car.id, { x: v.x, z: v.z, heading: v.heading, record: last?.record ?? car, vehicle: last?.vehicle ?? v });
         this.dirty = true;
       }
     }
+    if (stale.length) return this.recheckIdle(stale);
   }
 
   // ---------- deliveries ----------
 
-  roadSpot(x, z, kind, reach = 200) {
+  roadSpot(x, z, kind, reach = 200, reserved = []) {
     const r = this.r;
     const half = (VEHICLES[kind]?.length ?? 5) / 2 + 0.4;
     const blocked = (px, pz) => r.env.blocked(px, pz, 1.2) || this.world.waterAt(px, pz) || this.inGarage(px, pz, 1)
-      || [...r.vehicles.values(), ...r.systems.traffic.cars].some((o) => Math.hypot(o.x - px, o.z - pz) < half + 2.6);
+      || [...r.vehicles.values(), ...r.systems.traffic.cars, ...reserved].some((o) => Math.hypot(o.x - px, o.z - pz) < half + 2.6);
     const spot = nearestRoadSpot(r.course.roads, x, z, blocked, reach);
     return spot && !blocked(spot[0], spot[1]) ? spot : null;
   }
@@ -1081,35 +1573,48 @@ export class HomeLife {
   deliveries() {
     if (this.r.player.mode === 'golf') return;
     for (const car of this.cars.list()) {
-      if (car.status !== 'delivering' || (car.eta ?? 0) > now() || this.scene?.car === car.id) continue;
+      if (car.status !== 'delivering' || (car.eta ?? 0) > now() || this.scene?.car === car.id || this.loadingTruck === car.id) continue;
       const drop = this.dropFor(car);
-      if (!drop) { this.cars.update(car.id, { eta: now() + 5000 }); continue; }
+      if (!drop) { this.cars.update(car.id, { eta: now() + 5000 }, current => sameCar(current, car)); continue; }
       const p = this.r.player;
-      if (car.via === 'curb' && !this.scene && Math.hypot(drop[0] - p.x, drop[1] - p.z) < 170 && p.mode !== 'interior') {
+      if (car.via === 'curb' && !this.scene && !this.loadingTruck && Math.hypot(drop[0] - p.x, drop[1] - p.z) < 170 && p.mode !== 'interior') {
         if (this.startTruck(car, drop)) continue;
       }
       this.arrive(car.id, drop);
     }
   }
   arrive(id, drop) {
-    const car = this.cars.get(id);
-    if (!car) return;
-    this.cars.update(id, { status: 'street', pos: [drop[0], drop[1]], heading: drop[2], eta: null, drop: null, home: null, bay: null });
-    const v = this.spawn(this.cars.get(id), drop);
-    if (v) v.moved = true;
-    this.changed('delivery', id);
-    this.hud.toast(this.carName(car) + (car.via === 'curb' ? ' delivered to the curb' : ' dropped off nearby'), 'good');
+    // The truck can outlive the original curb destination. A sale in
+    // another tab must not redirect its old drop to a refreshed delivery.
+    const car = this.scene?.car === id ? this.scene.record : this.cars.get(id);
+    if (car?.status !== 'delivering') return false;
+    const saved = this.cars.update(id, { status: 'street', pos: [drop[0], drop[1]], heading: drop[2], eta: null, drop: null, home: null, bay: null },
+      current => sameCar(current, car) && !this.veh(car));
+    return afterWrite(saved, ok => {
+      if (!ok) return false;
+      const v = this.spawn(this.cars.get(id), drop);
+      if (v) v.moved = true;
+      this.changed('delivery', id);
+      this.hud.toast(this.carName(car) + (car.via === 'curb' ? ' delivered to the curb' : ' dropped off nearby'), 'good');
+      return true;
+    });
   }
   /** A box truck brings the car down the street, stops at the curb, and drives on. */
   startTruck(car, drop) {
     const path = truckPath(this.r.course.roads, drop);
     if (!path) return false;
-    const truck = newVehicle('truck', path.at(path.from), 0, { id: TRUCK_ID, colour: 0xe9e6dc });
-    Object.assign(truck, { driver: 'npc', moved: false, lights: true });
-    this.scene = { car: car.id, drop, path, truck, t: 0, phase: 'in', s: path.from };
-    this.cars.update(car.id, { drop: [drop[0], drop[1], drop[2]] });
-    this.r.addVehicle(truck);
-    this.hud.showNotice('Your delivery is pulling up', 3);
+    this.loadingTruck = car.id;
+    const record = readRecord({ ...car, drop: [drop[0], drop[1], drop[2]] });
+    const saved = this.cars.update(car.id, { drop: record.drop }, current => sameCar(current, car) && !this.veh(car));
+    afterWrite(saved, ok => {
+      this.loadingTruck = null;
+      if (!ok || this.scene || !sameCar(this.cars.get(car.id), record)) return;
+      const truck = newVehicle('truck', path.at(path.from), 0, { id: TRUCK_ID, colour: 0xe9e6dc });
+      Object.assign(truck, { driver: 'npc', moved: false, lights: true });
+      this.scene = { car: car.id, record, drop, path, truck, t: 0, phase: 'in', s: path.from };
+      this.r.addVehicle(truck);
+      this.hud.showNotice('Your delivery is pulling up', 3);
+    });
     return true;
   }
   stepScene(dt) {
@@ -1216,8 +1721,11 @@ export class HomeLife {
     const cur = this.store.decor(homeId);
     const { total, decor } = decorCost(cur, patch);
     if (JSON.stringify(decor) === JSON.stringify(cur)) return this.res(false, 'unchanged', 'That is how it looks already.');
-    if (!home.market && !this.store.owns(homeId)) this.store.addOwned(homeId);
-    const outcome = await this.pay(total, () => this.store.setDecor(homeId, decor));
+    const outcome = await this.pay(total, homes => {
+      if (JSON.stringify(homes.decor(homeId)) !== JSON.stringify(cur)) return false;
+      if (!home.market && !homes.owns(homeId) && !homes.addOwned(homeId)) return false;
+      return homes.setDecor(homeId, decor);
+    });
     if (outcome !== 'paid') return this.res(false, outcome, outcome === 'unaffordable' ? 'That costs $' + total + '.' : 'The decorators could not come.');
     try { this.refreshInterior(homeId); } catch (error) { console.warn('Home refresh failed', error); }
     this.scenery?.rebuild(homeId);
@@ -1299,7 +1807,7 @@ export class HomeLife {
     if (this.store.ownsBusiness(id)) return this.res(false, 'owned', 'You already own it.', { business: this.publicBusiness(biz) });
     const why = this.blocked();
     if (why) return this.res(false, 'unavailable', why);
-    const outcome = await this.pay(biz.price, () => this.store.addBusiness(id, now()));
+    const outcome = await this.pay(biz.price, homes => !this.blocked() && homes.addBusiness(id, now()));
     if (outcome !== 'paid') return this.res(false, outcome, outcome === 'unaffordable' ? 'You need $' + biz.price + ' to buy it.' : 'That business is not available.');
     this.r.sfx?.('pickup');
     this.hud.toast(biz.name + ' · yours', 'good');
@@ -1310,22 +1818,25 @@ export class HomeLife {
   async collectBusiness(id, { remote = false } = {}) {
     const biz = this.bizById.get(id);
     if (!biz || !this.store.ownsBusiness(id)) return this.res(false, 'missing', 'You do not own that business.');
-    const door = this.bizDoor(biz);
-    const p = this.r.player;
-    const here = door && p.mode === 'foot' && Math.hypot(door[0] - p.x, door[1] - p.z) < 25;
-    if (!here && !remote) return this.res(false, 'unavailable', 'Go to ' + biz.name + ' to collect.');
-    const cash = this.store.business(id).cash;
-    if (cash <= 0) return this.res(false, 'empty', 'The safe is empty.');
-    const paid = here ? cash : Math.floor(cash * 0.9);
-    const w = this.wallet;
-    const outcome = await w.lock(async () => {
-      w.refresh();
-      if (!this.store.updateBusiness(id, () => ({ cash: 0 }))) return 'unavailable';
-      w.cash += paid;
-      w.save();
-      return 'paid';
+    let here, paid;
+    const outcome = await this.settle(homes => {
+      const door = this.bizDoor(biz);
+      const p = this.r.player;
+      here = door && p.mode === 'foot' && Math.hypot(door[0] - p.x, door[1] - p.z) < 25;
+      if (!here && !remote) return 'away';
+      const safe = homes.business(id);
+      if (!safe) return 'missing';
+      if (safe.cash <= 0) return 'empty';
+      paid = here ? safe.cash : Math.floor(safe.cash * 0.9);
+      if (!paid) return 'fee';
+      if (paid > MAX_CASH - this.wallet.cash) return 'full';
+      return homes.updateBusiness(id, () => ({ cash: 0 })) ? paid : 'unavailable';
     });
-    this.hud.setCash?.(w.cash);
+    if (outcome === 'away') return this.res(false, 'unavailable', 'Go to ' + biz.name + ' to collect.');
+    if (outcome === 'missing') return this.res(false, 'missing', 'You do not own that business.');
+    if (outcome === 'empty') return this.res(false, 'empty', 'The safe is empty.');
+    if (outcome === 'fee') return this.res(false, 'unavailable', 'Collect at the door or wait for more takings.');
+    if (outcome === 'full') return this.res(false, 'full', 'Make room in your wallet for the takings.');
     if (outcome !== 'paid') return this.res(false, 'unavailable', 'Try again.');
     this.r.sfx?.('pickup');
     this.changed('business', id);
@@ -1333,14 +1844,27 @@ export class HomeLife {
   }
   stepBusinesses(dt) {
     this.bizClock += dt;
-    if (this.bizClock < BIZ_STEP) return;
+    if (this.bizClock < BIZ_STEP || this.bizPending) return;
     const step = this.bizClock;
     this.bizClock = 0;
-    let any = false;
-    for (const biz of this.businesses) {
-      if (this.store.ownsBusiness(biz.id) && this.store.updateBusiness(biz.id, (cur) => accrue(cur, biz, step))) any = true;
-    }
-    if (any) for (const fn of this.listeners) { try { fn({ kind: 'business', id: null }); } catch (error) { console.error(error); } }
+    if (!this.businesses.some(biz => this.store.ownsBusiness(biz.id))) return;
+    // Queue elapsed time, never a computed balance. Refresh all safes together
+    // after any earlier collection and write them under the same wallet lock.
+    const saved = this.store.edit(homes => {
+      let any = false;
+      for (const biz of this.businesses) {
+        if (homes.updateBusiness(biz.id, cur => accrue(cur, biz, step))) any = true;
+      }
+      return any;
+    });
+    this.bizPending = !!saved?.then;
+    return afterWrite(saved, changed => {
+      this.bizPending = false;
+      if (changed && progressStatus(this.store.storage) === 'ready') {
+        for (const fn of this.listeners) { try { fn({ kind: 'business', id: null }); } catch (error) { console.error(error); } }
+      }
+      return changed;
+    });
   }
 
   // ---------- shared rooms ----------

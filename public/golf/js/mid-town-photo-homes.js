@@ -207,16 +207,6 @@ mtSurvey('Cherry Street', [48.04, 2066.03], [
 
 // The alley behind the Ann Street business block, from the 417 position (looking south).
 mtSurvey('Ann Street', [196.1, 2037.86], [
-  // Long red brick business building with a white gutter along its alley
-  // wall. The north end of that wall is painted teal; its framed murals are drawn
-  // in shop-photo-details.js (417).
-  [894444114, [417], {
-    kind: 'industrial',
-    style: mtBrick('#9a4c3c', '#6d6965', '#e9e9e4'),
-    fit: { blankFaces: ['left', 'back', 'front'], parts: [{ ...mtGable([207.8, 2065.1], 45.4, 8.6, 3.136, 237.281, 4.85, 5.4), ridgeAt: [209.45, 2065.12] }] },
-    add: [
-      { ...mtCladding(.003, .423, 'stucco', '#5ba58b', 5.2, -.6), face: 'right' }, mtDrain(.012, 'right'),],
-  }],
   // Long flat-roofed white painted block building on the south side of Ann
   // Street under a dark coping: a wide dark double door under a shingled hip
   // hood on two dark posts near the east end, then two and five square dark

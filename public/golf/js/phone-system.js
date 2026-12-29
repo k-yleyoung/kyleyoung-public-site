@@ -25,6 +25,7 @@ import { EmsSystem } from './ems-system.js';
 import { CabRide } from './phone-taxi.js';
 import { trade } from './phone-stocks.js';
 import { closeLegacyBank } from './roam-economy.js';
+import { browserProgress, readProgress, writeProgress } from './progress-session.js';
 import { vehicleStep } from './vehicle.js';
 
 const SAVE_KEY = 'cta.phone.v1';
@@ -39,14 +40,10 @@ const SKINS = LOOKS.skin.map((c) => '#' + c.toString(16).padStart(6, '0'));
 const _v = new THREE.Vector3();
 const _t = new THREE.Vector3();
 
-function browserStorage() {
-  try { return globalThis.localStorage ?? null; } catch { return null; }
-}
-
 export class PhoneSystem {
   constructor(roam) {
     this.r = roam;
-    this.storage = browserStorage();
+    this.storage = browserProgress();
     this.load();
     this.isOpen = false;
     this.stack = [];
@@ -110,7 +107,7 @@ export class PhoneSystem {
 
   load() {
     let saved = null;
-    try { saved = JSON.parse(this.storage?.getItem(SAVE_KEY) ?? 'null'); } catch { saved = null; }
+    try { saved = JSON.parse(readProgress(this.storage, SAVE_KEY) ?? 'null'); } catch { saved = null; }
     const ok = saved && typeof saved === 'object' && saved.v === 1;
     this.prefs = { ...DEFAULT_PREFS, ...(ok && saved.prefs && typeof saved.prefs === 'object' ? saved.prefs : {}) };
     this.messages = ok && Array.isArray(saved.messages) ? saved.messages.filter((m) => m && typeof m.text === 'string').slice(-60) : [];
@@ -122,9 +119,9 @@ export class PhoneSystem {
   save() {
     this.savePending = false;
     try {
-      this.storage?.setItem(SAVE_KEY, JSON.stringify({ v: 1, prefs: this.prefs, messages: this.messages, ledger: this.ledger, recents: this.recents,
+      return writeProgress(this.storage, SAVE_KEY, JSON.stringify({ v: 1, prefs: this.prefs, messages: this.messages, ledger: this.ledger, recents: this.recents,
         battery: Math.round(this.battery) }));
-    } catch { /* storage full or blocked: the phone keeps working for this session */ }
+    } catch { return false; } // the phone keeps working in memory
   }
 
   saveSoon() { this.savePending = true; }
@@ -1033,10 +1030,10 @@ export class PhoneSystem {
     this.watchWallet();
     this.nextLabel = 'Grand River Cab';
     const pay = w?.lock ? w.lock(() => {
-      w.refresh();
+      if (w.refresh() === false) return 0;
       const paid = Math.min(fare, Math.max(0, w.cash));
       w.cash -= paid;
-      w.save();
+      if (w.save() === false) { w.cash += paid; return 0; }
       return paid;
     }) : Promise.resolve(0);
     Promise.resolve(pay).then((paid) => {
