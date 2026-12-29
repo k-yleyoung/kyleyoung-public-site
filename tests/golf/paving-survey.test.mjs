@@ -8,6 +8,7 @@ import { PAVING_TREES } from '../../public/golf/js/paving-survey-data.js';
 import { streetEdge, streetFirst } from '../../public/golf/js/drive-direction.js';
 import { roadAhead } from '../../public/golf/js/paving-clear.js';
 import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
+import { firstTeeRoute } from '../../public/golf/js/first-tee-route.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { planStreets } from '../../public/golf/js/streetkit.js';
 import { buildDrivewaySurface } from '../../public/golf/js/driveways.js';
@@ -143,6 +144,26 @@ test('no kerb stands across the mouth of a traced lot', async () => {
     }
   }
   assert.deepEqual(across.slice(0, 4), [], `${across.length} kerbs across lots`);
+});
+
+test('clearing inferred sidewalks keeps the First Tee Favor stop paved in the full city', async () => {
+  const w = await world();
+  const stop = [-22.6, 333];
+  const lot = w.course.features.parking.find(poly => pointInPolygon(...stop, poly));
+  assert.ok(lot);
+  assert.equal(w.surfaceAt(...stop), SURFACE.PATH);
+  assert.equal(w.streetSurfaceAt(...stop), SURFACE.PATH);
+  // Inside the bounding box but across the diagonal edge of the lot.
+  assert.ok(!pointInPolygon(-32.5, 338.5, lot));
+  assert.equal(w.surfaceAt(-32.5, 338.5), SURFACE.ROUGH, 'the verge outside the lot stays grass');
+  const route = firstTeeRoute(w);
+  assert.equal(route?.loanerId, 'park:5');
+  assert.deepEqual(route.parkStop, stop);
+  assert.deepEqual(route.outbound.at(-1), stop);
+  assert.deepEqual(route.inbound[0], stop);
+  const broken = Object.create(w);
+  broken.surfaceAt = (x, z) => x === stop[0] && z === stop[1] ? SURFACE.ROUGH : w.surfaceAt(x, z);
+  assert.equal(firstTeeRoute(broken), null, 'an unpaved stop still fails the route check');
 });
 
 test('no street has a sidewalk only because the road map says so', async () => {

@@ -212,6 +212,20 @@ function clearKerbsideWalks(world) {
     for (const side of bareSides) bare.push([road.pts, road.width / 2, side === 'left' ? -1 : 1]);
     return bareSides.length ? { ...road, bareSides } : road;
   });
+  // A tagged verge can cross an actual paved lot, as at the Simpson Park entrance.
+  // The same PATH cells represent both. Keep the lot on both ground grids.
+  const lots = [];
+  for (const poly of [...(course.features?.parking ?? []), ...(course.features?.paved ?? [])]) {
+    if (!Array.isArray(poly) || poly.length < 3 || !poly.every(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))) continue;
+    const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);
+    lots.push({ poly, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) });
+  }
+  const inLot = (x, z) => {
+    for (const lot of lots) {
+      if (x >= lot.x0 && x <= lot.x1 && z >= lot.z0 && z <= lot.z1 && inside(x, z, lot.poly)) return true;
+    }
+    return false;
+  };
   // The ground map was painted from the same tag, up to three metres past the kerb.
   for (const [grid, cells] of [[course.surface, world.surface], [course.surfaceInner, world.surfaceInner]]) {
     if (!grid || !cells) continue;
@@ -230,7 +244,10 @@ function clearKerbsideWalks(world) {
     };
     for (const [line, half, side] of bare) each(line, side < 0 ? -half - 3.2 : half, side < 0 ? -half : half + 3.2, k => { if (cells[k] === SURFACE.PATH) strip.add(k); });
     for (const [line, half] of kept) each(line, -half, half, k => strip.delete(k));
-    for (const k of strip) cells[k] = SURFACE.ROUGH;
+    for (const k of strip) {
+      const x = grid.x0 + (k % grid.w + .5) * grid.cell, z = grid.z0 + (Math.floor(k / grid.w) + .5) * grid.cell;
+      if (!inLot(x, z)) cells[k] = SURFACE.ROUGH;
+    }
   }
 }
 
