@@ -5,12 +5,13 @@
 import { validLook, validStyle } from './appearance.js';
 import { readHomes } from './home-store.js';
 import { readProperty } from './property.js';
-import { CODE_KEY, GENERATION, JOURNAL, PREPARING, TRANSACTION, GARAGE_PENDING, assignFirstCode, browserProgress as browserStorage,
-  canSwitch, drainProgress, generation, progressLocks, progressStatus, recoverTransaction, settledProgressStatus } from './progress-session.js';
+import { CODE_KEY, GENERATION, JOURNAL, PREPARING, RECEIPT, TRANSACTION, GARAGE_PENDING, assignFirstCode, browserProgress as browserStorage,
+  canSwitch, detachMismatchedCode, drainProgress, generation, keyFingerprint, progressLocks, progressStatus, receiptFor,
+  preparePaymentRecovery, recoverTransaction, settledProgressStatus } from './progress-session.js';
 
 const meta = globalThis.document?.querySelector?.('meta[name="golf-save"]')?.content;
 export const SAVE_API = (meta || '').replace(/\/$/, '');
-export { CODE_KEY, GENERATION, JOURNAL, PREPARING, TRANSACTION };
+export { CODE_KEY, GENERATION, JOURNAL, PREPARING, RECEIPT, TRANSACTION };
 const WALLET = 'cta.wallet.v1', HOMES = 'cta.homes.v1', BANK = 'cta.bank.v1';
 
 /** The player's progress (money, homes, cars, looks, phone, stocks, Brett's guns, unlocks and records). */
@@ -73,7 +74,7 @@ export function snapshot(storage) {
 }
 
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const forbidden = new Set([CODE_KEY, JOURNAL, PREPARING, GENERATION, TRANSACTION, ...GARAGE_PENDING, 'cta.armory.v1', 'cta.armory.scope.v1',
+const forbidden = new Set([CODE_KEY, JOURNAL, PREPARING, GENERATION, RECEIPT, TRANSACTION, ...GARAGE_PENDING, 'cta.armory.v1', 'cta.armory.scope.v1',
   'cta.mute', 'cta.night', 'cta.paint', 'cta.comfort.v1',
   'cta.phone.photos.v1', 'cta.starter-look.v1', 'cta.chop.v1', 'cta.footsteps']);
 
@@ -315,16 +316,18 @@ function writeValue(storage, key, value) {
 
 const pending = storage => storage.getItem(PREPARING) != null || storage.getItem(JOURNAL) != null
   || storage.getItem(TRANSACTION) != null;
-// Reserve room for even the first generation alongside the journal. Release
-// this space after verifying the journal and before writing the generation.
-const preparing = 'draining-v2'.padEnd(80);
+// Reserve room for the first generation and receipt alongside the journal.
+const legacyPreparing = 'draining-v2'.padEnd(80);
+const preparing = legacyPreparing.padEnd(208);
 
 function source(storage) {
-  return { code: storage.getItem(CODE_KEY), generation: storage.getItem(GENERATION), progress: localProgress(storage) };
+  return { code: storage.getItem(CODE_KEY), generation: storage.getItem(GENERATION),
+    receipt: storage.getItem(RECEIPT), progress: localProgress(storage) };
 }
 
 function unchanged(storage, before) {
   return storage.getItem(CODE_KEY) === before.code && storage.getItem(GENERATION) === before.generation
+    && storage.getItem(RECEIPT) === before.receipt
     && JSON.stringify(localProgress(storage)) === JSON.stringify(before.progress);
 }
 
@@ -373,10 +376,16 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
 
   // A single Storage write publishes the complete before-image. Removing it is the commit
   // point. Until then every cooperating tab must treat the live values as untrusted.
-  function install(storage, values, code, journal, next) {
+  function install(storage, values, code, journal, next, identity) {
     if (storage.getItem(JOURNAL) !== journal) throw new Error('Save interrupted');
+    const receipt = identity == null ? null : receiptFor(next, identity);
     if (storage.getItem(GENERATION) !== next) storage.setItem(GENERATION, next);
     if (storage.getItem(GENERATION) !== next) throw new Error('Save interrupted');
+    if (receipt !== null && storage.getItem(RECEIPT) !== receipt) {
+      if (storage.getItem(JOURNAL) !== journal) throw new Error('Save interrupted');
+      storage.setItem(RECEIPT, receipt);
+      if (storage.getItem(RECEIPT) !== receipt) throw new Error('Save interrupted');
+    }
     const current = localProgress(storage);
     const changes = new Map(Object.keys(current).map(key => [key, null]));
     for (const [key, value] of values) changes.set(key, value);
@@ -393,6 +402,7 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
     const result = localProgress(storage);
     if (Object.keys(result).length !== values.size || [...values].some(([key, value]) => result[key] !== value)
       || storage.getItem(CODE_KEY) !== code || storage.getItem(GENERATION) !== next
+      || storage.getItem(RECEIPT) !== receipt || storage.getItem(TRANSACTION) != null
       || storage.getItem(JOURNAL) !== journal) throw new Error('Incomplete save');
     try { storage.removeItem(JOURNAL); } catch { /* a provider can throw after the removal */ }
     let pending;
@@ -405,8 +415,9 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
     if (pending !== null) throw new Error('Save still pending');
   }
 
-  function repairProgress(storage, journal) {
+  function rollbackPlan(storage, journal, identity, dispute = null) {
     try {
+      if (storage.getItem(JOURNAL) !== journal || storage.getItem(TRANSACTION) != null) return false;
       const prior = JSON.parse(journal);
       // An explicitly confirmed erase can undo a damaged key byte for byte,
       // but no import or reset can ever install such a key.
@@ -414,7 +425,7 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
         && typeof prior.code === 'string' && !CODE.test(prior.code);
       if (![1, 2].includes(prior?.version) || !record(prior.progress)
         || (!erase && ![prior.code, prior.target].every(k => k === null || (typeof k === 'string' && CODE.test(k))))
-        || ![prior.code, prior.target].includes(storage.getItem(CODE_KEY))
+        || (!dispute && ![prior.code, prior.target].includes(storage.getItem(CODE_KEY)))
         || !Object.entries(prior.progress).every(([k, v]) => progressKey(k) && typeof v === 'string')) return false;
       const current = storage.getItem(GENERATION);
       const previous = prior.version === 1 ? null : prior.generation;
@@ -425,20 +436,45 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
       if (prior.version === 1 && current !== null && current !== undo) return false;
       if (!optional(prior, 'account', value => value === generation(previous).account)
         || ![previous, marker(previous, false), undo].includes(current)) return false;
-      if (storage.getItem(PREPARING) != null) cancelPreparation(storage);
-      install(storage, new Map(Object.entries(prior.progress)), prior.code, journal, undo);
-      last = null;
-      return true;
+      if (prior.receipt != null && (!identity || prior.receipt !== receiptFor(previous, identity))) return false;
+      if (!identity && storage.getItem(RECEIPT) != null) return false;
+      if (dispute) {
+        const { before, targetIdentity } = dispute;
+        if (prior.version !== 2 || erase || !prior.receipt
+          || [prior.code, prior.target].includes(before.code)) return false;
+        // install publishes generation, then receipt, then progress. Undo
+        // can itself have stopped between these writes. Accept only receipts
+        // explained by this exact journal at the observed generation.
+        const next = marker(previous, false);
+        if (before.receipt === prior.receipt) {
+          const entries = Object.entries(prior.progress);
+          if (entries.length !== Object.keys(before.progress).length
+            || entries.some(([k, v]) => before.progress[k] !== v)) return false;
+        } else if (current === previous || storage.getItem(PREPARING) !== null
+          || (before.receipt !== receiptFor(next, targetIdentity)
+            && !(current === undo && before.receipt === receiptFor(undo, identity)))) return false;
+      }
+      return () => {
+        if (storage.getItem(PREPARING) != null) cancelPreparation(storage);
+        install(storage, new Map(Object.entries(prior.progress)), prior.code, journal, undo, identity);
+        last = null;
+        return true;
+      };
     } catch { return false; }
   }
 
+  function repairProgress(storage, journal, identity) {
+    const restore = rollbackPlan(storage, journal, identity);
+    return !!restore && restore();
+  }
+
   function cancelPreparation(storage) {
-    if (storage.getItem(PREPARING) !== preparing) throw new Error('Unknown save transaction');
+    if (![preparing, legacyPreparing].includes(storage.getItem(PREPARING))) throw new Error('Unknown save transaction');
     storage.removeItem(PREPARING);
     if (storage.getItem(PREPARING) != null) throw new Error('Save still pending');
   }
 
-  function commit(storage, values, target, before, current) {
+  function commit(storage, values, target, before, current, identity, undoIdentity) {
     let journal;
     try {
       if (storage.getItem(PREPARING) !== preparing || storage.getItem(JOURNAL) != null || storage.getItem(TRANSACTION) != null
@@ -450,11 +486,11 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
       storage.setItem(JOURNAL, journal);
       if (storage.getItem(JOURNAL) !== journal) return 'storage';
       cancelPreparation(storage);
-      install(storage, values, target, journal, next);
+      install(storage, values, target, journal, next, identity);
     } catch {
       try {
         const active = storage.getItem(JOURNAL);
-        if (active != null && (active !== journal || !repairProgress(storage, active))) return 'recovery';
+        if (active != null && (active !== journal || !repairProgress(storage, active, undoIdentity))) return 'recovery';
       } catch { return 'recovery'; }
       return 'storage';
     }
@@ -463,6 +499,13 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
   async function replaceProgress(storage, values, target, before, current) {
     if (!values) return 'malformed';
     if (target !== null && before.code !== null && !CODE.test(before.code)) return 'identity';
+    // Prepare both outcomes under the save lock only. No await inside commit
+    // or undo. Standalone adapters have no admission protocol or device metadata.
+    let identity, undoIdentity;
+    if (progressLocks(storage)) {
+      undoIdentity = before.code === null ? 'guest' : await keyFingerprint(before.code);
+      identity = target === before.code ? undoIdentity : target === null ? 'guest' : await keyFingerprint(target);
+    }
     return withWallet(storage, async () => {
       if (!current() || stopped || !canSwitch(storage) || progressStatus(storage) !== 'ready'
         || pending(storage) || !unchanged(storage, before)) return 'conflict';
@@ -470,7 +513,7 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
       try {
         storage.setItem(PREPARING, preparing);
         if (storage.getItem(PREPARING) !== preparing) return 'storage';
-        failure = await drainProgress(storage, () => commit(storage, values, target, before, current));
+        failure = await drainProgress(storage, () => commit(storage, values, target, before, current, identity, undoIdentity));
       } catch { failure = 'storage'; }
       // Timeout, conflict or quota failure before publication: never replay
       // anything. If even cleanup fails, a future admission can cancel it.
@@ -516,6 +559,14 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
       const transaction = storage.getItem(TRANSACTION);
       const preparing = storage.getItem(PREPARING);
       if (journal == null && transaction == null && preparing == null) return false;
+      let identity;
+      if (journal != null && progressLocks(storage)) {
+        const prior = JSON.parse(journal);
+        if (![prior.code, prior.target].includes(storage.getItem(CODE_KEY))) return false;
+        // Old journals reserved only enough space for the generation. A new
+        // journal with an explicitly null receipt still protects its undo.
+        if (Object.hasOwn(prior, 'receipt')) identity = prior.code === null ? 'guest' : await keyFingerprint(prior.code);
+      }
       const restore = () => {
         if (journal !== storage.getItem(JOURNAL) || transaction !== storage.getItem(TRANSACTION)
           || preparing !== storage.getItem(PREPARING)) return false;
@@ -524,13 +575,69 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
           cancelPreparation(storage);
           return true;
         }
-        return drainProgress(storage, () => repairProgress(storage, journal));
+        return drainProgress(storage, () => storage.getItem(PREPARING) === preparing
+          && repairProgress(storage, journal, identity));
       };
       const restored = canSwitch(storage) ? await exclusive(storage, () => withWallet(storage, restore))
         : transaction != null && journal == null && preparing == null && await recoverTransaction(storage, transaction);
       if (!restored) return false;
       last = null;
       stopped = true;
+    } catch { return false; }
+    reload();
+    return true;
+  }
+
+  // No key or journal bytes leave this closure. Merely offering recovery
+  // never changes storage. Only the loading screen's explicit action runs it.
+  async function prepareAccountRecovery(storage = browserStorage()) {
+    try {
+      if (!progressLocks(storage) || progressStatus(storage) !== 'recovery') return null;
+      const transaction = storage.getItem(TRANSACTION), journal = storage.getItem(JOURNAL);
+      if ((transaction === null) === (journal === null)) return null;
+      let restore;
+      if (transaction !== null) {
+        restore = await preparePaymentRecovery(storage, transaction);
+      } else {
+        const prior = JSON.parse(journal);
+        const prep = storage.getItem(PREPARING);
+        if (prior.version !== 2 || !prior.receipt
+          || ![prior.code, prior.target].every(k => k === null || (typeof k === 'string' && CODE.test(k)))
+          || (prep !== null && prep !== preparing)) return null;
+        const before = source(storage);
+        if (!before.code || !CODE.test(before.code) || [prior.code, prior.target].includes(before.code)
+          || (prep !== null && before.generation !== prior.generation)) return null;
+        const identity = prior.code === null ? 'guest' : await keyFingerprint(prior.code);
+        const targetIdentity = prior.target === null ? 'guest' : await keyFingerprint(prior.target);
+        const current = () => unchanged(storage, before) && storage.getItem(PREPARING) === prep
+          && storage.getItem(JOURNAL) === journal && storage.getItem(TRANSACTION) === null;
+        if (!current()) return null;
+        const undo = rollbackPlan(storage, journal, identity, { before, targetIdentity });
+        if (undo) restore = () => current() && undo();
+      }
+      if (!restore) return null;
+      return { kind: transaction === null ? 'switch' : 'payment', async recover(reload = () => globalThis.location?.reload()) {
+        try {
+          if (!await exclusive(storage, () => withWallet(storage, () => drainProgress(storage, restore)))) return false;
+          stopped = true;
+          last = null;
+        } catch { return false; }
+        reload();
+        return true;
+      } };
+    } catch { return null; }
+  }
+
+  // Never auto-repair a disputed identity. Once other tabs are closed, the
+  // player can keep this local game as a guest without a GET, PUT or import.
+  async function keepLocalGame(storage = browserStorage(), reload = () => globalThis.location?.reload()) {
+    try {
+      if (!canSwitch(storage) || progressStatus(storage) !== 'mismatch') return false;
+      const kept = await exclusive(storage, () => withWallet(storage, () =>
+        drainProgress(storage, () => detachMismatchedCode(storage))));
+      if (!kept) return false;
+      stopped = true;
+      last = null;
     } catch { return false; }
     reload();
     return true;
@@ -592,9 +699,11 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
         if (code) {
           if (Object.keys(res).length && res.code !== code) return null;
         } else {
-          if (typeof res.code !== 'string' || !CODE.test(res.code)) return null;
-          if (!await withWallet(storage, () => !stale() && assignFirstCode(storage, res.code))) return null;
-          code = res.code;
+          const issued = res.code;
+          if (typeof issued !== 'string' || !CODE.test(issued)) return null;
+          const identity = progressLocks(storage) ? await keyFingerprint(issued) : null;
+          if (!await withWallet(storage, () => !stale() && assignFirstCode(storage, issued, identity))) return null;
+          code = issued;
           if (stale()) return null;
         }
         warned = false;
@@ -692,11 +801,15 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
 
   /** Start uploading changes every ten seconds and when the tab is hidden. Safe to call more than once. */
   function startCloud() {
-    if (started || !online || !canSwitch(browserStorage())) return false;
+    if (started || !online) return false;
+    const storage = browserStorage();
+    if (!canSwitch(storage)) return false;
+    const status = storageStatus(storage);
+    if (status === 'mismatch' || status === 'restart') return false;
     started = true;
     globalThis.addEventListener?.('storage', event => {
       if (event.storageArea && event.storageArea !== browserStorage()) return;
-      if (event.key == null || [PREPARING, JOURNAL, GENERATION, CODE_KEY].includes(event.key)) {
+      if (event.key == null || [PREPARING, JOURNAL, GENERATION, RECEIPT, CODE_KEY].includes(event.key)) {
         const status = progressStatus(browserStorage());
         if (status !== 'ready' && status !== 'recovery') stopped = true;
         last = null;
@@ -708,10 +821,9 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
       globalThis.document?.addEventListener?.('visibilitychange', () => { if (document.visibilityState === 'hidden') push(); });
     }
     // Direct callers may observe an ordinary payment before it commits.
-    const storage = browserStorage();
-    if (storageStatus(storage) === 'recovery') {
+    if (status === 'recovery') {
       settledProgressStatus(storage).then(async status => {
-        if (status === 'restart' || status === 'storage') return;
+        if (status === 'mismatch' || status === 'restart' || status === 'storage') return;
         // Standalone adapters have no bound page to report a switch marker.
         if (status === 'recovery' || storage.getItem(JOURNAL) != null || storage.getItem(PREPARING) != null) {
           if (await repairSave(storage) || storageStatus(storage) !== 'ready') return;
@@ -722,7 +834,8 @@ export function createCloud({ online = !!SAVE_API, fetcher, request = (code, bod
     return true;
   }
 
-  return { saveStatus, saveCode, makeKey, loadCode, newAccount, push, repairSave, applySave, clearProgress, startCloud };
+  return { saveStatus, saveCode, makeKey, loadCode, newAccount, push, repairSave, prepareAccountRecovery, keepLocalGame, applySave, clearProgress, startCloud };
 }
 
-export const { saveStatus, saveCode, makeKey, loadCode, newAccount, push, repairSave, applySave, clearProgress, startCloud } = createCloud();
+export const { saveStatus, saveCode, makeKey, loadCode, newAccount, push, repairSave, prepareAccountRecovery, keepLocalGame,
+  applySave, clearProgress, startCloud } = createCloud();

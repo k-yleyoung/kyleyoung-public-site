@@ -5,6 +5,7 @@ export const CODE_KEY = 'cta.save.code';
 export const JOURNAL = 'cta.save.rollback.v1';
 export const PREPARING = 'cta.save.preparing.v1';
 export const GENERATION = 'cta.save.generation.v1';
+export const RECEIPT = 'cta.save.binding.v1';
 export const TRANSACTION = 'cta.save.transaction.v1';
 export const WALLET_KEY = 'cta.wallet.v1';
 export const GARAGE_PENDING = Object.freeze(Array.from({ length: 4 }, (_, i) => 'cta.garage.pending.v1.' + i));
@@ -61,6 +62,18 @@ export function generation(text) {
   return { revision, account };
 }
 
+// A released tab may rewrite CODE_KEY long after a switch. Keep the intended
+// identity separately on this device. Hash only at admission or account change.
+export async function keyFingerprint(code) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code));
+  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function receiptFor(text, fingerprint = 'guest') {
+  const { revision, account } = generation(text);
+  return revision + ':' + account + ':' + fingerprint;
+}
+
 export function progressAccount(storage) {
   const owner = owners.get(storage);
   if (progressStatus(storage) !== 'ready') throw new Error('Save interrupted');
@@ -75,6 +88,11 @@ function retire(owner, notify = true) {
   if (first && notify) owner.onStop?.();
 }
 
+function sameBinding(storage, owner, code = owner.code, receipt = owner.receipt) {
+  return storage.getItem(CODE_KEY) === code && storage.getItem(GENERATION) === owner.generation
+    && storage.getItem(RECEIPT) === receipt;
+}
+
 // Check the journal last, immediately before the caller's synchronous operation.
 // A failed check is permanent for this page, even if the old identity reappears.
 export function progressStatus(storage) {
@@ -83,11 +101,17 @@ export function progressStatus(storage) {
     // Transactions are short and do not replace the account. A concurrent
     // read must wait or retry, but a normal payment must not retire every tab.
     if ((owner || storage?.removeItem) && storage.getItem(TRANSACTION) != null) return 'recovery';
-    if (!owner) return !storage || independent(storage) ? 'ready' : 'storage';
-    const changed = owner.stale || storage.getItem(CODE_KEY) !== owner.code
-      || storage.getItem(GENERATION) !== owner.generation;
+    if (!owner) {
+      // A marked store always requires asynchronous admission, even through
+      // a newly constructed adapter. Leave standalone legacy stores alone.
+      return !storage || (independent(storage) && (!storage.removeItem || storage.getItem(RECEIPT) == null))
+        ? 'ready' : 'storage';
+    }
+    const changed = !sameBinding(storage, owner);
     const pending = storage.getItem(PREPARING) != null || storage.getItem(JOURNAL) != null;
-    if (!changed && !pending) return 'ready';
+    if (changed || pending) owner.mismatch = false;
+    if (owner.mismatch) return 'mismatch';
+    if (!owner.stale && !changed && !pending) return owner.checking ? 'busy' : 'ready';
     retire(owner);
     return pending ? 'recovery' : 'restart';
   } catch {
@@ -150,7 +174,7 @@ export async function settledProgressStatus(storage) {
 
 export async function beginProgress(storage, locks, onStop, database) {
   if (!storage || owners.has(storage)) return settledProgressStatus(storage);
-  const owner = { locks: typeof locks?.request === 'function' ? locks : null, database };
+  const owner = { locks: typeof locks?.request === 'function' ? locks : null, database, checking: true };
   owners.set(storage, owner);
   try {
     if (storage.getItem(PREPARING) != null || storage.getItem(JOURNAL) != null) {
@@ -159,8 +183,13 @@ export async function beginProgress(storage, locks, onStop, database) {
     }
     owner.generation = storage.getItem(GENERATION);
     owner.code = storage.getItem(CODE_KEY);
+    owner.receipt = storage.getItem(RECEIPT);
     generation(owner.generation);
-    if (owner.locks) {
+    if (owner.receipt != null) {
+      const identity = owner.code == null ? 'guest' : await keyFingerprint(owner.code);
+      owner.mismatch = !owner.stale && owner.receipt !== receiptFor(owner.generation, identity);
+    }
+    if (owner.locks && !owner.stale && !owner.mismatch) {
       // Other players share this lock. Only a prepared switch drains readers.
       await new Promise((admitted, reject) => {
         locks.request(LOCK, { mode: 'shared' }, () => new Promise(release => {
@@ -177,8 +206,11 @@ export async function beginProgress(storage, locks, onStop, database) {
       if (owner.detached) return 'ready';
     }
     owner.onStop = onStop;
+    // Recheck all inputs after hashing and lock acquisition. A payment or
+    // switch journal takes priority even if the current key looks wrong.
+    owner.checking = false;
     const status = await settledProgressStatus(storage);
-    if (status === 'recovery') retire(owner, false);
+    if (status === 'recovery' || status === 'mismatch') retire(owner, false);
     return status;
   } catch {
     retire(owner);
@@ -191,8 +223,8 @@ export async function beginProgress(storage, locks, onStop, database) {
 export function progressChanged(storage, key) {
   const owner = owners.get(storage);
   if (!owner) return false;
-  if (key == null) retire(owner);
-  else if (key !== PREPARING && key !== JOURNAL && key !== GENERATION && key !== CODE_KEY) return false;
+  if (key == null) { owner.mismatch = false; retire(owner); }
+  else if (key !== PREPARING && key !== JOURNAL && key !== GENERATION && key !== CODE_KEY && key !== RECEIPT) return false;
   return progressStatus(storage) !== 'ready';
 }
 
@@ -247,8 +279,9 @@ function verified(storage, key, value) {
   catch { return (storage.getItem(key) ?? null) === value; }
 }
 
-function finish(storage, tx, text, undo) {
-  const owns = () => sameOwner(storage, tx) && storage.getItem(TRANSACTION) === text;
+function finish(storage, tx, text, undo, disputed = null) {
+  const owns = () => sameOwner(storage, disputed ?? tx) && storage.getItem(TRANSACTION) === text
+    && (!disputed || storage.getItem(RECEIPT) === disputed.receipt);
   if (!owns()) return false;
   // A crash may have interrupted either the original writes or their undo.
   // Never overwrite a third value left by a different writer.
@@ -264,7 +297,12 @@ function finish(storage, tx, text, undo) {
     if (!owns() || !verified(storage, key, value)) return false;
   }
   if (!tx.changes.every(row => (storage.getItem(row[0]) ?? null) === row[undo ? 1 : 2])) return false;
-  return owns() && verified(storage, TRANSACTION, null);
+  if (!owns()) return false;
+  // A confirmed recovery restores the verified key last, with the transaction
+  // still in place. An interruption here can resume through ordinary undo.
+  if (disputed && (!verified(storage, CODE_KEY, tx.code) || !sameOwner(storage, tx)
+    || storage.getItem(RECEIPT) !== disputed.receipt || storage.getItem(TRANSACTION) !== text)) return false;
+  return verified(storage, TRANSACTION, null);
 }
 
 function undoTransaction(storage, text, legacyOnly = false) {
@@ -273,7 +311,8 @@ function undoTransaction(storage, text, legacyOnly = false) {
     if (tx?.version !== 1 || !raw(tx.code) || !raw(tx.generation) || !validChanges(tx.changes)) return false;
     if ('coordinator' in tx && (legacyOnly || tx.coordinator !== 'web-locks')) return false;
     const owner = owners.get(storage);
-    if (owner && (tx.code !== (owner.code ?? null) || tx.generation !== (owner.generation ?? null))) return false;
+    if (owner && (owner.mismatch || tx.code !== (owner.code ?? null) || tx.generation !== (owner.generation ?? null)
+      || storage.getItem(RECEIPT) !== owner.receipt)) return false;
     generation(tx.generation);
     return finish(storage, tx, text, true);
   } catch { return false; }
@@ -285,6 +324,28 @@ export function recoverTransaction(storage, text) {
   if (canSwitch(storage)) return undoTransaction(storage, text);
   if (!localPaymentPending(storage)) return false;
   return localRecovery(owners.get(storage), () => undoTransaction(storage, text, true));
+}
+
+// Only a stopped page with an independent receipt can offer this exception.
+// Capture each row before hashing. Even a change from one legal endpoint to
+// the other while the player decides invalidates the offer.
+export async function preparePaymentRecovery(storage, text) {
+  const owner = owners.get(storage);
+  if (!owner?.locks || !owner.stale || !owner.mismatch || !owner.receipt) return null;
+  const tx = JSON.parse(text);
+  const validCode = code => typeof code === 'string' && /^[a-z0-9_-]{8,64}$/.test(code);
+  if (tx?.version !== 1 || tx.coordinator !== 'web-locks' || !validChanges(tx.changes)
+    || tx.generation !== owner.generation || tx.code === owner.code
+    || !validCode(owner.code) || (tx.code !== null && !validCode(tx.code))) return null;
+  const rows = tx.changes.map(([key]) => storage.getItem(key));
+  if (!tx.changes.every(([, a, b], i) => rows[i] === a || rows[i] === b)) return null;
+  // A marked guest predates first-key assignment. Only an explicit null
+  // with the corresponding guest receipt can authorize removing a stray key.
+  const identity = tx.code === null ? 'guest' : await keyFingerprint(tx.code);
+  if (owner.receipt !== receiptFor(tx.generation, identity)) return null;
+  const current = () => owner.mismatch && sameOwner(storage, owner) && storage.getItem(RECEIPT) === owner.receipt
+    && storage.getItem(TRANSACTION) === text && tx.changes.every(([key], i) => storage.getItem(key) === rows[i]);
+  return current() ? () => current() && finish(storage, tx, text, true, owner) : null;
 }
 
 /**
@@ -330,16 +391,42 @@ export function commitProgress(storage, changes) {
   return false;
 }
 
+function bindingIntact(storage, owner, code, receipt) {
+  return sameBinding(storage, owner, code, receipt) && storage.getItem(TRANSACTION) == null
+    && storage.getItem(PREPARING) == null && storage.getItem(JOURNAL) == null;
+}
+
 // Only the tab that received the first upload acknowledgement may promote its
-// guest in place. A code observed later in storage never grants ownership.
-export function assignFirstCode(storage, code) {
+// guest in place. Publish the intended identity FIRST. A crash between writes
+// then leaves a recoverable mismatch, never a newly trusted unmarked key.
+export function assignFirstCode(storage, code, fingerprint) {
   if (!canSwitch(storage) || !code || storage.getItem(CODE_KEY) != null || storage.getItem(JOURNAL) != null
     || progressStatus(storage) !== 'ready') return false;
-  storage.setItem(CODE_KEY, code);
-  if (storage.getItem(CODE_KEY) !== code || storage.getItem(JOURNAL) != null) return false;
   const owner = owners.get(storage);
-  if (owner) owner.code = code;
-  return progressStatus(storage) === 'ready';
+  let receipt = null;
+  if (owner && fingerprint != null) {
+    receipt = receiptFor(owner.generation, fingerprint);
+    if (!verified(storage, RECEIPT, receipt)) return false;
+    if (!bindingIntact(storage, owner, null, receipt)) { retire(owner); return false; }
+  } else if (!independent(storage) || owner?.receipt != null) return false; // legacy standalone caller only
+  if (!verified(storage, CODE_KEY, code)) {
+    if (owner && receipt) retire(owner);
+    return false;
+  }
+  if (owner) { owner.code = code; owner.receipt = receipt; }
+  return storage.getItem(JOURNAL) == null && progressStatus(storage) === 'ready';
+}
+
+// Explicit recovery under save -> wallet -> exclusive gameplay. Only a fresh
+// admission that actually compared the fingerprint can authorize this. Keep
+// every game record and its account scope, even if either write is interrupted.
+export function detachMismatchedCode(storage) {
+  if (!canSwitch(storage) || progressStatus(storage) !== 'mismatch') return false;
+  const owner = owners.get(storage);
+  const guest = receiptFor(owner.generation);
+  owner.mismatch = false;
+  return verified(storage, RECEIPT, guest) && bindingIntact(storage, owner, owner.code, guest)
+    && verified(storage, CODE_KEY, null) && bindingIntact(storage, owner, null, guest);
 }
 
 // Called under the save and wallet locks. PREPARING contains no undo data.
