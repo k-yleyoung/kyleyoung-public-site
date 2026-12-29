@@ -19,7 +19,9 @@ const deferred = () => {
   return { promise, resolve };
 };
 async function until(condition) {
-  for (let i = 0; i < 100 && !condition(); i++) await Promise.resolve();
+  // Web Crypto completes on the event loop. A chain of resolved promises
+  // starves it before the switch can queue its wallet or gameplay lock.
+  for (let i = 0; i < 1000 && !condition(); i++) await new Promise(resolve => setImmediate(resolve));
   assert.ok(condition(), 'expected a lock or request boundary');
 }
 

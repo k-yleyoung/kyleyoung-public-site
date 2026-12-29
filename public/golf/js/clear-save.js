@@ -26,10 +26,12 @@ addEventListener('storage', event => {
 });
 beginBrowserProgress(changed).then(async state => {
   const storage = browserProgress();
-  if (state === 'recovery' && localPaymentPending(storage)) {
+  if (state === 'mismatch') {
+    status.textContent = 'The save key does not match this game. Close all game tabs, then open the game to recover before clearing.';
+  } else if (state === 'recovery' && localPaymentPending(storage)) {
     status.textContent = 'Close all game tabs, then open the game to recover the interrupted payment before clearing.';
   } else if (state === 'recovery' && canSwitch(storage)) {
-    status.textContent = 'Close other game tabs and reload to retry save recovery.';
+    status.textContent = 'Close all game tabs, then open the game to recover the interrupted save before clearing.';
     try {
       if (await repairSave(storage)) status.textContent = 'Save recovered. Reload before clearing.';
     } catch { /* keep the manual retry */ }

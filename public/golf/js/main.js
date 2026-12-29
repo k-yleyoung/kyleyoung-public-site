@@ -24,12 +24,15 @@ let goneTimer = null;
 let stage = 'Loading the city map…';
 let startingOver = false;
 let recoverPayment = false;
+let accountRecovery = null;
+let keepLocal = false;
 const modules = new ModuleWatch();
 const asksAgain = () => { stage = 'Part of the game did not arrive. Asking for it again…'; showStatus(); };
 onTrouble(asksAgain);
 const link = new NetLink(null, { url: roomUrl(), RoomSession, keyStore, onStatus: showStatus });
 
 function checkProgress(status) {
+  if (status !== 'recovery') accountRecovery = null;
   if (status === 'ready') return true;
   if (link.net?.roam) link.net.roam.paused = true;
   if (!link.stopped) link.stop();
@@ -37,14 +40,25 @@ function checkProgress(status) {
   gate.dataset.phase = 'connection';
   label.textContent = status === 'recovery' ? 'Save recovery is pending. Close other game tabs, allow browser storage and reload. Account changes require Web Locks.'
     : status === 'busy' ? 'The wallet is still busy. Close other game tabs, allow browser storage and reload.'
-    : status === 'storage' ? 'Could not check this save. Check browser storage and reload.'
+    : status === 'storage' ? 'Could not check this save. Allow browser storage and reload over a secure connection.'
     : 'Saving paused. Close other game tabs and reload to continue.';
   retry.hidden = false;
   retry.textContent = 'Reload game';
   recoverPayment = status === 'recovery' && localPaymentPending(browserProgress());
-  if (recoverPayment) {
+  keepLocal = status === 'mismatch' && canSwitch(browserProgress());
+  if (accountRecovery) {
+    const interrupted = accountRecovery.kind === 'payment' ? 'payment' : 'account switch';
+    label.textContent = 'The save key changed during an interrupted ' + interrupted
+      + '. Close all other game tabs, including older versions. Restore the previous game and undo the key change on this device.';
+    retry.textContent = 'Restore previous game';
+  } else if (recoverPayment) {
     label.textContent = 'An older payment was interrupted. Close all other game tabs before recovering it.';
     retry.textContent = 'Recover payment';
+  } else if (status === 'mismatch') {
+    label.textContent = keepLocal
+      ? 'The save key does not match. Close all other game tabs, including older versions. Disconnect the key to keep this game here. Existing online saves stay unchanged.'
+      : 'The save key does not match this game. Close other game tabs and reload with browser storage and Web Locks enabled.';
+    if (keepLocal) retry.textContent = 'Disconnect key';
   }
   return false;
 }
@@ -71,7 +85,9 @@ async function enterCity() {
     // The save module reloads on success. Never hydrate the game on this page,
     // even if repair fails, is unavailable or the browser blocks navigation.
     try {
-      if (await cloud.repairSave()) checkProgress('restart');
+      if (await cloud.repairSave()) { checkProgress('restart'); return; }
+      accountRecovery = await cloud.prepareAccountRecovery();
+      if (accountRecovery) checkProgress('recovery');
     } catch { /* keep the manual retry */ }
   }
 }
@@ -207,7 +223,24 @@ async function prepare() {
 }
 
 retry.onclick = async () => {
-  if (recoverPayment && localPaymentPending(browserProgress())) {
+  if (accountRecovery) {
+    const offer = accountRecovery;
+    accountRecovery = null;
+    retry.disabled = true;
+    try {
+      if (await offer.recover()) { checkProgress('restart'); return; }
+    } catch { /* keep the page paused if navigation is blocked */ }
+    finally { retry.disabled = false; }
+    checkProgress('restart');
+    label.textContent = 'Could not verify recovery. Close other game tabs, allow browser storage and reload.';
+  } else if (keepLocal) {
+    keepLocal = false;
+    retry.disabled = true;
+    try { await cloud.keepLocalGame(); }
+    catch { /* keep the page paused even if reload is blocked */ }
+    finally { retry.disabled = false; }
+    checkProgress('restart');
+  } else if (recoverPayment && localPaymentPending(browserProgress())) {
     recoverPayment = false;
     retry.disabled = true;
     try {
