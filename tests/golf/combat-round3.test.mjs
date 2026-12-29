@@ -250,9 +250,17 @@ test('armour is saved and restored with the paid gear', () => {
   assert.equal(loadout.armor, 63);
   storage.setItem('cta.armory.v1', JSON.stringify({ armor: 9e9 }));
   const capped = { owned: {}, clip: {}, ammo: {}, armor: 0 };
-  new ArmoryGear(storage).restore(capped);
+  const current = new ArmoryGear(storage);
+  assert.equal(current.restore(capped), true);
   assert.equal(capped.armor, 100);
-  gear.save({ owned: {}, clip: {}, ammo: {}, armor: 0 });
+
+  // The first instance still holds the original record. A late save from it
+  // must leave the replacement untouched, even when saving zero armour.
+  const replacement = store.get('cta.armory.v1');
+  const empty = { owned: {}, clip: {}, ammo: {}, armor: 0 };
+  assert.equal(gear.save(empty), false);
+  assert.equal(store.get('cta.armory.v1'), replacement);
+  assert.equal(current.save(empty), true);
   assert.equal(JSON.parse(store.get('cta.armory.v1')).armor, undefined);
 });
 
