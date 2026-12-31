@@ -414,6 +414,18 @@ export function layoutMapMarks(marks, x, z, yaw, R, k, box = null) {
         }
       }
     }
+    if (!spot && destination) {
+      // Tight corners can leave no room horizontally or vertically beside N.
+      // Search outward from the requested bearing, staying in its half of the map.
+      const angle = Math.atan2(b - cy, a - cx);
+      for (let step = 1; !spot && step <= 12; step++) {
+        for (const sign of [-1, 1]) {
+          const t = angle + sign * step * Math.PI / 36;
+          spot = fits(...border(cx + Math.cos(t), cy + Math.sin(t), dot + 2));
+          if (spot) break;
+        }
+      }
+    }
     if (!spot) continue;
     occupied.push([...spot, dot]);
     result.push({ ...m, spot, edge, dot });

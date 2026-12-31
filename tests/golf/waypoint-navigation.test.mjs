@@ -121,3 +121,19 @@ for (const [width, height] of [[132, 88], [100, 68]]) {
     }
   });
 }
+
+test('compact map keeps an angled destination on the correct side as the compass sweeps past', () => {
+  const draw = minimap(100, 68);
+  for (let deg = 0; deg < 360; deg += 5) for (let off = -45; off <= 45; off += 5) {
+    const yaw = deg * Math.PI / 180, bearing = off * Math.PI / 180;
+    for (const distance of [60, 89, 112, 130, 150, 300]) {
+      const { north, result } = draw([Math.sin(bearing) * distance, -Math.cos(bearing) * distance], yaw);
+      assert.equal(result.length, 1, 'missing at ' + [deg, off, distance]);
+      const [{ spot: [x, y], dot }] = result;
+      assert.ok(Math.hypot(x - north[0], y - north[1]) >= dot + 9.75);
+      assert.ok(Math.hypot(x - 50, y - 34) >= dot + 10.75);
+      assert.ok((x - 50) * Math.sin(bearing - yaw) - (y - 34) * Math.cos(bearing - yaw) > 0,
+        'wrong direction at ' + [deg, off, distance]);
+    }
+  }
+});
