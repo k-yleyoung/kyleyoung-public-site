@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { CircuitTrial } from '../../public/golf/js/circuit.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { StreetRace } from '../../public/golf/js/street-race.js';
+import { cleanTogether } from '../../public/golf/js/together-wire.js';
 
 const plan = { id: 'straight', name: 'Straight', entry: 20, distance: 400, route: [[0, 0], [400, 0]], after: [[400, 0], [600, 0]],
   gates: [0, 200, 400].map(x => ({ pos: [x, 0], y: 0, halfWidth: 4, forward: [1, 0], right: [0, 1], approach: [x - 14, 0] })) };
@@ -12,29 +14,34 @@ function grid(t, { solo = false, cash = 100 } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const host = { id: 'p1', name: 'Host', connected: true }, sent = [], ledger = [];
   const car = { id: 'park:1', kind: 'car', x: 0, z: 0, health: 100 };
+  const circuit = new CircuitTrial(plan, () => null); // As in Roam, the same trial survives a rematch.
   const wallet = { cash,
     async spend(n) { if (this.cash < n) return 'unaffordable'; ledger.push(-n); this.cash -= n; return 'paid'; },
     async awardCash(n) { ledger.push(n); this.cash += n; return n; } };
   const roam = {
-    wallet, time: 0, player: { mode: 'foot', x: 0, z: 0 }, vehicles: new Map([[car.id, car]]), circuits: new Map([[plan.id, { plan }]]),
+    wallet, time: 0, player: { mode: 'foot', x: 0, z: 0 }, vehicles: new Map([[car.id, car]]), circuit, circuits: new Map([[plan.id, circuit]]),
     world: { streetSurfaceAt: () => SURFACE.ROAD, surfaceAt: () => SURFACE.ROAD, heightAt: () => 0, inBounds: () => true },
     env: { blocked: () => false }, hud: { setCash() {}, showNotice() {} },
     net: { me: solo ? null : 'p2', remote: new Map(solo ? [] : [[host.id, host]]), changed() {}, syncPosition() {} },
-    teleport: async (x, z) => Object.assign(roam.player, { x, z }),
+    async teleport(x, z) { circuit.sample(null); Object.assign(roam.player, { x, z }); },
     myVehicle: () => roam.player.mode === 'vehicle' ? car : null,
     enterVehicle() { roam.player.mode = 'vehicle'; return true; },
-    startCircuit() { roam.circuit = { plan, active: true, phase: 'running', next: 1 }; return true; },
+    exitVehicle() { roam.player.mode = 'foot'; },
+    startCircuit(id) { return roam.circuits.get(id).start(roam.myVehicle()); },
+    stopCircuit() { circuit.cancel(); },
   };
   const together = { roam, now: 0, send(msg) { sent.push(msg); return true; }, toast() {} };
   const race = new StreetRace(together);
-  const receive = (r, data) => race.receive({ a: 'race', id: 'p1-a', r, ...data }, host);
+  const receive = (r, data) => race.receive(cleanTogether({ k: 'tg', a: 'race', id: 'p1-a', r, ...data }), host);
   const rivals = (...times) => receive('ai', { p: times.map((ms, i) => [(i + 2) * 1000, 0, 0, 0, 0, 0, 1, ms]) });
-  if (solo) assert.equal(race.enter(plan.id, 3), '');
-  else {
-    receive('offer', { c: plan.id });
+  function join(id) {
+    receive('offer', { id, c: plan.id });
     assert.equal(race.join(), '');
-    receive('go', { c: plan.id, g: [host.id, roam.net.me], f: 3 });
+    receive('go', { id, c: plan.id, g: [host.id, roam.net.me], f: 3 });
+    assert.equal(race.phase, 'count');
   }
+  if (solo) assert.equal(race.enter(plan.id, 3), '');
+  else join('p1-a');
   function tick(seconds) {
     if (solo) roam.time = seconds;
     else together.now = seconds;
@@ -49,12 +56,17 @@ function grid(t, { solo = false, cash = 100 } = {}) {
     assert.equal(race.phase, 'run');
   }
   function finish(seconds) {
-    roam.player.x = car.x = plan.distance;
-    Object.assign(roam.circuit, { active: false, phase: 'complete' });
+    car.speed = (plan.distance + 1 - car.x) / (seconds - race.state.goAt);
+    for (const gate of plan.gates) {
+      const x = gate.pos[0] + 1, dt = (x - car.x) / car.speed;
+      roam.player.x = car.x = x;
+      circuit.step(dt, car);
+    }
+    assert.equal(circuit.phase, 'complete');
     tick(seconds);
     assert.equal(race.phase, 'done');
   }
-  return { race, wallet, ledger, sent, host, receive, rivals, start, finish, tick };
+  return { race, circuit, wallet, ledger, sent, host, receive, rivals, join, start, finish, tick };
 }
 
 test('host disconnects mid-race: missing rivals time out without erasing a finish or changing the purse', async t => {
@@ -88,6 +100,30 @@ test('host disconnects mid-race: missing rivals time out without erasing a finis
   assert.deepEqual(ledger, [-20, 25]);
 });
 
+test('no finisher: missing rivals time out only after the last human leaves', async t => {
+  const { race, circuit, ledger, sent, host, rivals, start, tick } = grid(t);
+  await start();
+  tick(12);
+  rivals(0, 0, 0);
+  circuit.cancel();
+  tick(13);
+  assert.equal(race.phase, 'done');
+  tick(104);
+  assert.equal(race.state.racers.get(host.id).out, false, 'the guest dropping out starts no deadline for the host');
+
+  host.connected = false;
+  race.gone(host.id);
+  tick(105);
+  tick(195);
+  assert.equal(race.state.racers.get('r2').out, false);
+  tick(196);
+  assert.ok(race.order.every(q => q.out && q.time === null));
+  tick(226);
+  assert.equal(race.state, null);
+  assert.deepEqual(ledger, [-20]);
+  assert.deepEqual(sent.map(msg => msg.r), ['in', 'out']);
+});
+
 test('normal finish: duplicate finish and departure after crossing count once', async t => {
   const { race, ledger, host, receive, rivals, sent, start, finish, tick } = grid(t);
   await start();
@@ -109,6 +145,57 @@ test('normal finish: duplicate finish and departure after crossing count once', 
   tick(34);
   tick(64);
   assert.equal(race.state, null);
+});
+
+test('same-course rematch: a disconnect and delayed seat cannot replay the previous finish', async t => {
+  const { race, ledger, sent, host, join, start, finish, tick } = grid(t);
+  await start();
+  finish(28);
+  tick(31);
+  await flush();
+  assert.deepEqual(ledger, [-20, 50]);
+
+  join('p1-b');
+  await flush(); // Waiting for this seat while the shared clock reaches GO.
+  host.connected = false;
+  race.gone(host.id);
+  tick(39);
+  tick(40);
+  tick(43);
+  await flush();
+  const finishes = () => sent.filter(msg => msg.r === 'fin').map(msg => [msg.id, msg.ms]);
+  assert.deepEqual(finishes(), [['p1-a', 20_000]]);
+  assert.deepEqual(ledger, [-20, 50]);
+  assert.equal(race.state.mine.time, null);
+
+  t.mock.timers.tick(450);
+  await flush();
+  assert.deepEqual(ledger, [-20, 50, -20]);
+  finish(59);
+  tick(62);
+  await flush();
+  assert.deepEqual(finishes(), [['p1-a', 20_000], ['p1-b', 20_000]]);
+  assert.deepEqual(ledger, [-20, 50, -20, 50]);
+});
+
+test('a delayed entry refusal cannot pay a prize even if the guest has already finished', async t => {
+  const { wallet, ledger, race, start, finish, tick } = grid(t, { cash: 5 });
+  const spend = wallet.spend.bind(wallet);
+  let unlock;
+  const lock = new Promise(resolve => { unlock = resolve; });
+  wallet.spend = async n => { await lock; return spend(n); };
+  await start();
+  finish(28);
+  tick(31);
+  tick(32);
+  await flush();
+  assert.deepEqual(ledger, []);
+  unlock();
+  await flush();
+  tick(33);
+  assert.deepEqual(race.state.prize, { place: 1, cash: 0 });
+  assert.deepEqual(ledger, []);
+  assert.equal(wallet.cash, 5);
 });
 
 test('a host who leaves the race can keep driving rivals, and an unpaid guest races for place only', async t => {

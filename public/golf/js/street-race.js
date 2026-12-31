@@ -22,7 +22,7 @@ const COUNT = 8; // s from 'go' to GO
 const SEAT_WAIT = 450; // ms
 const TRIES = 3; // cars
 const LENT_REACH = 420; // m
-const CLOSE = 90; // s after the first finish before the rest count as out
+const CLOSE = 90; // s from the first finish, or from all human racers dropping out
 const RANK_EVERY = 0.25;
 const RESULTS = 30; // s the final result stays up
 const ALONE = 'solo'; // the player's own id with nobody else in the city
@@ -328,7 +328,8 @@ export class StreetRace {
       if (r.myVehicle() !== v) continue;
       if (!r.startCircuit(s.plan.id)) break;
       r.circuit.chase = null; // no ghost among real cars
-      await this.#pay(s);
+      s.started = true;
+      s.payment = this.#pay(s);
       return;
     }
     if (this.state === s) this.#fail();
@@ -496,6 +497,8 @@ export class StreetRace {
   }
 
   #drive(s, now) {
+    // GO can precede seat confirmation. Until startCircuit succeeds, the last trial may still read 'complete'.
+    if (!s.started) return;
     const run = this.r.circuit, ms = Math.round((now - s.goAt) * 1000);
     if (run?.plan !== s.plan || (!run.active && run.phase !== 'complete')) {
       s.mine.out = true;
@@ -531,6 +534,8 @@ export class StreetRace {
     this.#rank(s, this.now);
     const { place } = this, { wallet, hud } = this.r;
     s.prize = { place, cash: 0 };
+    // Reserve this place once, but only pay a prize after the wallet has confirmed the entry.
+    await s.payment;
     const sum = s.stake ? racePrize(s.stake, s.racers.size, place) : 0;
     if (sum) {
       s.prize.cash = await wallet.awardCash(sum);
@@ -552,7 +557,10 @@ export class StreetRace {
   #rank(s, now) {
     this.rankAt = now + RANK_EVERY;
     const { net, player } = this.r;
-    const overdue = s.firstAt !== null && now - s.firstAt > CLOSE;
+    // With no finish and no humans left, the host may never report the last rivals.
+    if (s.firstAt === null && s.mine.out && [...s.racers.values()].every(q => q.ai || q.out)) s.abandonedAt ??= now;
+    const since = s.firstAt ?? s.abandonedAt;
+    const overdue = since !== undefined && now - since > CLOSE;
     for (const q of s.racers.values()) {
       if (overdue && !q.me && !q.out && q.time === null) {
         // The host can leave the race but keep driving rivals. Only time out rivals whose updates have stopped.
