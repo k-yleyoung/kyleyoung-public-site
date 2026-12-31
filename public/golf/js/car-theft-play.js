@@ -166,6 +166,7 @@ export class CarTheft {
     const r = this.roam;
     if (!id.startsWith('park:')) return true;
     if (id === DEMO_ID || id === CRAWLER_DEMO_ID) return true;
+    if ((r.town?.slotFor?.(id) ?? -1) >= 0) return true; // workshop bike with a park: id
     if (r.vehicles.get(id)?.licence) return true; // home-life.js: your own car (a park: alias in a shared room)
     if (r.teeFavor?.active && id === r.teePlan?.loanerId) return true;
     if (r.streetJobs?.canBorrow?.(id)) return true;

@@ -1490,6 +1490,7 @@ export class Roam {
     const traffic = id.startsWith('traffic:');
     const parked = id.startsWith('park:');
     if (!traffic && !parked) return;
+    if (parked && (this.town?.slotFor?.(id) ?? -1) >= 0) return; // checked out of our workshop
     this.stolen.add(id);
     const p = this.player;
     if (traffic || cmb.witnessed(this.systems.peds.peds, this.systems.police.units, p.x, p.z, 30)) this.reportHeat('theft');

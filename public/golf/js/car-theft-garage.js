@@ -8,6 +8,7 @@
 //   reports and lookouts for that car are cleared.
 // Run from CarTheft.step while the player drives; holds the car still with its own intent while a shop works.
 import { VEHICLES, repairTyres } from './vehicle.js';
+import { ownedBike } from './bike-places.js';
 import { neutralIntent } from './roam-core.js';
 import { MAX_CASH } from './town-progress.js';
 import { clearHeat, lineOfSight, activePolice } from './wanted.js';
@@ -93,12 +94,13 @@ export class Garages {
     const st = t.cars.get(v.id);
     const day = dayKey(new Date());
     const list = this.#list(day);
-    // Bikes checked out at Prenger’s use park: ids even in solo play.
-    const own = !/^(park|traffic):/.test(v.id) || !!r.homes?.vehicle?.(v.id) || (r.town?.slotFor?.(v.id) ?? -1) >= 0;
+    // Workshop bikes keep their reserved park: numbers even on another player's screen.
+    const registeredBike = typeof v.id === 'string' && v.id.startsWith('park:') && ownedBike(Number(v.id.slice(5)));
+    const own = registeredBike || !/^(park|traffic):/.test(v.id) || !!r.homes?.vehicle?.(v.id) || (r.town?.slotFor?.(v.id) ?? -1) >= 0;
     const offer = chopOffer(v, { day, sold: list.sold, hot: t.hot.isHot(v.id, r.time), glassBroken: !!(st?.glass.left || st?.glass.right), own });
     const say = (text) => { r.hud?.showNotice?.(`${shop.name}: ${text}`, 3.2); this.refusedAt.set(v, shop.id); };
     if (!offer.ok) {
-      say({ police: 'not a squad car. Get it out of here.', own: 'that one\'s yours. We only buy hot ones.', wrecked: 'that\'s scrap. Not worth the tow.', notCar: 'we don\'t take those.' }[offer.reason] ?? 'no deal.');
+      say({ police: 'not a squad car. Get it out of here.', own: registeredBike ? 'registered bike. No deal.' : 'that one\'s yours. We only buy hot ones.', wrecked: 'that\'s scrap. Not worth the tow.', notCar: 'we don\'t take those.' }[offer.reason] ?? 'no deal.');
       return;
     }
     if ((r.chase?.stars ?? 0) > 0 || r.heatState?.level > 0) { say('lose the cops first. Not with them on your tail.'); return; }

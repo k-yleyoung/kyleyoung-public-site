@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bikeId } from '../../public/golf/js/bike-places.js';
+import { CarTheft } from '../../public/golf/js/car-theft-play.js';
 import { Garages } from '../../public/golf/js/car-theft-garage.js';
 import { SHOPS, TRADE } from '../../public/golf/js/car-theft-shops.js';
 import { HomeLife } from '../../public/golf/js/home-life.js';
@@ -276,5 +277,61 @@ test('a refused bike leaving the apron while unoccupied can be presented again',
     shops.step(TRADE.settle, {});
     shops.step(TRADE.settle, {});
     assert.equal(refusals().length, onFoot ? 3 : 2);
+  }
+});
+
+test('checking out a workshop bike stays legal with a witness and after a room seat change', () => {
+  const { r, town } = game(fullWorkshop);
+  const reports = [];
+  r.stolen = new Set();
+  r.systems.peds = { peds: [{ x: 0, z: 0 }] };
+  r.systems.police = { units: [] };
+  r.reportHeat = kind => reports.push(kind);
+  r.on('enter', e => r.reportTheft(e));
+  const theft = Object.assign(Object.create(CarTheft.prototype), { roam: r, cars: new Map() });
+  town.retrieve(0);
+  const bike = town.issued.get(0);
+  assert.equal(r.myVehicle(), bike);
+  assert.equal(r.stolen.has(bike.id), false);
+  assert.equal(theft.exempt(bike.id), true);
+  const first = bike.id;
+  r.net = { me: 'p2', syncPosition() {} };
+  town.changeSeat('p2');
+  assert.notEqual(first, bike.id);
+  assert.equal(theft.exempt(bike.id), true);
+  r.reportTheft({ vehicleId: bike.id });
+  assert.deepEqual(reports, []);
+  const street = bikeId(0, 'cruiser');
+  assert.equal(theft.exempt(street), false);
+  r.reportTheft({ vehicleId: street });
+  assert.equal(r.stolen.has(street), true);
+  assert.deepEqual(reports, ['theft']);
+});
+
+test('a borrowed workshop bike cannot be sold even after another vehicle was refused', t => {
+  const { r, shops, bike, data, before } = visitChopShop(t);
+  shops.step(TRADE.settle, {});
+  assert.equal(shops.state().refused, 'chop');
+  assert.ok(r.exitVehicle());
+  shops.idle();
+  const peer = game(fullWorkshop);
+  peer.r.net = { me: 'p2', syncPosition() {} };
+  peer.town.retrieve(0);
+  const id = peer.town.issued.get(0).id;
+  assert.notEqual(id, bike.id);
+  const borrowed = r.addVehicle(newVehicle(bike.kind, SHOPS.chop.at, 0, { id }));
+  assert.ok(r.enterVehicle(borrowed));
+  for (const visit of [1, 2]) {
+    if (visit === 2) {
+      borrowed.x += 25;
+      shops.step(TRADE.settle, {});
+      assert.equal(shops.state().refused, null);
+      borrowed.x = SHOPS.chop.at[0];
+    }
+    shops.step(TRADE.settle, {});
+    assert.equal(shops.state().busy, null);
+    assert.equal(shops.state().refused, 'chop');
+    assert.equal(r.vehicles.get(id), borrowed);
+    assert.deepEqual(data, before);
   }
 });
