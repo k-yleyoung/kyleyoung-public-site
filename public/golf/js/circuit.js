@@ -123,7 +123,7 @@ export class CircuitTrial {
 
   /** Thrown off motorcycle `id` (bike-ride.js throwRider): the clock runs on, and the course goes on from the saddle. */
   thrown(id) {
-    if (this.phase !== 'running' || this.previous?.id !== id) return false;
+    if (this.phase !== 'running' || this.off || this.previous?.id !== id) return false;
     this.off = { id, left: BACK_ON };
     this.trace = null; // no ghost of this run
     return true;
@@ -134,7 +134,9 @@ export class CircuitTrial {
     if (this.off) {
       this.off.left -= dt;
       this.elapsed += dt;
-      if (car?.id === this.off.id) { this.off = null; this.sample(car); }
+      // Allow a remount exactly at the deadline despite accumulated frame rounding.
+      if (Math.abs(this.off.left) < 1e-9) this.off.left = 0;
+      if (car?.id === this.off.id && this.off.left >= 0) { this.off = null; this.sample(car); }
       else if (car || this.off.left <= 0) { this.cancel(); return 'vehicle'; }
       return null;
     }

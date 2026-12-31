@@ -119,3 +119,48 @@ test('a zero-duration step cannot award a free finish or change the last timed s
   assert.equal(run.step(0.08, car(3)), 'record');
   assert.equal(run.lastMs, 80);
 });
+
+const bike = x => ({ ...car(x), id: 'test-bike', kind: 'dirtbike' });
+
+function fallBeforeGate(run) {
+  const rider = bike(1);
+  assert.equal(run.start(bike(-1)), true);
+  assert.equal(run.step(0.08, rider), 'go');
+  assert.equal(run.thrown(rider.id), true);
+  for (let i = 0; i < 299; i++) assert.equal(run.step(0.1, null), null);
+  return rider.id;
+}
+
+test('remounting at 30 seconds still requires recrossing gates the empty bike slid past', () => {
+  const run = new CircuitTrial(route(0, 2, 3), () => null);
+  fallBeforeGate(run);
+  assert.equal(run.step(0.1, bike(3.5)), null);
+  assert.equal(run.status().next, 1);
+  assert.equal(run.step(0.1, bike(1)), null);
+  assert.equal(run.step(0.1, bike(3.5)), 'record');
+  assert.equal(run.lastMs, 30_220);
+  assert.equal(run.replay, null, 'a fall cannot produce a ghost');
+});
+
+test('remounting after the deadline cancels the attempt and leaves the next run clean', () => {
+  const run = new CircuitTrial(route(0, 2, 3), () => null);
+  fallBeforeGate(run);
+  assert.equal(run.step(0.05, null), null);
+  assert.equal(run.step(0.1, bike(1)), 'vehicle', 'the same bike returned at 30.05 s');
+  assert.equal(run.step(0.1, bike(3.5)), null);
+  assert.equal(run.status().phase, 'idle');
+  assert.equal(run.bestMs, null);
+
+  assert.equal(run.start(bike(3.5)), true);
+  assert.equal(run.step(0.1, bike(-1)), null);
+  assert.equal(run.step(0.08, bike(1)), 'go');
+  assert.equal(run.step(0.1, bike(3.5)), 'record');
+  assert.deepEqual(run.replay.splits, [0, 80, 120]);
+});
+
+test('a duplicate fall while already on foot cannot restart the recovery clock', () => {
+  const run = new CircuitTrial(route(0, 2, 3), () => null);
+  const id = fallBeforeGate(run);
+  assert.equal(run.thrown(id), false);
+  assert.equal(run.step(0.1, null), 'vehicle');
+});
