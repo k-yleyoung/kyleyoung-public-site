@@ -110,9 +110,8 @@ export function leanSteer(v, s, steerIn, limit, mu, h) {
 function alone(v, s, h) {
   const B = BIKES[v.kind];
   if (v.lean === undefined && !v.speed) { v.lean = B.standLean; v.stand = 1; v.leanRate = 0; }
-  if (v.fallen) return;
   const still = Math.abs(v.speed) < 0.6 && Math.abs(v.lat || 0) < 0.6;
-  if (still && Math.abs(v.lean) < 0.5) { // let down onto its stand
+  if (!v.fallen && still && Math.abs(v.lean) < 0.5) { // let down onto its stand
     v.stand = Math.min(1, num(v.stand) + h * 4);
     const d = B.standLean - v.lean;
     v.leanRate = clamp(d * 6, -0.8, 0.8);
@@ -164,21 +163,22 @@ export function pedal(v, s, push, h) {
  */
 export function balance(v, s, input, at, h) {
   const rider = ridden(v, input) && !v.spill, u = Math.abs(v.speed), weight = clamp(num(input.lean), -1, 1);
-  if (v.fallen) {
-    if (!rider) return 0;
-    // Someone has hold of it: heaved back up onto its wheels.
-    v.lean -= Math.sign(v.lean) * h * 1.9;
-    if (Math.abs(v.lean) < 0.1) { v.fallen = 0; v.leanRate = 0; }
-    return 0;
-  }
   if (!rider) {
+    if (v.fallen && !v.unsettled) return 0;
     alone(v, s, h);
     raise(v, s, 0, h);
     const hit = layDown(v, s);
-    v.unsettled = !v.fallen && !(num(v.stand) === 1 && v.lean === BIKES[v.kind].standLean);
+    v.unsettled = v.fallen ? Math.abs(v.lean) < s.restLean : !(num(v.stand) === 1 && v.lean === BIKES[v.kind].standLean);
     return hit;
   }
   v.unsettled = true;
+  if (v.fallen) {
+    // Keep it active during pickup so letting go midway drops it back onto the same side.
+    v.leanRate = 0;
+    v.lean -= Math.sign(v.lean) * h * 1.9;
+    if (Math.abs(v.lean) < 0.1) v.fallen = 0;
+    return 0;
+  }
   if (v.lean === undefined) v.lean = 0;
   v.stand = Math.max(0, num(v.stand) - h * 3);
   const flying = v.air > 0;
