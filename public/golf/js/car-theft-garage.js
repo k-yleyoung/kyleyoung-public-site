@@ -31,7 +31,7 @@ export class Garages {
     this.roam = theft.roam;
     this.out = { ...NEUTRAL };
     this.still = 0;
-    this.refused = null; // a shop that said no: not again until the car leaves its apron
+    this.refusedAt = new WeakMap(); // vehicle -> shop id until that vehicle leaves the apron
     this.busy = null;
     this.hinted = false;
     this.sprays = new Map(); // car id -> resprays so far (the next plate)
@@ -58,10 +58,12 @@ export class Garages {
     if (!v || v.kind === 'heli' || VEHICLES[v.kind]?.cart) return intent;
     let shop = null;
     for (const s of Object.values(SHOPS)) if (Math.abs(v.x - s.at[0]) < 12 && Math.abs(v.z - s.at[1]) < 12) shop = s;
-    if (!shop) { this.refused = null; this.still = 0; return intent; }
-    const inside = Math.hypot(v.x - shop.at[0], v.z - shop.at[1]) <= shop.radius;
-    if (!inside) { if (this.refused === shop.id) this.refused = null; this.still = 0; return intent; }
-    if (this.refused === shop.id || !onApron(shop, v)) { this.still = 0; return intent; }
+    if (!shop || Math.hypot(v.x - shop.at[0], v.z - shop.at[1]) > shop.radius) {
+      this.refusedAt.delete(v);
+      this.still = 0;
+      return intent;
+    }
+    if (this.refusedAt.get(v) === shop.id || !onApron(shop, v)) { this.still = 0; return intent; }
     this.still += dt;
     if (this.still < TRADE.settle) return intent;
     this.still = 0;
@@ -80,7 +82,7 @@ export class Garages {
     // Bikes checked out at Prenger’s use park: ids even in solo play.
     const own = !/^(park|traffic):/.test(v.id) || !!r.homes?.vehicle?.(v.id) || (r.town?.slotFor?.(v.id) ?? -1) >= 0;
     const offer = chopOffer(v, { day, sold: list.sold, hot: t.hot.isHot(v.id, r.time), glassBroken: !!(st?.glass.left || st?.glass.right), own });
-    const say = (text) => { r.hud?.showNotice?.(`${shop.name}: ${text}`, 3.2); this.refused = shop.id; };
+    const say = (text) => { r.hud?.showNotice?.(`${shop.name}: ${text}`, 3.2); this.refusedAt.set(v, shop.id); };
     if (!offer.ok) {
       say({ police: 'not a squad car. Get it out of here.', own: 'that one\'s yours. We only buy hot ones.', wrecked: 'that\'s scrap. Not worth the tow.', notCar: 'we don\'t take those.' }[offer.reason] ?? 'no deal.');
       return;
@@ -106,7 +108,7 @@ export class Garages {
 
   #spray(shop, v) {
     const r = this.roam, t = this.theft;
-    const say = (text) => { r.hud?.showNotice?.(`${shop.name}: ${text}`, 3.2); this.refused = shop.id; };
+    const say = (text) => { r.hud?.showNotice?.(`${shop.name}: ${text}`, 3.2); this.refusedAt.set(v, shop.id); };
     if (v.kind === 'police') { say('we don\'t paint squad cars.'); return; }
     const cash = r.wallet?.cash ?? 0;
     const price = bodyShopPrice(r.wallet?.town, TRADE.resprayCost);
@@ -239,6 +241,6 @@ export class Garages {
   state() {
     const b = this.busy;
     const v = this.roam.myVehicle?.();
-    return { busy: b ? { kind: b.kind, t: +b.t.toFixed(2), shop: b.shop.id } : null, refused: this.refused, still: +this.still.toFixed(2), condition: v ? +condition(v).toFixed(2) : null };
+    return { busy: b ? { kind: b.kind, t: +b.t.toFixed(2), shop: b.shop.id } : null, refused: this.refusedAt.get(v) ?? null, still: +this.still.toFixed(2), condition: v ? +condition(v).toFixed(2) : null };
   }
 }

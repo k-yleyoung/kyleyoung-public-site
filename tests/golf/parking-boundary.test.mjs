@@ -7,6 +7,8 @@ import { HomeLife } from '../../public/golf/js/home-life.js';
 import { GARAGE_SPECS } from '../../public/golf/js/home-sites.js';
 import { HomeStore } from '../../public/golf/js/home-store.js';
 import { OwnedVehicles } from '../../public/golf/js/owned-vehicles.js';
+import { Roam } from '../../public/golf/js/roam.js';
+import { newPlayer } from '../../public/golf/js/roam-core.js';
 import { LocalWallet, WALLET_KEY } from '../../public/golf/js/roam-economy.js';
 import { TownLife } from '../../public/golf/js/town-life.js';
 import { newVehicle } from '../../public/golf/js/vehicle.js';
@@ -28,15 +30,16 @@ function game(bays) {
   };
   const wallet = new LocalWallet(storage);
   const notices = [];
-  const r = {
-    wallet, vehicles: new Map(), world: makeWorld({ height: () => 0 }), avatar: {}, player: { mode: 'foot' },
-    env: { blocked: () => false }, systems: { traffic: { cars: [] } },
+  const r = Object.assign(Object.create(Roam.prototype), {
+    wallet, vehicles: new Map(), world: makeWorld({ height: () => 0 }), avatar: {}, player: newPlayer(),
+    env: { blocked: () => false, floorAt: () => 0, waterAt: () => null, inBounds: () => true },
+    systems: { traffic: { cars: [] } }, handlers: new Map(), time: 0, game: {}, cam: {}, driveView: 0,
+    driveLean: {}, chassis: { reset() {} }, drivePlay: { reset() {} }, driftChain: { cancel() {} }, indicators: { clear() {} },
     hud: { toast() {}, showNotice: message => notices.push(message) },
     addVehicle(v) { this.vehicles.set(v.id, v); return v; },
-    leaveInterior: () => true, syncFromAvatar() {},
-    enterVehicle({ id }) { this.town.lastDriven = id; return true; },
-    myVehicle() { return this.vehicles.get(this.town.lastDriven); },
-  };
+    leaveInterior: () => true,
+  });
+  r.on('enter', ({ vehicleId }) => { r.town.lastDriven = vehicleId; });
   const town = r.town = Object.assign(Object.create(TownLife.prototype), {
     r, wallet, issued: new Map(), stock: new Map(), doors: { garage: { x: 0, z: 0, heading: 0 } },
     atGarage: () => true, close() {}, openGarage: (_, message) => notices.push(message),
@@ -48,35 +51,117 @@ function game(bays) {
   return { data, storage, wallet, town, homes, r, notices };
 }
 
-test('the chop shop refuses a checked-out bike with a park id but still takes a street bike', t => {
-  const { data, storage, wallet, town, homes, r, notices } = game(fullWorkshop);
+function visitChopShop(t) {
+  const visit = game(fullWorkshop);
+  const { storage, wallet, town, homes, r } = visit;
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
   t.after(() => previous ? Object.defineProperty(globalThis, 'localStorage', previous) : delete globalThis.localStorage);
 
   assert.equal(homes.cars.syncBays(wallet.town.bays), true);
-  const before = new Map(data);
+  const before = new Map(visit.data);
   town.retrieve(0);
   const bike = town.issued.get(0);
   assert.match(bike.id, /^park:/);
-  assert.equal(homes.vehicle(bike.trimId).status, 'shop');
+  assert.equal(homes.vehicle(bike.trimId).worldId, bike.id);
   const shops = new Garages({ roam: r, cars: new Map(), hot: { isHot: () => false }, view: { cue() {} } });
   [bike.x, bike.z] = SHOPS.chop.at;
+  const refusals = () => visit.notices.filter(message => message.startsWith(SHOPS.chop.name));
+  return { ...visit, shops, bike, refusals, before };
+}
+
+test('the chop shop refuses a checked-out bike with a park id but still takes a street bike', t => {
+  const { data, before, r, shops, bike, refusals } = visitChopShop(t);
   shops.step(TRADE.settle, {});
   assert.equal(shops.state().busy, null);
   assert.equal(shops.state().refused, 'chop');
   shops.step(TRADE.settle, {});
-  assert.equal(notices.length, 1);
+  assert.equal(refusals().length, 1);
   assert.equal(r.vehicles.get(bike.id), bike);
   assert.deepEqual(data, before);
 
   bike.x += 20;
   shops.step(TRADE.settle, {});
+  assert.ok(r.exitVehicle());
+  shops.idle();
   const street = r.addVehicle(newVehicle(bike.kind, SHOPS.chop.at, 0, { id: bikeId(0, bike.kind) }));
-  r.enterVehicle(street);
+  assert.ok(r.enterVehicle(street));
   shops.step(TRADE.settle, {});
   assert.equal(shops.state().busy?.kind, 'chop');
+  assert.ok(r.exitVehicle());
   shops.idle();
+  assert.deepEqual(data, before);
+});
+
+test('a refusal stays with the parked bike across a switch and re-entry until it leaves the apron', t => {
+  const { data, before, town, r, shops, bike, refusals } = visitChopShop(t);
+  const street = r.addVehicle(newVehicle(bike.kind, [bike.x + 2, bike.z], 0, { id: bikeId(0, bike.kind) }));
+  shops.step(TRADE.settle, {});
+  assert.equal(shops.state().refused, 'chop');
+  assert.ok(r.exitVehicle());
+  shops.idle();
+
+  assert.ok(r.enterVehicle(street));
+  shops.step(TRADE.settle, {});
+  assert.equal(shops.state().busy?.kind, 'chop');
+  assert.equal(shops.state().refused, null);
+  assert.ok(r.exitVehicle());
+  shops.idle();
+  assert.equal(shops.state().busy, null);
+
+  assert.ok(r.enterVehicle(bike));
+  shops.step(TRADE.settle, {});
+  assert.equal(shops.state().busy, null);
+  assert.equal(shops.state().refused, 'chop');
+  assert.equal(refusals().length, 1, 'the original bike never left the apron');
+
+  bike.z += SHOPS.chop.radius + 1;
+  shops.step(TRADE.settle, {});
+  assert.equal(shops.state().refused, null);
+  bike.z = SHOPS.chop.at[1];
+  shops.step(TRADE.settle, {});
+  assert.equal(refusals().length, 2);
+  assert.equal(town.issued.get(0), bike);
+  assert.equal(r.vehicles.get(bike.id), bike);
+  assert.equal(r.vehicles.get(street.id), street);
+  assert.deepEqual(data, before);
+});
+
+test('a body shop refusal and an interrupted respray stay separate for two checked-out vehicles', () => {
+  const { data, town, r, wallet } = game(fullWorkshop);
+  const before = new Map(data);
+  const shops = new Garages({ roam: r, describe: v => ({ id: v.id }), view: { cue() {}, mist() {} }, audio: { spray() {} } });
+  const [x, z] = SHOPS.spray.at;
+  town.retrieve(1);
+  const car = r.myVehicle();
+  Object.assign(car, { x: x + 2, z });
+  assert.ok(r.exitVehicle());
+  shops.idle();
+
+  town.retrieve(0);
+  const bike = r.myVehicle();
+  Object.assign(bike, { x, z });
+  r.seenByPolice = true;
+  shops.step(TRADE.settle, {});
+  assert.equal(shops.state().refused, 'spray');
+  assert.ok(r.exitVehicle());
+  shops.idle();
+
+  r.seenByPolice = false;
+  assert.ok(r.enterVehicle(car));
+  shops.step(TRADE.settle, {});
+  assert.equal(shops.state().busy?.kind, 'spray');
+  shops.step(TRADE.spraySeconds / 2, {});
+  assert.notEqual(car.colour, fullWorkshop[1].colour);
+  assert.ok(r.exitVehicle());
+  shops.idle();
+  assert.equal(shops.state().busy, null);
+  assert.equal(car.colour, fullWorkshop[1].colour);
+  assert.equal(bike.colour, fullWorkshop[0].colour);
+  assert.equal(town.issued.get(0), bike);
+  assert.equal(town.issued.get(1), car);
+  assert.equal(r.vehicles.size, 2);
+  assert.equal(wallet.cash, 185);
   assert.deepEqual(data, before);
 });
 
@@ -86,6 +171,7 @@ test('two checkouts from a full workshop survive blocked retrieval, wrong bay, f
   const bays = structuredClone(wallet.town.bays);
   town.retrieve(0);
   const bike = town.issued.get(0);
+  assert.ok(r.exitVehicle());
   r.env.blocked = () => true;
   town.retrieve(1);
   assert.match(notices.at(-1), /forecourt is full/);
@@ -93,11 +179,13 @@ test('two checkouts from a full workshop survive blocked retrieval, wrong bay, f
   r.env.blocked = () => false;
   town.retrieve(1);
   const car = town.issued.get(1);
+  assert.ok(r.exitVehicle());
   town.retrieve(0);
   assert.equal(town.issued.get(0), bike);
   assert.equal(r.vehicles.size, 2);
   assert.deepEqual([bike.trimId, car.trimId], [bays[0].id, bays[1].id]);
 
+  assert.ok(r.exitVehicle());
   await town.keep(1, bike);
   bike.health /= 2;
   storage.blocked = WALLET_KEY;
@@ -114,6 +202,7 @@ test('two checkouts from a full workshop survive blocked retrieval, wrong bay, f
   assert.equal(r.vehicles.get(car.id), car);
   town.retrieve(1);
   assert.equal(town.issued.get(1), car);
+  assert.ok(r.exitVehicle());
   await town.keep(1, car);
   assert.equal(town.issued.size, 0);
   assert.equal(r.vehicles.size, 0);
