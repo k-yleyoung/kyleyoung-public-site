@@ -13,7 +13,16 @@ import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { VEG_SEASON_GLSL } from './veg-uniforms.js';
 
+// A collapsed axis or cancelling directions must not feed normalize(0) into the light.
+const TREE_UNIT = /* glsl */ `
+vec3 treeUnit(vec3 v, vec3 fallback) {
+  float squared = dot(v, v);
+  return squared > 0. ? v * inversesqrt(squared) : fallback;
+}
+`;
+
 const COMMON_VERTEX = /* glsl */ `
+${TREE_UNIT}
 attribute vec4 aTreeSeason, aBark, aTree;
 uniform vec4 uLodBand;
 varying vec3 vWorld, vBark, vAutumn;
@@ -89,7 +98,8 @@ void main() {
     }
   }
   mat3 axes = mat3(instanceMatrix);
-  vN = normalize(mat3(modelMatrix) * axes * (normal / vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]))));
+  vec3 scale2 = vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]));
+  vN = treeUnit(mat3(modelMatrix) * axes * (normal / max(scale2, vec3(1.e-12))), vec3(0., 1., 0.));
   vCol = instanceColor;
   vShade = aShade;
   vKind = aFoliage;
@@ -105,6 +115,7 @@ void main() {
 }`;
 
 const SHARED_FRAGMENT = /* glsl */ `
+${TREE_UNIT}
 uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor, uLowSun;
 uniform float uFogDensity, uSnow, uTwilight, uCloud, uNight, uVegTime;
 uniform vec4 uVegWind;
@@ -123,7 +134,7 @@ float pixelNoise(vec2 pixel) {
 float flagBit(float flags, float bit) { return mod(floor(flags / bit), 2.); }
 vec3 sunDirection() {
   float amber = uTwilight * (1. - .88 * uCloud);
-  return normalize(mix(uSunDir, uLowSun, .87 * amber));
+  return treeUnit(mix(uSunDir, uLowSun, .87 * amber), uLowSun);
 }
 // Seasonal colour of one leaf. id 0..1 is fixed per leaf in the atlas.
 vec3 seasonalLeaf(vec3 summer, vec3 autumn, vec4 season, float id, float flags) {
@@ -202,17 +213,19 @@ vec3 finishColour(vec3 col, vec3 pigment, vec3 normal, float dist, bool leafCard
 }
 `;
 
-// Sun on a lit leaf, fitted to the lit crowns of 39 street photos. Their green runs from .18 to .49 in scene light, and blue is
-// .36 of it, as in the pigment, plus a constant .046: the sky on a waxy leaf, which does not grow with the sun (a sheen that
-// did turned the brightest crowns silver). The shoulder keeps the leaves that face the sun from going white.
+// Round two starting values (311671b3), for comparison only. Both crown representations
+// share the sun response, filtered skylight and sunlight transmitted through other leaves.
 const LEAF_LIGHT = /* glsl */ `
-const float LEAF_SUN = 4.6, LEAF_SHOULDER = 1., BLOOM_SUN = 3.6;
-const vec3 LEAF_SKYLIT = vec3(.03, .009, .09);`;
+const float LEAF_SUN = 6.4, LEAF_SHOULDER = 2.2, BLOOM_SUN = 3.6;
+const vec3 LEAF_SKYLIT = vec3(.03, .012, .055);
+const vec3 LEAF_GLOW = vec3(.55, .66, .14), LEAF_FILTER = vec3(.92, 1.06, .55);`;
 
 const TREE_FRAGMENT = /* glsl */ `
 uniform sampler2D tLeafAtlas;
 // Skylight on a leaf deep inside the crown and what an open one gains.
-const vec2 LEAF_SKY = vec2(.2, 1.24);
+const vec2 LEAF_SKY = vec2(.28, 1.16);
+// Some leaves stay in shade even on an open spray, including at middle distance.
+const float LEAF_REACH = .92, LEAF_SOFT = .4, LEAF_VARY = .5;
 ${LEAF_LIGHT}
 varying vec3 vCol, vN, vLocal, vWorld, vBark, vAutumn;
 varying vec4 vSeason;
@@ -232,10 +245,11 @@ void main() {
     if (near > (trunk ? (dist - .71) / 1.04 : (dist - 1.1) / 1.2)) discard;
   }
 
-  vec3 normal = normalize(vN);
+  vec3 normal = treeUnit(vN, vec3(0., 1., 0.));
   vec3 L = sunDirection();
   vec3 V = normalize(cameraPosition - vWorld);
   bool leafCard = vKind > .5;
+  bool leafPigment = false;
   vec3 pigment;
   float translucent = 0.;
   float ao = vShade;
@@ -247,8 +261,8 @@ void main() {
   vec3 massNormal = normal;
   // 1 within a few metres, where single leaves show, 0 where a spray is a few pixels.
   float close = 1. - smoothstep(8., 42., dist);
-  vec3 faceN = leafCard ? normalize(cross(dFdx(vWorld), dFdy(vWorld))) : normal;
-  if (hull) normal = normalize(mix(normalize(vLocal * vec3(1., 1.25, 1.)), normal, .3));
+  vec3 faceN = leafCard ? treeUnit(cross(dFdx(vWorld), dFdy(vWorld)), normal) : normal;
+  if (hull) normal = normalize(mix(treeUnit(vLocal * vec3(1., 1.25, 1.), normal), normal, .3));
   if (leafCard) {
     vec2 leafUv = vLeafUv;
     vec4 leaf;
@@ -293,7 +307,7 @@ void main() {
     bool bloom = flowering && !green && id < vSeason.z * .92;
     if (!twig && !green && !brown && !bloom) discard;
     // B holds each leaf's light and relief, about .65 on average.
-    float relief = hull ? .9 : clamp(.12 + 1.45 * leaf.b, .3, 1.75);
+    float relief = hull ? .9 : clamp(-.1 + 1.78 * leaf.b, .22, 1.9);
     if (twig) {
       // Bare twigs read as a fine grey-brown haze, not black specks.
       pigment = vBark * mix(1.05, .6, alive);
@@ -311,7 +325,9 @@ void main() {
       pigment = seasonalLeaf(vCol, vAutumn, vSeason, id, vFlags) * relief;
       translucent = flagBit(vFlags, 1.) > .5 ? .25 : 1.;
     }
-    if (!twig && !bloom) waxy = (hull ? .5 : 1.) * (1. - vBurn);
+    // A spray can still show wood or flowers when its leaves are gone.
+    leafPigment = !twig && !bloom && (green || brown);
+    if (leafPigment) waxy = (hull ? .5 : 1.) * (1. - vBurn);
     // Sun flecks move through the crown with the wind.
     float shimmer = .94 + .12 * sin(uVegTime * (5. + 3. * vSeed) + vSeed * 31. + id * 17.) * min(1., uVegWind.z * .3);
     pigment *= shimmer;
@@ -332,7 +348,7 @@ void main() {
       // it is the roundness of the crown.
       // (Smooth in id: where two leaves blend in a pixel a scrambled id would sparkle.)
       vec3 tip = .5 * sin(id * vec3(7.1, 9.7, 8.3) + vSeed * vec3(31., 47., 23.));
-      leafN = normalize(faceN * .75 + tip * 1.5);
+      leafN = treeUnit(faceN * .75 + tip * 1.5, faceN);
     }
     if (uSnow > 0.) pigment = mix(pigment, vec3(.66, .71, .76), uSnow * smoothstep(.2, .9, normal.y) * .55);
   } else {
@@ -346,7 +362,7 @@ void main() {
   float wrap = clamp(ndl * .55 + .45, 0., 1.);
   float shade = mix(.5, 1., canopyLight(vWorld));
   // The crown shades its own far side: darken where the crown-space position faces away from the sun.
-  float crownSide = leafCard ? smoothstep(-.9, .7, dot(normalize(vLocal), L)) : 1.;
+  float crownSide = leafCard ? smoothstep(-.9, .7, dot(treeUnit(vLocal, normal), L)) : 1.;
   // Sky light from above, warm light bounced off the lawn from below.
   float upness = clamp(normal.y * .5 + .5, 0., 1.);
   vec3 bounce = vec3(.21, .2, .12) * (1. - uNight) * (1. - .5 * uCloud);
@@ -356,16 +372,22 @@ void main() {
   if (leafCard) {
     // The sun reaches some leaves and not their neighbours: as many as see the sky (ao). A
     // leaf lit on the side we see reflects; one lit from behind glows yellow-green.
-    float reached = ao * mix(.55, 1.3, crownSide);
-    float draw = abs(fract(leafId * .9 + vSeed * 5.3) * 2. - 1.), soft = mix(.75, .22, close);
+    float reached = min(LEAF_REACH, ao * mix(.55, 1.3, crownSide));
+    float draw = abs(fract(leafId * .9 + vSeed * 5.3) * 2. - 1.), soft = mix(LEAF_SOFT, .22, close);
     float sunlit = hull ? reached * .5 : smoothstep(draw - soft, draw + soft, reached);
     float toSun = dot(leafN, L);
     vec3 leafLight = max(toSun, 0.) * vec3(1.) + max(-toSun, 0.) * translucent * vec3(1.1, 1.2, .5);
     vec3 crownLight = vec3(wrap * wrap) * 1.05;
-    vec3 sun = mix(crownLight, leafLight * 1.5 + .12, hull ? 0. : .25 + .6 * close) * sunlit * shade;
+    vec3 sun = mix(crownLight, leafLight * 1.5 + .12, hull ? 0. : mix(LEAF_VARY, .85, close)) * sunlit * shade;
     float amount = max(sun.r, sun.g);
-    direct = uSunColor * sun * sunGain / (1. + shoulder * amount);
-    gloss = uAmbient * LEAF_SKYLIT * waxy * min(1., 4. * amount);
+    vec3 glow = vec3(0.);
+    if (leafPigment) {
+      sky *= mix(LEAF_FILTER, vec3(1.), ao);
+      glow = LEAF_GLOW * ao * (1. - .6 * sunlit) * mix(.6, 1., crownSide) * shade;
+    }
+    direct = uSunColor * (sun * sunGain / (1. + shoulder * amount) + glow);
+    float shine = abs(fract(leafId * 1.7 + vSeed * 3.1) * 2. - 1.);
+    gloss = uAmbient * LEAF_SKYLIT * waxy * min(1., 4. * amount) * 3. * shine * shine;
   }
   // Bark under the crown also loses most of its skylight.
   if (trunk) sky *= mix(.55, 1., shade);
@@ -414,8 +436,9 @@ void main() {
     vView = 1. - smoothstep(.62, .95, elevation);
     vNormal = normalize(vec3(across.x, 0., across.y) * (position.x * 2. - 1.) * .55 + vec3(0., .25 + .35 * position.y, 0.) + vec3(toCam.x, 0., toCam.z) / horizontal * .7);
   } else {
-    vec3 ax = normalize(instanceMatrix[0].xyz), az = normalize(instanceMatrix[2].xyz);
-    wp = base + ax * (position.x * 2. - 1.) * rx * 1.08 + az * (position.y * 2. - 1.) * rz * 1.08 + vec3(0., h * aImp.y, 0.);
+    // These axes already include the radii, even for a zero-width crown.
+    wp = base + instanceMatrix[0].xyz * (position.x * 2. - 1.) * 1.08
+      + instanceMatrix[2].xyz * (position.y * 2. - 1.) * 1.08 + vec3(0., h * aImp.y, 0.);
     vUv = vec2((column + position.x) / uImpostor.x, uImpostor.y + position.y * uImpostor.z);
     vView = smoothstep(.4, .75, elevation);
     vNormal = vec3(0., 1., 0.);
@@ -464,11 +487,17 @@ void main() {
   float wrap = .35 + .65 * clamp(dot(normal, L) * .5 + .5, 0., 1.);
   float light = .45 + .9 * t.r;
   vec3 bounce = vec3(.21, .2, .12) * (1. - uNight) * (1. - .5 * uCloud);
-  vec3 sun = uSunColor * wrap * wrap * 1.35 * mix(.5, 1., canopyLight(vWorld));
+  float lit = mix(.5, 1., canopyLight(vWorld));
+  vec3 sun = uSunColor * wrap * wrap * 1.35 * lit;
   // Sunlit leaves as on the near crowns.
   bool leaf = leafPixel && !bloom && (green || brown);
   float amount = wrap * wrap;
-  vec3 col = pigment * light * (uAmbient * .8 + bounce * .35 + sun * (leaf ? LEAF_SUN / BLOOM_SUN / (1. + .7 * LEAF_SHOULDER * amount) : 1.));
+  float openness = smoothstep(.25, .85, t.r);
+  vec3 fill = uAmbient * .8 + bounce * .35;
+  if (leaf) {
+    fill = fill * mix(LEAF_FILTER, vec3(1.), openness) + uSunColor * LEAF_GLOW * openness * openness * lit;
+  }
+  vec3 col = pigment * light * (fill + sun * (leaf ? LEAF_SUN / BLOOM_SUN / (1. + .7 * LEAF_SHOULDER * amount) : 1.));
   if (leaf) col += uAmbient * LEAF_SKYLIT * light * amount * (1. - vBurn);
   if (uSnow > 0. && !leafPixel) col = mix(col, vec3(.72, .76, .82), uSnow * .45);
   col = mix(col, uFogColor, aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity));

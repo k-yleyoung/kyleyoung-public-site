@@ -2,6 +2,7 @@
 // Drawn piece by piece between two stations of the deck, like the deck itself (rail-district.js).
 import { Color } from 'three';
 import { MAT } from './houses.js';
+import { STEEL_BANDS } from './dale-yard.js';
 
 const colour = (hex) => new Color(hex).toArray();
 const PLANK = colour(0xb5afa1), CURB = colour(0xa8a396), POST = colour(0xd6d3c8), RUST = colour(0x7a4836), ZINC = colour(0x979d9d);
@@ -49,9 +50,7 @@ export function drawRail(buf, a, b, { half, rail, fence }, edge, length, height)
     }
   } else if (rail === 'beam') {
     const step = length / Math.max(1, Math.round(length / 1.9));
-    box(s0, s1, half - .3, half - .25, .43, .55, ZINC, MAT.METAL, false);
-    box(s0, s1, half - .27, half - .23, .55, .62, ZINC, MAT.METAL, false);
-    box(s0, s1, half - .3, half - .25, .62, .74, ZINC, MAT.METAL, false);
+    for (const [front, back, low, high] of STEEL_BANDS) box(s0, s1, half - front, half - back, low, high, ZINC, MAT.METAL, false);
     every(step, (s) => { const c = Math.max(.07, Math.min(length - .07, s)); box(c - .06, c + .06, half - .23, half - .09, -.05, .7, ZINC, MAT.METAL); });
   }
   if (fence === edge) {

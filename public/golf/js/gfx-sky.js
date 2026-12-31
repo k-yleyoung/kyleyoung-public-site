@@ -8,6 +8,7 @@ import { ATMOSPHERE_GLSL, duskFade, hazeFor, luminance, probeSky, skyRadiance, s
 import { FAR_VIEW_GLSL, GROUND_AMBIENT, GROUND_SUN, NOISE_GLSL, OVERCAST_FRAME_GAIN, PHOTO_OVERCAST, SKY, sunDirection } from './terrain.js';
 import { postParameters, ungradeColour } from './gfx-post.js';
 import { noiseUniforms } from './noise-map.js';
+import { MOON, hourLight, lowSun } from './hour-light.js';
 
 const RING = 6;
 const NOON = sunDirection();
@@ -19,9 +20,10 @@ function noonProbe() {
  * One channel (`key`) of the haze round the whole horizon; the ring runs from the sun's side half way round, so its ends
  * count half. A geometric mean: the narrow glow under a low sun must not turn the haze orange in every other direction.
  */
-export function ringMean(ring, key) {
+export function ringMean(ring, key, scale = 1, offset = 0) {
+  if (scale === 0) return offset;
   let sum = 0;
-  for (let i = 0; i < ring.length; i++) sum += Math.log(Math.max(ring[i][key], 1e-9)) * (i === 0 || i === ring.length - 1 ? 0.5 : 1);
+  for (let i = 0; i < ring.length; i++) sum += Math.log(Math.max(ring[i][key] * scale + offset, 1e-9)) * (i === 0 || i === ring.length - 1 ? 0.5 : 1);
   return Math.exp(sum / (ring.length - 1));
 }
 const around = (ring) => [0, 1, 2].map(c => ringMean(ring, c));
@@ -79,7 +81,7 @@ function baseUniforms() {
     uGfxLand: { value: new THREE.Color(...GROUND_SUN.map((v, c) => v + GROUND_AMBIENT[c])) },
   };
   // Start calibrated to the clear noon palette (pages that never set the weather).
-  skyLight(u, {}, NOON, SKY);
+  skyLight(u, {}, NOON);
   u.uGfxAmbient.value.set(SKY.zenith.r + SKY.horizon.r, SKY.zenith.g + SKY.horizon.g, SKY.zenith.b + SKY.horizon.b).multiplyScalar(0.5);
   return u;
 }
@@ -93,7 +95,7 @@ let deck = null;
 export function overcastWhite() {
   if (deck) return deck;
   const u = baseUniforms();
-  skyLight(u, OVERCAST, NOON, SKY);
+  skyLight(u, OVERCAST, NOON);
   const a = u.uGfxAmbient.value, light = .2126 * a.x + .7152 * a.y + .0722 * a.z;
   const look = postParameters(OVERCAST);
   const shown = [16, 8, 0].map(s => Math.min(.985, ((PHOTO_OVERCAST >> s) & 255) / 255 * OVERCAST_FRAME_GAIN));
@@ -101,45 +103,68 @@ export function overcastWhite() {
   return deck = target.map(v => v / (light * DECK_MEAN));
 }
 
-const sun = { x: 0, y: 0, z: 0 };
+const sun = { x: 0, y: 0, z: 0 }, fallback = { x: 0, y: 0, z: 0 };
+const near = [0, 0, 0], up = [0, 0, 0], transmission = [0, 0, 0];
 let noonLight = null;
-const cache = { key: '', probe: null };
+const cache = { height: null, haze: null, probe: null };
 const lin = (c) => [c.r, c.g, c.b];
+// The upper sky's tint (hour-light.js) sets in between 3 and 20 degrees up.
+const UPPER = Array.from({ length: SKY_KNOTS }, (_, k) => THREE.MathUtils.smoothstep(k / (SKY_KNOTS - 1), .3, .7));
+let noonWeights = null; // what turns the scattered noon sky into the photographed zenith, horizon and haze
+function weighNoon(n) {
+  const fog = around(n.ring);
+  return { wz: lin(SKY.zenith).map((v, c) => v / n.zenith[c]), wh: lin(SKY.horizon).map((v, c) => v / n.horizon[c]), wf: lin(SKY.fog).map((v, c) => v / fog[c]) };
+}
 
 /**
- * Physically derived clear-sky colours for this weather, matched in brightness to the
- * artist palette (`clear`: {zenith, horizon} THREE.Colors without cloud) so the
- * materials keep their tuned exposure. Writes the gfx uniforms; returns linear colours.
+ * Physically derived clear-sky colours for this weather and hour, on the scale of the photographed
+ * noon sky and as bright at the horizon as the hour wants (hour-light.js), so the materials keep
+ * their tuned exposure. The old fourth argument is a read-only palette. The
+ * weather loop supplies its own output buffers in the fifth argument.
  */
-export function skyLight(u, weather, low, clear) {
-  const night = weather.night ?? 0, twilight = weather.twilight ?? 0;
+export function skyLight(u, weather, low, _palette, out) {
+  const hour = hourLight(weather?.night, weather?.twilight);
+  const { night, twilight } = hour;
   const haze = hazeFor(weather);
+  if (!Number.isFinite(low?.x) || !Number.isFinite(low?.y) || !Number.isFinite(low?.z)) low = lowSun(fallback, night, weather?.morning);
   skySun(sun, NOON, low, night, twilight);
-  const key = `${sun.x.toFixed(3)},${sun.y.toFixed(3)},${sun.z.toFixed(3)},${haze.toFixed(2)}`;
-  if (cache.key !== key) { cache.key = key; cache.probe = probeSky(sun, haze, RING); }
-  const p = cache.probe, n = noonProbe();
-  const wz = lin(SKY.zenith).map((v, c) => v / n.zenith[c]);
-  const wh = lin(SKY.horizon).map((v, c) => v / n.horizon[c]);
-  const fogNoon = around(n.ring);
-  const wf = lin(SKY.fog).map((v, c) => v / fogNoon[c]);
-  const horizon = p.horizon.map((v, c) => v * wh[c]);
-  const exposure = luminance(lin(clear.horizon)) / Math.max(luminance(horizon), 1e-9);
-  const zenith = p.zenith.map((v, c) => v * wz[c] * exposure);
-  for (let c = 0; c < 3; c++) horizon[c] *= exposure;
-  // Clear haze ends in the dome's own colour at the horizon, at every hour.
-  const fog = around(p.ring).map((v, c) => v * wf[c] * exposure);
+  // Samples are relative to solar azimuth. Cache elevation and haze numerically
+  // and keep the calibrated noon probe separate from the mutable weather probe.
+  const n = noonProbe(), { wz, wh, wf } = noonWeights ??= weighNoon(n);
+  let p = n;
+  if (night || twilight || haze !== hazeFor()) {
+    const heightKey = Math.round(sun.y * 1000), hazeKey = Math.round(haze * 100);
+    if (cache.height !== heightKey || cache.haze !== hazeKey) {
+      cache.probe = probeSky(sun, haze, RING, cache.probe);
+      cache.height = heightKey; cache.haze = hazeKey;
+    }
+    p = cache.probe;
+  }
+  const exposure = hour.clear ? hour.dome * luminance(n.ambient) / Math.max(luminance(p.ambient), 1e-9) : 0;
+  up[0] = hour.upR * exposure; up[1] = hour.upG * exposure; up[2] = exposure;
+  near[0] = hour.lowR * exposure; near[1] = hour.lowG * exposure; near[2] = exposure;
+  out ??= { zenith: [0, 0, 0], horizon: [0, 0, 0], fog: [0, 0, 0], dusk: 0 };
+  for (let c = 0; c < 3; c++) {
+    out.zenith[c] = p.zenith[c] * wz[c] * up[c];
+    out.horizon[c] = p.horizon[c] * wh[c] * near[c];
+    out.fog[c] = ringMean(p.ring, c) * wf[c] * near[c];
+  }
   const dusk = duskFade(sun.y);
   if (u) {
     u.uGfxSun.value.set(sun.x, sun.y, sun.z);
     const white = skyWhite();
-    for (let k = 0; k < SKY_KNOTS; k++) u.uGfxWhite.value[k].set(...white[k]).multiplyScalar(exposure);
+    for (let k = 0; k < SKY_KNOTS; k++) {
+      const w = white[k], t = UPPER[k];
+      u.uGfxWhite.value[k].set(w[0] * (near[0] + (up[0] - near[0]) * t), w[1] * (near[1] + (up[1] - near[1]) * t), w[2] * exposure);
+    }
     u.uGfxHaze.value = haze;
     u.uGfxDusk.value = dusk;
-    const t = sunTransmittance(sun.y, 1.6, haze), t0 = noonLight ??= sunTransmittance(NOON.y, 1.6, hazeFor({}));
+    const t = sunTransmittance(sun.y, 1.6, haze, transmission), t0 = noonLight ??= sunTransmittance(NOON.y, 1.6, hazeFor());
     u.uGfxSunLight.value.set(t[0] / t0[0], t[1] / t0[1], t[2] / t0[2]).multiplyScalar(1 - dusk);
-    for (let i = 0; i < RING; i++) u.uGfxFogRing.value[i].set(...p.ring[i].map((v, c) => v * wf[c] * exposure));
+    for (let i = 0; i < RING; i++) u.uGfxFogRing.value[i].set(p.ring[i][0] * wf[0] * near[0], p.ring[i][1] * wf[1] * near[1], p.ring[i][2] * wf[2] * exposure);
   }
-  return { zenith, horizon, fog, dusk };
+  out.dusk = dusk;
+  return out;
 }
 
 /** After the cloud and night blends: the probe the materials read, and the cloud ambient. */
@@ -482,7 +507,12 @@ export function installSky(scene, weatherUniforms, tier = 'high') {
   for (const [k, v] of Object.entries(skyUniforms())) u[k] ??= v;
   Object.assign(u, noiseUniforms());
   u.tGfxScatter = scatterMap;
-  for (const k of ['uRain', 'uSnow', 'uFogDensity']) u[k] ??= weatherUniforms?.[k] ?? { value: 0 };
+  for (const k of ['uTime', 'uCloud', 'uNight', 'uRain', 'uSnow', 'uFogDensity']) u[k] ??= weatherUniforms?.[k] ?? { value: 0 };
+  u.uZenith ??= weatherUniforms?.uZenith ?? { value: SKY.zenith.clone() };
+  u.uHorizon ??= weatherUniforms?.uHorizon ?? { value: SKY.horizon.clone() };
+  u.uFogColor ??= weatherUniforms?.uFogColor ?? { value: SKY.fog.clone() };
+  u.uMoonDir ??= { value: new THREE.Vector3().copy(MOON) };
+  u.uDrift ??= { value: new THREE.Vector2() };
   material.defines = {
     ...material.defines, ATMO_STEPS: STEPS[tier] ?? STEPS.high, ATMO_SUN: '0.0075',
     GFX_CLOUD_STEPS: CLOUD_STEPS[tier] ?? CLOUD_STEPS.high, NOISE_MAP: 1,

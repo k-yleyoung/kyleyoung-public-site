@@ -5886,7 +5886,10 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         uGroundBounds: { value: new THREE.Vector4(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ) },
       } : {}),
       uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() }, uHide: { value: 0 },
-      uTwilight: { value: 0 }, uLowSun: { value: sunDirection() }, uSnow: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 }, ...weather,
+      uTwilight: { value: 0 }, uLowSun: { value: sunDirection() }, uSnow: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 },
+      ...weather,
+      uHourSun: weather?.uHourSun ?? { value: new THREE.Vector3(1, 1, 1) },
+      uHourSky: weather?.uHourSky ?? { value: new THREE.Vector3(1, 1, 1) },
       ...matFacadeUniforms(weather),
     },
     vertexShader: /* glsl */ `
@@ -5915,7 +5918,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       #endif
       uniform vec3 uSunDir, uFogColor, uZenith, uHorizon;
       uniform float uFogDensity, uCloud, uNight, uSnow, uTwilight;
-      uniform vec3 uLowSun;
+      uniform vec3 uHourSun, uHourSky; // sun (or moon) and sky of the hour, relative to a clear noon (hour-light.js)
       varying vec3 vCol, vN, vWorld;
       varying vec2 vUv;
       varying float vMat, vEaveDistance, vLine;
@@ -6188,10 +6191,10 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           if (blockWeight > 0.0 && dist < 36.0)
             reflection = mix(reflection, reflectedStreet(vWorld, R, reflection, sky, dist), blockWeight);
           #endif
-          reflection += uTwilight * (1.-uCloud) * vec3(1.,.45,.15)
-            * (.33*openSky + pow(max(0., dot(R,uLowSun)),24.));
-          float glint = pow(max(dot(R, uSunDir), 0.0), 96.0) * (1.0 - 0.85 * uCloud) * (1.0 - uNight);
-          reflection += vec3(1.0, 0.94, 0.82) * 1.15 * glint;
+          reflection += clamp(1.6 * (uHourSun.r - uHourSun.b), 0., 1.) * (1.-uCloud) * vec3(1.,.45,.15)
+            * (.33*openSky + pow(max(0., dot(R,uSunDir)),24.));
+          float glint = pow(max(dot(R, uSunDir), 0.0), 96.0) * (1.0 - 0.85 * uCloud);
+          reflection += uHourSun * vec3(1.0, 0.94, 0.82) * 1.15 * glint;
           float nv = clamp(dot(N, V), 0.0, 1.0);
           float grazing = (1.0 - nv) * (1.0 - nv);
           float fres = .26 + .64 * grazing * grazing;
@@ -6482,15 +6485,16 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         N = matFacadeSurface(col, N, V, dist);
         // Lighting chosen so a sunlit wall shows its given colour.
         float amber = uTwilight * (1. - .88 * uCloud);
-        float ndl = mix(dot(N, uSunDir), dot(N,uLowSun), .87*amber);
+        float ndl = dot(N, uSunDir);
         float sky = 0.5 + 0.5 * N.y;
         float diffuse = max(uCloud, diffuseWeather());
         float skyOpen = canopyLight(vWorld);
-        float direct = mix(0.14, 1.0, canopySun(vWorld)) * (1.0 - 0.78 * diffuse) * (1.0 - 0.985 * uNight);
+        float direct = mix(0.14, 1.0, canopySun(vWorld)) * (1.0 - 0.78 * diffuse);
         vec3 ambientLight = mix(vec3(0.47, 0.5, 0.56), vec3(0.63, 0.69, 0.75), diffuse);
-        ambientLight = mix(ambientLight, vec3(0.07, 0.10, 0.155), uNight);
+        ambientLight *= mix(uHourSky, vec3(uHourSky.g), 0.7 * diffuse);
         vec3 light = ambientLight * (0.75 + 0.35 * sky) * mix(0.84, 1.0, skyOpen)
-          + mix(vec3(1.0, 0.96, 0.88),vec3(1.74,.85,.39),amber) * 0.62 * max(ndl, 0.0) * direct;
+          + vec3(1.0, 0.96, 0.88) * uHourSun * 0.62 * max(ndl, 0.0) * direct;
+        direct *= uHourSun.g;
         // Blue skylight above a shaded facade, warm diffuse bounce from
         // the pavement below the cornice. Recesses receive less open sky.
         float clearLight = (1.-uNight)*(1.-diffuse)*(1.-amber);

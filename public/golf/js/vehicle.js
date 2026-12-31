@@ -1170,6 +1170,8 @@ function impactEvent(v, s, c, closing, level) {
 // A wall is open where the caller says it was breached (`near.openings`, kept by the destruction side between
 // frames) and, for the rest of this step, round a part that just broke. Only the breach opens, never the building.
 function breached(world, ctx, building, x, z) {
+  // A neighbouring panel's opening can extend past the end of a fixed guardrail.
+  if (building?.fixedBeam) return false;
   for (const o of ctx.openings) {
     if (o && !differentLevels(ctx.level, o.y) && (x - o.x) ** 2 + (z - o.z) ** 2 <= o.r * o.r) return true;
   }

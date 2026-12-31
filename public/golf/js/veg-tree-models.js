@@ -120,6 +120,11 @@ const CONIFER_INSET = .74;
 // taking the direction from the crown centre.
 const CROWN_SQUASH = new THREE.Vector3(1, 1.25, 1);
 
+function lobeDirection(target, lobe, centre) {
+  target.subVectors(lobe.centre, centre).multiply(CROWN_SQUASH);
+  return target.lengthSq() > 1e-4 ? target.normalize() : target.set(0, 1, 0);
+}
+
 /** Distance from the hull centre to its surface along a unit direction (0 if it misses). */
 export function hullRadius(hull, dir) {
   const o = hull.centre;
@@ -386,8 +391,7 @@ export function treeSkeleton(species, variant = 0, density = 1) {
   const jitter = () => new THREE.Vector3(random() - .5, random() - .5, random() - .5).multiplyScalar(2);
   lobes.forEach((lobe, l) => {
     const n = Math.max(3, Math.round(total * lobe.weight / weightSum));
-    const outer = lobe.centre.clone().sub(centre).multiply(CROWN_SQUASH);
-    if (outer.lengthSq() > 1e-4) outer.normalize(); else outer.set(0, 1, 0);
+    const outer = lobeDirection(new THREE.Vector3(), lobe, centre);
     for (let j = 0; j < n; j++) {
       const u = 1 - 2 * (j + .5) / n, az = j * golden + l * 1.7, s = Math.sqrt(1 - u * u);
       const d = new THREE.Vector3(s * Math.cos(az), u, s * Math.sin(az)).addScaledVector(jitter(), .25).addScaledVector(outer, .5).normalize();
@@ -399,8 +403,8 @@ export function treeSkeleton(species, variant = 0, density = 1) {
       const up = d.clone().addScaledVector(jitter(), .32);
       up.y += .22 - .5 * species.droop * smooth(-p.y, -.4, .8);
       up.normalize();
-      const out = d.clone().multiplyScalar(.45).addScaledVector(outer, .75).normalize();
-      clusters.push({ p, up, flex: .85, phase: lobe.phase, size: species.card * (.82 + .4 * random()), out, lobe, rank: (j + random()) / n, roll: random() * Math.PI });
+      // Keep the local direction. The fold and the light need different blends of it.
+      clusters.push({ p, up, flex: .85, phase: lobe.phase, size: species.card * (.82 + .4 * random()), out: d, lobe, rank: (j + random()) / n, roll: random() * Math.PI });
     }
   });
   clusters.sort((p, q) => p.rank - q.rank);
@@ -492,12 +496,25 @@ class Builder {
     this.index.push(first, first + 1, first + 2);
   }
   // One spray card, growing along `up` from its base and turned by `roll` about it.
-  spray(c, up, size, cell, outward, light, flex, phase, seed, needle = false, roll = 0) {
+  spray(cluster, size, cell, centre, seed, needle) {
+    const { p: c, up, out, lobe, light, flex, phase, roll = 0 } = cluster;
     const helper = Math.abs(up.y) < .9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
     const right = new THREE.Vector3().crossVectors(up, helper).normalize().applyAxisAngle(up, roll);
     const normal = new THREE.Vector3().crossVectors(right, up).normalize();
-    if (normal.dot(outward) < 0) normal.negate();
     const lit = new THREE.Vector3();
+    // Keep the original fold even when the whole crown faces the other way.
+    // Reuse the card's scratch vectors to avoid retaining another vector per spray.
+    let outward = out;
+    if (lobe) {
+      const outer = lobeDirection(lit, lobe, centre);
+      const fold = helper.copy(out).multiplyScalar(.45).addScaledVector(outer, .75).normalize();
+      if (normal.dot(fold) < 0) normal.negate();
+      outward = helper.subVectors(c, centre).multiply(CROWN_SQUASH).multiplyScalar(1.1)
+        .addScaledVector(out, .45).addScaledVector(outer, .1);
+      const lengthSq = outward.lengthSq();
+      if (lengthSq > Number.EPSILON && Number.isFinite(lengthSq)) outward.multiplyScalar(1 / Math.sqrt(lengthSq));
+      else outward.copy(outer);
+    } else if (normal.dot(out) < 0) normal.negate();
     const [u0, v0] = cell, inset = .004, mirror = seed * 7 % 1 < .5;
     const first = this.pos.length / 3;
     const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => {
@@ -507,6 +524,8 @@ class Builder {
     });
     // One that stands over the top of the crown moves down whole; cut to the height it would shear the crown off flat.
     const over = needle ? 0 : Math.max(0, ...corners.map(p => p.y - CARD_MAX.y));
+    // Only the shading normal follows the lighting direction from here on.
+    if (normal.dot(outward) < 0) normal.negate();
     for (const [k, [x, y]] of [[0, 0], [1, 0], [1, 1], [0, 1]].entries()) {
       const p = corners[k];
       p.y -= over * (1 + .3 * (seed * 5 % 1));
@@ -651,9 +670,11 @@ function normalize(geometry, fit = null, round = true) {
     pos.setX(i, pos.getX(i) * sx);
     pos.setZ(i, pos.getZ(i) * sz);
     pos.setY(i, THREE.MathUtils.clamp(pos.getY(i), -1, 1));
-    const nx = nrm.getX(i) / sx, ny = nrm.getY(i), nz = nrm.getZ(i) / sz;
-    const l = Math.hypot(nx, ny, nz) || 1;
-    nrm.setXYZ(i, nx / l, ny / l, nz / l);
+    // A collapsed axis has no normal component. Keep the other axes intact.
+    const nx = sx ? nrm.getX(i) / sx : 0, ny = nrm.getY(i), nz = sz ? nrm.getZ(i) / sz : 0;
+    const l = Math.hypot(nx, ny, nz);
+    if (l > 0 && Number.isFinite(l)) nrm.setXYZ(i, nx / l, ny / l, nz / l);
+    else nrm.setXYZ(i, 0, 1, 0);
   }
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
@@ -681,7 +702,7 @@ export function nearTreeGeometry(skeleton, species, lowDetail = false) {
   const cell = atlasCell(species.leaf);
   const room = Math.floor(((lowDetail ? NEAR_BUDGET_LOW : NEAR_BUDGET) - b.index.length / 3) / 2);
   skeleton.clusters.slice(0, room).forEach((cl, i) => {
-    b.spray(cl.p, cl.up, cl.size * (lowDetail ? 1.25 : 1), cell, cl.out, cl.light, cl.flex, cl.phase, (i * .6180339887) % 1, needle, cl.roll);
+    b.spray(cl, cl.size * (lowDetail ? 1.25 : 1), cell, skeleton.hull.centre, (i * .6180339887) % 1, needle);
   });
   return normalize(b.geometry(), null, !species.conifer);
 }
@@ -707,7 +728,7 @@ export function midTreeGeometry(skeleton, species, fit = null) {
   const step = Math.max(1, skeleton.clusters.length / room);
   for (let k = 0; k < room && Math.floor(k * step) < skeleton.clusters.length; k++) {
     const cl = skeleton.clusters[Math.floor(k * step)];
-    b.spray(cl.p, cl.up, cl.size * (spheres ? 2.1 : 1.5), cell, cl.out, cl.light, cl.flex, cl.phase, (k * .6180339887) % 1, needle, cl.roll);
+    b.spray(cl, cl.size * (spheres ? 2.1 : 1.5), cell, skeleton.hull.centre, (k * .6180339887) % 1, needle);
   }
   return normalize(b.geometry(), fit, !species.conifer);
 }

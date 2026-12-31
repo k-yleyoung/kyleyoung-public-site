@@ -8,6 +8,8 @@ import { lowSunDirection, directSun } from './weather-light.js';
 import { shadowBatch } from './city-batches.js';
 import { sunDirection } from './terrain.js';
 import { CAST_SHADE } from './photo-light.js';
+import { hourLight } from './hour-light.js';
+import { weatherFraction } from './gfx-atmosphere.js';
 
 const RESOLUTION = 2048;
 const EXTENT = 25;
@@ -41,15 +43,12 @@ export function penumbraTexels(height) {
 }
 
 /**
- * Shadow strength for the weather: none at night or under overcast, softer in haze. A clear
- * golden-hour sun still outshines the sky: its shadows stay deep while the scene dims.
+ * Shadow strength for the weather: none once the sun has set or under overcast, softer in haze. A clear
+ * golden-hour sun still outshines the sky: its shadows stay deep until it touches the horizon (hour-light.js).
  */
 export function sunPower(weather) {
-  const night = weather?.night ?? 0, cloud = weather?.cloud ?? 0, mist = weather?.mist ?? 0;
-  const twilight = Math.min(1, Math.max(0, weather?.twilight ?? 0));
-  const dim = night >= 1 ? 1 : night * (1 - .78 * twilight);
-  const snow = Math.min(1, Math.max(0, weather?.snow ?? 0));
-  return SHADOW_STRENGTH * (1 - dim) * (1 - .93 * cloud) * (1 - .35 * Math.min(1, mist)) * (1 - SNOW_BOUNCE * snow);
+  const cloud = weatherFraction(weather?.cloud), mist = weatherFraction(weather?.mist), snow = weatherFraction(weather?.snow);
+  return SHADOW_STRENGTH * hourLight(weather?.night, weather?.twilight).shade * (1 - .93 * cloud) * (1 - .35 * mist) * (1 - SNOW_BOUNCE * snow);
 }
 
 const vertex = /* wgsl */ `
@@ -424,7 +423,7 @@ export async function sunlightPass(device) {
   function render(encoder, scene, camera, weather, tint) {
     frame++;
     lowSunDirection(low, weather?.night ?? 0, weather?.morning);
-    directSun(direction, midday, low, weather?.twilight);
+    directSun(direction, midday, low, weather?.twilight, weather?.night);
     const power = sunPower(weather);
     const [near, far] = cascades;
     // The wide map refreshes every other frame under load; its matrix stays with its depth.

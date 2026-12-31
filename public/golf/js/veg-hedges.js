@@ -124,8 +124,8 @@ function hedgeMaterial(shared, atlas) {
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D tLeafAtlas;
-      uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor, uLowSun;
-      uniform float uFogDensity, uSnow, uTwilight, uCloud;
+      uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor;
+      uniform float uFogDensity, uSnow, uCloud;
       uniform vec4 uVegSeason;
       varying vec3 vCol, vWorld, vNormal;
       varying vec2 vUv;
@@ -148,8 +148,7 @@ function hedgeMaterial(shared, atlas) {
         if (!twig && fract(id * 7.31 + vSeed) > keep) discard;
         vec3 pigment = twig ? vec3(.2, .16, .11) : vCol * (.78 + .45 * fract(id * 13.7)) * (.62 + .75 * leaf.b);
         pigment = mix(pigment, pigment * vec3(1.15, 1.22, .8), smoothstep(.75, 1., fract(id * 5.1)) * .5);
-        float amber = uTwilight * (1. - .88 * uCloud);
-        vec3 L = normalize(mix(uSunDir, uLowSun, .87 * amber));
+        vec3 L = uSunDir;
         float wrap = clamp(dot(vNormal, L) * .55 + .45, 0., 1.);
         float shade = mix(.55, 1., canopyLight(vWorld));
         vec3 V = normalize(cameraPosition - vWorld);
@@ -424,8 +423,9 @@ function thicketMaterial(uniforms, defines) {
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D tLeafAtlas;
-      uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor, uLowSun;
-      uniform float uFogDensity, uSnow, uTwilight, uCloud, uNight;
+      uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor;
+      uniform float uFogDensity, uSnow, uCloud;
+      uniform vec3 uHourSun, uHourSky;
       uniform vec4 uVegSeason;
       varying vec3 vWorld, vNormal, vCol;
       varying vec2 vUv;
@@ -449,14 +449,15 @@ function thicketMaterial(uniforms, defines) {
         if (!twig && fract(id * 7.31 + vSeed) > keep) discard;
         vec3 pigment = twig ? vec3(.12, .095, .07) : vCol * (.75 + .5 * fract(id * 13.7)) * (.6 + .8 * leaf.b);
         pigment = mix(pigment, vec3(.3, .2, .08) * (.7 + .5 * fract(id * 3.1)), (1. - uVegSeason.y) * .8 * (twig ? 0. : 1.));
-        float amber = uTwilight * (1. - .88 * uCloud);
-        vec3 L = normalize(mix(uSunDir, uLowSun, .87 * amber));
+        vec3 L = uSunDir;
         float wrap = clamp(dot(vNormal, L) * .5 + .5, 0., 1.);
         float shade = mix(.42, 1., canopyLight(vWorld));
         float ao = mix(.45, 1., smoothstep(0., .9, vAo));
-        vec3 sun = uSunColor * wrap * wrap * 1.45 * shade * (1. - .72 * uCloud);
-        vec3 col = pigment * (uAmbient * (.55 + .45 * vNormal.y) * ao + sun * ao);
-        col *= mix(vec3(1.), vec3(.16, .2, .27), uNight);
+        // Only the directional term follows the turning light. Between sunset
+        // and moonrise the sky still lights the leaves from above.
+        vec3 sun = uSunColor * uHourSun * (wrap * wrap * 1.45 * shade * (1. - .72 * uCloud));
+        vec3 sky = uAmbient * uHourSky * (.55 + .45 * vNormal.y);
+        vec3 col = pigment * (sky + sun) * ao;
         if (uSnow > 0.) col = mix(col, vec3(.7, .74, .8), uSnow * smoothstep(.3, .9, vNormal.y) * .6);
         col = mix(col, uFogColor, aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity));
         gl_FragColor = vec4(col, 1.);
@@ -477,14 +478,16 @@ export function createThickets(world, ctx, common, { canopyShadows = null, woode
   const atlas = makeLeafDetailTexture();
   const uniforms = {
     ...common, ...canopyShadows?.uniforms,
-    uOutdoorCloud: canopyShadows?.uniforms?.uOutdoorCloud ?? common.uCloud ?? { value: 0 },
+    uOutdoorCloud: canopyShadows?.uniforms?.uOutdoorCloud ?? common?.uCloud ?? { value: 0 },
     tLeafAtlas: { value: atlas },
-    uSunDir: { value: sunDirection() },
+    uSunDir: common?.uSunDir ?? { value: sunDirection() },
     // The same clear-day sun and sky as the ground (terrain.js), so crowns and lawns agree.
     uSunColor: { value: new THREE.Color(...GROUND_SUN) },
     uAmbient: { value: new THREE.Color(...GROUND_AMBIENT) },
   };
   for (const name of ['uFogColor', 'uFogDensity', 'uSnow', 'uTwilight', 'uCloud', 'uNight']) uniforms[name] ??= { value: name === 'uFogColor' ? new THREE.Color(0xb8d1e2) : 0 };
+  uniforms.uHourSun ??= { value: new THREE.Vector3(1, 1, 1) };
+  uniforms.uHourSky ??= { value: new THREE.Vector3(1, 1, 1) };
   uniforms.uLowSun ??= { value: new THREE.Vector3(-.99, .105, -.139).normalize() };
   const material = thicketMaterial(uniforms, canopyShadows ? { CANOPY_SHADOWS: 1 } : {});
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);

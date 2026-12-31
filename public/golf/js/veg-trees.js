@@ -33,17 +33,19 @@ const photographed = new THREE.Color();
 // fairly deep green, (92, 107, 72) sRGB on average, yellow-green only on sunlit tops.
 // Broadleaves gain most red and blue, so their shade reads green rather than blue-green
 // and their sun not acid yellow; conifers stay darker and cooler.
-export const LEAF_GAIN = { broad: [2, 1.36, 2.34], conifer: [1.44, 1.15, 1.56], purple: [1.2, 1.2, 1.5] };
+export const LEAF_GAIN = { broad: [2, 1.36, 2.05], conifer: [1.44, 1.15, 1.56], purple: [1.2, 1.2, 1.5] };
 export function leafAlbedo(colour, conifer = false) {
   // Purple leaves are photographed in the sun already: 3252's red maple reads (94, 75, 58).
   const [r, g, b] = LEAF_GAIN[conifer ? 'conifer' : purpleLeaf(colour) ? 'purple' : 'broad'];
   colour.r *= r; colour.g *= g; colour.b *= b;
+  // A missing channel gives no colour ratio. Dividing by zero would erase the other channel too.
+  if (conifer || colour.r === 0 || colour.g === 0) return colour;
   // Crowns of every species in the photos hold green to red at 1.25 to 1.3 (linear); beyond that it reads as paint.
   const vivid = colour.g / (colour.r * 1.3);
-  if (!conifer && vivid > 1) colour.g /= vivid ** .8;
+  if (vivid > 1) colour.g /= vivid ** .8;
   // Red maples and plums likewise: red at 1.6 of green, not 2.9.
   const red = colour.r / (colour.g * 1.3);
-  if (!conifer && red > 1) colour.r /= red ** .7;
+  if (red > 1) colour.r /= red ** .7;
   return colour;
 }
 const TRUNK_GIRTH = { 'bur-oak': 1.2, cottonwood: 1.25, sycamore: 1.18, 'silver-maple': 1.1, redbud: .72, crabapple: .75, 'red-cedar': .9, spruce: .85, pine: .9 };

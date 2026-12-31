@@ -241,7 +241,7 @@ export class FireSystem {
       }
       // Wooden fences surveyed with the lot burn as a row of small fires.
       for (const f of b.fit?.features ?? []) {
-        if (f?.kind !== 'board-fence' || f.finish === 'woven-wire' || !Array.isArray(f.path)) continue;
+        if (f?.kind !== 'board-fence' || f.finish === 'woven-wire' || f.finish === 'beam' || !Array.isArray(f.path)) continue;
         for (let k = 1; k < f.path.length; k++) {
           const [ax, az] = f.path[k - 1], [bx, bz] = f.path[k];
           const len = Math.hypot(bx - ax, bz - az);

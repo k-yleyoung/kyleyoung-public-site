@@ -6,7 +6,7 @@ import { People } from '../../public/golf/js/people.js';
 import { VEHICLES } from '../../public/golf/js/vehicle.js';
 import { VehicleViews } from '../../public/golf/js/vehicles-view.js';
 import { sunDirection } from '../../public/golf/js/terrain.js';
-import { directSun, lowSunDirection } from '../../public/golf/js/weather-light.js';
+import { applyWeatherLight, directSun, lowSunDirection, weatherUniforms } from '../../public/golf/js/weather-light.js';
 
 const eye = (yaw = 0) => {
   const c = new THREE.PerspectiveCamera(60, 16 / 9, .3, 7000);
@@ -24,8 +24,8 @@ test('nothing that is in the picture, or whose shadow is, is ever left out', () 
   for (const weather of [NOON, DUSK]) for (let yaw = 0; yaw < 6.2; yaw += .7) {
     const camera = eye(yaw), view = new InView().set(camera, weather);
     f.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    lowSunDirection(low, weather.night);
-    directSun(sun, sunDirection(), low, weather.twilight);
+    lowSunDirection(low, weather.night, weather.morning);
+    directSun(sun, sunDirection(), low, weather.twilight, weather.night);
     for (let i = 0; i < 1500; i++) {
       const x = (rnd() - .5) * 300, z = (rnd() - .5) * 300, r = .5 + rnd() * 3, h = 1 + rnd() * 3;
       let seen = false; // walk the shadow from the body to the ground
@@ -36,6 +36,23 @@ test('nothing that is in the picture, or whose shadow is, is ever left out', () 
     }
   }
   assert.ok(left > all * .4, `${left} of ${all} left out`);
+});
+
+test('the conservative sweep follows the shared light through sunset, handoff, moon and dawn', () => {
+  const camera = eye(), view = new InView(), shift = view.shift, u = weatherUniforms();
+  const hit = new THREE.Vector3(0, 2, -12);
+  for (const weather of [NOON, DUSK, { night: .60, twilight: .96 }, { night: .66, twilight: .8976 },
+    { night: 1, twilight: 0 }, { night: .66, twilight: .8976, morning: true }, { ...DUSK, morning: true }, NOON]) {
+    applyWeatherLight(u, {}, weather);
+    view.set(camera, weather);
+    assert.equal(view.shift, shift);
+    const sun = u.uSunDir.value;
+    assert.ok(shift.y <= -1.5, 'keep the downhill margin');
+    assert.ok(shift.clone().normalize().dot(sun) < -.999999, 'sweep is opposite the actual light');
+    assert.ok(view.has(hit.x, hit.y, hit.z, 1, 3), 'the body end remains visible');
+    const body = hit.clone().addScaledVector(sun, 3 / sun.y);
+    assert.ok(view.has(body.x, body.y, body.z, 1, 3), 'keep the body when its projected end is in view');
+  }
 });
 
 test('switched off, everybody is drawn', () => {

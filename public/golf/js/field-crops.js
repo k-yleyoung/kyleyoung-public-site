@@ -15,7 +15,8 @@ const ACROSS_RANGE = 30, ACROSS = [-1.36, 0, 1.36], ACROSS_WIDTH = 0.96;
 const CROP_VERTEX = /* glsl */ `
   uniform sampler2D shade;
   uniform vec4 bounds;
-  uniform float uNight, uCloud;
+  uniform float uCloud;
+  uniform vec3 uHourLand;
   attribute vec4 aCrop; // kind (0 corn, 1 soy), seed, length fraction, row side
   varying vec2 vUv;
   varying vec3 vLight;
@@ -43,7 +44,7 @@ const CROP_VERTEX = /* glsl */ `
     vFade = (1.0 - smoothstep(${(CROP_RANGE - 22).toFixed(1)}, ${(CROP_RANGE - 4).toFixed(1)}, dist)) * step(0.05, height);
     float light = texture2D(shade, (root.xz - bounds.xy) / bounds.zw).r;
     light = mix(light, 0.70, uCloud * 0.68);
-    vLight = (0.13 + 0.85 * light) * mix(vec3(1.0), vec3(0.16,0.20,0.27), uNight);
+    vLight = (0.13 + 0.85 * light) * uHourLand;
     vUv = uv;
     vAlong = uv.x * ${CROP_SEGMENT.toFixed(1)} * aCrop.z;
     vKind = aCrop.x;
@@ -159,7 +160,8 @@ export function createFieldCrops(world, common, { hash, fields = hasLandFields(w
   cropGeo.setAttribute('aCrop', aCrop);
   const [su, sv] = atlasCell('broad', true);
   const cropMaterial = new THREE.ShaderMaterial({
-    uniforms: { ...common, tLeafAtlas: { value: makeLeafDetailTexture() }, uSoyCell: { value: new THREE.Vector4(su, sv, 0, 0) } },
+    uniforms: { ...common, uHourLand: common?.uHourLand ?? { value: new THREE.Vector3(1, 1, 1) },
+      tLeafAtlas: { value: makeLeafDetailTexture() }, uSoyCell: { value: new THREE.Vector4(su, sv, 0, 0) } },
     vertexShader: CROP_VERTEX, fragmentShader: CROP_FRAGMENT, side: THREE.DoubleSide,
   });
   const crops = new THREE.InstancedMesh(cropGeo, cropMaterial, cropCapacity);

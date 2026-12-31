@@ -715,7 +715,8 @@ export class DestructionView {
     const st = this.state;
     const spec = VEHICLES[e.vehicleKind] ?? VEHICLES.car;
     if (e.kind === 'wall') {
-      if (e.id == null) return null;
+      // A fixed beam has its own collision id even within reach of a wooden panel.
+      if (e.id == null || this.fixtures?.fixedBeamIds?.has(e.id)) return null;
       // A yard fence shares its house's id: a fence panel near the contact takes the hit (one already down is gone).
       const fence = this.fenceAt(e.x, e.z, true);
       if (fence?.state === 'down') return { broke: true, mass: 0, energy: 0, radius: 1.2 };

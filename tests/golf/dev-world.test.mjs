@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { pageOptions, overcastClock, skyWeather, parkedFleet, parkedVehicles, parkedViewState } from '../../public/golf/js/dev-world.js';
+import { pageOptions, overcastClock, skyWeather, parkedContacts, parkedFleet, parkedVehicles, parkedViewState } from '../../public/golf/js/dev-world.js';
+import { GroundContacts } from '../../public/golf/js/ground-contacts.js';
+import { applyWeatherLight, weatherUniforms } from '../../public/golf/js/weather-light.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { worldEnv } from '../../public/golf/js/avatar.js';
 import { Roam } from '../../public/golf/js/roam.js';
@@ -57,6 +59,28 @@ test('menu skies, the automatic forecast and unknown names', () => {
   assert.equal(skyWeather('auto').manualSky, false);
   assert.equal(skyWeather('400').time, 400);
   assert.equal(skyWeather('400').wetness, streetWeatherAt(400).wetness);
+});
+
+test('one parked car casts west at dawn and east at dusk as the comparison sky changes', (t) => {
+  const flat = { heightAt: () => 0, normalAt: () => [0, 1, 0] };
+  const sky = weatherUniforms(), contacts = parkedContacts(GroundContacts, flat, sky);
+  const { mesh } = contacts;
+  t.after(() => { mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); });
+  assert.equal(mesh.material.uniforms.uCloud, sky.uCloud);
+  assert.equal(mesh.material.uniforms.uNight, sky.uNight);
+  const car = { id: 'park:1', kind: 'car', x: 0, y: 0, z: 0, heading: 0 };
+  const spec = { width: 1.8, length: 4.5, height: 1.5 };
+  for (const name of ['dawn', 'dusk', 'dawn']) {
+    applyWeatherLight(sky, {}, skyWeather(name));
+    contacts.begin(0, 0);
+    contacts.vehicle(car, spec);
+    contacts.end();
+    assert.equal(mesh.count, 1);
+    assert.ok(contacts.sun.distanceTo(sky.uSunDir.value) < 1e-9, name);
+    assert.ok(mesh.material.uniforms.uPrintStrength.value > 0, name);
+    const shiftX = 2 * mesh.instanceMatrix.array[12];
+    assert.ok(name === 'dawn' ? shiftX < 0 : shiftX > 0, `${name} projected ${shiftX} m east`);
+  }
 });
 
 test('the parked fleet is exactly what free roam spawns, without the tower exotics', async () => {

@@ -103,8 +103,15 @@ test('fences and walls stop a car or a person, and leave walks and drives open',
   const byId = new Map(world.course.buildings.map(b => [b.id, b]));
   const panels = items.filter(i => i.type === 'surveyed-yard' && i.feature.source === PHOTO_SOURCE);
   assert.ok(panels.length >= rows.PHOTO_FENCES.length);
-  for (const p of panels) assert.equal(fixtureType(p), p.feature.kind === 'board-fence' ? 'fence' : null);
-  for (const [list, open] of [[rows.PHOTO_FENCES, .6], [rows.PHOTO_WALLS, .6]]) for (const [id, photo, , , height, x0, z0, x1, z1, lot] of list) {
+  const beams = panels.filter(p => p.feature.finish === 'beam');
+  assert.equal(beams.length, 48);
+  for (const p of panels) {
+    if (p.feature.finish === 'beam') {
+      assert.equal(p.feature.kind, 'board-fence');
+      assert.equal(fixtureType(p), null);
+    } else assert.equal(fixtureType(p), p.feature.kind === 'board-fence' ? 'fence' : null);
+  }
+  for (const [list, open] of [[rows.PHOTO_FENCES, .6], [rows.PHOTO_WALLS, .6]]) for (const [id, photo, finish, , height, x0, z0, x1, z1, lot] of list) {
     assert.ok(byId.get(id)?.fit?.features?.some(f => f.photo === photo), `${photo} on ${id}`);
     for (let t = 0; t <= 1; t += .125) {
       const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
@@ -119,8 +126,55 @@ test('fences and walls stop a car or a person, and leave walks and drives open',
     }
     if (list === rows.PHOTO_WALLS && height < .35) continue;
     const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-    assert.ok(solids.some(s => s.id === id && s.poly.length === 4 && s.poly.every(q => Math.hypot(q[0] - mx, q[1] - mz) < 30) &&
+    const solidId = finish === 'beam' ? `beam:${x0},${z0}:${x1},${z1}` : id;
+    assert.ok(solids.some(s => s.id === solidId && s.poly.length === 4 && s.poly.every(q => Math.hypot(q[0] - mx, q[1] - mz) < 30) &&
       s.poly.some((q, i) => { const r = s.poly[(i + 1) % 4]; return (q[0] - mx) * (r[0] - mx) + (q[1] - mz) * (r[1] - mz) < open; })), `${photo} is solid`);
+  }
+});
+
+test('the steel faces traffic and its full footprint clears roads, walks and drives', () => {
+  const solids = collisionBuildings(world.course.buildings);
+  for (const [id, photo, finish, , height, x, z, u, v] of rows.PHOTO_FENCES) {
+    if (finish !== 'beam') continue;
+    const tag = `${photo} at ${x},${z}`, dx = u - x, dz = v - z, length = Math.hypot(dx, dz);
+    const features = world.course.buildings.find(b => b.id === id).fit.features;
+    assert.equal(features.filter(f => f.finish === 'beam' && f.photo === photo &&
+      f.path[0][0] === x && f.path[0][1] === z && f.path[1][0] === u && f.path[1][1] === v).length, 1, tag);
+    const matches = solids.filter(s => s.id === `beam:${x},${z}:${u},${v}`);
+    assert.equal(matches.length, 1, tag);
+    const [solid] = matches;
+    assert.equal(solid.material, 'metal', tag);
+    assert.equal(solid.top, height, tag);
+    const mx = (x + u) / 2, mz = (z + v) / 2, road = nearest(mx, mz, 20);
+    assert.ok(road && (road.p[0] - mx) * dz - (road.p[1] - mz) * dx > 0, tag);
+    const [a, b, c, d] = solid.poly, n = Math.ceil(length / .25);
+    for (const [start, end] of [[a, b], [d, c]]) for (let i = 0; i <= n; i++) {
+      const px = start[0] + (end[0] - start[0]) * i / n, pz = start[1] + (end[1] - start[1]) * i / n;
+      const hit = nearest(px, pz, 20);
+      assert.ok(hit && hit.d >= hit.road.width / 2, `${tag} at ${px},${pz} over the road edge`);
+      const clear = ![SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(px, pz));
+      assert.ok(clear, clear ? undefined : `${tag} ${streetProbe(world, px, pz)}`);
+    }
+  }
+});
+
+test('four approach plates meet the loaded creek deck and share its posts', () => {
+  const deck = world.course.drivableBridges.find(b => b.road === 550186383);
+  assert.equal(deck.rail, 'beam');
+  const dx = deck.b[0] - deck.a[0], dz = deck.b[1] - deck.a[1], length = Math.hypot(dx, dz);
+  const beams = items.filter(p => p.type === 'surveyed-yard' && p.feature.finish === 'beam');
+  const buf = new GeoBuffer();
+  buildStreetItems(buf, world, beams);
+  assert.equal(buf.triangles, 1472); // 48 bays, 24 caps and 56 posts. The other four are on the bridge.
+  const points = new Set();
+  for (let i = 0; i < buf.pos.length; i += 3) points.add(buf.pos.slice(i, i + 3).map(Math.fround).join(','));
+  for (const [x, z] of [deck.a, deck.b]) for (const side of [-1, 1]) {
+    const nx = -side * dz / length, nz = side * dx / length;
+    const y = world.roadHeightAt(x + nx * deck.half, z + nz * deck.half, deck.road);
+    for (const [inset, h] of [[.3, .43], [.3, .55], [.27, .55], [.27, .62], [.3, .62], [.3, .74]]) {
+      const point = [x + nx * (deck.half - inset), y + h, z + nz * (deck.half - inset)];
+      assert.ok(points.has(point.map(Math.fround).join(',')), `gap at deck vertex ${point}`);
+    }
   }
 });
 

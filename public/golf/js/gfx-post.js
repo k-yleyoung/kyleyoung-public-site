@@ -3,6 +3,8 @@
 // bloom act on real highlights and an unexposed frame returns unchanged), and a restrained
 // photographic grade. postParameters() turns the weather into those settings. Pure: no
 // DOM, no three.js.
+import { hourLight } from './hour-light.js';
+import { weatherFraction } from './gfx-atmosphere.js';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
@@ -140,81 +142,83 @@ export function lookCut(look, name) {
   return value >= 0 && value < 1 ? 1 - value : value < 0 ? 1 : 0;
 }
 
+const gain = value => Number.isFinite(value) ? Math.max(0, value) : 1;
 /** The camera settings with the panel's look applied (changes and returns `p`). */
 function lookTuned(p, look) {
-  const k = name => { const value = look[name]; return value >= 0 ? value : value < 0 ? 0 : 1; };
-  const exposure = k('exposure');
+  const exposure = gain(look.exposure);
   // The meter aims at (key / average)^.42, so the key takes the same factor as the exposure it aims for.
   p.key *= Math.pow(exposure, 1 / .42); p.exposureMin *= exposure; p.exposureMax *= exposure; p.exposure *= exposure;
-  p.grade[0] *= k('saturation'); p.grade[1] *= k('contrast'); p.grade[2] *= k('vignette');
-  p.bloom[0] *= k('bloom');
-  p.lens[0] *= k('focus'); p.lens[1] *= k('motionBlur'); p.lens[3] *= look.taa === 0 ? 0 : k('sharpen');
-  p.tone[3] *= k('grain');
+  p.grade[0] *= gain(look.saturation); p.grade[1] *= gain(look.contrast); p.grade[2] *= gain(look.vignette);
+  p.bloom[0] *= gain(look.bloom);
+  p.lens[0] *= gain(look.focus); p.lens[1] *= gain(look.motionBlur); p.lens[3] *= look.taa === 0 ? 0 : gain(look.sharpen);
+  p.tone[3] *= gain(look.grain);
   // Contact shading to take away, for the WebGL final pass (the WebGPU lighting pass has its own: city-lighting.js).
   p.shadowTint[3] = lookCut(look, 'ao');
   return p;
+}
+
+function set4(out, x, y, z, w) {
+  out[0] = x; out[1] = y; out[2] = z; out[3] = w;
 }
 
 /**
  * Camera settings for the weather and the camera speed (m/s). `sunLight` is the sun's
  * colour relative to noon (uGfxSunLight), used for light shafts. `weather.grain` (0 to 1) and
  * `weather.grainSeed` (a frame count) ask for film grain; `focus.near` keeps the blur to what is nearer.
+ * A renderer may pass its own previous result to reuse the uniform arrays.
  */
-export function postParameters(weather = {}, settings = {}, speed = 0, sunLight = null, focus = null) {
-  const night = weather.night ?? 0, twilight = weather.twilight ?? 0;
-  const cloud = weather.cloud ?? 0, rain = weather.rain ?? 0, mist = Math.min(1, weather.mist ?? 0);
-  const snow = weather.snow ?? 0, wet = weather.wetness ?? rain;
+export function postParameters(weather, settings, speed = 0, sunLight = null, focus = null, p = null) {
+  p ??= { tint: [], grade: [], tone: [], bloom: [], lens: [], shadowTint: [], sunTint: {} };
+  const hour = hourLight(weather?.night, weather?.twilight), night = hour.night;
+  const cloud = weatherFraction(weather?.cloud), rain = weatherFraction(weather?.rain), mist = weatherFraction(weather?.mist);
+  const wet = weatherFraction(weather?.wetness ?? rain);
   const dark = smooth(.25, .75, night);
   const grey = Math.max(cloud, rain);
-  const golden = twilight * (1 - dark);
+  const golden = hour.golden;
   // White balance: warm low sun, neutral-cool overcast, moonlit blue at night.
-  const tint = [
+  set4(p.tint,
     1 + .06 * golden - .02 * grey - .015 * dark,
     1 + .01 * golden - .005 * dark,
     1 - .08 * golden + .03 * grey + .02 * dark,
     0,
-  ];
+  );
   const saturation = DAY_GRADE.saturation - .09 * grey - .05 * dark + .05 * golden;
   const contrast = DAY_GRADE.contrast - .12 * grey - .1 * mist + .06 * dark;
   const vignette = DAY_GRADE.vignette + .1 * dark;
   // Bloom: only near-white highlights by day; lamps, signs and headlights at night;
   // wider, brighter halos in mist, fog and rain glare.
   const humid = Math.max(mist, .6 * rain);
-  const bloom = [
+  set4(p.bloom,
     .045 + .12 * dark + .05 * humid + .02 * wet * dark,
     mix(2.4, 1.15, dark) - .4 * humid,
     .55,
     1 + 1.1 * humid,
-  ];
-  const motion = settings.motionBlur ? .5 * smooth(12, 30, speed) : 0;
+  );
+  const motion = settings?.motionBlur && Number.isFinite(speed) ? .5 * smooth(12, 30, speed) : 0;
   // Film grain: its strength rides in tone[3] and this frame's seed in tint[3], which nothing else reads.
-  const grain = weather.grain > 0 ? weather.grain * mix(GRAIN.day, GRAIN.night, dark) : 0;
-  tint[3] = grain > 0 ? ((weather.grainSeed ?? 0) * .6180339887) % 1 : 0;
-  const s = sunLight ?? { x: 1, y: 1, z: 1 };
-  const m = Math.max(s.x, s.y, s.z, 1e-3);
+  const grain = weatherFraction(weather?.grain) * mix(GRAIN.day, GRAIN.night, dark);
+  p.tint[3] = grain > 0 && Number.isFinite(weather.grainSeed) ? (weather.grainSeed * .6180339887) % 1 : 0;
+  const r = Number.isFinite(sunLight?.x) ? sunLight.x : 1;
+  const g = Number.isFinite(sunLight?.y) ? sunLight.y : 1;
+  const b = Number.isFinite(sunLight?.z) ? sunLight.z : 1;
+  const m = Math.max(r, g, b, 1e-3);
   const bias = DAY_GRADE.exposure;
-  const p = {
-    // Partial eye adaptation: night opens up a little, snow and glare close down. The
-    // meter's goal is (key / average)^.42 within [min, max]; the day exposure scales all three.
-    key: .165 * (1 - .3 * dark) * Math.pow(bias, 1 / .42),
-    exposureMin: mix(.86, .9, dark) * bias,
-    exposureMax: mix(1.2, 1.38, dark) * bias,
-    // The unmetered WebGL frame: a fixed, mild night lift stands in for adaptation.
-    exposure: bias * (1 + .1 * night),
-    grade: [saturation, contrast, vignette, DAY_GRADE.pivot],
-    tone: [.03 * golden, .012 * golden, -.015 * golden + .006 * dark, grain],
-    bloom,
-    // Depth of field only when something sets a focus (camera-feel.js: an aim, a selfie). A negative
-    // distance blurs only what is nearer than the focus.
-    lens: [focus?.strength > 0 ? focus.strength : 0, motion, (focus?.near ? -1 : 1) * (focus?.distance ?? 0), settings.taa ? .4 : 0],
-    tint,
-    // Golden-hour sun grade in the deferred pass: warm lit faces, sky-blue shade.
-    golden: golden * (1 - .9 * grey),
-    shadowTint: [-.004 - .004 * golden, .002, .012 + .006 * golden + .004 * dark, 0],
-    taaBlend: .09,
-    sunTint: { x: s.x / m, y: .79 * s.y / m, z: .53 * s.z / m },
-  };
-  return weather.look ? lookTuned(p, weather.look) : p;
+  // Partial eye adaptation: the day exposure scales the target and both limits.
+  p.key = .165 * (1 - .3 * dark) * Math.pow(bias, 1 / .42);
+  p.exposureMin = mix(.86, .9, dark) * bias;
+  p.exposureMax = mix(1.2, 1.38, dark) * bias;
+  p.exposure = bias * (1 + .1 * night); // fixed night lift on unmetered WebGL
+  set4(p.grade, saturation, contrast, vignette, DAY_GRADE.pivot);
+  set4(p.tone, .03 * golden, .012 * golden, -.015 * golden + .006 * dark, grain);
+  // A negative distance blurs only what is nearer than the focus.
+  const strength = Number.isFinite(focus?.strength) ? Math.max(0, focus.strength) : 0;
+  const distance = Number.isFinite(focus?.distance) ? focus.distance : 0;
+  set4(p.lens, strength, motion, (focus?.near ? -1 : 1) * distance, settings?.taa ? .4 : 0);
+  p.golden = golden * (1 - .9 * grey);
+  set4(p.shadowTint, -.004 - .004 * golden, .002, .012 + .006 * golden + .004 * dark, 0);
+  p.taaBlend = .09;
+  p.sunTint.x = r / m; p.sunTint.y = .79 * g / m; p.sunTint.z = .53 * b / m;
+  return weather?.look ? lookTuned(p, weather.look) : p;
 }
 
 const toSrgb = c => (c <= .0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - .055);

@@ -42,8 +42,11 @@ export class InView {
       this.planes[o] = a / l; this.planes[o + 1] = b / l; this.planes[o + 2] = c / l; this.planes[o + 3] = d / l;
     }
     this.eye.setFromMatrixPosition(camera.matrixWorld);
-    lowSunDirection(this._low, weather?.night ?? 0, weather?.morning);
-    const sun = directSun(this._sun, this._noon, this._low, weather?.twilight ?? 0);
+    const night = weather?.night ?? 0;
+    lowSunDirection(this._low, night, weather?.morning);
+    const sun = directSun(this._sun, this._noon, this._low, weather?.twilight ?? 0, night);
+    // Keep the whole sweep even as a shadow fades. The spread covers the
+    // previous cascade too, and the body end always includes ambient contact.
     this.shift.set(-REACH * sun.x / sun.y, -REACH, -REACH * sun.z / sun.y);
     this.active = true;
     return this;

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { sunDirection } from './terrain.js';
 import { uploadPrefix } from './upload-prefix.js';
-import { directSun } from './weather-light.js';
+import { directSun, lowSunDirection } from './weather-light.js';
+import { hourLight } from './hour-light.js';
+import { weatherFraction } from './gfx-atmosphere.js';
 import { CASCADE_REACH } from './canopy-shadows.js';
 import { movers } from './gfx-movers.js';
 
@@ -19,7 +21,8 @@ export class GroundContacts {
   /** `light` is the shared weather uniforms (weather-light.js): with it the prints turn with the sun. */
   constructor(world, capacity = 176, cloud = null, night = null, light = null) {
     this.world = world;
-    this.light = light?.uLowSun && light.uTwilight ? light : null;
+    this.light = light;
+    this.low = new THREE.Vector3();
     this.sun = SUN.clone();
     const geometry = new THREE.PlaneGeometry(1, 1);
     geometry.rotateX(-Math.PI / 2);
@@ -29,7 +32,11 @@ export class GroundContacts {
     const material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { uCloud: cloud ?? { value: 0 }, uNight: night ?? { value: 0 }, uCascadeReach: CASCADE_REACH },
+      uniforms: {
+        uCloud: cloud ?? light?.uCloud ?? { value: 0 },
+        uNight: night ?? light?.uNight ?? { value: 0 },
+        uPrintStrength: { value: 1 }, uCascadeReach: CASCADE_REACH,
+      },
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -2,
@@ -51,7 +58,7 @@ export class GroundContacts {
         varying vec2 vUv;
         varying vec3 vCast;
         varying float vPrint;
-        uniform float uCloud, uNight;
+        uniform float uPrintStrength;
         float roundedEdge(vec2 p) {
           return length(max(abs(p)-vec2(.18,.29),0.0)/vec2(.82,.71));
         }
@@ -69,7 +76,7 @@ export class GroundContacts {
           // The body ends at ${(1 / WIDER).toFixed(2)} of the print's half width and ${(1 / LONGER).toFixed(2)} of its half length.
           float sill=length(max((abs(base)-vec2(.62,.84))/vec2(.38,.16),0.0));
           contact=mix(contact,(1.0-smoothstep(0.0,1.0,sill))*.70*weight,body);
-          float daylight=(1.0-smoothstep(.44,.99,edge))*mix(.28,.20,along)*(1.0-.83*uCloud)*(1.0-uNight)*vPrint;
+          float daylight=(1.0-smoothstep(.44,.99,edge))*mix(.28,.20,along)*uPrintStrength*vPrint;
           // A negative weight is a tight ambient print underneath a planted
           // shoe. It travels with the foot and never projects another sun shadow.
           float occlusion=vCast.z<0. ? -contact : max(contact,daylight);
@@ -91,7 +98,13 @@ export class GroundContacts {
     this.z = z;
     this.mesh.count = 0;
     movers.begin();
-    if (this.light) directSun(this.sun, SUN, this.light.uLowSun.value, this.light.uTwilight.value);
+    const u = this.mesh.material.uniforms;
+    const night = u.uNight.value, twilight = this.light?.uTwilight?.value ?? 0;
+    const low = this.light?.uLowSun?.value ?? lowSunDirection(this.low, night);
+    directSun(this.sun, SUN, low, twilight, night);
+    // Keep the print's existing cloud response. Only the projected component
+    // follows solar shade, so tyres and shoes stay grounded through blue hour.
+    u.uPrintStrength.value = hourLight(night, twilight).shade * (1 - .83 * weatherFraction(u.uCloud.value));
   }
   person(p) {
     movers.note(p.id, p, 1.2, 1.2, 2.1);
@@ -144,7 +157,8 @@ export class GroundContacts {
     // projection at sharp curbs where one tangent plane cannot follow the surface.
     const sun = this.sun;
     const sunHeight = Math.max(sun.y * 0.7, sun.y + (nx * sun.x + nz * sun.z) / ny);
-    const projection = Math.min((height + Math.max(0, elevation)) / sunHeight, LONGEST * height);
+    const projection = this.mesh.material.uniforms.uPrintStrength.value > 0
+      ? Math.min((height + Math.max(0, elevation)) / sunHeight, LONGEST * height) : 0;
     const shiftX = -sun.x * projection, shiftZ = -sun.z * projection;
     const side = shiftX * co + shiftZ * si, rear = -shiftX * si + shiftZ * co;
     width += Math.abs(side);

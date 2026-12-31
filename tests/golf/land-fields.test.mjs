@@ -52,6 +52,10 @@ test('no yard at the edge of town is cropland (photo 4861)', () => {
       yards++;
       const f = crops.find(f => x + dx > f.minX && x + dx < f.maxX && z + dz > f.minZ && z + dz < f.maxZ && pointInPolygon(x + dx, z + dz, f.poly));
       assert.ok(!f, `the yard of the house at ${x | 0}, ${z | 0} is ${f?.kind}`);
+      // Check the same yard samples against the tall grass on both sides of Route V.
+      if (x + dx >= 2630 && x + dx <= 2790 && z + dz >= 1284 && z + dz <= 1388) {
+        assert.notEqual(at(x + dx, z + dz), 'pasture', `Route V verge in a yard at ${x + dx}, ${z + dz}`);
+      }
     }
   }
   assert.ok(yards > 8000);
@@ -185,8 +189,10 @@ test('grass stands in seed in pasture and hay, tall on margins, and is left alon
     [1304, -719, 270], [1306, -563, 270], [677, -1962, 302], [-2156, 1598, 180], [2986, 3018, 90], [1344, 3245, 226], [-1216, -977, 301]]) {
     assert.ok(share(at) < 0.03, `${share(at).toFixed(2)} of the mown ground at ${at} stands tall`);
   }
-  // 3751 and 3757 along the big pasture, 3767 along the hayfield, 0629, 3768, the bank at 4003, 5860
-  for (const at of [[1304, -865, 90], [1304, -806, 90], [1303, -660, 90], [1866, 3192, 270], [1303, -659, 270], [-243, -1113, 358], [1758, 3879, 341]]) {
+  // 3751 and 3757 along the big pasture, 3767 along the hayfield, 0629, 3768, the bank at 4003, 5860,
+  // then 0155 on Route V and a second look south from farther west.
+  for (const at of [[1304, -865, 90], [1304, -806, 90], [1303, -660, 90], [1866, 3192, 270], [1303, -659, 270],
+    [-243, -1113, 358], [1758, 3879, 341], [2757, 1301, 180], [2676, 1303, 180]]) {
     assert.ok(share(at) > 0.4, `${share(at).toFixed(2)} of the meadow at ${at}`);
   }
   // Beans south of Shy Drive, ploughed for them in April (0332, 5661); a bank before the corn (4003).
@@ -197,6 +203,8 @@ test('grass stands in seed in pasture and hay, tall on margins, and is left alon
   assert.equal(ctx.field(-150, -1140), 'mown'); // the corner at 4035
   assert.equal(ctx.rough(-788.5, -1124), false); // the verge of Liv 237, seeded grass behind it (5986)
   assert.equal(ctx.field(-243, -1158), 'corn');
+  assert.equal(ctx.field(2757, 1290), 'pasture'); // the ditch north of Route V, cut hay behind it (0157)
+  assert.equal(ctx.field(2757, 1260), 'mown');
   // A house with a surveyed yard fence has a low fringe standing within a hand of it.
   const yard = world.course.buildings.find(b => b.id === 553603176);
   const { path } = yard.fit.features.find(f => f.kind === 'board-fence');
@@ -210,6 +218,56 @@ test('grass stands in seed in pasture and hay, tall on margins, and is left alon
     if (along > 0 && along < length && Math.abs(x * (bz - az) - z * (bx - ax)) / length < 0.12) fringe++;
   }
   assert.ok(fringe > length, `${fringe} tufts along ${length.toFixed(1)} m`);
+});
+
+test('Route V separates the ditch and cut hay (0157) from two distinct south verges (0155)', () => {
+  const ctx = groundContext(world);
+  const check = (x, z, kind) => {
+    const where = `at ${x}, ${z}`;
+    assert.equal(ctx.field(x, z), kind, where);
+    // The grid stops at the first hit. A second fill would paint over it in the cover atlas.
+    const fills = landFields().filter(f => pointInPolygon(x, z, f.poly)).map(f => f.kind);
+    assert.deepEqual(fills, kind ? [kind] : [], where);
+    const plant = tallPlant(ctx, x, z, 0.5, 0.5, 0.05); // suppress unrelated wild meadow
+    if (kind === 'pasture') {
+      assert.equal(world.streetSurfaceAt(x, z), SURFACE.ROUGH, where);
+      assert.ok(ctx.road(x, z).edge >= 1 && ctx.building(x, z) >= 12 && !ctx.mown(x, z), where);
+      assert.ok(plant?.seeded, where);
+    } else {
+      assert.ok(!plant?.seeded, where);
+      if (kind === 'mown' || ctx.road(x, z).edge <= 0) assert.equal(plant, null, where);
+    }
+  };
+
+  // The ditch follows the road. The cut field starts immediately across its back edge.
+  for (const [x, z] of [[2676, 1292], [2757, 1290], [2784, 1289]]) {
+    check(x, z, 'pasture');
+    check(x, z - 7, 'mown');
+  }
+  check(2757, 1260, 'mown');
+  for (const [x, z] of [[2676, 1303], [2757, 1301]]) {
+    assert.ok(ctx.road(x, z).edge <= 0, `Route V at ${x}, ${z}`);
+    for (let dz = -7; dz <= 7; dz++) if (ctx.road(x, z + dz).edge <= 0) check(x, z + dz, null);
+  }
+
+  // The eastern bank leaves a narrow margin before the north-south rows of beans.
+  check(2757, 1312, 'pasture');
+  check(2757, 1329, 'pasture');
+  check(2757, 1334, null);
+  assert.ok(ctx.margin(2757, 1334) < 1.7);
+  check(2757, 1342, 'soybeans');
+  assert.equal(ctx.margin(2757, 1342), 3);
+  // The western stand is separate and extends much farther south, into open ground.
+  check(2724, 1330, null);
+  check(2676, 1316, 'pasture');
+  check(2676, 1378, 'pasture');
+  check(2676, 1390, null);
+  assert.equal(ctx.margin(2676, 1390), 3);
+  // Beyond the 12 m reach of either end, the verges stop encouraging roadside growth.
+  for (const [x, z] of [[2616, 1330], [2804, 1310]]) {
+    check(x, z, null);
+    assert.equal(ctx.rough(x, z), false, `rough beyond Route V verge at ${x}, ${z}`);
+  }
 });
 
 test('the airfield is kept mown: no tall grass on its runways, beside its pavement or in front of its sign', () => {

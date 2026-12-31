@@ -16,6 +16,7 @@ const { WorldTradeCenter } = await import('../../public/golf/js/local-wtc.js');
 const { StreetWeatherEffects } = await import('../../public/golf/js/street-weather-effects.js');
 const { weatherParticles } = await import('../../public/golf/js/seasonal-weather.js');
 const { buildSigns } = await import('../../public/golf/js/houses.js');
+const { Trail } = await import('../../public/golf/js/airport-air-view.js');
 
 /** What tells programs apart here (three.js WebGLPrograms.getParameters). */
 const kindOf = (o, m) => [m.type, m.vertexColors ? o.geometry.attributes.color.itemSize : 0, !!o.geometry.attributes.normal, !!o.isInstancedMesh, !!o.instanceColor,
@@ -33,10 +34,18 @@ test('each stand-in is of the kind it stands in for', async () => {
   assert.equal(latePrograms(world, 'low', lighting), late, 'made once, and kept');
   const rain = []; // as roam.js makes them when it first rains
   new StreetWeatherEffects({ add: (...list) => rain.push(...list) }, 'low', world, lighting);
-  const source = root => { const list = []; root.traverse(o => { if (o.material?.isShaderMaterial) list.push([o.name, o.material.defines, o.material.vertexShader, o.material.fragmentShader]); }); return list; };
+  const source = root => {
+    const list = [];
+    root.traverse(o => {
+      for (const m of [].concat(o.material ?? [])) if (m.isShaderMaterial) list.push([o.name, m.defines, m.vertexShader, m.fragmentShader]);
+    });
+    return list;
+  };
   assert.equal(rain.flatMap(source).length, 2);
   for (const funnel of [false, true]) weatherParticles({ tier: 'low', scene: { add: mesh => rain.push(mesh) }, view: { textures: { weatherUniforms: lighting } }, world, cam: { yaw: 2 }, focusXZ: () => [9, 9] }, funnel);
-  assert.deepEqual(source(late), rain.flatMap(source));
+  const trail = new Trail().mesh, inventory = source(late);
+  assert.deepEqual(inventory.map(([name]) => name), ['contrail', 'Street rain', 'Pavement rain impacts', 'Snowfall', 'Storm funnel']);
+  assert.deepEqual(inventory, [...source(trail), ...rain.flatMap(source)]);
   assert.ok(kinds(late.getObjectByName('police-chase')).size > 5);
   const only = name => { const [kind, ...more] = kinds(late, name); assert.ok(kind && !more.length, name); return kind; };
   for (const [name, Real, pick] of [['lift shaft', Tower, kind => kind.includes('MeshLambertMaterial')], ['tower columns', WorldTradeCenter, kind => kind.includes('MeshPhongMaterial')]]) {
@@ -49,8 +58,24 @@ test('each stand-in is of the kind it stands in for', async () => {
   const signs = buildSigns([{ kind: 'stop', text: 'STOP', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }], (width, height) => ({ width, height, getContext: () => pen }));
   assert.equal(only('street signs'), [...kinds(signs)][0]);
   assert.match(only('downed wires'), /^MeshBasicMaterial,0,false,false,false,false,false,true,false/); // destruct-fixtures.js wireMesh: corners only, both sides
-  // Vertex colours with alpha, no normals, both sides: airport-air-view.js Trail itself.
-  assert.match(only('contrail'), /^MeshBasicMaterial,4,false/);
+  const warm = late.getObjectByName('contrail');
+  assert.match(only('contrail'), /^ShaderMaterial,0,false,false,false,false,false,true,true,false,true,false,/);
+  assert.equal(only('contrail'), kindOf(trail, trail.material));
+  assert.equal(warm.material, trail.material);
+  assert.equal(warm.geometry.attributes.aLook.itemSize, 4);
+  assert.equal(warm.visible && warm.material.visible, true);
+  // A zero-count draw cannot exercise a pipeline. The stand-in has a transparent,
+  // non-degenerate quad even before the first flight sample.
+  const { index, drawRange, attributes: { position, aLook } } = warm.geometry;
+  assert.deepEqual(drawRange, { start: 0, count: 6 });
+  const corner = i => new THREE.Vector3().fromBufferAttribute(position, index.getX(i));
+  for (const i of [0, 3]) assert.ok(new THREE.Triangle(corner(i), corner(i + 1), corner(i + 2)).getArea() > 0);
+  for (let i = 0; i < drawRange.count; i++) {
+    const j = index.getX(i);
+    assert.equal(aLook.getY(j), 14);
+    assert.equal(aLook.getZ(j), 0);
+    assert.equal(aLook.getW(j), 0);
+  }
 });
 
 test('what fights, crashes, fires and emergencies bring is compiled with the city', async () => {

@@ -518,6 +518,7 @@ export function createLawnBlades(world, tex, { compactAtlas = false, tier = comp
   const veg = vegUniforms();
   const common = { shade: { value: tex.shade }, bounds: { value: new THREE.Vector4(minX, minZ, maxX - minX, maxZ - minZ) },
     uNight: { value: 0 }, uCloud: { value: 0 }, ...tex.weatherUniforms, ...veg };
+  common.uHourLand ??= { value: new THREE.Vector3(1, 1, 1) };
   const radius = Math.ceil(reach.far / STEP) + 1;
   // The blades stand in the ground's light, through any weather.
   const light = { uSunColor: { value: new THREE.Color(...GROUND_SUN) }, uAmbient: { value: new THREE.Color(...GROUND_AMBIENT) } };
@@ -1198,7 +1199,8 @@ function tallCardGeometry() {
 const TALL_VERTEX = /* glsl */ `
   uniform sampler2D shade;
   uniform vec4 bounds;
-  uniform float uNight, uCloud;
+  uniform float uCloud;
+  uniform vec3 uHourLand;
   uniform vec4 uVegPush;
   attribute vec4 aTall; // atlas cell, seed, flip, gone to seed
   varying vec2 vUv;
@@ -1224,7 +1226,7 @@ const TALL_VERTEX = /* glsl */ `
     p.y -= h * near * uVegPush.w * 0.3;
     float light = texture2D(shade, (root.xz - bounds.xy) / bounds.zw).r;
     light = mix(light, 0.70, uCloud * 0.68);
-    vLight = (0.13 + 0.85 * light) * mix(vec3(1.0), vec3(0.16, 0.20, 0.27), uNight);
+    vLight = (0.13 + 0.85 * light) * uHourLand;
     float cell = aTall.x;
     vec2 cellOrigin = vec2(mod(cell, 2.0), floor(cell / 2.0)) * 0.5;
     float u = aTall.z > 0.5 ? 1.0 - uv.x : uv.x;
@@ -1280,7 +1282,7 @@ export function createTallGrass(world, ctx, common, { skip = null } = {}) {
   geometry.setAttribute('aTall', aTall);
   const texture = tallTexture();
   const material = new THREE.ShaderMaterial({
-    uniforms: { ...common, tTall: { value: texture } },
+    uniforms: { ...common, uHourLand: common?.uHourLand ?? { value: new THREE.Vector3(1, 1, 1) }, tTall: { value: texture } },
     vertexShader: TALL_VERTEX, fragmentShader: TALL_FRAGMENT, side: THREE.DoubleSide,
   });
   const mesh = new THREE.InstancedMesh(geometry, material, TALL_CAPACITY);

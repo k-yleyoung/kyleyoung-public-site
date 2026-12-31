@@ -57,6 +57,27 @@ function fenceCorners(path, half) {
   return [[x0 + nx, z0 + nz], [x1 + nx, z1 + nz], [x1 - nx, z1 - nz], [x0 - nx, z0 - nz]];
 }
 
+// Shared with bridge-rails.js. Each band gives the front and back inset from
+// the deck edge, then the bottom and top above grade. The survey follows
+// the middle of the entire assembly, from the plate face to the post back.
+export const STEEL_BANDS = [[.3, .25, .43, .55], [.27, .23, .55, .62], [.3, .25, .62, .74]];
+const POST_BACK = .09, BEAM_HALF = (STEEL_BANDS[0][0] - POST_BACK) / 2;
+export const BEAM_INSET = POST_BACK + BEAM_HALF;
+
+export function beamCollisionId(run) {
+  return `beam:${run[0]}:${run[1]}`;
+}
+
+export function beamFootprint(run, joint) {
+  const corners = fenceCorners(run, BEAM_HALF);
+  if (joint) {
+    const { end, x, z, nx, nz } = joint;
+    corners[end] = [x + nx * BEAM_HALF, z + nz * BEAM_HALF];
+    corners[3 - end] = [x - nx * BEAM_HALF, z - nz * BEAM_HALF];
+  }
+  return corners;
+}
+
 function planterCorners([x, z], half) {
   return [[x - half, z - half], [x - half, z + half], [x + half, z + half], [x + half, z - half]];
 }
@@ -137,7 +158,11 @@ export function surveyedYardSolids(building) {
       const width = Number.isFinite(feature.width) ? Math.max(.75,Math.min(2.5,feature.width)) : 1.15;
       solids.push({ id:building.id, poly:fenceCorners([feature.foot,feature.landing], width/2) });
     }
-    for (const run of fenceStretches(feature ?? {})) solids.push({ id: building.id, poly: fenceCorners(run, 0.075), top: feature.height });
+    for (const run of fenceStretches(feature ?? {})) {
+      // A wall hit with the host id would damage the house when no breakable panel takes the blow.
+      if (feature.finish === 'beam') solids.push({ id: beamCollisionId(run), poly: beamFootprint(run, feature.joint), top: feature.height, material: 'metal', fixedBeam: true });
+      else solids.push({ id: building.id, poly: fenceCorners(run, 0.075), top: feature.height });
+    }
     if (isPoolLounger(feature)) solids.push({ id: building.id, poly: fenceCorners(loungerSpan(feature), 0.33) });
     if (dale && feature?.kind === 'topiary-planter') {
       solids.push({ id: building.id, poly: planterCorners(feature.c, feature.width / 2) });
@@ -159,7 +184,9 @@ export function planSurveyedYards(buildings, add) {
           const point = i => [x + (u - x) * i / count, z + (v - z) * i / count];
           for (let i = 0; i < count; i++) {
             const [mx, mz] = point(i + 0.5);
-            add({ type: 'surveyed-yard', x: mx, z: mz, feature: { ...feature, path: [point(i), point(i + 1)], panel: panel++ } });
+            const bay = { ...feature, path: [point(i), point(i + 1)], panel: panel++ };
+            if (feature.finish === 'beam' && i === count - 1) bay.last = true;
+            add({ type: 'surveyed-yard', x: mx, z: mz, feature: bay });
           }
         }
       } else if (isPlayset(feature) && feature.variant === 'trampoline') {
@@ -222,6 +249,52 @@ function railFence(W, f, ground, material, colour, box) {
       W.face(side > 0 ? q : q.reverse(), scale(colour, 1 - .04 * (i % 2)), material, uv);
     }
   }
+}
+
+/** One roadside bay. The right normal points towards the posts, away from traffic. */
+function guardRail(W, f, ground, material, colour, box) {
+  const [[x, z], [u, v]] = f.path;
+  const { length, p } = bay(f.path, ground);
+  const nx = (z - v) / length, nz = (u - x) / length;
+  const back = BEAM_INSET - STEEL_BANDS[1][1];
+  const startJoint = !f.panel && f.joint?.end === 0 ? f.joint : null;
+  const endJoint = f.last && f.joint?.end === 1 ? f.joint : null;
+  // A continuous folded face with a flat back. Close the underside and both
+  // exposed ends, leaving no internal caps where neighbouring bays meet.
+  const section = ({ x: a, z: b, nx: rx, nz: rz }) => {
+    const y = ground(a, b);
+    const at = (w, h) => [a + rx * w, y + h, b + rz * w];
+    const rim = [];
+    for (const [inset, , low, high] of STEEL_BANDS) {
+      rim.push(at(BEAM_INSET - inset, low), at(BEAM_INSET - inset, high));
+    }
+    rim.push(at(back, STEEL_BANDS[2][3]), at(back, STEEL_BANDS[0][2]));
+    return rim;
+  };
+  const a = section(startJoint ?? { x, z, nx, nz }), b = section(endJoint ?? { x: u, z: v, nx, nz });
+  // GeoBuffer triangulates a fan. Split the concave end into convex quads
+  // using the same eight rim vertices as the sides.
+  if (!f.panel || f.last) for (const indices of [[0, 1, 2, 7], [7, 2, 3, 6], [3, 4, 5, 6]]) {
+    if (!f.panel) W.face(indices.map(i => a[i]).reverse(), colour, material);
+    if (f.last) W.face(indices.map(i => b[i]), colour, material);
+  }
+  const u0 = (f.panel ?? 0) * length, u1 = u0 + length;
+  for (let i = 0; i < a.length; i++) {
+    const j = (i + 1) % a.length;
+    const span = Math.hypot(a[i][0] - a[j][0], a[i][1] - a[j][1], a[i][2] - a[j][2]);
+    W.face([a[i], a[j], b[j], b[i]], colour, material, [[u0, 0], [u0, span], [u1, span], [u1, 0]]);
+  }
+  // Each bay owns its first post. Inset the two terminal posts to stay within
+  // the surveyed extent. Sink every foot below all four corners on a crossfall.
+  const post = (s, top) => {
+    const front = back - .005; // bury the joint so the two faces do not coincide
+    const [px, y, pz] = p(s, 0, (front + BEAM_HALF) / 2);
+    const foot = Math.min(y, p(s - .06, 0, front)[1], p(s + .06, 0, front)[1],
+      p(s - .06, 0, BEAM_HALF)[1], p(s + .06, 0, BEAM_HALF)[1]) - .05;
+    box(W, px, foot, pz, BEAM_HALF - front, top - foot, .12, Math.atan2(nz, nx), colour, material);
+  };
+  if (!startJoint) post(f.panel ? 0 : .07, ground(x, z) + .7);
+  if (f.last && !endJoint) post(length - .07, ground(u, v) + .7);
 }
 
 /** Thin upright bars between two rails. */
@@ -732,6 +805,7 @@ export function buildSurveyedYardItem(W, f, ground, mat, lin, box) {
   else if (isTrailer(f)) buildTrailer(W,f,ground,mat,lin,box);
   else if (f.kind === 'board-fence' && f.finish === 'woven-wire') wireFence(W, f, ground, mat.PLAIN, lin(f.colour), box);
   else if (f.kind === 'board-fence' && f.finish === 'rail') railFence(W, f, ground, mat.WOOD, lin(f.colour), box);
+  else if (f.kind === 'board-fence' && f.finish === 'beam') guardRail(W, f, ground, mat.METAL, lin(f.colour), box);
   else if (f.kind === 'board-fence' && f.finish === 'iron') ironFence(W, f, ground, mat.METAL, lin(f.colour), box);
   else if (isStreetYard(f)) buildStreetYard(W, f, ground, mat, lin, box);
   else if (f.kind === 'board-fence') boardFence(W, f, ground, mat.WOOD, lin(f.colour), box);

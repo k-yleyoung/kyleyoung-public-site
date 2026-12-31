@@ -130,6 +130,11 @@ export function parkedViewState(u, specs) {
   };
 }
 
+/** Use the same live sky as VehicleViews. GroundContacts loads only when the fleet is requested. */
+export function parkedContacts(GroundContacts, world, weather) {
+  return new GroundContacts(world, 176, weather?.uCloud, weather?.uNight, weather);
+}
+
 /**
  * Views for the parked fleet as roam.js draws it: the game's VehicleViews (128 per kind) for cars in
  * roam.vehicles, the fleet's own batches for dormant ones, and ground contact shading.
@@ -141,7 +146,7 @@ async function fleetViews(world, scene, view) {
   const weather = view.textures?.weatherUniforms;
   const views = new VehicleViews(VEHICLES, { max: 128, shadows: view.textures?.canopyShadows, weather });
   host.vviews = views;
-  const contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight);
+  const contacts = parkedContacts(GroundContacts, world, weather);
   views.contacts = contacts;
   // roam.js: cars sit on the raised road and walkway ribbons and the supercenter's lot.
   const hasLot = !!world.course.features?.supercenterLot;

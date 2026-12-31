@@ -336,14 +336,13 @@ uniform vec4 uPuddleBlock;
 vec3 puddleBlock(vec3 start, vec3 ray, vec3 sky, float dist) {
   float strength = (1. - smoothstep(26., 44., dist)) * step(1e-6, uPuddleBlock.w);
   if (strength <= 0. || ray.y <= 0.) return sky;
-  // March only to find the hit; shade it once after the loop. The bound depends on a
-  // uniform so the compiler keeps a small loop instead of unrolling 22 copies of it.
-  int steps = 22 + int(min(0., uPuddleBlock.w));
+  // The enabled field always has a positive inverse width. Keep the same 22 distances
+  // with a constant bound and shade only the first accepted hit.
   vec3 p = start;
   vec4 site = vec4(0.);
   float t = 0., h = 0., spray = 0.;
   bool hit = false;
-  for (int i = 0; i < steps; i++) {
+  for (int i = 0; i < 22; i++) {
     t = 0.6 + float(i) * (0.9 + 0.06 * float(i));
     p = start + ray * t;
     vec2 uv = (p.xz - uPuddleBlock.xy) * uPuddleBlock.w;

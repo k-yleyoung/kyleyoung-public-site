@@ -18,70 +18,176 @@ export const LOOK = Object.freeze({
 export const SHELL = 3000; // m: cruise traffic beyond this is drawn on the shell
 const TRAIL = 40; // contrail points
 const TRAIL_EVERY = 2.5; // s between them (about 100 s and 23 km of trail)
+const TRAIL_LIFE = (TRAIL - 1) * TRAIL_EVERY; // keep one sample to interpolate the fully faded end
+const TRAIL_NARROW = 14, TRAIL_SPREAD = 1.15; // half-width in m, then m/s
 const SPEC = Object.fromEntries(FLEET.map((s) => [s.id, s]));
 
 const _v = new THREE.Vector3(), _c = new THREE.Vector3();
 
+// Two fresh engine wakes merge, spread and break up. Distance along the path stays with the
+// vapour left in the air. Use elevation for haze, since distance on the shell is artificial.
+const TRAIL_VERT = /* glsl */ `
+  attribute vec4 aLook; // side, half-width, metres along the path, fraction of lifetime
+  varying vec4 vLook;
+  varying float vAir;
+  varying float vDepthRestore;
+  void main() {
+    // Interpolate metres across the widening strip to avoid a crease along each diagonal.
+    vLook = vec4(aLook.x * aLook.y, aLook.yzw);
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vec3 ray = world.xyz - cameraPosition;
+    float up = abs(ray.y) / max(0.001, length(ray));
+    vAir = exp(-0.22 * exp(-max(0.0, cameraPosition.y - 200.0) / 2500.0) / max(0.02, up));
+    gl_Position = projectionMatrix * viewMatrix * world;
+    // Keep the whole wake rasterizable at the exact far boundary. Preserve XY and W,
+    // and carry the removed depth through triangles that cross the boundary.
+    vDepthRestore = 0.0;
+    if (projectionMatrix[2][3] < 0.0 && gl_Position.w > 0.0) {
+      bool reversed = projectionMatrix[3][2] > 0.0;
+      float z = gl_Position.z;
+      gl_Position.z = reversed ? max(z, 0.0) : min(z, gl_Position.w);
+      // WebGL maps [-1,1] to [0,1]. Three's reversed depth already uses [0,1].
+      vDepthRestore = (z - gl_Position.z) * (reversed ? 1.0 : 0.5);
+    }
+  }`;
+const TRAIL_FRAG = /* glsl */ `
+  uniform vec3 uLight;
+  varying vec4 vLook;
+  varying float vAir;
+  varying float vDepthRestore;
+  float trailHash(vec2 p) {
+    p = fract(p * vec2(0.1031, 0.1030));
+    p += dot(p, p.yx + 33.33);
+    return fract((p.x + p.y) * p.x);
+  }
+  float trailNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(trailHash(i), trailHash(i + vec2(1.0, 0.0)), f.x),
+               mix(trailHash(i + vec2(0.0, 1.0)), trailHash(i + vec2(1.0)), f.x), f.y);
+  }
+  void main() {
+    // Reciprocal W cancels the varying's interpolation denominator, giving a screen-linear
+    // depth correction. Only the fragments beyond far should tie the clear depth.
+    gl_FragDepth = clamp(gl_FragCoord.z + vDepthRestore * gl_FragCoord.w, 0.0, 1.0);
+    float across = vLook.x, wide = vLook.y;
+    float age = max(0.0, (wide - ${TRAIL_NARROW.toFixed(1)}) / ${TRAIL_SPREAD.toFixed(2)});
+    float tuft = trailNoise(vec2(vLook.z / 210.0, across / 95.0 + 7.0)) * 0.62
+               + trailNoise(vec2(vLook.z / 74.0, across / 48.0)) * 0.38;
+    float old = smoothstep(5.0, 45.0, age), core = 2.4 + age * 0.72;
+    across *= 1.0 + (tuft - 0.5) * 0.9 * old;
+    vec2 d = (vec2(across) + vec2(-7.0, 7.0)) / core;
+    vec2 wakes = exp(-d * d);
+    float a = min(1.0, wakes.x + wakes.y) * pow(min(1.0, 9.0 / core), 0.42);
+    a *= 1.0 - smoothstep(0.6, 1.0, abs(vLook.x) / wide);
+    a *= mix(1.0, 0.45 + 1.1 * tuft, old) * smoothstep(vLook.w * 1.15 - 0.42, vLook.w * 1.15 + 0.06, tuft);
+    a *= smoothstep(0.0, 120.0, vLook.z); // soften the first sample until it ages out
+    a *= smoothstep(0.0, 0.5, age) * (1.0 - smoothstep(0.88, 1.0, vLook.w));
+    gl_FragColor = vec4(uLight, clamp(a * 0.9 * vAir, 0.0, 1.0));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+
 export class Trail {
   constructor() {
-    this.pts = new Float32Array(TRAIL * 3); // world, newest first
+    this.pts = new Float32Array(TRAIL * 3); // position of the wake in the world, newest first
     this.age = new Float32Array(TRAIL);
+    this.way = new Float32Array(TRAIL);
     this.n = 0;
     this.clock = 0;
     const g = new THREE.BufferGeometry();
     this.pos = new Float32Array((TRAIL + 1) * 2 * 3);
-    this.col = new Float32Array((TRAIL + 1) * 2 * 4);
+    this.look = new Float32Array((TRAIL + 1) * 2 * 4);
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('color', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aLook', new THREE.BufferAttribute(this.look, 4).setUsage(THREE.DynamicDrawUsage));
     const index = [];
     for (let i = 0; i < TRAIL; i++) { const a = i * 2; index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     g.setIndex(index);
-    this.mesh = new THREE.Mesh(g, Trail.material ??= new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true }));
+    // latePrograms takes this mesh before any updates. Offer a real quad with zero opacity
+    // so even a warmup that skips empty draws sees the live layout. The first update replaces it.
+    this.pair(0, 0, -0.5, -1, 1, 0, 0, 0, 0, TRAIL_LIFE);
+    this.pair(1, 0, 0.5, -1, 1, 0, 0, 0, 0, TRAIL_LIFE);
+    g.setDrawRange(0, 6);
+    this.mesh = new THREE.Mesh(g, Trail.material ??= new THREE.ShaderMaterial({
+      name: 'contrail', vertexShader: TRAIL_VERT, fragmentShader: TRAIL_FRAG,
+      uniforms: { uLight: { value: new THREE.Vector3(1, 1, 1) } },
+      transparent: true, depthTest: true, depthFunc: THREE.LessEqualDepth, depthWrite: false,
+      fog: false, side: THREE.DoubleSide, forceSinglePass: true,
+    }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
     this.mesh.name = 'contrail';
   }
-  /** Advance and rebuild the ribbon around the plane at P (world) drawn at `at` with scale k. */
-  update(dt, p, at, k, light) {
-    this.clock -= dt;
-    for (let i = 0; i < this.n; i++) this.age[i] += dt;
-    if (this.clock <= 0) {
-      this.clock = TRAIL_EVERY;
-      this.pts.copyWithin(3, 0, (TRAIL - 1) * 3);
-      this.age.copyWithin(1, 0, TRAIL - 1);
-      this.pts[0] = p.x; this.pts[1] = p.y; this.pts[2] = p.z;
-      this.age[0] = 0;
-      this.n = Math.min(TRAIL, this.n + 1);
-    }
-    const { pos, col } = this;
-    const sx = Math.sin(p.heading), sz = -Math.cos(p.heading);
-    // vertex pair 0 is just behind the engines; then the sampled points, oldest last
-    let lx = 0, lz = 0;
-    for (let i = 0; i <= TRAIL; i++) {
-      let x, y, z, age;
-      if (i === 0) { x = -sx * 60; y = -2; z = -sz * 60; age = 0; }
-      else if (i <= this.n) { x = this.pts[(i - 1) * 3] - p.x; y = this.pts[(i - 1) * 3 + 1] - p.y; z = this.pts[(i - 1) * 3 + 2] - p.z; age = this.age[i - 1]; }
-      else { x = lx; y = -2; z = lz; age = 1e3; }
-      let tx = x - lx, tz = z - lz;
-      if (i === 0) { tx = -sx; tz = -sz; }
-      const tl = Math.hypot(tx, tz) || 1;
-      const w = Math.min(260, 9 + age * 2.6);
-      const nx = (-tz / tl) * w * 0.5, nz = (tx / tl) * w * 0.5;
-      const o = i * 6;
-      pos[o] = x + nx; pos[o + 1] = y; pos[o + 2] = z + nz;
-      pos[o + 3] = x - nx; pos[o + 4] = y; pos[o + 5] = z - nz;
-      const a = i === 0 ? 0 : Math.max(0, 0.62 * (1 - age / (TRAIL * TRAIL_EVERY))) * Math.min(1, age * 2 + 0.25);
-      for (let s = 0; s < 2; s++) {
-        const c = i * 8 + s * 4;
-        col[c] = col[c + 1] = light; col[c + 2] = Math.min(1, light * 1.03); col[c + 3] = a;
+  pair(i, x, y, z, nx, ny, nz, along, age, life) {
+    const { pos, look } = this, w = TRAIL_NARROW + age * TRAIL_SPREAD, o = i * 6, l = i * 8;
+    pos[o] = x + nx * w; pos[o + 1] = y + ny * w; pos[o + 2] = z + nz * w;
+    pos[o + 3] = x - nx * w; pos[o + 4] = y - ny * w; pos[o + 5] = z - nz * w;
+    look[l] = 1; look[l + 4] = -1;
+    look[l + 1] = look[l + 5] = w;
+    look[l + 2] = look[l + 6] = along;
+    look[l + 3] = look[l + 7] = age / life;
+  }
+  /** Rebuild about p in world metres, then apply the plane's camera-centred shell transform. */
+  update(dt, p, at, k, cam) {
+    const { mesh, pts, age, way } = this, g = mesh.geometry;
+    mesh.position.copy(at);
+    mesh.scale.setScalar(k);
+    const life = Math.min(p.persist ?? TRAIL_LIFE, TRAIL_LIFE);
+    if (!(life > 0)) { this.n = 0; g.setDrawRange(0, 0); return; }
+    if (this.n && age[0] + dt >= life) this.n = 0; // never bridge a gap to an expired sample
+
+    // Sample the same point as the live head. Sampling the plane itself folds the
+    // first segment forwards for the first 60 m after each sample.
+    const hx = -60 * Math.sin(p.heading), hz = 60 * Math.cos(p.heading);
+    const headX = p.x + hx, headY = p.y - 2, headZ = p.z + hz;
+    const along = this.n ? way[0] + Math.hypot(headX - pts[0], headY - pts[1], headZ - pts[2]) : 0;
+    let lx = hx, ly = -2, lz = hz, lastAge = 0, lastWay = along;
+    let px = 0, py = 0, pz = 0, segments = 0;
+    for (let i = 0; i < this.n; i++) {
+      const t = age[i] + dt;
+      age[i] = t;
+      const tx = pts[3 * i] - p.x - lx, ty = pts[3 * i + 1] - p.y - ly, tz = pts[3 * i + 2] - p.z - lz;
+      const length2 = tx * tx + ty * ty + tz * tz;
+      if (length2 > 0.0001) { // skip coincident samples, including float rounding on a paused frame
+        // Perpendicular to the path (including climbs) and the ray through this segment.
+        const vx = p.x + lx - cam.x, vy = p.y + ly - cam.y, vz = p.z + lz - cam.z;
+        let nx = ty * vz - tz * vy, ny = tz * vx - tx * vz, nz = tx * vy - ty * vx;
+        let n2 = nx * nx + ny * ny + nz * nz;
+        if (n2 < 1e-6 * length2) { // looking exactly along the trail
+          if (Math.abs(ty) > Math.abs(tx)) { nx = 0; ny = tz; nz = -ty; }
+          else { nx = -tz; ny = 0; nz = tx; }
+          n2 = nx * nx + ny * ny + nz * nz;
+        }
+        const inv = (nx * px + ny * py + nz * pz < 0 ? -1 : 1) / Math.sqrt(n2);
+        px = nx * inv; py = ny * inv; pz = nz * inv;
+        if (!segments) this.pair(0, lx, ly, lz, px, py, pz, along, 0, life);
+        // Clip the last segment where opacity reaches zero, even between sample times.
+        const f = t > life ? (life - lastAge) / (t - lastAge) : 1;
+        lx += tx * f; ly += ty * f; lz += tz * f;
+        lastWay += (way[i] - lastWay) * f;
+        lastAge = Math.min(t, life);
+        this.pair(++segments, lx, ly, lz, px, py, pz, lastWay, lastAge, life);
       }
-      lx = x; lz = z;
+      if (t >= life) { this.n = i + 1; break; }
     }
-    const g = this.mesh.geometry;
-    g.attributes.position.needsUpdate = true;
-    g.attributes.color.needsUpdate = true;
-    this.mesh.position.copy(at);
-    this.mesh.scale.setScalar(k);
+    g.setDrawRange(0, segments * 6);
+    if (segments) {
+      g.attributes.position.needsUpdate = true;
+      g.attributes.aLook.needsUpdate = true;
+    }
+
+    this.clock -= dt;
+    if (!this.n || this.clock <= 0) {
+      this.clock = TRAIL_EVERY;
+      const keep = Math.min(TRAIL - 1, this.n);
+      pts.copyWithin(3, 0, keep * 3);
+      age.copyWithin(1, 0, keep);
+      way.copyWithin(1, 0, keep);
+      pts[0] = headX; pts[1] = headY; pts[2] = headZ;
+      age[0] = 0;
+      way[0] = along;
+      this.n = keep + 1;
+    }
   }
 }
 
@@ -160,6 +266,7 @@ export class AirTrafficView {
     this.group.name = 'Air traffic';
     scene.add(this.group);
     this.slots = new Map();
+    this.town = town;
     this.smoke = new FlightFx(scene, null, town);
     this.voices = new Voices(sound);
     this.chuteGeo = new THREE.SphereGeometry(3.2, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -198,7 +305,7 @@ export class AirTrafficView {
     if (dt > 0) this.camVel.copy(cam).sub(this.camPrev).divideScalar(Math.max(dt, 1e-3));
     if (this.camVel.lengthSq() > 9e4) this.camVel.set(0, 0, 0); // a teleport, not a velocity
     this.camPrev.copy(cam);
-    const light = 1 - 0.75 * (env.night ?? 0);
+    let trailLight;
     const live = traffic.planes;
     const frame = (this.frame = (this.frame ?? 0) + 1);
     for (const p of live) {
@@ -216,8 +323,9 @@ export class AirTrafficView {
       const visible = kind.cruiseLevel ? d < 60000 : d < 6800 && (p.span * scale) / d > 0.0012;
       s.root.visible = visible;
       if (s.trail) {
-        s.trail.mesh.visible = d < 80000;
-        s.trail.update(dt, p, _c, k, light);
+        s.trail.update(dt, p, _c, k, cam);
+        s.trail.mesh.visible = d < 80000 && s.trail.mesh.geometry.drawRange.count > 0;
+        trailLight = s.trail.mesh.material.uniforms.uLight.value;
       }
       if (!visible) continue;
       s.root.position.copy(_c);
@@ -252,6 +360,14 @@ export class AirTrafficView {
         const sx = Math.sin(p.heading), sz = -Math.cos(p.heading), back = p.span * (0.05 + 0.2 * Math.random()) * scale, size = p.span / 12 * scale;
         this.smoke.flame(p.x - sx * back, p.y + 1.2 * scale, p.z - sz * back, sx * p.speed * 0.8, (p.vy ?? 0) * 0.8 + 0.6, sz * p.speed * 0.8, size);
       }
+    }
+    // All wakes share one material, including a trail created on this very frame.
+    if (trailLight) {
+      const sun = this.town?.combatFx?.outdoors?.uniforms?.uSunLight?.value;
+      const top = sun ? Math.max(sun.x, sun.y, sun.z) : 0;
+      trailLight.set(1, 1, 1);
+      if (top > 0.05) trailLight.lerp(_v.copy(sun).divideScalar(top), 0.7);
+      trailLight.multiplyScalar(1 - 0.93 * (env.night ?? 0));
     }
     for (const [id, s] of this.slots) if (s.seen !== frame) this.drop(id, s);
     this.drawChutes(traffic.chutes);
@@ -299,6 +415,7 @@ export class AirTrafficView {
     for (const [id, s] of this.slots) this.drop(id, s);
     this.voices.dispose();
     this.smoke.dispose();
+    this.town = null;
     this.scene.remove(this.group);
   }
 }

@@ -875,8 +875,7 @@ vec3 matFacadeSheen(vec3 col, vec3 N, vec3 V, float direct, float diffuse, float
   vec3 R = reflect(-V, N);
   vec3 env = matEnvironment(R, mfRough, matSky(R, mfRough));
   env = mix(env, uHorizon * vec3(0.20, 0.23, 0.20), 0.85 * matSkyline(R, mfRough));
-  // Walls leave out the two loops for puddles, which cost them about 2 ms a frame just by being in
-  // the program, wet or dry. Their wet steps and porches still mirror the sky.
+  // MAT_WALLS keeps the sky and skyline on wet steps and porches without tracing the block.
   #if !defined(MAT_WALLS) && !defined(MAT_NO_PUDDLE_BLOCK)
   if (mfPuddle > 0.02 && dist < 44.0) env = puddleBlock(vWorld + vec3(0.0, 0.02, 0.0), R, env, dist);
   #endif

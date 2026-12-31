@@ -32,6 +32,8 @@ export const SUN_RADIUS = 0.0065;
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// A missing channel in a partial forecast has the clear-day value.
+export const weatherFraction = value => Number.isFinite(value) ? clamp(value, 0, 1) : 0;
 
 /** Schüler's Chapman approximation: relative optical depth to the top of an exponential layer. */
 export function chapman(X, h, cosZenith) {
@@ -74,7 +76,7 @@ export function miePhase(nu, g = MIE_G) {
   return 3 / (8 * Math.PI) * (1 - g2) * (1 + nu * nu) / ((2 + g2) * Math.pow(1 + g2 - 2 * g * nu, 1.5));
 }
 
-const tau = [0, 0, 0], lifted = [0, 0, 0];
+const tau = [0, 0, 0], lifted = [0, 0, 0], view = [0, 0, 0];
 /**
  * Single-scattered sky radiance seen from the eye along unit direction d with the sun at
  * unit direction s (both {x, y, z}). Rays below the horizon end at the ground.
@@ -88,7 +90,7 @@ export function skyRadiance(d, s, haze = 1, steps = 24, out = [0, 0, 0]) {
   if (mu < 0 && ground > 0) length = Math.min(length, -b - Math.sqrt(ground));
   const nu = d.x * s.x + d.y * s.y + d.z * s.z;
   const pr = rayleighPhase(nu), pm = miePhase(nu);
-  const view = [0, 0, 0];
+  view[0] = view[1] = view[2] = 0;
   out[0] = out[1] = out[2] = 0;
   let previous = 0;
   for (let i = 0; i < steps; i++) {
@@ -124,9 +126,10 @@ export function skyRadiance(d, s, haze = 1, steps = 24, out = [0, 0, 0]) {
 }
 
 /** Haze multiplier for Mie scattering: humid Missouri air, thicker in mist, rain, cloud and evening. */
-export function hazeFor({ mist = 0, cloud = 0, rain = 0, twilight = 0 } = {}) {
+export function hazeFor(weather) {
   // Evening air holds more moisture and dust: a paler, warmer low sky at golden hour.
-  return 1.7 + 2.6 * mist + 0.9 * cloud + 1.2 * rain + 1.4 * twilight;
+  return 1.7 + 2.6 * weatherFraction(weather?.mist) + 0.9 * weatherFraction(weather?.cloud)
+    + 1.2 * weatherFraction(weather?.rain) + 1.4 * weatherFraction(weather?.twilight);
 }
 
 /**
@@ -135,12 +138,29 @@ export function hazeFor({ mist = 0, cloud = 0, rain = 0, twilight = 0 } = {}) {
  * daylight and low are unit {x,y,z}; returns out (unit).
  */
 export function skySun(out, daylight, low, night = 0, twilight = 0) {
-  const w = night >= 0.5 ? 1 : twilight;
-  out.x = daylight.x + (low.x - daylight.x) * w;
-  out.y = daylight.y + (low.y - daylight.y) * w;
-  out.z = daylight.z + (low.z - daylight.z) * w;
-  const n = Math.hypot(out.x, out.y, out.z) || 1;
-  out.x /= n; out.y /= n; out.z /= n;
+  night = weatherFraction(night);
+  // The forecast blends night and twilight separately on a clock change. Meet the
+  // low arc continuously even when twilight hasn't reached its peak at half night.
+  const w = night >= .5 ? 1 : Math.max(weatherFraction(twilight), 4 * night * (1 - night));
+  if (!w) { out.x = daylight.x; out.y = daylight.y; out.z = daylight.z; return out; }
+  // Use the same elevation east and west. Interpolating straight from the eastern
+  // horizon to the western noon would take the rising sun almost through the zenith.
+  const rising = daylight.x * low.x < 0;
+  const x = daylight.x * (1 - w) + (rising ? -low.x : low.x) * w;
+  const y = daylight.y * (1 - w) + low.y * w;
+  const z = daylight.z * (1 - w) + low.z * w;
+  const n = Math.hypot(x, y, z) || 1;
+  out.y = y / n;
+  if (rising || night > .95) {
+    const start = Math.atan2(daylight.x, -daylight.z);
+    // Meet due north at midnight, while the disc is entirely below the horizon.
+    const az = (start + (Math.atan2(low.x, -low.z) - start) * w) * (1 - smooth(night, .95, 1));
+    const flat = Math.hypot(x, z) / n;
+    out.x = Math.sin(az) * flat;
+    out.z = -Math.cos(az) * flat;
+  } else {
+    out.x = x / n; out.z = z / n;
+  }
   return out;
 }
 
@@ -148,30 +168,38 @@ const linear = c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.
 export const luminance = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 export { linear as srgbToLinear };
 
+const ray = { x: 0, y: 1, z: 0 }, sample = [0, 0, 0];
 /**
  * Probe the sky for a sun direction: zenith, mean horizon, a ring of horizon colours from
  * the sun's side round to the opposite side, ground-level sunlight and mean skylight.
- * Colours are linear radiance before calibration.
+ * Colours are linear radiance before calibration. Reuse an output of the same ring size.
  */
-export function probeSky(sun, haze = 1, ring = 8) {
-  const zenith = skyRadiance({ x: 0, y: 1, z: 0 }, sun, haze);
-  const horizon = [0, 0, 0];
-  const bands = [];
+export function probeSky(sun, haze = 1, ring = 8, out) {
+  out ??= { zenith: [0, 0, 0], horizon: [0, 0, 0], ring: Array.from({ length: ring }, () => [0, 0, 0]),
+    sunlight: [0, 0, 0], ambient: [0, 0, 0] };
+  const { zenith, horizon, ambient } = out;
+  ray.x = ray.z = 0; ray.y = 1;
+  skyRadiance(ray, sun, haze, 24, zenith);
+  horizon[0] = horizon[1] = horizon[2] = 0;
   const az = Math.atan2(sun.z, sun.x);
   const el = Math.sin(3 * Math.PI / 180), cel = Math.cos(3 * Math.PI / 180);
-  const low = Math.sin(0.6 * Math.PI / 180), clow = Math.cos(0.6 * Math.PI / 180);
+  const low = 0.0015, clow = Math.sqrt(1 - low * low); // where the dome meets the land (gfx-sky.js)
   for (let i = 0; i < ring; i++) {
     // i = 0 faces the sun's azimuth, i = ring - 1 faces directly away.
     const a = az + Math.PI * i / (ring - 1);
-    const h = skyRadiance({ x: Math.cos(a) * cel, y: el, z: Math.sin(a) * cel }, sun, haze);
+    const x = Math.cos(a), z = Math.sin(a);
+    ray.x = x * cel; ray.y = el; ray.z = z * cel;
+    const h = skyRadiance(ray, sun, haze, 24, sample);
     const w = i === 0 || i === ring - 1 ? 0.5 : 1;
     for (let c = 0; c < 3; c++) horizon[c] += h[c] * w / (ring - 1);
-    bands.push(skyRadiance({ x: Math.cos(a) * clow, y: low, z: Math.sin(a) * clow }, sun, haze));
+    ray.x = x * clow; ray.y = low; ray.z = z * clow;
+    skyRadiance(ray, sun, haze, 24, out.ring[i]);
   }
-  const middle = skyRadiance({ x: Math.cos(az + Math.PI / 2) * 0.7071, y: 0.7071, z: Math.sin(az + Math.PI / 2) * 0.7071 }, sun, haze);
-  const sunlight = sunTransmittance(sun.y, EYE, haze);
-  const ambient = [0, 1, 2].map(c => 0.25 * zenith[c] + 0.45 * middle[c] + 0.3 * horizon[c]);
-  return { zenith, horizon, ring: bands, sunlight, ambient };
+  ray.x = Math.cos(az + Math.PI / 2) * .7071; ray.y = .7071; ray.z = Math.sin(az + Math.PI / 2) * .7071;
+  const middle = skyRadiance(ray, sun, haze, 24, sample);
+  sunTransmittance(sun.y, EYE, haze, out.sunlight);
+  for (let c = 0; c < 3; c++) ambient[c] = 0.25 * zenith[c] + 0.45 * middle[c] + 0.3 * horizon[c];
+  return out;
 }
 
 /** Darkness of the sky after sunset (0 day, 1 deep night) from the sun's elevation sine. */

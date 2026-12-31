@@ -4,9 +4,10 @@ import './three-register.mjs';
 import * as THREE from 'three';
 import { CONDITION_WORDS, MAT_CONDITION, buildingWear, fittedCondition, matConditionMap } from '../../public/golf/js/mat-condition.js';
 import { MAT_LIGHTS, MAT_MAX_LAMPS, matCollectLights, matLightSources } from '../../public/golf/js/mat-lights.js';
-import { MAT_FACADE_GLSL } from '../../public/golf/js/mat-facade.js';
+import { MAT_FACADE_GLSL, matFacadeUniforms } from '../../public/golf/js/mat-facade.js';
+import { buildingMaterial } from '../../public/golf/js/houses.js';
 import { MAT_ROAD_GLSL } from '../../public/golf/js/mat-road.js';
-import { PUDDLE_REFLECTION_GLSL } from '../../public/golf/js/street-reflections.js';
+import { PUDDLE_REFLECTION_GLSL, streetReflections } from '../../public/golf/js/street-reflections.js';
 
 const square = (x, z, s = 10, extra = {}) => ({ poly: [[x, z], [x + s, z], [x + s, z + s], [x, z + s]], ...extra });
 
@@ -63,7 +64,8 @@ test('night reflections collect the nearest lamps and lit lenses once per frame'
   lenses.setMatrixAt(1, new THREE.Matrix4().makeTranslation(4, 5, 1));
   lenses.setColorAt(1, new THREE.Color(0, 0, 0));
   scene.add(lenses);
-  const extra = (out) => { out.set([1000, 5, 0, 0, 1, 0, 2]); return 1; };
+  let extraCount = 1;
+  const extra = (out) => { out.set([1000, 5, 0, 0, 1, 0, 2]); return extraCount; };
   matLightSources.push(extra);
   try {
     const camera = new THREE.PerspectiveCamera();
@@ -92,6 +94,13 @@ test('night reflections collect the nearest lamps and lit lenses once per frame'
     renderer.info.render.frame = 2;
     matCollectLights(renderer, scene, camera);
     assert.ok(MAT_LIGHTS.uMatLamp.value.slice(0, MAT_LIGHTS.uMatLampCount.value).every(v => v.y !== 8));
+    assert.equal(MAT_LIGHTS.uMatLampCount.value, 2, 'only the red lens and registered source remain');
+    assert.deepEqual(MAT_LIGHTS.uMatLamp.value.slice(0, 2).map(v => v.x), [3, 1000]);
+    scene.remove(lenses);
+    extraCount = 0;
+    renderer.info.render.frame = 3;
+    matCollectLights(renderer, scene, camera);
+    assert.equal(MAT_LIGHTS.uMatLampCount.value, 0, 'no live slots even if the arrays still contain the last frame');
     // Hosts that render without a renderer (tests, offscreen) are ignored.
     matCollectLights(undefined, scene, camera);
   } finally {
@@ -115,4 +124,51 @@ test('weathering, snow and night glow live in the material chunks, not the geome
   // Reflected facades are lit by the current sky, so dusk puddles are never daylight orange.
   assert.match(PUDDLE_REFLECTION_GLSL, /uHorizon \/ \.76/);
   assert.match(PUDDLE_REFLECTION_GLSL, /smoothstep\(\.55, \.9, uNight\)/);
+});
+
+test('wet and dry building materials select the same wall and paving variants', (t) => {
+  const canopy = { uniforms: {} };
+  const street = { bounds: { minX: 0, minZ: 0, maxX: 10, maxZ: 10 } };
+  const wetness = { value: 1 };
+  for (const [paving, shadows, walls] of [[null, canopy, 1], [street, canopy, undefined], [null, null, undefined], [street, null, undefined]]) {
+    const dry = buildingMaterial(paving, shadows);
+    const wet = buildingMaterial(paving, shadows, { uWetness: wetness });
+    t.after(() => { dry.dispose(); wet.dispose(); });
+    assert.equal(wet.defines.MAT_WALLS, walls);
+    assert.equal(wet.defines.STREET_PAVING, paving ? 1 : undefined);
+    assert.deepEqual(wet.defines, dry.defines);
+    assert.equal(wet.fragmentShader, dry.fragmentShader);
+    assert.equal(dry.uniforms.uWetness.value, 0);
+    assert.equal(wet.uniforms.uWetness, wetness);
+  }
+});
+
+test('puddle field distinguishes the last wall texel from open water and clears both on a jump', (t) => {
+  const { tPuddleBlock, uPuddleBlock } = matFacadeUniforms();
+  const oldTexture = tPuddleBlock.value, oldOrigin = uPuddleBlock.value;
+  const grid = streetReflections({
+    heightAt: () => 232.25,
+    course: { buildings: [square(79, 0, 2, { height: 6.125 })], water: [square(-10, -10, 20, { level: 232 })] },
+  }, () => ({ wallColour: '#808080' }));
+  t.after(() => {
+    tPuddleBlock.value = oldTexture;
+    uPuddleBlock.value = oldOrigin;
+    grid.texture.dispose();
+  });
+  assert.equal(uPuddleBlock.value.w, 0, 'disabled until centred');
+  grid.update(0, 0);
+  const { data, width, height } = tPuddleBlock.value.image;
+  const origin = uPuddleBlock.value;
+  assert.equal(origin.w * width, 2, 'half-metre cells');
+  assert.equal(grid.texture.magFilter, THREE.NearestFilter);
+  const row = height / 2;
+  const texel = x => data.slice(4 * (row * width + x), 4 * (row * width + x + 1));
+  const [floor, rise, tone, hue] = texel(width - 1);
+  assert.deepEqual([origin.z + floor * .25, rise * .125, tone, hue], [232.25, 6.125, 128, 64]);
+  const open = texel(width / 2);
+  assert.ok(open[0] > 0 && open[3] === 0, 'room to the bank in red does not mean a hit');
+  grid.update(320, 0);
+  assert.equal(origin.x, 240);
+  assert.deepEqual(texel(width - 1), new Uint8Array(4));
+  assert.deepEqual(texel(width / 2), new Uint8Array(4));
 });

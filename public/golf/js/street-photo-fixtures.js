@@ -3,6 +3,8 @@
 // `course.surveyedStreetProps` and the yard features of the house beside it, so it is drawn in the tile's one street
 // mesh and breaks, falls and blocks the way the same things do elsewhere. streetscape-photo-fixtures.js calls this
 // from its finish(), after the earlier fits it must leave alone.
+import { BEAM_INSET } from './dale-yard.js';
+import { STREET_BRIDGES, withStreetBridges } from './street-bridges.js';
 import { PHOTO_BEDS, withPhotoSheds } from './street-photo-sheds.js';
 import { ANN_FENCE, PHOTO_CLEAR, PHOTO_FENCES, PHOTO_HOOPS, PHOTO_HYDRANTS, PHOTO_LAMPS, PHOTO_MAILBOXES, PHOTO_MOVED,
   PHOTO_NAME_POSTS, PHOTO_NO_LAMPS, PHOTO_POLES, PHOTO_SIGNS, PHOTO_SPANS, PHOTO_STOPS, PHOTO_TOWERS, PHOTO_WALLS, PHOTO_YARD, NO_KERB_MAILBOX } from './street-photo-rows.js';
@@ -10,7 +12,7 @@ import { ANN_FENCE, PHOTO_CLEAR, PHOTO_FENCES, PHOTO_HOOPS, PHOTO_HYDRANTS, PHOT
 export const PHOTO_SOURCE = 'street-photos';
 const SIDE = { N: 0, E: Math.PI / 2, S: Math.PI, W: -Math.PI / 2 };
 const AWAY = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
-const FINISH = { board: undefined, panel: 'panel', picket: 'picket', rail: 'rail', iron: 'iron', wire: 'woven-wire' };
+const FINISH = { board: undefined, panel: 'panel', picket: 'picket', rail: 'rail', iron: 'iron', wire: 'woven-wire', beam: 'beam' };
 const WALL = 0.3;
 const SIGN = { 'two-hour': { sign: 'regulatory', text: ['2 HOUR', 'PARKING'] }, 'cross-traffic': { sign: 'regulatory', text: ['CROSS', 'TRAFFIC', 'DOES NOT', 'STOP'] } };
 
@@ -111,14 +113,39 @@ export function photoFixtures() {
   return out;
 }
 
+// The surveyed approach ends meet the skew deck on Polk. The road pass fits
+// the bridge later. Project its two stations on the same unchanged stretch
+// now, on a private road list, so the deck owns all four terminal posts.
+function beamJoints(roads) {
+  const row = STREET_BRIDGES.find(r => r.road === 550186383 && r.rail === 'beam');
+  if (!row || !roads) return [];
+  const [deck] = withStreetBridges({ roads: roads.filter(r => r.id === row.road) }, [row]).drivableBridges ?? [];
+  if (!deck) return [];
+  const dx = deck.b[0] - deck.a[0], dz = deck.b[1] - deck.a[1], length = Math.hypot(dx, dz);
+  const joints = [];
+  for (const side of [-1, 1]) {
+    const nx = -side * dz / length, nz = side * dx / length;
+    for (const [x, z] of [deck.a, deck.b]) {
+      joints.push({ x: x + nx * (deck.half - BEAM_INSET), z: z + nz * (deck.half - BEAM_INSET), nx, nz });
+    }
+  }
+  return joints;
+}
+
 /** Yard features by house id: fences as fence runs, walls as `site-wall` blocks. */
-export function photoYards() {
+export function photoYards(roads) {
   const yards = new Map();
+  const joints = beamJoints(roads);
   const add = (id, feature) => { if (!yards.has(id)) yards.set(id, []); yards.get(id).push(feature); };
   for (const [id, photo, finish, colour, height, x0, z0, x1, z1, lot] of PHOTO_FENCES) {
-    add(id, { kind: 'board-fence', path: [[x0, z0], [x1, z1]], height, colour, photo, source: PHOTO_SOURCE,
+    const f = { kind: 'board-fence', path: [[x0, z0], [x1, z1]], height, colour, photo, source: PHOTO_SOURCE,
       ...(id === ANN_FENCE.id && { fixedEnds: true }),
-      ...(FINISH[finish] && { finish: FINISH[finish] }), ...(lot && { lot: true }) }); // lot: paving-clear.js leaves the yard's paving under it
+      ...(FINISH[finish] && { finish: FINISH[finish] }), ...(lot && { lot: true }) }; // lot: paving-clear.js leaves the yard's paving under it
+    if (finish === 'beam') for (const joint of joints) {
+      const end = f.path.findIndex(([x, z]) => Math.hypot(x - joint.x, z - joint.z) < .25);
+      if (end >= 0) f.joint = { ...joint, end };
+    }
+    add(id, f);
   }
   for (const [id, photo, material, colour, height, x0, z0, x1, z1, lot] of PHOTO_WALLS) {
     // In lengths of about 3 m, so the top steps down a slope with the ground.
@@ -165,7 +192,7 @@ export function applyStreetPhotos(course) {
     road.bladePosts[road.a === junction ? 0 : 1] = [x, z];
   }
   course.buildings = withPhotoSheds(course.buildings);
-  const yards = photoYards(), bare = new Set(NO_KERB_MAILBOX.map(([id]) => id));
+  const yards = photoYards(course.roads), bare = new Set(NO_KERB_MAILBOX.map(([id]) => id));
   course.buildings = course.buildings.map(b => {
     const features = yards.get(b.id), beds = PHOTO_BEDS.filter(([id]) => id === b.id);
     if (!b.fit || !(features || beds.length || bare.has(b.id))) return b;

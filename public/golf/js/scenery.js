@@ -17,6 +17,8 @@ import { crownColour, makeLeafTexture, nearCrownParts, normalizeCrownEnvelope, t
 import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { directSun, weatherSurfaceLight } from './weather-light.js';
+import { MOON, MOONLIGHT, hourLight } from './hour-light.js';
+import { weatherFraction } from './gfx-atmosphere.js';
 import { buildSpeciesTrees } from './veg-trees.js';
 import { addBatch, batchCityMesh } from './city-batches.js';
 import { mergeGeometries } from './merge-geometry.js';
@@ -25,13 +27,14 @@ export { mergeGeometries };
 
 const SKY_GLSL = /* glsl */ `
 uniform float uTwilight;
-uniform vec3 uLowSun;
+uniform vec3 uHourSun;
 vec3 lowSky(vec3 dir, vec3 base, float cloud) {
-  float facing = max(0., dot(dir, uLowSun));
-  float glow = uTwilight * (1. - .89 * cloud);
+  float facing = max(0., dot(dir, uSunDir));
+  // As far as the sunlight itself is reddened (hour-light.js); away from the sun the palette has the evening.
+  float glow = clamp(1.6 * (uHourSun.r - uHourSun.b), 0., 1.) * (1. - .89 * cloud);
   float band = exp(-max(dir.y,0.) * 4.);
-  vec3 air = mix(vec3(.27,.194,.30),vec3(.99,.382,.111),pow(facing,3.));
-  vec3 col = mix(base, air, glow * band * .81);
+  float side = pow(facing,3.);
+  vec3 col = mix(base, vec3(.99,.46,.17), glow * band * side * .81);
   col += vec3(.72,.292,.087) * glow * pow(facing,28.);
   col += vec3(1.,.709,.31) * glow * pow(facing,355.) * 1.26;
   return col;
@@ -45,8 +48,9 @@ function buildSky(weather, drift) {
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() }, uFogColor: { value: SKY.fog.clone() },
-      uSunDir: { value: sunDirection() }, uMoonDir: { value: new THREE.Vector3(0.59, 0.44, -0.67).normalize() },
+      uSunDir: { value: sunDirection() }, uMoonDir: { value: new THREE.Vector3().copy(MOON) },
       uTime: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 }, uTwilight:{ value:0 }, uLowSun:{ value:sunDirection() }, ...weather,
+      uHourSun: weather?.uHourSun ?? { value: new THREE.Vector3(1, 1, 1) },
       uDrift: drift ?? { value: new THREE.Vector2() },
     },
     vertexShader: /* glsl */ `
@@ -77,9 +81,7 @@ function buildSky(weather, drift) {
         vec3 d = normalize(vDir);
         vec3 col = skyColor(d, uZenith, uHorizon);
         float s = max(dot(d, uSunDir), 0.0);
-        float sunset = max(dot(d,uLowSun),0.);
-        float sunWidth = clamp(fwidth(sunset), .000004, .000055);
-        float evening = uTwilight * (1. - smoothstep(.08,.87,uCloud));
+        float evening = clamp(1.6 * (uHourSun.r - uHourSun.b), 0., 1.) * (1. - smoothstep(.08,.87,uCloud));
         float clear = (1. - uNight) * (1. - uCloud) * smoothstep(.02,.48,d.y);
         col *= mix(vec3(1.),vec3(.58,.79,.92),clear * (1. - .85 * pow(s,4.)));
         float air = (1.-uNight)*(1.-uCloud)*(1.-uTwilight);
@@ -87,12 +89,10 @@ function buildSky(weather, drift) {
         // A half-degree disk and a broad, subtle glow, using the same sun as the city shadows.
         float sunAA = clamp(fwidth(s), 0.000003, 0.00003);
         float disk = smoothstep(0.999989 - sunAA, 0.999989 + sunAA, s);
-        col += vec3(1.0, 0.94, 0.83) * (disk * 2.0 + pow(s, 105.0) * 0.14 + pow(s, 13.0) * 0.092)
-          * (1.0 - smoothstep(0.0, 0.95, uCloud)) * (1.0 - smoothstep(0.0, 0.53, uNight));
+        col += uHourSun * vec3(1.0, 0.94, 0.83) * (disk * 2.0 + pow(s, 105.0) * 0.14 + pow(s, 13.0) * 0.092)
+          * (1.0 - smoothstep(0.0, 0.95, uCloud)) * (1.0 - smoothstep(0.53, 0.64, uNight));
         if (d.y > 0.0) {
           col = lowSky(d,col,uCloud);
-          float disc = smoothstep(.99998-sunWidth,.99998+sunWidth,sunset);
-          col += vec3(3.7,2.3,1.17) * evening * disc * smoothstep(.003,.021,d.y);
           // Perspective compresses the broken cumulus layer toward the horizon. Shade the
           // optically thick centre and the sunward rim separately; don't brighten the whole cloud.
           vec2 uv = d.xz / (d.y + 0.16) * 1.32 + vec2(uTime * 0.004, uTime * 0.0015) + uDrift;
@@ -124,8 +124,8 @@ function buildSky(weather, drift) {
           // Long warm undersides, cool silhouettes and a silver lining
           // where the low sun grazes the edges of the cloud sheet.
           vec3 dusk = mix(vec3(.101,.112,.193),vec3(.85,.334,.146),
-            smoothstep(.13,.92,litCloud) * (.37 + .63*sunset));
-          dusk += vec3(1.1,.62,.31) * (1. - thickness) * pow(sunset,9.);
+            smoothstep(.13,.92,litCloud) * (.37 + .63*s));
+          dusk += vec3(1.1,.62,.31) * (1. - thickness) * pow(s,9.);
           cloud = mix(cloud, dusk, evening);
           col = mix(col, mix(uHorizon, cloud, 0.43 + 0.57 * below), cover * below);
           if (uNight > 0.38) {
@@ -221,6 +221,7 @@ export function buildWater(world, tex, managedPools) {
       uDeep: { value: new THREE.Color(0x3e5750) }, uShallow: { value: new THREE.Color(0x77755a) },
       uWorld: { value: new THREE.Vector4(world.bounds.minX, world.bounds.minZ, world.bounds.maxX - world.bounds.minX, world.bounds.maxZ - world.bounds.minZ) },
       uCloud: { value: 0 }, uRain: { value: 0 }, uNight: { value: 0 }, uTwilight:{ value:0 }, uLowSun:{ value:sunDirection() }, ...tex.weatherUniforms,
+      uHourSun: tex.weatherUniforms?.uHourSun ?? { value: new THREE.Vector3(1, 1, 1) },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
@@ -308,9 +309,9 @@ export function buildWater(world, tex, managedPools) {
         sky = waterBlock(vWorld, R, sky, dist);
         vec3 bed = mix(uShallow * (0.88 + 0.24 * bend), uDeep, shelf) * (1.0 - 0.84 * uNight);
         vec3 col = mix(bed * (0.62 + 0.38 * sh), sky * (0.62 + 0.38 * sh), fres);
-        col += vec3(1.0, 0.95, 0.82) * pow(max(dot(R, uSunDir), 0.0), 170.0) * 0.8 * sh * (1.0 - 0.94 * uCloud) * (1.0 - uNight);
-        col += vec3(1.,.56,.22) * 2.2 * uTwilight * (1. - uCloud) * sh
-          * pow(max(dot(R,uLowSun),0.),440.);
+        col += uHourSun * vec3(1.0, 0.95, 0.82) * pow(max(dot(R, uSunDir), 0.0), 170.0) * 0.8 * sh * (1.0 - 0.94 * uCloud);
+        col += uHourSun * 2.2 * clamp(1.6 * (uHourSun.r - uHourSun.b), 0., 1.) * (1. - uCloud) * sh
+          * pow(max(dot(R,uSunDir),0.),440.);
         col = mix(col, vec3(0.75, 0.82, 0.79) * (1.0 - 0.85 * uNight), min(0.74, foam));
         col = mix(col, uFogColor, aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity));
         float opacity = mix(0.22, 0.96, smoothstep(0.03, 0.67, depth));
@@ -660,6 +661,10 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
  * comes near it, and only nearby tiles are walked when the instances are refilled.
  */
 export function buildTrees(world, quality, canopyShadows, weather = null, samplePhoto = null) {
+  // Species shaders still mix noon and a low endpoint. The shared direction
+  // already follows the arc, so bind it to both inputs without changing the
+  // endpoint that worldview uses to detect a change from dusk to dawn.
+  if (weather?.uHourSun && weather.uSunDir) weather = { ...weather, uLowSun: weather.uSunDir };
   // Species trees (veg-trees.js). The crowns below remain as the fallback.
   try { return buildSpeciesTrees(world, quality, canopyShadows, weather, samplePhoto); } catch (error) { console.warn('Species trees unavailable:', error); }
   const t = world.trees;
@@ -1037,14 +1042,17 @@ export function buildScenery(world, tex, quality, { trees: withTrees = true, bui
     furniture.update(time, camera.position);
   }
   function setWind(wind) { furniture.setWind(wind); water.setWind(wind); }
-  const daylight = sun.color.clone(), amber = new THREE.Color(0xffb266);
+  const daylight = sun.color.clone();
   function setCloud(cloud, night = 0, twilight = 0) {
-    sun.color.copy(daylight).lerp(amber, twilight * (1 - cloud));
-    directSun(sun.position,noon,sky.material.uniforms.uLowSun.value,twilight).multiplyScalar(100);
-    sun.intensity = (2.1 - 1.69 * cloud) * (1 - 0.985 * night);
-    fill.intensity = (1.5 + 0.33 * cloud) * (1 - 0.80 * night);
-    fill.color.copy(clearSky).lerp(cloudySky, cloud).lerp(nightSky, night);
-    fill.groundColor.copy(clearGround).lerp(cloudyGround, cloud).lerp(nightGround, night);
+    // People and cars stand in the same hour as the city (hour-light.js): the sun until it sets, then the moon.
+    const hour = hourLight(night, twilight), dark = hour.dark;
+    cloud = weatherFraction(cloud);
+    sun.color.setRGB(daylight.r * hour.sunR + MOONLIGHT.r * hour.moon, daylight.g * hour.sunG + MOONLIGHT.g * hour.moon, daylight.b * hour.sunB + MOONLIGHT.b * hour.moon);
+    directSun(sun.position, noon, sky.material.uniforms.uLowSun.value, twilight, night).multiplyScalar(100);
+    sun.intensity = 2.1 - 1.69 * cloud;
+    fill.intensity = (1.5 + 0.33 * cloud) * (hour.skyG + (0.20 - hour.skyG) * dark);
+    fill.color.copy(clearSky).lerp(cloudySky, cloud).lerp(nightSky, dark);
+    fill.groundColor.copy(clearGround).lerp(cloudyGround, cloud).lerp(nightGround, dark);
     trees?.setCloud(cloud, night, twilight);
   }
   return { group, update, setPins: furniture.setPins, setWind, setCloud, splash: water.splash,

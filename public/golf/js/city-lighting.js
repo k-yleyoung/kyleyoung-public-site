@@ -13,6 +13,7 @@ import { preferGPU } from './gallery-renderer.js';
 import { gfxPath, gfxSettings, GFX_TIERS, HALTON, JITTER } from './gfx-quality.js';
 import { movers, MOVER_FLOATS, MOVERS_WGSL } from './gfx-movers.js';
 import { ACES_WGSL, AERIAL_EXTINCTION, GRADE_WGSL, lookCut, postParameters } from './gfx-post.js';
+import { weatherFraction } from './gfx-atmosphere.js';
 import { FAR_LAND } from './terrain.js';
 import { webglPost } from './gfx-webgl-post.js';
 import { installSky, ringMean, scatterTable, skyTemporal } from './gfx-sky.js';
@@ -28,6 +29,14 @@ const FULLSCREEN = /* wgsl */ `
 // Direct sun to sky light on a surface per unit of sun cosine, as the city materials light it
 // (terrain ~.68/.45, facades ~.84/.53). Shadows take away the sun's share only.
 export const SUN_SHARE = 1.5;
+
+/** Pack the Air.eye vector for the deferred pass, including rain on a partial forecast. */
+export function writeAirEye(airData, look, eyeY, weather, debug = 0) {
+  airData[4] = look.golden;
+  airData[5] = Math.max(2, eyeY - FAR_LAND.height);
+  airData[6] = weatherFraction(weather?.wetness ?? weather?.rain);
+  airData[7] = debug;
+}
 
 export const lighting = /* wgsl */ `
 @group(0) @binding(0) var scene: texture_2d<f32>;
@@ -230,7 +239,7 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
     // only the sun's share of it: steep walls under a high sun get less of their light from
     // the sun than the ground does (SUN_SHARE: direct to sky light per unit of sun cosine).
     let toSun = vec3f(sun.sx, sun.sy, sun.sz);
-    let ndl = dot(normal, toSun);
+    let ndl = max(0., dot(normal, toSun));
     let ground = max((air.toWorld * vec4f(toSun, 0.)).y, .05);
     // A clear day, not golden hour, which has its own grade below.
     let clear = min(sun.power * ${(1 / SHADOW_STRENGTH).toFixed(4)}, 1.) * (1. - air.eye.x);
@@ -248,10 +257,11 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
   if (!sky && air.eye.x > .01 && sun.power > .001) {
     // Golden hour: faces the low sun reaches glow orange, grazing siding catches a warm
     // rim, and everything in shade is lit by the blue sky alone (eye.x: golden amount).
+    // This extra directional grade fades with the shadows before the moon takes over.
     let ndl = dot(normal, vec3f(sun.sx, sun.sy, sun.sz));
     let lit = smoothstep(-.04, .3, ndl) * (1. - shadow / max(sun.power, .05));
     let warm = mix(vec3f(.84, .92, 1.1), vec3f(1.3, 1.03, .74), lit);
-    light *= mix(vec3f(1.), warm, air.eye.x);
+    light *= mix(vec3f(1.), warm, air.eye.x * sun.power);
   }
   if (!sky && night) {
     // Night lights on every surface within reach. The material's own light at night is
@@ -761,6 +771,10 @@ async function startLighting(renderer, settings) {
       draw.draw(3);
       draw.end();
     }
+    const frameLook = postParameters();
+    function fogRatio(value, mean, clear) {
+      return Math.min(3, Math.max(.5, 1 + clear * (mean > 1e-6 ? value / mean - 1 : 0)));
+    }
     function writeAir(scene, camera) {
       if (skyScene !== scene) { skyScene = scene; sky = scene.getObjectByName?.('daylight sky')?.material?.uniforms ?? null; }
       const fog = sky?.uFogColor?.value ?? scene.fog?.color;
@@ -777,10 +791,9 @@ async function startLighting(renderer, settings) {
       const mr = ring ? ringMean(ring, 'x') : 0, mg = ring ? ringMean(ring, 'y') : 0, mb = ring ? ringMean(ring, 'z') : 0;
       for (let i = 0; i < RING; i++) {
         const r = ring?.[i];
-        const ratio = (value, mean) => Math.min(3, Math.max(.5, 1 + clear * (mean > 1e-6 ? value / mean - 1 : 0)));
-        airData[32 + 4 * i] = ratio(r?.x ?? 0, mr);
-        airData[33 + 4 * i] = ratio(r?.y ?? 0, mg);
-        airData[34 + 4 * i] = ratio(r?.z ?? 0, mb);
+        airData[32 + 4 * i] = fogRatio(r?.x ?? 0, mr, clear);
+        airData[33 + 4 * i] = fogRatio(r?.y ?? 0, mg, clear);
+        airData[34 + 4 * i] = fogRatio(r?.z ?? 0, mb, clear);
       }
     }
     function render(scene, camera, weather) {
@@ -842,16 +855,13 @@ async function startLighting(renderer, settings) {
         params[3] = ratio * drawn.height / height;
         device.queue.writeBuffer(lens, 0, params);
         writeAir(scene, camera);
-        const look = postParameters(weather, settings, speed, sky?.uGfxSunLight?.value, focus);
-        airData[4] = look.golden;
-        airData[5] = Math.max(2, camera.matrixWorld.elements[13] - FAR_LAND.height);
-        airData[6] = weather?.wetness ?? 0;
-        airData[7] = globalThis.__gfxDebugView ?? 0;
+        const look = postParameters(weather, settings, speed, sky?.uGfxSunLight?.value, focus, frameLook);
+        writeAirEye(airData, look, camera.matrixWorld.elements[13], weather, globalThis.__gfxDebugView ?? 0);
         airData.set(AERIAL_EXTINCTION, 8);
         if (!taa) airData[15] = 0;
         airData[56] = lookCut(tune, 'ao'); airData[57] = lookCut(tune, 'shadows'); airData[58] = lookCut(tune, 'shafts'); airData[59] = lookCut(tune, 'reflections');
         device.queue.writeBuffer(airBuffer, 0, airData);
-        nightLights.write(scene, camera, weather?.night ?? 0, lampData);
+        nightLights.write(scene, camera, weatherFraction(weather?.night), lampData);
         lampsInView(camera, lampData);
         device.queue.writeBuffer(lampBuffer, 0, lampData);
         // Reprojection from this frame's view space into the last frame's clip space.

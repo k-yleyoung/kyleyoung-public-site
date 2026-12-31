@@ -67,16 +67,44 @@ test('ground, roads and leaves: deeper contrast at the same brightness on a clea
   [...u.uSunColor.value.toArray(), ...u.uAmbient.value.toArray()].forEach((v, i) => assert.ok(Math.abs(v - first[i]) < 1e-9, 'and the same in clear weather'));
 });
 
-test('cloud and night keep the light they had', () => {
-  for (const [cloud, night, left] of [[1, 0, .22], [0, 1, .003]]) {
-    const u = ground();
-    weatherSurfaceLight(u)(cloud, night, 0);
-    u.uSunColor.value.toArray().forEach((v, i) => assert.ok(Math.abs(v - GROUND_SUN[i] * left) < 1e-9, `cloud ${cloud} night ${night}: ${v}`));
+test('daytime cloud keeps the original sun, skylight and contrast through the whole transition', () => {
+  const u = ground(), set = weatherSurfaceLight(u);
+  set(1, 0, 0);
+  u.uSunColor.value.toArray().forEach((v, i) => assert.ok(Math.abs(v - GROUND_SUN[i] * .22) < 1e-9, `cloud: ${v}`));
+  // Compare against the pre-hour lighting path, including the order of cloud attenuation
+  // and transfer to direct sun. A clear/overcast endpoint check misses errors between them.
+  for (const cloud of [0, .05, .25, .5, .9, 1, 0]) {
+    const before = ground();
+    before.uSunColor.value.multiplyScalar(1 - cloud * .78);
+    before.uAmbient.value.lerp(new THREE.Color(.65, .70, .76), cloud * .92);
+    clearDayLight(before.uSunColor.value, before.uAmbient.value, up, 1 - cloud);
+    set(cloud, 0, 0);
+    for (const key of ['uSunColor', 'uAmbient']) {
+      const expected = before[key].value.toArray();
+      u[key].value.toArray().forEach((v, i) => assert.ok(Math.abs(v - expected[i]) < 1e-9, `${key} at ${cloud}`));
+    }
   }
   // It fades with the last of the clear daylight, without a step.
   const at = clear => { const u = ground(); clearDayLight(u.uSunColor.value, u.uAmbient.value, up, clear); return u.uAmbient.value.g; };
   assert.equal(at(0), ground().uAmbient.value.g);
   assert.ok(at(0) > at(.5) && at(.5) > at(1) && Math.abs(at(0) - 2 * at(.5) + at(1)) < 1e-9);
+});
+
+test('moonlight redistributes the old night level without bringing back solar shadows', () => {
+  const u = ground(), set = weatherSurfaceLight(u);
+  set(0, 1, 0);
+  const moon = u.uSunColor.value.toArray(), sky = u.uAmbient.value.toArray();
+  assert.ok(moon[2] > moon[1] && moon[1] > moon[0] && moon[2] < .1, 'faint blue moonlight');
+  const oldSky = [.17, .22, .32];
+  for (let i = 0; i < 3; i++) {
+    const oldTotal = oldSky[i] + GROUND_SUN[i] * .003;
+    assert.ok(Math.abs(moon[i] + sky[i] - oldTotal) < .01, 'preserve the night level on open land');
+    assert.ok(moon[i] > 0 && moon[i] < sky[i], 'most night light is diffuse');
+  }
+  assert.equal(sunPower({ night: 1 }), 0);
+  set(1, 1, 0);
+  u.uSunColor.value.toArray().forEach((v, i) => assert.ok(v >= 0 && v < .2 * moon[i], 'cloud cuts moonlight'));
+  assert.ok(u.uAmbient.value.g > 0, 'overcast night remains readable');
 });
 
 test('clouds: ragged outlines from one lookup per ray, bases and tops the camera can hold', () => {

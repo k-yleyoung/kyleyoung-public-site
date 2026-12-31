@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GeoBuffer, MAT } from './houses.js';
 import { buildStreetItems } from './streetkit.js';
+import { beamCollisionId, beamFootprint, fenceStretches } from './dale-yard.js';
 import { FIXTURE } from './destruct-state.js';
 import { pointInPolygon } from './destruct-collide.js';
 import { hydrantJet } from './water-fx.js';
@@ -23,7 +24,9 @@ export function fixtureType(it) {
     case 'hydrant': return 'hydrant';
     case 'mailbox': return 'mailbox';
     case 'stop': case 'street-name': case 'school-crossing-sign': case 'rural-speed-limit': return 'sign';
-    case 'surveyed-yard': return /fence/.test(it.feature?.kind ?? '') && it.feature?.path?.length === 2 ? 'fence' : null;
+    case 'surveyed-yard':
+      if (it.feature?.finish === 'beam') return null;
+      return /fence/.test(it.feature?.kind ?? '') && it.feature?.path?.length === 2 ? 'fence' : null;
     default: break;
   }
   return typeof it?.type === 'string' && SIGNS.test(it.type) ? 'sign' : null;
@@ -130,12 +133,21 @@ export class FixtureView {
     // buildingsNear indexes the building outline. Fixed yard parts can stand
     // well outside it, such as the fence terminals 17 m from the Ann Street shed.
     this.fixedYardParts = [];
+    this.fixedBeamIds = new Set();
+    const fixed = poly => {
+      const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);
+      this.fixedYardParts.push({ poly, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) });
+    };
     for (const b of this.world?.course?.buildings ?? []) {
       const parts = b.industrialSite?.yardSolids;
-      if (!parts) continue;
-      for (const { poly } of parts) {
-        const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);
-        this.fixedYardParts.push({ poly, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) });
+      if (parts) for (const { poly } of parts) fixed(poly);
+      // A gap in a broken panel must never open a way through steel beside it.
+      const features = b.fit?.features;
+      if (features) for (const f of features) {
+        if (f?.finish === 'beam') for (const run of fenceStretches(f)) {
+          this.fixedBeamIds.add(beamCollisionId(run));
+          fixed(beamFootprint(run, f.joint));
+        }
       }
     }
     this.register();

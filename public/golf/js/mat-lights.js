@@ -137,9 +137,10 @@ vec3 matLampStreaks(vec3 P, vec3 N, vec3 V, float rough, float wet) {
   // A narrow lobe holds more light at its peak.
   float peak = (0.35 + 2.4 * (1.0 - smoothstep(0.02, 0.35, film))) * F * wet;
   vec3 sum = vec3(0.0);
-  // Loop bounds from uniforms: a small loop, not MAT_LAMPS unrolled copies.
+  // Constant loop bounds per preset. Stop before reading unused slots from a previous frame.
   int count = min(uMatLampCount, MAT_LAMPS);
-  for (int i = 0; i < count; i++) {
+  for (int i = 0; i < MAT_LAMPS; i++) {
+    if (i >= count) break;
     vec4 lamp = uMatLamp[i];
     vec3 d = lamp.xyz - P;
     float r2 = dot(d, d);
@@ -149,11 +150,12 @@ vec3 matLampStreaks(vec3 P, vec3 N, vec3 V, float rough, float wet) {
   }
   // Oncoming headlights: each lens shines toward the surface only inside its beam.
   int cars = min(uHeadlightCount, ${MAX_VEHICLE_HEADLIGHTS});
-  for (int i = 0; i < cars; i++) {
+  for (int i = 0; i < ${MAX_VEHICLE_HEADLIGHTS}; i++) {
+    if (i >= cars) break;
     vec3 o = uHeadlightOrigin[i].xyz;
     vec3 side = uHeadlightSide[i].xyz * uHeadlightSide[i].w;
     vec3 aim = uHeadlightAim[i].xyz;
-    for (int k = 0; k < 2 + min(0, cars); k++) {
+    for (int k = 0; k < 2; k++) {
       vec3 lens = o + (k == 0 ? side : -side);
       vec3 d = lens - P;
       float r2 = dot(d, d);
