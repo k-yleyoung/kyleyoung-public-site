@@ -32,6 +32,7 @@ export function renderModel(canvas, scene, camera, { shaders = false } = {}) {
     renderer.render(scene, camera);
     canvas.getContext('2d').drawImage(renderer.domElement, 0, 0);
     canvas.dataset.renderer = renderer.domElement.dataset.renderer;
+    canvas.hidden = false; // Angle changes reuse the canvas even after a failed preview.
   }).catch(error => {
     if (closed) return;
     canvas.hidden = true;
