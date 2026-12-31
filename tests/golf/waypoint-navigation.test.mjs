@@ -137,3 +137,45 @@ test('compact map keeps an angled destination on the correct side as the compass
     }
   }
 });
+
+function compactDrive(pos, yaw, extra = []) {
+  return layoutMapMarks([{ kind: 'job', priority: 2, pos }, ...extra], 0, 0, yaw, 34, 34 / 170,
+    { cx: 50, cy: 34, hw: 45, hh: 29 });
+}
+
+test('compact driving radar keeps angled destinations visible near the compass corner', () => {
+  const yaw = 55 * Math.PI / 180;
+  for (const [pos, edge] of [[[-68, -188], true], [[21, -118], false]]) {
+    const { north, result } = compactDrive(pos, yaw);
+    assert.equal(result.length, 1);
+    const [{ spot: [x, y], dot }] = result;
+    assert.equal(result[0].edge, edge);
+    assert.ok(Math.hypot(x - north[0], y - north[1]) >= dot + 9.75);
+    assert.ok(Math.hypot(x - 50, y - 34) >= dot + 10.75);
+    const angle = Math.atan2(pos[0], -pos[1]) - yaw;
+    assert.ok((x - 50) * Math.sin(angle) - (y - 34) * Math.cos(angle) > 0);
+  }
+});
+
+test('small camera movements across north keep the destination steady and the turn visible', () => {
+  const turn = { kind: 'turn', priority: 1.5, pos: [100, -90] };
+  let previous;
+  for (const yaw of [.01, 0, -.01, 0, .01]) {
+    const { result } = compactDrive([0, -600], yaw, [turn]);
+    const [x, y] = result[0].spot;
+    if (previous) assert.ok(Math.hypot(x - previous[0], y - previous[1]) < 1, 'diamond jumped across north');
+    assert.deepEqual(result.map(m => m.kind), ['job', 'turn']);
+    previous = [x, y];
+  }
+});
+
+test('a close destination stays on its own side when shifted clear of the driver', () => {
+  for (const distance of [20, 40]) for (const side of [-1, 1]) {
+    const pos = [side * distance / 2, -distance * Math.sqrt(3) / 2];
+    const { result } = compactDrive(pos, 0);
+    assert.equal(result.length, 1);
+    const [{ spot: [x, y], dot }] = result;
+    assert.ok((x - 50) * pos[0] + (y - 34) * pos[1] > 0, 'diamond points away from destination');
+    assert.ok(Math.hypot(x - 50, y - 34) >= dot + 10.75);
+  }
+});

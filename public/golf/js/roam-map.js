@@ -382,7 +382,7 @@ export function layoutMapMarks(marks, x, z, yaw, R, k, box = null) {
   }
   items.sort((p, q) => q.rank - p.rank || p.d - q.d);
   const markerRadius = 6.6;
-  for (const { m, a, b } of items) {
+  for (const { m, a, b, d } of items) {
     const destination = m.kind === 'job' && m.priority === 2;
     // Keep the rim marker until the whole destination diamond fits inside the frame.
     const edge = !inside(a, b, destination ? markerRadius + 1 : 1);
@@ -399,7 +399,9 @@ export function layoutMapMarks(marks, x, z, yaw, R, k, box = null) {
       if (!spot && destination) {
         // Both rim positions can fall under N. Keep the active destination on
         // its bearing if possible, or beside N when the player is too close.
-        const gap = dot + northRadius + 1, side = u < north[0] ? -gap : gap;
+        // Compare both bearings at the same radius. Different rim insets make
+        // a due-north destination flip sides as the camera crosses north.
+        const gap = dot + northRadius + 1, side = a - cx > ndx * d + 1e-6 ? gap : -gap;
         spot = fits(...border(a, b, northInset + gap)) ?? fits(north[0] + side, v) ?? fits(north[0] - side, v);
       }
     } else {
@@ -414,6 +416,8 @@ export function layoutMapMarks(marks, x, z, yaw, R, k, box = null) {
         }
       }
     }
+    // A shift around the driver can point away from a nearby destination.
+    if (destination && spot && (spot[0] - cx) * (a - cx) + (spot[1] - cy) * (b - cy) < 0) spot = null;
     if (!spot && destination) {
       // Tight corners can leave no room horizontally or vertically beside N.
       // Search outward from the requested bearing, staying in its half of the map.
