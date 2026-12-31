@@ -354,17 +354,17 @@ export function layoutMapMarks(marks, x, z, yaw, R, k, box = null) {
     return [cx + dx * t, cy + dy * t];
   };
   // North indicator on the rim in the direction north lies from the player.
-  const ndx = -sin, ndy = -cos;
+  const ndx = -sin, ndy = -cos, northInset = 11, northRadius = 9;
   let north;
   if (box) {
-    const tx = ndx ? (hw - 11) / Math.abs(ndx) : Infinity;
-    const ty = ndy ? (hh - 11) / Math.abs(ndy) : Infinity;
+    const tx = ndx ? (hw - northInset) / Math.abs(ndx) : Infinity;
+    const ty = ndy ? (hh - northInset) / Math.abs(ndy) : Infinity;
     const t = Math.min(tx, ty);
     north = [cx + ndx * t, cy + ndy * t];
   } else {
-    north = [cx + ndx * (hh - 11), cy + ndy * (hh - 11)];
+    north = [cx + ndx * (hh - northInset), cy + ndy * (hh - northInset)];
   }
-  const occupied = [[cx, cy, 10], [...north, 9]];
+  const occupied = [[cx, cy, 10], [...north, northRadius]];
   const result = [];
   const room = (px, py, r) => {
     for (let i = 0; i < occupied.length; i++) {
@@ -390,8 +390,16 @@ export function layoutMapMarks(marks, x, z, yaw, R, k, box = null) {
     const dot = turn ? 8.5 : m.kind === 'peer' ? 4.5 : edge ? 5.8 : 6.6;
     const fits = (px, py) => (inside(px, py, dot + 1) && room(px, py, dot) ? [px, py] : null);
     let spot;
-    if (edge) spot = fits(...border(a, b, dot + 3)) ?? fits(...border(a, b, dot + 18));
-    else {
+    if (edge) {
+      const [u, v] = border(a, b, dot + 3);
+      spot = fits(u, v) ?? fits(...border(a, b, dot + 18));
+      if (!spot && m.kind === 'job' && m.priority === 2) {
+        // Both rim positions can fall under N. Keep the active destination on
+        // its bearing if possible, or beside N when the player is too close.
+        const gap = dot + northRadius + 1, side = u < north[0] ? -gap : gap;
+        spot = fits(...border(a, b, northInset + gap)) ?? fits(north[0] + side, v) ?? fits(north[0] - side, v);
+      }
+    } else {
       spot = fits(a, b);
       if (!spot && !turn && m.priority) spot = fits(a + 20, b) ?? fits(a, b - 20) ?? fits(a - 20, b) ?? fits(a, b + 20);
     }
