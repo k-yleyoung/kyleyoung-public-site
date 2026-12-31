@@ -59,3 +59,48 @@ test('a mid-run teleport cancels the trial and discards the broken trace', () =>
   assert.equal(trial.replay, null);
   assert.equal(trial.ghost(), null);
 });
+
+test('a reloaded ghost reaches the same finish after a restart and a teleport', () => {
+  const saved = new Map();
+  const storage = () => ({ getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value) });
+  const gates = [0, 6].map(z => ({ pos: [0, z], y: 0, halfWidth: 3, forward: [0, 1], right: [1, 0] }));
+  const car = (z, x = 0, heading = 3.13) => ({
+    ...origin, id: 'test', kind: 'car', health: 100, speed: 20, z, x, heading,
+  });
+
+  const first = new CircuitTrial({ gates }, storage);
+  first.start(car(-1));
+  assert.equal(first.step(0.1, car(1)), 'go');
+  first.step(0.1, car(3, 1));
+  first.step(0.1, car(5));
+  assert.equal(first.step(0.1, car(7, 0, -3.13)), 'record');
+  assert.equal(first.lastMs, 300);
+  assert.equal(first.ghost(), null);
+
+  // Reach the recorded finish in 50 + 250 ms, while the player is still racing.
+  const trial = new CircuitTrial({ gates }, storage);
+  trial.start(car(-1));
+  assert.equal(trial.step(0.1, car(1)), 'go');
+  trial.step(0.25, car(3));
+  const finish = { ...origin, kind: 'car', z: 6, heading: 3.142 };
+  assert.deepEqual(trial.ghost(), finish);
+  trial.step(0.001, car(3));
+  assert.equal(trial.ghost(), null);
+
+  assert.equal(trial.start(car(-1), { restart: true }), true);
+  assert.equal(trial.ghost(), null);
+  assert.equal(trial.step(0.1, car(1)), 'go');
+  trial.step(0.1, car(2));
+  assert.ok(Math.abs(trial.ghost().x - 1) < 1e-9, 'the ghost follows the saved bend');
+  assert.equal(trial.step(0.1, car(102)), 'moved');
+  assert.equal(trial.ghost(), null);
+
+  // Re-enter with a different frame cadence, reaching the same 300 ms in 100 + 200 ms.
+  assert.equal(trial.start(car(-1)), true);
+  assert.equal(trial.step(0.2, car(1)), 'go');
+  trial.step(0.2, car(3));
+  assert.equal(trial.status().elapsedMs, 300);
+  assert.deepEqual(trial.ghost(), finish);
+  trial.step(0.001, car(3));
+  assert.equal(trial.ghost(), null);
+});

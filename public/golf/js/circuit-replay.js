@@ -68,7 +68,10 @@ export function replayPose(replay, ms) {
   const frames = replay.frames;
   let low = 0;
   let high = frames.length - 1;
-  if (ms > frames[high].ms) return null;
+  const finish = frames[high].ms;
+  // CircuitTrial sums seconds before converting to ms. Snap only roundoff at the finish.
+  if (Math.abs(ms - finish) <= finish * Number.EPSILON) ms = finish;
+  if (ms > finish) return null;
   if (ms <= 0) return frames[0];
   while (high - low > 1) {
     const middle = Math.floor((low + high) / 2);
