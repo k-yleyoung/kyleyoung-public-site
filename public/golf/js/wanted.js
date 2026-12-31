@@ -237,6 +237,8 @@ export function reportPoints(heat, points, ctx = {}) {
 export function heatStep(heat, dt, { seen = false, dispatching = false } = {}) {
   if (!(dt > 0)) return heat;
   if (seen) {
+    // Evasion can raise heat between reports while the suspect stays in sight.
+    heat.level = levelFor(heat.value);
     heat.quiet = 0;
     return heat;
   }
@@ -302,6 +304,12 @@ export function policeSees(units, me, world, range = POLICE.sight) {
   });
 }
 
+function canHoldArrest(unit) {
+  if (!activePolice(unit)) return false;
+  const v = unit.vehicle;
+  return hypot(v.speed ?? 0, v.lat ?? 0) < POLICE.pullOverSpeed;
+}
+
 export function newArrest() {
   return { t: 0, progress: 0 };
 }
@@ -327,9 +335,8 @@ export function arrestStep(arrest, {
   }
   let contactTime = Infinity;
   for (const u of units ?? []) {
-    if (!activePolice(u)) continue;
+    if (!canHoldArrest(u)) continue;
     const v = u.vehicle;
-    if (hypot(v.speed ?? 0, v.lat ?? 0) >= POLICE.pullOverSpeed) continue;
     const d = hypot(v.x - me.x, v.z - me.z);
     if (d <= walk && clearLine(world, v.x, v.z, me.x, me.z, 0.5)) {
       contactTime = Math.min(contactTime, d <= range ? need : needFar);
@@ -1337,6 +1344,11 @@ export class Police {
       units.push(this._unit(id, vehicle, type, { suspectId, state: STATES[state], siren: state === 0 && !vehicle.wrecked, replanIn: 0, maxHealth }));
       const n = Number(/^police-(\d+)$/.exec(id)?.[1]);
       if (Number.isFinite(n)) this._nextId = Math.max(this._nextId, (n % ID_BLOCK) + 1);
+    }
+    // A client can receive several snapshots before it resumes stepping as host.
+    // A snapshot with no cruiser able to hold the suspect breaks continuous contact.
+    for (const [id, t] of this._track) {
+      if (t.arrest.t > 0 && !units.some((u) => u.suspectId === id && canHoldArrest(u))) clearArrest(t.arrest);
     }
     this.units = units;
   }
