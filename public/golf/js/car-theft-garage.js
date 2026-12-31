@@ -31,7 +31,7 @@ export class Garages {
     this.roam = theft.roam;
     this.out = { ...NEUTRAL };
     this.still = 0;
-    this.refusedAt = new WeakMap(); // vehicle -> shop id until that vehicle leaves the apron
+    this.refusedAt = new Map(); // vehicle -> shop id until that vehicle leaves the apron
     this.busy = null;
     this.hinted = false;
     this.sprays = new Map(); // car id -> resprays so far (the next plate)
@@ -45,13 +45,27 @@ export class Garages {
     this.roam.hud?.toast?.(`Hot car: ${SHOPS.chop.name} on Green Street buys them (today: ${listWords(dailyList(day))}); ${SHOPS.spray.name} on Waples Street does new paint and plates.`);
   }
 
+  // Other players can move a refused car while we are on foot or driving another one.
+  #clearDepartures() {
+    if (!this.refusedAt.size) return;
+    for (const [car, id] of this.refusedAt) {
+      const shop = SHOPS[id];
+      if ((this.roam.vehicles && this.roam.vehicles.get(car.id) !== car)
+          || Math.hypot(car.x - shop.at[0], car.z - shop.at[1]) > shop.radius) {
+        this.refusedAt.delete(car);
+      }
+    }
+  }
+
   /** On foot: nothing to do (a sequence ends if the player got out). */
   idle() {
+    this.#clearDepartures();
     if (this.busy) this.#finish(false);
     this.still = 0;
   }
 
   step(dt, intent) {
+    this.#clearDepartures();
     const r = this.roam;
     const v = r.myVehicle?.();
     if (this.busy) return this.#run(dt, intent, v);

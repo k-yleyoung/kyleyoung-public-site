@@ -253,3 +253,28 @@ test('a full home bay stays reserved until the mechanic takes its car, then acce
   ]);
   assert.equal(data.get(WALLET_KEY), before.get(WALLET_KEY));
 });
+
+test('a refused bike leaving the apron while unoccupied can be presented again', t => {
+  const { r, shops, bike, refusals } = visitChopShop(t);
+  shops.step(TRADE.settle, {});
+  assert.equal(refusals().length, 1);
+  for (const onFoot of [false, true]) {
+    assert.ok(r.exitVehicle());
+    shops.idle();
+    if (!onFoot) {
+      const other = r.addVehicle(newVehicle(bike.kind, [bike.x + 25, bike.z], 0, { id: bikeId(0, bike.kind) }));
+      assert.ok(r.enterVehicle(other));
+    }
+    bike.x += 20;
+    if (onFoot) shops.idle();
+    else shops.step(TRADE.settle, {});
+    bike.x = SHOPS.chop.at[0];
+    if (!onFoot) assert.ok(r.exitVehicle());
+    shops.idle();
+    assert.ok(r.enterVehicle(bike));
+    assert.equal(shops.state().refused, null);
+    shops.step(TRADE.settle, {});
+    shops.step(TRADE.settle, {});
+    assert.equal(refusals().length, onFoot ? 3 : 2);
+  }
+});
