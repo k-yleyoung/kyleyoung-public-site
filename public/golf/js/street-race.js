@@ -450,9 +450,9 @@ export class StreetRace {
     if (!race || s?.host !== remote.id) return;
     for (const [slot, c] of race.cars) {
       const q = s.racers.get('r' + slot);
-      if (!q || q.time !== null) continue;
+      if (!q || q.out || q.time !== null) continue;
       if (c.fallen && !q.fallen) this.#tells(s, slot, q.name, 'fell');
-      else if (c.time < 0 && !q.out) this.#tells(s, slot, q.name, 'out');
+      else if (c.time < 0) this.#tells(s, slot, q.name, 'out');
       q.fallen = c.fallen;
       q.gate = Math.min(c.gate, s.plan.gates.length);
       const gate = s.plan.gates[Math.min(q.gate, s.plan.gates.length - 1)];
@@ -552,11 +552,16 @@ export class StreetRace {
   #rank(s, now) {
     this.rankAt = now + RANK_EVERY;
     const { net, player } = this.r;
+    const overdue = s.firstAt !== null && now - s.firstAt > CLOSE;
     for (const q of s.racers.values()) {
+      if (overdue && !q.me && !q.out && q.time === null) {
+        // The host can leave the race but keep driving rivals. Only time out rivals whose updates have stopped.
+        const driven = q.ai && (this.driven?.id === s.id || this.field.shown.get(s.id)?.cars.has(q.slot));
+        if (!driven) q.out = true;
+      }
       if (q.ai) continue; // #drivers and #told keep theirs
       const at = q.me ? player : net.remote.get(q.id)?.drawn, gate = s.plan.gates[Math.min(q.gate, s.plan.gates.length - 1)];
       q.left = at ? Math.hypot(at.x - gate.pos[0], at.z - gate.pos[1]) : Infinity;
-      if (s.firstAt !== null && q.time === null && !q.out && now - s.firstAt > CLOSE && !q.me) q.out = true;
     }
     const order = standings(s.racers.values());
     if (order.length === this.order.length && order.every((q, n) => q === this.order[n])) return;
