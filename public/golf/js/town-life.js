@@ -1396,10 +1396,15 @@ export class TownLife {
     const panel = this.panel;
     if (!panel?.isConnected || !this.atGarage()) return;
     const view = garageViews.get(panel);
-    if (panel !== origin && view?.owner !== this) return;
+    if (panel !== origin && view?.owner !== this) {
+      this.workshop?.refreshOpen?.();
+      return;
+    }
     // Another occupied bay keeps its controls, focus and preview. Empty bays can
     // gain or lose check-in options when a parked car is stored elsewhere.
-    if (view && view.selected !== slot && sameGarageCar(view.car, this.state.bays[view.selected]) &&
+    if (view && view.selected !== slot && view.inRoom === roomActive(this.r) &&
+        !view.pending && !this.wallet.pendingCar?.(view.selected) &&
+        sameGarageCar(view.car, this.state.bays[view.selected]) &&
         view.outside === this.r.vehicles.get(this.privateId(view.selected))) {
       view.status.textContent = 'Wallet · $' + this.wallet.cash;
       view.tabs.forEach((tab, i) => { tab.textContent = bayLabel(this.state.bays[i], i); });
@@ -1421,7 +1426,8 @@ export class TownLife {
     const outside = car && this.r.vehicles.get(this.privateId(selected));
     const tabs = bays.map((c, i) => btn(bayLabel(c, i), () => this.openGarage(i), false, i === selected));
     const status = h('p', { class: 'tg-status', role: 'status', text: notice || 'Wallet · $' + this.wallet.cash });
-    const view = { owner: this, selected, angle, tabs, status, car: car && { ...car }, outside };
+    const pending = this.wallet.pendingCar?.(selected);
+    const view = { owner: this, selected, angle, tabs, status, car: car && { ...car }, outside, inRoom, pending: !!pending };
     const content = [
       h('p', {
         class: 'town-hint',
@@ -1438,7 +1444,6 @@ export class TownLife {
       else this.show('Personal garage', content, 'Chillicothe workshop');
       garageViews.set(this.panel, view);
     };
-    const pending = this.wallet.pendingCar?.(selected);
     if (pending && (!car || car.id === pending.car.id)) {
       const confirmed = pending.confirmed === 1;
       content.push(

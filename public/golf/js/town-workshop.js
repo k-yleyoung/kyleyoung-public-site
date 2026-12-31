@@ -17,6 +17,12 @@ export class TownWorkshop {
     this.town = town;
     this.views = new WeakMap();
   }
+  refreshOpen() {
+    const panel = this.town.panel;
+    const view = this.views.get(panel);
+    if (panel?.isConnected && view && venueKey(this.town.r.inside?.b) === view.site)
+      this.open(view.slot);
+  }
   open(selected, notice = '') {
     const t = this.town;
     const site = venueKey(t.r.inside?.b);
@@ -24,7 +30,7 @@ export class TownWorkshop {
     const bays = t.state.bays;
     const slot = selected ?? Math.max(0, bays.findIndex(Boolean));
     const car = bays[slot];
-    const view = { slot };
+    const view = { slot, site };
     const content = [
       h('p', {
         text: 'Choose a car stored at Prenger’s. Parts stay fitted when you check it out again.',
@@ -58,7 +64,10 @@ export class TownWorkshop {
           ).catch(() => ({ status: 'unavailable' }));
           if (!t.panel?.isConnected || venueKey(t.r.inside?.b) !== site) return;
           const current = this.views.get(t.panel);
-          if (!current) return;
+          if (!current) {
+            if (site === 'garage') t.refreshGarage(null, slot, '');
+            return;
+          }
           // Only the original view gets the notice. A newer counter needs the latest balance and parts.
           if (current !== view) return this.open(current.slot);
           const message =

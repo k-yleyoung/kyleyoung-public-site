@@ -115,7 +115,7 @@ test('returning to bay 1 while tires are pending shows the fitted tires and new 
 });
 
 test('back to garage keeps the garage open on bay 2 after a fit', async t => {
-  const { town, wallet, click, resume } = counter(t, 'garage');
+  const { town, wallet, click, resume, checkBay } = counter(t, 'garage');
   const fit = click('Fit Sport brakes');
   click('Bay 2');
   click('Back to garage');
@@ -125,8 +125,36 @@ test('back to garage keeps the garage open on bay 2 after a fit', async t => {
   await fit;
   assert.equal(town.panel === garage, true);
   assert.equal(town.selected, 1);
+  checkBay(2, 'Wallet · $75');
   assert.equal(wallet.cash, 75);
   assert.equal(wallet.town.bays[0].brakes, true);
+});
+
+test('an outstanding garage repair refreshes the selected parts page without returning to the garage', async t => {
+  const { town, wallet, click, resume, checkBay, button } = counter(t, 'garage');
+  wallet.town.bays[0].condition = 50;
+  town.openGarage(0);
+  const repair = click('Repair ·');
+  click('Brakes & tires');
+  click('Bay 2');
+  checkBay(2, 'Wallet · $125');
+  resume();
+  await repair;
+  assert.equal(wallet.town.bays[0].condition, 100);
+  assert.ok(button('Fit Sport brakes'));
+  assert.ok(button('Back to garage'));
+  checkBay(2, 'Wallet · $100');
+});
+
+test('a pending parts request cannot overwrite another town dialog', async t => {
+  const { town, wallet, click, resume } = counter(t, 'garage');
+  const fit = click('Fit Sport brakes');
+  town.show('Town guide', []);
+  const other = town.panel;
+  resume();
+  await fit;
+  assert.equal(town.panel === other, true);
+  assert.equal(wallet.cash, 75);
 });
 
 test('leaving the counter does not reopen it when the fit completes', async t => {

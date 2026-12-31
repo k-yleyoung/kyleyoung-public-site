@@ -184,6 +184,22 @@ test('an empty bay stays selected while another bay finishes saving', async t =>
   assert.ok(!button('Take out car'));
 });
 
+test('a new deposit receipt and room state refresh controls in the occupied bay', async t => {
+  const { town, button, click, finish, status } = await start(t, 'repair');
+  click('Bay 2');
+  click('Rear');
+  assert.equal(button('Finish saving bay'), undefined);
+  const receipt = { car: town.state.bays[1], confirmed: 1, attempt: 'pending-transfer' };
+  t.mock.method(town.wallet, 'pendingCar', slot => slot === 1 ? receipt : null);
+  town.r.net = { online: true };
+  await finish();
+  assert.equal(town.selected, 1);
+  assert.equal(status(), 'Wallet · $75');
+  assert.equal(button('Finish saving bay')?.disabled, '');
+  assert.equal(button('Release bay')?.disabled, '');
+  assert.equal(button('Rear')['aria-pressed'], 'true');
+});
+
 test('closing the bench during repair leaves it closed', async t => {
   const { town, click, finish } = await start(t, 'repair');
   click('Leave bench');
