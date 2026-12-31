@@ -40,6 +40,9 @@ const SKINS = LOOKS.skin.map((c) => '#' + c.toString(16).padStart(6, '0'));
 const _v = new THREE.Vector3();
 const _t = new THREE.Vector3();
 
+// Rows can move or lose an unread badge while their detail page is open.
+const rowKey = (el) => el.querySelector('strong')?.textContent ?? el.querySelector('img')?.src ?? el.textContent;
+
 export class PhoneSystem {
   constructor(roam) {
     this.r = roam;
@@ -80,9 +83,7 @@ export class PhoneSystem {
     this.touchBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
     document.body.append(this.touchBtn);
     this.onKey = (e) => this.key(e);
-    this.onClick = (e) => {
-      if (this.isOpen && roam.input?.surface && (e.target === roam.input.surface || roam.input.surface.contains?.(e.target))) e.stopPropagation();
-    };
+    this.onClick = (e) => this.click(e);
     addEventListener('keydown', this.onKey, true);
     addEventListener('click', this.onClick, true);
     this.bindCameraDrag();
@@ -169,8 +170,17 @@ export class PhoneSystem {
 
   toggle(source) { return this.isOpen ? (this.close(), false) : this.open(source); }
 
+  // Input ignores keys aimed at buttons and fields, even after the phone slides away.
+  releaseFocus() {
+    const active = this.touchBtn.ownerDocument?.activeElement;
+    if (active && (active === this.touchBtn || this.view.device.contains(active) || this.view.full.contains(active))) {
+      this.r.input?.surface?.focus({ preventScroll: true });
+    }
+  }
+
   open(source = 'key') {
     if (this.isOpen) return true;
+    this.releaseFocus();
     const ok = this.allowed();
     if (!ok.ok) {
       if (ok.reason) this.view.showHint(ok.reason);
@@ -200,6 +210,7 @@ export class PhoneSystem {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this.releaseFocus();
     this.closedAt = performance.now();
     if (this.activeCall) this.activeCall.hangup();
     this.setCameraMode(null);
@@ -250,7 +261,10 @@ export class PhoneSystem {
   push(build, id = 'page') {
     if (id !== 'camera') this.setCameraMode(null);
     this.onTick = null;
-    this.stack.push({ id, build });
+    const body = this.view.page?.querySelector('.ph-body');
+    const focus = this.view.focusEl;
+    const selection = body?.contains(focus) ? rowKey(focus) : null;
+    this.stack.push({ id, build, scrollTop: body?.scrollTop, selection });
     this.render(false);
   }
 
@@ -266,6 +280,14 @@ export class PhoneSystem {
     if (this.stack.at(-1).id !== 'camera') this.setCameraMode(null);
     else this.setCameraMode(this.cameraMode ?? 'photo');
     this.render(true);
+    if (top.scrollTop == null) return;
+    const body = this.view.page.querySelector('.ph-body');
+    if (!body) return;
+    body.scrollTop = top.scrollTop;
+    if (top.selection) {
+      const matches = this.view.focusables().filter(el => body.contains(el) && rowKey(el) === top.selection);
+      if (matches.length === 1) this.view.setFocus(matches[0]);
+    }
   }
 
   /** Rebuild the current page (after a change), keeping its scroll. */
@@ -321,6 +343,14 @@ export class PhoneSystem {
   canListen() {
     const r = this.r;
     return !r.paused && r.player?.mode !== 'golf' && !r.hud?.overlayOpen && !r.socialOpen;
+  }
+
+  click(e) {
+    if (!this.isOpen) return;
+    // A tap supersedes the keyboard selection. Virtual activation uses click() with detail 0.
+    if (e.detail && this.view.page?.contains(e.target)) this.view.setFocus(null);
+    const surface = this.r.input?.surface;
+    if (surface && (e.target === surface || surface.contains?.(e.target))) e.stopPropagation();
   }
 
   key(e) {
