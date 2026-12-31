@@ -340,7 +340,8 @@ test('each broken wire panel opens only its own gap and leaves the fixed posts s
 });
 
 test('existing low and high timber fences keep their wooden rails and normal panel posts', () => {
-  for (const [id, photo, bars] of [[632, 6106, 2], [564075423, 5270, 3]]) {
+  // Photo 6106 is a steel barrier. Use the 0.8 m wooden run in 4835 for the two-bar case.
+  for (const [id, photo, bars] of [[425385153, 4835, 2], [564075423, 5270, 3]]) {
     const panel = panelsOf(byId(id)).find(p => p.feature.photo === photo && p.feature.finish === 'rail');
     assert.ok(panel, String(id));
     const buf = new GeoBuffer();

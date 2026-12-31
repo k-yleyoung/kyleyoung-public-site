@@ -99,20 +99,42 @@ test('the north pass gives the Liv 230 standpipe its arched door and three woven
   ]);
 });
 
-test('street photo yards contribute only the seven Liv 230 rails to the north pass', () => {
+const bridgeApproaches = [
+  [6427, [-1712.5, 1385.75], [-1717, 1386.2]],
+  [6425, [-1673, 1385.2], [-1681.5, 1384.95]],
+  [6427, [-1723, 1396.9], [-1712.5, 1396.4]],
+  [6425, [-1681.5, 1395.65], [-1677, 1395.7]],
+].map(([photo, start, end]) => ({
+  kind: 'board-fence', finish: 'beam', colour: '#979d9d', height: .75,
+  path: [start, end], photo, source: 'street-photos',
+}));
+
+test('the north pass adds seven Liv 230 rails and four steel bridge approaches only at the standpipe', () => {
   const yards = photoYards();
   assert.deepEqual(dec20NorthPhotoIds.filter(id => yards.has(id)), [STANDPIPE]);
-  assert.deepEqual(yards.get(STANDPIPE), liv230Rails);
+  assert.deepEqual(yards.get(STANDPIPE), [...liv230Rails, ...bridgeApproaches]);
 });
 
-test('the loaded city preserves every north fit and appends exactly the Liv 230 rails', () => {
+test('the loaded city preserves every north fit and joins the steel approaches at the correct deck ends', () => {
   for (const id of dec20NorthPhotoIds) {
     const b = live.get(id);
     assert.ok(b, `${id} is in the loaded city`);
     assert.equal(b.style.source, 'seen', String(id));
     assert.deepEqual(b.fit.streetReference, fit(id).fit.streetReference, String(id));
     const original = fit(id).fit.features;
-    const expected = id === STANDPIPE ? [...original, ...liv230Rails] : original;
+    const expected = id === STANDPIPE ? [...original, ...liv230Rails, ...bridgeApproaches] : original;
+    if (id === STANDPIPE) {
+      const start = original.length + liv230Rails.length;
+      for (const [i, end] of [0, 1, 1, 0].entries()) {
+        const joint = b.fit.features[start + i].joint;
+        const [x, z] = bridgeApproaches[i].path[end];
+        assert.equal(joint.end, end);
+        assert.ok(Math.hypot(x - joint.x, z - joint.z) < .25);
+        assert.ok(Math.abs(Math.hypot(joint.nx, joint.nz) - 1) < 1e-6);
+        assert.ok(i < 2 ? joint.nz < -.99 : joint.nz > .99);
+        expected[start + i] = { ...bridgeApproaches[i], joint };
+      }
+    }
     assert.deepEqual(b.fit.features, expected, String(id));
     assert.equal(b.kind, fit(id).kind, String(id));
     assert.equal(dec20NorthPass.fit(b, w.course), b, String(id));
