@@ -80,6 +80,87 @@ test('with the relay before it everything stays JSON, without a heartbeat', asyn
   s.leave();
 });
 
+test('socket close: a live seat cannot send or count bytes before the close event arrives', async (t) => {
+  const Socket = sockets();
+  const s = await join(Socket, roomFor({ net: WIRE, host: 'p2' }));
+  t.after(() => s.leave());
+  const ws = Socket.all[0];
+  const snapshot = { t: 1, tr: [], pd: [], mv: [], cp: [], ph: [] };
+  assert.equal(s.sendPosNow(foot(1, 2)), true);
+  const text = JSON.stringify(ws.sent.at(-1));
+  assert.equal(s.sendEntNow(snapshot), true);
+  const bytes = text.length + ws.sent.at(-1).byteLength;
+  assert.equal(s.bytes.out, bytes);
+  const before = ws.sent.length;
+  for (const state of [2, 3]) {
+    ws.readyState = state; // native sockets can silently discard writes here
+    assert.equal(s.sendPosNow(foot(3, 4)), false);
+    assert.equal(s.sendEntNow(snapshot), false);
+    assert.equal(s.sendLive('ev', { k: 'exit' }), false);
+  }
+  s.leave();
+  assert.equal(ws.sent.length, before);
+  assert.equal(s.bytes.out, bytes);
+});
+
+test('socket close: dropped samples stay dropped and normal reconnect traffic keeps its order', async (t) => {
+  const Socket = sockets();
+  const s = await join(Socket, roomFor());
+  t.after(() => s.leave());
+  const ws = Socket.all[0];
+  ws.readyState = 2;
+  ws.send = () => assert.fail('send on a closing socket');
+  s.sendPos(foot(2, 3));
+  s.sendEnt({ t: 1 });
+  s.send('m', { k: 'before-disconnect' });
+  assert.equal(s.sendLive('ev', { k: 'exit' }), false);
+  ws.close(1006);
+  s.send('m', { k: 'first' });
+  assert.equal(s.sendPosNow(foot(3, 4)), false);
+  s.send('m', { k: 'second' });
+  assert.equal(s.sendPosNow(foot(4, 5)), false);
+  assert.equal(s.sendLive('ev', { k: 'exit' }), false);
+  await sleep(180);
+  const next = Socket.all[1];
+  next.say(roomFor());
+  assert.deepEqual(next.sent.slice(1), [
+    { t: 'm', k: 'first' }, { t: 'm', k: 'second' }, { t: 'pos', p: foot(4, 5) },
+  ]);
+});
+
+test('socket close: a delayed position checks the socket at flush time and adapters may omit readyState', async (t) => {
+  const Socket = sockets();
+  let flush;
+  const clock = { now: () => 0, setTimeout(fn) { flush = fn; return 1; }, clearTimeout() {} };
+  const opening = RoomSession.world('ws://test', { key: 'net-city-key', WebSocketImpl: Socket, clock });
+  const ws = Socket.all[0];
+  await Promise.resolve();
+  ws.say(roomFor());
+  const s = await opening;
+  t.after(() => s.leave());
+  delete ws.readyState;
+  assert.equal(s.sendPosNow(foot(1, 2)), true);
+  const before = s.bytes.out;
+  s.sendPos(foot(4, 5));
+  ws.readyState = 2;
+  flush();
+  assert.equal(s.bytes.out, before);
+  assert.equal(ws.sent.filter(m => m.t === 'pos').length, 1);
+});
+
+test('an unseated client and an adapter refusing a write both report no delivery', (t) => {
+  const s = new RoomSession('ws://test', { key: 'net-city-key', WebSocketImpl: sockets() });
+  t.after(() => s.leave());
+  assert.equal(s.sendLive('ev'), false);
+  assert.equal(s.sendPosNow(foot(1, 2)), false);
+  s._ws = { send: () => false, close() {} };
+  s._live = true;
+  assert.equal(s.sendLive('ev'), false);
+  assert.equal(s.sendPosNow(foot(3, 4)), false);
+  assert.equal(s.sendEntNow({ t: 1 }), false);
+  assert.equal(s.bytes.out, 0);
+});
+
 test('a dropped connection is tried again at once, asks for the same seat, and says when it was a restart', async () => {
   const Socket = sockets();
   const s = await join(Socket, roomFor({ net: WIRE }));

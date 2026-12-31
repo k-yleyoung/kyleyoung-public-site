@@ -193,13 +193,17 @@ export class RoomSession extends Emitter {
   /** An action for the current world only. Never replay it after reconnecting. */
   sendLive(type, payload = {}) {
     if (!this._live || this._closed) return false;
-    this._write(JSON.stringify({ ...payload, t: type }));
-    return true;
+    return this._write(JSON.stringify({ ...payload, t: type }));
   }
 
   _write(data) {
-    this._ws.send(data);
+    // close() changes readyState before the close event clears _live.
+    // Some adapters don't expose readyState. A normal WebSocket.send returns undefined.
+    const ws = this._ws;
+    if (!ws || (ws.readyState !== undefined && ws.readyState !== 1)) return false;
+    if (ws.send(data) === false) return false;
     this.bytes.out += typeof data === 'string' ? data.length : data.byteLength;
+    return true;
   }
 
   /** Share my position; only the newest value is kept and at most 12 frames a second go out. */
@@ -216,8 +220,7 @@ export class RoomSession extends Emitter {
     if (o.timer !== null) this._clock.clearTimeout(o.timer);
     o.timer = null;
     o.value = value;
-    this._flush(kind);
-    return this._live;
+    return this._flush(kind);
   }
 
   /**
@@ -238,10 +241,12 @@ export class RoomSession extends Emitter {
 
   _flush(kind) {
     const o = this._out[kind];
-    if (o.value === undefined || !this._live) return;
-    this._write(o.wrap(o.value));
+    if (o.value === undefined || !this._live) return false;
+    // Only samples buffered while reconnecting are carried over to the next socket.
+    const sent = this._write(o.wrap(o.value));
     o.value = undefined;
-    o.sentAt = this._clock.now();
+    if (sent) o.sentAt = this._clock.now();
+    return sent;
   }
 
   /** Leave the room on purpose (the seat is freed) and close for good. */
