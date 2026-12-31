@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { bikeId } from '../../public/golf/js/bike-places.js';
+import { Garages } from '../../public/golf/js/car-theft-garage.js';
+import { SHOPS, TRADE } from '../../public/golf/js/car-theft-shops.js';
+import { HomeLife } from '../../public/golf/js/home-life.js';
+import { GARAGE_SPECS } from '../../public/golf/js/home-sites.js';
+import { HomeStore } from '../../public/golf/js/home-store.js';
+import { OwnedVehicles } from '../../public/golf/js/owned-vehicles.js';
+import { LocalWallet, WALLET_KEY } from '../../public/golf/js/roam-economy.js';
+import { TownLife } from '../../public/golf/js/town-life.js';
+import { newVehicle } from '../../public/golf/js/vehicle.js';
+import { makeWorld } from './helpers.mjs';
+
+const fullWorkshop = [
+  { id: 'dealer:bike001', kind: 'cruiser', colour: 0x14161a, brakes: true },
+  { id: 'dealer:coupe01', kind: 'coupe', colour: 0x367998, tune: true },
+  { id: 'dealer:truck01', kind: 'truck', colour: 0xffffff },
+  { id: 'dealer:pickup1', kind: 'pickup', colour: 0x123456 },
+];
+
+function game(bays) {
+  const data = new Map([[WALLET_KEY, JSON.stringify({ cash: 185, readyAt: 41, town: { bays } })]]);
+  const storage = {
+    getItem: key => data.get(key) ?? null,
+    setItem(key, value) { if (key !== this.blocked) data.set(key, value); },
+    removeItem: key => data.delete(key),
+  };
+  const wallet = new LocalWallet(storage);
+  const notices = [];
+  const r = {
+    wallet, vehicles: new Map(), world: makeWorld({ height: () => 0 }), avatar: {}, player: { mode: 'foot' },
+    env: { blocked: () => false }, systems: { traffic: { cars: [] } },
+    hud: { toast() {}, showNotice: message => notices.push(message) },
+    addVehicle(v) { this.vehicles.set(v.id, v); return v; },
+    leaveInterior: () => true, syncFromAvatar() {},
+    enterVehicle({ id }) { this.town.lastDriven = id; return true; },
+    myVehicle() { return this.vehicles.get(this.town.lastDriven); },
+  };
+  const town = r.town = Object.assign(Object.create(TownLife.prototype), {
+    r, wallet, issued: new Map(), stock: new Map(), doors: { garage: { x: 0, z: 0, heading: 0 } },
+    atGarage: () => true, close() {}, openGarage: (_, message) => notices.push(message),
+  });
+  const homes = r.homes = Object.assign(Object.create(HomeLife.prototype), {
+    r, town, wallet, hud: r.hud, world: r.world, store: new HomeStore(storage), cars: new OwnedVehicles(storage),
+    worldIds: new Map(), byWorld: new Map(), live: new Map(), changed() {},
+  });
+  return { data, storage, wallet, town, homes, r, notices };
+}
+
+test('the chop shop refuses a checked-out bike with a park id but still takes a street bike', t => {
+  const { data, storage, wallet, town, homes, r, notices } = game(fullWorkshop);
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  t.after(() => previous ? Object.defineProperty(globalThis, 'localStorage', previous) : delete globalThis.localStorage);
+
+  assert.equal(homes.cars.syncBays(wallet.town.bays), true);
+  const before = new Map(data);
+  town.retrieve(0);
+  const bike = town.issued.get(0);
+  assert.match(bike.id, /^park:/);
+  assert.equal(homes.vehicle(bike.trimId).status, 'shop');
+  const shops = new Garages({ roam: r, cars: new Map(), hot: { isHot: () => false }, view: { cue() {} } });
+  [bike.x, bike.z] = SHOPS.chop.at;
+  shops.step(TRADE.settle, {});
+  assert.equal(shops.state().busy, null);
+  assert.equal(shops.state().refused, 'chop');
+  shops.step(TRADE.settle, {});
+  assert.equal(notices.length, 1);
+  assert.equal(r.vehicles.get(bike.id), bike);
+  assert.deepEqual(data, before);
+
+  bike.x += 20;
+  shops.step(TRADE.settle, {});
+  const street = r.addVehicle(newVehicle(bike.kind, SHOPS.chop.at, 0, { id: bikeId(0, bike.kind) }));
+  r.enterVehicle(street);
+  shops.step(TRADE.settle, {});
+  assert.equal(shops.state().busy?.kind, 'chop');
+  shops.idle();
+  assert.deepEqual(data, before);
+});
+
+test('two checkouts from a full workshop survive blocked retrieval, wrong bay, failed save and repeats', async () => {
+  const { data, storage, wallet, town, r, notices } = game(fullWorkshop);
+  const before = new Map(data);
+  const bays = structuredClone(wallet.town.bays);
+  town.retrieve(0);
+  const bike = town.issued.get(0);
+  r.env.blocked = () => true;
+  town.retrieve(1);
+  assert.match(notices.at(-1), /forecourt is full/);
+  assert.deepEqual([...r.vehicles.values()], [bike]);
+  r.env.blocked = () => false;
+  town.retrieve(1);
+  const car = town.issued.get(1);
+  town.retrieve(0);
+  assert.equal(town.issued.get(0), bike);
+  assert.equal(r.vehicles.size, 2);
+  assert.deepEqual([bike.trimId, car.trimId], [bays[0].id, bays[1].id]);
+
+  await town.keep(1, bike);
+  bike.health /= 2;
+  storage.blocked = WALLET_KEY;
+  await town.keep(0, bike);
+  assert.deepEqual(data, before);
+  assert.deepEqual(wallet.town.bays, bays);
+  assert.equal(town.parkedCar(), bike);
+  assert.equal(town.issued.get(1), car);
+
+  storage.blocked = null;
+  await town.keep(0, bike);
+  await town.keep(0, bike);
+  assert.equal(r.vehicles.size, 1);
+  assert.equal(r.vehicles.get(car.id), car);
+  town.retrieve(1);
+  assert.equal(town.issued.get(1), car);
+  await town.keep(1, car);
+  assert.equal(town.issued.size, 0);
+  assert.equal(r.vehicles.size, 0);
+  const reopened = new LocalWallet(storage);
+  bays[0].condition = 50;
+  assert.deepEqual(reopened.town.bays, bays);
+  assert.equal(reopened.cash, 185);
+  assert.equal(reopened.readyAt, 41);
+});
+
+test('a full home bay stays reserved until the mechanic takes its car, then accepts the other car once', async () => {
+  const { data, storage, homes, r, notices } = game([]);
+  const garage = GARAGE_SPECS.single;
+  const site = { spec: 'single', w: garage.w, d: garage.d, dx: 0, dz: 0, ax: 1, az: 0, nx: 0, nz: 1 };
+  const home = { id: 'home:1', name: 'Cottage', market: true, garage, site };
+  homes.homes = [home];
+  homes.byId = new Map([[home.id, home]]);
+  assert.equal(homes.store.addOwned(home.id), true);
+  const first = 'dealer:first01', second = 'dealer:second02';
+  assert.ok(homes.cars.add({ id: first, kind: 'car', status: 'garage', home: home.id, bay: 0 }));
+  assert.ok(homes.cars.add({ id: second, kind: 'coupe', status: 'street', pos: [0, 8] }));
+  const parked = homes.spawn(homes.cars.get(first));
+  const incoming = homes.spawn(homes.cars.get(second));
+  const before = new Map(data);
+  incoming.z = 0;
+  await homes.onExit({ vehicleId: second });
+  assert.match(notices.at(-1), /is full/);
+  assert.deepEqual(data, before);
+  assert.equal(homes.veh({ id: first }), parked);
+  assert.equal(homes.veh({ id: second }), incoming);
+
+  assert.equal((await homes.requestDelivery(first)).ok, true);
+  assert.equal((await homes.requestDelivery(first)).ok, false);
+  assert.equal(r.vehicles.has(first), false);
+  incoming.z = -3;
+  await homes.onExit({ vehicleId: second });
+  await homes.onExit({ vehicleId: second });
+  assert.equal(homes.garages()[0].cars[0].id, second);
+  assert.equal(await homes.arrive(first, [0, 8, 0]), true);
+  assert.equal(await homes.arrive(first, [0, 12, 0]), false);
+  assert.equal(r.vehicles.size, 2);
+  assert.equal(r.vehicles.get(second), incoming);
+
+  const reopened = new OwnedVehicles(storage);
+  assert.equal(reopened.personal.id, first);
+  assert.deepEqual(reopened.list().map(c => [c.id, c.status, c.home, c.bay, c.pos]), [
+    [first, 'street', null, null, [0, 8]], [second, 'garage', home.id, 0, [0, -3]],
+  ]);
+  assert.equal(data.get(WALLET_KEY), before.get(WALLET_KEY));
+});

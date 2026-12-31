@@ -77,7 +77,8 @@ export class Garages {
     const st = t.cars.get(v.id);
     const day = dayKey(new Date());
     const list = this.#list(day);
-    const own = !/^(park|traffic):/.test(v.id) || !!r.homes?.vehicle?.(v.id);
+    // Bikes checked out at Prenger’s use park: ids even in solo play.
+    const own = !/^(park|traffic):/.test(v.id) || !!r.homes?.vehicle?.(v.id) || (r.town?.slotFor?.(v.id) ?? -1) >= 0;
     const offer = chopOffer(v, { day, sold: list.sold, hot: t.hot.isHot(v.id, r.time), glassBroken: !!(st?.glass.left || st?.glass.right), own });
     const say = (text) => { r.hud?.showNotice?.(`${shop.name}: ${text}`, 3.2); this.refused = shop.id; };
     if (!offer.ok) {
