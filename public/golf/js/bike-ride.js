@@ -94,15 +94,24 @@ export function drawRiders(roam, people, x, z) {
   roam.carTheft?.drawRider(people);
 }
 
+const pickups = new WeakMap(); // A remote rider can let go halfway through lifting a fallen bike.
+
 /** Another player has got on: what it did while it stood here ends, and its stand, feet and cranks follow from how it moves. */
 export function takenOver(v) {
-  if (isBike(v.kind)) Object.assign(v, { stand: undefined, foot: undefined, crank: undefined, fork: 0, shock: 0, wheelie: 0, fallen: 0, unsettled: false });
+  if (!isBike(v.kind)) return;
+  if (v.fallen) pickups.set(v, { side: v.fallen, x: v.x, z: v.z });
+  Object.assign(v, { stand: undefined, foot: undefined, crank: undefined, fork: 0, shock: 0, wheelie: 0, fallen: 0, unsettled: false });
 }
 
 /** Another player let go of a bike, or it has just appeared: only its roll came over the network. It falls or stands from there. */
 export function leftAlone(v) {
   if (!isBike(v.kind)) return;
-  Object.assign(v, { lean: Number.isFinite(v.roll) ? v.roll : 0, leanRate: 0, stand: 0, fallen: 0, unsettled: true });
+  const lean = Number.isFinite(v.roll) ? v.roll : 0, pickup = pickups.get(v);
+  pickups.delete(v);
+  // Match the lifting threshold in bike-dynamics. Settling back onto the same side is not another fall.
+  const fallen = pickup && pickup.side * lean >= 0.1 && Math.abs(v.speed) < 0.6 &&
+    Math.hypot(v.x - pickup.x, v.z - pickup.z) < 0.1 ? pickup.side : 0;
+  Object.assign(v, { lean, leanRate: 0, stand: 0, fallen, unsettled: true });
 }
 
 /** Health lost in coming off at `speed` m/s: a scare and a few scrapes, never the end of the ride. */

@@ -146,3 +146,73 @@ test('a rolling dismount beside a wall allows another pickup during the fall bac
   assert.equal(r.myVehicle(), v);
   assert.ok(!v.fallen && !v.spill && v.speed > 1 && v.z < z - 1);
 });
+
+test('a bike dismounted after a short drop can still settle on its stand', needsThree, async () => {
+  const { r, v, interact, advance } = await street();
+  interact();
+  advance(20);
+  const height = r.world.heightAt.bind(r.world);
+  r.world.heightAt = (...args) => height(...args) - 0.25;
+  advance(45);
+  assert.ok(v.landed > 2 && !v.air, 'the wheels are down and the landing speed is still recorded');
+  interact();
+  assert.equal(v.driver, null);
+  advance(120);
+  assert.equal(v.unsettled, false);
+  assert.equal(v.stand, 1);
+  assert.equal(v.roll, BIKES.bicycle.standLean);
+});
+
+for (const frames of [18, 30, 60]) {
+  test(`a remote bicycle pickup released at frame ${frames} settles like the rider’s copy`, needsThree, async () => {
+    const { r, advance } = await street();
+    const { RoamNet } = await import('../../public/golf/js/roam-net.js');
+    const { packVehicle, unpackVehicle } = await import('../../public/golf/js/roam-sync.js');
+    const { newVehicle, vehicleStep } = await import('../../public/golf/js/vehicle.js');
+    const { bikeId } = await import('../../public/golf/js/bike-places.js');
+    const id = bikeId(2, 'bicycle'), spec = BIKE_SPECS.bicycle;
+    const net = Object.assign(Object.create(RoamNet.prototype), {
+      roam: r, now: () => 1000, guarded: () => false, releasedAt: new Map(),
+    });
+    for (const side of [-1, 1]) {
+      const bike = () => Object.assign(newVehicle('bicycle', [0, 0], 0, { id }), {
+        lean: side * spec.restLean, roll: side * spec.restLean, fallen: side, unsettled: false,
+      });
+      const rider = bike(), observer = bike(), remote = { id: 'p2' };
+      r.vehicles.set(id, observer);
+      rider.driver = 'me';
+      for (let k = 0; k < frames; k++) vehicleStep(rider, {}, r.world, dt);
+      const row = packVehicle({ ...rider, health: 100 * rider.health / spec.health });
+      const message = unpackVehicle(row, { minX: -200, maxX: 200, minZ: -200, maxZ: 200 });
+      net.claim(remote, id, message);
+      assert.equal(observer.driver, remote.id);
+      const sample = remote.vinterp.sample(1100);
+      observer.roll = sample[5];
+      observer.speed = sample[6];
+      net.release(remote);
+      rider.driver = null;
+      for (let k = 0; k < 120; k++) r.systems.update(dt, { idle: [rider] });
+      advance(120);
+      assert.equal(rider.fallen, frames < 60 ? side : 0);
+      assert.equal(observer.health, rider.health, 'the same fall causes no extra damage');
+      assert.equal(observer.fallen, rider.fallen);
+      assert.equal(observer.roll, rider.roll);
+      assert.equal(observer.unsettled, false);
+    }
+  });
+}
+
+test('a prior remote pickup does not mask a new fall or survive another handoff', needsThree, async () => {
+  const { takenOver, leftAlone } = await import('../../public/golf/js/bike-ride.js');
+  for (const change of [{ x: 1 }, { speed: 2 }, { roll: -0.7 }, { roll: 0.05 }]) {
+    const bike = { kind: 'bicycle', x: 0, z: 0, fallen: 1, roll: 0.7, speed: 0 };
+    takenOver(bike);
+    Object.assign(bike, change);
+    leftAlone(bike);
+    assert.equal(bike.fallen, 0);
+    takenOver(bike);
+    Object.assign(bike, { x: 0, speed: 0, roll: 0.7 });
+    leftAlone(bike);
+    assert.equal(bike.fallen, 0);
+  }
+});

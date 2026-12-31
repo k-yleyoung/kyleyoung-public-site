@@ -260,8 +260,8 @@ export class Systems {
 }
 
 function coastingVehicle(v) {
-  return !v.driver && (!!v.unsettled || v.kind === 'heli' ? !v.landed || v.rotor > 0 :
-    Math.abs(v.speed) > .05 || Math.abs(v.lat) > .05 || Math.abs(v.crashYaw) > .005 || !!v.impactMotion);
+  return !v.driver && (v.kind === 'heli' ? !v.landed || v.rotor > 0 :
+    !!v.unsettled || Math.abs(v.speed) > .05 || Math.abs(v.lat) > .05 || Math.abs(v.crashYaw) > .005 || !!v.impactMotion);
 }
 
 /** "Days Inn" or "motel", where the map alone would say "shop" or "house". */
