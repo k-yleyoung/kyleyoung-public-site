@@ -304,6 +304,8 @@ export class TouchControls {
     this.box.classList.toggle('tc-lefty', this.lefty);
     if (plan.stick) {
       putAt(this.base, plan.stick, height);
+      // A resize can move the stick under a held thumb. Measure again on its next move.
+      this.stickRect = null;
       this.reach = plan.stick.w * STICK_REACH;
     }
     for (const name of TOUCH_BUTTONS) if (plan.buttons[name]) putAt(this.buttons[name], plan.buttons[name], height);
@@ -378,11 +380,10 @@ export class TouchControls {
 
   bindStick() {
     let id = null;
-    let cx = 0;
-    let cy = 0;
     this.resetStick = () => {
       const pointer = id;
       id = null;
+      this.stickRect = null;
       this.stick = { x: 0, y: 0 };
       this.pushed = false;
       this.base.classList.remove('sprint');
@@ -392,7 +393,8 @@ export class TouchControls {
     };
     const move = (e) => {
       const R = this.reach;
-      const dx = e.clientX - cx, dy = e.clientY - cy;
+      const b = this.stickRect ??= this.base.getBoundingClientRect();
+      const dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2);
       const { x, y } = touchStick(dx, dy, R, this.steerOnly, this.upDown);
       this.stick = { x, y };
       this.nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
@@ -404,9 +406,6 @@ export class TouchControls {
       e.preventDefault();
       if (!capture(this.base, e.pointerId)) return;
       id = e.pointerId;
-      const b = this.base.getBoundingClientRect();
-      cx = b.left + b.width / 2;
-      cy = b.top + b.height / 2;
       move(e);
     });
     this.base.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
