@@ -130,7 +130,7 @@ export class CircuitTrial {
   }
 
   step(dt, car) {
-    if (!this.active) return null;
+    if (!this.active || !(dt > 0) || !Number.isFinite(dt)) return null;
     if (this.off) {
       this.off.left -= dt;
       this.elapsed += dt;
@@ -154,29 +154,36 @@ export class CircuitTrial {
       }
       return null;
     }
-    const crossing = gateCrossing(this.gate, previous, car);
-    if (this.phase === 'approach') {
-      if (crossing === null) return null;
+    // Crossings are fractions of the original sweep. Only time after START counts.
+    const starting = this.phase === 'approach';
+    const start = starting ? gateCrossing(this.gate, previous, car) : 0;
+    if (start === null) return null;
+    if (starting) {
       this.phase = 'running';
-      this.elapsed = dt * (1 - crossing);
       this.next = 1;
-      const pose = interpolatePose(previous, this.previous, crossing);
+      const pose = interpolatePose(previous, this.previous, start);
       this.trace = appendReplayFrame({ version: 1, course: this.signature, kind: car.kind, splits: [0], frames: [] }, 0, pose);
-      return 'go';
     }
-    if (crossing !== null) {
-      const atMs = Math.max(1, Math.round((this.elapsed + dt * crossing) * 1000));
+    let last = starting ? start : -1;
+    while (this.next < this.plan.gates.length) {
+      const crossing = gateCrossing(this.gate, previous, car);
+      if (crossing === null || crossing <= last) break;
+      last = crossing;
+      const elapsed = this.elapsed + dt * (crossing - start);
+      const atMs = Math.max(1, Math.round(elapsed * 1000));
+      // A replay requires strictly increasing millisecond splits. Keep the real time and the old ghost.
+      if (this.trace && atMs <= this.trace.splits.at(-1)) this.trace = null;
       this.trace?.splits.push(atMs);
       if (this.chase) this.split = { atMs, deltaMs: atMs - this.chase.splits[this.next] };
       this.next++;
       if (this.next === this.plan.gates.length) {
-        this.elapsed += dt * crossing;
+        this.elapsed = elapsed;
         return this.finish(atMs, interpolatePose(previous, this.previous, crossing));
       }
     }
-    this.elapsed += dt;
+    this.elapsed += dt * (1 - start);
     this.trace = appendReplayFrame(this.trace, Math.round(this.elapsed * 1000), this.previous);
-    return crossing === null ? null : 'gate';
+    return starting ? 'go' : last >= 0 ? 'gate' : null;
   }
 
   finish(ms, pose) {
