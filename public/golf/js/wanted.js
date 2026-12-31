@@ -1336,7 +1336,7 @@ export class Police {
   checkSkippedSnapshot(rows, local) {
     if (!local && !this._track.size) return;
     const units = rows.map(([, x, z, , speed, state, suspectId, health]) => ({
-      suspectId, state: STATES[state], vehicle: { x, z, speed: Math.max(0, speed), health },
+      suspectId, state: STATES[state], vehicle: { x, z, speed, health },
     }));
     this.checkHolds(units, local);
   }
@@ -1357,7 +1357,7 @@ export class Police {
       const type = unitType(id);
       const vehicle = this.api.newVehicle(UNIT_TYPES[type].kind, [x, z], heading, { id });
       const maxHealth = vehicle.health ?? 100;
-      vehicle.speed = Math.min(60, Math.max(0, speed));
+      vehicle.speed = Math.min(60, Math.max(-60, speed));
       const scaled = type === 'patrol' ? health : (health / this._wireHealth) * maxHealth;
       vehicle.health = Math.min(maxHealth, Math.max(0, scaled));
       vehicle.wrecked = vehicle.health === 0;

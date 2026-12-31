@@ -118,7 +118,7 @@ test('losing sight cancels capture and a new alert after expiry needs a full hol
 
 test('a skipped host snapshot can break both local and simulated holds without moving the city', () => {
   for (const path of ['separate', 'coalesced']) {
-    for (const interrupted of ['none', 'absent', 'far', 'leaving', 'other player', 'fast']) {
+    for (const interrupted of ['none', 'absent', 'far', 'leaving', 'other player', 'fast', 'reversing']) {
       const police = patrol();
       const roam = {
         systems: { police, setAuthority() {}, traffic: { applySnapshot() {} }, peds: { applySnapshot() {} } },
@@ -142,6 +142,7 @@ test('a skipped host snapshot can break both local and simulated holds without m
       if (interrupted === 'leaving') sample[5] = 2;
       if (interrupted === 'other player') sample[6] = 'p2';
       if (interrupted === 'fast') sample[4] = 20;
+      if (interrupted === 'reversing') sample[4] = -4;
       accept(1, interrupted === 'absent' ? [] : [sample]);
       if (path === 'separate') {
         net.applyEnt(net.pendingEnt);
