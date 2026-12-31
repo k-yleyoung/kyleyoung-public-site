@@ -45,7 +45,8 @@ export function launch(route) {
   return {x,z,heading:route.heading,speed:0,turn:0,slip:0,elapsed:0,next:0,finished:false,warning:0};
 }
 
-const samples=[[0,0],[0,2.65],[0,-2.5],[-.95,-1.85],[.95,-1.85],[.85,1.42],[-.85,1.42]];
+// Check both sides at the widest point too. The dock tip can fit between the fore and aft samples.
+const samples=[[0,0],[0,2.65],[0,-2.5],[-.95,-1.85],[.95,-1.85],[-.99,0],[.99,0],[.85,1.42],[-.85,1.42]];
 export function navigable(world,level,x,z,heading) {
   const c=Math.cos(heading),s=Math.sin(heading);
   for(const [side,ahead] of samples) {
