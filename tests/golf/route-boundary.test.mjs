@@ -99,7 +99,9 @@ test('reversing through the gates or facing away cannot finish, even from the st
   for (const wrongWay of [{ speed: -5 }, { heading: -Math.PI / 2 }]) {
     const run = new CircuitTrial(route(0, 1, 2), () => null);
     run.start(car(-1));
-    assert.equal(run.step(0.08, car(1)), 'go');
+    assert.equal(run.step(0.06, car(.5)), 'go');
+    // Departure crosses at fraction zero, so the wrong heading must already be on the stripe.
+    assert.equal(run.step(0.02, { ...car(1), ...wrongWay }), null);
     assert.equal(run.next, 1, 'landing on the stripe is not yet a crossing');
     assert.equal(run.step(0.1, { ...car(2.5), ...wrongWay }), null);
     assert.equal(run.next, 1);
@@ -163,4 +165,52 @@ test('a duplicate fall while already on foot cannot restart the recovery clock',
   const id = fallBeforeGate(run);
   assert.equal(run.thrown(id), false);
   assert.equal(run.step(0.1, null), 'vehicle');
+});
+
+// Start at 70 ms and finish at 1220 ms, 20 ms into the final turn.
+// Both frame rates sample the same path, with positive speed throughout.
+for (const [name, alignment, rate, finishes] of [
+  ['steady', .385, 0, true],
+  ['turning into alignment', .325, .6, false],
+  ['turning away', .370, -.6, true],
+]) {
+  test(`finish uses heading at the stripe at 10 and 40 fps: ${name}`, () => {
+    for (const fps of [10, 40]) {
+      const run = new CircuitTrial(route(0, 15, 28.75), () => null);
+      const beforeTurn = Math.asin(alignment) - rate * .02;
+      run.start(car(-1.75));
+      for (let i = 1; i <= 1.3 * fps; i++) {
+        const t = i / fps;
+        const heading = t < 1.2 ? Math.PI / 2 + (beforeTurn - Math.PI / 2) * t / 1.2
+          : beforeTurn + rate * (t - 1.2);
+        run.step(1 / fps, { ...car(25 * (t - .07)), heading });
+      }
+      assert.equal(run.phase, finishes ? 'complete' : 'running', fps + ' fps');
+      if (finishes) {
+        assert.deepEqual(run.replay.splits, [0, 600, 1150]);
+        assert.ok(Math.abs(Math.sin(run.replay.frames.at(-1).heading) - alignment) <= .0005);
+      } else {
+        assert.equal(run.next, 2);
+        assert.equal(run.replay, null);
+        assert.equal(run.bestMs, null);
+      }
+    }
+  });
+}
+
+test('southbound finishes take the short turn across both sides of ±π', () => {
+  const plan = route(0, 2);
+  for (const gate of plan.gates) {
+    gate.pos = [0, gate.pos[0]];
+    gate.forward = [0, 1];
+    gate.right = [-1, 0];
+  }
+  for (const sign of [-1, 1]) {
+    const run = new CircuitTrial(plan, () => null);
+    const heading = sign * (Math.PI - .1);
+    run.start({ ...car(0, -1), heading });
+    assert.equal(run.step(.08, { ...car(0, 1), heading }), 'go');
+    assert.equal(run.step(.08, { ...car(0, 3), heading: -heading }), 'record');
+    assert.ok(Math.abs(run.replay.frames.at(-1).heading - sign * Math.PI) <= .0005);
+  }
 });

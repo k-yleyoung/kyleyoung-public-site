@@ -244,3 +244,33 @@ test('a blocked reopen leaves Camera off and the 45-second timeout discards the 
   assert.ok(phone.launch('camera'));
   assert.equal(phone.state().cameraMode, 'photo');
 });
+
+for (const path of ['quick reopen', 'Back']) {
+  test(`Messages keeps scroll without handing focus to a same-name player on ${path}`, t => {
+    const { phone, view, key } = cameraPhone(t);
+    const previous = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = () => 0; // no frame or network required for opening a thread
+    t.after(() => { if (previous === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = previous; });
+    const opened = [];
+    let player = { id: 'first', name: 'Robin', connected: true };
+    phone.r.net = { social: {
+      supported: true, online: true, players: () => [player], messages: () => [],
+      conversations: () => path === 'Back' ? [player] : [], open: id => opened.push(id),
+    } };
+    assert.ok(phone.launch('messages'));
+    key('ArrowDown');
+    assert.equal(view.focusEl.querySelector('strong').textContent, 'Robin');
+    view.page.querySelector('.ph-body').scrollTop = 48;
+    if (path === 'Back') key('Enter');
+    else phone.toggle('touch');
+    player = { ...player, id: 'second' };
+    key(path === 'Back' ? 'Escape' : 'KeyN');
+    assert.equal(view.page.querySelector('.ph-body').scrollTop, 48);
+    assert.equal(view.focusEl, null);
+    key('Enter');
+    assert.equal(phone.stack.at(-1).id, 'messages');
+    assert.deepEqual(opened, path === 'Back' ? ['first'] : []);
+    key('Enter'); // a second deliberate press activates the newly highlighted row
+    assert.equal(opened.at(-1), 'second');
+  });
+}

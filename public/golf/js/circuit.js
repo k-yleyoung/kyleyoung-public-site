@@ -38,12 +38,12 @@ export function gateOffset(gate, x, z, axis = gate.forward) {
 function gateCrossing(gate, previous, car) {
   const from = gateOffset(gate, previous.x, previous.z);
   const to = gateOffset(gate, car.x, car.z);
-  const alignment = Math.sin(car.heading) * gate.forward[0] - Math.cos(car.heading) * gate.forward[1];
-  if (from > 0 || to <= 0 || car.speed <= 0 || alignment < 0.35) return null;
+  if (from > 0 || to <= 0 || car.speed <= 0) return null;
   const t = -from / (to - from);
-  const x = previous.x + (car.x - previous.x) * t;
-  const y = previous.y + (car.y - previous.y) * t;
-  const z = previous.z + (car.z - previous.z) * t;
+  // Judge alignment at the stripe, using the same short turn as the replay.
+  const { x, y, z, heading } = interpolatePose(previous, car, t);
+  const alignment = Math.sin(heading) * gate.forward[0] - Math.cos(heading) * gate.forward[1];
+  if (alignment < 0.35) return null;
   return Math.abs(gateOffset(gate, x, z, gate.right)) <= gate.halfWidth && Math.abs(y - gate.y) <= 2 ? t : null;
 }
 

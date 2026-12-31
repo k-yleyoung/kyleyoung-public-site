@@ -41,7 +41,8 @@ const _v = new THREE.Vector3();
 const _t = new THREE.Vector3();
 
 // Rows can move or lose an unread badge while their detail page is open.
-const rowKey = (el) => el.querySelector('strong')?.textContent ?? el.querySelector('img')?.src ?? el.textContent;
+const rowKey = (el) => el.dataset.playerRow ? null :
+  el.querySelector('strong')?.textContent ?? el.querySelector('img')?.src ?? el.textContent;
 
 export class PhoneSystem {
   constructor(roam) {

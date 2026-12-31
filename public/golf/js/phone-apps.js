@@ -73,6 +73,8 @@ function friendsSection(ph) {
     rows.push(row({ avatar: avatar(p.name, ph.colourFor(p.name)), title: p.name, sub: 'Online now · say hello', meta: '● online',
       onclick: () => ph.push(() => friendPage(ph, p.id), 'friend') }));
   }
+  // Players can leave and be replaced by someone with the same display name.
+  for (const button of rows) button.dataset.playerRow = '1';
   return [h('p', { class: 'ph-label', text: 'Players' }),
     h('div', { class: 'ph-section' }, rows.length ? rows : h('p', { class: 'ph-note', text: 'Nobody else is online in this game right now.' }))];
 }
