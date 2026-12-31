@@ -124,3 +124,123 @@ test('closing releases a phone field but leaves another panel alone', () => {
   other.phone.close();
   assert.equal(other.doc.activeElement, panel);
 });
+
+// Exercise the real Camera and Photos builders, their button listeners and PhoneView.show.
+// The canvas returns a token. The roll stays in memory and never loads images.
+function cameraPhone(t) {
+  const fixture = handset();
+  const { phone, view, doc } = fixture;
+  const previous = globalThis.document;
+  t.after(() => { if (previous === undefined) delete globalThis.document; else globalThis.document = previous; });
+  globalThis.document = doc;
+  doc.body = { classList };
+  doc.createElementNS = (_, tag) => doc.createElement(tag);
+  doc.createElement = tag => {
+    if (tag === 'canvas') return { getContext: () => ({ drawImage() {} }), toDataURL: () => 'fixture-shot' };
+    const children = [];
+    const el = {
+      style: {}, dataset: {}, scrollTop: 0, isConnected: true,
+      classList: { ...classList, contains: name => el.className?.split(' ').includes(name) },
+      setAttribute(k, v) { this[k] = v; },
+      addEventListener(type, fn) { if (type === 'click') this.onclick = fn; },
+      click(detail = 0) { phone.click({ detail, target: this }); this.onclick(); },
+      append(...nodes) { children.push(...nodes.filter(node => typeof node === 'object')); },
+      contains(node) { return node === this || children.some(child => child.contains(node)); },
+      matches(sel) { return sel === tag || (sel.startsWith('.') && this.classList.contains(sel.slice(1))); },
+      querySelectorAll(sel) {
+        return children.flatMap(child => child.matches(sel) ? [child] : child.querySelectorAll(sel));
+      },
+      querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; },
+      getBoundingClientRect() {
+        const i = view.focusables().indexOf(this) - 1; // back button above three columns
+        return { left: Math.max(0, i % 3) * 80, top: (1 + Math.floor(i / 3)) * 80, width: 80, height: 80 };
+      },
+    };
+    return el;
+  };
+  view.focusables = () => view.page.querySelectorAll('button');
+  view.device.setAttribute = () => {};
+  view.setOpen = PhoneView.prototype.setOpen;
+  view.flashScreen = () => {};
+  phone.r.renderer = { domElement: { width: 1, height: 1 } };
+  phone.hand.mesh = { visible: false };
+  phone.needs = new Set();
+  phone.messages = [];
+  phone.recents = [];
+  phone.roll = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, url: 'fixture-' + (i + 1) }));
+  phone.syncPhotos();
+  let shutters = 0;
+  phone.audio.shutter = () => shutters++;
+  assert.ok(phone.launch('camera'));
+  return { ...fixture, shutters: () => shutters };
+}
+
+test('Camera takes Enter before and after touch dismissal and immediate keyboard reopen', t => {
+  const { phone, key, shutters } = cameraPhone(t);
+  assert.equal(phone.state().cameraMode, 'photo');
+  assert.ok(key('Enter'));
+  assert.equal(shutters(), 1);
+  phone.toggle('touch');
+  assert.equal(phone.state().cameraMode, null);
+  assert.ok(key('KeyN'));
+  assert.equal(phone.state().app, 'camera');
+  assert.ok(key('Enter'));
+  assert.equal(shutters(), 2);
+  assert.equal(phone.photos[0].id, 14);
+  assert.equal(phone.state().cameraMode, 'photo');
+});
+
+test('Back from Photos restores the camera selected with the flip button', t => {
+  const { phone, view, key } = cameraPhone(t);
+  view.page.querySelector('.ph-flip').click(1);
+  assert.equal(phone.state().cameraMode, 'selfie');
+  view.page.querySelector('.ph-thumb').click(1);
+  assert.equal(phone.state().cameraMode, null);
+  assert.ok(key('Backspace'));
+  assert.equal(phone.state().app, 'camera');
+  assert.equal(phone.state().cameraMode, 'selfie');
+});
+
+test('returning from a photo then closing and reopening keeps the highlighted thumbnail', t => {
+  const { phone, key, view } = cameraPhone(t);
+  view.page.querySelector('.ph-thumb').click(1);
+  key('ArrowDown'); // Camera back button
+  key('ArrowDown');
+  key('ArrowRight');
+  key('ArrowDown');
+  assert.equal(view.focusEl.querySelector('img').src, 'fixture-8');
+  view.page.querySelector('.ph-body').scrollTop = 48;
+  key('Enter');
+  assert.equal(view.page.querySelector('.ph-photo-full').src, 'fixture-8');
+  key('KeyN');
+  phone.toggle('touch');
+  assert.equal(view.page.querySelector('.ph-photo-full').src, 'fixture-8');
+  key('Escape');
+  const thumbnail = view.focusEl;
+  assert.equal(thumbnail.querySelector('img').src, 'fixture-8');
+  phone.toggle('touch');
+  key('KeyN');
+  assert.equal(view.page.querySelector('.ph-body').scrollTop, 48);
+  assert.notEqual(view.focusEl, thumbnail);
+  assert.equal(view.focusEl?.querySelector('img')?.src, 'fixture-8');
+  key('Enter');
+  assert.equal(view.page.querySelector('.ph-photo-full')?.src, 'fixture-8');
+});
+
+test('a blocked reopen leaves Camera off and the 45-second timeout discards the old screen', t => {
+  const { phone, key, view } = cameraPhone(t);
+  view.page.querySelector('.ph-flip').click(1);
+  key('KeyN');
+  phone.r.paused = true;
+  assert.equal(key('KeyN'), false);
+  assert.equal(phone.state().open, false);
+  assert.equal(phone.state().cameraMode, null);
+  phone.r.paused = false;
+  const later = performance.now() + 46000;
+  t.mock.method(performance, 'now', () => later);
+  assert.ok(key('KeyN'));
+  assert.equal(phone.state().app, 'home');
+  assert.equal(phone.state().cameraMode, null);
+  assert.ok(phone.launch('camera'));
+  assert.equal(phone.state().cameraMode, 'photo');
+});

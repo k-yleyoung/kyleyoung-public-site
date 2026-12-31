@@ -199,7 +199,7 @@ export class PhoneSystem {
     this.audio.unlock();
     this.watchWallet();
     if (!this.stack.length || performance.now() - (this.closedAt ?? 0) > 45000) this.home();
-    else this.render(false);
+    else this.resumePage(false);
     this.view.setOpen(true);
     this.touchBtn.setAttribute('aria-label', 'Put the phone away');
     this.hand.setUse(this.activeCall?.state === 'live' ? 'call' : 'text');
@@ -210,6 +210,7 @@ export class PhoneSystem {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this.rememberPage();
     this.releaseFocus();
     this.closedAt = performance.now();
     if (this.activeCall) this.activeCall.hangup();
@@ -258,13 +259,38 @@ export class PhoneSystem {
     return true;
   }
 
+  // Back and a quick reopen both rebuild the page. Keep its place only for the life of that stack entry.
+  rememberPage() {
+    const top = this.stack.at(-1);
+    if (!top) return;
+    if (top.id === 'camera') top.mode = this.cameraMode;
+    const body = this.view.page?.querySelector('.ph-body');
+    if (!body) return;
+    const focus = this.view.focusEl;
+    top.position = { scrollTop: body.scrollTop, selection: body.contains(focus) ? rowKey(focus) : null };
+  }
+
+  resumePage(back) {
+    const top = this.stack.at(-1);
+    this.setCameraMode(top.id === 'camera' ? top.mode ?? 'photo' : null);
+    this.render(back);
+    if (!top.position) return;
+    const { scrollTop, selection } = top.position;
+    top.position = null;
+    const body = this.view.page.querySelector('.ph-body');
+    if (!body) return;
+    body.scrollTop = scrollTop;
+    if (selection) {
+      const matches = this.view.focusables().filter(el => body.contains(el) && rowKey(el) === selection);
+      if (matches.length === 1) this.view.setFocus(matches[0]);
+    }
+  }
+
   push(build, id = 'page') {
+    this.rememberPage();
     if (id !== 'camera') this.setCameraMode(null);
     this.onTick = null;
-    const body = this.view.page?.querySelector('.ph-body');
-    const focus = this.view.focusEl;
-    const selection = body?.contains(focus) ? rowKey(focus) : null;
-    this.stack.push({ id, build, scrollTop: body?.scrollTop, selection });
+    this.stack.push({ id, build });
     this.render(false);
   }
 
@@ -277,17 +303,7 @@ export class PhoneSystem {
     this.stack.pop();
     if (top.id === 'browser') this.browser.cleanup();
     if (!this.stack.length) return this.home();
-    if (this.stack.at(-1).id !== 'camera') this.setCameraMode(null);
-    else this.setCameraMode(this.cameraMode ?? 'photo');
-    this.render(true);
-    if (top.scrollTop == null) return;
-    const body = this.view.page.querySelector('.ph-body');
-    if (!body) return;
-    body.scrollTop = top.scrollTop;
-    if (top.selection) {
-      const matches = this.view.focusables().filter(el => body.contains(el) && rowKey(el) === top.selection);
-      if (matches.length === 1) this.view.setFocus(matches[0]);
-    }
+    this.resumePage(true);
   }
 
   /** Rebuild the current page (after a change), keeping its scroll. */
