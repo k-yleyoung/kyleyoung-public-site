@@ -1319,11 +1319,33 @@ export class Police {
     return Math.round(Math.max(0, Math.min(1, h / u.maxHealth)) * this._wireHealth * 100) / 100;
   }
 
+  checkHolds(units, local) {
+    // A client can receive several snapshots before it resumes stepping as host.
+    // Check each hold against the last suspect position recorded by step().
+    for (const [id, t] of this._track) {
+      if (t.arrest.t <= 0) continue;
+      if (!units.some((u) => u.suspectId === id && arrestDistance(u, t, this.world) !== null)) clearArrest(t.arrest);
+    }
+    if (local) {
+      const mine = units.filter(u => u.suspectId === local.me.id);
+      arrestStep(local.arrest, { ...local.terms, units: mine, me: local.me, world: this.world, dt: 0 });
+    }
+  }
+
+  /** An already validated packet superseded before rendering can still interrupt contact. */
+  checkSkippedSnapshot(rows, local) {
+    if (!local && !this._track.size) return;
+    const units = rows.map(([, x, z, , speed, state, suspectId, health]) => ({
+      suspectId, state: STATES[state], vehicle: { x, z, speed: Math.max(0, speed), health },
+    }));
+    this.checkHolds(units, local);
+  }
+
   /**
    * Replace the units with those in a snapshot (from another host). Malformed entries are dropped.
    * @param {Array<Array>} snap
    */
-  applySnapshot(snap) {
+  applySnapshot(snap, local = null) {
     const units = [];
     const seen = new Set();
     for (const row of Array.isArray(snap) ? snap : []) {
@@ -1344,12 +1366,7 @@ export class Police {
       const n = Number(/^police-(\d+)$/.exec(id)?.[1]);
       if (Number.isFinite(n)) this._nextId = Math.max(this._nextId, (n % ID_BLOCK) + 1);
     }
-    // A client can receive several snapshots before it resumes stepping as host.
-    // Check each hold against the last suspect position recorded by step().
-    for (const [id, t] of this._track) {
-      if (t.arrest.t <= 0) continue;
-      if (!units.some((u) => u.suspectId === id && arrestDistance(u, t, this.world) !== null)) clearArrest(t.arrest);
-    }
+    this.checkHolds(units, local);
     this.units = units;
   }
 }

@@ -297,6 +297,18 @@ const newInterp = () => new Interp({ cadence: 1000 / NET.posHz, angles: [3], lin
 const nowhere = [];
 const HELD_WEAPONS = ['pistol', 'shotgun', 'rifle'];
 
+// The local player's arrest meter is separate from the host's simulated suspects.
+function localHold(roam) {
+  if (!(roam.arrest?.t > 0) || !roam.policeSuspect) return null;
+  return { arrest: roam.arrest, me: roam.policeSuspect(), terms: roam.chase?.arrestTerms?.() };
+}
+
+function queueEntities(net, next) {
+  // Keep only the newest city, but honor interrupted holds in the packet it replaces.
+  if (net.pendingEnt) net.roam.systems.police?.checkSkippedSnapshot?.(net.pendingEnt.cp, localHold(net.roam));
+  net.pendingEnt = next;
+}
+
 /**
  * Free roam in a shared room. Construct once with the Roam; attach a session to go online and
  * detach to play alone. Seams used on the Roam: on('tick'|'draw-people'|'enter'|'exit'|'golf-end'),
@@ -431,7 +443,7 @@ export class RoamNet {
     }
     if (snap.ent) {
       const snapshot = unpackEnt(snap.ent, this.bounds);
-      if (!snapshot || !this.isHost) this.pendingEnt = snapshot;
+      if (!snapshot || !this.isHost) queueEntities(this, snapshot);
       else if (!ran) this.applyEnt(kept ? this.withRest(snapshot) : snapshot);
     }
   }
@@ -702,7 +714,7 @@ export class RoamNet {
     const e = unpackEnt(msg.e, this.bounds);
     if (!e) return;
     if (msg.hand) this.handEnt = e; // the relay is about to make me the host
-    else this.pendingEnt = e;
+    else queueEntities(this, e);
   }
 
   /** Client: take the host's world (minus cars players have taken), and the vehicles players have moved. */
@@ -713,7 +725,7 @@ export class RoamNet {
     sys.traffic.applySnapshot(tr, e.t);
     if (e.n !== null) sys.traffic._id = Math.max(sys.traffic._id, e.n);
     sys.peds.applySnapshot(e.pd);
-    sys.police?.applySnapshot(e.cp);
+    sys.police?.applySnapshot(e.cp, localHold(roam));
     if (roam.pedHealth) roam.pedHealth = new Map(e.ph);
     const now = this.now();
     for (const [id, kc, x, y, z, h, colour, hp, wrecked] of e.mv) {

@@ -5,6 +5,7 @@ import {
   reportPoints, starsFor, timeToClearHeat,
 } from '../../public/golf/js/wanted.js';
 import { CRIMES, SearchArea } from '../../public/golf/js/police-crime.js';
+import { packEnt, RoamNet } from '../../public/golf/js/roam-net.js';
 import { fakeVehicles } from './combat-helpers.mjs';
 
 const driver = { id: 'p1', x: 0, z: 0, level: 1, speed: 0, grounded: true, inVehicle: true };
@@ -113,4 +114,44 @@ test('losing sight cancels capture and a new alert after expiry needs a full hol
   assert.equal(arrest.t, 0.5);
   assert.equal(arrestStep(arrest, { units, me: driver, world, dt: POLICE.arrestStill - 0.5 }), true);
   assert.deepEqual(arrest, newArrest());
+});
+
+test('a skipped host snapshot can break both local and simulated holds without moving the city', () => {
+  for (const path of ['separate', 'coalesced']) {
+    for (const interrupted of ['none', 'absent', 'far', 'leaving', 'other player', 'fast']) {
+      const police = patrol();
+      const roam = {
+        systems: { police, setAuthority() {}, traffic: { applySnapshot() {} }, peds: { applySnapshot() {} } },
+        vehicles: new Map(), arrest: newArrest(), policeSuspect: () => driver,
+      };
+      const net = Object.assign(Object.create(RoamNet.prototype), {
+        authority: 'client', roam, session: { host: 'p2' }, now: () => 0, changed() {},
+        bounds: { minX: -300, maxX: 300, minZ: -300, maxZ: 300 }, savedMaxCars: null,
+      });
+      Object.defineProperty(net, 'isHost', { value: false });
+      const local = dt => arrestStep(roam.arrest, {
+        units: police.units.filter(u => u.suspectId === driver.id), me: driver, world: police.world, dt,
+      });
+      const simulated = dt => police.step(dt, { suspects: [driver] }).arrests.length > 0;
+      const accept = (time, rows) => net.onEnt({ from: 'p2', e: packEnt({ time, police: rows }) });
+      assert.equal(simulated(POLICE.arrestStill - 0.5), false);
+      assert.equal(local(POLICE.arrestStill - 0.5), false);
+      const prev = police.units;
+      const sample = cruiser.slice();
+      if (interrupted === 'far') sample[1] = 120;
+      if (interrupted === 'leaving') sample[5] = 2;
+      if (interrupted === 'other player') sample[6] = 'p2';
+      if (interrupted === 'fast') sample[4] = 20;
+      accept(1, interrupted === 'absent' ? [] : [sample]);
+      if (path === 'separate') {
+        net.applyEnt(net.pendingEnt);
+        net.pendingEnt = null;
+      }
+      accept(2, [cruiser]);
+      if (path === 'coalesced') assert.equal(police.units, prev);
+      net.setAuthority('host');
+      assert.equal(local(0.5), interrupted === 'none', 'local ' + path + ' ' + interrupted);
+      assert.equal(simulated(0.5), interrupted === 'none', 'AI ' + path + ' ' + interrupted);
+    }
+  }
 });
