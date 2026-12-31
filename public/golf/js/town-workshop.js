@@ -15,6 +15,7 @@ const button = (text, onclick, disabled = false) =>
 export class TownWorkshop {
   constructor(town) {
     this.town = town;
+    this.views = new WeakMap();
   }
   open(selected, notice = '') {
     const t = this.town;
@@ -23,6 +24,7 @@ export class TownWorkshop {
     const bays = t.state.bays;
     const slot = selected ?? Math.max(0, bays.findIndex(Boolean));
     const car = bays[slot];
+    const view = { slot };
     const content = [
       h('p', {
         text: 'Choose a car stored at Prenger’s. Parts stay fitted when you check it out again.',
@@ -53,8 +55,12 @@ export class TownWorkshop {
           const result = await t.update(
             { type: id, slot, id: car.id },
             () => venueKey(t.r.inside?.b) === site && !t.r.vehicles.has(t.privateId(slot))
-          );
+          ).catch(() => ({ status: 'unavailable' }));
           if (!t.panel?.isConnected || venueKey(t.r.inside?.b) !== site) return;
+          const current = this.views.get(t.panel);
+          if (!current) return;
+          // Only the original view gets the notice. A newer counter needs the latest balance and parts.
+          if (current !== view) return this.open(current.slot);
           const message =
             result.status === 'serviced'
               ? part.name + ' fitted.'
@@ -90,5 +96,6 @@ export class TownWorkshop {
       content,
       site === 'garage' ? 'Personal garage' : 'Max Curnow Chevrolet GMC'
     );
+    this.views.set(t.panel, view);
   }
 }
