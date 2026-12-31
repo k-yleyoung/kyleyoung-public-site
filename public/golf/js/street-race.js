@@ -356,7 +356,9 @@ export class StreetRace {
   async #pay(s) {
     if (!s.stake) return;
     const { wallet, hud } = this.r;
-    if (await wallet.spend(s.stake) === 'paid') { hud.setCash(wallet.cash); hud.toast?.('Entry paid · $' + s.stake); } else s.stake = 0;
+    // The wallet may be waiting on its lock. Leaving before GO cancels a pending entry.
+    const entered = () => this.state === s || s.phase !== 'count';
+    if (await wallet.spend(s.stake, entered) === 'paid') { hud.setCash(wallet.cash); hud.toast?.('Entry paid · $' + s.stake); } else s.stake = 0;
     this.changed();
   }
 
@@ -474,6 +476,7 @@ export class StreetRace {
     const { paused } = this.r;
     if (!paused) this.hail();
     if (!paused || (this.driven && !this.driven.solo)) this.#drivers(dt); // the shared city goes on while this player's menu is open
+    else if (this.field.shown.size) this.field.follow(0, this.t.now); // expire remote rivals without advancing the paused simulation
     const s = this.state;
     if (!s) return;
     const { now } = this;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CircuitTrial } from '../../public/golf/js/circuit.js';
 import { SURFACE } from '../../public/golf/js/config.js';
+import { LocalWallet, WALLET_KEY } from '../../public/golf/js/roam-economy.js';
 import { StreetRace } from '../../public/golf/js/street-race.js';
 import { cleanTogether } from '../../public/golf/js/together-wire.js';
 
@@ -66,7 +67,7 @@ function grid(t, { solo = false, cash = 100 } = {}) {
     tick(seconds);
     assert.equal(race.phase, 'done');
   }
-  return { race, circuit, wallet, ledger, sent, host, receive, rivals, join, start, finish, tick };
+  return { roam, race, circuit, wallet, ledger, sent, host, receive, rivals, join, start, finish, tick };
 }
 
 test('host disconnects mid-race: missing rivals time out without erasing a finish or changing the purse', async t => {
@@ -97,6 +98,30 @@ test('host disconnects mid-race: missing rivals time out without erasing a finis
   assert.equal(racers.get('r3').out, true);
   tick(145);
   assert.equal(race.state, null, 'the result closes after 30 seconds');
+  assert.deepEqual(ledger, [-20, 25]);
+});
+
+test('a guest paused past the cutoff keeps second place when a stale rival finish arrives', async t => {
+  const { roam, race, wallet, ledger, host, receive, rivals, start, finish, tick } = grid(t);
+  await start();
+  tick(24);
+  receive('fin', { ms: 16_000 });
+  rivals(0, 0, 0);
+  host.connected = false;
+  race.gone(host.id);
+  finish(28);
+  roam.paused = true;
+  tick(30.5);
+  await flush();
+  assert.deepEqual(race.state.prize, { place: 2, cash: 25 });
+  tick(115);
+  host.connected = true;
+  rivals(17_000, 0, 0);
+  roam.paused = false;
+  tick(116);
+  assert.equal(race.place, 2);
+  assert.equal(race.state.racers.get('r2').out, true);
+  assert.equal(wallet.cash, 105);
   assert.deepEqual(ledger, [-20, 25]);
 });
 
@@ -231,6 +256,30 @@ test('leaving the countdown before seat confirmation never charges an entry', as
   assert.deepEqual(ledger, []);
   assert.deepEqual(sent.map(msg => msg.r), ['in', 'out']);
 });
+
+for (const cancelled of [true, false]) {
+  test('a delayed wallet lock respects a ' + (cancelled ? 'cancelled' : 'completed') + ' countdown', async t => {
+    const { roam, race, tick } = grid(t);
+    const data = new Map([[WALLET_KEY, '100']]), notices = [];
+    const storage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
+    let unlock;
+    const lock = new Promise(resolve => { unlock = resolve; });
+    roam.wallet = new LocalWallet(storage, work => lock.then(work));
+    roam.hud.toast = message => notices.push(message);
+    await flush();
+    t.mock.timers.tick(450);
+    await flush();
+    const { payment } = race.state;
+    assert.ok(payment);
+    assert.equal(race.phase, 'count');
+    if (cancelled) race.leave();
+    tick(8);
+    unlock();
+    await payment;
+    assert.equal(new LocalWallet(storage).cash, cancelled ? 100 : 80);
+    assert.deepEqual(notices, cancelled ? [] : ['Entry paid · $20']);
+  });
+}
 
 test('offline solo finish pays once immediately and sends no messages', async t => {
   const { race, wallet, ledger, sent, start, finish, tick } = grid(t, { solo: true });
