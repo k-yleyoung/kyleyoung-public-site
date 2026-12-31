@@ -41,9 +41,14 @@ export const parkedBikes = () => PLACES.map(([place, x, z, heading, kind, colour
 /** The kind to send for a vehicle. */
 export const wireKind = (kind) => (isBike(kind) ? STAND_IN : kind);
 
+const bikeLane = seat => OWNED + (seat % SEATS) * SEAT;
+
+/** Move an issued bike to another seat without losing its collision-resolved number. */
+export const reseatBike = (n, seat) => bikeLane(seat) + n % SEAT;
+
 /** The online number of an owned bike; `taken(n)` turns down numbers in use. -1 when it is no bike or none is free. */
 export function bikeNumber(kind, hash, seat, taken = () => false) {
-  const model = MODELS.indexOf(kind), lane = OWNED + (seat % SEATS) * SEAT;
+  const model = MODELS.indexOf(kind), lane = bikeLane(seat);
   if (model < 0) return -1;
   for (let k = 0, n = hash % 997; k < 64; k++, n = (n + 613) % 997) if (!taken(lane + 10 * n + model)) return lane + 10 * n + model;
   return -1;

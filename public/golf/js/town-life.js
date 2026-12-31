@@ -1,5 +1,5 @@
 import { isBike, isPedalled } from './bike-designs.js';
-import { DEALER_PLACE, bikeId, bikeNumber } from './bike-places.js';
+import { DEALER_PLACE, bikeId, bikeNumber, reseatBike } from './bike-places.js';
 import { hashId, playerNumber } from './home-net.js';
 import { squareActivity } from './square-activities.js';
 import { openSparring } from './sparring-view.js';
@@ -132,9 +132,23 @@ export class TownLife {
   }
   /** The id a bay's car goes by outside. A bike's says which bike it is (bike-places.js). */
   privateId(slot, seat = this.r.net?.me ?? 'p1') {
-    const car = this.state.bays[slot];
-    if (isBike(car?.kind)) return 'park:' + bikeNumber(car.kind, hashId(car.id), playerNumber(seat));
-    return 'garage:' + seat + ':' + slot;
+    const bays = this.state.bays;
+    if (!isBike(bays[slot]?.kind)) return 'garage:' + seat + ':' + slot;
+    // Reserve live bikes first. Emptying an earlier bay must not renumber a
+    // bike already on the street. Allocate the rest in bay order, not checkout order.
+    const owner = playerNumber(seat), numbers = [];
+    for (const [i, v] of this.issued ?? []) {
+      if (!isBike(v.kind) || v.trimId !== bays[i]?.id || this.r.vehicles.get(v.id) !== v) continue;
+      const n = reseatBike(Number(v.id.slice(5)), owner);
+      const other = this.r.vehicles.get('park:' + n);
+      if (!other || other === v) numbers[i] = n;
+    }
+    const taken = n => this.r.vehicles.has('park:' + n) || numbers.includes(n);
+    for (let i = 0; i <= slot; i++) {
+      const car = bays[i];
+      if (numbers[i] == null && isBike(car?.kind)) numbers[i] = bikeNumber(car.kind, hashId(car.id), owner, taken);
+    }
+    return numbers[slot] < 0 ? null : 'park:' + numbers[slot];
   }
   slotFor(id) {
     return this.state.bays.findIndex(
@@ -146,7 +160,7 @@ export class TownLife {
     if (!/^p[1-9]\d?$/.test(seat)) return;
     for (const [slot, car] of this.issued) {
       const id = this.privateId(slot, seat);
-      if (id === car.id || this.r.vehicles.get(car.id) !== car) continue;
+      if (!id || id === car.id || this.r.vehicles.get(car.id) !== car) continue;
       if (this.r.player.vehicleId === car.id) this.r.player.vehicleId = id;
       if (this.lastDriven === car.id) this.lastDriven = id;
       this.r.vehicles.delete(car.id);
@@ -1539,7 +1553,7 @@ export class TownLife {
     const r = this.r;
     const id = this.privateId(slot);
     let v = r.vehicles.get(id);
-    if (v && (v.driver || v.kind !== car.kind)) {
+    if (!id || (v && (v.driver || v.kind !== car.kind))) {
       this.openGarage(slot, 'This car is in use. Try again when it is free.');
       return;
     }

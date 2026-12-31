@@ -335,3 +335,72 @@ test('a borrowed workshop bike cannot be sold even after another vehicle was ref
     assert.deepEqual(data, before);
   }
 });
+
+for (const suffix of [88, 89]) for (const first of [0, 1]) {
+  test(`workshop cruisers 69/${suffix} retain distinct identities, bay ${first} first`, () => {
+    const pair = [69, suffix].map(n => ({ ...fullWorkshop[0], id: 'dealer:testbike' + n }));
+    const { town, r, wallet } = game([...pair, ...fullWorkshop.slice(2)]);
+    const ids = pair.map((_, i) => town.privateId(i));
+    const recall = slot => {
+      town.retrieve(slot);
+      const bike = town.issued.get(slot);
+      assert.ok(bike);
+      assert.equal(r.myVehicle(), bike);
+      assert.equal(bike.trimId, wallet.town.bays[slot].id);
+      assert.equal(town.slotFor(bike.id), slot);
+      assert.ok(r.exitVehicle());
+      return bike;
+    };
+    const a = recall(first), b = recall(1 - first);
+    assert.notEqual(a, b);
+    assert.deepEqual(pair.map((_, i) => town.issued.get(i).id), ids);
+    assert.equal(r.vehicles.size, 2);
+    const seat = me => {
+      r.net = { me, syncPosition() {} };
+      town.changeSeat(me);
+      for (const [slot, bike] of town.issued) {
+        assert.equal(r.vehicles.get(town.privateId(slot)), bike);
+        assert.equal(town.slotFor(bike.id), slot);
+      }
+    };
+    seat('p2');
+    assert.notEqual(a.id, ids[first]);
+    assert.equal(recall(first), a);
+    assert.equal(recall(1 - first), b);
+    seat('p1');
+    const kept = town.issued.get(1);
+    town.depositVehicle(town.issued.get(0).id);
+    wallet.town.bays[0] = null;
+    assert.ok(wallet.commit());
+    assert.equal(recall(1), kept);
+    assert.equal(kept.id, ids[1]);
+    wallet.town.bays[0] = { ...wallet.town.bays[1], id: 'dealer:replacement' };
+    assert.ok(wallet.commit());
+    seat('p2');
+    seat('p1');
+    assert.equal(recall(1), kept);
+    assert.equal(kept.id, ids[1]);
+    assert.notEqual(recall(0), kept);
+    assert.equal(town.slotFor(kept.id), 1);
+  });
+}
+
+test('a newly filled bay cannot claim a cruiser already checked out from a later bay', () => {
+  const bike = { ...fullWorkshop[0], id: 'dealer:testbike88' };
+  const { town, r, wallet } = game([null, bike]);
+  town.retrieve(1);
+  const live = town.issued.get(1), original = live.id;
+  wallet.town.bays[0] = { ...wallet.town.bays[1], id: 'dealer:testbike69' };
+  assert.ok(wallet.commit());
+  assert.equal(town.slotFor(original), 1);
+  r.net = { me: 'p2', syncPosition() {} };
+  town.changeSeat('p2');
+  assert.equal(r.player.vehicleId, live.id);
+  assert.equal(town.lastDriven, live.id);
+  assert.equal(town.slotFor(live.id), 1);
+  assert.ok(r.exitVehicle());
+  town.retrieve(0);
+  assert.notEqual(r.myVehicle(), live);
+  assert.equal(r.vehicles.get(live.id), live);
+  assert.equal(r.vehicles.size, 2);
+});
