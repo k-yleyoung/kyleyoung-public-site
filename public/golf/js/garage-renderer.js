@@ -24,7 +24,13 @@ async function getStudio(shaders) {
 
 export function renderModel(canvas, scene, camera, { shaders = false } = {}) {
   let closed = false;
-  getStudio(shaders).then(renderer => {
+  getStudio(shaders).then(async renderer => {
+    // A cached device can be lost before this callback runs. Retry the current preview once.
+    if (studios.get(shaders) !== renderer) {
+      if (closed) return;
+      renderer = await getStudio(shaders);
+      if (studios.get(shaders) !== renderer) throw new Error('Preview device lost again.');
+    }
     clearTimeout(timers.get(shaders));
     timers.set(shaders, setTimeout(() => retire(renderer), 30000));
     if (closed) return;
