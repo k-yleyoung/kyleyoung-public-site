@@ -69,8 +69,9 @@ export function replayPose(replay, ms) {
   let low = 0;
   let high = frames.length - 1;
   const finish = frames[high].ms;
-  // CircuitTrial sums seconds before converting to ms. Snap only roundoff at the finish.
-  if (Math.abs(ms - finish) <= finish * Number.EPSILON) ms = finish;
+  // Summing 0.3x steps at 600 Hz drifts about 11 ns over ten minutes.
+  // Snap playback within 20 ns of the recorded finish.
+  if (Math.abs(ms - finish) <= 2e-5) ms = finish;
   if (ms > finish) return null;
   if (ms <= 0) return frames[0];
   while (high - low > 1) {
