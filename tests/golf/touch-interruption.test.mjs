@@ -102,3 +102,92 @@ test('returning to the new center on foot stops movement after a height change',
   assert.deepEqual(state.stick, { x: 0, y: 0 });
   assert.ok(!state.held.has('run'));
 });
+
+function car(t) {
+  const { touch, resize } = phone(t);
+  touch.setMode('vehicle', 'Exit', 'car');
+  const frame = () => {
+    const { stick, held, pressed } = touch.take();
+    return { steer: stick.x, held: [...held], pressed: [...pressed] };
+  };
+  return { touch, resize, frame };
+}
+
+test('a completed Gas tap survives another thumb cancelling on the same pedal for exactly one frame', t => {
+  const { touch, frame } = car(t);
+  const { base, pad, buttons: { gas } } = touch;
+  const [x, y] = center(base);
+  pointer(base, 'pointerdown', 1, x + 50, y);
+  pointer(gas, 'pointerdown', 2);
+  pointer(gas, 'pointerdown', 3);
+  pointer(pad, 'pointerup', 2);
+  pointer(pad, 'pointercancel', 3);
+  assert.deepEqual(frame(), { steer: 1, held: ['gas'], pressed: ['gas'] });
+  assert.deepEqual(frame(), { steer: 1, held: [], pressed: [] });
+  pointer(base, 'pointerup', 1);
+  assert.equal(frame().steer, 0);
+});
+
+test('after app re-entry a released Gas hold cannot turn a cancelled second touch into a tap', t => {
+  const { touch, resize, frame } = car(t);
+  const { base, pad, buttons: { gas } } = touch;
+  const [x, y] = center(base);
+  pointer(base, 'pointerdown', 1, x + 50, y);
+  pointer(gas, 'pointerdown', 2);
+  assert.deepEqual(frame(), { steer: 1, held: ['gas'], pressed: ['gas'] });
+
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  resize(320);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  pointer(pad, 'pointerup', 2);
+  assert.deepEqual(frame(), { steer: 0, held: [], pressed: [] });
+
+  const [cx, cy] = center(base);
+  pointer(base, 'pointerdown', 1, cx - 50, cy);
+  pointer(gas, 'pointerdown', 2);
+  assert.deepEqual(frame(), { steer: -1, held: ['gas'], pressed: ['gas'] });
+  // Thumb 2 has already driven a frame. Only thumb 3 is new, and it never completed a tap.
+  pointer(gas, 'pointerdown', 3);
+  pointer(pad, 'pointerup', 2);
+  pointer(pad, 'pointercancel', 3);
+  assert.deepEqual(frame(), { steer: -1, held: [], pressed: [] });
+  assert.ok(base.hasPointerCapture(1));
+});
+
+test('losing capture after sliding onto a held pedal leaves the hold without a new press', t => {
+  const { touch, frame } = car(t);
+  const { pad, buttons: { gas, brake } } = touch;
+  pointer(gas, 'pointerdown', 1);
+  assert.deepEqual(frame(), { steer: 0, held: ['gas'], pressed: ['gas'] });
+  pointer(brake, 'pointerdown', 2);
+  document.elementFromPoint = () => gas;
+  pointer(pad, 'pointermove', 2);
+  pointer(pad, 'lostpointercapture', 2);
+  assert.deepEqual(frame(), { steer: 0, held: ['gas'], pressed: [] });
+  assert.ok(pad.hasPointerCapture(1));
+
+  document.elementFromPoint = () => brake;
+  pointer(pad, 'pointermove', 1);
+  assert.deepEqual(frame(), { steer: 0, held: ['brake'], pressed: ['brake'] });
+  assert.deepEqual(frame(), { steer: 0, held: ['brake'], pressed: [] });
+  pointer(pad, 'pointerup', 1);
+  assert.deepEqual(frame(), { steer: 0, held: [], pressed: [] });
+});
+
+test('releasing a focused pedal key cannot complete a cancelled touch on the same pedal', t => {
+  const { touch, frame } = car(t);
+  const { pad, buttons: { gas } } = touch;
+  const key = type => gas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { key: ' ' }));
+  key('keydown');
+  assert.deepEqual(frame(), { steer: 0, held: ['gas'], pressed: ['gas'] });
+  pointer(gas, 'pointerdown', 1);
+  key('keyup');
+  pointer(pad, 'pointercancel', 1);
+  assert.deepEqual(frame(), { steer: 0, held: [], pressed: [] });
+  key('keydown');
+  key('keyup');
+  assert.deepEqual(frame(), { steer: 0, held: ['gas'], pressed: ['gas'] });
+  assert.deepEqual(frame(), { steer: 0, held: [], pressed: [] });
+});

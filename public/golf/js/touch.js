@@ -62,6 +62,7 @@ export class TouchControls {
     this.pressed = new Set();
     this.clickHeld = new Set(); // A click without a pointer applies a held control for one frame.
     this.pedalPointers = new Map();
+    this.pendingPedals = new Map(); // presses since take(), keyed by pointer ID or the keyboard's button
     this.steerKeys = new Set();
     this.state = { scheme: 'foot', prompt: null, beams: false, turbo: false, fire: false, guns: false, drawn: false, canReload: false, seatGun: false, aiming: false, emotes: false, block: false };
     this.lefty = false;
@@ -118,13 +119,15 @@ export class TouchControls {
           b.classList.add('on');
           if (hold || toggle) this.held.add(name);
         }
+        if (pedal) this.pendingPedals.set(b, name);
         this.pressed.add(name);
       };
       const release = (cancelled = false) => {
+        const pending = pedal ? this.pendingPedals.delete(b) : this.pressed.has(name);
         if (!cancelled) {
           completed = true;
           // A tap shorter than a frame still counts, even if a second owner cancels.
-          if ((hold || toggle) && !flips() && this.pressed.has(name)) this.clickHeld.add(name);
+          if ((hold || toggle) && !flips() && pending) this.clickHeld.add(name);
         }
         if (pointer != null || key != null) return;
         if (cancelled && !completed && !pedal) this.pressed.delete(name);
@@ -331,7 +334,7 @@ export class TouchControls {
     const moveTo = (id, name) => {
       if (this.pedalPointers.get(id) === name) return;
       this.pedalPointers.set(id, name);
-      if (name) this.pressed.add(name);
+      this.pendingPedals.set(id, name);
       this.paintPedals();
     };
     this.pad.addEventListener('pointerdown', (e) => {
@@ -348,7 +351,9 @@ export class TouchControls {
     const up = (e) => {
       const name = this.pedalPointers.get(e.pointerId);
       if (!this.pedalPointers.delete(e.pointerId)) return;
-      if (e.type === 'pointerup' && name && this.pressed.has(name)) this.clickHeld.add(name);
+      // A held thumb lifting must never complete another thumb's unsampled tap.
+      const pending = this.pendingPedals.delete(e.pointerId);
+      if (e.type === 'pointerup' && name && pending) this.clickHeld.add(name);
       this.paintPedals();
     };
     for (const ev of ['pointerup', 'pointercancel']) this.pad.addEventListener(ev, up);
@@ -357,11 +362,12 @@ export class TouchControls {
 
   paintPedals() {
     const active = Array.from(this.pedalPointers.values());
+    const pending = Array.from(this.pendingPedals.values());
     for (const name of PEDALS) {
       const on = this.held.has(name) || active.includes(name);
       this.buttons[name].classList.toggle('on', on);
-      // Sliding off or losing capture retracts the edge only when the last owner leaves.
-      if (!on && !this.clickHeld.has(name)) this.pressed.delete(name);
+      if (pending.includes(name) || this.clickHeld.has(name)) this.pressed.add(name);
+      else this.pressed.delete(name);
     }
   }
 
@@ -533,6 +539,7 @@ export class TouchControls {
     const out = { stick, held, pressed: this.pressed, look: { dx: 0, dy: 0 } };
     this.pressed = new Set();
     this.clickHeld.clear();
+    this.pendingPedals?.clear();
     return out;
   }
 
@@ -541,6 +548,7 @@ export class TouchControls {
     this.resetStick();
     const ids = [...this.pedalPointers.keys()];
     this.pedalPointers.clear();
+    this.pendingPedals.clear();
     for (const id of ids) if (this.pad.hasPointerCapture?.(id)) this.pad.releasePointerCapture(id);
     this.steerKeys.clear();
     for (const reset of Object.values(this.resetButton)) reset();
