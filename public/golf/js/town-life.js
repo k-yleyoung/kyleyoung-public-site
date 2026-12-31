@@ -63,6 +63,11 @@ const keyIsGarage = (b) => venueKey(b) === 'garage';
 // Neither leaving the driver's seat nor sending a pose retires that car.
 const roomActive = r => !!(r.net?.session || r.net?.online || r.net?.reconnecting);
 const ROOM_CHECK_IN = 'Car check-in is available only offline. This room can’t remove parked cars for every player.';
+const garageViews = new WeakMap();
+const sameGarageCar = (a, b) => a && b && a.id === b.id && a.kind === b.kind &&
+  a.colour === b.colour && a.condition === b.condition &&
+  !!a.tune === !!b.tune && !!a.tires === !!b.tires && !!a.brakes === !!b.brakes;
+const bayLabel = (car, i) => 'Bay ' + (i + 1) + ' · ' + (car ? carName(car) : 'Empty');
 const LOT_REACH = 2.4;
 const CHAPTER_THANKS = {
   sisterTape: 'June called. She CALLED. She said the pie part made her cry and I am not to let it go to my head. It has gone to my head. Thank you.',
@@ -242,6 +247,7 @@ export class TownLife {
       retired = true;
       this.depositVehicle(worldId);
     };
+    const panel = this.panel;
     this.checkingIn = true;
     let result;
     try {
@@ -252,13 +258,12 @@ export class TownLife {
     } finally {
       this.checkingIn = false;
     }
-    if (!this.panel?.isConnected || !this.atGarage()) return;
     let notice = 'Check-in unavailable. Bring the car to the workshop again.';
     if (result.status === 'stored') notice = 'Car checked in.';
     else if (roomActive(this.r)) notice = ROOM_CHECK_IN;
     else if (result.status === 'pending') notice = 'Check-in pending.';
     else if (!confirmed) notice = this.checkInBlock(slot, v) || notice;
-    this.openGarage(slot, notice);
+    this.refreshGarage(panel, slot, notice);
   }
   applyCar(v, car, condition = true) {
     if (!v || !car) return;
@@ -908,13 +913,14 @@ export class TownLife {
     }
     this.show('Town guide & jobs', content);
   }
-  showCar(title, content, sub, car, insertAt) {
+  showCar(title, content, sub, car, insertAt, view) {
     this.showModel(title, content, sub, carName(car), insertAt, ['Front', 'Side', 'Rear'],
-      (canvas, angle) => previewCar(canvas, car, angle));
+      (canvas, angle) => previewCar(canvas, car, angle), view);
   }
-  showModel(title, content, sub, name, insertAt, angles, preview) {
+  showModel(title, content, sub, name, insertAt, angles, preview, view = {}) {
     const canvas = h('canvas', { width: 1000, height: 400, role: 'img' });
     const select = (angle) => {
+      view.angle = angle;
       this.clearPreview();
       controls.forEach((b, i) => {
         b.classList.toggle('primary', angle === i);
@@ -926,7 +932,7 @@ export class TownLife {
     const controls = angles.map((name, i) => btn(name, () => select(i)));
     content.splice(insertAt, 0, canvas, row(...controls));
     this.show(title, content, sub);
-    select(0);
+    select(view.angle ?? 0);
   }
   collection(content) {
     const bays = this.state.bays;
@@ -1386,7 +1392,23 @@ export class TownLife {
       ? v
       : null;
   }
-  openGarage(selected = this.selected ?? 0, notice = '') {
+  refreshGarage(origin, slot, notice) {
+    const panel = this.panel;
+    if (!panel?.isConnected || !this.atGarage()) return;
+    const view = garageViews.get(panel);
+    if (panel !== origin && view?.owner !== this) return;
+    // Another occupied bay keeps its controls, focus and preview. Empty bays can
+    // gain or lose check-in options when a parked car is stored elsewhere.
+    if (view && view.selected !== slot && sameGarageCar(view.car, this.state.bays[view.selected]) &&
+        view.outside === this.r.vehicles.get(this.privateId(view.selected))) {
+      view.status.textContent = 'Wallet · $' + this.wallet.cash;
+      view.tabs.forEach((tab, i) => { tab.textContent = bayLabel(this.state.bays[i], i); });
+      this.r.inside.updateGarage?.();
+      return;
+    }
+    this.openGarage(view?.selected ?? slot, panel === origin ? notice : '', view?.angle);
+  }
+  openGarage(selected = this.selected ?? 0, notice = '', angle = 0) {
     if (!this.atGarage()) return;
     const inRoom = roomActive(this.r);
     if (inRoom && notice === ROOM_CHECK_IN) notice = '';
@@ -1397,6 +1419,9 @@ export class TownLife {
       parked = this.parkedCar();
     const parkedSlot = parked ? this.slotFor(parked.id) : -1;
     const outside = car && this.r.vehicles.get(this.privateId(selected));
+    const tabs = bays.map((c, i) => btn(bayLabel(c, i), () => this.openGarage(i), false, i === selected));
+    const status = h('p', { class: 'tg-status', role: 'status', text: notice || 'Wallet · $' + this.wallet.cash });
+    const view = { owner: this, selected, angle, tabs, status, car: car && { ...car }, outside };
     const content = [
       h('p', {
         class: 'town-hint',
@@ -1404,18 +1429,15 @@ export class TownLife {
           ? ROOM_CHECK_IN
           : 'Park a road car within 32 m of the workshop and use the bench. Your bays and upgrades save in this browser.',
       }),
-      row(
-        ...bays.map((c, i) =>
-          btn(
-            'Bay ' + (i + 1) + ' · ' + (c ? carName(c) : 'Empty'),
-            () => this.openGarage(i),
-            false,
-            i === selected
-          )
-        )
-      ),
-      h('p', { class: 'tg-status', role: 'status', text: notice || 'Wallet · $' + this.wallet.cash }),
+      row(...tabs),
+      status,
     ];
+    const show = () => {
+      content.push(btn('Leave bench', () => this.close()));
+      if (car) this.showCar('Personal garage', content, 'Chillicothe workshop', car, content.length - 2, view);
+      else this.show('Personal garage', content, 'Chillicothe workshop');
+      garageViews.set(this.panel, view);
+    };
     const pending = this.wallet.pendingCar?.(selected);
     if (pending && (!car || car.id === pending.car.id)) {
       const confirmed = pending.confirmed === 1;
@@ -1426,12 +1448,10 @@ export class TownLife {
         confirmed ? btn('Finish saving bay', () => this.keep(selected, null, pending.attempt), inRoom, true)
           : btn('Check confirmation', () => this.openGarage(selected))
       );
-      if (!car) {
-        content.push(btn('Leave bench', () => this.close()));
-        return this.show('Personal garage', content, 'Chillicothe workshop');
-      }
+      if (!car) return show();
     }
     const operation = async (action, ok) => {
+      const panel = this.panel;
       const result = await this.update({ ...action, slot: selected }, () => {
         const current = this.r.vehicles.get(this.privateId(selected));
         return this.atGarage() && !current?.driver &&
@@ -1440,15 +1460,14 @@ export class TownLife {
       const record = this.state.bays[selected];
       if (outside && !outside.driver && record && result.status === 'serviced')
         this.applyCar(outside, record, action.type === 'repair');
-      if (this.panel?.isConnected && this.atGarage())
-        this.openGarage(
-          selected,
-          result.status === 'insufficient'
-            ? 'Cash balance is too low.'
-            : ['stored', 'serviced', 'released'].includes(result.status)
-              ? ok
-              : 'That bay or car has changed.'
-        );
+      this.refreshGarage(
+        panel, selected,
+        result.status === 'insufficient'
+          ? 'Cash balance is too low.'
+          : ['stored', 'serviced', 'released'].includes(result.status)
+            ? ok
+            : 'That bay or car has changed.'
+      );
     };
     const blocked = inRoom ? ROOM_CHECK_IN : parked && this.checkInBlock(selected, parked);
     if (!car) {
@@ -1538,9 +1557,7 @@ export class TownLife {
         )
       );
     }
-    content.push(btn('Leave bench', () => this.close()));
-    if (car) this.showCar('Personal garage', content, 'Chillicothe workshop', car, content.length - 2);
-    else this.show('Personal garage', content, 'Chillicothe workshop');
+    show();
   }
   retrieve(slot) {
     if (!this.atGarage()) return;
