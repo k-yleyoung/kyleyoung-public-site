@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { layoutMapMarks } from '../../public/golf/js/roam-map.js';
+import { CityNavigation } from '../../public/golf/js/city-navigation.js';
+import { layoutMapMarks, Radar } from '../../public/golf/js/roam-map.js';
 
 // Same job marker, walking range and inset as RoamHud.drawMap and Radar.draw.
 function minimap(width, height) {
@@ -33,13 +34,90 @@ for (const [width, height] of [[232, 148], [184, 120], [132, 88], [100, 68]]) {
 
   test(`the north waypoint stays clear of the compass as the ${width}×${height} radar rotates`, () => {
     const draw = minimap(width, height);
-    for (let degrees = 0; degrees < 360; degrees += 5) {
+    for (const distance of [600, 60]) for (let degrees = 0; degrees < 360; degrees += 5) {
       const yaw = degrees * Math.PI / 180;
-      const { north: [nx, ny], result } = draw([0, -600], yaw);
-      assert.equal(result.length, 1, `missing waypoint at ${degrees}°`);
+      const { north: [nx, ny], result } = draw([0, -distance], yaw);
+      assert.equal(result.length, 1, `missing waypoint at ${distance} m, ${degrees}°`);
       const [{ spot: [x, y], dot }] = result;
       assert.ok(Math.hypot(x - nx, y - ny) >= dot + 9 + .75);
       assert.ok((x - width / 2) * Math.sin(yaw) + (y - height / 2) * Math.cos(yaw) < 0);
+    }
+  });
+}
+
+// Record the diamond copies and solid street strokes sent to the screen.
+// Keep one planner and radar so clears and repeat visits exercise their caches.
+function walkingRadar(width, height) {
+  const planner = new CityNavigation([
+    { a: 0, b: 1, pts: [[0, 0], [240, 0]] },
+    { a: 0, b: 2, pts: [[0, 0], [0, -240]] },
+  ], { walking: true });
+  const colour = '#f7cf78';
+  let frame;
+  function makeCanvas(width, height) {
+    const canvas = { width, height };
+    const context = new Proxy({
+      canvas, dashed: false,
+      setLineDash(steps) { this.dashed = steps.length > 0; },
+      stroke(path) {
+        if (!path && this.strokeStyle === colour) canvas.diamond = 'rim';
+        if (!path && this.fillStyle === colour) canvas.diamond = 'inside';
+        if (path && !this.dashed && this.strokeStyle === colour) {
+          const [x, z] = path.points[0], [endX, endZ] = path.points.at(-1);
+          frame.streets.push([endX - x, endZ - z]);
+        }
+      },
+      drawImage(source, x, y, w, h) {
+        if (source.diamond) frame.pins.push({ x: x + w / 2, y: y + h / 2, style: source.diamond });
+      },
+    }, { get: (target, key) => target[key] ?? (() => {}) });
+    canvas.getContext = () => context;
+    return canvas;
+  }
+  const makePath = () => ({
+    points: [],
+    moveTo(x, z) { this.points.push([x, z]); },
+    lineTo(x, z) { this.points.push([x, z]); },
+  });
+  const radar = new Radar({ draw() {} }, { minX: -300, minZ: -300 }, { makeCanvas, makePath, now: () => 0 });
+  const screen = makeCanvas(width, height);
+  return (pos, z = 0, yaw = 0) => {
+    const trip = pos && planner.directions(0, z, pos);
+    const marks = pos ? [{ kind: 'job', pos, priority: 2, mark: '', colour }] : [];
+    frame = { pins: [], streets: [] };
+    radar.draw(screen, marks, [], 0, z, 0, yaw, 150, trip?.route, trip, colour, [width, height]);
+    return frame;
+  };
+}
+
+test('the radar draws an ordinary walking route, clears it and restores it on reselection', () => {
+  const draw = walkingRadar(232, 148), east = [80, 0];
+  const first = draw(east);
+  assert.deepEqual(first.streets, [east]);
+  assert.equal(first.pins.length, 1);
+  assert.ok(first.pins[0].x > 116);
+  assert.deepEqual(draw(null), { pins: [], streets: [] });
+  assert.deepEqual(draw(east), first);
+});
+
+for (const [width, height] of [[132, 88], [100, 68]]) {
+  test(`a reselected waypoint stays visible as it crosses the ${width}×${height} phone radar rim`, () => {
+    const draw = walkingRadar(width, height), north = [0, -180];
+    assert.deepEqual(draw([80, 0]).streets, [[80, 0]]);
+    const switched = draw(north);
+    assert.deepEqual(switched.streets, [north]);
+    assert.equal(switched.pins.length, 1);
+    assert.deepEqual(draw(null), { pins: [], streets: [] });
+    assert.deepEqual(draw(north), switched);
+    // Walk in, turn the camera while the pin is between the compass and player, then back out.
+    for (const distance of [135, 120, 90, 60, 90, 120, 135]) {
+      const yaw = distance === 60 ? Math.PI / 4 : 0;
+      const frame = draw(north, north[1] + distance, yaw);
+      assert.deepEqual(frame.streets, [[0, -distance]]);
+      assert.equal(frame.pins.length, 1, `missing diamond at ${distance} m`);
+      const [pin] = frame.pins;
+      assert.equal(pin.style, distance >= 120 ? 'rim' : 'inside');
+      assert.ok((pin.x - width / 2) * Math.sin(yaw) + (pin.y - height / 2) * Math.cos(yaw) < 0, 'diamond is north of the player');
     }
   });
 }

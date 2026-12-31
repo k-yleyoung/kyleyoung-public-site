@@ -381,19 +381,22 @@ export function layoutMapMarks(marks, x, z, yaw, R, k, box = null) {
     items.push({ m, a, b, d: Math.sqrt((a - cx) ** 2 + (b - cy) ** 2), rank: m.priority ?? 0 });
   }
   items.sort((p, q) => q.rank - p.rank || p.d - q.d);
+  const markerRadius = 6.6;
   for (const { m, a, b } of items) {
-    const edge = !inside(a, b, 1);
+    const destination = m.kind === 'job' && m.priority === 2;
+    // Keep the rim marker until the whole destination diamond fits inside the frame.
+    const edge = !inside(a, b, destination ? markerRadius + 1 : 1);
     // A turn must stay at the junction. Hide it rather than moving it to
     // another road when it overlaps the driver, compass or destination.
     const turn = m.kind === 'turn';
     if (turn && edge) continue;
-    const dot = turn ? 8.5 : m.kind === 'peer' ? 4.5 : edge ? 5.8 : 6.6;
+    const dot = turn ? 8.5 : m.kind === 'peer' ? 4.5 : edge ? 5.8 : markerRadius;
     const fits = (px, py) => (inside(px, py, dot + 1) && room(px, py, dot) ? [px, py] : null);
     let spot;
     if (edge) {
       const [u, v] = border(a, b, dot + 3);
       spot = fits(u, v) ?? fits(...border(a, b, dot + 18));
-      if (!spot && m.kind === 'job' && m.priority === 2) {
+      if (!spot && destination) {
         // Both rim positions can fall under N. Keep the active destination on
         // its bearing if possible, or beside N when the player is too close.
         const gap = dot + northRadius + 1, side = u < north[0] ? -gap : gap;
@@ -401,7 +404,15 @@ export function layoutMapMarks(marks, x, z, yaw, R, k, box = null) {
       }
     } else {
       spot = fits(a, b);
-      if (!spot && !turn && m.priority) spot = fits(a + 20, b) ?? fits(a, b - 20) ?? fits(a - 20, b) ?? fits(a, b + 20);
+      if (!spot && !turn && m.priority) {
+        const shift = 20;
+        spot = fits(a + shift, b) ?? fits(a, b - shift) ?? fits(a - shift, b) ?? fits(a, b + shift);
+        if (!spot && destination) {
+          // Between N and the player on a small radar, only a diagonal shift may fit.
+          const d = shift * Math.SQRT1_2;
+          spot = fits(a + d, b - d) ?? fits(a - d, b - d) ?? fits(a - d, b + d) ?? fits(a + d, b + d);
+        }
+      }
     }
     if (!spot) continue;
     occupied.push([...spot, dot]);
