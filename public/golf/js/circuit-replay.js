@@ -15,12 +15,19 @@ export function replaySignature(gates) {
 }
 
 export function interpolatePose(a, b, t) {
-  const mix = (key) => a[key] + (b[key] - a[key]) * t;
-  const turn = b.heading - a.heading;
+  const mix = (key, wrap = false) => {
+    if (t === 0) return a[key];
+    if (t === 1) return b[key];
+    let delta = b[key] - a[key];
+    if (wrap && Math.abs(delta) > Math.PI) delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+    return a[key] + delta * t;
+  };
+  // Roll accumulates turns in flight. Only unwrap the jump back to upright on landing.
+  const rollReset = Math.abs(a.roll) > Math.PI && Math.abs(b.roll) <= Math.PI;
   return {
     x: mix('x'), y: mix('y'), z: mix('z'),
-    heading: a.heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * t,
-    pitch: mix('pitch'), roll: mix('roll'), steer: mix('steer'),
+    heading: mix('heading', true),
+    pitch: mix('pitch'), roll: mix('roll', rollReset), steer: mix('steer'),
   };
 }
 
