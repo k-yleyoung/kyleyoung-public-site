@@ -38,7 +38,9 @@ test('host arrest progress survives a snapshot with continuous contact', () => {
   const police = patrol();
   const suspects = [driver];
   assert.deepEqual(police.step(POLICE.arrestStill - 0.5, { suspects }).arrests, []);
-  police.applySnapshot(police.snapshot());
+  const before = police.snapshot();
+  police.applySnapshot([cruiser.with(1, POLICE.arrestWalk)]);
+  police.applySnapshot(before);
   assert.deepEqual(police.step(0.5, { suspects }).arrests, [driver.id]);
 });
 
@@ -48,6 +50,7 @@ for (const [reason, snapshot] of [
   ['leaving', [cruiser.with(5, 2)]],
   ['wrecked', [cruiser.with(7, 0)]],
   ['moving too fast', [cruiser.with(4, POLICE.pullOverSpeed)]],
+  ['beyond walking range', [cruiser.with(1, POLICE.arrestWalk + 1)]],
 ]) {
   test(`host arrest starts over if the cruiser was ${reason} between steps`, () => {
     const police = patrol();
@@ -60,7 +63,27 @@ for (const [reason, snapshot] of [
   });
 }
 
-test('breaking sight behind a wall cancels capture and lets the search expire', () => {
+test('a wall breaks one arrest while another cruiser still sees both drivers', () => {
+  const police = patrol();
+  police.world.buildingAt = (x) => x > -3 && x < -1;
+  const other = { ...driver, id: 'p2', z: 4 };
+  const second = ['police-2', 4, 4, 0, 0, 0, other.id, 100];
+  const step = (dt) => police.step(dt, { suspects: [driver, other] });
+
+  police.applySnapshot([cruiser, second]);
+  assert.deepEqual(step(POLICE.arrestStill - 0.5).arrests, []);
+  const before = police.snapshot();
+  // While following the host, only the first cruiser goes behind a wall and returns.
+  police.applySnapshot([second, cruiser.with(1, -4)]);
+  const assigned = police.units.filter((u) => u.suspectId === driver.id);
+  assert.equal(policeSees(assigned, driver, police.world), false);
+  assert.equal(policeSees(police.units, driver, police.world), true);
+  police.applySnapshot(before);
+  assert.deepEqual(step(0.5).arrests, [other.id]);
+  assert.deepEqual(step(POLICE.arrestStill - 0.5).arrests, [driver.id]);
+});
+
+test('losing sight cancels capture and a new alert after expiry needs a full hold', () => {
   const { units, world } = patrol();
   const heat = newHeat(), arrest = newArrest(), search = new SearchArea();
   reportPoints(heat, CRIMES.carTheft.points);
@@ -81,4 +104,13 @@ test('breaking sight behind a wall cancels capture and lets the search expire', 
   assert.equal(heat.level, 0);
   assert.equal(heat.value, 0);
   assert.equal(search.active, false);
+
+  world.buildingAt = () => null;
+  reportPoints(heat, CRIMES.carTheft.points);
+  step(0.5);
+  assert.equal(search.active, true);
+  assert.equal(heat.quiet, 0);
+  assert.equal(arrest.t, 0.5);
+  assert.equal(arrestStep(arrest, { units, me: driver, world, dt: POLICE.arrestStill - 0.5 }), true);
+  assert.deepEqual(arrest, newArrest());
 });

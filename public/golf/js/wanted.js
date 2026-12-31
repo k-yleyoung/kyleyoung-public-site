@@ -304,10 +304,13 @@ export function policeSees(units, me, world, range = POLICE.sight) {
   });
 }
 
-function canHoldArrest(unit) {
-  if (!activePolice(unit)) return false;
+/** Distance to a cruiser in arrest contact, or null if it cannot hold the suspect. */
+function arrestDistance(unit, me, world, walk = POLICE.arrestWalk) {
+  if (!activePolice(unit)) return null;
   const v = unit.vehicle;
-  return hypot(v.speed ?? 0, v.lat ?? 0) < POLICE.pullOverSpeed;
+  if (!(hypot(v.speed ?? 0, v.lat ?? 0) < POLICE.pullOverSpeed)) return null;
+  const d = hypot(v.x - me.x, v.z - me.z);
+  return d <= walk && clearLine(world, v.x, v.z, me.x, me.z, 0.5) ? d : null;
 }
 
 export function newArrest() {
@@ -335,12 +338,8 @@ export function arrestStep(arrest, {
   }
   let contactTime = Infinity;
   for (const u of units ?? []) {
-    if (!canHoldArrest(u)) continue;
-    const v = u.vehicle;
-    const d = hypot(v.x - me.x, v.z - me.z);
-    if (d <= walk && clearLine(world, v.x, v.z, me.x, me.z, 0.5)) {
-      contactTime = Math.min(contactTime, d <= range ? need : needFar);
-    }
+    const d = arrestDistance(u, me, world, walk);
+    if (d !== null) contactTime = Math.min(contactTime, d <= range ? need : needFar);
   }
   if (contactTime === Infinity) {
     clearArrest(arrest);
@@ -1346,9 +1345,10 @@ export class Police {
       if (Number.isFinite(n)) this._nextId = Math.max(this._nextId, (n % ID_BLOCK) + 1);
     }
     // A client can receive several snapshots before it resumes stepping as host.
-    // A snapshot with no cruiser able to hold the suspect breaks continuous contact.
+    // Check each hold against the last suspect position recorded by step().
     for (const [id, t] of this._track) {
-      if (t.arrest.t > 0 && !units.some((u) => u.suspectId === id && canHoldArrest(u))) clearArrest(t.arrest);
+      if (t.arrest.t <= 0) continue;
+      if (!units.some((u) => u.suspectId === id && arrestDistance(u, t, this.world) !== null)) clearArrest(t.arrest);
     }
     this.units = units;
   }
