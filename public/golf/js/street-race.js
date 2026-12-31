@@ -85,6 +85,11 @@ export class StreetRace {
   get now() { return this.state?.solo ? this.r.time : this.t.now; }
   #tell(msg) { return this.state?.solo ? true : this.t.send({ a: 'race', ...msg }); }
   get racing() { return this.phase === 'count' || this.phase === 'run'; }
+  /** Keep paid finishes available for late results until the prize has been reserved. */
+  get settling() {
+    const s = this.state;
+    return s?.phase === 'done' && s.stake > 0 && s.mine?.time != null && s.prize === null;
+  }
   /** How many others could be asked. */
   get others() {
     let n = 0;
@@ -96,6 +101,7 @@ export class StreetRace {
 
   /** Why the player cannot race right now, or ''. */
   block() {
+    if (this.settling) return 'Waiting for race results.';
     const r = this.r, p = r.player;
     if (p.mode !== 'foot' && p.mode !== 'vehicle') return 'Head outside to race.';
     if (r.teeFavor?.active || r.town?.state.active || r.town?.heist?.run || r.streetJobs?.active) return 'Finish or end your current job first.';
@@ -200,7 +206,7 @@ export class StreetRace {
   /** Say no, take it back, leave the race, or put the result away. */
   leave() {
     const s = this.state;
-    if (!s) return;
+    if (!s || this.settling) return;
     this.state = null;
     if (s.solo) this.field.release();
     else if (s.phase === 'lobby') this.t.send({ a: 'race', r: 'end', id: s.id });
@@ -224,6 +230,7 @@ export class StreetRace {
   receive(msg, remote) {
     const s = this.state, mine = s?.id === msg.id, now = this.t.now;
     if (msg.r === 'offer') {
+      if (this.settling) return;
       const plan = this.plans.find((p) => p.id === msg.c);
       if (!plan || !msg.id.startsWith(remote.id + '-')) return;
       if (s?.phase === 'lobby' && s.again && msg.again && s.plan === plan && remote.id < this.r.net.me) {

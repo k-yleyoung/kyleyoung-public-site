@@ -147,7 +147,7 @@ export class TogetherView {
   renderCard(s, race) {
     const phase = s?.phase, show = phase === 'offered' || phase === 'joined' || phase === 'lobby' || phase === 'done';
     const rows = phase === 'done' ? race.order : phase === 'lobby' ? [...s.racers.values()] : [];
-    const key = show ? [s.id, phase, this.note, this.t.roam.device, race.fill, s.prize?.place, s.prize?.cash, ...rows.map((q) => q.id + ':' + q.time + ':' + q.out)].join() : '';
+    const key = show ? [s.id, phase, this.note, this.t.roam.device, race.fill, race.settling, s.prize?.place, s.prize?.cash, ...rows.map((q) => q.id + ':' + q.time + ':' + q.out)].join() : '';
     if (key === this.key) return;
     this.key = key;
     const focused = this.card.contains(document.activeElement);
@@ -177,11 +177,11 @@ export class TogetherView {
         h('div', { class: 'nh-cardrow' }, button('Start race', () => race.start(), true, rows.length < 2), button('Cancel', () => race.leave()))];
     } else {
       const again = s.solo ? () => race.enter(s.plan.id, s.rivals, s.ride) : () => race.propose(s.plan.id, true, s.ride);
-      const won = s.prize?.cash ? ' You won $' + s.prize.cash + '.' : '';
+      const won = race.settling ? ' Waiting for race results.' : s.prize?.cash ? ' You won $' + s.prize.cash + '.' : '';
       content = [h('p', { text: race.place && !s.mine.out ? 'You came ' + ORDINAL[race.place] + '.' + won : s.mine.out ? 'You are out of the race.' : 'You left the race.' }),
         h('ol', { class: 'nh-list nh-results' }, ...rows.map((q) => h('li', {}, h('span', { text: q.name }),
           h('span', { class: 'nh-meta', text: q.time !== null ? formatCircuitTime(q.time) : q.out ? 'Out' : 'Racing' })))), ...note,
-        h('div', { class: 'nh-cardrow' }, button(s.solo ? 'Race again · $' + s.plan.entry : 'Rematch', act(again), true), button('Close', () => race.leave()))];
+        h('div', { class: 'nh-cardrow' }, button(s.solo ? 'Race again · $' + s.plan.entry : 'Rematch', act(again), true, race.settling), button('Close', () => race.leave(), false, race.settling))];
     }
     this.card.replaceChildren(...content);
     if (focused) this.card.querySelector('button')?.focus({ preventScroll: true });

@@ -30,7 +30,7 @@ function grid(t, { solo = false, cash = 100 } = {}) {
     startCircuit(id) { return roam.circuits.get(id).start(roam.myVehicle()); },
     stopCircuit() { circuit.cancel(); },
   };
-  const together = { roam, now: 0, send(msg) { sent.push(msg); return true; }, toast() {} };
+  const together = { roam, now: 0, peer: () => true, blocked: () => false, send(msg) { sent.push(msg); return true; }, toast() {} };
   const race = new StreetRace(together);
   const receive = (r, data) => race.receive(cleanTogether({ k: 'tg', a: 'race', id: 'p1-a', r, ...data }), host);
   const rivals = (...times) => receive('ai', { p: times.map((ms, i) => [(i + 2) * 1000, 0, 0, 0, 0, 0, 1, ms]) });
@@ -244,3 +244,32 @@ test('offline solo finish pays once immediately and sends no messages', async t 
   assert.equal(wallet.cash, 120);
   assert.deepEqual(sent, []);
 });
+
+for (const action of ['close', 'new offer', 'rematch', 'solo']) {
+  test('a paid finish survives ' + action + ' during the scoring window', async t => {
+    const { race, wallet, ledger, receive, start, finish, tick } = grid(t);
+    await start();
+    finish(28);
+    tick(29);
+    const result = race.state;
+    assert.deepEqual(ledger, [-20]);
+    if (action === 'close') race.leave();
+    if (action === 'new offer') receive('offer', { id: 'p1-b', c: plan.id, again: 1 });
+    if (action === 'rematch') assert.match(race.propose(plan.id, true, 'cars'), /results/i);
+    if (action === 'solo') assert.match(race.enter(plan.id, 3, 'cars'), /results/i);
+    assert.equal(race.state, result);
+    assert.equal(race.settling, true);
+    // A faster opponent can still report before the final ranking.
+    if (action === 'new offer') receive('fin', { ms: 19_000 });
+    tick(30.5);
+    await flush();
+    assert.equal(race.settling, false);
+    const prize = action === 'new offer' ? 25 : 50;
+    assert.deepEqual(ledger, [-20, prize]);
+    assert.equal(wallet.cash, 80 + prize);
+    race.leave();
+    assert.equal(race.phase, null);
+    tick(34);
+    assert.deepEqual(ledger, [-20, prize]);
+  });
+}
